@@ -82,8 +82,10 @@ Each project under `projects/{project-name}/`:
     │       ├── 4_review-{channel}.md      # Channel-specific review
     │       ├── 5_results-{channel}.md     # Channel-specific results
     │       └── resources/                 # Shared images, prompts
-    ├── calendars/                         # Content calendars
-    │   └── {year}-Q{n}.md
+    ├── calendars/                         # Content calendars, named by ISO week range
+    │   └── {G}-W{ww}-W{ww}.md
+    ├── ideas/                             # Post ideas, one file per session
+    │   └── YYYY-MM-DD-{topic}.md
     ├── audiences/                         # Audience personas
     │   └── {persona-slug}.md
     ├── themes/                            # Content themes

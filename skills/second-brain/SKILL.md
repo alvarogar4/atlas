@@ -117,6 +117,7 @@ Files outside the brain (code repos, scratch folders, agent config) keep their a
 | Create, list, edit, or delete competitors  | `entities/competitor.md`                                |
 | Create, list, edit, or delete audiences    | `entities/audience.md`                                  |
 | Plan or view content calendar              | `entities/calendar.md` & `marketing-content/calendar/*` |
+| Save, find or update post ideas            | `entities/ideas.md`                                     |
 
 ### Invisible Actions
 
