@@ -77,6 +77,7 @@ When I ask for analysis:
 | --------------- | ------------------------------------ |
 | Themes          | `marketing/themes/{theme-slug}.md`   |
 | Calendars       | `marketing/calendars/{G}-W{ww}-W{ww}.md` |
+| Post ideas      | `marketing/ideas/YYYY-MM-DD-{topic}.md` |
 | Brand Voice     | `marketing/brand-voice.md`           |
 | Visual Identity | `marketing/visual-identity.md`       |
 | Audiences       | `marketing/audiences/{slug}.md`      |

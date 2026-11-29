@@ -10,6 +10,8 @@ Execute **Basic** config from SKILL.md.
 
 ## Process
 
+0. **Post ideas for a known project** go to `{PROJECT_PATH}/marketing/ideas/` as a dated file instead (see `entities/ideas.md`). Everything else continues below.
+
 1. Get timestamp: `date '+%Y-%m-%d-%H-%M'`
 
 2. Generate a short kebab-case topic from the idea (max 5 words)

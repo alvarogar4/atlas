@@ -45,7 +45,7 @@ Calendar planning is more than CRUD. The planning process:
 2. **Load strategy**: Read `{PROJECT_PATH}/strategy/strategy.md` to align calendar objectives with strategic goals.
 3. **Survey existing content**: List all content folders and their pipeline status (research/plan/draft/review/results).
 4. **Read themes**: Load all active themes for coverage analysis.
-5. **Check the previous calendar**: Read the latest calendar: entries that slipped, the bench and possible extras carry over into the new one.
+5. **Check the previous calendar and open ideas**: Read the latest calendar (entries that slipped and extras carry over) and the open post ideas in `marketing/ideas/` (the bench, see `entities/ideas.md`). Scheduled ideas get `Scheduled: {calendar file}` in their own row.
 6. **Analyze gaps**: Identify weeks without planned content, themes below target frequency, and scheduling conflicts.
 7. **Gather objectives**: Ask user for phase objective and success criteria.
 8. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `audiences/` directories.

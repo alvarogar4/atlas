@@ -125,9 +125,11 @@ Should this content be:
 
 5. **Save:** `${CONTENT_FOLDER}/5_results-${channel}.md`
 
-6. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to siblings in the content folder, calendar entry, quarterly review, and any referenced theme/audience files.
+6. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to siblings in the content folder, calendar entry, the post idea's file, and any referenced theme/audience files.
 
-7. **Series navigation** (if applicable): If this content belongs to a named series, add a series line at the end of the results file per `second-brain/reference/cross-referencing.md`. Update the previous entry's `next` link.
+7. **Post idea**: if the content came from a post idea (`{date}#{n}`, cited in the calendar or `0_context.md`), set its status in `marketing/ideas/` to `Published: {content folder}`.
+
+8. **Series navigation** (if applicable): If this content belongs to a named series, add a series line at the end of the results file per `second-brain/reference/cross-referencing.md`. Update the previous entry's `next` link.
 
 ### Output
 

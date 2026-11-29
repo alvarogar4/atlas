@@ -38,6 +38,11 @@ ls ${PROJECT_PATH}/marketing/content/*/3_draft-*.md 2>/dev/null
 ```
 
 ```bash
+# Open post ideas: the bench (see second-brain/entities/ideas.md)
+grep -l "| Open |" ${PROJECT_PATH}/marketing/ideas/*.md 2>/dev/null
+```
+
+```bash
 # Read the latest calendar: slipped entries, bench and extras carry over
 ls ${PROJECT_PATH}/marketing/calendars/*-W*.md 2>/dev/null | sort | tail -1 | xargs cat 2>/dev/null
 ```
@@ -93,10 +98,12 @@ List available files:
 - Competitors: `ls {PROJECT_PATH}/competitors/*.md`
 - Audiences: `ls {PROJECT_PATH}/marketing/audiences/*.md`
 
-Populate the References column accordingly. Leave empty for entries that don't need specific context.
+Populate the References column accordingly. Leave empty for entries that don't need specific context. Entries that come from a post idea cite its ID (`2026-11-29#2`).
 
 8. **If confirmed**, save the calendar using the Content Calendar template from `second-brain/templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
 
-9. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
+9. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`.
 
-10. **Schedule the next calendar:** if the user keeps a task or to-do system, add a task due in this calendar's last week: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.
+10. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
+
+11. **Schedule the next calendar:** if the user keeps a task or to-do system, add a task due in this calendar's last week: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.
