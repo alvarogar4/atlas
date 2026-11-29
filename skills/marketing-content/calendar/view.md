@@ -1,6 +1,6 @@
 # Calendar: View
 
-**Purpose**: View current quarter marketing calendar summary with theme balance.
+**Purpose**: View the calendar that covers the current week, with theme balance.
 
 ## Setup
 
@@ -8,24 +8,22 @@ Execute **Project** config from `atlas:second-brain`.
 
 ## Process
 
-1. **Determine current quarter:**
+1. **Determine the current ISO week:**
 
 ```bash
-MONTH=$(date +%m)
-YEAR=$(date +%Y)
-QUARTER=$((($MONTH - 1) / 3 + 1))
+WEEK=$(date '+%G-W%V')
 ```
 
 2. **Find current quarter content:**
 
 ```bash
-# List content folders for this quarter
-ls -d ${PROJECT_PATH}/marketing/content/${YEAR}-* 2>/dev/null
+# List content folders (match their dates against the calendar's weeks)
+ls -d ${PROJECT_PATH}/marketing/content/* 2>/dev/null
 ```
 
 ```bash
-# Read calendar file if it exists
-cat ${PROJECT_PATH}/marketing/calendars/${YEAR}-Q${QUARTER}.md 2>/dev/null
+# Find the calendar whose week range contains $WEEK (files are {G}-W{ww}-W{ww}.md)
+ls ${PROJECT_PATH}/marketing/calendars/*-W*.md 2>/dev/null
 ```
 
 3. **Create calendars directory if needed:**
@@ -43,15 +41,14 @@ ls ${PROJECT_PATH}/marketing/themes/*.md 2>/dev/null | head -20
 5. **Generate summary:**
 
 ```
-Marketing Calendar: {Project} - Q{n} {Year}
+Marketing Calendar: {Project} - {G}-W{ww} to W{ww}
 
 ## Overview
 
-| Month | Campaigns | Blog Posts | Primary Theme |
-|-------|-----------|------------|---------------|
-| {Month 1} | {name} | {n} posts | {theme} |
-| {Month 2} | - | {n} posts | {theme} |
-| {Month 3} | {name} | {n} posts | {theme} |
+| Week | Posts | Primary Theme |
+|------|-------|---------------|
+| W{ww} | {n} posts | {theme} |
+| W{ww} | {n} posts | {theme} |
 
 ## Theme Balance
 {Theme 1}: ████████░░ 80% (target: 70%) ✓
@@ -63,5 +60,6 @@ Marketing Calendar: {Project} - Q{n} {Year}
 
 ## Gaps
 - Week {n}: No content planned
-- {Theme}: Below target this quarter
+- {Theme}: Below target in this calendar
+- Calendar ends W{ww}: next one planned? (if not, plan it this week)
 ```

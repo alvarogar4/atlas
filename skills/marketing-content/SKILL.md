@@ -35,7 +35,7 @@ context (0_context.md) → research (1_research.md) → plan (2_plan.md) → wri
 | User intent relates to...                         | Read first                                               |
 | ------------------------------------------------- | -------------------------------------------------------- |
 | Upcoming content, schedule, what's planned        | `calendar/view.md` & `second-brain/entities/calendar.md` |
-| Quarterly planning, content cadence               | `calendar/plan.md` & `second-brain/entities/calendar.md` |
+| Calendar planning, content cadence                | `calendar/plan.md` & `second-brain/entities/calendar.md` |
 | Competitor mentions, positioning, differentiation | `second-brain/entities/competitor.md`                    |
 | Content themes, topic areas, theme balance        | `second-brain/entities/theme.md`                         |
 | Target audience, personas, who we're writing for  | `second-brain/entities/audience.md`                      |
@@ -55,7 +55,7 @@ Entity definitions tell you where the data lives, what structure it follows, and
 | Document content performance                        | `workflow/results.md`                                    |
 | Show content status, pipeline overview              | `workflow/status.md`                                     |
 | View content calendar                               | `calendar/view.md` & `second-brain/entities/calendar.md` |
-| Plan quarterly content                              | `calendar/plan.md` & `second-brain/entities/calendar.md` |
+| Plan the next content calendar                      | `calendar/plan.md` & `second-brain/entities/calendar.md` |
 | Manage content themes (create, list, edit, archive) | `second-brain/entities/theme.md`                         |
 
 ### State Detection

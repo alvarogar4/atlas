@@ -212,7 +212,7 @@ Files linking to {topic}:
 
 Files cross-referenced from matches (via "See also", "Related", "Content", or "Series" links):
 
-- `projects/numia/marketing/calendars/2026-Q1.md` (linked from results file)
+- `projects/numia/marketing/calendars/2026-W05-W08.md` (linked from results file)
 - `projects/numia/marketing/audiences/enterprise-buyers.md` (linked from theme file)
 
 ### By Category

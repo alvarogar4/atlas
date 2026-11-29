@@ -6,9 +6,11 @@ Content calendars define publishing plans with phase objectives, scheduled conte
 
 ## Storage
 
-- **Path**: `{PROJECT_PATH}/marketing/calendars/{year}-Q{n}.md` — one file per period
-- **Type**: Collection (keyed by year-period)
-- **Default cadence**: Quarterly (recommended). The user can change to monthly (`{year}-{MM}.md`) or annual (`{year}.md`) based on their publishing volume.
+- **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md` — one file per calendar, always named by the ISO weeks it covers, whatever its length. `{G}` is the ISO week-numbering year and weeks are two digits (`date '+%G-W%V'`): `2026-W50-W53.md`. A calendar that crosses the year names both years: `2026-W52-2027-W03.md`.
+- **Type**: Collection (keyed by week range)
+- **Length**: agreed with the user for each calendar (step 1 of the planning flow); the name is always the week range. A few weeks (around 4) usually works best: much shorter means planning all the time, and long ranges (12 weeks, a quarter) drift because priorities change quickly in many projects.
+- **No overlaps**: every week belongs to at most one calendar. The next calendar starts the week after the current one ends. To change a week that another calendar already covers, edit that calendar.
+- **Older files**: calendars named another way (`{year}-Q{n}.md`, `{year}-{MM}.md`) stay as they are when they are finished; renaming them breaks the links from content folders. Every new calendar uses the week-range name.
 
 ## Template
 
@@ -16,7 +18,7 @@ Use the Content Calendar template from `templates/calendar.md`.
 
 **Required fields when creating**:
 
-- Period (auto-detect current or next quarter by default; ask user if they prefer a different cadence)
+- Period: the number of weeks agreed with the user, starting the week after the latest calendar ends (or the current week if there is none)
 - Phase objective (high-level goal for the period)
 - Success criteria (2-3 measurable targets)
 - Scheduled content entries (week, date, title, type, theme, objective, references)
@@ -38,23 +40,24 @@ Examples:
 
 Calendar planning is more than CRUD. The planning process:
 
-1. **Period determination**: Default to quarterly. If current quarter has <30 days remaining, target next quarter. Ask user if they prefer a different cadence (monthly, annual).
+1. **Number of weeks**: agree with the user how many weeks this calendar covers. Recommend a few (around 4): very short calendars mean planning all the time, and long ones (12 weeks) drift because priorities change quickly in many projects. Then list `marketing/calendars/`, find the latest calendar's last week, and start the week after it (the current week if there is no calendar yet). Never plan a week another calendar already covers.
 2. **Load strategy**: Read `{PROJECT_PATH}/strategy/strategy.md` to align calendar objectives with strategic goals.
 3. **Survey existing content**: List all content folders and their pipeline status (research/plan/draft/review/results).
 4. **Read themes**: Load all active themes for coverage analysis.
-5. **Check existing calendar**: Read calendar file for target quarter if it exists.
+5. **Check the previous calendar**: Read the latest calendar: entries that slipped, the bench and possible extras carry over into the new one.
 6. **Analyze gaps**: Identify weeks without planned content, themes below target frequency, and scheduling conflicts.
 7. **Gather objectives**: Ask user for phase objective and success criteria.
 8. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `audiences/` directories.
 9. **Write calendar**: Save using template with References column populated.
+10. **Schedule the next one**: if the user keeps a task or to-do system, add a task in the calendar's last week to plan the next calendar, so the next one exists before the current one runs out.
 
 See `marketing-content/calendar/plan.md` for the full planning flow.
 
 ## Calendar Viewing
 
-Read the current quarter's calendar and themes. Display:
+Read the calendar that covers the current week, and themes. Display:
 
-- Monthly overview (campaigns, posts, primary theme per month)
+- Weekly overview (posts and primary theme per week)
 - Theme balance visualization (actual vs target frequency)
 - Upcoming content (next 30 days)
 - Gaps (weeks without content, themes below target)
@@ -63,9 +66,9 @@ See `marketing-content/calendar/view.md` for the view flow.
 
 ## Management
 
-- **Create/Update**: Use the planning flow above. Overwrites existing calendar for the same quarter.
+- **Create/Update**: Use the planning flow above. Updating a calendar edits its own file; never create a second file for weeks it already covers.
 - **View**: Use the viewing flow above.
-- **List**: Show all calendar files across quarters with a summary line per quarter (content count, phase objective).
+- **List**: Show all calendar files in week order with a summary line each (weeks, content count, phase objective).
 
 ## Integration
 

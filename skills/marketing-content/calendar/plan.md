@@ -1,6 +1,6 @@
 # Calendar: Plan
 
-**Purpose**: Plan quarterly content calendar with phase objectives.
+**Purpose**: Plan the next content calendar with phase objectives.
 
 ## Checkpoint Enforcement (CRITICAL)
 
@@ -12,9 +12,10 @@ Execute **Full** config from `atlas:second-brain`.
 
 ## Process
 
-1. **Determine target quarter:**
-   - If current quarter has <30 days remaining, plan next quarter
-   - Otherwise, plan current quarter
+1. **Define the number of weeks with the user:**
+   - Ask how many weeks this calendar should cover. Recommend a few (around 4): a very short calendar means planning all the time, and a long one (12 weeks, a quarter) drifts because priorities change quickly in many projects
+   - Find the latest calendar in `marketing/calendars/` and its last ISO week; the new one starts the week after (or the current week if there is none): `date '+%G-W%V'`
+   - The file is `{G}-W{ww}-W{ww}.md`, e.g. `2026-W50-W53.md` (see `second-brain/entities/calendar.md`). Never cover a week another calendar already has
 
 2. **Load project knowledge:**
 
@@ -36,8 +37,8 @@ ls ${PROJECT_PATH}/marketing/content/*/3_draft-*.md 2>/dev/null
 ```
 
 ```bash
-# Read existing calendar if present
-cat ${PROJECT_PATH}/marketing/calendars/${YEAR}-Q${QUARTER}.md 2>/dev/null
+# Read the latest calendar: slipped entries, bench and extras carry over
+ls ${PROJECT_PATH}/marketing/calendars/*-W*.md 2>/dev/null | sort | tail -1 | xargs cat 2>/dev/null
 ```
 
 4. **Analyze content state:**
@@ -49,12 +50,12 @@ From the loaded knowledge and content survey, build:
 - Audience coverage (which personas are being addressed)
 - Gaps (weeks with no content)
 - Scheduling conflicts
-- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `channels/blog.md`) fall in this quarter. Schedule them as calendar entries alongside new content. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
+- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
 
 5. **Present analysis and gather phase objectives:**
 
 ```
-Quarterly Planning: {Project} - Q{n} {Year}
+Calendar Planning: {Project} - {G}-W{ww} to W{ww}
 
 ## Phase Context
 **Period**: {start date} - {end date}
@@ -78,8 +79,8 @@ Quarterly Planning: {Project} - Q{n} {Year}
 6. **CHECKPOINT — STOP AND WAIT.**
 
 ```
-Save quarterly plan? (y/n)
-This will create: marketing/calendars/{year}-Q{n}.md
+Save calendar? (y/n)
+This will create: marketing/calendars/{G}-W{ww}-W{ww}.md
 ```
 
 7. **Assign per-entry references:**
@@ -93,6 +94,8 @@ List available files:
 
 Populate the References column accordingly. Leave empty for entries that don't need specific context.
 
-8. **If confirmed**, save the calendar using the Content Calendar template from `second-brain/templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{year}-Q{n}.md`.
+8. **If confirmed**, save the calendar using the Content Calendar template from `second-brain/templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
 
-9. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to brand-voice.md, themes, and any existing content folders for scheduled entries.
+9. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
+
+10. **Schedule the next calendar:** if the user keeps a task or to-do system, add a task due in this calendar's last week: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.
