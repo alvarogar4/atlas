@@ -89,7 +89,7 @@ Return:
 - **Next Week Focus**: Top 3 priorities? Important dates?
 - **Atlas's read**: present the recommendations after the user's own answers. The user agrees, changes or rejects each one; record every answer in the table with its outcome, adopted ones also go into the user's planning rules (or wherever they keep standing rules), and rejected or deferred ones stay in the table so later reviews don't propose them again.
 
-5. **File what belongs elsewhere.** The weekly file is a summary of the week with pointers, not the place where project or area knowledge lives. During and after the session, anything that is about a specific project or area goes into that project's or area's folder, and the weekly file links to it:
+5. **File what belongs elsewhere.** The weekly file is a summary of the week with pointers, not the place where project or area knowledge lives. During and after the session, anything worth saving that is about a specific project or area goes into that project's or area's folder, and the weekly file links to it. For example:
    - Clarifications and decisions about a project or area (a new plan, a changed approach, a scope call): into that project's or area's notes, as a new note or an update to the existing one.
    - Recommendations that are about one project or area (not about the week or the user's planning): into that project's or area's notes, with their own table of answers.
    - Facts the user states that a project's notes don't have yet (status, who owns what, what's left to do): into those notes.
