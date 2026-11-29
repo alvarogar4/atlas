@@ -18,7 +18,7 @@ Paths inside wikilinks are **relative to the vault root** (the brain root), with
 related:
   - "[[projects/personal-brand/marketing/brand-voice.md]]"
   - "[[projects/personal-brand/marketing/audiences/technical-tim.md]]"
-  - "[[projects/personal-brand/marketing/calendars/2026-Q1.md]]"
+  - "[[projects/personal-brand/marketing/calendars/2026-W05-W08.md]]"
 ---
 ```
 

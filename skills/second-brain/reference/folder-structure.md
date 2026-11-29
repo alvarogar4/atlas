@@ -145,7 +145,7 @@ project: project-name
 topic: clickhouse-deep-dive
 related:
   - /projects/project-name/marketing/content/2024-12-16_clickhouse-deep-dive/0_context.md
-  - /projects/project-name/marketing/calendars/2024-Q4.md
+  - /projects/project-name/marketing/calendars/2024-W49-W52.md
 ---
 ```
 
