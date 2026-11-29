@@ -14,6 +14,7 @@ Execute **Full** config from `atlas:second-brain`.
 
 1. **Define the number of weeks with the user:**
    - Ask how many weeks this calendar should cover. Recommend a few (around 4): a very short calendar means planning all the time, and a long one (12 weeks, a quarter) drifts because priorities change quickly in many projects
+   - Rename any calendar in `marketing/calendars/` that isn't named by week range (see `second-brain/entities/calendar.md`, Older files) and update its links
    - Find the latest calendar in `marketing/calendars/` and its last ISO week; the new one starts the week after (or the current week if there is none): `date '+%G-W%V'`
    - The file is `{G}-W{ww}-W{ww}.md`, e.g. `2026-W50-W53.md` (see `second-brain/entities/calendar.md`). Never cover a week another calendar already has
    - If the new calendar takes over weeks the previous one still names (it ended early, or its last entries move here), rename the previous file to the weeks it really covered and update every link to it before saving the new one
