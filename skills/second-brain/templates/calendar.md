@@ -1,6 +1,6 @@
 # Calendar Template
 
-Template for content calendars (4 ISO weeks by default; see `entities/calendar.md`).
+Template for content calendars (a range of ISO weeks agreed with the user; see `entities/calendar.md`).
 
 ## Content Calendar Template
 

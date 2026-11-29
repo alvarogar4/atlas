@@ -8,7 +8,7 @@ Content calendars define publishing plans with phase objectives, scheduled conte
 
 - **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md` — one file per calendar, always named by the ISO weeks it covers, whatever its length. `{G}` is the ISO week-numbering year and weeks are two digits (`date '+%G-W%V'`): `2026-W50-W53.md`. A calendar that crosses the year names both years: `2026-W52-2027-W03.md`.
 - **Type**: Collection (keyed by week range)
-- **Default length**: 4 weeks. The user can choose another length for a calendar, but the name stays a week range. Quarterly calendars drift too far from what actually happens to be worth planning at that range.
+- **Length**: agreed with the user for each calendar (step 1 of the planning flow); the name is always the week range. A few weeks (around 4) usually works best: much shorter means planning all the time, and long ranges (12 weeks, a quarter) drift because priorities change quickly in many projects.
 - **No overlaps**: every week belongs to at most one calendar. The next calendar starts the week after the current one ends. To change a week that another calendar already covers, edit that calendar.
 - **Older files**: calendars named another way (`{year}-Q{n}.md`, `{year}-{MM}.md`) stay as they are when they are finished; renaming them breaks the links from content folders. Every new calendar uses the week-range name.
 
@@ -18,7 +18,7 @@ Use the Content Calendar template from `templates/calendar.md`.
 
 **Required fields when creating**:
 
-- Period: the 4 ISO weeks starting the week after the latest calendar ends (or the current week if there is none); ask only if the user wants another length
+- Period: the number of weeks agreed with the user, starting the week after the latest calendar ends (or the current week if there is none)
 - Phase objective (high-level goal for the period)
 - Success criteria (2-3 measurable targets)
 - Scheduled content entries (week, date, title, type, theme, objective, references)
@@ -40,7 +40,7 @@ Examples:
 
 Calendar planning is more than CRUD. The planning process:
 
-1. **Period determination**: List `marketing/calendars/`, find the latest calendar's last week, and plan the 4 weeks after it (the current week if there is no calendar yet). Never plan a week another calendar already covers.
+1. **Number of weeks**: agree with the user how many weeks this calendar covers. Recommend a few (around 4): very short calendars mean planning all the time, and long ones (12 weeks) drift because priorities change quickly in many projects. Then list `marketing/calendars/`, find the latest calendar's last week, and start the week after it (the current week if there is no calendar yet). Never plan a week another calendar already covers.
 2. **Load strategy**: Read `{PROJECT_PATH}/strategy/strategy.md` to align calendar objectives with strategic goals.
 3. **Survey existing content**: List all content folders and their pipeline status (research/plan/draft/review/results).
 4. **Read themes**: Load all active themes for coverage analysis.

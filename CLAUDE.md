@@ -76,7 +76,7 @@ When I ask for analysis:
 | Component       | Location                             |
 | --------------- | ------------------------------------ |
 | Themes          | `marketing/themes/{theme-slug}.md`   |
-| Calendars       | `marketing/calendars/{G}-W{ww}-W{ww}.md` (4 weeks by default) |
+| Calendars       | `marketing/calendars/{G}-W{ww}-W{ww}.md` |
 | Brand Voice     | `marketing/brand-voice.md`           |
 | Visual Identity | `marketing/visual-identity.md`       |
 | Audiences       | `marketing/audiences/{slug}.md`      |
@@ -313,7 +313,7 @@ Projects are isolated silos for different businesses/clients. Folders are create
 7. Define visual identity → Colors, style, mood
 8. Define audience personas → Demographics, goals, pain points
 9. Add content themes → Topic areas with guidelines
-10. Plan the content calendar (4 weeks) → Phase objectives, scheduled content
+10. Plan the content calendar → Number of weeks, phase objectives, scheduled content
 11. Define content context → Angle, constraints, tone, framing decisions
 12. Research a content topic → Sources, angle, differentiation
 13. Plan content → Unified brief with per-channel outlines

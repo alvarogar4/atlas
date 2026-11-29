@@ -1,6 +1,6 @@
 # Calendar: Plan
 
-**Purpose**: Plan the next content calendar (4 weeks by default) with phase objectives.
+**Purpose**: Plan the next content calendar with phase objectives.
 
 ## Checkpoint Enforcement (CRITICAL)
 
@@ -12,9 +12,9 @@ Execute **Full** config from `atlas:second-brain`.
 
 ## Process
 
-1. **Determine the weeks:**
-   - Find the latest calendar in `marketing/calendars/` and its last ISO week
-   - Plan the 4 weeks after it (or from the current week if there is none): `date '+%G-W%V'`
+1. **Define the number of weeks with the user:**
+   - Ask how many weeks this calendar should cover. Recommend a few (around 4): a very short calendar means planning all the time, and a long one (12 weeks, a quarter) drifts because priorities change quickly in many projects
+   - Find the latest calendar in `marketing/calendars/` and its last ISO week; the new one starts the week after (or the current week if there is none): `date '+%G-W%V'`
    - The file is `{G}-W{ww}-W{ww}.md`, e.g. `2026-W50-W53.md` (see `second-brain/entities/calendar.md`). Never cover a week another calendar already has
 
 2. **Load project knowledge:**
