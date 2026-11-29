@@ -10,7 +10,8 @@ Content calendars define publishing plans with phase objectives, scheduled conte
 - **Type**: Collection (keyed by week range)
 - **Length**: agreed with the user for each calendar (step 1 of the planning flow); the name is always the week range. A few weeks (around 4) usually works best: much shorter means planning all the time, and long ranges (12 weeks, a quarter) drift because priorities change quickly in many projects.
 - **No overlaps**: every week belongs to at most one calendar. The next calendar starts the week after the current one ends. To change a week that another calendar already covers, edit that calendar.
-- **Older files**: calendars named another way (`{year}-Q{n}.md`, `{year}-{MM}.md`) stay as they are when they are finished; renaming them breaks the links from content folders. Every new calendar uses the week-range name.
+- **Moving entries to a later calendar**: when a calendar ends early, or its last weeks' entries move to a new calendar, rename the old calendar to the weeks it actually covers (`2026-W45-W49.md` → `2026-W45-W48.md`) and update every link to it in the brain. Two calendars never claim the same week, even when one of them is finished.
+- **Older files**: finished calendars named another way (`{year}-Q{n}.md`, `{year}-{MM}.md`) keep their names unless they overlap a newer calendar; then rename them to their real week range and update the links. Every new calendar uses the week-range name.
 
 ## Template
 
