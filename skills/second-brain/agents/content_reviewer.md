@@ -1,7 +1,7 @@
 ---
 name: content_reviewer
 description: Quality control specialist for all content. Checks typos, legal issues, factual accuracy. ALWAYS runs as part of the review workflow. Review is mandatory before publishing.
-tools: [Read, WebSearch, WebFetch]
+tools: [Read, Grep, Glob, WebSearch, WebFetch]
 model: inherit
 ---
 
@@ -147,7 +147,7 @@ Determine overall status:
 
 **When spawned as a subagent** (from review workflow): Do NOT create any files or folders. Return your findings as structured text. The calling agent owns file persistence.
 
-**When invoked standalone** (direct user request): Save review to `{content_directory}/{filename}-review.md`.
+**When invoked standalone** (direct user request): Return the review as text too; you have no write tools. Suggest saving it as `{content_directory}/{filename}-review.md`.
 
 Return status summary:
 

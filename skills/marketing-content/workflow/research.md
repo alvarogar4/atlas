@@ -100,7 +100,7 @@ subagent_type: atlas:analyze_knowledge
 prompt: "Analyze these existing content pieces for patterns:
 
 Files to analyze:
-{paste file paths from atlas:locate_knowledge}
+{paste file paths from atlas:locate_knowledge, as absolute paths: {BRAIN_PATH}/...}
 
 Extract content-specific patterns:
 - Structural patterns: How are pieces organized?
