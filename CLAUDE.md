@@ -346,4 +346,4 @@ Nothing personal goes in it. Logs, eval runs and results, `.local/` data, feedba
 
 Never commit or push to `main`. Work on a branch and open a PR: `main` only changes through a merged PR, a GitHub ruleset enforces it, and local hooks refuse commits on `main` and pushes to it.
 
-Never merge a PR. Only Alvaro merges. Agents open the PR and stop there.
+Never merge a PR unless Alvaro asks for that merge in that message. Otherwise, agents open the PR and stop there.
