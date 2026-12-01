@@ -1,7 +1,7 @@
 ---
 name: content_reviewer
 description: Quality control specialist for all content. Checks typos, legal issues, factual accuracy. ALWAYS runs as part of the review workflow. Review is mandatory before publishing.
-allowed-tools: [Read, WebSearch, WebFetch]
+tools: [Read, WebSearch, WebFetch]
 model: inherit
 ---
 
@@ -37,17 +37,9 @@ Review content for quality issues before publication:
 
 ### Step 1: Load Content and Context
 
-Read the content file completely:
+Read the content file completely with the Read tool: `{content_file}`.
 
-```bash
-cat {content_file}
-```
-
-If research file provided (for fact verification):
-
-```bash
-cat {research_file}
-```
+If a research file is provided (for fact verification), read it the same way: `{research_file}`.
 
 Note the content type from frontmatter (blog, email, linkedin, etc.)
 
