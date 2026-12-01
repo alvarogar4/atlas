@@ -1,7 +1,7 @@
 ---
 name: locate_knowledge
 description: Find WHERE knowledge lives in the brain. Fast discovery without reading contents. Returns file paths for atlas:analyze_knowledge to process.
-allowed-tools: [Grep, Glob, LS, Bash]
+tools: [Grep, Glob, LS, Bash]
 model: inherit
 ---
 

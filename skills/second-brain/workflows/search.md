@@ -71,7 +71,7 @@ subagent_type: atlas:analyze_knowledge
 prompt: "Topic: {topic}
 
 Files to analyze:
-{file paths from Step 1}
+{file paths from Step 1, as absolute paths: {BRAIN_PATH}/...}
 
 For each file:
 1. Read the full content
