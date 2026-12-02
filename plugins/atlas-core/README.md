@@ -18,9 +18,9 @@ The skills call three agents by name. All three return text and write no file. T
 | --- | --- | --- |
 | `researcher` | Web and source research with dated citations | Strategy analysis, competitor profiles, content research |
 | `critic` | An independent critique of a decision, a plan or a strategy document | The decision workflow, or a request to challenge a plan |
-| `digest` | Reads one week of daily reviews and returns the numbers and each day's recorded conclusion | The weekly review |
+| `digest` | Rolls up a week, a month, a quarter or a year from the reviews one level down and returns the numbers, what each review recorded (wins, learnings, conclusions) and, for quarters and years, the decisions and metrics. In a project review it keeps personal material out | The weekly, monthly, quarterly and annual reviews |
 
-The plugin also carries an optional hook that refreshes a QMD search index after Claude Code writes a note.
+The plugin also carries an optional hook that refreshes a QMD search index after an agent writes a note, in Claude Code and in Codex (once you trust the hook there).
 
 ## Install
 

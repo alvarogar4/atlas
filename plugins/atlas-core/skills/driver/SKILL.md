@@ -42,7 +42,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 
 ## Agents
 
-This skill has one agent, `digest` (`agents/digest.md`). Step 2 of the Weekly workflow starts it. It reads the week's daily reviews, and the user's task, calendar and to-do sources when it has the tools, and returns the numbers plus the conclusion each day recorded. It writes no file.
+This skill has one agent, `digest` (`agents/digest.md`). Step 2 of the Weekly and of the Monthly workflow starts it, and the `strategy` skill calls it for the quarterly and annual reviews. It rolls up one period from the reviews one level down (a week's dailies, a month's weekly reviews, a quarter's or a year's monthly reviews), plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers plus the conclusion each review recorded. It writes no file.
 
 ## Works with
 

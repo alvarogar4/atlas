@@ -104,10 +104,11 @@ A proposal written for a prospect or a client is a sales document. If the `atlas
 
 ## Agents
 
-Two agents work for this skill. Both return text and write no file.
+Three agents work for this skill. All three return text and write no file.
 
 - `researcher` (`../second-brain/agents/researcher.md`) finds outside facts with dated sources. Step 4 of `workflows/analyze.md` starts it, one per competitor or question.
 - `critic` (`agents/critic.md`) reads a decision, a plan or a strategy document without the author's conclusion and returns the strongest objections. Step 5 of `workflows/decision.md` starts it, and so does **Critique on request** above.
+- `digest` (`../driver/agents/digest.md`) rolls up a quarter or a year from its monthly reviews and the strategy files and decisions of the period, and returns the numbers and what each review recorded. Step 4 of both cadences in `workflows/strategic-review.md` starts it.
 
 ## Storage
 

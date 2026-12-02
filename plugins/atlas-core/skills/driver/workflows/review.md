@@ -45,16 +45,18 @@ Keep the day's file as a draft during the day if the user shares notes; the wrap
 
 1. **Get the week.** A week the user names wins ("last week", "W48", a date inside it). Only when they name none is it the current one: `date '+%G-W%V'` (ISO week-numbering year, so the folder matches the dailies around New Year). Work out its Monday and its Sunday, and check the Monday: `date -j -f %Y-%m-%d {Monday} '+%G-W%V %u'` (macOS) or `date -d {Monday} '+%G-W%V %u'` (GNU) prints the week and `1`. Every step below, and the folder `areas/reviews/{YYYY-WXX}/`, uses that week and those two days, never today's.
 
-2. **Gather the week with the `digest` agent** (named step, always, before the prep and the questions). It keeps the week's dailies and the tool output out of this conversation. The week, its first day and its last day are the ones from step 1, never today's. First list the project roots: every folder in `{BRAIN_PATH}/projects/`, plus the folder of each `ATLAS_PATH_<NAME>` key whose project has no folder there (list the keys as `../second-brain/SKILL.md` → **Project**, step 2, shows). In each root, list the content results written in that week, paths only: `find "{project root}" -name '5_results*.md' -newermt "{day before the first day} 23:59:59" ! -newermt "{last day} 23:59:59"` (macOS `find` compares whole seconds, so these bounds keep a file saved at midnight in the week that starts then). Check every root's `AGENTS.md` or `STRUCTURE.md` for an external knowledge source too, whether or not the find printed anything: a project can keep its results only in that source. Then:
+2. **Gather the week with the `digest` agent** (named step, always, before the prep and the questions). It keeps the week's dailies and the tool output out of this conversation. The week, its first day and its last day are the ones from step 1, never today's. First list the project roots: every folder in `{BRAIN_PATH}/projects/`, plus the folder of each `ATLAS_PATH_<NAME>` key whose project has no folder there (list the keys as `../second-brain/SKILL.md` → **Project**, step 2, shows). In each root, list the content results written in that week, paths only: `find "{project root}" -name '5_results*.md' -newermt "{day before the first day} 23:59:59" ! -newermt "{last day} 23:59:59"` (macOS `/usr/bin/find` compares whole seconds, so these bounds keep a file saved at midnight in the week that starts then; GNU find and bfs, which Claude Code's shell runs as `find`, compare fractions of a second, so a file saved after 23:59:59 and before midnight lands in the week that starts at that midnight: when that matters, check the candidates from the adjacent week with `stat`). Check every root's `AGENTS.md` or `STRUCTURE.md` for an external knowledge source too, whether or not the find printed anything: a project can keep its results only in that source. Then:
 
 ```
 subagent_type: atlas-core:digest
-prompt: "Week: {YYYY-WXX}, {first day YYYY-MM-DD} to {last day YYYY-MM-DD}
+prompt: "Cadence: weekly. Period: {YYYY-WXX}, {first day YYYY-MM-DD} to {last day YYYY-MM-DD}
 Brain root: {BRAIN_PATH}
-Daily reviews: {BRAIN_PATH}/areas/reviews/{YYYY-WXX}/
-Previous weekly review: {absolute path, or 'none'}
-Content results, one line per project that has results files or a knowledge source: {absolute project root}: {the absolute paths the find printed under it, or 'results: none'}; knowledge source: {the external source its AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}. Or 'none'.
+Units: the daily reviews in {BRAIN_PATH}/areas/reviews/{YYYY-WXX}/
+Previous review: {the previous weekly review, absolute path, or 'none'}
+Projects, one line per project that has results files or a knowledge source: {absolute project root}: {the absolute paths the find printed under it, or 'results: none'}; knowledge source: {the external source its AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}. Or 'none'.
 Other sources to query: {the user's task or time-block system, calendar and to-do list, as the brain or the user names them; or 'none'}
+Decisions and analyses: none
+Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAIN_PATH}/projects, {BRAIN_PATH}/areas, {BRAIN_PATH}/resources, {BRAIN_PATH}/inbox and {BRAIN_PATH}/archives.
 
 Return the Digest block defined in your instructions. Do NOT create or change any file."
 ```
@@ -107,11 +109,25 @@ Wait for it: the next steps are built on its block, the "Recorded conclusions" t
 
 1. **Get the month.** A month the user names wins ("last month", "November"). Only when they name none is it the current one: `date '+%Y-%m'`. Work out its last day and the day before its first day (the last day of the previous month); every step below uses that calendar month.
 
-2. **Gather the month.** List what changed without reading it all: `find "{BRAIN_PATH}/projects" "{BRAIN_PATH}/areas" "{BRAIN_PATH}/resources" "{BRAIN_PATH}/inbox" "{BRAIN_PATH}/archives" -name '*.md' -newermt "{day before the first day} 23:59:59" ! -newermt "{last day} 23:59:59" | sed "s|{BRAIN_PATH}/||" | cut -d/ -f1-2 | sort | uniq -c | sort -rn`. Note the folders with the most activity and the decisions made (`areas/decisions/`, `areas/*/decisions/`).
+2. **Gather the month with the `digest` agent** (named step, always, before the questions). It keeps the month's weekly reviews, the dailies it opens for a missing or thin week and the list of changed files out of this conversation. The month, its first day and its last day are the ones from step 1. List the project roots and check each one's `AGENTS.md` or `STRUCTURE.md` for an external knowledge source, as step 2 of Weekly does (no results find: the weekly reviews hold the content numbers). List the weeks that have a day in the month (the week of its first day and of each Monday in it, worked out as step 1 of Weekly does) and, for each, its weekly review or "missing". Then:
 
-3. Read the month's weekly reviews (`areas/reviews/{YYYY-WXX}/{YYYY-WXX}-weekly.md`) to synthesize; open the daily reviews in the same folders only when a weekly one is missing or thin.
+```
+subagent_type: atlas-core:digest
+prompt: "Cadence: monthly. Period: {YYYY-MM}, {first day YYYY-MM-DD} to {last day YYYY-MM-DD}
+Brain root: {BRAIN_PATH}
+Units, one line per week that has a day in the month: {YYYY-WXX}: {BRAIN_PATH}/areas/reviews/{YYYY-WXX}/{YYYY-WXX}-weekly.md, or 'missing'
+Previous review: {the previous month's {BRAIN_PATH}/areas/reviews/{YYYY-MM}-monthly.md, or 'none'}
+Projects, one line per project that declares a knowledge source: {absolute project root}; knowledge source: {the external source its AGENTS.md or STRUCTURE.md declares, as that file names it}. Or 'none'.
+Other sources to query: none
+Decisions and analyses: none
+Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAIN_PATH}/projects, {BRAIN_PATH}/areas, {BRAIN_PATH}/resources, {BRAIN_PATH}/inbox and {BRAIN_PATH}/archives.
 
-4. Walk through monthly questions:
+Return the Digest block defined in your instructions. Do NOT create or change any file."
+```
+
+Wait for it: the questions are built on its block, the "Recorded conclusions" and "Wins, learnings, goals and projects" tables and the decision files it names under Files changed included, so do not read the weekly reviews yourself. If the agent type is not available, follow `agents/digest.md` yourself.
+
+3. Walk through monthly questions:
 
 - **Accomplishments**: What did you complete? Goal progress?
 - **Learnings**: New knowledge or skills? Insights?
@@ -119,4 +135,4 @@ Wait for it: the next steps are built on its block, the "Recorded conclusions" t
 - **Projects**: Status updates? Completions or starts?
 - **Next Month**: Goals? Adjustments needed?
 
-5. Save using the Monthly Review template from `templates/review.md`. Path from `../second-brain/reference/folder-structure.md` (brain-level reviews).
+4. Save using the Monthly Review template from `templates/review.md`. Path from `../second-brain/reference/folder-structure.md` (brain-level reviews).
