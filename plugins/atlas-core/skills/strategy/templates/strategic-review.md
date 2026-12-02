@@ -13,6 +13,7 @@ Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brai
 captured: {timestamp}
 type: review
 period: {YYYY-QX}
+scope: {personal, or the project name}
 ---
 
 # Quarterly Review: {Quarter Year}
@@ -85,6 +86,7 @@ period: {YYYY-QX}
 captured: {timestamp}
 type: review
 period: {YYYY}
+scope: {personal, or the project name}
 ---
 
 # Annual Review: {Year}
