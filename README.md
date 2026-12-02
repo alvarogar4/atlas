@@ -10,7 +10,7 @@ Atlas is five focused plugins for Claude Code that also load as standard [Agent 
 | `atlas-writing` | 4.0.0 | `humanizer` (43 patterns and a linter), `translator` (18 patterns) | | |
 | `atlas-marketing` | 4.0.0 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
 | `atlas-media` | 4.0.0 | `images`, `diagrams`, `video` | | `atlas-marketing` |
-| `atlas-customers` | 1.0.0 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
+| `atlas-customers` | 2.0.0 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
 
 ## Install
 
@@ -119,7 +119,7 @@ Content review reports written by 3.x do not record which draft they checked, so
 ## Notes
 
 - **Not an Anthropic product.** Atlas is independent. Every plugin name starts with `atlas-` so it cannot be confused with Anthropic's own `marketing`, `sales`, `brand-voice` or `design` plugins, or with any other marketplace. If you have both, call an Atlas skill by its full name, for example `/atlas-marketing:content`.
-- **`atlas-customers` starts at 1.0.0.** It is new in this marketplace: its customer success skill was developed separately and had no version. The other four continue from 3.x, so they start at 4.0.0.
+- **`atlas-customers` starts at 2.0.0.** It is new in this marketplace. Its customer success skill was developed separately without a version number, so that standalone skill counts as 1.0.0 and the plugin is the next major version. The other four continue from 3.x, so they start at 4.0.0.
 
 ## Configuration
 
