@@ -1,6 +1,7 @@
 #!/bin/sh
-# PostToolUse hook (Write|Edit). When an agent writes a Markdown note inside the brain, re-read
-# changed notes into QMD's index in the background, so the note is searchable at once.
+# PostToolUse hook (Write|Edit, which Codex also matches for apply_patch). When an agent writes
+# a Markdown note inside the brain, re-read changed notes into QMD's index in the background, so
+# the note is searchable at once. A Codex patch counts only when Codex applied it on this machine.
 #
 # Off unless the Atlas config has ATLAS_QMD_REFRESH=1 and ATLAS_QMD_CMD is the absolute path of
 # an executable. It only ever runs `<qmd> update`, from the brain folder. It is an

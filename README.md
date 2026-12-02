@@ -137,7 +137,7 @@ A skill uses an exported variable of the same name (`ATLAS_BRAIN_PATH`, an `ATLA
 
 When `ATLAS_BRAIN_PATH` points at a folder that does not exist, or the config file is there and cannot be read, the skills stop and say so; they do not fall back to the current folder.
 
-The automatic QMD refresh after an agent writes a note works in Claude Code only, through its `Write` and `Edit` tools; in other agents, `second-brain` refreshes the index before the first search of a session.
+The automatic QMD refresh after an agent writes a note runs in Claude Code, after its `Write` and `Edit` tools, and in Codex when `atlas-core` is installed as a Codex plugin, after its `apply_patch` tool, for patches Codex applies on this machine. Codex runs a plugin hook only once you trust it in `/hooks`, and asks again when an update changes the hook's script. Skills installed with `npx skills` and other agents have no hook: there, `second-brain` refreshes the index before the first search of a session.
 
 ## Repo layout
 
