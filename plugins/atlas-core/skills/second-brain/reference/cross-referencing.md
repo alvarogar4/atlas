@@ -4,7 +4,7 @@
 
 ## Why Cross-References Matter
 
-1. **Agent discovery**: `locate_knowledge` and `analyze_knowledge` follow the `related` property to find connected files
+1. **Agent discovery**: Search and recall follow the `related` property to find connected files
 2. **Graph navigation**: Obsidian renders `related` wikilinks as edges in the graph view, forming navigable clusters
 
 ## The `related` Property
@@ -16,9 +16,9 @@ Paths inside wikilinks are **relative to the vault root** (the brain root), with
 ```yaml
 ---
 related:
-  - "[[projects/personal-brand/marketing/brand-voice.md]]"
-  - "[[projects/personal-brand/marketing/audiences/technical-tim.md]]"
-  - "[[projects/personal-brand/marketing/calendars/2026-W05-W08.md]]"
+  - "[[projects/acme-app/marketing/brand-voice.md]]"
+  - "[[projects/acme-app/marketing/audiences/technical-tim.md]]"
+  - "[[projects/acme-app/marketing/calendars/2026-W05-W08.md]]"
 ---
 ```
 
@@ -37,7 +37,7 @@ Add paths to files that are **directly related** to the current file:
 
 ### Rules
 
-- Use wikilink syntax with vault-root paths, no leading `/` (e.g., `"[[projects/personal-brand/context.md]]"`)
+- Use wikilink syntax with vault-root paths, no leading `/` (e.g., `"[[projects/acme-app/context.md]]"`)
 - Always link to files, never to directories
 - Quote wikilinks in YAML (`- "[[path]]"`) so the YAML parser treats brackets as a string
 - No bidirectional maintenance needed — Obsidian shows incoming links in the backlinks panel automatically

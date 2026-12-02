@@ -9,29 +9,9 @@
    - What's the scope? (company, product, market, initiative)
    - What's driving this need for analysis?
 
-2. **Find existing knowledge**:
+2. **Find existing knowledge.** When the task has a project, first read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` and the competitor profiles in `{PROJECT_PATH}/competitors/` that the question touches (all of them for a competitive or positioning question). Then search the brain yourself with the routing in `../second-brain/reference/search-tools.md` for the rest: past analyses in `resources/strategy/`, decisions in `areas/`, and the other files in `{PROJECT_PATH}/strategy/`. Of those, read the 3 to 5 most relevant. If more than about 10 files matter, hand the reading to one general-purpose subagent: give it the absolute paths and the question, tell it not to create files, and ask for a briefing with file references. Its prompt also names, as absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source to query as well, when the project declares one.
 
-```
-subagent_type: atlas:locate_knowledge
-prompt: "Find all files related to '{topic}' strategy in {BRAIN_PATH}/
-
-Search in:
-- resources/strategy/ - Past strategic analyses
-- areas/ - Related decisions (general and area-scoped)
-- projects/ - Active initiatives related to topic
-- {PROJECT_PATH}/strategy/ - Project-level strategic analyses and decisions (if project active)
-
-Search for:
-- Files containing '{topic}', 'strategy', 'market', 'competitors'
-- Files tagged with #strategy or #{topic}
-
-Return:
-- File paths grouped by type (analysis, decision, project)
-- Dates and status
-- Brief relevance summary"
-```
-
-3. **Select appropriate framework** from the Framework Selection Guide in `atlas:business-strategy`.
+3. **Select appropriate framework** from the Framework Selection Guide in this skill's SKILL.md.
 
 If the right framework isn't obvious from the question, ask the user:
 
@@ -42,30 +22,37 @@ Which angle would be most useful?
 
 **CHECKPOINT — STOP AND WAIT** for user to confirm framework choice.
 
-4. **Spawn strategist with framework and file paths:**
+4. **Research outside facts** (named step). When the framework needs facts from outside the notes (PESTEL, Porter's Five Forces, competitive analysis, market sizing, any claim about a competitor or a market), start the `researcher` agent, one per competitor or question, in parallel:
 
 ```
-subagent_type: atlas:strategist
-prompt: "Strategic analysis for: {topic}
+subagent_type: atlas-core:researcher
+prompt: "Research question: {one question, or one competitor with its website}
+Why: {the framework and the decision this feeds}
+Existing notes to read first (absolute paths): {paths from step 2, or 'none'}
+Project root: {PROJECT_PATH, or 'none'}
+Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
 
-Files to read for additional context:
-{file paths from atlas:locate_knowledge}
-
-Framework to apply: {selected framework}
-
-Provide analysis following the framework structure with:
-- Current state assessment
-- Key insights
-- Strategic options
-- Recommended direction
-- Implementation considerations
-
-If there are too many files or they are too large to read directly, spawn atlas:analyze_knowledge to synthesize them first, then work from that briefing."
+Return the Research block defined in your instructions, every finding with its URL and dates. Do NOT create or change any file."
 ```
 
-5. **Save**:
+Skip this step for a framework that only uses what the notes already hold (a SWOT from known facts, Eisenhower, ICE or RICE, OKRs). If the agent type is not available, follow `../second-brain/agents/researcher.md` yourself.
 
-Resolve scope using `SKILL.md` routing, then look up the correct path from `reference/folder-structure.md`.
+5. **Apply the framework yourself.** Read `frameworks/{file}` for the framework chosen in step 3 and work through every section of it with the project data, the existing knowledge from step 2 and the research from step 4. Then go beyond filling it in: give the key insights, the options with their trade-offs, a recommendation and the next steps. A gap in the data becomes an open question for the user, never a guess.
+
+**Common combinations.** Some questions need more than one framework. Apply them in this order:
+
+| Question | Frameworks, in order |
+| --- | --- |
+| Market entry | Porter's Five Forces, PESTEL, SWOT, then a go or no-go recommendation |
+| Business model review | Business Model Canvas, then Blue Ocean |
+| Competitive strategy | The competitor profiles, Porter's Five Forces, Value Chain |
+| Startup validation | Lean Canvas, Jobs-to-be-Done, then the riskiest assumptions |
+| Quarterly planning | Last quarter's OKRs, SWOT, then 3 to 5 objectives |
+| Prioritization | Eisenhower, then ICE or RICE |
+
+6. **Save**:
+
+Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
 
 ```bash
 mkdir -p {resolved_path}
@@ -73,7 +60,7 @@ mkdir -p {resolved_path}
 
 Save using the Strategic Analysis template from `templates/analysis.md`.
 
-6. **Output summary**:
+7. **Output summary**:
 
 ```
 Strategic analysis complete: {path}

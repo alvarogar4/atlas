@@ -1,9 +1,9 @@
 # Knowledge Base Folder Structure
 
-**This is the default Atlas folder structure** — the fallback used when a project does not pin its own. All other skills reference this.
+This is the default Atlas layout: the one map of the whole brain. A plugin that works without `atlas-core` carries only the part it owns.
 
 > [!important] A project's `STRUCTURE.md` overrides this document.
-> If the active project has a `STRUCTURE.md` at its root (`{PROJECT_PATH}/STRUCTURE.md`), that file is **authoritative** for that project's folder layout, file naming, frontmatter, and cross-link style. Use this document only as the fallback for whatever the project's `STRUCTURE.md` does not specify. See `SKILL.md` → Config → [Project Structure Spec](../SKILL.md#project-structure-spec).
+> If the task's project has a `STRUCTURE.md` at its root (`{PROJECT_PATH}/STRUCTURE.md`), that file is **authoritative** for that project's folder layout, file naming, frontmatter, and cross-link style. Use this document only as the fallback for whatever the project's `STRUCTURE.md` does not specify. See `SKILL.md` → [Project Structure Spec](../SKILL.md#project-structure-spec).
 
 ## Brain Root
 
@@ -33,9 +33,21 @@
 │   └── strategy/               # Strategic analyses (non-project)
 │       └── {topic}/
 │           └── YYYY-MM-DD-analysis.md
-├── .context/                   # Preferences, patterns
+├── .rules/                     # The user's own setup facts and rules, read by agents on demand. Never a capture target
 └── archives/                   # Completed/inactive items
 ```
+
+## Who owns what
+
+| Folder | Owner |
+| --- | --- |
+| `inbox/`, `areas/`, `resources/`, `archives/`, `projects/{name}/README.md`, `context.md`, `dashboard.base`, `competitors/` | `atlas-core:second-brain` |
+| `areas/reviews/` | `atlas-core:driver` (daily, weekly, monthly) and `atlas-core:strategy` (quarterly, annual) |
+| `areas/decisions/`, `areas/{area}/decisions/`, `resources/strategy/`, `projects/{name}/strategy/` | `atlas-core:strategy` |
+| `projects/{name}/marketing/brand-voice.md`, `visual-identity.md`, `audiences/` | `atlas-marketing:brand` |
+| `projects/{name}/marketing/themes/`, `calendars/`, `ideas/` | `atlas-marketing:editorial` |
+| `projects/{name}/marketing/content/` | `atlas-marketing:content` and `content-review`; `resources/` inside a content folder is filled by `atlas-media` |
+| `.rules/` | The user. Agents read it on demand and never capture into it |
 
 ## Git Isolation
 
@@ -43,13 +55,13 @@ Projects that need their own git history (e.g., client projects, open-source wor
 
 ```gitignore
 # In {BRAIN_PATH}/.gitignore
-projects/obsessiondb/
+projects/acme-app/
 projects/client-project/
 ```
 
 These projects are managed identically to any other project — the only difference is git tracking.
 
-**Brain-level PARA** (inbox, areas, resources, archives) always uses `ATLAS_BRAIN_PATH`, regardless of which project is active.
+**Brain-level PARA** (inbox, areas, resources, archives) always uses `ATLAS_BRAIN_PATH`, whatever project the task is about.
 
 ## Project Structure
 
@@ -101,7 +113,7 @@ Each project under `projects/{project-name}/`:
 
 ```bash
 # Brain-level directories
-mkdir -p {BRAIN_PATH}/{inbox,projects,areas,resources,archives,.context}
+mkdir -p {BRAIN_PATH}/{inbox,projects,areas,resources,archives,.rules}
 mkdir -p {BRAIN_PATH}/areas/{decisions,reviews}
 mkdir -p {BRAIN_PATH}/resources/{market,strategy}
 
@@ -144,9 +156,9 @@ created: 2024-12-16
 modified: 2024-12-16
 tags: [marketing, content]
 project: project-name
-topic: clickhouse-deep-dive
+topic: pricing-deep-dive
 related:
-  - /projects/project-name/marketing/content/2024-12-16_clickhouse-deep-dive/0_context.md
+  - /projects/project-name/marketing/content/2024-12-16_pricing-deep-dive/0_context.md
   - /projects/project-name/marketing/calendars/2024-W49-W52.md
 ---
 ```
@@ -216,57 +228,24 @@ mv {BRAIN_PATH}/inbox/{file}.md {BRAIN_PATH}/projects/{project}/{file}.md
 mv {BRAIN_PATH}/projects/{project}/ {BRAIN_PATH}/archives/
 ```
 
-## Plugin-Level: Templates
+## Where the templates and definitions live
 
-Project asset templates live in the plugin source (not the brain):
+The templates, and the definitions of how each file is created and managed, live in the skills. The brain holds only the files made from them.
 
-```
-skills/second-brain/templates/
-├── readme.md           # Project README
-├── context.md          # Project context
-├── strategy.md         # Project strategy
-├── brand-voice.md      # Brand voice guidelines
-├── visual-identity.md  # Visual identity guidelines
-├── audience.md         # Audience persona
-├── competitor.md       # Competitor profile
-├── calendar.md         # Content calendar
-└── theme.md            # Content theme
-```
-
-## Plugin-Level: Foundation Definitions
-
-Foundation definitions live in the plugin source (not the brain). They define how project-level foundational documents (context, strategy, brand voice, visual identity) are created and managed:
-
-```
-skills/second-brain/foundations/
-├── context.md          # Project context definition
-├── strategy.md         # Project strategy definition
-├── brand-voice.md      # Brand voice definition
-└── visual-identity.md  # Visual identity definition
-```
-
-## Plugin-Level: Entity Definitions
-
-Entity definitions live in the plugin source (not the brain). They define how collection entities (themes, competitors, audiences, calendars) are managed:
-
-```
-skills/second-brain/entities/
-├── project.md      # Project CRUD + link/unlink
-├── theme.md        # Content theme CRUD
-├── competitor.md   # Competitor profile CRUD
-├── audience.md     # Audience persona CRUD
-└── calendar.md     # Content calendar planning/viewing
-```
-
-These files define purpose, storage paths, templates, and management behavior. The AI handles operations from these definitions.
+| What | Where |
+| --- | --- |
+| Project, context and competitor | This skill: `entities/project.md`, `foundations/context.md`, `entities/competitor.md`, and their templates in `templates/` |
+| Strategy | The `strategy` skill: `../strategy/foundations/strategy.md` and `../strategy/templates/strategy.md` |
+| Brand voice, visual identity and audience | `atlas-marketing:brand` |
+| Theme, calendar and ideas | `atlas-marketing:editorial` |
 
 ## Tag Conventions
 
 Broad categories. Hierarchical tags via `/` are supported for sub-categorization:
 
-- Topics: `#marketing`, `#strategy`, `#architecture`, `#trading`
+- Topics: `#marketing`, `#strategy`, `#architecture`
 - Types: `#idea`, `#decision`, `#learning`, `#reference`
 - Status: `#urgent`, `#blocked`, `#review`
-- Projects: `#project/obsessiondb`, `#project/gymbros`
+- Projects: `#project/acme-app`, `#project/side-project`
 - Content: `#content/blog`, `#content/linkedin`
-- `architecture`, `trading`, `product`
+- `architecture`, `product`

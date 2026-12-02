@@ -1,42 +1,61 @@
 ---
-name: business-strategy
-description: Business strategy frameworks and patterns. Use when discussing strategy, business model, competitive positioning, market analysis, or major business decisions.
+name: strategy
+description: Business strategy for a project or a question. Apply a framework (SWOT, Porter's Five Forces, PESTEL, Value Chain, Business Model Canvas, Lean Canvas, Blue Ocean, Jobs-to-be-Done, OKRs, competitive analysis, Eisenhower, ICE/RICE), research a market or a competitor, define a project's strategy (vision, goals), document a decision with an independent critique, critique a plan, and run the quarterly or annual strategic review. Use for "analyze our position", "research the market", "should we do X or Y", "set OKRs", "log this decision", "poke holes in this plan", "quarterly review".
 ---
 
-# Business Strategy
+# Strategy
 
-Frameworks and patterns for strategic planning, business analysis, and decision-making.
+Frameworks and patterns for strategic planning, business analysis and decisions. This skill applies a framework to a question, researches a market, defines a project's strategy, documents a decision with an independent critique, and runs the quarterly and annual reviews.
 
-## Config
+**Brain level: project.** A question that belongs to no project (a personal or area decision) works at level `lookup`.
 
-Follow the **Basic** or **Project** config level from `atlas:second-brain` depending on context.
+<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+## Brain
 
-Requires: `BRAIN_PATH` (minimum), `ACTIVE_PROJECT` (when analyzing a specific project)
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
 
-## Capabilities
+1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
+2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r'; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. Strip quotes and expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
+   - `CONFIG NOT READABLE` came back: the config file is there but could not be read, so nobody knows whether a brain is configured. Stop. Show the path, and write nothing until the user fixes it or tells you where to work.
+   - Nothing came back: no brain is configured. Rule 5 applies.
+   - A value that is not an existing folder: a brain is configured but was not found. Stop. Show the value, say so, and write nothing until the user fixes the path or tells you where to work.
+   - An existing folder: that is the brain, written `{BRAIN_PATH}` in this skill's files.
+3. **Level `lookup`**: no project is needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
+4. **Level `project`**: resolve the project first (the **Project** section of this skill). Then read, when they exist, `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md`, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
+5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
+6. **An explicit output path from the user wins** over every rule above.
+<!-- END ATLAS BRAIN CONTRACT -->
 
-| What the user wants                               | Workflow                |
-| ------------------------------------------------- | ----------------------- |
-| Analyze a strategic question, understand position | `workflows/analyze.md`  |
-| Document a business decision                      | `workflows/decision.md` |
-| Daily/weekly/monthly/quarterly/annual review      | `workflows/review.md`   |
+<!-- BEGIN ATLAS PROJECT RESOLUTION (identical in every Atlas skill that has it; scripts/check-brain-contract.sh compares the copies) -->
+## Project
 
-### Intent Detection for Review Period
+There is no "active project" setting. Work out the project again for every task:
 
-When user asks for a review, route to the correct section in `workflows/review.md`:
+1. **The current request** names a project, or a file or folder inside one: that is the project. A name in this request beats the next two steps.
+2. Otherwise **the working directory**: one of its path segments equals a folder name under `{BRAIN_PATH}/projects/`, or it is at or under the folder of an `ATLAS_PATH_<NAME>` key. List those keys, exported ones first, then the config file's: `{ env | grep '^ATLAS_PATH_[^=]*=.'; sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(ATLAS_PATH_[A-Za-z0-9_]+)[[:space:]]*=[[:space:]]*/\2=/p' "${ATLAS_CONFIG:-$HOME/.config/atlas/.env}" 2>/dev/null | tr -d '\r' | while IFS= read -r l || [ -n "$l" ]; do k="${l%%=*}"; [ -n "$(printenv "$k")" ] || printf '%s\n' "$l"; done; } | sed 's/^ATLAS_PATH_//'`. `<NAME>` in lower case with `_` read as `-` is the project, and an exported key replaces every line of the same key in the file (the command leaves those lines out). The file may hold one key on several lines, one per folder the project is worked from.
+3. Otherwise **the files the task reads or writes**: they sit under `{BRAIN_PATH}/projects/<name>/` or under an `ATLAS_PATH_<NAME>` folder.
 
-- "wrap up", "wrap up the day", "daily review", "how was today" → Daily section
-- "weekly review", "how was this week" → Weekly section
-- "monthly review", "month in review" → Monthly section
-- "quarterly review", "Q1 review", "strategic review" → Quarterly section
-- "annual review", "year in review", "yearly review" → Annual section
-- "review" with no qualifier → Default to Weekly
+`PROJECT_PATH` is the first of these that applies: the project folder the request gives by path (for a file it names, the `projects/<name>` or `ATLAS_PATH_<NAME>` folder that holds it); `{BRAIN_PATH}/projects/<name>` when that folder exists; the `ATLAS_PATH_<NAME>` folder. With no brain and none of these, it is `./projects/<name>` when the current folder has it, otherwise the current folder. A path the user gives for one output file places that file only: it does not move `PROJECT_PATH`.
 
-### Config Notes
+Ask the user which project, before reading or writing anything, when nothing matches, when the working directory matches more than one project, when steps 2 and 3 point at different projects, or when the only hint is a project from an earlier, different task. Ask which folder is the project's root, before writing anything, when the brain has no folder for the project and its `ATLAS_PATH_<NAME>` lines name different folders. Never guess and never reuse a remembered project. Before you write a file, check that its path is inside `PROJECT_PATH` or is the path the user gave; if it is not, stop and ask.
 
-- `analyze.md` and `decision.md`: **Project** config when project-scoped (need `ACTIVE_PROJECT`), **Basic** config when general or area-scoped.
-- Quarterly and Annual reviews: **Project** config when project-scoped, **Basic** config when personal. If no `ACTIVE_PROJECT`, default to personal.
-- Daily, Weekly and Monthly reviews use **Basic** config (only need `BRAIN_PATH`).
+Give every subagent, as absolute paths in its prompt, the resolved `PROJECT_PATH` and the folders it may read, and name the external knowledge source the project declares, if it declares one. A subagent never works these out again and never follows a link out of those folders.
+
+A task that plainly belongs to no project (a diagram of the repository you are in, a one-off file) has none: skip the project files and work in the current folder or at the path the user gives.
+<!-- END ATLAS PROJECT RESOLUTION -->
+
+## What to read
+
+| What the user wants | Read |
+| --- | --- |
+| Analyze a strategic question, understand a position | `workflows/analyze.md` |
+| Document a decision, choose between options | `workflows/decision.md` |
+| Define the project's strategy (vision, mission, goals) | `foundations/strategy.md` |
+| Critique a plan, an internal proposal or a strategy document | `## Critique on request` below. A proposal written for a prospect or a client is not this row: the last paragraph of that section sends it to `atlas-customers:sales` when that skill is available |
+| Research a market or a competitor | `workflows/analyze.md` (its step 4 starts the `researcher` agent) |
+| Quarterly or annual review ("Q1 review", "year in review", "yearly review"), "strategic review" | `workflows/strategic-review.md` |
+| Daily, weekly or monthly review | the `driver` skill |
+| Create or edit a competitor profile | the `second-brain` skill (`../second-brain/entities/competitor.md`) |
 
 ## Framework Selection Guide
 
@@ -59,34 +78,54 @@ When user asks for a review, route to the correct section in `workflows/review.m
 
 - Decision Log: `templates/decision.md`
 - Analysis: `templates/analysis.md`
-- Review: `templates/review.md`
+- Project Strategy: `templates/strategy.md`
+- Quarterly and Annual Review: `templates/strategic-review.md`
 
-## Agent Dependencies
+## Critique on request
 
-Strategy workflows spawn these agents:
+When the user asks for a plan, an internal proposal or a strategy document to be challenged ("poke holes in this", "review this plan", "what am I missing"), start the `critic` agent. Give it the document and the criteria the user cares about, not your own opinion of it. The critic starts with an empty context and cannot see this conversation, so a document the user pasted, or one that is not saved anywhere, goes into the prompt whole:
 
-- **`atlas:locate_knowledge`** — Find existing analyses, decisions, and market intelligence in the brain
-- **`atlas:strategist`** — Apply strategic frameworks, synthesize findings, produce recommendations
-- **`atlas:analyze_knowledge`** — Deep synthesis when the strategist has too many files to read directly
+```
+subagent_type: atlas-core:critic
+prompt: "Document to critique: {what it is, in one sentence}
+Criteria and constraints: {what the user says it has to achieve; ask one question if they have not said}
+The document:
+{its full text, pasted, when the user pasted it or it is not saved as a file; otherwise 'see the first path below'}
+Material to read (absolute paths): {the document when it is a file, then what it depends on; or 'none'}
+Project root: {PROJECT_PATH, or 'none'}
+Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
 
-Outside Claude Code, resolve `atlas:*` agents, `{SKILLS_DIR}` and user questions per **Portability** in `atlas:second-brain` (`../second-brain/SKILL.md`).
+Return the Critique block defined in your instructions. Do NOT create or change any file."
+```
 
-## Error Handling
+Relay its block in full. Add your own view after it, marked as yours. If the `atlas-core:critic` agent type is not available, start a fresh generic subagent instead: its prompt is the body of `agents/critic.md` followed by the filled prompt above. Only when you cannot start any subagent, follow `agents/critic.md` yourself, on the document and the criteria only, before you form a view of your own, and title the result "Self-review (no independent critic available)", never an independent critique.
 
-- **Brain not configured**: "Let's set up Atlas first — where should I store your knowledge base?"
-- **No active project** (when needed): List available projects, ask user to choose
-- **Required file missing**: Explain what's needed and offer to create it
-- **External service failure**: Retry once, continue with available data. Never fabricate information
+A proposal written for a prospect or a client is a sales document. If the `atlas-customers:sales` skill is available, load it and review the proposal with it instead: it checks the proposal against the sales principles. If it is not, critique it here as any other document.
+
+## Agents
+
+Two agents work for this skill. Both return text and write no file.
+
+- `researcher` (`../second-brain/agents/researcher.md`) finds outside facts with dated sources. Step 4 of `workflows/analyze.md` starts it, one per competitor or question.
+- `critic` (`agents/critic.md`) reads a decision, a plan or a strategy document without the author's conclusion and returns the strongest objections. Step 5 of `workflows/decision.md` starts it, and so does **Critique on request** above.
 
 ## Storage
 
-All paths follow `atlas:second-brain` → `reference/folder-structure.md`. This skill determines **scope**:
+All paths follow `../second-brain/reference/folder-structure.md`. This skill decides the scope:
 
-1. **Project** — `ACTIVE_PROJECT` is set AND topic relates to the project → project-level paths
-2. **Area** (decisions only) — Topic maps to a known `{BRAIN_PATH}/areas/{area}/` folder → area-level paths
-3. **General** — No match → brain-level paths
-4. **Ambiguous** — Ask the user: "Is this about {ACTIVE_PROJECT}, a specific area (health, finances, etc.), or a general decision?"
+1. **Project**: the task resolves to a project (Project section) and the topic is about it. Use the project's paths (`{PROJECT_PATH}/strategy/...`).
+2. **Area** (decisions only): the topic maps to an existing `{BRAIN_PATH}/areas/{area}/` folder. Use that area's `decisions/`.
+3. **General**: neither. Use the brain-level paths (`resources/strategy/`, `areas/decisions/`).
+4. **Unclear**: ask once whether this is about a named project, one of the user's areas, or a general question.
 
-Analyses skip step 2 — they are reference material (PARA: resources) and route either project or general.
+Analyses skip step 2: they are reference material and go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
 
-Reviews: daily/weekly/monthly are always brain-level, and personal: never write them into a project folder unless the user asks for a specific part to go there. Quarterly/annual ask whether project-scoped or personal.
+## Error Handling
+
+- **No brain configured**: follow rule 5 of **Brain**. Work in the current folder with the same layout
+- **Required file missing**: Explain what's needed and offer to create it
+- **External service failure**: Retry once, continue with available data. Never fabricate information
+
+## Outside Claude Code
+
+Names such as `atlas-writing:humanizer` are Claude Code names: the part after the colon is the skill or agent to use. A sibling skill of the same plugin sits next to this one (`../<skill>/`). An agent is defined by the `agents/<name>.md` file its step names: if you can start a subagent with your own prompt, use that file's body as the prompt; otherwise follow the file yourself and keep its output format. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.

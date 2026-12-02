@@ -4,7 +4,7 @@ Templates and tools for documenting business decisions.
 
 ## Storage
 
-Resolve scope via `SKILL.md` routing → paths from `atlas:second-brain` → `reference/folder-structure.md`.
+Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
 
 ## Full Decision Log Template
 
@@ -99,6 +99,12 @@ impact: {high|medium|low}
 | {Criteria 2} | {1-5} | {1-5} | {1-5} | {1-5} |
 | {Criteria 3} | {1-5} | {1-5} | {1-5} | {1-5} |
 | **Weighted Total** | | {sum} | {sum} | {sum} |
+
+## Independent Critique
+
+{The critic's block, as returned. If the critique was skipped, one line on why. If no independent critic could run, this heading becomes "Self-review (no independent critic available)".}
+
+**Where it disagreed with the recommendation, and what was decided:** {…}
 
 ## Decision
 

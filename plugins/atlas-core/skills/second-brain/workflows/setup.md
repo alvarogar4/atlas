@@ -6,7 +6,9 @@
 
 ### 1. Check if Already Configured
 
-Follow the Config Chain from SKILL.md. If `ATLAS_BRAIN_PATH` is found in any source, tell user it's already configured, show the path, ask if they want to reconfigure.
+Read `ATLAS_BRAIN_PATH` as rule 2 of the Brain block in SKILL.md shows. If `ATLAS_BRAIN_PATH` is found in any source, tell user it's already configured, show the path, ask if they want to reconfigure. If the value is not an existing folder, show it to the user and offer to correct it.
+
+If rule 2 printed `CONFIG NOT READABLE`, the config file is there but could not be read. Show the path and stop: never create or overwrite that file, and write nothing until the user fixes it.
 
 If not found: Proceed to step 2.
 
@@ -38,46 +40,37 @@ ATLAS_BRAIN_PATH={USER_PROVIDED_PATH}
 ### 4. Create Directory Structure
 
 ```bash
-mkdir -p {USER_PROVIDED_PATH}/{inbox,projects,areas,resources,archives,.context}
+mkdir -p {USER_PROVIDED_PATH}/{inbox,projects,areas,resources,archives,.rules}
 mkdir -p {USER_PROVIDED_PATH}/areas/{decisions,reviews}
 mkdir -p {USER_PROVIDED_PATH}/resources/{market,strategy}
 ```
 
-### 5. Create Preferences Template
+### 5. Create the Rules Folder README
 
-Write to `{BRAIN_PATH}/.context/preferences.md`:
+Write to `{BRAIN_PATH}/.rules/README.md`:
 
 ```markdown
----
-created: {timestamp}
-type: preferences
----
+# Rules
 
-# Preferences
+This folder holds your setup facts and your rules for how you like things done, the ones an agent session may need in any project. Keep one topic per file.
 
-## Communication
-- Be direct, skip pleasantries
-- Use bullet points for options
-- Default language: English (Spanish from Spain if I write in Spanish)
-
-## Technical
-- Preferred languages: [fill in]
-- Testing framework: [fill in]
-- Code style: [fill in]
-
-## Decision Making
-- Always consider scalability
-- Document trade-offs
-- Prefer simple over clever
-
-## Areas of Focus
-- [fill in your areas]
-
-## Current Projects
-- [fill in active projects]
+- Write where a secret lives (which vault item, which config key). The secret itself stays out of this folder.
+- Agents read a file here by its path, on demand, when a task needs it. Nothing in this folder loads by default.
+- This folder is not a capture target. Ideas and notes go to `inbox/` and the PARA folders.
 ```
 
-### 6. Create Brain README
+### 6. Offer the Rules Symlink
+
+Offer to create the symlink `~/.config/atlas/rules`, pointing at `{BRAIN_PATH}/.rules`. With it, the user's global agent instructions can name one stable path on every machine, wherever the brain sits.
+
+Look at the path first: `ls -ld ~/.config/atlas/rules`. If something already sits there, leave it and tell the user what it is. Otherwise create the link, and only on a yes. The command checks again, because a second `ln -s` on an existing link would put a new link inside the brain's folder:
+
+```bash
+mkdir -p ~/.config/atlas
+[ -e ~/.config/atlas/rules ] || [ -L ~/.config/atlas/rules ] || ln -s "{BRAIN_PATH}/.rules" ~/.config/atlas/rules
+```
+
+### 7. Create Brain README
 
 Write to `{BRAIN_PATH}/README.md`:
 
@@ -101,7 +94,7 @@ Personal knowledge base using PARA method.
 - Deep recall by asking "what do I know about X?"
 ```
 
-### 7. Search Tools (optional)
+### 8. Search Tools (optional)
 
 Atlas finds notes with grep out of the box. Two optional tools add to it (`reference/search-tools.md`): QMD for ranked keyword and meaning search (`reference/qmd.md`), and the Obsidian CLI for links and tags (`reference/obsidian.md`). Do not install or switch on either one. Only record what is already there, with the user's yes:
 
@@ -111,7 +104,7 @@ Atlas finds notes with grep out of the box. Two optional tools add to it (`refer
 
 Skip this step silently when neither tool is present.
 
-### 8. Confirm
+### 9. Confirm
 
 ```
 Atlas initialized!
@@ -124,9 +117,9 @@ Directories created:
 - areas/
 - resources/
 - archives/
-- .context/
+- .rules/
 
 Next steps:
-1. Edit {path}/.context/preferences.md with your preferences
+1. Add your setup facts and rules to {path}/.rules/, one topic per file
 2. Try capturing your first idea — just tell me something to remember
 ```

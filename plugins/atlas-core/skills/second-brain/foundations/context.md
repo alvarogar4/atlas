@@ -11,7 +11,7 @@ Interactive wizard for defining what the project is.
 
 ## Setup
 
-Execute **Project** config from SKILL.md.
+Run **Brain** and **Project** from SKILL.md.
 
 ## Pre-checks
 

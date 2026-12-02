@@ -1,58 +1,69 @@
 ---
 name: second-brain
-description: Core operations for the personal knowledge base. Use WHENEVER the user mentions notes, memories, knowledge, brain, ideas, captures, projects, or wants to store/retrieve/organize information. This skill provides the patterns for all knowledge base operations.
+description: The user's knowledge base (the "brain", a PARA notes folder). Use to capture an idea or note, find or recall what the notes say ("what do I know about X"), organize or file notes, set the brain up, and create, list or look at projects, a project's context and its competitor profiles. Also the first stop when the user addresses Atlas or names a project, unless the request is only to translate, humanize or lint a text (those skills need no brain). Not for periodic reviews (driver), strategy analysis or decisions (strategy), or marketing files (atlas-marketing).
 ---
 
-# Second Brain Foundation
+# Second Brain
 
-Core operations for the personal knowledge base using the PARA method.
+The user's knowledge base, kept with the PARA method. This skill captures, finds and files notes, sets the brain up, and manages projects, their context and their competitor profiles.
 
-## Config
+**Brain level: lookup.** The project, context and competitor workflows work at level `project`.
 
-Atlas reads configuration from multiple sources in priority order:
+<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+## Brain
 
-### Config Chain
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
 
-1. **Conversation context**: `ATLAS_BRAIN_PATH` and `ATLAS_ACTIVE_PROJECT` values already in context (system reminders, CLAUDE.md, AGENTS.md)
-2. **Shell environment**: `ATLAS_BRAIN_PATH`, `ATLAS_ACTIVE_PROJECT`, `ATLAS_PATH_*` exported in the environment
-3. **Shared config file**: `${ATLAS_CONFIG:-~/.config/atlas/.env}`. This is the canonical location, read by every agent
-4. **Legacy `.env`**: `.env` at the root of the Atlas repo or Claude Code plugin folder (two levels above this SKILL.md). Read-only fallback for installs that predate the shared file
-5. **Error**: "Brain not configured. Let's set it up — where should I store your knowledge base?"
+1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
+2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r'; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. Strip quotes and expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
+   - `CONFIG NOT READABLE` came back: the config file is there but could not be read, so nobody knows whether a brain is configured. Stop. Show the path, and write nothing until the user fixes it or tells you where to work.
+   - Nothing came back: no brain is configured. Rule 5 applies.
+   - A value that is not an existing folder: a brain is configured but was not found. Stop. Show the value, say so, and write nothing until the user fixes the path or tells you where to work.
+   - An existing folder: that is the brain, written `{BRAIN_PATH}` in this skill's files.
+3. **Level `lookup`**: no project is needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
+4. **Level `project`**: resolve the project first (the **Project** section of this skill). Then read, when they exist, `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md`, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
+5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
+6. **An explicit output path from the user wins** over every rule above.
+<!-- END ATLAS BRAIN CONTRACT -->
 
-### Reading `.env`
+<!-- BEGIN ATLAS PROJECT RESOLUTION (identical in every Atlas skill that has it; scripts/check-brain-contract.sh compares the copies) -->
+## Project
 
-```bash
-# Supports ATLAS_BRAIN_PATH, ATLAS_ACTIVE_PROJECT, ATLAS_PATH_*, ATLAS_QMD_CMD, ATLAS_QMD_REFRESH, ATLAS_OBSIDIAN_CMD
-CONFIG="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"
-[ -f "$CONFIG" ] && cat "$CONFIG"
-```
+There is no "active project" setting. Work out the project again for every task:
 
-All writes (setup, creating or switching projects) go to the shared config file, never to the legacy `.env`. If only the legacy file exists, copy its values into the shared file on the first write.
+1. **The current request** names a project, or a file or folder inside one: that is the project. A name in this request beats the next two steps.
+2. Otherwise **the working directory**: one of its path segments equals a folder name under `{BRAIN_PATH}/projects/`, or it is at or under the folder of an `ATLAS_PATH_<NAME>` key. List those keys, exported ones first, then the config file's: `{ env | grep '^ATLAS_PATH_[^=]*=.'; sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(ATLAS_PATH_[A-Za-z0-9_]+)[[:space:]]*=[[:space:]]*/\2=/p' "${ATLAS_CONFIG:-$HOME/.config/atlas/.env}" 2>/dev/null | tr -d '\r' | while IFS= read -r l || [ -n "$l" ]; do k="${l%%=*}"; [ -n "$(printenv "$k")" ] || printf '%s\n' "$l"; done; } | sed 's/^ATLAS_PATH_//'`. `<NAME>` in lower case with `_` read as `-` is the project, and an exported key replaces every line of the same key in the file (the command leaves those lines out). The file may hold one key on several lines, one per folder the project is worked from.
+3. Otherwise **the files the task reads or writes**: they sit under `{BRAIN_PATH}/projects/<name>/` or under an `ATLAS_PATH_<NAME>` folder.
 
-### Config Levels
+`PROJECT_PATH` is the first of these that applies: the project folder the request gives by path (for a file it names, the `projects/<name>` or `ATLAS_PATH_<NAME>` folder that holds it); `{BRAIN_PATH}/projects/<name>` when that folder exists; the `ATLAS_PATH_<NAME>` folder. With no brain and none of these, it is `./projects/<name>` when the current folder has it, otherwise the current folder. A path the user gives for one output file places that file only: it does not move `PROJECT_PATH`.
 
-**Basic** (knowledge base root only):
+Ask the user which project, before reading or writing anything, when nothing matches, when the working directory matches more than one project, when steps 2 and 3 point at different projects, or when the only hint is a project from an earlier, different task. Ask which folder is the project's root, before writing anything, when the brain has no folder for the project and its `ATLAS_PATH_<NAME>` lines name different folders. Never guess and never reuse a remembered project. Before you write a file, check that its path is inside `PROJECT_PATH` or is the path the user gave; if it is not, stop and ask.
 
-- Required: `ATLAS_BRAIN_PATH`
-- Provides: `BRAIN_PATH`
+Give every subagent, as absolute paths in its prompt, the resolved `PROJECT_PATH` and the folders it may read, and name the external knowledge source the project declares, if it declares one. A subagent never works these out again and never follows a link out of those folders.
 
-**Project** (active project context):
+A task that plainly belongs to no project (a diagram of the repository you are in, a one-off file) has none: skip the project files and work in the current folder or at the path the user gives.
+<!-- END ATLAS PROJECT RESOLUTION -->
 
-- Required: `ATLAS_BRAIN_PATH` + `ATLAS_ACTIVE_PROJECT`
-- Provides: `BRAIN_PATH`, `ACTIVE_PROJECT`, `PROJECT_PATH`
-- `PROJECT_PATH` resolution: `{BRAIN_PATH}/projects/{ACTIVE_PROJECT}`
-- If no active project: list available projects, ask user to choose
-- `STRUCTURE = {PROJECT_PATH}/STRUCTURE.md` — if this file exists, it is **authoritative** for that project's folder layout, naming, frontmatter, and cross-linking (see [Project Structure Spec](#project-structure-spec))
+This skill owns the brain itself. When the user asks to set it up, run `workflows/setup.md`. When there is no brain and the user only wants to capture or search, follow rule 5 and mention once that "set up the brain" creates one. When rule 2 finds a configured path that does not exist, or a config file it cannot read, offer to correct it with `workflows/setup.md`. A request that is only to translate, humanize or lint a text is not this skill's. Do it with the `atlas-writing` skill that fits when it is available, otherwise directly, and in both cases without searching the brain first, even when the user addresses Atlas.
 
-**Full** (brand resources for content):
+## Config keys
 
-- All Project variables plus reads these into context:
-- `CONTEXT = {PROJECT_PATH}/context.md`
-- `STRATEGY = {PROJECT_PATH}/strategy/strategy.md`
-- `BRAND_VOICE = {PROJECT_PATH}/marketing/brand-voice.md`
-- `VISUAL_IDENTITY = {PROJECT_PATH}/marketing/visual-identity.md`
+Atlas keeps its settings in one file, `${ATLAS_CONFIG:-~/.config/atlas/.env}`, shared by every agent on the machine.
 
-Use the extracted path values **literally** — they are NOT shell environment variables.
+| Key | What it holds |
+| --- | --- |
+| `ATLAS_BRAIN_PATH` | The brain root |
+| `ATLAS_PATH_<NAME>` | Optional. One per project that lives in, or is worked from, a folder outside the brain (**Project** above) |
+| `ATLAS_QMD_CMD` | Optional. The absolute path of the QMD executable (`reference/qmd.md`) |
+| `ATLAS_QMD_REFRESH` | Optional. `1` lets Atlas refresh QMD's index (`reference/qmd.md`) |
+| `ATLAS_OBSIDIAN_CMD` | Optional. The Obsidian CLI command (`reference/obsidian.md`) |
+
+- Read a key as rule 2 of **Brain** shows: one key per command, never the whole file.
+- Two workflows write the file: setup (`workflows/setup.md`) and "Link a folder" (`entities/project.md`). Each replaces or appends one line and leaves the rest of the file as it is.
+- A key sits on one line. `ATLAS_PATH_<NAME>` is the exception: it may be on several lines, one per folder the project is worked from. "Link a folder" appends such a line and leaves the ones already there.
+- Both workflows write the plain form `KEY=value`, with no `export`, no spaces around `=` and no comment on the same line. Rule 2 also reads the looser forms a user may have typed, but the QMD refresh hook reads the plain one only.
+- Use each value as it is written. It is a literal path or word, never a shell variable.
+- There is no active-project key. A line for one, left in the file by an earlier version, is ignored: do not read it and do not write it.
 
 ### Project Structure Spec
 
@@ -77,7 +88,7 @@ Personal notes (career, feedback, journal, anything outside a team-shared projec
 Three tools can find a note, and each wins a different kind of request: QMD for questions and for phrases or names remembered from a note, grep for exact strings, known folders and notes written a moment ago, the Obsidian CLI for links and tags. That sentence is only the outline. **Before the first search of a session, read `reference/search-tools.md`**: it holds the routing table (which tool for which request, and why), and it is the only copy.
 
 - **grep and find always work.** QMD and the Obsidian CLI are optional, and each has a check to pass first (`reference/qmd.md`, `reference/obsidian.md`). QMD is used only when the config names it (`ATLAS_QMD_CMD`, the absolute path of one executable) and it indexes the brain. The Obsidian CLI (`ATLAS_OBSIDIAN_CMD`, or `obsidian`) only while the app is already running, and always with the brain's vault named. Where a check fails, use grep.
-- **A quick lookup needs no agent.** Search directly, read the top 3 to 5 results, answer. Spawn `atlas:locate_knowledge` and `atlas:analyze_knowledge` for deep recall across many notes.
+- **A quick lookup needs no agent.** Search directly, read the top 3 to 5 results, answer. For recall across many notes see `workflows/search.md` → Recall: you still search yourself, and one general-purpose subagent does the reading only when there is too much to read here.
 - **Atlas uses these tools, it does not set them up.** Never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search. Run `{QMD} update` only when the config has `ATLAS_QMD_REFRESH=1`.
 
 Before the first QMD call read `reference/qmd.md` (config, check, commands, query syntax). Before the first Obsidian CLI call read `reference/obsidian.md` → Obsidian CLI (check, commands).
@@ -88,84 +99,53 @@ When a chat reply, summary or report names a file or folder inside the brain, wr
 
 Files outside the brain (code repos, scratch folders, agent config) keep their absolute paths, since they have no root the user would read them against. Shell commands still use the full path (`{BRAIN_PATH}/projects/...`); this rule is only about how paths are shown to the user.
 
-## Capabilities
+## What to read
 
-### Knowledge Operations
+| What the user wants | Read |
+| --- | --- |
+| Save an idea, capture a thought, remember something, save a post idea for a project | `workflows/capture.md` |
+| Find a note, search notes | `workflows/search.md` → Search |
+| "What do I know about X", recall, synthesize | `workflows/search.md` → Recall |
+| File or organize notes, process the inbox | `reference/folder-structure.md` → Categorization Guide and Operations |
+| Set up Atlas, initialize the brain | `workflows/setup.md` |
+| Create, list or look at a project | `entities/project.md` |
+| Define what a project is (its context) | `foundations/context.md` |
+| Create, list, edit or delete a competitor profile | `entities/competitor.md` |
+| Define a project's strategy, vision or goals | the `strategy` skill (`../strategy/foundations/strategy.md`) |
+| Brand voice, visual identity, audiences, themes, calendars, post ideas, content | The `atlas-marketing` skills: see **Works with** below |
 
-| What the user wants                                  | Workflow                            |
-| ---------------------------------------------------- | ----------------------------------- |
-| Save an idea, capture a thought, remember something  | `workflows/capture.md`              |
-| Find files about a topic, search notes               | `workflows/search.md` (search mode) |
-| What do I know about X, recall, synthesize knowledge | `workflows/search.md` (recall mode) |
-| Set up Atlas, initialize brain                       | `workflows/setup.md`                |
-
-### Project Foundations
-
-| What the user wants                      | Workflow                         |
-| ---------------------------------------- | -------------------------------- |
-| Define what this project is, set context | `foundations/context.md`         |
-| Define strategy, set goals, vision       | `foundations/strategy.md`        |
-| Define brand voice, tone                 | `foundations/brand-voice.md`     |
-| Define visual identity, colors, style    | `foundations/visual-identity.md` |
-
-### Entity Management
-
-| What the user wants                        | Entity                                                  |
-| ------------------------------------------ | ------------------------------------------------------- |
-| Create, list, switch, or view project info | `entities/project.md`                                   |
-| Create, list, edit, or archive themes      | `entities/theme.md`                                     |
-| Create, list, edit, or delete competitors  | `entities/competitor.md`                                |
-| Create, list, edit, or delete audiences    | `entities/audience.md`                                  |
-| Plan or view content calendar              | `entities/calendar.md` & `marketing-content/calendar/*` |
-| Save, find or update post ideas            | `entities/ideas.md`                                     |
-
-### Invisible Actions
+## Invisible Actions
 
 These should happen automatically without the user needing to ask:
 
-- When user expresses any idea → offer to capture it
-- When user asks about a topic → decide between search (file discovery) and recall (deep synthesis) based on the question, and pick the search tool by the kind of request per [Finding Notes](#finding-notes)
-- When user mentions a project name → check if it exists and offer to switch
-- **When a project becomes active** → check for `{PROJECT_PATH}/STRUCTURE.md`; if present, treat it as the authoritative structure/naming/frontmatter/linking spec for that project (plugin defaults are fallback) per [Project Structure Spec](#project-structure-spec)
+- When the user expresses an idea → offer to capture it
+- When you learn something new in the session that the notes do not hold yet (a fact from research, a correction from the user) → offer once to capture it: "Want me to save this to your knowledge base?" Write it only on a yes
+- When the user says "save this" or "remember" → capture it from the conversation with `workflows/capture.md`, with no further questions. That workflow decides where it goes: the inbox, or a project's ideas file for post ideas
+- When the user asks about a topic → search the brain before answering. Choose between search (finding the notes) and recall (reading them and answering from them) by the question, and the tool per [Finding Notes](#finding-notes). A request that is only to translate, humanize or lint a text gets no brain search (the paragraph before [Config keys](#config-keys))
+- When the user names a project → check that it exists (`{BRAIN_PATH}/projects/` or an `ATLAS_PATH_<NAME>` key). If it does, it is this task's project: load its context. If it does not, offer to create it or to link a folder to it. When they ask to "switch" to a project, say once that there is no active project any more and treat it as this task's project
+- **When a task resolves to a project** → check for `{PROJECT_PATH}/STRUCTURE.md`; if present, treat it as the authoritative structure/naming/frontmatter/linking spec for that project (plugin defaults are fallback) per [Project Structure Spec](#project-structure-spec)
 - **When the task relates to a project** → check its `AGENTS.md`/`STRUCTURE.md` for an external knowledge source (for example a team brain MCP). If it declares one, query it as well as the brain folder, per [Project Knowledge Sources](#project-knowledge-sources)
 - **Before any git operation scoped to a project** (pull, push, status, branch, commit) → a project can be its own git repo nested inside the brain (separate remote, separate branch, often team-shared and gitignored from the brain repo). NEVER assume the brain-root repo covers it and NEVER infer repo membership from the parent. Always resolve the real boundary first with `git -C {PROJECT_PATH} rev-parse --show-toplevel` (and `--abbrev-ref HEAD`), then operate on that repo. A nested project repo is invisible to the brain repo's `git status`, so a clean / "up to date" parent does NOT mean the project is synced.
 - **After creating or updating any file** → populate the `related` frontmatter property with vault-root paths to connected files per `reference/cross-referencing.md`
+- When the same pattern shows up across notes or sessions → suggest writing it down as a resource
 
-## Agent Orchestration
+## Agents
 
-Atlas uses a locate -> analyze -> domain-agent pattern:
-
-1. **`atlas:locate_knowledge`** — File discovery across the whole brain. Returns paths only, never reads content. Use for: broad searches, finding context before analysis, checking what exists. A single lookup is faster done directly (see [Finding Notes](#finding-notes)).
-2. **`atlas:analyze_knowledge`** — Deep content analysis. Receives paths from `atlas:locate_knowledge`. Use for: recall, understanding patterns, synthesizing knowledge.
-3. **Domain agents** — Specialized work. `atlas:market_researcher` for web research, `atlas:content_reviewer` for quality checks, `atlas:strategist` for framework application.
-
-When to use which:
-
-- "Where is the note about X" → search directly with the tool that fits; no agent
-- "Find everything about X" → `atlas:locate_knowledge` only
-- "What do I know about X" → `atlas:locate_knowledge` → `atlas:analyze_knowledge` (sequentially always, pass the paths from the first to the second)
-- "Research the market for X" → `atlas:locate_knowledge` (check existing) → `atlas:market_researcher` (web search)
-- "Analyze our competitive position" → `atlas:locate_knowledge` → `atlas:market_researcher` → `atlas:strategist`
+This skill has one agent, `researcher` (`agents/researcher.md`). It does web and source research with dated citations, writes no file, and returns its findings as text. Competitor profiles start it (`entities/competitor.md` → Research Enrichment). So does the `strategy` skill's analysis workflow and, when it is installed, the content research of `atlas-marketing`. Search and recall need no agent (`workflows/search.md`).
 
 ### File Ownership Rule
 
 Subagents return data as structured text. The **main agent owns all file creation**. When spawning any subagent, include in the prompt: "Do NOT create any files or folders. Return your findings as text." This prevents duplicate output when the main agent also writes files as part of its workflow.
 
-### Portability (any agent)
+## Works with
 
-Atlas runs in Claude Code as a plugin and in any other agent that loads Agent Skills (Codex, Cursor, Gemini CLI, Copilot, OpenCode and others). Workflows are written with Claude Code names; translate them like this:
+**Marketing files.** Brand voice, visual identity, audiences, themes, content calendars, post ideas and the content pipeline belong to `atlas-marketing`. If its skills (`brand`, `editorial`, `content`, `content-review`) are in your skills list, load the one that fits. If they are not, say once: "Install `atlas-marketing@atlas-marketplace` for the full marketing workflows." Then do what you can from `reference/folder-structure.md`: read the files that exist, and save new ones in the layout it shows.
 
-- **`atlas:<name>`** is the Atlas skill or subagent `<name>`. Skills live in `{SKILLS_DIR}/<name>/SKILL.md`.
-- **`{SKILLS_DIR}`** is the folder holding the Atlas skills, i.e. the parent of this skill's directory (`${CLAUDE_PLUGIN_ROOT}/skills` in Claude Code).
-- **Subagents**: each Atlas agent is defined in `{SKILLS_DIR}/second-brain/agents/<name>.md` (`locate_knowledge`, `analyze_knowledge`, `market_researcher`, `content_reviewer`, `strategist`). In Claude Code, dispatch with `subagent_type: atlas:<name>`. In a harness that can spawn subagents with a custom prompt, spawn one with that file's body as its instructions. Otherwise, follow the file yourself inline and keep its output contract.
-- **Asking the user**: use the harness's structured question tool if it has one (AskUserQuestion in Claude Code). Otherwise ask in plain text, one question at a time, and wait for the answer.
+## Outside Claude Code
+
+Names such as `atlas-writing:humanizer` are Claude Code names: the part after the colon is the skill or agent to use. A sibling skill of the same plugin sits next to this one (`../<skill>/`). An agent is defined by the `agents/<name>.md` file its step names: if you can start a subagent with your own prompt, use that file's body as the prompt; otherwise follow the file yourself and keep its output format. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
 
 ## Error Handling
-
-### Setup Errors
-
-- **Brain path not configured**: Stop execution, tell user to run setup.
-- **Active project missing**: Stop execution, list available projects, ask user to choose.
 
 ### File Errors
 
@@ -190,7 +170,7 @@ Atlas runs in Claude Code as a plugin and in any other agent that loads Agent Sk
 
 - **Folder structure**: `reference/folder-structure.md` — single source of truth for PARA structure
 - **Cross-referencing**: `reference/cross-referencing.md` — `related` property format, tag guidelines, series navigation
-- **Search tools**: `reference/search-tools.md` — the routing table (which of grep, the Obsidian CLI and QMD to use for which request; the only copy), grep commands, the measurements behind the routing
+- **Search tools**: `reference/search-tools.md` — the routing table (which of grep, the Obsidian CLI and QMD to use for which request; the only copy), grep commands, what the routing is based on
 - **QMD**: `reference/qmd.md` — config, availability check, commands, query syntax, index freshness
 - **Obsidian features**: `reference/obsidian.md` — callouts, embeds, highlights, comments, the CLI (availability check and commands), defuddle extraction
 - **Obsidian Bases**: `reference/obsidian-bases.md` — `.base` file schema, formulas, views, default project dashboard template

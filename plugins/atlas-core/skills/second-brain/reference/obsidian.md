@@ -136,7 +136,7 @@ cssclasses:
 Tags support hierarchy via forward slashes:
 
 ```markdown
-#project/obsessiondb          Nested tag
+#project/acme-app             Nested tag
 #status/active                Status hierarchy
 #content/blog                 Content type hierarchy
 ```
@@ -145,7 +145,7 @@ Tags in frontmatter (array format) and inline (`#tag`) are both searchable.
 
 ## Obsidian CLI
 
-Interact with Obsidian vaults through its command line when Obsidian is running. It resolves links, tags and properties the way the app does, which raw file access cannot. For choosing between it, grep and QMD when searching, see `search-tools.md`.
+Interact with Obsidian vaults through its command line when Obsidian is running. It resolves links, tags and properties the way the app does, which raw file access cannot. For choosing between it, grep and QMD when searching, see `reference/search-tools.md`.
 
 ### Prerequisites
 
@@ -207,14 +207,14 @@ Without `vault=`, the CLI answers for whichever vault was focused last. Always p
 
 | Operation | Obsidian CLI | File Fallback |
 |-----------|-------------|---------------|
-| Search | `obsidian search query="X"` (same job as grep; for questions use QMD, see `qmd.md`) | `grep -ri "X" {BRAIN_PATH}/ --include="*.md"` |
+| Search | `obsidian search query="X"` (same job as grep; for questions use QMD, see `reference/qmd.md`) | `grep -ri "X" {BRAIN_PATH}/ --include="*.md"` |
 | Read | `obsidian read file="X"` | `cat {BRAIN_PATH}/path/to/X.md` |
 | Append | `obsidian append file="X" content="Y"` | Append to file directly |
 | Tags | `obsidian tags sort=count` | `grep -r "tags:.*" {BRAIN_PATH}/` |
 | Backlinks | `obsidian backlinks file="X"` (exact) | `grep -r "X" {BRAIN_PATH}/ --include="*.md"` (also returns mentions that are not links) |
 | Daily | `obsidian daily:read` | Find today's daily note file |
 
-Use the CLI where it answers something files cannot (links, tags, properties) or where the user wants the change made through the app, and only when the prerequisites above hold. Otherwise use file operations, silently. For search, pick the tool by the request: `search-tools.md`.
+Use the CLI where it answers something files cannot (links, tags, properties) or where the user wants the change made through the app, and only when the prerequisites above hold. Otherwise use file operations, silently. For search, pick the tool by the request: `reference/search-tools.md`.
 
 ## Defuddle (Web Content Extraction)
 

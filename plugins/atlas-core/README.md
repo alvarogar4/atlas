@@ -1,0 +1,43 @@
+# atlas-core
+
+The base plugin of Atlas: a second brain for your notes, periodic reviews (daily, weekly, monthly) and business strategy. It works on a notes folder in PARA layout, or in the current folder when you have none.
+
+## Skills
+
+| Skill | What it does | Example request |
+| --- | --- | --- |
+| `second-brain` | Captures, finds and files notes, sets the brain up, and manages projects, their context and their competitor profiles | "What do I know about pricing?" |
+| `driver` | Runs the daily wrap-up, the weekly review and the monthly review | "Wrap up the day" |
+| `strategy` | Applies a strategy framework to a question, researches a market, defines a project's strategy, documents a decision with an independent critique, and runs the quarterly and annual reviews | "Should we build or buy billing?" |
+
+## Agents
+
+The skills call three agents by name. All three return text and write no file. The main session saves what they return.
+
+| Agent | What it does | Called from |
+| --- | --- | --- |
+| `researcher` | Web and source research with dated citations | Strategy analysis, competitor profiles, content research |
+| `critic` | An independent critique of a decision, a plan or a strategy document | The decision workflow, or a request to challenge a plan |
+| `digest` | Reads one week of daily reviews and returns the numbers and each day's recorded conclusion | The weekly review |
+
+The plugin also carries an optional hook that refreshes a QMD search index after Claude Code writes a note.
+
+## Install
+
+Run this in a terminal. It also adds the Atlas marketplace the first time:
+
+```bash
+claude plugin install atlas-core --marketplace alvarogar4/atlas
+```
+
+This adds the Atlas marketplace first when you have not added it yet. Inside a session, once it is added: `/plugin install atlas-core@atlas-marketplace`.
+
+Then set up a knowledge base with `/atlas-core:second-brain setup`, or skip that and work in the current folder.
+
+## Works best with
+
+`atlas-marketing` for brand, calendar and content files. `atlas-customers` for account lines in the daily and weekly reviews. Without them, those parts are skipped.
+
+License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
+
+Upgrading from 3.x and configuration: https://github.com/alvarogar4/atlas#upgrading-from-3x

@@ -11,7 +11,7 @@ Interactive wizard for defining the project's strategic direction.
 
 ## Setup
 
-Execute **Project** config from SKILL.md.
+Run **Brain** and **Project** from SKILL.md.
 
 ## Pre-checks
 

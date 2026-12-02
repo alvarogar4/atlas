@@ -1,12 +1,12 @@
 # QMD Reference
 
-[QMD](https://github.com/tobi/qmd) keeps an index of the notes: keywords (BM25) and, when embeddings are set up, meaning (vectors). It ranks its results, which grep and the Obsidian CLI do not. It is optional: Atlas works without it. For choosing between it, grep and the Obsidian CLI when searching, see `search-tools.md`.
+[QMD](https://github.com/tobi/qmd) keeps an index of the notes: keywords (BM25) and, when embeddings are set up, meaning (vectors). It ranks its results, which grep and the Obsidian CLI do not. It is optional: Atlas works without it. For choosing between it, grep and the Obsidian CLI when searching, see `reference/search-tools.md`.
 
 In the commands below `{QMD}` is the value of `ATLAS_QMD_CMD`.
 
 ## Config
 
-Two optional lines in the Atlas config. `workflows/setup.md` (step 7) asks the user before adding either one.
+Two optional lines in the Atlas config. `workflows/setup.md` (step 8) asks the user before adding either one.
 
 - `ATLAS_QMD_CMD`: switches QMD on for Atlas. See Prerequisites.
 - `ATLAS_QMD_REFRESH=1`: lets Atlas refresh QMD's index. See Freshness.
@@ -45,7 +45,7 @@ cd "{BRAIN_PATH}"
 - **The command comes first**, options after it: `{QMD} query '...' -n 5`, not `{QMD} -n 5 query '...'`.
 - **Write the lines yourself.** Each `lex:` line is a set of words that must all appear; several lines are alternatives. The `vec:` line is the question as you would ask a person, and it can stay in the user's language: a Spanish question finds English notes.
 - **No vectors?** If `{QMD} status` shows nothing embedded, leave the `vec:` line out: keyword lines and `search` work on their own.
-- **Don't use the automatic modes unless the user asks.** `{QMD} query "question"` without lines has QMD's own small model write the query, and `vsearch` searches by meaning only: both found fewer notes than lines an agent writes (see the measurements in `search-tools.md`), and both need QMD's models on the machine. Reranking was not measured and needs one more model, so the examples pass `--no-rerank`.
+- **Don't use the automatic modes unless the user asks.** `{QMD} query "question"` without lines has QMD's own small model write the query, and `vsearch` searches by meaning only: both found fewer notes than lines an agent writes (see `reference/search-tools.md`, What the choice is based on), and both need QMD's models on the machine. Reranking was not measured and needs one more model, so the examples pass `--no-rerank`.
 - **Stay inside the brain.** QMD may index other folders too. If some collections live outside `{BRAIN_PATH}`, pass `-c <name>` for each collection that is inside it, on every search. With no collection inside it, don't use QMD (see the check above).
 - **Stay inside the scope.** When the request says to look inside one project's or one client's folder, QMD still ranks notes from the whole collection: keep only the results under that folder, or search that folder with grep instead. A request about a client with no folder named ("everything about Acme") is brain-wide: keep all results.
 - **Quote the command** if its path has spaces: `"{QMD}" query ...`.

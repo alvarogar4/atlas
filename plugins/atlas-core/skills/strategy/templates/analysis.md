@@ -4,7 +4,7 @@ Templates for strategic analysis output.
 
 ## Storage
 
-Resolve scope via `SKILL.md` routing → paths from `atlas:second-brain` → `reference/folder-structure.md`.
+Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
 
 ## Strategic Analysis Template
 
