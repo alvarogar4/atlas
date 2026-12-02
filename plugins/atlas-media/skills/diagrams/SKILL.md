@@ -1,0 +1,88 @@
+---
+name: diagrams
+description: Diagrams rendered to PNG from HTML and CSS, such as architecture diagrams, flowcharts, comparisons, data visuals and UI mockups. Use for "draw a diagram of X", "make a flowchart", "create an architecture diagram", "visualize this comparison". For posts, docs and READMEs. Not for Excalidraw files or other editable diagrams.
+---
+
+# Diagrams
+
+Diagrams written as HTML and CSS and rendered to PNG: architecture diagrams, flowcharts, comparisons, data visuals and UI mockups for posts, docs and READMEs. The output is a flat PNG: for a diagram someone will keep editing (an Excalidraw file, for example), use another tool.
+
+**Brain level: project.** A diagram that belongs to no project (the repository you are in, a README) follows the last rule of the Project block.
+
+<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+## Brain
+
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
+
+1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
+2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r'; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. Strip quotes and expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
+   - `CONFIG NOT READABLE` came back: the config file is there but could not be read, so nobody knows whether a brain is configured. Stop. Show the path, and write nothing until the user fixes it or tells you where to work.
+   - Nothing came back: no brain is configured. Rule 5 applies.
+   - A value that is not an existing folder: a brain is configured but was not found. Stop. Show the value, say so, and write nothing until the user fixes the path or tells you where to work.
+   - An existing folder: that is the brain, written `{BRAIN_PATH}` in this skill's files.
+3. **Level `lookup`**: no project is needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
+4. **Level `project`**: resolve the project first (the **Project** section of this skill). Then read, when they exist, `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md`, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
+5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
+6. **An explicit output path from the user wins** over every rule above.
+<!-- END ATLAS BRAIN CONTRACT -->
+
+<!-- BEGIN ATLAS PROJECT RESOLUTION (identical in every Atlas skill that has it; scripts/check-brain-contract.sh compares the copies) -->
+## Project
+
+There is no "active project" setting. Work out the project again for every task:
+
+1. **The current request** names a project, or a file or folder inside one: that is the project. A name in this request beats the next two steps.
+2. Otherwise **the working directory**: one of its path segments equals a folder name under `{BRAIN_PATH}/projects/`, or it is at or under the folder of an `ATLAS_PATH_<NAME>` key. List those keys, exported ones first, then the config file's: `{ env | grep '^ATLAS_PATH_[^=]*=.'; sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(ATLAS_PATH_[A-Za-z0-9_]+)[[:space:]]*=[[:space:]]*/\2=/p' "${ATLAS_CONFIG:-$HOME/.config/atlas/.env}" 2>/dev/null | tr -d '\r' | while IFS= read -r l || [ -n "$l" ]; do k="${l%%=*}"; [ -n "$(printenv "$k")" ] || printf '%s\n' "$l"; done; } | sed 's/^ATLAS_PATH_//'`. `<NAME>` in lower case with `_` read as `-` is the project, and an exported key replaces every line of the same key in the file (the command leaves those lines out). The file may hold one key on several lines, one per folder the project is worked from.
+3. Otherwise **the files the task reads or writes**: they sit under `{BRAIN_PATH}/projects/<name>/` or under an `ATLAS_PATH_<NAME>` folder.
+
+`PROJECT_PATH` is the first of these that applies: the project folder the request gives by path (for a file it names, the `projects/<name>` or `ATLAS_PATH_<NAME>` folder that holds it); `{BRAIN_PATH}/projects/<name>` when that folder exists; the `ATLAS_PATH_<NAME>` folder. With no brain and none of these, it is `./projects/<name>` when the current folder has it, otherwise the current folder. A path the user gives for one output file places that file only: it does not move `PROJECT_PATH`.
+
+Ask the user which project, before reading or writing anything, when nothing matches, when the working directory matches more than one project, when steps 2 and 3 point at different projects, or when the only hint is a project from an earlier, different task. Ask which folder is the project's root, before writing anything, when the brain has no folder for the project and its `ATLAS_PATH_<NAME>` lines name different folders. Never guess and never reuse a remembered project. Before you write a file, check that its path is inside `PROJECT_PATH` or is the path the user gave; if it is not, stop and ask.
+
+Give every subagent, as absolute paths in its prompt, the resolved `PROJECT_PATH` and the folders it may read, and name the external knowledge source the project declares, if it declares one. A subagent never works these out again and never follows a link out of those folders.
+
+A task that plainly belongs to no project (a diagram of the repository you are in, a one-off file) has none: skip the project files and work in the current folder or at the path the user gives.
+<!-- END ATLAS PROJECT RESOLUTION -->
+
+**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
+
+## What to read
+
+| What the user wants | Read |
+| --- | --- |
+| Create a diagram, schema or flowchart | `tools/schema-generation.md` |
+| Optimize or crop the PNG afterwards | Load the `images` skill and follow it |
+
+## Canvas sizes
+
+| Use case | Size | Ratio |
+| --- | --- | --- |
+| Blog wide diagram | 1200x800+ | varies |
+| Comparison, two panels | 1200x660 | side by side |
+| Comparison, detailed | 1456x1020 | more space |
+| OG card | 1200x630 | 1.91:1 |
+| Square | 1080x1080 | 1:1 |
+
+## Output location
+
+A diagram made for a piece of content goes in that content folder's `resources/`, the source next to the render:
+
+```
+{CONTENT_FOLDER}/resources/
+├── {NN}-{name}.html    # Source
+└── {NN}-{name}.png     # Rendered PNG
+```
+
+`{CONTENT_FOLDER}` is the content folder the diagram is for, as an absolute path: the one the content workflow is working in, or the one the user names. `{NN}` follows the numbering of the assets already in `resources/`. Reference the PNG in the content as `./resources/{filename}`.
+
+With no content folder, save both files to the path the user gives, or to `./resources/` in the current folder. The guide writes `${CONTENT_FOLDER}/resources` in its steps: use the folder you chose in its place, as an absolute path. Resolve a relative one against the folder the session started in, never against the assets folder the guide runs its commands from: a relative path there points inside the skill.
+
+## Visual identity
+
+Read the project's visual identity first and use its colours and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colours (primary and secondary), the style and the mood, and use the answers for this asset only.
+
+A diagram that belongs to no project skips the paragraph above: read no visual identity, make no offer and ask no question about one. Fill the template's empty colour variables with a plain, readable palette, or with the colours the request gives, and tell the user in one line that no project visual identity was used.
+
+## Outside Claude Code
+
+Names such as `atlas-writing:humanizer` are Claude Code names: the part after the colon is the skill or agent to use. A sibling skill of the same plugin sits next to this one (`../<skill>/`). An agent is defined by the `agents/<name>.md` file its step names: if you can start a subagent with your own prompt, use that file's body as the prompt; otherwise follow the file yourself and keep its output format. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.

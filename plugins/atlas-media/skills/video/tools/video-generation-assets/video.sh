@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Remotion video helper for marketing-visuals. Run through package.json from this folder:
+# Remotion video helper for the video skill. Run through package.json from this folder:
 # bun scaffold | bun stills | bun render | bun save | bun sheet (same arguments as below).
 #
 #   video.sh new    <workdir> [fonts_dir]      scaffold the template, copy fonts, install deps
@@ -116,7 +116,7 @@ case "$cmd" in
     cat > "$R/$NAME-src/README.md" <<EOF
 Remotion source for \`../$NAME.gif\` and \`../$NAME.mp4\`.
 
-To re-render, from the marketing-visuals \`tools/video-generation-assets\` folder:
+To re-render, from the video skill's \`tools/video-generation-assets\` folder:
 
     bun scaffold <scratch-dir> <fonts-dir>
     cp -R <path-to-this-folder>/src <scratch-dir>/

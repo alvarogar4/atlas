@@ -1,5 +1,7 @@
 # Schema Generation
 
+`{SKILL_DIR}` in this file is the `diagrams` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+
 Generate pixel-perfect diagrams and schemas as PNG images from HTML+CSS.
 
 **Use this for**: Architecture diagrams, flowcharts, comparisons, technical diagrams, data visualizations, UI mockups.
@@ -7,11 +9,12 @@ Generate pixel-perfect diagrams and schemas as PNG images from HTML+CSS.
 ## Workflow
 
 1. **Create HTML file** in `${CONTENT_FOLDER}/resources/{NN}-{name}.html`
-2. **Run generator** from skill folder:
+2. **Run generator** from skill folder, as one command so the output folder is resolved to an absolute path before the `cd` and handed to the renderer in quotes:
    ```bash
-   cd {SKILLS_DIR}/marketing-visuals/tools/schema-generation-assets
-   bun install  # first time only
-   bun generate-pngs.mjs ${CONTENT_FOLDER}/resources
+   OUT="$(cd "${CONTENT_FOLDER}/resources" && pwd)" &&
+   cd {SKILL_DIR}/tools/schema-generation-assets &&
+   { [ -d node_modules ] || bun install; } &&
+   bun generate-pngs.mjs "$OUT"
    ```
 3. **Quality check** (MANDATORY - do not skip):
 

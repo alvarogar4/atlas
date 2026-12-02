@@ -1,5 +1,7 @@
 # Image Processing
 
+`{SKILL_DIR}` in this file is the `images` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+
 Process and enhance images for marketing content using CLI tools.
 
 **Use this for**: Cropping photos, removing backgrounds, enhancing brightness/contrast, sharpening, and optimizing file size.
@@ -7,7 +9,7 @@ Process and enhance images for marketing content using CLI tools.
 ## Setup (First Time Only)
 
 ```bash
-cd {SKILLS_DIR}/marketing-visuals/tools/processing-assets
+cd {SKILL_DIR}/tools/processing-assets
 bun install
 ```
 
@@ -16,8 +18,10 @@ bun install
 Run all commands from the assets directory:
 
 ```bash
-cd {SKILLS_DIR}/marketing-visuals/tools/processing-assets
+cd {SKILL_DIR}/tools/processing-assets
 ```
+
+The examples below use short file names. In a real run, every input file, input folder and output path (`-o`, or the second file of `remove-bg`) is an absolute path in double quotes, resolved before the `cd` against the folder the session started in: after the `cd`, a relative path points inside this assets folder.
 
 ### 1. Crop (`bun crop`)
 
@@ -114,7 +118,7 @@ bun optimize ./images
 ### Prepare Portrait for Website
 
 ```bash
-cd {SKILLS_DIR}/marketing-visuals/tools/processing-assets
+cd {SKILL_DIR}/tools/processing-assets
 
 bun remove-bg portrait.jpg
 bun crop portrait_nobg.png -r 1:1

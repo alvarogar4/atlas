@@ -1,22 +1,24 @@
 # Video Generation
 
+`{SKILL_DIR}` in this file is the `video` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+
 Short animated explainers (MP4 + looping GIF) written as React code with [Remotion](https://www.remotion.dev), rendered frame by frame, checked as stills before the full render.
 
 **Use this for**: social-post animations, before/after flows, data moving through a system, a headline that builds word by word. One idea per video, 8-15 s.
 
-**Don't use this for**: screen recordings, talking heads, real footage or voice-over. Those need a video editor. A launch or feature film over about 15 s that tells a story: `launch-film.md`. Sound is optional and off by default (see [Sound (Optional)](#sound-optional)).
+**Don't use this for**: screen recordings, talking heads, real footage or voice-over. Those need a video editor. A launch or feature film over about 15 s that tells a story: `tools/launch-film.md`. Sound is optional and off by default (see [Sound (Optional)](#sound-optional)).
 
 ## Workflow
 
 Run every command from the assets folder (no `bun install` needed here; `scaffold` installs Remotion in the working directory):
 
 ```bash
-cd {SKILLS_DIR}/marketing-visuals/tools/video-generation-assets
+cd {SKILL_DIR}/tools/video-generation-assets
 ```
 
 `{NN}-{name}` below follows the content folder's numbering, shared with diagrams (`01-architecture.png`, `02-agent-flow.mp4`).
 
-1. **Read the visual identity** (`${PROJECT_PATH}/marketing/visual-identity.md`) and find the brand font files (`.woff2`). The template ships with dark Blueprint-style defaults; replace them with the project's.
+1. **Read the visual identity** (`${PROJECT_PATH}/marketing/visual-identity.md`) (or follow **Visual identity** in SKILL.md when the file does not exist) and find the brand font files (`.woff2`). The template ships with dark Blueprint-style defaults; replace them with the project's.
 
 2. **Write the storyboard first**, in the content folder as `resources/{NN}-{name}-storyboard.md`. Get the user's OK on it before animating if the post depends on the beats.
 
@@ -66,8 +68,11 @@ cd {SKILLS_DIR}/marketing-visuals/tools/video-generation-assets
 
    ```
    You are reviewing a short silent animation from its contact sheet.
-   Contact sheet: {path to a copy of out/stills.png}
+   Contact sheet: {absolute path to a copy of out/stills.png}
    Frames shown, left to right, top to bottom: {frames} ({FPS} fps). Canvas: {w}x{h}, viewed on {a phone / a laptop feed}.
+   Project root: {PROJECT_PATH as an absolute path, or "none"}. Knowledge source: {the one the project declares, or "none"}.
+   Read only the contact sheet files named in this prompt. Open no other file, under the project root or
+   anywhere else, follow no link, and do not search the knowledge source for this video's brief or code.
 
    Read the image. Judge only what is rendered. You have not seen the brief or the code; do not look for them.
    1. In one sentence, say what this video communicates to a viewer with sound off and no caption.
@@ -94,7 +99,7 @@ cd {SKILLS_DIR}/marketing-visuals/tools/video-generation-assets
 8. **Save into the content folder**:
 
    ```bash
-   bun save ${SCRATCH}/{NN}-{name} ${CONTENT_FOLDER}/resources {NN}-{name}
+   bun save "${SCRATCH}/{NN}-{name}" "${CONTENT_FOLDER}/resources" "{NN}-{name}"
    ```
 
    Copies the MP4 and GIF of every format rendered under that name, plus `resources/{NN}-{name}-src/` (source, `package.json`, audio files if any, re-render README). Never `node_modules` or fonts.

@@ -1,17 +1,19 @@
 # Launch Film
 
+`{SKILL_DIR}` in this file is the `video` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+
 A 20-60 s film that tells something: a product or feature launch, a release, a promo. The film is a story with one viewer doing one real task, not a list of features with a logo on it.
 
-**Use this for**: anything over about 15 s that should make someone want the product. **Don't use this for**: a single idea in 8-15 s (a flow, a before/after, a headline): that is a loop, see `video-generation.md`.
+**Use this for**: anything over about 15 s that should make someone want the product. **Don't use this for**: a single idea in 8-15 s (a flow, a before/after, a headline): that is a loop, see `tools/video-generation.md`.
 
 The most common failure is good motion around no story: a logo opener, a code panel floating in a dark canvas, a grid of feature cards, a URL. Every step below exists to prevent that.
 
 ## Engine
 
 - **HyperFrames** (preferred when installed): HeyGen's open-source HTML-to-video framework (Apache 2.0, Node 22+). Its `hyperframes` skill covers motion craft, transitions, a render contract and a measured review (`npx hyperframes check`, `snapshot --review`). Install it with `npx skills add heygen-com/hyperframes`. Atlas still owns steps 1-4 and 7-8 below. Hand HyperFrames the picked storyboard (with its `Says:`, spine, beats, `BANNED:` and `Sources:`) and the brand tokens, and tell it the story is decided, so it skips its own storyline step. Paid items (HeyGen voices, avatars, catalog music) only with the user's OK.
-- **Remotion** (fallback, no new toolchain): the template from `video-generation.md`. Add a `Film` entry to `FORMATS` (1920x1080), set `FPS = 30`, and render the MP4 only with `GIF=0 COMP=Film bun render ...`. The kit's `Backdrop` (glow and dot grid) suits loops, not films: replace it with grounds taken from the brand (see `BANNED:` below).
+- **Remotion** (fallback, no new toolchain): the template from `tools/video-generation.md`. Add a `Film` entry to `FORMATS` (1920x1080), set `FPS = 30`, and render the MP4 only with `GIF=0 COMP=Film bun render ...`. The kit's `Backdrop` (glow and dot grid) suits loops, not films: replace it with grounds taken from the brand (see `BANNED:` below).
 
-Run the helper commands from `{SKILLS_DIR}/marketing-visuals/tools/video-generation-assets`, as for loops.
+Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for loops.
 
 ## Workflow
 
@@ -92,9 +94,9 @@ Run the helper commands from `{SKILLS_DIR}/marketing-visuals/tools/video-generat
    - **Grounds carry the plot.** Change the ground when the story turns (problem, product, turn), within the brand's palette, and enter each new ground through something already on screen (the clicked icon opens into the next scene).
    - **Product on screen.** Rebuild only the part the beat uses (the panel, the row that changes) at 1.6-2× its real size, with text at least 26 px at 1080p. Never a small window in the middle of an empty canvas.
    - **The first frame is the thumbnail** on X and LinkedIn: it shows the hook, never black and never the logo alone.
-   - **Copy** follows `atlas:humanizer`: no "unlock", "seamless", "supercharge", "in seconds" unless measured. Real numbers only, from `Sources:`.
+   - **Copy**: if the `atlas-writing:humanizer` skill is available, load it and write the copy under its rules. Once the storyboard file is saved, get its **Lint for a caller** report on that file (give it the absolute path), fix every blocking hit in the `Says:` line and the captions before you ask for the user's OK, and go on with this workflow. A hit in another field (a quoted source, the `BANNED:` list) is not copy and stays. Either way: no "unlock", "seamless", "supercharge" or "in seconds" unless measured. Real numbers only, from `Sources:`.
 
-5. **Build.** Hand off to HyperFrames, or build in Remotion with stills per beat as in `video-generation.md` step 5. Motion rules for Remotion builds:
+5. **Build.** Hand off to HyperFrames, or build in Remotion with stills per beat as in `tools/video-generation.md` step 5. Motion rules for Remotion builds:
    - something new every 2-4 s; a demo may hold one framing for 7-10 s while the UI acts;
    - a landed title holds still until it leaves; exits are about half as long as entrances;
    - vary how titles enter (word by word, blur in, grey to ink), never the same fade-and-slide on every line;
@@ -116,11 +118,11 @@ Run the helper commands from `{SKILLS_DIR}/marketing-visuals/tools/video-generat
    | Words alone      | the captions, read in order as plain text, make the pitch to a stranger             |
    | BANNED           | no default from the list below appears; any new one found goes into `BANNED:`       |
 
-   Then the blind review from `video-generation.md` step 6, with the film sheet and the phone sheet. Add to the prompt: "Say which beat is the weakest and whether you would watch to the end." If its sentence doesn't match `Says:`, fix the story before anything else. Two rounds at most.
+   Then the blind review from `tools/video-generation.md` step 6, with the film sheet and the phone sheet. Add to the prompt: "Say which beat is the weakest and whether you would watch to the end." If its sentence doesn't match `Says:`, fix the story before anything else. Two rounds at most.
 
 7. **Save.** Remotion: `bun save` as for loops. HyperFrames: copy the MP4 into `resources/` and the project (without `node_modules` and `renders/`) into `resources/{NN}-{name}-src/`.
 
-8. **Hand off** as in `video-generation.md` step 10: open defects, placeholders still waiting for a real screen, unverified sources, and that nobody has listened to the sound.
+8. **Hand off** as in `tools/video-generation.md` step 10: open defects, placeholders still waiting for a real screen, unverified sources, and that nobody has listened to the sound.
 
 ## BANNED by default
 

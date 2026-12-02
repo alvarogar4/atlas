@@ -16,7 +16,7 @@ If exists, use as color/style defaults.
 
 **If visual identity exists (Step 1), use it as the source of truth** for colors, style, mood, and rendering. Only ask the user about subject, purpose, and restrictions.
 
-**If no visual identity exists**, prompt the user to create one first using the visual identity foundation (`second-brain/foundations/visual-identity.md`). If the user declines, ask the style/color/mood/rendering questions below before composing.
+**If no visual identity exists**, follow **Visual identity** in SKILL.md: offer to define one with `atlas-marketing:brand` when that skill is available. If the user declines, or it is not installed, ask the style, colour, mood and rendering questions below before composing.
 
 > **Note**: Examples throughout this guide (e.g., "isometric", "3D depth", specific hex codes) define the prompt _structure_, not recommended defaults. Never treat example values as the style to use.
 
