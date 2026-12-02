@@ -1,17 +1,68 @@
 ---
-name: marketing-content
-description: Content lifecycle management - research, planning, writing, review, and results tracking. Also manages content calendars and themes. Use when working with marketing content.
+name: content
+description: The content pipeline for one piece (context, research, plan, write, results) for blog, LinkedIn, X/Twitter, email, Hacker News and other social channels, plus the pipeline status. Use for "write a post about X", "research or plan content for X", "record the results of the post", "what is in the content pipeline". The pre-publish check is the content-review skill.
 ---
 
-# Marketing Content
+# Content
 
-Content lifecycle management with calendars and themes.
+The content pipeline for one piece: context, research, plan, write and results, for six channels, plus the status of everything in the pipeline. The check before publishing is the `content-review` skill.
 
-## Config
+**Brain level: project.**
 
-Follow the **Full** config level from `atlas:second-brain`.
+<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+## Brain
 
-Requires: `BRAIN_PATH`, `ACTIVE_PROJECT`, `PROJECT_PATH`
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
+
+1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
+2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r'; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. Strip quotes and expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
+   - `CONFIG NOT READABLE` came back: the config file is there but could not be read, so nobody knows whether a brain is configured. Stop. Show the path, and write nothing until the user fixes it or tells you where to work.
+   - Nothing came back: no brain is configured. Rule 5 applies.
+   - A value that is not an existing folder: a brain is configured but was not found. Stop. Show the value, say so, and write nothing until the user fixes the path or tells you where to work.
+   - An existing folder: that is the brain, written `{BRAIN_PATH}` in this skill's files.
+3. **Level `lookup`**: no project is needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
+4. **Level `project`**: resolve the project first (the **Project** section of this skill). Then read, when they exist, `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md`, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
+5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
+6. **An explicit output path from the user wins** over every rule above.
+<!-- END ATLAS BRAIN CONTRACT -->
+
+<!-- BEGIN ATLAS PROJECT RESOLUTION (identical in every Atlas skill that has it; scripts/check-brain-contract.sh compares the copies) -->
+## Project
+
+There is no "active project" setting. Work out the project again for every task:
+
+1. **The current request** names a project, or a file or folder inside one: that is the project. A name in this request beats the next two steps.
+2. Otherwise **the working directory**: one of its path segments equals a folder name under `{BRAIN_PATH}/projects/`, or it is at or under the folder of an `ATLAS_PATH_<NAME>` key. List those keys, exported ones first, then the config file's: `{ env | grep '^ATLAS_PATH_[^=]*=.'; sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(ATLAS_PATH_[A-Za-z0-9_]+)[[:space:]]*=[[:space:]]*/\2=/p' "${ATLAS_CONFIG:-$HOME/.config/atlas/.env}" 2>/dev/null | tr -d '\r' | while IFS= read -r l || [ -n "$l" ]; do k="${l%%=*}"; [ -n "$(printenv "$k")" ] || printf '%s\n' "$l"; done; } | sed 's/^ATLAS_PATH_//'`. `<NAME>` in lower case with `_` read as `-` is the project, and an exported key replaces every line of the same key in the file (the command leaves those lines out). The file may hold one key on several lines, one per folder the project is worked from.
+3. Otherwise **the files the task reads or writes**: they sit under `{BRAIN_PATH}/projects/<name>/` or under an `ATLAS_PATH_<NAME>` folder.
+
+`PROJECT_PATH` is the first of these that applies: the project folder the request gives by path (for a file it names, the `projects/<name>` or `ATLAS_PATH_<NAME>` folder that holds it); `{BRAIN_PATH}/projects/<name>` when that folder exists; the `ATLAS_PATH_<NAME>` folder. With no brain and none of these, it is `./projects/<name>` when the current folder has it, otherwise the current folder. A path the user gives for one output file places that file only: it does not move `PROJECT_PATH`.
+
+Ask the user which project, before reading or writing anything, when nothing matches, when the working directory matches more than one project, when steps 2 and 3 point at different projects, or when the only hint is a project from an earlier, different task. Ask which folder is the project's root, before writing anything, when the brain has no folder for the project and its `ATLAS_PATH_<NAME>` lines name different folders. Never guess and never reuse a remembered project. Before you write a file, check that its path is inside `PROJECT_PATH` or is the path the user gave; if it is not, stop and ask.
+
+Give every subagent, as absolute paths in its prompt, the resolved `PROJECT_PATH` and the folders it may read, and name the external knowledge source the project declares, if it declares one. A subagent never works these out again and never follows a link out of those folders.
+
+A task that plainly belongs to no project (a diagram of the repository you are in, a one-off file) has none: skip the project files and work in the current folder or at the path the user gives.
+<!-- END ATLAS PROJECT RESOLUTION -->
+
+## What to read
+
+| What the user wants | Read |
+| --- | --- |
+| Define the context, angle and constraints of a piece | `workflow/context.md` |
+| Research a content topic | `workflow/research.md` |
+| Plan the content structure | `workflow/plan.md` |
+| Write content for a channel | `workflow/write.md` |
+| Review a draft before publishing (mandatory) | Load the `content-review` skill and follow it |
+| Record how a published piece performed | `workflow/results.md` |
+| Content status, pipeline overview | `workflow/status.md` |
+| The calendar, themes, post ideas | the `editorial` skill |
+| Audiences, brand voice, visual identity | the `brand` skill |
+
+## Setup
+
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+
+When a reply names a file or folder inside the brain, write its path relative to the brain root, with no leading `/` (`projects/acme-app/marketing/brand-voice.md`). Files outside the brain keep their absolute paths, and shell commands always use the full path.
 
 ## Content Lifecycle
 
@@ -21,42 +72,33 @@ Content follows a strict pipeline. Each step produces a numbered file:
 context (0_context.md) → research (1_research.md) → plan (2_plan.md) → write (3_draft-{channel}.md) → review (4_review-{channel}.md) → [publish] → results (5_results-{channel}.md)
 ```
 
+- Themes say what to write about (topics, keywords, frequency).
+- Calendars say when and why (phase objectives, per-post objectives).
+- Brand voice says how (tone, key messages, what to say and what to avoid).
+- This workflow reads all three for every piece and never copies them.
+
 **Starting point detection**: When a user wants to create content, determine where to start:
 
 - "I want to write about X" → Check if context exists. If not, start at context
 - "Let's plan content for X" → Check if context exists. If not, start at context
-- "Review my blog post about X" → Check if draft exists. If not, tell user to write first
+- "Review my blog post about X" → hand over to the `content-review` skill; if no draft exists, say so and offer to write it
 - Always enforce: context before research, research before plan, plan before write, write before review
 
 **Context is compulsory**: The `0_context.md` file is the single source of truth for angle, constraints, tone, narrative structure, and framing decisions. It is created through a conversational intake with the user before any research begins. All downstream workflows read it and validate against it.
 
-**Entity-aware routing**: The `second-brain` skill defines structured entities (competitors, themes, audiences, calendars, projects) with dedicated workflows for each. When the user's intent touches any of these entities, **read the entity definition first** — don't improvise with glob/ls patterns:
+**Where the data lives.** When a task touches one of these, read the file named here first. Do not improvise with glob or ls patterns:
 
-| User intent relates to...                         | Read first                                               |
-| ------------------------------------------------- | -------------------------------------------------------- |
-| Upcoming content, schedule, what's planned        | `calendar/view.md` & `second-brain/entities/calendar.md` |
-| Calendar planning, content cadence                | `calendar/plan.md` & `second-brain/entities/calendar.md` |
-| Competitor mentions, positioning, differentiation | `second-brain/entities/competitor.md`                    |
-| Content themes, topic areas, theme balance        | `second-brain/entities/theme.md`                         |
-| Target audience, personas, who we're writing for  | `second-brain/entities/audience.md`                      |
-| Project context, switching projects               | `second-brain/entities/project.md`                       |
+| The task touches... | Read first |
+| --- | --- |
+| Upcoming content, the schedule, calendar planning | the `editorial` skill: `../editorial/calendar/view.md`, `../editorial/calendar/plan.md`, `../editorial/entities/calendar.md` |
+| Content themes, theme balance | `../editorial/entities/theme.md` |
+| Post ideas | `../editorial/entities/ideas.md` |
+| Target audience, personas | the `brand` skill: `../brand/entities/audience.md` |
+| Brand voice, visual identity | `../brand/foundations/brand-voice.md`, `../brand/foundations/visual-identity.md` |
+| Competitors, positioning, differentiation | `{PROJECT_PATH}/competitors/*.md` are plain files: read them. To create or edit a profile, use `atlas-core:second-brain` if it is available; otherwise edit the file and keep its fields |
+| The project itself | `{PROJECT_PATH}/context.md`: read it. To create a project, use `atlas-core:second-brain` if it is available; otherwise work in the current folder |
 
 Entity definitions tell you where the data lives, what structure it follows, and how to query it. Always follow the entity's documented process instead of searching manually.
-
-### Capabilities
-
-| What the user wants                                 | Workflow                                                 |
-| --------------------------------------------------- | -------------------------------------------------------- |
-| Define content context, angle, and constraints      | `workflow/context.md`                                    |
-| Research a content topic                            | `workflow/research.md`                                   |
-| Plan content structure                              | `workflow/plan.md`                                       |
-| Write content for a channel                         | `workflow/write.md`                                      |
-| Review content quality (mandatory)                  | `workflow/review.md`                                     |
-| Document content performance                        | `workflow/results.md`                                    |
-| Show content status, pipeline overview              | `workflow/status.md`                                     |
-| View content calendar                               | `calendar/view.md` & `second-brain/entities/calendar.md` |
-| Plan the next content calendar                      | `calendar/plan.md` & `second-brain/entities/calendar.md` |
-| Manage content themes (create, list, edit, archive) | `second-brain/entities/theme.md`                         |
 
 ### State Detection
 
@@ -67,8 +109,8 @@ If folder found, check which files exist to determine current state:
 - Has `0_context.md` → context defined
 - Has `1_research.md` → research done
 - Has `2_plan.md` → planning done
-- Has `3_draft-{channel}.md` → draft exists for that channel
-- Has `4_review-{channel}.md` → review done for that channel
+- Has `3_draft-{channel}.md`, or `2_plan.md` records a draft path for the channel under `drafts:` → draft exists for that channel
+- Has `4_review-{channel}.md` → reviewed for that channel, with the status its `## Review Status:` line gives while the draft path and SHA-256 recorded under that line still match the current draft; otherwise it is changed since review (`workflow/status.md`). Only a PASS that matches is ready to publish
 - Has `5_results-{channel}.md` → results recorded
 
 Report state to user: "I found existing work on this topic: [research done, blog draft in progress]. Where would you like to continue?"
@@ -89,14 +131,28 @@ ${PROJECT_PATH}/marketing/content/
     └── resources/                  # Image prompts and generated assets
 ```
 
+This is the default. A project's `STRUCTURE.md` can place its content folders elsewhere: the workflows use `{CONTENT_DIR}` (Content Folder Discovery below) and never assume this path.
+
+## Layout
+
+Folders, file names, frontmatter and the `related` rule are in `reference/layout.md`.
+
 ## Shared Patterns
 
 ### Content Folder Discovery
 
-```bash
-TOPIC_SLUG=$(echo "{topic}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
-CONTENT_FOLDER=$(ls -d ${PROJECT_PATH}/marketing/content/*${TOPIC_SLUG}* 2>/dev/null | head -1)
-```
+Resolve these once, before the other steps of a workflow, and use the same absolute paths to its end. They are values you write into the commands, not shell variables: where a workflow file writes `${CONTENT_FOLDER}`, it means the same path, and you put it in.
+
+- `{CONTENT_DIR}` is the folder that holds the project's content folders. The project's `STRUCTURE.md` decides it when it places content somewhere else (for example `posts/`). Otherwise it is `{PROJECT_PATH}/marketing/content`.
+- `{CONTENT_FOLDER}` is the topic's folder inside it. List the folders that match the topic:
+
+  ```bash
+  TOPIC_SLUG=$(echo "{topic}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
+  find "{CONTENT_DIR}" -mindepth 1 -maxdepth 1 -type d -name "*${TOPIC_SLUG}*" 2>/dev/null | sort
+  ```
+
+  One line: that is the folder. Several: show them and ask which one, never take the first. None: the workflow you are in says what happens next.
+- `{DRAFT_PATH}` is the draft a write or review step works on. A path the user gave for the draft is the draft, wherever it sits. Otherwise it is the path that `{CONTENT_FOLDER}/2_plan.md` records for the channel under `drafts:` (a draft saved outside the folder, see `workflow/write.md` step 8), and `{CONTENT_FOLDER}/3_draft-{channel}.md` when the plan records none. If the recorded file is missing, ask the user where the draft is; never fall back to `3_draft-{channel}.md`. Save, lint, review, fix and report on that one path.
 
 ### Topic Determination
 
@@ -202,38 +258,21 @@ When referencing third-party products, technologies, or brands in any content:
 
 **Humanization (MANDATORY cross-load):**
 
-Whenever you write or edit marketing content, you MUST load the `atlas:humanizer` skill BEFORE writing or presenting any text to the user. This includes:
+Whenever you write or edit marketing content, you MUST load the `atlas-writing:humanizer` skill BEFORE writing or presenting any text to the user. This includes:
 
 - Full draft creation via `workflow/write.md`
 - Rewriting paragraphs or sections in existing drafts
 - Any content edit the user requests
 
-Load the skill, read all four of its reference files, and apply the 43 anti-patterns as generation-time constraints (not post-processing). Run `tools/lint.sh` on the draft before showing it. Never show the user AI-patterned text and ask them to humanize it separately. The humanizer pass is automatic and non-negotiable.
+Load the skill, read all four of its reference files, and apply the 43 anti-patterns as generation-time constraints (not post-processing). Ask the humanizer for its **Lint for a caller** report on the draft before showing it. Never show the user AI-patterned text and ask them to humanize it separately. The humanizer pass is automatic and non-negotiable. If the humanizer skill is not available, stop and tell the user to install `atlas-writing`: content written without it is not ready to show.
 
-**Visual Assets (MANDATORY):**
-
-Whenever content involves visual assets, you MUST load the `atlas:marketing-visuals` skill BEFORE proceeding with any visual work. This includes:
-
-- Composing AI image generation prompts (hero images, cover images, OG cards)
-- Processing or editing images (crop, resize, optimize, background removal)
-- Creating diagrams, schemas, or flowchart visualizations
-- Creating animations or videos (MP4, GIF) for social posts or the blog
-- Any task involving the `resources/` folder for visual content
-
-Do not attempt image work with ad-hoc approaches (raw Python/Pillow, manual prompt composition). The skill contains structured prompt templates, dedicated CLI tools (`bun crop`, `bun polish`, `bun optimize`), and brand-consistent visual guidelines from `visual-identity.md`. Load the skill, follow its decision tree.
+**Visual assets.** Images, diagrams and videos belong to `atlas-media`. If its skills are in your skills list, load the one that fits before any visual work: `atlas-media:images` (AI image prompts, cropping, optimizing), `atlas-media:diagrams` (schemas, flowcharts), `atlas-media:video` (animations, films). Do not improvise with ad-hoc scripts. If they are not available, do not make the asset: write an image brief instead, `{CONTENT_FOLDER}/resources/{NN}-{name}-brief.md`, with the purpose, the size from the channel's image requirements, what it must show, the colours and style from `visual-identity.md`, and the alt text. Say once that `atlas-media@atlas-marketplace` produces the asset.
 
 **Link images, don't copy them:** when a piece reuses an image that already lives in another content folder (a social companion to a blog post, a post in another project of the same brain), link to the existing file instead of copying it into this folder's `resources/`. Copies drift from the original and bloat the repo. Only create `resources/` files for assets that exist nowhere else, such as a restyled version of an image.
 
-## Agent Dependencies
+## Agents
 
-Content workflows spawn these agents:
-
-- **`atlas:locate_knowledge`** — Find existing content, research, and market intelligence in the brain
-- **`atlas:analyze_knowledge`** — Synthesize found knowledge into actionable briefings for content creation
-- **`atlas:market_researcher`** — Web research for content topics, competitor positioning, and trend discovery
-- **`atlas:content_reviewer`** — Mandatory quality check before publishing (typos, legal, factual, SEO)
-
-Outside Claude Code, resolve `atlas:*` agents, `{SKILLS_DIR}` and user questions per **Portability** in `atlas:second-brain` (`../second-brain/SKILL.md`).
+Content research uses the `atlas-core:researcher` agent when it is available (see `workflow/research.md`). The review agent belongs to the `content-review` skill.
 
 ## Error Handling
 
@@ -241,3 +280,11 @@ Outside Claude Code, resolve `atlas:*` agents, `{SKILLS_DIR}` and user questions
 - **Content folder not found**: "I don't see any work on this topic yet. Want to start with context?"
 - **Agent failure**: Log error, present partial results, offer to retry
 - **Checkpoint timeout**: Save progress, allow resume
+
+## Works with
+
+**Project and brain.** `atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md`, or to search the notes. If it is not, a configured brain is still used (**Brain** and **Project** above find it without `atlas-core`), and the current folder applies only when there is no brain; either way the layout is the one in `reference/layout.md`. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+
+## Outside Claude Code
+
+Names such as `atlas-writing:humanizer` are Claude Code names: the part after the colon is the skill or agent to use. A sibling skill of the same plugin sits next to this one (`../<skill>/`). An agent is defined by the `agents/<name>.md` file its step names: if you can start a subagent with your own prompt, use that file's body as the prompt; otherwise follow the file yourself and keep its output format. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.

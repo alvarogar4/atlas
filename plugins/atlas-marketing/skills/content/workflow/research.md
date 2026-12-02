@@ -8,7 +8,7 @@
 
 ## Setup
 
-Execute **Full** config from `atlas:second-brain`.
+Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
@@ -54,15 +54,11 @@ Match topic against themes to understand keywords, target frequency, subtopics.
 
 Find the calendar entry matching the current topic. If the entry has a `References` column:
 
-- Read each referenced file from `{PROJECT_PATH}/` (e.g., `competitors/acme.md`, `audiences/technical-tim.md`)
-- Pass competitor data to the `atlas:market_researcher` subagent for differentiation context
+- Read each referenced file from `{PROJECT_PATH}/` (e.g., `competitors/acme.md`, `marketing/audiences/technical-tim.md`). Older calendars write a persona as `audiences/{name}.md`: that file is `{PROJECT_PATH}/marketing/audiences/{name}.md`
+- Pass competitor data to the researcher (step 10) for differentiation context
 - Pass audience data to inform research angle and reader perspective
 
-6. **Find content folder** (follow Content Folder Discovery from SKILL.md):
-
-```bash
-CONTENT_FOLDER=$(ls -d ${PROJECT_PATH}/marketing/content/*${TOPIC_SLUG}* 2>/dev/null | head -1)
-```
+6. **Find content folder** (follow Content Folder Discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says. When several folders match, ask which one.
 
 The content folder should already exist from the context step. If not found → "I don't see a content folder for this topic. Let's start with context to define the angle and constraints."
 
@@ -74,48 +70,18 @@ The `0_context.md` defines what this piece is about, what angles to pursue, and 
 - Skip research directions that conflict with the constraints
 - Weight findings by relevance to the framing decisions
 
-8. **Locate similar past content**:
+8. **Find similar past content yourself.** List the other content folders that mention the topic, its theme or its tags. Give one `-e` per search term: each topic keyword, the name and keywords of the theme from step 4, and the tags this piece carries beyond the generic `marketing` and `content`. Drop the `-e` of any term you do not have: an empty `-e ""` matches every file. The command leaves out this piece's own folder and every `resources/` folder:
 
-```
-subagent_type: atlas:locate_knowledge
-prompt: "Find existing content that might overlap with '{topic}' in ${PROJECT_PATH}/marketing/content/
-
-Search for:
-- Files containing '{topic}' keywords
-- Files with similar themes or tags
-- Published content in the same content pillar
-- Content on similar topics across all channels
-
-Return:
-- File paths with dates
-- Brief title/summary of each piece
-- Overlap assessment (high/medium/low)
-- Suggested differentiation angles"
+```bash
+find "{CONTENT_DIR}" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | while IFS= read -r d; do
+  [ "$d" = "{CONTENT_FOLDER}" ] && continue
+  grep -rqiF --include='*.md' --exclude-dir=resources -e "{keyword}" -e "{theme}" -e "{tag}" "$d" && printf '%s\n' "$d"
+done
 ```
 
-9. **Analyze past content patterns** (if content found):
+For the 3 to 5 closest, read `2_plan.md`, the draft of each channel (`3_draft-*.md`, or the path its `2_plan.md` records under `drafts:`) and the results (`5_results.md` or `5_results-*.md`). Note per piece: title, date, overlap (high, medium, low), and what worked (hook, structure, CTA, results). With more than about 10 candidate folders, hand the reading to one general-purpose subagent: give it the absolute paths and "do not create files", and ask for that same list. Its prompt also names, as absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source to query as well, when the project declares one.
 
-```
-subagent_type: atlas:analyze_knowledge
-prompt: "Analyze these existing content pieces for patterns:
-
-Files to analyze:
-{paste file paths from atlas:locate_knowledge, as absolute paths: {BRAIN_PATH}/...}
-
-Extract content-specific patterns:
-- Structural patterns: How are pieces organized?
-- Hook techniques: What opening styles are used?
-- CTA patterns: What calls-to-action appear?
-- Tone and style: Voice, formality, personality
-- Engagement patterns: What performed well?
-- Gaps in coverage that new content could fill
-
-Return patterns that should inform the new content research."
-```
-
-**Wait for analysis to complete before checkpoint.**
-
-10. **CHECKPOINT — STOP AND WAIT.** If overlapping content found:
+9. **CHECKPOINT — STOP AND WAIT.** If overlapping content found:
 
 ```
 Found {n} related pieces:
@@ -130,47 +96,33 @@ Options:
 Your choice?
 ```
 
-11. **Only after user confirms**, spawn `atlas:market_researcher`:
+10. **Only after the user confirms**, research the topic with the `researcher` agent:
 
 ```
-subagent_type: atlas:market_researcher
-prompt: "Research content topic: '{topic}'
+subagent_type: atlas-core:researcher
+prompt: "Research question: content topic '{topic}'
+Why: a {channels, if known} piece for the project
 
-IMPORTANT: Do NOT create any files or folders. Return your findings as text only. The main agent will handle saving.
+Content context (hard constraints, from 0_context.md):
+{the angle, the constraints and the framing decisions}
 
-Content context (from 0_context.md — these are hard constraints):
-{paste relevant sections from 0_context.md: angle, constraints, framing decisions}
+From the project: phase objective {from the calendar}; themes {from the themes}
+Calendar references: {data from the referenced competitor and audience files, or 'none'}
+- If a competitor is referenced: check what it has published on this topic and find the angles that set this piece apart.
+- If an audience is referenced: research with that reader in mind.
+Existing related content, to avoid overlap (absolute paths): {from step 8}
+What worked in past pieces: {your notes from step 8}
+Project root: {PROJECT_PATH}
+Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
 
-Context from project:
-- Phase Objective: {from calendar}
-- Target themes: {from themes}
+Objectives: authoritative sources; an angle that differs from the existing content; supporting data, examples and quotes; expert voices worth citing; what works across several channels.
 
-Calendar references: {data from referenced competitor/audience files, if any}
-- If competitor referenced: Check what they've published on this topic. Identify differentiation angles.
-- If audience referenced: Research with this reader persona in mind.
-
-Existing related content to avoid overlap:
-{file paths from atlas:locate_knowledge}
-
-Pattern analysis from existing content:
-{summary from atlas:analyze_knowledge}
-
-Research objectives:
-1. Find authoritative sources for the topic
-2. Identify unique angle that differentiates from existing content
-3. Gather supporting data, examples, and quotes
-4. Note potential expert voices to cite
-5. Consider what works best across multiple content channels
-
-Return:
-- Sources found with URLs/citations
-- Recommended angle with rationale
-- Key data points and examples
-- Channel-agnostic recommendations
-- Open questions requiring user input"
+Return the Research block defined in your instructions, every finding with its URL and dates, plus a recommended angle with its reason and the open questions for the user. Do NOT create or change any file."
 ```
 
-12. **CHECKPOINT — STOP AND WAIT.** Present research findings:
+If the agent `atlas-core:researcher` is not available (it is not in your agents list, or the call fails), do the research yourself in this conversation with the same objectives, and the same two questions for a referenced competitor and a referenced audience. Give back what the agent would: the sources, each with its URL, its publication date (or "undated") and today's date as the retrieval date; a recommended angle with its reason; the key data and examples; and the open questions for the user.
+
+11. **CHECKPOINT — STOP AND WAIT.** Present research findings:
 
 ```
 Research complete!
@@ -185,11 +137,11 @@ Open questions:
 Proceed with this angle? (y/n/adjust)
 ```
 
-13. If user has questions or adjustments, iterate.
+12. If user has questions or adjustments, iterate.
 
-14. **Only after user confirms**, save: `${CONTENT_FOLDER}/1_research.md`
+13. **Only after user confirms**, save: `${CONTENT_FOLDER}/1_research.md`
 
-15. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
+14. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 
 ### Output
 

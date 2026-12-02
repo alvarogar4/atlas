@@ -242,7 +242,7 @@ The table is the extractable unit. Engines lift tables whole, so it carries most
 
 Sections 4 and 5 are not humility exercises. A page that concedes nothing reads as marketing to both the reader and the engine, and balanced sources get cited over one-sided ones.
 
-**Before writing one**, check `${PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. `workflow/review.md` treats unsourced competitor claims as BLOCKING, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
+**Before writing one**, check `${PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats unsourced competitor claims as BLOCKING, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
 
 #### Pain-led pages
 
@@ -291,7 +291,7 @@ A batch written in one go and released over weeks needs the site to behave as if
 
 A post in a second language is a separate page in a separate search market:
 
-- Its own slug, title, description and keywords, researched in that language. See `atlas:translator` → Translating web pages for search.
+- Its own slug, title, description and keywords, researched in that language. See `atlas-writing:translator` → Translating web pages for search.
 - `hreflang` links in both directions between the two versions, plus `x-default`, and a visible link to the other language.
 - It goes live on the same day as the original, never before it.
 - Its internal links point to the same-language edition of each post.
@@ -363,7 +363,7 @@ The reason is commercial more than technical. `rel="nofollow"` already stops Pag
 | A fact from their pricing page, docs, report  | The fact, cited in Sources as text with the address unlinked: `Competitor pricing (competitor.com/pricing)`, so it stays checkable |
 | An example site hosted on their platform      | Its name, unlinked                                                                                                       |
 
-The domains come from each competitor's `domains` field (`second-brain` → `entities/competitor.md`). When the site is built from code, enforce the rule with a build check that fails on any `<a>` pointing at one of those domains or their subdomains. A review pass misses links in old posts, translations and landing pages, and a check does not. A project that wants to allow some of these links says so in its `context.md`.
+The domains come from each competitor's `domains` field (`atlas-core:second-brain` → `entities/competitor.md`, when that plugin is installed; otherwise the `domains` field of each profile in `{PROJECT_PATH}/competitors/`). When the site is built from code, enforce the rule with a build check that fails on any `<a>` pointing at one of those domains or their subdomains. A review pass misses links in old posts, translations and landing pages, and a check does not. A project that wants to allow some of these links says so in its `context.md`.
 
 ## Formatting for Readability
 
@@ -384,13 +384,15 @@ All image prompts and assets go in `${CONTENT_FOLDER}/resources/`.
 
 ### Images and Diagrams
 
-| Image Type                         | Tool                                          |
-| ---------------------------------- | --------------------------------------------- |
-| Architecture diagrams              | `atlas:marketing-visuals` (schema-generation) |
-| Flowcharts, process flows          | `atlas:marketing-visuals` (schema-generation) |
-| Comparison charts                  | `atlas:marketing-visuals` (schema-generation) |
-| Conceptual/artistic illustrations  | `atlas:marketing-visuals` (ai-prompting)      |
-| Photo cropping, background removal | `atlas:marketing-visuals` (processing)        |
+| Image Type                         | Tool                                       |
+| ---------------------------------- | ------------------------------------------ |
+| Architecture diagrams              | `atlas-media:diagrams` (schema-generation) |
+| Flowcharts, process flows          | `atlas-media:diagrams` (schema-generation) |
+| Comparison charts                  | `atlas-media:diagrams` (schema-generation) |
+| Conceptual/artistic illustrations  | `atlas-media:images` (ai-prompting)        |
+| Photo cropping, background removal | `atlas-media:images` (processing)          |
+
+Without `atlas-media`, write an image brief instead (pointer in SKILL.md → Visual assets).
 
 All images go in `${CONTENT_FOLDER}/resources/` and are referenced as `./resources/{image}.png`.
 

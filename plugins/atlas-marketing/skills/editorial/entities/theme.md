@@ -33,6 +33,6 @@ Use the Content Theme template from `templates/theme.md`.
 
 ## Integration
 
-- **Content research** (`marketing-content/workflow/research.md`): Reads themes to match topics against theme guidelines and keywords
-- **Calendar planning** (`marketing-content/calendar/plan.md`): Reads themes for coverage analysis and balance visualization
+- **Content research** (`../content/workflow/research.md`): Reads themes to match topics against theme guidelines and keywords
+- **Calendar planning** (`calendar/plan.md`): Reads themes for coverage analysis and balance visualization
 - **Content writing**: References theme tone and key messages for voice consistency

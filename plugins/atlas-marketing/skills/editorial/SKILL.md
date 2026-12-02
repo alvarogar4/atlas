@@ -1,0 +1,84 @@
+---
+name: editorial
+description: What to publish and when. Content themes, the content calendar (plan the next one, view the current one) and the pool of post ideas. Use for "plan the content calendar", "what is scheduled this week", "add a theme", "save these post ideas", "which ideas are open".
+---
+
+# Editorial
+
+A project's publishing plan: its content themes, its content calendar and the pool of post ideas the calendar picks from.
+
+**Brain level: project.**
+
+<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+## Brain
+
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
+
+1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
+2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r'; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. Strip quotes and expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
+   - `CONFIG NOT READABLE` came back: the config file is there but could not be read, so nobody knows whether a brain is configured. Stop. Show the path, and write nothing until the user fixes it or tells you where to work.
+   - Nothing came back: no brain is configured. Rule 5 applies.
+   - A value that is not an existing folder: a brain is configured but was not found. Stop. Show the value, say so, and write nothing until the user fixes the path or tells you where to work.
+   - An existing folder: that is the brain, written `{BRAIN_PATH}` in this skill's files.
+3. **Level `lookup`**: no project is needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
+4. **Level `project`**: resolve the project first (the **Project** section of this skill). Then read, when they exist, `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md`, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
+5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
+6. **An explicit output path from the user wins** over every rule above.
+<!-- END ATLAS BRAIN CONTRACT -->
+
+<!-- BEGIN ATLAS PROJECT RESOLUTION (identical in every Atlas skill that has it; scripts/check-brain-contract.sh compares the copies) -->
+## Project
+
+There is no "active project" setting. Work out the project again for every task:
+
+1. **The current request** names a project, or a file or folder inside one: that is the project. A name in this request beats the next two steps.
+2. Otherwise **the working directory**: one of its path segments equals a folder name under `{BRAIN_PATH}/projects/`, or it is at or under the folder of an `ATLAS_PATH_<NAME>` key. List those keys, exported ones first, then the config file's: `{ env | grep '^ATLAS_PATH_[^=]*=.'; sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(ATLAS_PATH_[A-Za-z0-9_]+)[[:space:]]*=[[:space:]]*/\2=/p' "${ATLAS_CONFIG:-$HOME/.config/atlas/.env}" 2>/dev/null | tr -d '\r' | while IFS= read -r l || [ -n "$l" ]; do k="${l%%=*}"; [ -n "$(printenv "$k")" ] || printf '%s\n' "$l"; done; } | sed 's/^ATLAS_PATH_//'`. `<NAME>` in lower case with `_` read as `-` is the project, and an exported key replaces every line of the same key in the file (the command leaves those lines out). The file may hold one key on several lines, one per folder the project is worked from.
+3. Otherwise **the files the task reads or writes**: they sit under `{BRAIN_PATH}/projects/<name>/` or under an `ATLAS_PATH_<NAME>` folder.
+
+`PROJECT_PATH` is the first of these that applies: the project folder the request gives by path (for a file it names, the `projects/<name>` or `ATLAS_PATH_<NAME>` folder that holds it); `{BRAIN_PATH}/projects/<name>` when that folder exists; the `ATLAS_PATH_<NAME>` folder. With no brain and none of these, it is `./projects/<name>` when the current folder has it, otherwise the current folder. A path the user gives for one output file places that file only: it does not move `PROJECT_PATH`.
+
+Ask the user which project, before reading or writing anything, when nothing matches, when the working directory matches more than one project, when steps 2 and 3 point at different projects, or when the only hint is a project from an earlier, different task. Ask which folder is the project's root, before writing anything, when the brain has no folder for the project and its `ATLAS_PATH_<NAME>` lines name different folders. Never guess and never reuse a remembered project. Before you write a file, check that its path is inside `PROJECT_PATH` or is the path the user gave; if it is not, stop and ask.
+
+Give every subagent, as absolute paths in its prompt, the resolved `PROJECT_PATH` and the folders it may read, and name the external knowledge source the project declares, if it declares one. A subagent never works these out again and never follows a link out of those folders.
+
+A task that plainly belongs to no project (a diagram of the repository you are in, a one-off file) has none: skip the project files and work in the current folder or at the path the user gives.
+<!-- END ATLAS PROJECT RESOLUTION -->
+
+## What to read
+
+| What the user wants | Read |
+| --- | --- |
+| View the content calendar, what is scheduled | `calendar/view.md` and `entities/calendar.md` |
+| Plan the next content calendar | `calendar/plan.md` and `entities/calendar.md` |
+| Create, list, edit, archive or restore a theme | `entities/theme.md` |
+| Save, find or update post ideas | `entities/ideas.md` |
+| Audiences, brand voice | the `brand` skill |
+| Work on one piece of content | the `content` skill |
+
+## Setup
+
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+
+## How it fits
+
+Themes say what to write about: topic areas with their audience, channels, key messages and target frequency. Calendars say when and why: a few weeks of scheduled entries under one phase objective, each entry with its own objective. Post ideas are the bench a calendar picks from.
+
+The `content` skill reads the themes and the calendar for every piece and never copies them. Change a theme or a calendar here, and the next piece picks the change up.
+
+## Where files go
+
+| What | Path |
+| --- | --- |
+| Themes | `{PROJECT_PATH}/marketing/themes/{slug}.md`, archived ones in `themes/_archived/` |
+| Calendars | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, named by the ISO weeks they cover |
+| Post ideas | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, one file per session that produced ideas |
+
+File names, frontmatter and the `related` rules are in `../content/reference/layout.md`.
+
+## Works with
+
+**Project and brain.** `atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md`, or to search the notes. If it is not, a configured brain is still used (**Brain** and **Project** above find it without `atlas-core`), and the current folder applies only when there is no brain; either way the layout is the one in `../content/reference/layout.md`. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+
+## Outside Claude Code
+
+Names such as `atlas-writing:humanizer` are Claude Code names: the part after the colon is the skill or agent to use. A sibling skill of the same plugin sits next to this one (`../<skill>/`). An agent is defined by the `agents/<name>.md` file its step names: if you can start a subagent with your own prompt, use that file's body as the prompt; otherwise follow the file yourself and keep its output format. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.

@@ -8,14 +8,14 @@
 
 ## Setup
 
-Execute **Full** config from `atlas:second-brain`.
+Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
 1. **Define the number of weeks with the user:**
    - Ask how many weeks this calendar should cover. Recommend a few (around 4): a very short calendar means planning all the time, and a long one (12 weeks, a quarter) drifts because priorities change quickly in many projects
    - Find the latest calendar in `marketing/calendars/` and its last ISO week; the new one starts the week after (or the current week if there is none): `date '+%G-W%V'`
-   - The file is `{G}-W{ww}-W{ww}.md`, e.g. `2026-W50-W53.md` (see `second-brain/entities/calendar.md`). Never cover a week another calendar already has
+   - The file is `{G}-W{ww}-W{ww}.md`, e.g. `2026-W50-W53.md` (see `entities/calendar.md`). Never cover a week another calendar already has
    - If the new calendar takes over weeks the previous one still names (it ended early, or its last entries move here), rename the previous file to the weeks it really covered and update every link to it before saving the new one
 
 2. **Load project knowledge:**
@@ -30,15 +30,17 @@ Skip any that don't exist yet, but note them as gaps to the user and propose cre
 
 3. **Survey existing content:**
 
+`{CONTENT_DIR}` is the project's content folder: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (`../content/SKILL.md` → Content Folder Discovery).
+
 ```bash
 # List all content folders with their pipeline state
-ls ${PROJECT_PATH}/marketing/content/*/1_research.md 2>/dev/null
-ls ${PROJECT_PATH}/marketing/content/*/2_plan.md 2>/dev/null
-ls ${PROJECT_PATH}/marketing/content/*/3_draft-*.md 2>/dev/null
+ls "{CONTENT_DIR}"/*/1_research.md 2>/dev/null
+ls "{CONTENT_DIR}"/*/2_plan.md 2>/dev/null
+ls "{CONTENT_DIR}"/*/3_draft-*.md 2>/dev/null
 ```
 
 ```bash
-# Open post ideas: the bench (see second-brain/entities/ideas.md)
+# Open post ideas: the bench (see entities/ideas.md)
 grep -l "| Open |" ${PROJECT_PATH}/marketing/ideas/*.md 2>/dev/null
 ```
 
@@ -56,7 +58,7 @@ From the loaded knowledge and content survey, build:
 - Audience coverage (which personas are being addressed)
 - Gaps (weeks with no content)
 - Scheduling conflicts
-- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
+- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `../content/channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
 
 5. **Present analysis and gather phase objectives:**
 
@@ -98,12 +100,12 @@ List available files:
 - Competitors: `ls {PROJECT_PATH}/competitors/*.md`
 - Audiences: `ls {PROJECT_PATH}/marketing/audiences/*.md`
 
-Populate the References column accordingly. Leave empty for entries that don't need specific context. Entries that come from a post idea cite its ID (`2026-11-29#2`).
+Populate the References column accordingly, with paths from the project root (`competitors/acme.md`, `marketing/audiences/technical-tim.md`). Leave empty for entries that don't need specific context. Entries that come from a post idea cite its ID and, next to it, the idea file's path from the project root (`2026-11-29#2 marketing/ideas/2026-11-29-pricing.md`): two idea files from the same day both number their rows from 1, so the ID alone can point at two rows.
 
-8. **If confirmed**, save the calendar using the Content Calendar template from `second-brain/templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
+8. **If confirmed**, save the calendar using the Content Calendar template from `templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
 
 9. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`.
 
-10. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
+10. **Populate `related` in frontmatter** (see `../content/reference/layout.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
 
 11. **Schedule the next calendar:** if the user keeps a task or to-do system, add a task due in this calendar's last week: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.

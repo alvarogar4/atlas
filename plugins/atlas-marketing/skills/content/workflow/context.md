@@ -8,7 +8,7 @@
 
 ## Setup
 
-Execute **Full** config from `atlas:second-brain`.
+Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
@@ -17,9 +17,8 @@ Execute **Full** config from `atlas:second-brain`.
 2. **Check for existing content folder** (follow Content Folder Discovery from SKILL.md):
 
 ```bash
-DATE=$(date +%Y-%m-%d)
 TOPIC_SLUG=$(echo "{topic}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
-EXISTING_FOLDERS=$(ls -d ${PROJECT_PATH}/marketing/content/*${TOPIC_SLUG}* 2>/dev/null)
+find "{CONTENT_DIR}" -mindepth 1 -maxdepth 1 -type d -name "*${TOPIC_SLUG}*" 2>/dev/null | sort
 ```
 
 **If existing folder(s) found:**
@@ -37,13 +36,17 @@ Your choice?
 
 **CHECKPOINT — STOP AND WAIT.**
 
-3. **Create content folder** (only if no existing folder chosen):
+3. **Create content folder** (only if no existing folder chosen). The new folder is always a new one, never a folder that exists: when today's `{date}_{topic}` name is taken (option 2 on a topic that already has a folder from today), the name gets `-2`, `-3` and so on. The topic folder is made with a plain `mkdir`, not `mkdir -p`, so a name that is taken fails instead of reusing that folder:
 
 ```bash
-CONTENT_FOLDER="${PROJECT_PATH}/marketing/content/${DATE}_${TOPIC_SLUG}"
-mkdir -p "${CONTENT_FOLDER}"
-mkdir -p "${CONTENT_FOLDER}/resources"
+DATE=$(date +%Y-%m-%d)
+TOPIC_SLUG=$(echo "{topic}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
+CONTENT_FOLDER="{CONTENT_DIR}/${DATE}_${TOPIC_SLUG}"; n=2
+while [ -e "$CONTENT_FOLDER" ]; do CONTENT_FOLDER="{CONTENT_DIR}/${DATE}_${TOPIC_SLUG}-$n"; n=$((n + 1)); done
+mkdir -p "{CONTENT_DIR}" && mkdir "$CONTENT_FOLDER" && mkdir "$CONTENT_FOLDER/resources" && printf '%s\n' "$CONTENT_FOLDER"
 ```
+
+The printed path is `{CONTENT_FOLDER}` from here on. If a `mkdir` fails, stop and show the error: nothing is saved into a folder that already existed.
 
 4. **Load project context for grounding:**
 
@@ -103,7 +106,7 @@ Does this capture everything? Anything to add or change?
 
 8. **Only after user confirms**, save: `${CONTENT_FOLDER}/0_context.md`
 
-9. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to the calendar entry for this topic (if one exists) and any referenced theme/audience files.
+9. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to the calendar entry for this topic (if one exists) and any referenced theme/audience files.
 
 ### Output
 

@@ -1,6 +1,6 @@
 # Content Review Checklist
 
-Patterns and checklists for content quality control. Used by the `atlas:content_reviewer` agent.
+Patterns and checklists for content quality control. Used by the `atlas-marketing:content_reviewer` agent.
 
 ## Review Categories
 
@@ -74,7 +74,7 @@ Patterns and checklists for content quality control. Used by the `atlas:content_
 - [ ] Headers properly structured (H1 > H2 > H3, no skipping)
 - [ ] Internal links to related content, all public on the release day
 - [ ] External links to authoritative sources
-- [ ] No links to competitor domains or their subdomains, `nofollow` or not (`channels/blog.md` → Never link to competitors)
+- [ ] No links to competitor domains or their subdomains, `nofollow` or not (`../content/channels/blog.md` → Never link to competitors)
 - [ ] Images have alt text (if applicable)
 
 **Severity:**
@@ -83,7 +83,7 @@ Patterns and checklists for content quality control. Used by the `atlas:content_
 
 ### 5. GEO Compliance (Blog only)
 
-Read the GEO section of `channels/blog.md` and verify against its checklist. This is a systematic pass, not a spot check.
+Read the GEO section of `../content/channels/blog.md` and verify against its checklist. This is a systematic pass, not a spot check.
 
 **Checklist:**
 
@@ -119,8 +119,8 @@ Read the GEO section of `channels/blog.md` and verify against its checklist. Thi
 - Non-linear jumps between unrelated ideas without transitions
 - Sections that don't build on each other logically
 - Repetitive back-and-forth between the same ideas
-- Examples stacked with no stated idea, so the reader has nothing to take away (SKILL.md → Ideas First)
-- Technical terms replaced by simplified analogies an expert would object to, or terms left unexplained by their sentence (SKILL.md → Technical Depth)
+- Examples stacked with no stated idea, so the reader has nothing to take away. Opinion, lessons-learned and founder-journey pieces state their 2 or 3 ideas plainly, and each example follows its idea as one short line of proof
+- Technical terms replaced by simplified analogies an expert would object to, or terms left unexplained by their sentence. A technical piece uses the correct terms, makes each one clear from the sentence it is in, and gets its readability from short sentences and concrete numbers
 
 **Process:**
 
@@ -143,7 +143,7 @@ reviewed: {ISO timestamp}
 content_file: {relative path}
 channel: {blog|email|linkedin|twitter|hackernews|social}
 status: {pass|needs_revision|blocked}
-reviewer: atlas:content_reviewer
+reviewer: {atlas-marketing:content_reviewer | fresh subagent given its file | self-review}
 ---
 
 # Content Review: {Title}
@@ -157,15 +157,17 @@ reviewer: atlas:content_reviewer
 | Factual | {n} | {n} | {n} |
 | SEO | {n} | {n} | {n} |
 | GEO | {n} | {n} | {n} |
+| AI patterns | {n} | {n} | {n} |
 | **Total** | **{n}** | **{n}** | **{n}** |
 
 **Status**: {PASS / NEEDS REVISION / BLOCKED}
+**Not checked**: {each check that could not run, with the reason; or 'none'. Anything listed here makes the status NEEDS REVISION at best}
 
 ## Blockers (MUST FIX before publishing)
 
 ### 1. {Issue title}
 - **Location**: Line {X}, "{exact text}"
-- **Category**: {legal|factual|typo|seo|geo}
+- **Category**: {legal|factual|typo|seo|geo|ai-pattern}
 - **Issue**: {description of the problem}
 - **Risk**: {potential consequence if not fixed}
 - **Fix**: {specific recommendation}
@@ -184,6 +186,11 @@ reviewer: atlas:content_reviewer
 - **Location**: Line {X}
 - **Suggestion**: {improvement idea}
 
+## AI Writing Patterns
+
+**Status**: {PASS | ISSUES FOUND | NOT CHECKED}
+{Each hit with its pattern number and line. For NOT CHECKED, the reason: no humanizer reference folder, or one that could not be read}
+
 ## Legal Checklist
 
 - [ ] No unverified claims about competitors
@@ -200,7 +207,7 @@ reviewer: atlas:content_reviewer
 | "{claim text}" | {n} | {yes/no} | {yes/no/unable} | {verification details} |
 
 ---
-*Reviewed: {timestamp} by `atlas:content_reviewer` agent*
+*Reviewed: {timestamp} by {the reviewer named in the frontmatter}*
 ```
 
 ## Severity Definitions

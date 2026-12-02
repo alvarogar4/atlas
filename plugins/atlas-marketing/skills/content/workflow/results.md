@@ -8,24 +8,20 @@
 
 ## Setup
 
-Execute **Full** config from `atlas:second-brain`.
+Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
 1. **Determine channel and topic**: Follow the Topic Determination pattern from SKILL.md. Channel from conversation.
 
-2. **Find content folder:**
-
-```bash
-CONTENT_FOLDER=$(ls -d ${PROJECT_PATH}/marketing/content/*${topic}* 2>/dev/null | head -1)
-```
+2. **Find content folder:** Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says. When several folders match, ask which one.
 
 If not found → "Content folder not found."
 
-3. **Read draft to understand what was published:**
+3. **Read draft to understand what was published.** The draft is `{DRAFT_PATH}` as Content Folder Discovery in SKILL.md gives it for the channel: the path `2_plan.md` records under `drafts:`, otherwise `3_draft-{channel}.md` in the folder.
 
 ```bash
-cat "${CONTENT_FOLDER}/3_draft-${channel}.md"
+cat "{DRAFT_PATH}"
 ```
 
 4. **CHECKPOINT — STOP AND WAIT.** Gather metrics and learnings:
@@ -125,11 +121,11 @@ Should this content be:
 
 5. **Save:** `${CONTENT_FOLDER}/5_results-${channel}.md`
 
-6. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to siblings in the content folder, calendar entry, the post idea's file, and any referenced theme/audience files.
+6. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, the post idea's file, and any referenced theme/audience files.
 
-7. **Post idea**: if the content came from a post idea (`{date}#{n}`, cited in the calendar or `0_context.md`), set its status in `marketing/ideas/` to `Published: {content folder}`.
+7. **Post idea**: if the content came from a post idea (`{date}#{n}` and its file, cited in the calendar or `0_context.md`), set that row's status in the cited file in `marketing/ideas/` (see `../editorial/entities/ideas.md`) to `Published: {content folder}`. When the citation names no file and more than one idea file of that date has row `#{n}`, ask which one.
 
-8. **Series navigation** (if applicable): If this content belongs to a named series, add a series line at the end of the results file per `second-brain/reference/cross-referencing.md`. Update the previous entry's `next` link.
+8. **Series navigation** (if applicable): If this content belongs to a named series, add a series line at the end of the results file (see `reference/layout.md`). Update the previous entry's `next` link.
 
 ### Output
 

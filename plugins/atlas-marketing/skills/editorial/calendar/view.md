@@ -4,7 +4,7 @@
 
 ## Setup
 
-Execute **Project** config from `atlas:second-brain`.
+Run **Brain** and **Project** from SKILL.md.
 
 ## Process
 
@@ -16,9 +16,11 @@ WEEK=$(date '+%G-W%V')
 
 2. **Find current quarter content:**
 
+`{CONTENT_DIR}` is the project's content folder: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (`../content/SKILL.md` → Content Folder Discovery).
+
 ```bash
 # List content folders (match their dates against the calendar's weeks)
-ls -d ${PROJECT_PATH}/marketing/content/* 2>/dev/null
+ls -d "{CONTENT_DIR}"/* 2>/dev/null
 ```
 
 ```bash

@@ -23,18 +23,18 @@ Use the Content Calendar template from `templates/calendar.md`.
 - Success criteria (2-3 measurable targets)
 - Scheduled content entries (week, date, title, type, theme, objective, references)
 
-**The `References` column** specifies project files to load when working on that content entry:
+**The `References` column** specifies project files to load when working on that content entry, as paths from the project root:
 
 - Competitor files: `competitors/{name}.md` -- load when the post involves differentiation or competitive positioning
-- Audience files: `audiences/{name}.md` -- load to understand the ideal reader for this piece
+- Audience files: `marketing/audiences/{name}.md`. Load to understand the ideal reader for this piece
 - Strategy file: `strategy/strategy.md` -- loaded automatically during calendar planning, not per-entry
 - Leave empty when no specific context is needed beyond defaults
 
 Examples:
 
 - A post comparing your approach vs a competitor: `competitors/acme.md`
-- A post targeting a specific persona: `audiences/technical-tim.md`
-- A post targeting a persona with competitor context: `competitors/acme.md, audiences/technical-tim.md`
+- A post targeting a specific persona: `marketing/audiences/technical-tim.md`
+- A post targeting a persona with competitor context: `competitors/acme.md, marketing/audiences/technical-tim.md`
 
 ## Calendar Planning Flow
 
@@ -47,11 +47,11 @@ Calendar planning is more than CRUD. The planning process:
 5. **Check the previous calendar and open ideas**: Read the latest calendar (entries that slipped and extras carry over) and the open post ideas in `marketing/ideas/` (the bench, see `entities/ideas.md`). Scheduled ideas get `Scheduled: {calendar file}` in their own row.
 6. **Analyze gaps**: Identify weeks without planned content, themes below target frequency, and scheduling conflicts.
 7. **Gather objectives**: Ask user for phase objective and success criteria.
-8. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `audiences/` directories.
+8. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `marketing/audiences/` directories.
 9. **Write calendar**: Save using template with References column populated.
 10. **Schedule the next one**: if the user keeps a task or to-do system, add a task in the calendar's last week to plan the next calendar, so the next one exists before the current one runs out.
 
-See `marketing-content/calendar/plan.md` for the full planning flow.
+See `calendar/plan.md` for the full planning flow.
 
 ## Calendar Viewing
 
@@ -62,7 +62,7 @@ Read the calendar that covers the current week, and themes. Display:
 - Upcoming content (next 30 days)
 - Gaps (weeks without content, themes below target)
 
-See `marketing-content/calendar/view.md` for the view flow.
+See `calendar/view.md` for the view flow.
 
 ## Management
 
@@ -72,6 +72,6 @@ See `marketing-content/calendar/view.md` for the view flow.
 
 ## Integration
 
-- **Content research** (`marketing-content/workflow/research.md`): Reads calendar for phase objectives, per-post objectives, AND referenced files (competitors/audiences for this specific entry)
-- **Content planning** (`marketing-content/workflow/plan.md`): Reads referenced audience files to inform channel selection and messaging
+- **Content research** (`../content/workflow/research.md`): Reads calendar for phase objectives, per-post objectives, AND referenced files (competitors/audiences for this specific entry)
+- **Content planning** (`../content/workflow/plan.md`): Reads referenced audience files to inform channel selection and messaging
 - **Theme management**: Calendars reference themes for content categorization and balance tracking

@@ -12,7 +12,7 @@ Post ideas are the pool content calendars pick from. Each session that produces 
 
 ## IDs
 
-Every idea has a permanent ID: `{YYYY-MM-DD}#{n}`, the file's date plus its row number in that file (`2026-11-29#2`). Numbering restarts in each file. Calendars, content folders and other notes cite ideas by this ID. Never renumber a row or reuse a number; a dropped idea keeps its row.
+Every idea has a permanent ID: `{YYYY-MM-DD}#{n}`, the file's date plus its row number in that file (`2026-11-29#2`). Numbering restarts in each file. Calendars, content folders and other notes cite ideas by this ID with the idea file's path next to it, since two files from the same day both start at `#1`. Never renumber a row or reuse a number; a dropped idea keeps its row.
 
 ## Status
 
@@ -34,6 +34,6 @@ Status lives only in the idea's own row, never copied elsewhere:
 
 ## Integration
 
-- **Calendar planning** (`marketing-content/calendar/plan.md`): builds the bench from open ideas and marks the ones it schedules.
-- **Content results** (`marketing-content/workflow/results.md`): marks the idea Published.
-- **Capture** (`workflows/capture.md`): post ideas for a known project go here instead of `inbox/`.
+- **Calendar planning** (`calendar/plan.md`): builds the bench from open ideas and marks the ones it schedules.
+- **Content results** (`../content/workflow/results.md`): marks the idea Published.
+- **Capture** (`atlas-core:second-brain`, when installed): post ideas for a known project go here instead of `inbox/`.

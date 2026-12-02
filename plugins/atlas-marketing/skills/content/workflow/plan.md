@@ -8,17 +8,13 @@
 
 ## Setup
 
-Execute **Full** config from `atlas:second-brain`.
+Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
 1. **Determine topic**: Follow the Topic Determination pattern from SKILL.md.
 
-2. **Find content folder** (follow Content Folder Discovery from SKILL.md):
-
-```bash
-CONTENT_FOLDER=$(ls -d ${PROJECT_PATH}/marketing/content/*${topic}* 2>/dev/null | head -1)
-```
+2. **Find content folder** (follow Content Folder Discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says. When several folders match, ask which one.
 
 If not found → "I don't see a content folder for this topic. Want to start with context?"
 
@@ -144,7 +140,7 @@ Does this structure work? Any sections to add/remove/adjust?
 
 11. **Only after user approves**, save: `${CONTENT_FOLDER}/2_plan.md`
 
-12. **Populate `related` in frontmatter** (see `second-brain/reference/cross-referencing.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
+12. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 
 ### Confirmation
 
@@ -164,6 +160,8 @@ project: {project}
 status: approved
 created: {ISO timestamp}
 approved: {ISO timestamp}
+drafts:                               # only when a channel's draft is saved outside this folder (write step 8)
+  {channel}: "{absolute path of that draft}"
 ---
 
 # Content Brief: {Title}

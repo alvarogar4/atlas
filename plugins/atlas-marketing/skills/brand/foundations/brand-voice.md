@@ -11,11 +11,11 @@ Interactive wizard for defining the project's brand voice and tone.
 
 ## Setup
 
-Execute **Project** config from SKILL.md.
+Run **Brain** and **Project** from SKILL.md.
 
 ## Pre-checks
 
-- Read context.md to inform questions (suggest creating it first if missing)
+- Read `context.md` to inform the questions. If it is missing, follow **Project and brain** under Works with in SKILL.md.
 - Check if brand-voice.md exists → ask to overwrite
 - Create `{PROJECT_PATH}/marketing/` directory
 
