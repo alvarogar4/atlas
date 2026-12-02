@@ -54,7 +54,7 @@ TOML_KEY = re.compile(r"""(default|include_local)[ \t]*=[ \t]*"""
 
 
 def patch_paths(patch: str) -> list:
-    """The paths a Codex patch adds, updates or moves to, read as Codex 0.172.0 reads them
+    """The paths a Codex patch adds, updates, deletes or moves to, read as Codex 0.172.0 reads them
     (codex-rs/apply-patch/src/streaming_parser.rs). Codex runs this hook only for a patch it
     parsed, so tracking where headers may stand is enough:
     - lines end at LF only (U+2028 and the like are text);
@@ -73,8 +73,7 @@ def patch_paths(patch: str) -> list:
             env = probe[len("*** Environment ID:"):].strip(WHITE_SPACE)
         elif probe.startswith((ADD, DELETE, UPDATE)):
             mode = next(header for header in (ADD, DELETE, UPDATE) if probe.startswith(header))
-            if mode != DELETE:
-                paths.append(probe[len(mode):])
+            paths.append(probe[len(mode):])
             can_move = mode == UPDATE
             continue
         elif can_move and probe.startswith(MOVE):
