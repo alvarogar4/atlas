@@ -37,12 +37,15 @@ fi
 # id ~ severity ~ label ~ extended-regex ~ [s = case sensitive, default insensitive,
 #   b = UTF-8 bytes written as \xHH, matched in the C locale]
 # The emoji rule is in bytes because GNU grep rejected its old multibyte ranges in UTF-8
-# locales ("Invalid collation character"). It covers U+1F600 to U+1FFFF, U+2700 to U+27BF, U+26A0, U+26A1.
+# locales ("Invalid collation character"). It covers U+1F300 to U+1FFFF, U+2700 to U+27BF, U+26A0, U+26A1.
+# The curly-quote rule is in bytes too: as a bracket of characters, a C or POSIX locale reads it
+# as a set of single bytes and flags arrows, the euro sign and em dashes. It matches U+2018,
+# U+2019, U+201C and U+201D only, the same in every locale.
 read -r -d '' RULES <<'RULES_EOF'
 13~BLOCK~em dash~—
 13~BLOCK~double hyphen used as dash~[[:alnum:]] -- [[:alnum:]]
-18~BLOCK~curly quote or apostrophe~[‘’“”]
-17~BLOCK~emoji~\xf0\x9f[\x98-\xbf][\x80-\xbf]|\xe2[\x9c-\x9e][\x80-\xbf]|\xe2\x9a[\xa0\xa1]~b
+18~BLOCK~curly quote or apostrophe~\xe2\x80[\x98\x99\x9c\x9d]~b
+17~BLOCK~emoji~\xf0\x9f[\x8c-\xbf][\x80-\xbf]|\xe2[\x9c-\x9e][\x80-\xbf]|\xe2\x9a[\xa0\xa1]~b
 19~BLOCK~chatbot artifact~(i hope this helps|let me know if|feel free to ask|would you like me to|here is a (brief|short|quick) (overview|summary))
 21~BLOCK~sycophancy~(great question|excellent point|you're absolutely right|that's a great)
 20~BLOCK~knowledge-cutoff disclaimer~(as of my (last|knowledge)|up to my last training|based on available information|while specific details (are|about))

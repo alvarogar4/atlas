@@ -249,15 +249,15 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 **Before:**
 
-> ReplacingMergeTree deduplicates by ORDER BY key during background merges. Dedup is eventual, not immediate. Queries must use FINAL or explicit GROUP BY to handle pre-merge duplicates. FINAL has been multi-threaded since v22.6. The setting do_not_merge_across_partitions_select_final=1 reduces overhead by 7x.
+> The community garden has 40 plots, each 3 by 6 metres. Plots rent for 25 euros a season. Water comes from two rain tanks of 2,000 litres each, refilled by the city truck when they run dry. Members must work four hours a month on the shared beds. The waiting list has 63 names and moves by about ten a year.
 
 **After:**
 
-> ReplacingMergeTree deduplicates by ORDER BY key during background merges. The catch: dedup is eventual, not immediate. Between insert and merge, both rows exist.
+> The community garden has 40 plots, each 3 by 6 metres, at 25 euros a season. Water comes from two rain tanks of 2,000 litres each, and the city truck refills them when they run dry.
 >
-> This is where PostgreSQL habits break. There's no atomic UPDATE. You insert the new row and wait.
+> That refill is the weak point. Last August the truck came once in three weeks, and we carried watering cans from the bakery down the road.
 >
-> Queries must use FINAL or explicit GROUP BY. FINAL used to be painfully slow (~10x penalty), but since v22.6 it's multi-threaded. Setting `do_not_merge_across_partitions_select_final=1` can reduce overhead by another 7x.
+> Members owe four hours a month on the shared beds. The waiting list has 63 names and moves by about ten a year, so a name added today waits around six years.
 
 ---
 
