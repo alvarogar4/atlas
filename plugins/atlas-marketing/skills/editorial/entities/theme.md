@@ -25,7 +25,7 @@ Use the Content Theme template from `templates/theme.md`.
 
 ## Management
 
-- **Create**: Gather required fields interactively. Check if slug already exists (offer overwrite or cancel). Create `marketing/themes/` directory if needed. Write using template. Populate `related` in frontmatter with paths to target audience files, brand-voice.md, and strategy docs.
+- **Create**: Gather required fields interactively. Check if slug already exists (offer overwrite or cancel). Create `marketing/themes/` directory if needed. Write using template. Populate `related` in frontmatter with paths to target audience files, brand-voice.md, and strategy docs. A price, a result or any other claim the project's files do not back is marked `[to confirm]`, never guessed. After saving, run the `atlas-writing:humanizer` lint on the theme file if that skill is available, and fix its blocking hits: posts copy a theme's wording.
 - **List**: Read all `.md` files in themes directory, excluding `_archived/`. Display table: name, objective, frequency, channels.
 - **Edit**: Find theme by name or slug (fuzzy match). Show current values. Ask which sections to update. Preserve unchanged sections. Update `modified` date in frontmatter. Update `related` if target audience or related entities changed.
 - **Archive**: Confirm before moving. Move file to `_archived/` subdirectory. File is preserved, just hidden from active lists.

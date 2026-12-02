@@ -18,7 +18,7 @@ Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 1. **Determine channel and topic**: Follow the Topic Determination pattern from SKILL.md. Channel from conversation.
 
-2. **Find content folder** (follow Content Folder Discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says. When several folders match, ask which one.
+2. **Find content folder** (follow Content Folder Discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says: read `STRUCTURE.md` first, then run its `find` on `{CONTENT_DIR}`. Do not search the whole brain or other projects for the topic. When several folders match, ask which one.
 
 3. **Verify content brief exists:**
 
@@ -81,6 +81,7 @@ After saving the draft, check the channel guidelines (`channels/{channel}.md`) f
 - Determine how many images are needed and their purpose (hero/social card, diagram, illustration, etc.)
 - **Visual assets.** Images, diagrams and videos belong to `atlas-media`. If its skills are in your skills list, load the one that fits before any visual work: `atlas-media:images` (AI image prompts, cropping, optimizing), `atlas-media:diagrams` (schemas, flowcharts), `atlas-media:video` (animations, films). Do not improvise with ad-hoc scripts. If they are not available, do not make the asset: write an image brief instead, `{CONTENT_FOLDER}/resources/{NN}-{name}-brief.md`, with the purpose, the size from the channel's image requirements, what it must show, the colours and style from `visual-identity.md`, and the alt text. Say once that `atlas-media@atlas-marketplace` produces the asset.
 - Save prompts and any generated assets to `${CONTENT_FOLDER}/resources/`
+- **An image is a file.** A prompt or a brief is not the image. When the channel needs an image and no tool here can turn a prompt into a picture, render the post's schema as a PNG with `atlas-media:diagrams` (if available) and use that. If there is still no image file, the image is **pending**: say so in the output, with the prompt or brief path.
 - If the channel guidelines say no images are needed, skip and note "No images required for this channel" in the output
 - **Reuse across channels**: Images in `resources/` are shared. When writing for a second channel on the same topic, check existing assets before generating new ones — if they fit for the use case, you can reuse or adapt across channels if they serve the purpose.
 - **Link, don't copy**: an image that already lives in another content folder or project is linked from there, never copied into this folder's `resources/` (see SKILL.md → Visual assets).
@@ -93,7 +94,7 @@ Present the article in the chat too
 
 ```
 Draft saved: {DRAFT_PATH}
-Images: {N} resource(s) saved to ${CONTENT_FOLDER}/resources/
+Images: {N} image file(s) in ${CONTENT_FOLDER}/resources/, or "pending: prompt or brief at {path}"
 
 Ready for the pre-publish review (the `content-review` skill)?
 ```

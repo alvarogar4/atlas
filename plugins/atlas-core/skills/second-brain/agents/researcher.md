@@ -97,7 +97,7 @@ Organize by:
 
 ## Output Format
 
-Every finding and every table row carries three things: its source with the URL, the date the source was published, and the date you retrieved it. Write "undated" for a source that shows no date and list it under Gaps & Limitations. Never pass an undated source off as current.
+Every finding and every table row carries three things: its source with the URL, the date the source was published, and the date you retrieved it. Write "undated" for a source that shows no date and list it under Gaps & Limitations. Never pass an undated source off as current. A negative finding (no such company, nothing published) has no source: list it under Gaps & Limitations with the searches you ran, never next to an unrelated URL.
 
 ```markdown
 ## Research: {topic}

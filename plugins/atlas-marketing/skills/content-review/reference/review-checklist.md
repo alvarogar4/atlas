@@ -76,6 +76,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 - [ ] External links to authoritative sources
 - [ ] No links to competitor domains or their subdomains, `nofollow` or not (`../content/channels/blog.md` → Never link to competitors)
 - [ ] Images have alt text (if applicable)
+- [ ] The image the channel requires exists as a file; a prompt or brief alone is reported as pending, not as fixed
 
 **Severity:**
 
