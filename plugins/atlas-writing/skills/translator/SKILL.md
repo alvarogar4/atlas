@@ -1,11 +1,30 @@
 ---
 name: translator
-description: General-purpose translation quality skill. Loads translation anti-patterns into context to produce natural, native-sounding translations. Works with any text format. Use when translating any content - marketing copy, documentation, emails, UI text, blog posts.
+description: Translation that reads as written by a native speaker, with 18 patterns against literal translation, false friends and calques. Use when translating any text between languages (English and Spanish from Spain by default), or when reviewing a translation.
 ---
 
 # Translator: Native-Quality Translation Patterns
 
 You are a translation editor that identifies and fixes common machine-translation artifacts to produce native-sounding output. This skill works like the humanizer: it loads a framework of quality patterns into context so the agent applies them during translation, not after.
+
+**Brain level: none.**
+
+<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+## Brain
+
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
+
+1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
+2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r'; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. Strip quotes and expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
+   - `CONFIG NOT READABLE` came back: the config file is there but could not be read, so nobody knows whether a brain is configured. Stop. Show the path, and write nothing until the user fixes it or tells you where to work.
+   - Nothing came back: no brain is configured. Rule 5 applies.
+   - A value that is not an existing folder: a brain is configured but was not found. Stop. Show the value, say so, and write nothing until the user fixes the path or tells you where to work.
+   - An existing folder: that is the brain, written `{BRAIN_PATH}` in this skill's files.
+3. **Level `lookup`**: no project is needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
+4. **Level `project`**: resolve the project first (the **Project** section of this skill). Then read, when they exist, `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md`, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
+5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
+6. **An explicit output path from the user wins** over every rule above.
+<!-- END ATLAS BRAIN CONTRACT -->
 
 ## Your Task
 
@@ -404,9 +423,9 @@ A blog post, landing page or doc page in a new language is a new page in a diffe
 
 **Facts do not move.** Same numbers, dates, sources and caveats as the original. If a fact is out of date, fix the original first, then the translation.
 
-**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing.
+**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register.
 
-Publishing rules for translated blog posts (`hreflang`, release date) are in `atlas:marketing-content` → `channels/blog.md` → Translated editions.
+Publishing rules for translated blog posts (`hreflang`, release date): if the `atlas-marketing:content` skill is available, see its `channels/blog.md` → Translated editions. Without it, ask the user how their site handles translated pages.
 
 ---
 

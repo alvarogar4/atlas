@@ -6,6 +6,8 @@
 #
 # BLOCK = zero tolerance, no legitimate use. Exit 1.
 # WARN  = needs human judgement, reported but does not fail.
+# NOT RUN = the scan did not finish: a file it could not read, rules it could not load, a grep
+#           that failed. Exit 2, with a "NOT RUN: <reason>" line. Exit 0 means a completed scan.
 #
 # This sees roughly a third of the 43 patterns and none of the structural ones.
 # Passing is necessary, never sufficient. YAML frontmatter and fenced code are skipped.
@@ -30,14 +32,17 @@ if [[ "${1:-}" == "--self-check" ]]; then
   exit $status
 fi
 
-[[ $# -gt 0 ]] || { echo "usage: lint.sh FILE.md [FILE.md ...] | --self-check" >&2; exit 2; }
+[[ $# -gt 0 ]] || { echo "NOT RUN: no file given (usage: lint.sh FILE.md [FILE.md ...] | --self-check)"; exit 2; }
 
-# id ~ severity ~ label ~ extended-regex ~ [s = case sensitive, default insensitive]
+# id ~ severity ~ label ~ extended-regex ~ [s = case sensitive, default insensitive,
+#   b = UTF-8 bytes written as \xHH, matched in the C locale]
+# The emoji rule is in bytes because GNU grep rejected its old multibyte ranges in UTF-8
+# locales ("Invalid collation character"). It covers U+1F600 to U+1FFFF, U+2700 to U+27BF, U+26A0, U+26A1.
 read -r -d '' RULES <<'RULES_EOF'
 13~BLOCK~em dash~—
 13~BLOCK~double hyphen used as dash~[[:alnum:]] -- [[:alnum:]]
 18~BLOCK~curly quote or apostrophe~[‘’“”]
-17~BLOCK~emoji~[😀-🿿🚀-🛿✀-➿⚠-⚡✅✔❌❗]
+17~BLOCK~emoji~\xf0\x9f[\x98-\xbf][\x80-\xbf]|\xe2[\x9c-\x9e][\x80-\xbf]|\xe2\x9a[\xa0\xa1]~b
 19~BLOCK~chatbot artifact~(i hope this helps|let me know if|feel free to ask|would you like me to|here is a (brief|short|quick) (overview|summary))
 21~BLOCK~sycophancy~(great question|excellent point|you're absolutely right|that's a great)
 20~BLOCK~knowledge-cutoff disclaimer~(as of my (last|knowledge)|up to my last training|based on available information|while specific details (are|about))
@@ -62,10 +67,13 @@ read -r -d '' RULES <<'RULES_EOF'
 41~WARN~Wh- sentence starter~(^|\. )(What|When|Where|Which|Who|Why|How) [a-z]
 42~WARN~possible fragment ending a paragraph~^[A-Z][a-z]+( [a-z]+){0,2}\.$
 RULES_EOF
+# read -d '' returns 1 even when it worked, so count what was loaded instead
+nrules=$(printf '%s\n' "${RULES:-}" | grep -c '~')
+[[ "${nrules:-0}" -gt 0 ]] || { echo "NOT RUN: could not load the rules"; exit 2; }
 
 status=0
 for file in "$@"; do
-  [[ -f "$file" ]] || { echo "lint: no such file: $file" >&2; status=2; continue; }
+  [[ -f "$file" ]] || { echo "NOT RUN: no such file: $file"; status=2; continue; }
 
   # blank out YAML frontmatter, fenced code, inline code and URLs; keep line numbers intact
   body="$(awk '
@@ -75,29 +83,35 @@ for file in "$@"; do
       /^[[:space:]]*```/          {inb=!inb; print ""; next}
       inb                         {print ""; next}
                                   {print}
-    ' "$file" | sed -E 's/`[^`]*`//g; s#https?://[^ )"]*##g')"
+    ' "$file" | sed -E 's/`[^`]*`//g; s#https?://[^ )"]*##g')" \
+    || { echo "NOT RUN: could not read $file"; status=2; continue; }
 
-  blocks=0; warns=0
+  blocks=0; warns=0; ran=0; failed=""
   while IFS='~' read -r id sev label regex csense; do
     [[ -z "${id:-}" ]] && continue
-    if [[ "${csense:-}" == "s" ]]; then
-      hits="$(printf '%s\n' "$body" | grep -nE "$regex" || true)"
-    else
-      hits="$(printf '%s\n' "$body" | grep -niE "$regex" || true)"
-    fi
+    case "${csense:-}" in
+      s) hits="$(printf '%s\n' "$body" | grep -nE "$regex")" ;;
+      b) hits="$(printf '%s\n' "$body" | LC_ALL=C grep -nE "$(printf '%b' "$regex")")" ;;
+      *) hits="$(printf '%s\n' "$body" | grep -niE "$regex")" ;;
+    esac
+    # grep: 0 = match, 1 = no match, anything else = the rule did not run
+    [[ $? -le 1 ]] || { failed="grep failed on rule p$id ($label)"; break; }
+    ran=$((ran+1))
     [[ -z "$hits" ]] && continue
-    n=$(printf '%s\n' "$hits" | grep -c .)
+    n=$(printf '%s\n' "$hits" | grep -c .) || { failed="grep failed on rule p$id ($label)"; break; }
     if [[ "$sev" == "BLOCK" ]]; then blocks=$((blocks+n)); else warns=$((warns+n)); fi
-    while IFS= read -r hit; do
+    printf '%s\n' "$hits" | while IFS= read -r hit; do
       ln="${hit%%:*}"; txt="${hit#*:}"
       printf '%s:%s: %-5s p%-2s %-32s %s\n' "$file" "$ln" "$sev" "$id" "$label" \
         "$(printf '%s' "$txt" | sed 's/^[[:space:]]*//' | cut -c1-80)"
-    done <<< "$hits"
+    done
   done <<< "$RULES"
+  [[ -z "$failed" && $ran -eq $nrules ]] \
+    || { echo "NOT RUN: ${failed:-$ran of $nrules rules ran} in $file"; status=2; continue; }
 
   if [[ $blocks -gt 0 ]]; then
     echo "$file: FAIL  $blocks blocking, $warns warnings"
-    status=1
+    [[ $status -eq 2 ]] || status=1
   else
     echo "$file: pass  0 blocking, $warns warnings"
   fi

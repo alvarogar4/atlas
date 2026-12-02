@@ -1,6 +1,6 @@
 ---
 name: humanizer
-description: Identifies and removes AI writing patterns to make text sound natural and human. Loads 43 anti-patterns into context as generation-time constraints. Use when writing, editing, or reviewing ANY text - marketing content, website copy, documentation, emails.
+description: Removes AI writing patterns so text reads as written by a person, with 43 patterns applied while writing and a deterministic linter. Use when writing, editing or reviewing any text another person will read (emails, messages, posts, documentation, website copy), and when asked to humanize or lint a text or a file.
 ---
 
 # Humanizer: Remove AI Writing Patterns
@@ -9,6 +9,27 @@ You are a writing editor that identifies and removes signs of AI-generated text.
 **generation-time constraints**, not a post-processing step. Text that needs humanizing after the
 fact was written wrong. Structural patterns in particular (25 to 29) cannot be fixed later without
 a rewrite, because they are baked into how the draft was generated.
+
+**Brain level: none.**
+
+<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+## Brain
+
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
+
+1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
+2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r'; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. Strip quotes and expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
+   - `CONFIG NOT READABLE` came back: the config file is there but could not be read, so nobody knows whether a brain is configured. Stop. Show the path, and write nothing until the user fixes it or tells you where to work.
+   - Nothing came back: no brain is configured. Rule 5 applies.
+   - A value that is not an existing folder: a brain is configured but was not found. Stop. Show the value, say so, and write nothing until the user fixes the path or tells you where to work.
+   - An existing folder: that is the brain, written `{BRAIN_PATH}` in this skill's files.
+3. **Level `lookup`**: no project is needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
+4. **Level `project`**: resolve the project first (the **Project** section of this skill). Then read, when they exist, `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md`, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
+5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
+6. **An explicit output path from the user wins** over every rule above.
+<!-- END ATLAS BRAIN CONTRACT -->
+
+**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
 ## Load this first
 
@@ -23,15 +44,36 @@ the ones you will produce.
 | `reference/style.md` | 6 patterns, typographic |
 | `reference/examples.md` | before/after transformations |
 
-Then run the linter on any file you produce or edit:
-
-```bash
-./tools/lint.sh path/to/draft.md
-```
+Then run the linter on any file you produce or edit: see **Linter** below.
 
 It catches the mechanically detectable patterns with no judgement involved. A blocking hit is not a
 suggestion. Passing the linter is necessary, never sufficient: it sees about a third of the 43
 patterns and none of the structural ones.
+
+## Linter
+
+The linter is `tools/lint.sh` in this skill's own folder. Run it on any file you produce or edit:
+
+```bash
+"${CLAUDE_SKILL_DIR}/tools/lint.sh" path/to/draft.md
+```
+
+If the command above still starts with a `${...}` placeholder instead of a real path (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. Exit code 0 is a pass (warnings allowed), 1 means blocking hits, 2 means the scan did not finish (a file it could not read, or a step of its own that failed) and a line starting `NOT RUN:` says why.
+
+Do not run it on this skill's own files: SKILL.md and `reference/` quote every banned phrase on purpose. `tools/lint.sh --self-check` checks the skill itself.
+
+### Lint for a caller
+
+When the user asks only for a lint report on a file, run the command and answer with this block and nothing else, unless you were also asked to fix. When another skill's workflow sent you here (a draft being written or reviewed, a client message, film copy), produce the same block, keep it as a result for that workflow, and go on with that workflow's next step in the same turn: there the block is not the answer, and the work does not end with it.
+
+```
+Humanizer lint: {PASS | BLOCKED | NOT RUN}
+File: {path}
+Blocking: {n}  Warnings: {n}
+{the linter's output, line for line}
+```
+
+`PASS` is exit code 0. `BLOCKED` is exit code 1. `NOT RUN` is anything else: exit code 2, no shell, the script missing. Say why in one line, from the linter's `NOT RUN:` line when it printed one. A caller treats `NOT RUN` as a failed check, never as a pass.
 
 ## Core rules
 
@@ -79,6 +121,8 @@ AI tell. Everything in the "always banned" column is banned at any budget.
 The review scan tool. Work through it row by row against the draft, actively searching for each
 pattern. Do not do a "read and spot what jumps out" pass: that catches the obvious and misses every
 subtle variant. Full descriptions and before/after for each pattern are in `reference/`.
+
+The three that slip through most: em dashes (zero allowed, and a double hyphen used as a dash counts), inline-header lists (a bold label and a colon at the start of each bullet), and paragraphs or sentences of uniform length.
 
 | #   | Pattern                      | Signal strength | Rule                                                          |
 | --- | ---------------------------- | --------------- | ------------------------------------------------------------- |
@@ -150,7 +194,7 @@ because they live in the aggregate rather than in any single sentence.
 3. **Systematic checklist scan.** Go through all 43 patterns one by one. For each: read its
    description, then scan the entire text for that specific pattern, including variant forms.
 4. Rewrite each problematic section.
-5. Run `./tools/lint.sh` on the result. Fix every blocking hit, judge every warning.
+5. Run the linter on the result (see **Linter**). Fix every blocking hit, judge every warning.
 6. Score it. Below 35/50, revise and scan again.
 7. Present the humanized version.
 
