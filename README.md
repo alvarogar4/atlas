@@ -1,195 +1,158 @@
-# Atlas - Personal Assistant & Second Brain
+# Atlas
 
-A personal assistant with memory, marketing automation, and business strategy capabilities. Ships as a Claude Code plugin and as standard [Agent Skills](https://agentskills.io), so it also runs in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and any other agent that loads skills.
+Atlas is five focused plugins for Claude Code that also load as standard [Agent Skills](https://agentskills.io) in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents. Each one works on its own, with or without a knowledge base (a "brain").
 
-## Features
+## The plugins
 
-- **Knowledge Management** - PARA-based second brain with capture, recall, and search
-- **Marketing Automation** - Campaign planning, content calendars, copywriting frameworks
-- **Business Strategy** - SWOT, Porter's Five Forces, Business Model Canvas, OKRs, and more
-- **Decision Support** - Structured decision logging with pre-mortems and prioritization
-- **Content Humanization** - 43 anti-patterns plus a deterministic linter to detect and remove AI writing fingerprints
-- **Translation** - Context-aware bilingual translation with 18 quality patterns
+| Plugin | Version | Skills | Agents | Works best with |
+| --- | --- | --- | --- | --- |
+| `atlas-core` | 4.0.0 | `second-brain` (capture, recall, PARA, projects, competitors), `driver` (daily, weekly, monthly reviews), `strategy` (frameworks, decisions, OKRs) | `researcher`, `critic`, `digest` | `atlas-marketing`, `atlas-customers` |
+| `atlas-writing` | 4.0.0 | `humanizer` (43 patterns and a linter), `translator` (18 patterns) | | |
+| `atlas-marketing` | 4.0.0 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
+| `atlas-media` | 4.0.0 | `images`, `diagrams`, `video` | | `atlas-marketing` |
+| `atlas-customers` | 1.0.0 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
 
-## Quick Start
+## Install
 
 ### Claude Code
 
 ```bash
-# 1. Install the plugin
 /plugin marketplace add alvarogar4/atlas
-/plugin install atlas@atlas-marketplace
-
-# 2. Initialize your knowledge base
-/atlas:second-brain setup
+/plugin install atlas-core@atlas-marketplace
+/plugin install atlas-writing@atlas-marketplace
+/plugin install atlas-marketing@atlas-marketplace    # also installs atlas-writing
+/plugin install atlas-media@atlas-marketplace
+/plugin install atlas-customers@atlas-marketplace
 ```
+
+Install only the ones you want. To set up a knowledge base: `/atlas-core:second-brain setup`.
 
 ### Any other agent
 
+Run these commands yourself, in an ordinary terminal. The skills CLI asks nothing when an agent runs it (it detects Codex, Claude Code, Cursor and others) or when you pass `--all` or `-y`, and then it replaces a skill of the same name without warning. If it says an agent was detected, use another terminal.
+
+Check the names first. The first line lists the 15 Atlas skills without installing anything, the second the skills already installed in this project (add `-g` for your home folder):
+
 ```bash
-# Install all six skills for every agent detected on this machine
-npx skills add alvarogar4/atlas --all
+npx skills add alvarogar4/atlas --list
+npx skills list
 ```
 
-Then ask the agent to "set up the Atlas second brain". The brain path is saved to `~/.config/atlas/.env`, so every agent shares the same knowledge base.
+Compare the two lists at the scope you will install to, and also look in the folders themselves (`ls .agents/skills`, or `ls ~/.agents/skills` and your agent's own skills folder for your home folder): `npx skills list` leaves out a folder that has no `SKILL.md`, and the install replaces it all the same. In a project, Codex, Cursor, Gemini CLI, GitHub Copilot and OpenCode all read one folder, `.agents/skills/`, so an Atlas `sales` or `content` there replaces your own skill of that name for all of them. Leave out the sets whose names you want to keep. Then install:
 
-Subagents (`locate_knowledge`, `analyze_knowledge`, etc.) ship inside `skills/second-brain/agents/`. Agents that can spawn subagents use them as prompts; the rest run them inline. Atlas's persona lives in `CLAUDE.md` (symlinked as `AGENTS.md`); copy it into your agent's global instructions if you want the full Atlas behaviour outside this repo.
-
-After setup, Atlas works conversationally:
-
-- "Save this idea: build a habit tracker CLI"
-- "Research content about AI trends"
-- "Analyze our market position using SWOT"
-- "Weekly review"
-
-## Plugin Structure
-
-```
-atlas/
-├── skills/                                 # 6 Agent Skills (spec-compliant, portable)
-│   ├── second-brain/                       # Core knowledge + project management
-│   │   ├── SKILL.md                        # Config, capabilities, agent orchestration, portability
-│   │   ├── agents/                         # Subagents (registered in plugin.json for Claude Code)
-│   │   │   ├── locate_knowledge.md         # Fast file discovery
-│   │   │   ├── analyze_knowledge.md        # Deep analysis and synthesis
-│   │   │   ├── content_reviewer.md         # Content QA
-│   │   │   ├── market_researcher.md        # Market intelligence
-│   │   │   └── strategist.md               # Framework-based analysis
-│   │   ├── reference/                      # folder-structure.md
-│   │   ├── templates/                      # Project asset templates (9 files)
-│   │   ├── entities/                       # Entity definitions (project, theme, competitor, audience, calendar)
-│   │   ├── foundations/                     # Project foundations (context, strategy, brand-voice, visual-identity)
-│   │   └── workflows/                      # setup, capture, search
-│   ├── business-strategy/                  # Strategy + decisions (3 actions)
-│   │   ├── SKILL.md                        # Framework selection, capabilities
-│   │   ├── frameworks/                     # 12 frameworks (SWOT, Porter's, etc.)
-│   │   ├── templates/                      # analysis, decision, review
-│   │   └── workflows/                      # analyze, decision, review
-│   ├── marketing-content/                  # Content lifecycle
-│   │   ├── SKILL.md                        # Content lifecycle, state detection
-│   │   ├── channels/                       # blog, linkedin, twitter, email, hackernews, social
-│   │   ├── reference/                      # metrics.md, review-checklist.md
-│   │   ├── workflow/                       # research, plan, write, review, results, status
-│   │   └── calendar/                       # plan, view
-│   ├── marketing-visuals/                  # Visual content creation
-│   │   ├── SKILL.md                        # Decision tree, workflow chaining
-│   │   ├── tools/                          # processing, schema-generation, video-generation, launch-film + assets
-│   │   └── guides/                         # ai-prompting
-│   ├── humanizer/                          # AI writing pattern detection (43 anti-patterns + linter)
-│   │   └── SKILL.md                        # Zero-tolerance checklist, generation constraints
-│   └── translator/                         # Context-aware bilingual translation (18 patterns)
-│       └── SKILL.md                        # Translation quality patterns, voice preservation
-├── hooks/
-│   └── hooks.json                          # Event handlers
-├── CLAUDE.md                               # Personality & behavior (AGENTS.md symlinks here)
-└── README.md                               # This file
+```bash
+npx skills add alvarogar4/atlas --skill '*' -a codex
 ```
 
-## Capabilities
+This installs all 15 skills, and it is the supported route. Name your agent after `-a` (`codex`, `cursor`, `gemini-cli`, `github-copilot`, `opencode` and others). The CLI asks whether the skills go in the current project or in your home folder for every project (`-g` picks the second), lists the skill folders it will create and asks you to confirm. It marks a folder as an overwrite only when it finds that skill in the agent's own folder, which can differ from the folder it writes to, so rely on the check above. `--all` is short for `--skill '*' --agent '*' -y`: it installs for every agent the CLI supports and asks nothing.
 
-### Knowledge Management (`second-brain`)
+The skills of one plugin read each other's files, so a skill installed on its own is missing some of them. To install less, take a whole set and pass each name with its own `--skill`:
 
-PARA-based personal knowledge base: capture ideas, search notes, deep recall with synthesis. Search picks the tool by the request: grep always, plus QMD (ranked keyword and meaning search) and the Obsidian CLI (links and tags) when you have them. Manage projects with foundations (context, strategy, brand voice, visual identity) and entities (themes, competitors, audiences, calendars).
+| Set | Skills |
+| --- | --- |
+| Core | `second-brain`, `driver`, `strategy` |
+| Writing | `humanizer`, `translator` (each also works alone) |
+| Marketing | `brand`, `editorial`, `content`, `content-review`, plus `humanizer` and `translator` |
+| Media | `images`, `diagrams`, `video` |
+| Customers | `calls`, `customer-success`, `sales` |
 
-### Content Creation (`marketing-content`)
-
-Full content lifecycle: research, plan, write, review, results tracking, status overview, calendar planning. Supports 6 channels: blog, linkedin, twitter, email, hackernews, social.
-
-Pipeline: research → plan → write → review → [publish] → results
-
-### Business Strategy (`business-strategy`)
-
-Strategic frameworks with 3 operations: analyze (12 frameworks), document decisions, periodic reviews (daily/weekly/monthly/quarterly/annual).
-
-### Visual Content (`marketing-visuals`)
-
-Internal skill for image processing, schema diagrams, AI prompt composition, short animations (Remotion → MP4 for LinkedIn, looping GIF for X; one composition per format, blind review of stills, optional sound), and 20-60 s launch films (reference sheet, three storylines, a story-first beat shape, measured and blind review; built in HyperFrames when installed, Remotion otherwise).
-
-### Content Humanization (`humanizer`)
-
-AI writing pattern detection with 43 anti-patterns split across `reference/phrases.md`, `reference/structures.md`, and `reference/style.md`. Loaded as generation constraints during content writing and verified during review. Covers content patterns, language/grammar, style, communication tone, filler/hedging, structural uniformity, directness, precision, and agency.
-
-`tools/lint.sh` catches the mechanically detectable patterns (em dashes, curly quotes, emoji, adverbs, jargon, throat-clearing openers, negative parallelism) with no model judgement involved. It runs on every draft during write and review. Passing the linter is necessary, not sufficient: it sees about a third of the patterns and none of the structural ones.
-
-### Translation (`translator`)
-
-Context-aware bilingual translation with 18 quality patterns. Prevents literal translation, false friends, calques, and other common translation errors. Default pair: English <> Spanish (Spain).
-
-## Strategic Frameworks Available
-
-| Framework                 | Best For                  |
-| ------------------------- | ------------------------- |
-| **SWOT**                  | Current position analysis |
-| **Porter's Five Forces**  | Industry dynamics         |
-| **PESTEL**                | Macro environment         |
-| **Value Chain**           | Internal operations       |
-| **Business Model Canvas** | Business model design     |
-| **Lean Canvas**           | Startup validation        |
-| **Blue Ocean**            | Differentiation strategy  |
-| **Jobs-to-be-Done**       | Customer needs            |
-| **OKRs**                  | Goal setting and tracking |
-| **Competitive Analysis**  | Competitor intelligence   |
-| **Eisenhower Matrix**     | Task prioritization       |
-| **ICE/RICE Scoring**      | Initiative prioritization |
-
-## Knowledge Base Structure (PARA Method)
-
-```
-~/brain/
-├── inbox/              # Quick captures, unsorted
-├── projects/           # Active work with deadlines
-│   └── {project-name}/ # Project silos
-│       ├── README.md
-│       ├── context.md
-│       ├── strategy/
-│       ├── competitors/
-│       └── marketing/
-│           ├── content/        # Topic-first content workflow
-│           │   └── YYYY-MM-DD_{topic}/
-│           ├── calendars/
-│           ├── audiences/
-│           ├── themes/
-│           ├── brand-voice.md
-│           └── visual-identity.md
-├── areas/              # Ongoing responsibilities
-│   ├── decisions/      # Decision logs
-│   └── reviews/        # Periodic reviews (YYYY-WXX/ folders hold the dailies + weekly)
-├── resources/          # Reference material
-│   ├── market/         # Market research
-│   └── strategy/       # Business strategy analysis
-├── archives/           # Completed/inactive
-└── .context/           # Preferences, patterns
+```bash
+npx skills add alvarogar4/atlas --skill humanizer --skill translator -a codex
 ```
 
-## Agents
+Other agents do not install dependencies for you: the marketing set needs `humanizer` and `translator`.
 
-| Domain        | Agent                     | Purpose                          |
-| ------------- | ------------------------- | -------------------------------- |
-| **Core**      | `atlas:locate_knowledge`  | Fast file discovery (paths only) |
-| **Core**      | `atlas:analyze_knowledge` | Deep analysis and synthesis      |
-| **Marketing** | `atlas:market_researcher` | External market intelligence     |
-| **Marketing** | `atlas:content_reviewer`  | Content quality assurance        |
-| **Business**  | `atlas:strategist`        | Apply strategic frameworks       |
+## With or without a brain
+
+The brain is a folder of notes in the PARA layout (`inbox/`, `projects/`, `areas/`, `resources/`, `archives/`), and it is optional. With one, the marketing and media skills load the project first, the customer skills look the account up first, and the writing skills leave it alone. Without one, each skill works in the current folder with the same layout. The path is one line in `~/.config/atlas/.env`, `ATLAS_BRAIN_PATH=~/brain`, and every agent on the machine reads the same file. There is no "active project" any more: each task works out its project from your request, the folder you work in and the files it touches.
+
+## Upgrading from 3.x
+
+4.0 splits the single `atlas` plugin into five. `atlas@atlas-marketplace` is no longer in the catalog and nothing migrates it for you: an existing install keeps running its cached 3.x copy and reports that the plugin was not found in the marketplace.
+
+Move your settings first. 3.x also read a `.env` file at the root of the installed plugin folder or of an Atlas checkout. 4.0 reads only `${ATLAS_CONFIG:-~/.config/atlas/.env}` and exported variables, and with no brain path it works in the current folder. If your keys are in the old file, copy `ATLAS_BRAIN_PATH` and the others you use (all but `ATLAS_ACTIVE_PROJECT`) into the new one. Then, in the shell you start your agent from, check the brain path 4.0 will use. This is the lookup the skills run: an exported `ATLAS_BRAIN_PATH` first, then the last line of the file that sets it (comment lines do not count), with `~/` expanded. It runs in a child `sh`, so like your agent it sees only exported variables:
+
+```bash
+sh <<'EOF'
+cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"
+if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then p="$ATLAS_BRAIN_PATH"
+elif { [ -e "$cfg" ] || [ -L "$cfg" ]; } && { [ -d "$cfg" ] || [ ! -r "$cfg" ]; }; then echo "cannot read $cfg"; exit 1
+else p="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null | tail -n 1)"; fi
+p="$(printf '%s' "$p" | tr -d "\r\"'")"
+case "$p" in "~/"*) p="$HOME/${p#"~/"}" ;; esac
+if [ -z "$p" ]; then echo "no brain path set: 4.0 will work in the current folder"
+elif [ -d "$p" ]; then echo "brain: $p"
+else echo "not an existing folder: $p"; fi
+EOF
+```
+
+Uninstall 3.x only once it prints `brain:` and the folder you expect (or, if you had no brain in 3.x, that no path is set).
+
+Then replace the plugin, once for each scope where 3.x is installed and in no other: `user` for all your projects, `project` where a repository enables Atlas for its team in `.claude/settings.json`, `local` where you enabled it for yourself in that repository's `.claude/settings.local.json`. Run the project and local lines from inside that repository.
+
+```bash
+claude plugin marketplace update atlas-marketplace
+claude plugin uninstall atlas@atlas-marketplace --scope user
+claude plugin install atlas-core@atlas-marketplace --scope user    # and the others you used
+```
+
+For the other scopes, write `project` or `local` in place of `user`. `marketplace update` takes no `--scope`. Then run `/reload-plugins` or start a new session.
+
+Content review reports written by 3.x do not record which draft they checked, so `atlas-marketing:content` shows those drafts as "changed since review" until they are reviewed again.
+
+| 3.x | 4.0 |
+| --- | --- |
+| Codex plugin `atlas@atlas-marketplace` | Run `codex plugin marketplace upgrade atlas-marketplace` (or `git pull` in the checkout, if you added the marketplace from a local folder). Then run `codex plugin list --marketplace atlas-marketplace --available --json` and check that `atlas-core` and the other 4.0 plugins you want are listed. If they are not, the marketplace still serves 3.x: update it, or the checkout it points at, before you remove anything. Then `codex plugin remove atlas@atlas-marketplace`, then `codex plugin add <name>@atlas-marketplace` for each plugin you use. Codex does not install dependencies, so add `atlas-writing` with `atlas-marketing` |
+| Skills added with `npx skills add` | In an ordinary terminal, as in [Any other agent](#any-other-agent), run `npx skills list` (add `-g` for your home folder). It shows each skill's agents and its source, which comes from the skills lockfile. The CLI groups every folder of one name under one entry, so `npx skills remove` cannot tell an Atlas copy from your own skill of the same name. Remove the 3.x Atlas copies by folder instead: for each of `business-strategy`, `marketing-content` and `marketing-visuals`, open each folder of that name the list points to, and delete it (`rm -r <folder>`) only when its `SKILL.md` is Atlas's (its text calls skills `atlas:<name>`). Leave every other folder of that name. `second-brain`, `humanizer` and `translator` keep their names, so installing their 4.0 sets at the same scope replaces them in place. Remove any of those three that no set you install replaces, the same way: `second-brain` when you skip the core set, for example. Then add the 4.0 sets as in [Any other agent](#any-other-agent) |
+| `atlas:second-brain` | `atlas-core:second-brain`. Brand voice, visual identity and audiences moved to `atlas-marketing:brand`; themes, calendars and post ideas to `atlas-marketing:editorial`; the project strategy to `atlas-core:strategy` |
+| `atlas:business-strategy` | `atlas-core:strategy` (analysis, decisions, quarterly and annual reviews) and `atlas-core:driver` (daily, weekly and monthly reviews) |
+| `atlas:marketing-content` | `atlas-marketing:content`, `atlas-marketing:content-review`, `atlas-marketing:editorial` |
+| `atlas:marketing-visuals` | `atlas-media:images`, `atlas-media:diagrams`, `atlas-media:video` |
+| `atlas:humanizer`, `atlas:translator` | `atlas-writing:humanizer`, `atlas-writing:translator` |
+| Agent `atlas:market_researcher` | `atlas-core:researcher` |
+| Agent `atlas:content_reviewer` | `atlas-marketing:content_reviewer` |
+| Agents `atlas:locate_knowledge`, `atlas:analyze_knowledge`, `atlas:strategist` | Retired. Search and recall run in the main conversation; the strategy skill applies frameworks itself |
+| `ATLAS_ACTIVE_PROJECT` and "switch project" | Retired. Each task works out its project from your request, the folder you work in and the files it touches. Delete the line from `~/.config/atlas/.env` |
+| `.context/preferences.md` | Not created any more. Setup creates `.rules/` |
+| New | `atlas-core:driver`, agents `critic` and `digest`, and the `atlas-customers` plugin |
+
+## Notes
+
+- **Not an Anthropic product.** Atlas is independent. Every plugin name starts with `atlas-` so it cannot be confused with Anthropic's own `marketing`, `sales`, `brand-voice` or `design` plugins, or with any other marketplace. If you have both, call an Atlas skill by its full name, for example `/atlas-marketing:content`.
+- **`atlas-customers` starts at 1.0.0.** It is new in this marketplace: its customer success skill was developed separately and had no version. The other four continue from 3.x, so they start at 4.0.0.
 
 ## Configuration
 
-After running `/atlas:second-brain setup` (or asking any agent to set up Atlas), your brain path is stored in a config file shared by every agent:
+Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. Set `ATLAS_CONFIG` to keep the file somewhere else. [`.env.example`](.env.example) has the keys with their comments:
 
-- `~/.config/atlas/.env` (override the location with `ATLAS_CONFIG`)
+| Key | What it sets |
+| --- | --- |
+| `ATLAS_BRAIN_PATH` | The brain folder |
+| `ATLAS_PATH_<NAME>` | A folder to treat as a project: work from it and Atlas uses that project. It is also the project's root when the brain has no `projects/<name>/` folder. `<NAME>` is the project name in upper case, with `-` written as `_` |
+| `ATLAS_QMD_CMD` | The absolute path of the [QMD](https://github.com/tobi/qmd) executable. Atlas uses QMD only when this is set |
+| `ATLAS_QMD_REFRESH` | `1` lets Atlas refresh QMD's index with `qmd update` |
+| `ATLAS_OBSIDIAN_CMD` | The Obsidian CLI, for links, tags and search through the running app. Unset, Atlas looks for `obsidian` on the `PATH` |
 
-Exported shell variables with the same names take precedence. A legacy `.env` at the plugin root is still read as a fallback.
+A skill uses an exported variable of the same name (`ATLAS_BRAIN_PATH`, an `ATLAS_PATH_<NAME>` key) before the file, and the QMD refresh hook reads the file only. `ATLAS_PATH_<NAME>` may be on several lines, one per folder you work on a project from.
+
+When `ATLAS_BRAIN_PATH` points at a folder that does not exist, or the config file is there and cannot be read, the skills stop and say so; they do not fall back to the current folder.
+
+The automatic QMD refresh after an agent writes a note works in Claude Code only, through its `Write` and `Edit` tools; in other agents, `second-brain` refreshes the index before the first search of a session.
+
+## Repo layout
+
+Each plugin is a folder under `plugins/`.
 
 ```
-ATLAS_BRAIN_PATH=~/brain
-ATLAS_ACTIVE_PROJECT=my-project
+.
+├── .claude-plugin/marketplace.json     # the catalog: five plugins
+├── plugins/
+│   └── <name>/
+│       ├── .claude-plugin/plugin.json  # the manifest: name, version, agents
+│       └── skills/<skill>/SKILL.md     # one folder per skill
+└── scripts/                            # repo checks, not shipped in a plugin
 ```
 
-## Personality
+## License
 
-Atlas is configured (in CLAUDE.md) to be:
-
-- **Direct** - No fluff, get to the point
-- **Future-focused** - Emphasize scalable solutions
-- **Bilingual** - English default, Spanish (Spain) when you write in Spanish
-- **Critical** - Prioritizes truth over agreement
-- **Proactive** - Checks knowledge base, offers to capture learnings
+License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
