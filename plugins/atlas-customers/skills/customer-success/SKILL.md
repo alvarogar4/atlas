@@ -48,16 +48,7 @@ If something is missing, look for it first (search the knowledge base, read the 
 
 ## Principles
 
-Apply these as tests: every draft is checked against them, and every call is read against them.
-
-1. **Business reason**: answer why they asked, not only what they asked.
-2. **Money**: tie every improvement to cost, revenue or what their users feel.
-3. **Shape**: every update = what happened + impact + plan + rough timeline.
-4. **Clarity**: the customer knows less about the technology than we do. Correct terms, explained once.
-5. **Engagement**: a happy customer is a responsive one. Silence is a risk signal: unengaged customers churn quietly.
-6. **Economic buyer**: the person who owns the contract must hear about progress, not only the engineers.
-7. **Free to leave**: keep customers by being worth it, never by lock-in or pressure.
-8. **Ownership**: one owner per account. NRR is the honest metric.
+Before any workflow, read `reference/principles.md`: the eight customer success principles. Apply them as tests to every draft and every call.
 
 ## Rules
 
@@ -66,22 +57,14 @@ Apply these as tests: every draft is checked against them, and every call is rea
 - Never invent a fact about an account. A missing fact is marked `[to confirm]` in the draft.
 - Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**), never a loose note.
 - This skill is method only. It holds no accounts, names or client data, and none may be written into it.
-- No client messages on weekends unless the matter is urgent.
 
 ## Error handling
 
 - **No per-account doc**: work from the client folder and offer to start the doc (`reference/lifecycle.md`).
-- **Conflicting facts** (notes vs. thread vs. doc): show the conflict to the user and use the most recent source until they decide.
 
-## Where things are saved
+## Accounts and writing
 
-Client and prospect material stays where the user already keeps it. Use, in order: the path the user gives; the folder the account already has (the **Brain** rules' search finds it); the current folder, when it is that account's folder. If none of these exists, ask once where this account's material should live. Inside an account's folder, `account.md` is the per-account doc and `calls/{YYYY-MM-DD}-{type}.md` holds a call brief with its outcome. A draft message is shown in chat and saved only when the user asks.
-
-## Works with
-
-**Writing.** Before you draft any text a client or a prospect will read, load the `atlas-writing:humanizer` skill if it is available and write under its rules; when the draft is a file, ask it for its lint report too. A draft that lives only in chat is not saved anywhere: if you write it to a temporary file to lint it, delete that file in the same command (`f=$(mktemp); ...; rm -f "$f"`). If it is not available, write a plain draft: short sentences, no filler, no sales adjectives.
-
-**Account history.** The **Brain** rules already say to search the brain for the account first. If the `atlas-core:second-brain` skill is available, use its search routing for that search. If it is not, search the folder for the account's name with grep. With no brain and no notes, work from what the user gives you and mark what you could not check as `[to confirm]`.
+Before any workflow, read `reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history and settle conflicting facts, and how to write and time a message for a client or a prospect.
 
 ## Outside Claude Code
 

@@ -27,7 +27,7 @@ Examples:
 Wait for user's response before proceeding.
 
 ### 3. Save configuration
-Create or update the shared config file `${ATLAS_CONFIG:-~/.config/atlas/.env}` (create `~/.config/atlas/` if needed):
+Create or update the shared config file `${ATLAS_CONFIG:-~/.config/atlas/.env}` (create `~/.config/atlas/` if needed), in the form [Config keys](#config-keys) below sets:
 
 ```
 ATLAS_BRAIN_PATH={USER_PROVIDED_PATH}
@@ -113,3 +113,22 @@ Next steps:
 1. Add your setup facts and rules to {path}/.rules/, one topic per file
 2. Try capturing your first idea — just tell me something to remember
 ```
+
+## Config keys
+
+Atlas keeps its settings in one file, `${ATLAS_CONFIG:-~/.config/atlas/.env}`, shared by every agent on the machine.
+
+| Key | What it holds |
+| --- | --- |
+| `ATLAS_BRAIN_PATH` | The brain root |
+| `ATLAS_PATH_<NAME>` | Optional. One per project that lives in, or is worked from, a folder outside the brain (**Project** in SKILL.md) |
+| `ATLAS_QMD_CMD` | Optional. The absolute path of the QMD executable (`reference/qmd.md`) |
+| `ATLAS_QMD_REFRESH` | Optional. `1` lets Atlas refresh QMD's index (`reference/qmd.md`) |
+| `ATLAS_OBSIDIAN_CMD` | Optional. The Obsidian CLI command (`reference/obsidian.md`) |
+
+- Read a key as rule 2 of **Brain** shows: one key per command, never the whole file.
+- Two workflows write the file: this setup and "Link a folder" (`entities/project.md`). Each replaces or appends one line and leaves the rest of the file as it is.
+- A key sits on one line. `ATLAS_PATH_<NAME>` is the exception: it may be on several lines, one per folder the project is worked from. "Link a folder" appends such a line and leaves the ones already there.
+- Both workflows write the plain form `KEY=value`, with no `export`, no spaces around `=` and no comment on the same line. Rule 2 also reads the looser forms a user may have typed, but the QMD refresh hook reads the plain one only.
+- Use each value as it is written. It is a literal path or word, never a shell variable.
+- There is no active-project key. A line for one, left in the file by an earlier version, is ignored: do not read it and do not write it.

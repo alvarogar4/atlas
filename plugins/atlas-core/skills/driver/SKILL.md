@@ -20,9 +20,9 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | What the user wants | Read |
 | --- | --- |
 | "plan my day", "prep the day", "plan tomorrow", "daily organization", "what should I do today" | `workflows/plan.md` |
-| "wrap up", "wrap up the day", "close the day", "daily review", "how was today" | `workflows/review.md` → Daily |
-| "weekly review", "how was this week" | `workflows/review.md` → Weekly |
-| "monthly review", "month in review" | `workflows/review.md` → Monthly |
+| "wrap up", "wrap up the day", "close the day", "daily review", "how was today" | `workflows/daily.md` |
+| "weekly review", "how was this week" | `workflows/weekly.md` |
+| "monthly review", "month in review", "this month", "how was this month" | `workflows/monthly.md` |
 | "quarterly review", "Q1 review" (any quarter), "annual review", "year in review", "yearly review", "strategic review" | the `strategy` skill (`../strategy/workflows/strategic-review.md`) |
 | "review" with no period and no object | Ask one question: which period, or what should be reviewed. Never default to weekly |
 
@@ -40,11 +40,13 @@ A session running this skill is the user's driver for the day: it plans, keeps t
 
 ## Templates
 
-- Daily, Weekly and Monthly Review: `templates/review.md` (the day plan writes the Daily Review as a draft)
+- Daily review: `templates/daily.md`, the one layout the day plan and the wrap-up share (the day plan writes it as a draft)
+- Weekly review: `templates/weekly.md`
+- Monthly review: `templates/monthly.md`
 
 ## Agents
 
-This skill has one agent, `digest` (`agents/digest.md`). Step 2 of the Weekly and of the Monthly workflow starts it, and the `strategy` skill calls it for the quarterly and annual reviews. It rolls up one period from the reviews one level down (a week's dailies, a month's weekly reviews, a quarter's or a year's monthly reviews), plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers plus the conclusion each review recorded. It writes no file.
+This skill has one agent, `digest` (`agents/digest.md`). Step 2 of `workflows/weekly.md` and of `workflows/monthly.md` starts it, and the `strategy` skill calls it for the quarterly and annual reviews. It rolls up one period from the reviews one level down (a week's dailies, a month's weekly reviews, a quarter's or a year's monthly reviews), plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers plus the conclusion each review recorded. It writes no file.
 
 ## Works with
 
