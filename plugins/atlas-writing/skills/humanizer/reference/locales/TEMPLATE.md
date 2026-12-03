@@ -12,7 +12,7 @@ One or two lines: load the file for text written in this language, whatever the 
 
 ## How the patterns apply
 
-A table with the pattern number in the first column and what changes in this language in the second: the pattern applies differently, does not apply, or needs a local form. List only the patterns that change; every other pattern applies as written. Cite a pattern only in that first column or as "pattern N", with N from 1 to 43. Always cover pattern 13 (dashes) and pattern 18 (quotes), and say what the linter allows and blocks: it blocks the em dash U+2014 and the curly quotes U+2018, U+2019, U+201C and U+201D in every language, and its phrase rules are English only.
+A table with the pattern number in the first column and what changes in this language in the second: the pattern applies differently, does not apply, or needs a local form. List only the patterns that change; every other pattern applies as written. Cite a pattern only in that first column or as "pattern N", with N from 1 to 43. Always cover pattern 13 (dashes) and pattern 18 (quotes), and say what the linter allows and blocks: it blocks the em dash U+2014 and the curly quotes U+2018, U+2019, U+201C and U+201D in every language, except the closing mark of a German pair on one line (U+201E then U+201C, U+201A then U+2018), and its phrase rules are English only.
 
 ## Local AI tells
 

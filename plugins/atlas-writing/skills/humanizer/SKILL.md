@@ -26,7 +26,7 @@ the ones you will produce.
 | `reference/style.md` | 6 patterns, typographic |
 | `reference/examples.md` | before/after transformations |
 
-When the text is in Spanish or German, also read `reference/locales/es-ES.md` or `reference/locales/de-DE.md`: what changes in the patterns, the local tells, typography and register. For another language, apply the patterns that transfer and say once which locale you assumed and that it has no locale file.
+When the text is in Spanish or German, also read `reference/locales/es-ES.md` or `reference/locales/de-DE.md`: what changes in the patterns, the local tells, typography and register. Choose by the readers the draft is for. When they are known and are not in Spain or Germany (Swiss German, Mexican Spanish), borrow the file but keep their conventions where they differ (Swiss German keeps `«»` and writes `ss` for `ß`), and say so once. For another language, apply the patterns that transfer and say once which locale you assumed and that it has no locale file. The linter's curly-quote and apostrophe rule (pattern 18) follows English typography, so a draft in such a language may use straight quotes and apostrophes to pass: say so once.
 
 Then run the linter on any file you produce or edit: see **Linter** below.
 

@@ -2,7 +2,7 @@
 
 ## When to load
 
-Load this file for any text in German for readers in Germany, written, edited or translated. For Austria or Switzerland, say once that you assumed Germany.
+Load this file for any text in German for readers in Germany, written, edited or translated. For Austria or Switzerland, borrow this file but keep that audience's conventions where they differ (Swiss German keeps `«»` and writes `ss` for `ß`), and say so once.
 
 ## How the patterns apply
 
@@ -15,7 +15,7 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 | 9 | `nicht nur ..., sondern auch`, `Es geht nicht um X, sondern um Y` |
 | 13 | The Gedankenstrich is a spaced en dash (U+2013): correct German, and the linter allows it. Chatbots overuse it, so prefer a comma, colon or parentheses, use one dash or pair per text at most, never as a bullet. The em dash (U+2014) is not German typography; the linter blocks it and the double hyphen. Ranges take an unspaced en dash (`9–17 Uhr`) |
 | 16 | Nouns always take a capital, headings included. Otherwise headings take sentence case: capitalized adjectives and verbs (`Die Besten Tipps Für Teams`) are English title case |
-| 18 | Use the standard `„…“`, nested `‚…‘`: the linter passes a closing `“` or `‘` that follows its low opening mark on the same line. `»…«` is the accepted alternative, and straight `"` passes. A lone `“` or `‘`, English `“…”` and curly apostrophes still fail. Apostrophes are straight `'` |
+| 18 | Use the standard `„…“`, nested `‚…‘`: the linter passes the pair when it opens and closes on one source line, the opener before a word and the closer before a space, punctuation or the line end. A quotation split by a line wrap fails. `»…«` is the accepted alternative, and straight `"` passes. A lone `“` or `‘`, English `“…”` and the curly apostrophe still fail, though German typesetting uses it (`Max’ Bericht`): write the straight `'` |
 | 35 | `wirklich`, `tatsächlich`, `ehrlich gesagt`, `grundsätzlich`, `letztendlich`, `durchaus` |
 | 39 | Passive and Nominalstil hide the actor together: `Die Durchführung der Umstellung wurde beschlossen`. Name who decided, with a verb |
 | 41 | The cleft `Was wir brauchen, ist...`. Lead with the subject |
@@ -30,7 +30,7 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 | `revolutionieren`, `umfassend`, `optimiert`, `integraler Bestandteil`, `vielfältige Möglichkeiten`, `nahtlos`, `ganzheitlich` | The concrete noun or number |
 | `auf das nächste Level heben` | Say what improves, by how much |
 | `Wenn X, dann Y` as a template for every point | Vary it, or say Y |
-| `Gerne! Hier ist...`, `Ich hoffe, das hilft`, `Lass mich wissen, ob...`, `Tolle Frage!` | Cut |
+| `Gerne! Hier ist...`, `Ich hoffe, das hilft`, `Tolle Frage!`, a generic `Lass mich wissen, ob du noch Fragen hast` closing standalone copy | Cut. A real request in correspondence stays: `Lass mich wissen, ob der Betrag stimmt` |
 | Denglisch where German has a plain word: `Learnings`, `committen`, `Impact` | `Erkenntnisse`, `zusagen`, `Wirkung` |
 | Split compounds from English: `Kunden Service`, `Marketing Team` | `Kundenservice`, `Marketing-Team` |
 
@@ -53,8 +53,8 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 
 The examples are invented.
 
-> Vorher: In der heutigen schnelllebigen Welt stellt Automatisierung einen integralen Bestandteil dar — nicht nur zur Zeitersparnis, sondern auch zur Steigerung der Effizienz.
-> Nachher: Seit wir die Rechnungen automatisch erstellen, sparen wir rund sechs Stunden im Monat.
+> Vorher: In der heutigen schnelllebigen Welt stellt die automatische Rechnungserstellung einen integralen Bestandteil dar — nicht nur zur Zeitersparnis von rund sechs Stunden im Monat, sondern auch zur Steigerung der Effizienz.
+> Nachher: Die automatische Rechnungserstellung spart rund sechs Stunden im Monat.
 
 Fixes patterns 8, 9 and 13, the opener and the inflated vocabulary.
 
@@ -63,8 +63,8 @@ Fixes patterns 8, 9 and 13, the opener and the inflated vocabulary.
 
 Fixes patterns 22 and 39.
 
-> Vorher: Mit unserem neuen Tool heben Sie Ihr Reporting auf das nächste Level – schnell, einfach und umfassend.
-> Nachher: Der Monatsbericht dauert jetzt zehn Minuten statt eines halben Tages.
+> Vorher: Mit unserem neuen Tool heben Sie Ihr Reporting auf das nächste Level – schnell, einfach und umfassend: Der Monatsbericht dauert zehn Minuten statt eines halben Tages.
+> Nachher: Mit dem neuen Tool dauert der Monatsbericht zehn Minuten statt eines halben Tages.
 
 Fixes pattern 10, the Gedankenstrich used for punch and the inflated vocabulary.
 
@@ -80,4 +80,4 @@ Opened:
 
 Search results only: Duden on the range dash, through dewiki (https://dewiki.de/Lexikon/%e2%80%93); Nominalstil guides from Quillbot and studyflix. The Microsoft German style guide was not reachable.
 
-Sourced: rows 9 and 13, `In der heutigen Zeit`, the buzzwords except `nahtlos` and `ganzheitlich`, `auf das nächste Level heben` and `Wenn-Dann` (t3n); the `Es ist wichtig zu beachten` row and the connectors row (GIGA); the typography of rows 13 and 18 (Regelwerk). Every other entry is the English pattern carried into German, or common style advice, and no source confirms it as an AI tell. The `du` and `Sie` defaults, the percent space and the date formats are common practice, not checked against DIN 5008.
+Sourced: rows 9 and 13, `In der heutigen Zeit`, the buzzwords except `nahtlos` and `ganzheitlich`, `auf das nächste Level heben` and `Wenn-Dann` (t3n); the `Es ist wichtig zu beachten` row and the connectors row (GIGA); the typography of rows 13 and 18 (Regelwerk). Every other entry is the English pattern carried into German, or common style advice, and no source confirms it as an AI tell. The `du` and `Sie` defaults, the percent space and the date formats are common practice, not checked against DIN 5008. Not verified: the Swiss conventions (Swiss Federal Chancellery guidance, not opened) and the curly apostrophe in `Max’ Bericht` (Regelwerk § 80, not reopened).
