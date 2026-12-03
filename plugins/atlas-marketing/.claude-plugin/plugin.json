@@ -1,0 +1,14 @@
+{
+  "name": "atlas-marketing",
+  "description": "Brand voice and audiences, editorial themes and calendars, the content pipeline for six channels, and a pre-publish review gate. Installs atlas-writing.",
+  "version": "4.0.0",
+  "author": {
+    "name": "Alvaro"
+  },
+  "keywords": ["marketing", "content", "brand-voice", "editorial-calendar", "blog", "linkedin", "content-review"],
+  "license": "LicenseRef-Atlas",
+  "dependencies": ["atlas-writing"],
+  "agents": [
+    "./skills/content-review/agents/content_reviewer.md"
+  ]
+}

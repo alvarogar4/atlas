@@ -1,0 +1,15 @@
+{
+  "name": "atlas-core",
+  "description": "Second brain (capture, recall, PARA, projects, competitors), daily, weekly and monthly reviews, and business strategy (frameworks, decisions, OKRs).",
+  "version": "4.0.0",
+  "author": {
+    "name": "Alvaro"
+  },
+  "keywords": ["second-brain", "knowledge-management", "notes", "recall", "para", "obsidian", "reviews", "strategy", "decisions", "okrs"],
+  "license": "LicenseRef-Atlas",
+  "agents": [
+    "./skills/second-brain/agents/researcher.md",
+    "./skills/strategy/agents/critic.md",
+    "./skills/driver/agents/digest.md"
+  ]
+}

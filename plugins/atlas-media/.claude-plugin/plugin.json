@@ -1,0 +1,10 @@
+{
+  "name": "atlas-media",
+  "description": "Images (AI prompts, processing), diagrams (HTML and CSS to PNG) and video (short animations, launch films).",
+  "version": "4.0.0",
+  "author": {
+    "name": "Alvaro"
+  },
+  "keywords": ["images", "image-processing", "diagrams", "video", "remotion", "visuals"],
+  "license": "LicenseRef-Atlas"
+}

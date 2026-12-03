@@ -3,12 +3,35 @@
   "owner": {
     "name": "Alvaro"
   },
-  "description": "Personal Atlas second brain plugin",
+  "description": "Atlas: focused plugins for a second brain, writing, marketing, media and customer work. Each one works on its own, with or without a knowledge base.",
   "plugins": [
     {
-      "name": "atlas",
-      "source": "./",
-      "description": "Personal second brain assistant. Captures ideas, stores knowledge, recalls context, and acts as a proactive assistant that knows your preferences and history."
+      "name": "atlas-core",
+      "source": "./plugins/atlas-core",
+      "description": "Second brain (capture, recall, PARA, projects, competitors), the day plan with daily, weekly and monthly reviews, and business strategy (frameworks, decisions, OKRs)."
+    },
+    {
+      "name": "atlas-writing",
+      "source": "./plugins/atlas-writing",
+      "description": "Humanizer (43 AI-writing patterns plus a deterministic linter) and translator (18 translation-quality patterns)."
+    },
+    {
+      "name": "atlas-marketing",
+      "source": "./plugins/atlas-marketing",
+      "description": "Brand voice and audiences, editorial themes and calendars, the content pipeline for six channels, and a pre-publish review gate. Installs atlas-writing."
+    },
+    {
+      "name": "atlas-media",
+      "source": "./plugins/atlas-media",
+      "description": "Images (AI prompts, processing), diagrams (HTML and CSS to PNG) and video (short animations, launch films)."
+    },
+    {
+      "name": "atlas-customers",
+      "source": "./plugins/atlas-customers",
+      "description": "External calls (prep, read, follow up), customer success for B2B accounts, and a sales method that qualifies before it invests."
     }
-  ]
+  ],
+  "renames": {
+    "atlas": "atlas-core"
+  }
 }
