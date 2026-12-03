@@ -4,7 +4,7 @@ Before and after transformations. Read these when a pattern description is clear
 
 ---
 
-## Voice: clean but soulless, versus a pulse
+## Voice: Clean but soulless, versus a pulse
 
 Removing AI patterns is not the same as having a voice. Both versions below are free of banned
 vocabulary. Only one sounds like a person who did the work.

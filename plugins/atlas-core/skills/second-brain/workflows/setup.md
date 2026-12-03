@@ -10,7 +10,7 @@ If rule 2 printed `CONFIG NOT READABLE`, the config file is there but could not 
 
 If not found: Proceed to step 2.
 
-### 2. Ask for brain path (REQUIRED)
+### 2. Ask for the brain path (required)
 **Do not skip this, and do not assume a default.**
 
 Ask the user (use a structured question tool such as AskUserQuestion if your harness has one):

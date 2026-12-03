@@ -1,4 +1,4 @@
-# Finding notes: which tool for which request
+# Finding notes: Which tool for which request
 
 Three tools can find a note. Each wins a different kind of request, so pick by the request, not by habit. grep and find always work. The Obsidian CLI and QMD are optional: use each one only where its check passes, and fall back to grep where it doesn't.
 

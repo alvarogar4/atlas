@@ -13,7 +13,9 @@ exec python3 - "$root" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 UK = r"\b(colour|behaviour|recognis|organis|summaris|honour|analys(e|ed|ing)\b|favour|centre|licence\b|catalogue|artefact)"
-CAPS = r"\b(CRITICAL|MUST|NEVER|ALWAYS|IMPORTANT|MANDATORY|DO NOT|Do NOT|NOT|STOP AND WAIT|CHECKPOINT|ZERO|ONLY)\b"
+CAPS = r"\b(CRITICAL|MUST|NEVER|ALWAYS|IMPORTANT|MANDATORY|REQUIRED|DO NOT|Do NOT|NOT|STOP AND WAIT|CHECKPOINT|ZERO|ONLY)\b"
+STATUS = {"PASS", "BLOCKED", "NEEDS", "REVISION", "NOT", "CHECKED", "RUN", "READABLE", "CONFIG"}
+SPANISH = r"\b(ES|la|el|los|las|del|una|que|para|como|intentar|abarcar|todo el)\b"
 CAPS_OK = r"NOT (CHECKED|RUN|READABLE)|CONFIG NOT"
 SMALL = {"a","an","and","or","the","of","to","in","for","with","on","vs","by","at","from","per","into","as","is","not","no","when","what","how","why","who","it","its","your","this","that"}
 PROPER = set("""Atlas Claude Code Codex Obsidian QMD PARA Bases LinkedIn Twitter Hacker News HN GEO SEO SWOT PESTEL Porter's Forces Value Chain
@@ -41,11 +43,12 @@ for p in sorted(root.glob("plugins/**/*.md")):
         if re.search(UK, prose, re.I): bad(rel, n, "US spelling", line)
         c = re.sub(CAPS_OK, "", prose)
         if re.search(CAPS, c): bad(rel, n, "all-caps emphasis", line)
-        if "translator" not in rel.parts and re.search(r"(?<![\[{!-])\b(todos?|Todos?(?! (el|la|los|las|lo)\b))\b(?![}\]])", prose) and not re.search(r"\[!todo\]|\{TODO\}", prose): bad(rel, n, "write to-do", line)
+        if not ("translator" in rel.parts and re.search(SPANISH, prose)) and re.search(r"(?<![\[{!-])\b(todos?|Todos?(?! (el|la|los|las|lo)\b))\b(?![}\]])", prose) and not re.search(r"\[!todo\]|\{TODO\}", prose): bad(rel, n, "write to-do", line)
         if re.match(r"#{1,6} Step \d", line): bad(rel, n, "step heading is '### N. Name'", line)
         if re.search(r"\bthe (agent|assistant|AI model) (should|must|will)\b|\b(Atlas|I) will\b", prose): bad(rel, n, "address the reader as you", line)
         m = re.match(r"(#{1,6}) (.+)$", line)
         if m and not in_tpl:
+            if re.search(CAPS, re.sub(CAPS_OK, "", m.group(2))): bad(rel, n, "all-caps emphasis", line)
             words = re.sub(r"`[^`]*`|\{[^}]*\}|\([^)]*\)", "", m.group(2)).split()
             start = True
             for w in words:
@@ -54,7 +57,9 @@ for p in sorted(root.glob("plugins/**/*.md")):
                 for k, part in enumerate(parts):
                     if not part or not part[0].isalpha(): continue
                     first = start and k == 0
-                    if part.isupper() and len(part) > 5 and part not in PROPER:
+                    if first and part[0].islower() and not (len(words) == 1 or re.match(r"^[a-z][a-z0-9]*(-[a-z0-9]+)+$", core)):
+                        bad(rel, n, "capitalize the heading's first word", line); break
+                    if part.isupper() and len(part) >= 4 and part not in PROPER and part not in STATUS:
                         bad(rel, n, "all-caps heading word", line); break
                     if not first and part[0].isupper() and not (part in PROPER or core in PROPER or part.isupper() or any(ch.isdigit() for ch in part) or re.search(r"[a-z][A-Z]", part)):
                         bad(rel, n, "sentence-case heading", line); break
