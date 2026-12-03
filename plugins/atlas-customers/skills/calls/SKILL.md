@@ -19,9 +19,9 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 
 | What the user wants | Read |
 | --- | --- |
-| Prepare a call | `workflows/call.md` → Prep |
+| Prepare a call | Load the `atlas-writing:humanizer` skill first, if it is available (`../customer-success/reference/accounts.md` → Writing), then `workflows/call.md` → Prep |
 | Read a call from its notes or transcript | `workflows/call.md` → Read |
-| Follow up after a call | `workflows/call.md` → Follow-up |
+| Follow up after a call | Load the `atlas-writing:humanizer` skill first, if it is available (`../customer-success/reference/accounts.md` → Writing), then `workflows/call.md` → Follow-up |
 | The brief's format | `templates/call-brief.md` |
 | Draft any other message to a client | the `customer-success` skill |
 | Qualify, scope a PoC, write a proposal | the `sales` skill |

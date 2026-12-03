@@ -34,9 +34,9 @@ Look for what is missing first (search the knowledge base, read the prospect's f
 | What the user wants | Read |
 | --- | --- |
 | "Is this lead worth it", qualify a prospect | `workflows/qualify.md` |
-| Scope a proof of concept, write its success criteria | Load the `atlas-writing:humanizer` skill first, if it is available, then `workflows/poc.md` (template: `templates/poc-plan.md`) |
-| Write or review a proposal: a new deal, a renewal or an expansion, signed or not | Load the `atlas-writing:humanizer` skill first, if it is available, then `workflows/proposal.md` (template: `templates/proposal.md`) |
-| Follow up with a prospect, reply to one | Load the `atlas-writing:humanizer` skill first, if it is available, then `workflows/follow-up.md` |
+| Scope a proof of concept, write its success criteria | Load the `atlas-writing:humanizer` skill first, if it is available (`../customer-success/reference/accounts.md` → Writing), then `workflows/poc.md` (template: `templates/poc-plan.md`) |
+| Write or review a proposal: a new deal, a renewal or an expansion, signed or not | Load the `atlas-writing:humanizer` skill first, if it is available (`../customer-success/reference/accounts.md` → Writing), then `workflows/proposal.md` (template: `templates/proposal.md`) |
+| Follow up with a prospect, reply to one | Load the `atlas-writing:humanizer` skill first, if it is available (`../customer-success/reference/accounts.md` → Writing), then `workflows/follow-up.md` |
 | Review the pipeline, "which deals need attention" | `workflows/pipeline-review.md` |
 | Prepare, read or follow up a call | the `calls` skill |
 | A signed customer, except a proposal | the `customer-success` skill |
