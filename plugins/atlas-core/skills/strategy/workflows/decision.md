@@ -55,9 +55,9 @@ Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md d
 Return the Critique block defined in your instructions. Do NOT create or change any file."
 ```
 
-The draft is pasted because nothing is saved before step 7: the critic cannot read a file that does not exist yet. Wait for it. If the `atlas-core:critic` agent type is not available, start a fresh generic subagent instead: its prompt is the body of `agents/critic.md` followed by the filled prompt above. Only when you cannot start any subagent, follow `agents/critic.md` yourself, on the material only, before you write your own recommendation, and title the result "Self-review (no independent critic available)". It is never an Independent Critique.
+The draft is pasted because nothing is saved before step 7: the critic cannot read a file that does not exist yet. Wait for it. If the `atlas-core:critic` agent type is not available, start a fresh generic subagent instead: its prompt is the body of `agents/critic.md` followed by the filled prompt above.
 
-6. **Reconcile.** Paste the critic's block into the decision log under "Independent Critique" (a self-review from step 5 goes under the heading "Self-review (no independent critic available)" instead). Where it disagrees with your recommendation, show the user both and let them choose. Never drop an objection without saying so. An objection never changes a constraint the user set (a deadline, a budget, who decides): put it to the user as a question and keep their constraint until they change it.
+6. **Reconcile.** Paste the critic's block into the decision log under "Independent Critique". Where it disagrees with your recommendation, show the user both and let them choose. Never drop an objection without saying so. An objection never changes a constraint the user set (a deadline, a budget, who decides): put it to the user as a question and keep their constraint until they change it.
 
 7. **Save**:
 
@@ -74,7 +74,7 @@ Decision documented: {path}
 
 Decision: {chosen option}
 Key trade-off: {main trade-off}
-Critique: {the critic's verdict in one line, or "self-review only" and its verdict}
+Critique: {the critic's verdict in one line}
 
 Implementation steps identified: {count}
 Review date set: {date}

@@ -119,7 +119,7 @@ Objectives: authoritative sources; an angle that differs from the existing conte
 Return the Research block defined in your instructions, every finding with its URL and dates, plus a recommended angle with its reason and the open questions for the user. Do NOT create or change any file."
 ```
 
-If the agent `atlas-core:researcher` is not available (it is not in your agents list, or the call fails), do the research yourself in this conversation with the same objectives, and the same two questions for a referenced competitor and a referenced audience. Give back what the agent would: the sources, each with its URL, its publication date (or "undated") and today's date as the retrieval date; a recommended angle with its reason; the key data and examples; and the open questions for the user.
+If the agent `atlas-core:researcher` is not available (it is not in your agents list, or the call fails), give this prompt to a fresh subagent, with this return format in place of "the Research block defined in your instructions": the sources, each with its URL, its publication date (or "undated") and today's date as the retrieval date; the sources that conflict and the gaps in the evidence; a recommended angle with its reason; the key data and examples; and the open questions for the user.
 
 11. **Checkpoint: stop and wait.** Present research findings:
 

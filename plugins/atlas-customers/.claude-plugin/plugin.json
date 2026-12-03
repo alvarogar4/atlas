@@ -1,7 +1,7 @@
 {
   "name": "atlas-customers",
   "description": "External calls (prep, read, follow up), customer success for B2B accounts, and a sales method that qualifies before it invests.",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "author": {
     "name": "Alvaro"
   },

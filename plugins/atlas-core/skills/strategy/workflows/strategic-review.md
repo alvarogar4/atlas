@@ -51,7 +51,7 @@ Read scope: {project review: '{PROJECT_PATH} and {BRAIN_PATH}/areas/reviews/. Do
 Return the Digest block defined in your instructions. Do NOT create or change any file."
 ```
 
-Wait for it: the next steps are built on its block, so do not read the monthly reviews or the listed files yourself. If the `atlas-core:digest` agent type is not available, follow `../driver/agents/digest.md` yourself.
+Wait for it: the next steps are built on its block, so do not read the monthly reviews or the listed files yourself. If the `atlas-core:digest` agent type is not available, start a fresh subagent whose prompt is the body of `../driver/agents/digest.md` followed by the filled prompt.
 
 5. Walk through quarterly questions. In a project review, apply the digest's privacy rule to the user's answers too: only what concerns {PROJECT} goes into the review, never a personal matter (health, family, money, other clients and projects).
 
@@ -92,7 +92,7 @@ If the task resolves to a project, ask: "Is this a review of {PROJECT} specifica
 
 Then list the year's four quarterly reviews for this review's scope by name, without reading them: `ls` the paths `{PROJECT_PATH}/strategy/reviews/{YYYY}-Q{n}-quarterly.md` (project review) or `{BRAIN_PATH}/areas/reviews/{YYYY}-Q{n}-quarterly.md` (personal review), for n from 1 to 4. Going by name also finds a Q4 review saved the next January. Add the ones that exist to the paths above, once each.
 
-Then roll the year up with the `digest` agent, called as in step 4 of Quarterly, with `Cadence: annual`, the period `{YYYY}` from `{YYYY}-01-01` to `{YYYY}-12-31`, one unit per month of the year, last year's annual review as the previous review, those paths as Decisions and analyses and the same read scope for this review's scope. Wait for it, and do not read the monthly reviews, the quarterly reviews or the listed files yourself. If the `atlas-core:digest` agent type is not available, follow `../driver/agents/digest.md` yourself.
+Then roll the year up with the `digest` agent, called as in step 4 of Quarterly, with `Cadence: annual`, the period `{YYYY}` from `{YYYY}-01-01` to `{YYYY}-12-31`, one unit per month of the year, last year's annual review as the previous review, those paths as Decisions and analyses and the same read scope for this review's scope. Wait for it, and do not read the monthly reviews, the quarterly reviews or the listed files yourself. If the `atlas-core:digest` agent type is not available, start a fresh subagent whose prompt is the body of `../driver/agents/digest.md` followed by the filled prompt.
 
 5. Walk through annual questions. In a project review, apply the digest's privacy rule to the user's answers too: only what concerns {PROJECT} goes into the review, never a personal matter (health, family, money, other clients and projects).
 

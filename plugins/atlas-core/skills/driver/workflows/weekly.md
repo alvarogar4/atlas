@@ -25,7 +25,7 @@ Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAI
 Return the Digest block defined in your instructions. Do NOT create or change any file."
 ```
 
-Wait for it: the next steps are built on its block, the "Recorded conclusions" table included, so do not read the dailies yourself. If the agent type is not available, follow `agents/digest.md` yourself.
+Wait for it: the next steps are built on its block, the "Recorded conclusions" table included, so do not read the dailies yourself. If the agent type is not available, start a fresh subagent whose prompt is the body of `agents/digest.md` followed by the filled prompt above.
 
 3. **Prepare before the session.** If the review is scheduled, write a prep version of the file before it starts: fill Key Metrics and every data-backed section from the Digest block of step 2, its "Recorded conclusions" table included, and mark the parts only the user can write (wins they care about, learnings, how the week felt, top 3 priorities). Do not read the dailies again here. The session then finishes the same file instead of starting from a blank page.
 

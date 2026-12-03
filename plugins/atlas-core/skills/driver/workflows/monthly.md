@@ -25,7 +25,7 @@ Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAI
 Return the Digest block defined in your instructions. Do NOT create or change any file."
 ```
 
-Wait for it: the questions are built on its block, the "Recorded conclusions" and "Wins, learnings, goals and projects" tables and the decision files it names under Files changed included, so do not read the weekly reviews yourself. If the agent type is not available, follow `agents/digest.md` yourself.
+Wait for it: the questions are built on its block, the "Recorded conclusions" and "Wins, learnings, goals and projects" tables and the decision files it names under Files changed included, so do not read the weekly reviews yourself. If the agent type is not available, start a fresh subagent whose prompt is the body of `agents/digest.md` followed by the filled prompt above.
 
 3. Walk through monthly questions:
 
