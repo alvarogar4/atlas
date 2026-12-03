@@ -16,7 +16,6 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 | 13 | The Gedankenstrich is a spaced en dash (U+2013): correct German, and the linter allows it. Chatbots overuse it, so prefer a comma, colon or parentheses, use one dash or pair per text at most, never as a bullet. The em dash (U+2014) is not German typography; the linter blocks it and the double hyphen. Ranges take an unspaced en dash (`9–17 Uhr`) |
 | 16 | Nouns always take a capital, headings included. Otherwise headings take sentence case: capitalized adjectives and verbs (`Die Besten Tipps Für Teams`) are English title case |
 | 18 | The standard `„…“` fails the linter, because its closing mark is U+201C. Use `»…«`, also standard German typography, or straight `"`. Apostrophes are straight `'` |
-| 22 | Filler is longer in German: `Es ist wichtig zu beachten, dass`, `Es gilt zu beachten`, `Im Hinblick auf`. See the tells |
 | 35 | `wirklich`, `tatsächlich`, `ehrlich gesagt`, `grundsätzlich`, `letztendlich`, `durchaus` |
 | 39 | Passive and Nominalstil hide the actor together: `Die Durchführung der Umstellung wurde beschlossen`. Name who decided, with a verb |
 | 41 | The cleft `Was wir brauchen, ist...`. Lead with the subject |
@@ -32,7 +31,6 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 | `auf das nächste Level heben` | Say what improves, by how much |
 | `Wenn X, dann Y` as a template for every point | Vary it, or say Y |
 | `Gerne! Hier ist...`, `Ich hoffe, das hilft`, `Lass mich wissen, ob...`, `Tolle Frage!` | Cut |
-| Nominalstil chains: `zur Sicherstellung der Einhaltung` | `damit wir ... einhalten` |
 | Denglisch where German has a plain word: `Learnings`, `committen`, `Impact` | `Erkenntnisse`, `zusagen`, `Wirkung` |
 | Split compounds from English: `Kunden Service`, `Marketing Team` | `Kundenservice`, `Marketing-Team` |
 
@@ -44,7 +42,6 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 - A space before `%` and `€`: `25 %`, `30 €`.
 - Dates: `3. Dezember 2026` or `03.12.2026`. Times: `17:30 Uhr`. Ordinals take a point: `der 3. Platz`.
 - Capitalize every noun, including nominalized verbs and adjectives (`das Schreiben`, `im Allgemeinen`). Adjectives of nationality stay lowercase (`deutsche Kunden`).
-- A comma before `dass`, `weil`, `wenn` and every subordinate clause; missing ones look translated.
 
 ## Register
 
@@ -64,7 +61,7 @@ Fixes patterns 8, 9 and 13, the opener and the inflated vocabulary.
 > Vorher: Es ist wichtig zu beachten, dass die Durchführung der Migration durch das IT-Team erfolgt.
 > Nachher: Das IT-Team migriert die Daten.
 
-Fixes patterns 22 and 39 and the Nominalstil.
+Fixes patterns 22 and 39.
 
 > Vorher: Mit unserem neuen Tool heben Sie Ihr Reporting auf das nächste Level – schnell, einfach und umfassend.
 > Nachher: Der Monatsbericht dauert jetzt zehn Minuten statt eines halben Tages.
@@ -83,4 +80,4 @@ Opened:
 
 Search results only: Duden on the range dash, through dewiki (https://dewiki.de/Lexikon/%e2%80%93); Nominalstil guides from Quillbot and studyflix. The Microsoft German style guide was not reachable.
 
-No source confirms these as AI tells: `In der heutigen schnelllebigen Welt`, `Im digitalen Zeitalter`, `nahtlos`, `ganzheitlich`, Nominalstil, Denglisch and split compounds. The `du` and `Sie` defaults, the percent space and the date formats are common practice (DIN 5008), not checked against the standard.
+Sourced: rows 9 and 13, `In der heutigen Zeit`, the buzzwords except `nahtlos` and `ganzheitlich`, `auf das nächste Level heben` and `Wenn-Dann` (t3n); the `Es ist wichtig zu beachten` row and the connectors row (GIGA); the typography of rows 13 and 18 (Regelwerk). Every other entry is the English pattern carried into German, or common style advice, and no source confirms it as an AI tell. The `du` and `Sie` defaults, the percent space and the date formats are common practice, not checked against DIN 5008.

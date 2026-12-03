@@ -2,6 +2,8 @@
 
 A locale file adapts the 43 patterns to one language and region. Name it with the locale code (`es-ES.md`, `de-DE.md`, `fr-FR.md`) and give it these level-two headings, in this order and with these exact words. `tools/lint.sh --self-check` checks the headings and every pattern number the file cites. Keep the file under about 900 words: it is read on top of the four pattern files.
 
+A new locale file is loaded only once `SKILL.md` names it in its "Load this first" section: add it there.
+
 Write the language's own words and phrases in backticks, and the before/after examples as `>` lines, so the repo's style check does not read them as English prose.
 
 ## When to load
