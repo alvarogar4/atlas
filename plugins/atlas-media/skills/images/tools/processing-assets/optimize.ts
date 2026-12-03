@@ -5,7 +5,8 @@
  * Supports batch processing of directories.
  *
  * Output: {name}-{ext}-optimized.webp (hero.png → hero-png-optimized.webp), or
- * {name}-optimized.{ext} with --keep-format. A folder run skips names containing "-optimized".
+ * {name}-optimized.{ext} with --keep-format. A folder run skips names containing "-optimized"
+ * in any case.
  *
  * Usage:
  *   bun image:optimize <input|directory> [options]
@@ -62,7 +63,7 @@ function isSupportedImage(filename: string): boolean {
 function getOutputPath(inputPath: string, keepFormat: boolean): string {
   const parsed = parse(inputPath);
   if (keepFormat) return join(parsed.dir, `${parsed.name}-optimized${parsed.ext}`);
-  const source = parsed.ext.slice(1).toLowerCase();
+  const source = parsed.ext.slice(1);
   return join(parsed.dir, `${parsed.name}-${source}-optimized.webp`);
 }
 
@@ -146,7 +147,7 @@ async function processDirectory(
     (entry) =>
       entry.isFile() &&
       isSupportedImage(entry.name) &&
-      !entry.name.includes("-optimized")
+      !entry.name.toLowerCase().includes("-optimized")
   );
 
   if (imageFiles.length === 0) {
