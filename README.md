@@ -68,7 +68,7 @@ The brain is a folder of notes in the PARA layout (`inbox/`, `projects/`, `areas
 
 ## Upgrading from 3.x
 
-4.0 splits the single `atlas` plugin into five. `atlas@atlas-marketplace` is no longer in the catalog and nothing migrates it for you: an existing install keeps running its cached 3.x copy and reports that the plugin was not found in the marketplace.
+4.0 splits the single `atlas` plugin into five, and the catalog renames `atlas` to `atlas-core`. When Claude Code updates the marketplace, it rewrites `atlas@atlas-marketplace` to `atlas-core@atlas-marketplace` in your settings and shows `Renamed to "atlas-core"` once. It does not download the new plugin: Atlas stays off until you install `atlas-core`, and the rename does not add the other four plugins. Codex has no rename: see the table below.
 
 Move your settings first. 3.x also read a `.env` file at the root of the installed plugin folder or of an Atlas checkout. 4.0 reads only `${ATLAS_CONFIG:-~/.config/atlas/.env}` and exported variables, and with no brain path it works in the current folder. If your keys are in the old file, copy `ATLAS_BRAIN_PATH` and the others you use (all but `ATLAS_ACTIVE_PROJECT`) into the new one. Then, in the shell you start your agent from, check the brain path 4.0 will use. This is the lookup the skills run: an exported `ATLAS_BRAIN_PATH` first, then the last line of the file that sets it (comment lines do not count), with `~/` expanded. It runs in a child `sh`, so like your agent it sees only exported variables:
 
@@ -86,14 +86,14 @@ else echo "not an existing folder: $p"; fi
 EOF
 ```
 
-Uninstall 3.x only once it prints `brain:` and the folder you expect (or, if you had no brain in 3.x, that no path is set).
+Update the marketplace only once it prints `brain:` and the folder you expect (or, if you had no brain in 3.x, that no path is set).
 
-Then replace the plugin, once for each scope where 3.x is installed and in no other: `user` for all your projects, `project` where a repository enables Atlas for its team in `.claude/settings.json`, `local` where you enabled it for yourself in that repository's `.claude/settings.local.json`. Run the project and local lines from inside that repository.
+Then install the 4.0 plugins, once for each scope where 3.x was installed and in no other: `user` for all your projects, `project` where a repository enables Atlas for its team in `.claude/settings.json`, `local` where you enabled it for yourself in that repository's `.claude/settings.local.json`. Run the project and local lines from inside that repository.
 
 ```bash
-claude plugin marketplace update atlas-marketplace
-claude plugin uninstall atlas@atlas-marketplace --scope user
-claude plugin install atlas-core@atlas-marketplace --scope user    # and the others you used
+claude plugin marketplace update atlas-marketplace                # renames atlas to atlas-core in your settings
+claude plugin install atlas-core@atlas-marketplace --scope user    # replaces the 3.x copy
+claude plugin install atlas-writing@atlas-marketplace --scope user # and each other plugin you use
 ```
 
 For the other scopes, write `project` or `local` in place of `user`. `marketplace update` takes no `--scope`. Then run `/reload-plugins` or start a new session.
