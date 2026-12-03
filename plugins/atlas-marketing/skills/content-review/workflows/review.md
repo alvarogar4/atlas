@@ -64,8 +64,6 @@ This runs before QA so the reviewer evaluates the actual content that will be pu
 subagent_type: atlas-marketing:content_reviewer
 prompt: "Review {channel} content before it is published.
 
-IMPORTANT: Do NOT create or change any file. Return your findings as text only. The main agent saves them.
-
 Draft: {DRAFT_PATH}
 Context: {CONTENT_FOLDER}/0_context.md (or 'none')
 Research: {CONTENT_FOLDER}/1_research.md (or 'none')
@@ -78,30 +76,7 @@ Humanizer lint report:
 {the report from step 4, pasted}
 Humanizer reference folder: {HUMANIZER_DIR}/reference (or 'none')
 
-All paths are absolute. Read each file with the Read tool. Use the review checklist as your primary reference.
-
-Check:
-0. Context compliance (BLOCKING): Verify the draft respects every constraint, angle, and framing decision from 0_context.md. Any violation is a BLOCKED issue.
-1. Typos and grammar issues (with line numbers)
-2. Factual accuracy (verify against research sources)
-3. Legal issues (claims, trademark, copyright). Scan the draft for every third-party product, technology, or brand name mentioned. For each one:
-  - Check `{PROJECT_PATH}/context.md` for project-specific trademark rules (skip this with Project root 'none')
-  - If not covered there, check the product's official website for their trademark usage guidelines
-  - Apply the correct symbol (®, ™) with the frequency and placement that brand requires
-  - This is a **blocking** check: missing trademark symbols = BLOCKED status
-4. Brand voice consistency
-5. Channel compliance (BLOCKING): read the channel guidelines file. Verify every measurable constraint — character limits, keyword placement, word counts, structure rules, quality checklist items. Any violation is a BLOCKED issue. This is a systematic check, not a spot check.
-6. GEO compliance (blog only, BLOCKING): read the GEO section of the channel guidelines file and work through the GEO checklist item by item. Verify the answer capsule survives extraction, every H2 leads with its own answer, lead forms vary across sections, no section opener depends on a pronoun from a previous section, and the FAQ questions are real rather than invented. A missing or teasing capsule is BLOCKED. Repeated lead forms are BLOCKED (they are also a humanizer 27 violation).
-7. CTA effectiveness
-8. Flow & structure: ideas introduced in one section are resolved in corresponding sections, logical linear progression, no orphaned concepts
-9. AI writing patterns: read the humanizer reference files and report the structural and voice patterns the lint report cannot see, each with its pattern number and line.
-
-Return:
-- Overall status: PASS / NEEDS_REVISION / BLOCKED
-- Issues found with severity (critical/warning/suggestion)
-- Specific line numbers for each issue
-- Recommended fixes
-- Strengths noted"
+Work through the review checklist and return your report in its format. Create or change no file."
 ```
 
 If the agent type is not available, start a fresh general-purpose subagent instead. Its prompt is the body of `{SKILL_DIR}/agents/content_reviewer.md` (everything after the frontmatter), followed by the prompt above with every value filled in; it creates no file either. Only when you cannot start a subagent at all, follow that file yourself on the same inputs, and label the result "Self-review (no independent reviewer available)". A self-review is not independent: its status is NEEDS REVISION at best (step 8), and the review says so first.
@@ -110,7 +85,7 @@ If the agent type is not available, start a fresh general-purpose subagent inste
 
 7. **Lint the final draft, and send a changed draft back to the reviewer.** After the last edit, take the draft's SHA-256 (the command of step 8) and keep it, then get the humanizer's **Lint for a caller** report on `{DRAFT_PATH}` once more. This report, on the file as it is saved, is the one the review states. If it is not `PASS`, fix the hits and lint again. If it still is not `PASS`, the review is BLOCKED: go to step 8. When the draft changed after the reviewer read it (fixes in step 6, or lint fixes here), the reviewer's verdict is about an older version: run step 5 again on the saved draft, with this lint report, then steps 6 and 7 for what it finds. The third reviewer run is the last: do not apply its fixes (step 6 is skipped for it), so the saved draft stays the file it read, and the status is that run's verdict.
 
-8. **Save the review as `{REVIEW_PATH}`**, in the Review output format below, with the corrections log at its end. When `{REVIEW_PATH}` already exists, keep its earlier `## Corrections Applied` sections word for word below the new one. The rest of the old file is replaced. Under the status line, record `{DRAFT_PATH}` and the SHA-256 of the draft as it is saved now, after its last edit: `if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi < "{DRAFT_PATH}" | cut -d' ' -f1`. Compare it with the hash you took right before the last lint (the same command): when they differ, the draft changed while it was being checked, so the status is NEEDS REVISION with the reason "changed during review", and the review runs again. The status covers that file with that content only: the `content` skill's status check reports any other file, or any later change, as changed since review. The status is PASS only when the final lint is `PASS`, the last reviewer run returned PASS on the draft as it is saved now (no edit after that run read it), that reviewer was independent (the agent or a fresh subagent, step 5), and nothing was left unchecked. A check that could not run (the reviewer's AI-pattern scan with no humanizer reference folder, a channel guidelines file or a checklist that could not be read) makes the status NEEDS REVISION at best, and the review names the unchecked part first. A self-review counts as such a check. Every reviewer check (typos, legal, facts, flow, channel and, for a blog, GEO) is `NOT CHECKED`, with its details left out, whenever no reviewer run read the draft as it is saved now: the review stopped before step 5, or the draft was edited after the last reviewer run read it (for example, step 7 stops on lint hits that remain after the step 6 fixes). A review that stops early (step 4 or 7) is saved here too, as BLOCKED with its reason, and with the reviewer checks set by that rule.
+8. **Save the review as `{REVIEW_PATH}`**, in the Review output format below, with the corrections log at its end. Take each check's status and the GEO figures from the last reviewer report (its Checks table), and its blockers and warnings into the Summary counts. When `{REVIEW_PATH}` already exists, keep its earlier `## Corrections Applied` sections word for word below the new one. The rest of the old file is replaced. Under the status line, record `{DRAFT_PATH}` and the SHA-256 of the draft as it is saved now, after its last edit: `if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi < "{DRAFT_PATH}" | cut -d' ' -f1`. Compare it with the hash you took right before the last lint (the same command): when they differ, the draft changed while it was being checked, so the status is NEEDS REVISION with the reason "changed during review", and the review runs again. The status covers that file with that content only: the `content` skill's status check reports any other file, or any later change, as changed since review. The status is PASS only when the final lint is `PASS`, the last reviewer run returned PASS on the draft as it is saved now (no edit after that run read it), that reviewer was independent (the agent or a fresh subagent, step 5), and nothing was left unchecked. A check that could not run (the reviewer's AI-pattern scan with no humanizer reference folder, a channel guidelines file or a checklist that could not be read) makes the status NEEDS REVISION at best, and the review names the unchecked part first. A self-review counts as such a check. Every reviewer check (typos, legal, facts, flow, channel and, for a blog, GEO) is `NOT CHECKED`, with its details left out, whenever no reviewer run read the draft as it is saved now: the review stopped before step 5, or the draft was edited after the last reviewer run read it (for example, step 7 stops on lint hits that remain after the step 6 fixes). A review that stops early (step 4 or 7) is saved here too, as BLOCKED with its reason, and with the reviewer checks set by that rule.
 
 9. **Checkpoint: stop and wait.** Present review results:
 
