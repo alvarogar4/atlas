@@ -94,9 +94,3 @@ Typographic and formatting patterns. Every one of these is caught deterministica
 **After:**
 
 > He said "the project is on track" but others disagreed. It's a known issue that doesn't affect users.
-
----
-
-## Communication patterns
-
----
