@@ -7,7 +7,7 @@ Write a proposal for a new deal only after qualification (`workflows/qualify.md`
 
 ## Process
 
-1. **Load the humanizer.** Load the `atlas-writing:humanizer` skill now, if it is available, before you write a word of the proposal, unless it is already loaded. The proposal follows its rules (`../customer-success/reference/accounts.md` → Writing, which also says what to do when it is missing).
+1. **Load the humanizer.** Before you draft, load the `atlas-writing:humanizer` skill (once per conversation); if it is not installed, write a plain draft.
 
 2. **Load the context.** For a prospect: the qualification note, and the PoC plan with its outcome when there was a PoC. For a signed client: the per-account doc (`../customer-success/reference/lifecycle.md` lists its fields), their business goals, their results so far and the latest call outcomes. In both cases: the thread, and what the team has agreed on scope, price and dates.
 

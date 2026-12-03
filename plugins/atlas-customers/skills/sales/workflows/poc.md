@@ -8,7 +8,7 @@ Do not start a PoC without written success criteria. When the user asks for one 
 
 ## Process
 
-1. **Load the humanizer.** Load the `atlas-writing:humanizer` skill now, if it is available, before you write a word of the plan, unless it is already loaded. The plan and the message follow its rules (`../customer-success/reference/accounts.md` → Writing, which also says what to do when it is missing).
+1. **Load the humanizer.** Before you write the plan, load the `atlas-writing:humanizer` skill (once per conversation); if it is not installed, write it plain.
 
 2. **Pick one use case.** It is theirs, and small enough to prove in 2 to 4 weeks.
 

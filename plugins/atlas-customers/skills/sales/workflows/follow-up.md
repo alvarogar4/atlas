@@ -5,7 +5,7 @@ Run **Brain** from SKILL.md.
 
 ## Process
 
-1. **Load the humanizer.** Load the `atlas-writing:humanizer` skill now, if it is available, before you write a word of the draft, unless it is already loaded. The draft follows its rules (`../customer-success/reference/accounts.md` → Writing, which also says what to do when it is missing).
+1. **Load the humanizer.** Before you draft, load the `atlas-writing:humanizer` skill (once per conversation); if it is not installed, write a plain draft.
 
 2. **Load the thread and the qualification note.**
 

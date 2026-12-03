@@ -5,7 +5,7 @@ Run **Brain** from SKILL.md.
 
 ## Process
 
-1. **Load the humanizer**: load the `atlas-writing:humanizer` skill now, if it is available, before you write a word of the draft, unless it is already loaded. Every draft below follows its rules (`reference/accounts.md` → Writing, which also says what to do when it is missing).
+1. **Load the humanizer**: before you draft, load the `atlas-writing:humanizer` skill (once per conversation); if it is not installed, write a plain draft.
 
 2. **Load the context**: the thread being answered, the per-account doc, and anything the team has agreed (dates, scope). Never draft from the last message alone. Before you leave a fact open, look for it in every source this session can read: the brain and the account folder, past threads, the code or the deployment the message is about, and the web for public facts. Mark `[to confirm]` only what none of them answers, and say where you looked.
 
