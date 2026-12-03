@@ -25,4 +25,4 @@ Nothing. It is used by `atlas-marketing` (required), `atlas-customers` and `atla
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
 
-Upgrading from 3.x and configuration: https://github.com/alvarogar4/atlas#upgrading-from-3x
+Configuration: https://github.com/alvarogar4/atlas#configuration

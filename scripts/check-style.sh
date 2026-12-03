@@ -9,7 +9,7 @@
 # ("Writing style"); the humanizer's lint covers the rest of the prose.
 set -uo pipefail
 root="${1:-.}"
-exec python3 - "$root" <<'PY'
+exec uv run --no-project --quiet python - "$root" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 UK = r"\b(colour|behaviour|recognis|organis|summaris|honour|analys(e|ed|ing)\b|favour|centre|licence\b|catalogue|artefact)"
@@ -27,6 +27,7 @@ problems = []
 def bad(path, n, msg, line): problems.append(f"{path}:{n}: {msg}: {line.strip()[:110]}")
 for p in sorted(root.glob("plugins/**/*.md")):
     rel = p.relative_to(root)
+    if ".local" in rel.parts: continue  # gitignored loop data, not shipped
     in_tpl = "templates" in rel.parts
     fence = False
     for n, line in enumerate(p.read_text().split("\n"), 1):
@@ -67,6 +68,17 @@ for p in sorted(root.glob("plugins/**/*.md")):
                     start = bool(re.match(r"^\d+[a-z]?\.$", w)) or w.endswith(":")
                     continue
                 break
+# Package managers: Bun for JavaScript, uv for Python, in every shipped file and the docs.
+PM = re.compile(r"(^|[\s`(;|&$])(npm|npx|yarn|pnpm|pip3?|pipx|python3?)(\s|$)")
+for p in sorted(list(root.glob("plugins/**/*")) + [root / "README.md"]):
+    rel = p.relative_to(root)
+    if not p.is_file() or ".local" in rel.parts or "node_modules" in rel.parts or p.name.endswith((".lock", ".png", ".jpg", ".gif", ".mp4", ".woff2", ".ttf")):
+        continue
+    try: text = p.read_text()
+    except UnicodeDecodeError: continue
+    for n, line in enumerate(text.split("\n"), 1):
+        if PM.search(re.sub(r"(\buv|\"\$uv\")\s+run\b[^|;&]*", "", line)) and not line.lstrip().startswith(">"):
+            bad(rel, n, "use bun/bunx or uv run", line)
 for d in sorted(root.glob("plugins/*/skills/*/workflow")):
     problems.append(f"{d.relative_to(root)}: folder is workflows/")
 for p in sorted(root.glob("plugins/*/skills/*/SKILL.md")):

@@ -26,4 +26,4 @@ The `video` skill uses `atlas-writing` for film copy: it writes the captions und
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
 
-Upgrading from 3.x and configuration: https://github.com/alvarogar4/atlas#upgrading-from-3x
+Configuration: https://github.com/alvarogar4/atlas#configuration
