@@ -175,7 +175,8 @@ because they live in the aggregate rather than in any single sentence.
 2. Read the input text.
 3. **Systematic checklist scan.** Go through all 43 patterns one by one. For each: read its
    description, then scan the entire text for that specific pattern, including variant forms.
-4. Rewrite each problematic section.
+4. Rewrite each problematic section. Read the result aloud: it should sound natural and keep the
+   tone the context calls for.
 5. Run the linter on the result (see **Linter**). Fix every blocking hit, judge every warning.
 6. Score it. Below 35/50, revise and scan again.
 7. Present the humanized version.
@@ -187,7 +188,9 @@ The rewritten text, plus a brief summary of changes if useful.
 ## Reference
 
 Patterns 1-24 are based on [Wikipedia:Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing),
-maintained by WikiProject AI Cleanup.
+maintained by WikiProject AI Cleanup, from thousands of AI-written passages on Wikipedia. Its key
+insight: "LLMs use statistical algorithms to guess what should come next. The result tends toward
+the most statistically likely result that applies to the widest variety of cases."
 
 Structural patterns 25-29 are original additions based on observed AI detector behavior and content
 that was flagged despite passing word-level checks.
