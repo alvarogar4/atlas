@@ -34,11 +34,11 @@ Register, flow and formatting patterns: the tone, the joins between sentences, a
 ### 21. Locale formats
 **Problem:** Numbers, dates, times, currency, percentages, quotation marks and units keep the source locale's format. In the wrong format a value can change: 1.000 is a thousand in one locale and one in another.
 
-**Rule:** Write every number, date, time, amount, percentage, quotation mark and unit the way the target locale writes it, from its locale file. Convert units only when the user asks or the audience cannot read the original ones, and never change the value.
+**Rule:** Write every number, date, time, amount, percentage, quotation mark and unit the way the target locale writes it: from its locale file when there is one, otherwise from the target's conventions, verified, with the ones you could not verify named in the note. Convert units only when the user asks or the audience cannot read the original ones, and never change the value.
 
 ---
 
 ### 22. Markup, placeholders and code
 **Problem:** Translating or breaking what software reads: HTML or Markdown tags, link targets, placeholders such as `{name}` or `%s`, variables, code, file names, keys and IDs. The page or the app breaks, or shows the wrong thing.
 
-**Rule:** Keep markup, placeholders, code and identifiers exactly as they are; translate only the human text around and inside them (link text, alt text). Move a placeholder within the sentence when the target grammar needs it, never drop or rename it.
+**Rule:** Keep markup, placeholders, code and identifiers exactly as they are; translate only the human text around and inside them (link text, alt text). Never drop or rename a placeholder. Sequential placeholders (`%s`, `%d`, `{}` without an index) bind by position, so keep their order even when the target grammar would put them the other way round: rephrase the sentence instead. Reorder only named or indexed placeholders (`{name}`, `{0}`, `%1$s`) that the formatter supports, and check the binding by filling them with distinct sample values. One exception: on a web page, internal links are rewritten through the slug map (`web-pages.md`), so a changed internal link target is intended. Check it against the map.

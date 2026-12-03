@@ -4,9 +4,9 @@ Region file for Spain. Read `es.md` first: this file only adds what differs.
 
 ## 1. Locale and default register
 
-When translating to Spanish, default to informal "tu" unless the context is clearly formal (legal, institutional, customer service to strangers).
+When translating to Spanish, default to informal tú unless the context is clearly formal (legal, institutional, customer service to strangers).
 
-The informal plural is vosotros ("¿Os ha llegado el correo?"), not ustedes, which in Spain is formal.
+The informal plural is vosotros ("¿Os ha llegado el correo?") in most of Spain, where ustedes is formal. In the Canary Islands and western Andalusia ustedes is also the informal plural: keep it for copy aimed at those readers.
 
 ## 2. Locale conventions
 
@@ -28,12 +28,12 @@ The informal plural is vosotros ("¿Os ha llegado el correo?"), not ustedes, whi
 | the whole thing | la cosa entera | todo                            |
 | to get (obtain) | obtener        | conseguir / pillar              |
 | to help         | ayudar         | echar una mano / echar un cable |
-| a lot           | mucho          | un monton / bastante            |
+| a lot           | mucho          | un montón / bastante            |
 | really (adverb) | realmente      | de verdad / la verdad es que    |
-| obviously       | obviamente     | esta claro que / vamos          |
+| obviously       | obviamente     | está claro que / vamos          |
 | I mean          | quiero decir   | o sea / vamos                   |
 | to figure out   | averiguar      | descubrir / entender / pillar   |
-| to show         | mostrar        | ensenar                         |
+| to show         | mostrar        | enseñar                         |
 
 **EN source:** "I really need to figure out a different approach"
 **Bad ES:** "Realmente necesito averiguar un enfoque diferente"
@@ -44,11 +44,11 @@ The informal plural is vosotros ("¿Os ha llegado el correo?"), not ustedes, whi
 English keeps a strict SVO order; Spanish moves elements more freely for naturalness or emphasis.
 
 **EN source:** "I always have coffee before work"
-**Bad ES:** "Yo siempre tengo cafe antes del trabajo"
-**Good ES:** "Siempre me tomo un cafe antes de currar" / "Antes de trabajar siempre me tomo un cafe"
+**Bad ES:** "Yo siempre tengo café antes del trabajo"
+**Good ES:** "Siempre me tomo un café antes de currar" / "Antes de trabajar siempre me tomo un café"
 
 **EN source:** "The new strategy quickly showed results"
-**Bad ES:** "La nueva estrategia rapidamente mostro resultados"
+**Bad ES:** "La nueva estrategia rápidamente mostró resultados"
 **Good ES:** "La nueva estrategia dio resultados enseguida"
 
 #### 13. Sentence structure mirroring
@@ -56,13 +56,13 @@ English keeps a strict SVO order; Spanish moves elements more freely for natural
 What works as one sentence in English might be better as two in Spanish, or vice versa.
 
 **EN source:** "When I started my career, I thought consulting was boring, but after spending three years at it, I changed my mind completely."
-**Bad ES:** "Cuando empece mi carrera, pense que la consultoria era aburrida, pero despues de pasar tres anos en ella, cambie mi opinion completamente."
-**Good ES:** "Al principio de mi carrera la consultoria me parecia un rollo. Tres anos despues, habia cambiado totalmente de opinion."
+**Bad ES:** "Cuando empecé mi carrera, pensé que la consultoría era aburrida, pero después de pasar tres años en ella, cambié mi opinión completamente."
+**Good ES:** "Al principio de mi carrera la consultoría me parecía un rollo. Tres años después, había cambiado totalmente de opinión."
 
 #### 14. Cultural reference opacity
 
 **EN source:** "It's like trying to boil the ocean"
-**Bad ES:** "Es como intentar hervir el oceano"
+**Bad ES:** "Es como intentar hervir el océano"
 **Good ES:** "Es como intentar abarcar todo" / "Es querer comerse el mundo"
 
 **EN source:** "Think of it as the IRS of data governance"
@@ -75,7 +75,7 @@ Nothing beyond `es.md`.
 
 ## 5. How this variant differs from sister variants
 
-- Address: vosotros for the informal plural; Latin America uses ustedes for both.
+- Address: vosotros for the informal plural in most of Spain; the Canary Islands, western Andalusia and Latin America use ustedes for both.
 - Vocabulary: ordenador (computadora in most of Latin America), móvil (celular), coche (carro or auto), vale for "okay". Colloquial words in the examples (currar, pillar, flipar, un rollo) are from Spain.
 - Numbers: decimal comma (3,14), where Mexico and some other countries use a point (native check per country).
 - Institutions: Hacienda or the Agencia Tributaria for taxes, the AEPD for data protection.
@@ -88,11 +88,11 @@ Nothing beyond `es.md`.
 
 Voice preservation:
 
-**Match energy, not words.** If the source says "This blew my mind", don't write "Esto volo mi mente." Write "Esto me dejo flipado" or "Esto me dejo loco."
+**Match energy, not words.** If the source says "This blew my mind", don't write "Esto voló mi mente." Write "Esto me dejó flipado" or "Esto me dejó loco."
 
-**First person stays first person.** "I think..." = "Creo que..." not "Se podria argumentar que..."
+**First person stays first person.** "I think..." = "Creo que..." not "Se podría argumentar que..."
 
-Pattern 4, the plural address of Spain:
+Pattern 4, the informal plural for readers in most of Spain:
 
 **EN source:** "Did you all get the invite?"
 **Bad ES:** "¿Ustedes recibieron la invitación?"

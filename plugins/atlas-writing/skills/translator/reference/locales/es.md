@@ -8,7 +8,7 @@ Spanish marks informal and formal address: tú and vosotros, or usted and ustede
 
 ## 2. Locale conventions
 
-- Opening question/exclamation marks: "Que piensas?" needs "¿Que piensas?"
+- Opening question/exclamation marks: "Qué piensas?" needs "¿Qué piensas?"
 - Quotation marks: Spanish prefers angular quotes (comillas latinas) in formal text, straight quotes in digital/informal
 - Quotation order (RAE): angular quotes first, then curly double quotes, then single quotes for a quote inside a quote: «El cliente dijo “no lo veo” y colgó».
 - Thousands: the RAE recommends a space between groups of three (1 000 000) and no separator in four-digit numbers (1000) or in years (2026). The region file says what is common in practice.
@@ -33,15 +33,15 @@ Spanish prefers active voice or reflexive constructions ("se + verb").
 
 Options to vary with, not fixed mappings. Pick the one that fits the sentence:
 
-**Alternatives for "Additionally":** Ademas / Tambien / Aparte / Por otro lado / Otra cosa / Y encima / A eso se suma
+**Alternatives for "Additionally":** Además / También / Aparte / Por otro lado / Otra cosa / Y encima / A eso se suma
 
-**Alternatives for "However":** Sin embargo / Pero / Ahora bien / No obstante / Eso si / El problema es que / La cuestion es que
+**Alternatives for "However":** Sin embargo / Pero / Ahora bien / No obstante / Eso sí / El problema es que / La cuestión es que
 
-**Alternatives for "Therefore":** Por eso / Asi que / De ahi que / Entonces / Por lo tanto / O sea que
+**Alternatives for "Therefore":** Por eso / Así que / De ahí que / Entonces / Por lo tanto / O sea que
 
 #### 8. Verb form mapping
 
-**Rule:** Spanish gerundio is mainly for simultaneous action ("Salio corriendo") or with estar ("Estoy escribiendo"). For everything else, use infinitive, relative clause, or noun.
+**Rule:** Spanish gerundio is mainly for simultaneous action ("Salió corriendo") or with estar ("Estoy escribiendo"). For everything else, use infinitive, relative clause, or noun.
 
 ### From English
 
@@ -56,14 +56,14 @@ Options to vary with, not fixed mappings. Pick the one that fits the sentence:
 **Good ES:** "Tiene sentido"
 
 **EN source:** "I moved into consulting"
-**Bad ES:** "Me movi hacia consultoria"
-**Good ES:** "Pase por consultoria" / "Me meti en consultoria"
+**Bad ES:** "Me moví hacia consultoría"
+**Good ES:** "Pasé por consultoría" / "Me metí en consultoría"
 
 #### 4. Register mismatch
 
 **Casual blog (EN):** "So I figured, why not give it a shot?"
-**Too formal ES:** "Por consiguiente, determine que seria conveniente intentarlo"
-**Good ES:** "Asi que pense, por que no probarlo?"
+**Too formal ES:** "Por consiguiente, determiné que sería conveniente intentarlo"
+**Good ES:** "Así que pensé, ¿por qué no probarlo?"
 
 **Technical doc (EN):** "The system processes incoming requests"
 **Too casual ES:** "El sistema se encarga de lo que le llega"
@@ -74,8 +74,8 @@ Options to vary with, not fixed mappings. Pick the one that fits the sentence:
 English requires explicit subject pronouns. Spanish (and many other languages) allow or prefer dropping them.
 
 **EN source:** "I think that he should talk to her about it before he makes a decision"
-**Bad ES:** "Yo creo que el deberia hablar con ella sobre eso antes de que el tome una decision"
-**Good ES:** "Creo que deberia hablar con ella antes de decidirse"
+**Bad ES:** "Yo creo que él debería hablar con ella sobre eso antes de que él tome una decisión"
+**Good ES:** "Creo que debería hablar con ella antes de decidirse"
 
 #### 6. Passive voice transfer
 
@@ -83,43 +83,43 @@ English uses passive voice frequently.
 
 **EN source:** "The report was written by the team"
 **Bad ES:** "El informe fue escrito por el equipo"
-**Good ES:** "El equipo redacto el informe"
+**Good ES:** "El equipo redactó el informe"
 
 **EN source:** "Mistakes were made"
 **Bad ES:** "Errores fueron cometidos"
 **Good ES:** "Se cometieron errores"
 
 **EN source:** "The feature is being developed"
-**Bad ES:** "La funcionalidad esta siendo desarrollada"
-**Good ES:** "Se esta desarrollando la funcionalidad" / "Estamos desarrollando la funcionalidad"
+**Bad ES:** "La funcionalidad está siendo desarrollada"
+**Good ES:** "Se está desarrollando la funcionalidad" / "Estamos desarrollando la funcionalidad"
 
 #### 7. Connector stiffness
 
-The mechanical repetition to catch: "Additionally" always becomes "Ademas", "However" always becomes "Sin embargo".
+The mechanical repetition to catch: "Additionally" always becomes "Además", "However" always becomes "Sin embargo".
 
 #### 8. Verb form mapping
 
 English uses gerunds (-ing) freely as nouns, adjectives, and in continuous tenses. Spanish gerundios (-ando/-iendo) have much narrower usage. They indicate an action happening simultaneously, not a noun or adjective.
 
 **EN source:** "A growing company needs strong foundations"
-**Bad ES:** "Una compania creciendo necesita bases solidas"
-**Good ES:** "Una empresa en crecimiento necesita bases solidas"
+**Bad ES:** "Una compañía creciendo necesita bases sólidas"
+**Good ES:** "Una empresa en crecimiento necesita bases sólidas"
 
 **EN source:** "The meeting starting at 3pm was cancelled"
-**Bad ES:** "La reunion comenzando a las 3 fue cancelada"
-**Good ES:** "La reunion que empezaba a las 3 se cancelo"
+**Bad ES:** "La reunión comenzando a las 3 fue cancelada"
+**Good ES:** "La reunión que empezaba a las 3 se canceló"
 
 **EN source:** "Building products is what I do"
 **Bad ES:** "Construyendo productos es lo que hago"
-**Good ES:** "Construir productos es lo que hago" / "Lo mio es hacer producto"
+**Good ES:** "Construir productos es lo que hago" / "Lo mío es hacer producto"
 
 #### 11. Articles and determiners
 
 English often omits articles where Spanish requires them, and vice versa.
 
 **EN source:** "I work in data engineering"
-**Bad ES:** "Trabajo en ingenieria de datos" (missing article feels incomplete in some contexts)
-**Good ES:** "Me dedico a la ingenieria de datos"
+**Bad ES:** "Trabajo en ingeniería de datos" (missing article feels incomplete in some contexts)
+**Good ES:** "Me dedico a la ingeniería de datos"
 
 **EN source:** "Life is short"
 **Bad ES:** "Vida es corta"
@@ -129,25 +129,25 @@ English often omits articles where Spanish requires them, and vice versa.
 
 | English idiom            | Literal ES                 | Natural ES equivalent                         |
 | ------------------------ | -------------------------- | --------------------------------------------- |
-| "at the end of the day"  | "al final del dia"         | "al fin y al cabo" / "a fin de cuentas"       |
-| "it's a no-brainer"      | "no es un sin-cerebro"     | "esta claro" / "cae por su propio peso"       |
+| "at the end of the day"  | "al final del día"         | "al fin y al cabo" / "a fin de cuentas"       |
+| "it's a no-brainer"      | "no es un sin-cerebro"     | "está claro" / "cae por su propio peso"       |
 | "from scratch"           | "desde el rasguño"         | "desde cero" / "de cero"                      |
-| "the bottom line"        | "la linea de abajo"        | "en resumen" / "lo importante"                |
-| "to be on the same page" | "estar en la misma pagina" | "estar de acuerdo" / "ir en la misma linea"   |
-| "game changer"           | "cambiador de juego"       | "un antes y un despues" / "un cambio radical" |
-| "it's up to you"         | "esta arriba de ti"        | "depende de ti" / "tu decides"                |
+| "the bottom line"        | "la línea de abajo"        | "en resumen" / "lo importante"                |
+| "to be on the same page" | "estar en la misma página" | "estar de acuerdo" / "ir en la misma línea"   |
+| "game changer"           | "cambiador de juego"       | "un antes y un después" / "un cambio radical" |
+| "it's up to you"         | "está arriba de ti"        | "depende de ti" / "tú decides"                |
 
 #### 16. Over-translation
 
 **Terms to keep in English (tech/business context):** software, hardware, startup, feedback, marketing, branding, stack, framework, deploy, sprint, roadmap, pitch, MVP, KPI, OKR, CTO, CEO
 
 **EN source:** "We need to deploy the new release and get stakeholder feedback"
-**Bad ES:** "Necesitamos desplegar la nueva publicacion y obtener retroalimentacion de las partes interesadas"
+**Bad ES:** "Necesitamos desplegar la nueva publicación y obtener retroalimentación de las partes interesadas"
 **Good ES:** "Tenemos que hacer el deploy de la nueva release y recoger feedback de los stakeholders"
 
 #### 17. Inconsistent terminology
 
-"Feature" becomes "funcionalidad", then "caracteristica", then "prestacion" in the same document.
+"Feature" becomes "funcionalidad", then "característica", then "prestación" in the same document.
 
 ## 4. False friends and calques by source language
 
@@ -159,18 +159,18 @@ English often omits articles where Spanish requires them, and vice versa.
 | ---------- | ------------- | -------------------------------------- |
 | actually   | actualmente   | en realidad                            |
 | realize    | realizar      | darse cuenta                           |
-| sensible   | sensible      | razonable, con sentido comun           |
+| sensible   | sensible      | razonable, con sentido común           |
 | assist     | asistir       | ayudar (asistir = attend)              |
 | eventually | eventualmente | finalmente, con el tiempo              |
-| success    | suceso        | exito (suceso = event)                 |
-| argument   | argumento     | discusion (argumento = plot/reasoning) |
+| success    | suceso        | éxito (suceso = event)                 |
+| argument   | argumento     | discusión (argumento = plot/reasoning) |
 | resume     | resumir       | currículum / retomar                   |
 | introduce  | introducir    | presentar (a person)                   |
 | pretend    | pretender     | fingir (pretender = intend/aim)        |
 
 **EN source:** "I eventually realized this wasn't sensible"
-**Bad ES:** "Eventualmente realice que esto no era sensible"
-**Good ES:** "Con el tiempo me di cuenta de que no tenia sentido"
+**Bad ES:** "Eventualmente realicé que esto no era sensible"
+**Good ES:** "Con el tiempo me di cuenta de que no tenía sentido"
 
 #### 3. Calques (structural borrowing)
 
@@ -179,12 +179,12 @@ English often omits articles where Spanish requires them, and vice versa.
 **Good ES:** "Todo el producto, de principio a fin"
 
 **EN source:** "It depends on what you're trying to achieve"
-**Bad ES:** "Depende en lo que estas tratando de lograr"
+**Bad ES:** "Depende en lo que estás tratando de lograr"
 **Good ES:** "Depende de lo que quieras conseguir"
 
 **EN source:** "I've been working on this for three years"
-**Bad ES:** "He estado trabajando en esto por tres anos"
-**Good ES:** "Llevo tres anos con esto"
+**Bad ES:** "He estado trabajando en esto por tres años"
+**Good ES:** "Llevo tres años con esto"
 
 #### 15. Preposition calques
 
@@ -192,7 +192,7 @@ English often omits articles where Spanish requires them, and vice versa.
 | --------------- | ------------------------------- | ------------------------------ |
 | depend on       | depender en                     | depender de                    |
 | consist of      | consistir de                    | consistir en                   |
-| dream about     | sonar sobre                     | sonar con                      |
+| dream about     | soñar sobre                     | soñar con                      |
 | think about     | pensar sobre                    | pensar en                      |
 | interested in   | interesado en                   | interesado en (this one works) |
 | insist on       | insistir en                     | insistir en (this one works)   |
@@ -201,7 +201,7 @@ English often omits articles where Spanish requires them, and vice versa.
 
 ## 5. How this variant differs from sister variants
 
-Region files: `es-ES.md` (Spain). Other variants (es-MX, es-AR, es-US and the rest) have no file yet: use this file, and ask for the region only when vocabulary, address or number format would change the result.
+Region files: `es-ES.md` (Spain). Other variants (es-MX, es-AR, es-US and the rest) have no file yet: keep the requested variant and use this file as a starting point, verify its regional conventions (decimal separator, currency, address, vocabulary) and name the ones you could not verify. Ask for the region only when the request omits it and vocabulary, address or number format would change the result.
 
 ## 6. Terminology policy and authorities
 

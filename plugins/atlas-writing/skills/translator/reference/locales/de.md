@@ -13,7 +13,7 @@ German marks informal and formal address: du and ihr, or Sie. The choice is a br
 
 - Quotation marks: „low-high“ in everyday and business text; »inward guillemets« in typeset books. Nested quotes: ‚single‘ low-high.
 - Nouns are capitalized, and so are nominalized verbs and adjectives: „das Lesen“, „im Allgemeinen“.
-- Headings and titles: capitalize nouns and the first word, nothing else. English title case is wrong.
+- Headings and titles: the first word plus the normal capitalization rules (nouns, proper names, the formal Sie and Ihr): „So ändern Sie Ihr Passwort“. Other adjectives and verbs stay lowercase: English title case is wrong.
 - Compounds are one word or hyphenated, never split by a space: „Softwareentwickler“ or „Software-Entwickler“, not „Software Entwickler“.
 - Decimal comma: 3,14. Thousands: see the region file.
 - Dates: 3. Dezember 2026, or 03.12.2026 in tables. Months are capitalized nouns.
@@ -27,7 +27,7 @@ German marks informal and formal address: du and ihr, or Sie. The choice is a br
 
 #### 10. Word order mirroring
 
-The finite verb comes second in a main clause and last in a subordinate clause: „Wir bieten außerdem …“, „…, weil wir das Problem kennen.“ A sentence that keeps the source's order around the verb reads as translated.
+The finite verb comes second in a declarative main clause and last in a subordinate clause: „Wir bieten außerdem …“, „…, weil wir das Problem kennen.“ Yes/no questions and commands put it first: „Haben Sie bezahlt?“, „Öffnen Sie die App.“ A sentence that keeps the source's order around the verb reads as translated.
 
 #### 13. Sentence structure mirroring
 
@@ -94,7 +94,7 @@ The Duden lists „Sinn machen“ as colloquial and modeled on English; in busin
 
 ## 5. How this variant differs from sister variants
 
-Region files: `de-DE.md` (Germany). Austria (de-AT) and Switzerland (de-CH) have no file yet; `de-DE.md` lists the main differences. Ask for the region when the text is for Austria or Switzerland.
+Region files: `de-DE.md` (Germany). Austria (de-AT) and Switzerland (de-CH) have no file yet; `de-DE.md` lists the main differences. For those readers keep the requested variant and use this file as a starting point: verify its regional conventions (number and currency format, quotation marks, ß) and name the ones you could not verify.
 
 ## 6. Terminology policy and authorities
 

@@ -58,7 +58,7 @@ Word and phrase patterns: what the translation says, and which word or expressio
 ### 19. Omission or addition
 **Problem:** A sentence, clause, qualifier, number or caveat of the source is missing from the translation, or the translation adds a claim, an example or an emphasis the source does not have. Fluent output hides both.
 
-**Rule:** Every unit of meaning in the source has a counterpart in the translation, and nothing else is added. Restructuring is fine; losing or inventing content is not.
+**Rule:** Every unit of meaning in the source has a counterpart in the translation, and nothing else is added. Restructuring is fine; losing or inventing content is not. One exception: on a web page, the web rules (`web-pages.md`) adapt or drop asides that only concern the source language or market. That is not an omission.
 
 ---
 
