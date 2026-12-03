@@ -1,7 +1,7 @@
 {
   "name": "atlas-writing",
   "description": "Humanizer (43 AI-writing patterns plus a deterministic linter) and translator (18 translation-quality patterns).",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "author": {
     "name": "Alvaro"
   },
