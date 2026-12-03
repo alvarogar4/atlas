@@ -340,9 +340,3 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 **After:**
 
 > The data team loses its Monday to re-running failed backfills. Two engineers, every week, on work that produces nothing new.
-
----
-
-## Agency and voice patterns
-
----
