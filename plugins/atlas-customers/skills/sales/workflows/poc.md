@@ -18,7 +18,7 @@ Do not start a PoC without written success criteria. When the user asks for one 
 
 5. **Agree the exit before the start.** What happens when the criteria are met (the commercial next step), and what happens when they are not.
 
-6. **Write the plan** with `templates/poc-plan.md`. Then draft the message that proposes it, in the shape of `../customer-success/workflows/client-update.md` and under the humanizer's rules when that skill is available (SKILL.md → Works with). The user sends it.
+6. **Write the plan** with `templates/poc-plan.md`. Then draft the message that proposes it, in the shape of `../customer-success/workflows/client-update.md` and under the humanizer's rules when that skill is available (`../customer-success/reference/accounts.md` → Writing). The user sends it.
 
 7. **Output**: `poc-plan.md` in the prospect's folder, and the draft message.
 

@@ -64,28 +64,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
    Fix layout here. A still takes seconds; a full render takes a minute.
 
-6. **Blind review** (required). The agent that built the scene sees what it meant to draw. Hand the beat contact sheet of each format to a fresh subagent that has not seen the storyboard or the code, with this prompt:
-
-   ```
-   You are reviewing a short silent animation from its contact sheet.
-   Contact sheet: {absolute path to a copy of out/stills.png}
-   Frames shown, left to right, top to bottom: {frames} ({FPS} fps). Canvas: {w}x{h}, viewed on {a phone / a laptop feed}.
-   Project root: {PROJECT_PATH as an absolute path, or "none"}. Knowledge source: {the one the project declares, or "none"}.
-   Read only the contact sheet files named in this prompt. Open no other file, under the project root or
-   anywhere else, follow no link, and do not search the knowledge source for this video's brief or code.
-
-   Read the image. Judge only what is rendered. You have not seen the brief or the code; do not look for them.
-   1. In one sentence, say what this video communicates to a viewer with sound off and no caption.
-   2. List the 3 largest defects, worst first. For each: the frame, the evidence (what you see and where
-      on the canvas), and a local fix (what to change in that spot, not "redo the video").
-   Check readability at that size, text inside the safe area, awkward mid-transition states, where the
-   eye goes first, and one clear focus per frame. If fewer than 3 real defects exist, list fewer.
-   ```
-
-   - If its sentence doesn't match the storyboard's `Says:`, the story failed. Fix that before any polish.
-   - Patch only the listed defects, then re-render the stills for the frames they touch.
-   - Two review rounds at most. Defects still open after that go into the handoff (step 10), not into a third round.
-   - If the harness can't spawn subagents, review the sheet yourself without re-reading the storyboard or `Scene.tsx` first.
+6. **Blind review** (required). Follow **Blind review** in `tools/review-and-handoff.md`, with the beat contact sheet of each format from step 5 (a copy of `out/stills.png` for each).
 
 7. **Render and verify the encoded output**:
 
@@ -106,7 +85,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
 9. **Write alt text** in the draft next to the visual line: what each beat shows, in order.
 
-10. **Hand off with what still needs a human**: defects left open after the review rounds, any `Sources:` line you could not verify, and, if the video has sound, that nobody has listened to it yet (an agent can't). The video is done when this list is empty or the user accepts it, not when the render command exits.
+10. **Hand off with what still needs a human**: follow **Handoff** in `tools/review-and-handoff.md`.
 
 ## Quality checks
 

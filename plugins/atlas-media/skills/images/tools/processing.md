@@ -107,7 +107,9 @@ bun optimize photo.png --keep-format
 bun optimize ./images
 ```
 
-**Output naming**: `{name}.webp` or `{name}-optimized.{ext}`
+**Output naming**: `{name}-{ext}-optimized.webp`, with the source extension as written (`hero.png` → `hero-png-optimized.webp`, `hero.webp` → `hero-webp-optimized.webp`, `hero.PNG` → `hero-PNG-optimized.webp`), or `{name}-optimized.{ext}` with `--keep-format`. A folder run skips every file whose name contains `-optimized` in any case, and a rerun overwrites its own earlier outputs. A file named like an output counts as one: a folder run skips it, and the run that writes that name overwrites it. Rename it if it is a source.
+
+**Outputs from the older version** (`hero.webp` next to `hero.png`, no `-optimized`) are inputs now and get optimized again. Delete them first if they were exports.
 
 ## Common workflows
 

@@ -4,6 +4,10 @@
  * Optimizes images for web using Sharp. Converts to WebP by default for best compression.
  * Supports batch processing of directories.
  *
+ * Output: {name}-{ext}-optimized.webp (hero.png → hero-png-optimized.webp), or
+ * {name}-optimized.{ext} with --keep-format. A folder run skips names containing "-optimized"
+ * in any case.
+ *
  * Usage:
  *   bun image:optimize <input|directory> [options]
  *
@@ -52,11 +56,15 @@ function isSupportedImage(filename: string): boolean {
   return SUPPORTED_EXTENSIONS.includes(ext);
 }
 
+// Always "-optimized", so an output is never its own input and the folder filter skips it.
+// WebP outputs carry the source extension (hero.png → hero-png-optimized.webp), so hero.png
+// and hero.jpg never write the same file. No supported extension has a hyphen, so two
+// inputs never map to one output.
 function getOutputPath(inputPath: string, keepFormat: boolean): string {
   const parsed = parse(inputPath);
-  const ext = keepFormat ? parsed.ext : ".webp";
-  const suffix = keepFormat ? "-optimized" : "";
-  return join(parsed.dir, `${parsed.name}${suffix}${ext}`);
+  if (keepFormat) return join(parsed.dir, `${parsed.name}-optimized${parsed.ext}`);
+  const source = parsed.ext.slice(1);
+  return join(parsed.dir, `${parsed.name}-${source}-optimized.webp`);
 }
 
 function formatBytes(bytes: number): string {
@@ -139,7 +147,7 @@ async function processDirectory(
     (entry) =>
       entry.isFile() &&
       isSupportedImage(entry.name) &&
-      !entry.name.includes("-optimized")
+      !entry.name.toLowerCase().includes("-optimized")
   );
 
   if (imageFiles.length === 0) {
