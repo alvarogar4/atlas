@@ -65,7 +65,7 @@ The whole lifecycle, with the stages after signing, is in `../customer-success/r
 
 ## Accounts and writing
 
-Before any workflow, read `../customer-success/reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history, and how to write for a client or a prospect (the humanizer, or a plain draft).
+Before any workflow, read `../customer-success/reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history and settle conflicting facts, and how to write and time a message for a client or a prospect.
 
 ## Outside Claude Code
 

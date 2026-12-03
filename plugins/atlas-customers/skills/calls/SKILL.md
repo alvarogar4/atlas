@@ -52,7 +52,6 @@ The stages are in `../customer-success/reference/lifecycle.md`. If it is not cle
 
 - **No notes or transcript for a call**: ask the user for the three things that matter (what was decided, dates, open questions) and work from those.
 - **No account doc**: work from the account's folder and offer to start one (`../customer-success/reference/lifecycle.md` lists its fields).
-- **Conflicting facts** (notes vs. thread vs. doc): show the conflict to the user and use the most recent source until they decide.
 
 ## Rules
 
@@ -64,7 +63,7 @@ The stages are in `../customer-success/reference/lifecycle.md`. If it is not cle
 
 ## Accounts and writing
 
-Before any workflow, read `../customer-success/reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history, and how to write for a client or a prospect (the humanizer, or a plain draft).
+Before any workflow, read `../customer-success/reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history and settle conflicting facts, and how to write and time a message for a client or a prospect.
 
 ## Outside Claude Code
 

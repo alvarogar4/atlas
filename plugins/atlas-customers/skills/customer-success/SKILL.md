@@ -57,16 +57,14 @@ Before any workflow, read `reference/principles.md`: the eight customer success 
 - Never invent a fact about an account. A missing fact is marked `[to confirm]` in the draft.
 - Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**), never a loose note.
 - This skill is method only. It holds no accounts, names or client data, and none may be written into it.
-- No client messages on weekends unless the matter is urgent.
 
 ## Error handling
 
 - **No per-account doc**: work from the client folder and offer to start the doc (`reference/lifecycle.md`).
-- **Conflicting facts** (notes vs. thread vs. doc): show the conflict to the user and use the most recent source until they decide.
 
 ## Accounts and writing
 
-Before any workflow, read `reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history, and how to write for a client or a prospect (the humanizer, or a plain draft). A draft that lives only in chat is not saved anywhere: if you write it to a temporary file to lint it, delete that file in the same command (`f=$(mktemp); ...; rm -f "$f"`).
+Before any workflow, read `reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history and settle conflicting facts, and how to write and time a message for a client or a prospect.
 
 ## Outside Claude Code
 
