@@ -44,7 +44,7 @@ Run **Brain** and **Project** above. Then read the project's foundations when th
 
 ## Works with
 
-Create the images with `atlas-media` if it is installed; otherwise write an image brief (the `content` skill → Visual assets).
+Create the images with `atlas-media` if it is installed; otherwise write an image brief (`../content/reference/writing.md` → Visual assets).
 
 ## Outside Claude Code
 

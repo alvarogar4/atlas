@@ -392,7 +392,7 @@ All image prompts and assets go in `${CONTENT_FOLDER}/resources/`.
 | Conceptual/artistic illustrations  | `atlas-media:images` (ai-prompting)        |
 | Photo cropping, background removal | `atlas-media:images` (processing)          |
 
-Without `atlas-media`, write an image brief instead (pointer in SKILL.md → Visual assets).
+Without `atlas-media`, write an image brief instead (`reference/writing.md` → Visual assets).
 
 All images go in `${CONTENT_FOLDER}/resources/` and are referenced as `./resources/{image}.png`.
 
