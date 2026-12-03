@@ -61,6 +61,8 @@ Verify the draft respects every constraint, angle, terminology choice and framin
 
 **Trademarks (blocking).** List every third-party product, technology or brand name in the draft. For each one, check the project's `context.md` under the Project root for trademark rules (skip this with Project root 'none'); when it does not cover the name, check the product's official website for its trademark usage guidelines. The draft must use the right symbol (®, ™) with the frequency and placement that brand requires. A missing or wrong symbol is a BLOCKER.
 
+**Statistics (every channel).** Every statistic carries a source cited in the draft itself. A statistic with no cited source is a WARNING (needs a source), even when you verified it elsewhere in §2.
+
 **Medium risk, mark as WARNING:**
 
 | Issue        | Example                                   | Fix                    |
@@ -75,11 +77,11 @@ Compare the draft with `marketing/brand-voice.md` under the Project root when it
 
 ### 5. Channel compliance (blocking)
 
-Read the Channel guidelines file and verify every measurable constraint in it: character limits, keyword placement, word counts, structure rules, image requirements and every item of its quality checklist. This is a systematic pass, not a spot check. Any violation is a BLOCKER. The image the channel requires must exist as a file: a prompt or a brief alone is reported as pending, never as fixed.
+Read the Channel guidelines file and verify every measurable constraint in it: character limits, keyword placement, word counts, structure rules, image requirements and every item of its quality checklist. This is a systematic pass, not a spot check. Any violation is a BLOCKER.
 
 ### 6. CTA
 
-The piece has one clear primary CTA that fits the channel and the brand voice. A missing CTA or several competing ones is a WARNING.
+Assess how the piece closes against the channel guidelines and the brand voice: some channels accept a closing thought or a question instead of a CTA. Flag a missing CTA as a WARNING only when the channel requires one.
 
 ### 7. SEO (blog only)
 
@@ -95,6 +97,7 @@ The piece has one clear primary CTA that fits the channel and the brand voice. A
 - [ ] External links to authoritative sources (give the count)
 - [ ] No links to competitor domains or their subdomains, `nofollow` or not (the channel guidelines → Never link to competitors). The domains are in each profile's `domains` field in the `competitors/` folder under the Project root
 - [ ] Images have alt text (if applicable)
+- [ ] The image the channel requires exists as a file; a prompt or brief alone is reported as pending, not as fixed
 
 **Severity:**
 
@@ -186,7 +189,7 @@ Read the files in the Humanizer reference folder: `phrases.md`, `structures.md` 
 - **NEEDS REVISION**: no blockers, but warnings exist.
 - **PASS**: no blockers, no warnings (suggestions are fine).
 
-A check you could not run is NOT CHECKED, never a pass: no humanizer reference folder, or a Channel guidelines file or this checklist that could not be read. Name it at the top of the report. The status is then NEEDS REVISION at best.
+A check you could not run is NOT CHECKED, never a pass: no humanizer reference folder, or a Channel guidelines file that could not be read. Name it at the top of the report. The status is then NEEDS REVISION at best.
 
 ## Report
 

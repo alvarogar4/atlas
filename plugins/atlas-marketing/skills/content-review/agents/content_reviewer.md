@@ -37,6 +37,6 @@ The caller's prompt carries these inputs. All paths are absolute. Read each file
 
 ## Process
 
-1. Read the Draft completely, then the Context, the Research, the Channel guidelines and the Review checklist you were given. Note the channel from the input or the draft's frontmatter. If you cannot read the Review checklist, run no check: return status NEEDS REVISION with the checklist named as not checked.
+1. Read the Draft completely, then the Context, the Research, the Channel guidelines and the Review checklist you were given. Note the channel from the input or the draft's frontmatter. If you cannot read the Review checklist, run no check: return `**Status**: BLOCKED`, `**Not checked**: every check, the review checklist could not be read`, and nothing else.
 2. Work through every check of the Review checklist, in order, with its severities. It is the only list of checks: do not skip one or add your own.
 3. Set the status as the checklist's **Status** section says, and return the report in the checklist's **Report** format, as text, and nothing else.
