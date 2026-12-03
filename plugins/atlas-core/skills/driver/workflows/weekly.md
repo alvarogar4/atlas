@@ -59,11 +59,12 @@ Wait for it: the next steps are built on its block, the "Recorded conclusions" t
 
    In the weekly file, keep one line per item: what was decided or clarified, plus the path to where it now lives. Reading the weekly file gives the week; following its links gives the detail. Without this, a project's context ends up split across a year of weekly files.
 
-6. **Clean up agent memory.** Agent memory holds only the corrections the user has not yet approved as rules. If your harness keeps memory files the user can review, list them and go through each one with the user, one at a time. Each one ends one of three ways, by the user's call:
-   - **Becomes a rule**: write it into the user's rules, wherever their setup keeps them, then delete the memory file.
-   - **Moves to the brain**: project or account state (a status, who owns what, a client's preference) goes into that project's or area's notes, as step 5 does, then delete the memory file.
-   - **Stale**: delete it.
+6. **Clean up agent memory.** Agent memory holds only the corrections the user has not yet approved as rules. If your harness keeps memory files the user can review, go through them entry by entry, not file by file. For each entry, show its exact text, the outcome you propose, where it would go and what would be removed, then **Stop and wait.** Each entry ends one of four ways, by the user's call:
+   - **Keep unchanged**: open to any entry, of any age.
+   - **Becomes a rule**: write it into the user's rules, wherever their setup keeps them.
+   - **Moves to the brain**: project or account state (a status, who owns what, a client's preference) goes into that project's or area's notes, as step 5 does. Offer it only once you have found that note in a configured brain (rule 2 of **Brain** found its folder), or the user names the destination; never into the current-folder fallback of rule 5.
+   - **Stale**: remove it.
 
-   Only the corrections from this week that the user wants to watch for another week stay in memory. Keep any index of the memory files in step with what you deleted. Delete nothing the user did not decide on, and with no memory files, skip this step.
+   To remove an approved entry, check first that its rule or note write, if it has one, landed (a fresh read of the destination); if it did not, keep the source. Read the memory file again and remove only that entry. Delete a file only when it is left empty and the user approved its removal, and keep any index of the memory files in step with it. With no memory files, skip this step.
 
 7. Save the finished version into the same file, and the notes from step 5 where they belong. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there. If the user keeps a recurring review slot, make sure next week's exists.
