@@ -1,5 +1,4 @@
-# Workflow: capture
-
+# Workflow: Capture
 **Purpose**: Quick capture an idea to inbox with minimal friction.
 
 **Prerequisite**: The user provides or implies an idea to save. If nothing to capture is clear from the conversation, ask "What would you like me to save?"

@@ -1,6 +1,6 @@
 ---
 name: content-review
-description: Gates a content draft before it is published. Runs the humanizer's lint and pattern scan, then an independent reviewer for facts, legal and trademark risks, channel rules and structure. Use for "review the draft", "is this post ready to publish", "check the blog post", and always before a draft from the content pipeline is published. Not for code, pull requests, client messages, plans or periodic reviews.
+description: Gates a marketing content draft before it is published, and only marketing content drafts. Runs the humanizer's lint and pattern scan, then an independent reviewer for facts, legal and trademark risks, channel rules and structure. Use for "review the draft", "is this post ready to publish", "check the blog post", and always before a draft from the content pipeline is published. Not for code, pull requests, client messages, plans or periodic reviews.
 ---
 
 # Content review
@@ -27,7 +27,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `{PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `${PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
 
 ## Rules
 

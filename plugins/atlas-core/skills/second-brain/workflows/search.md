@@ -1,5 +1,4 @@
-# Workflow: search & recall
-
+# Workflow: Search & recall
 ## Search
 
 **Purpose**: Find the note or notes a request is about.

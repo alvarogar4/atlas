@@ -1,8 +1,8 @@
-# Cross-Referencing rules
+# Cross-referencing rules
 
 **This is the single source of truth** for how brain files link to each other. All skills that create or update files must follow these rules.
 
-## Why cross-References matter
+## Why cross-references matter
 
 1. **Agent discovery**: Search and recall follow the `related` property to find connected files
 2. **Graph navigation**: Obsidian renders `related` wikilinks as edges in the graph view, forming navigable clusters

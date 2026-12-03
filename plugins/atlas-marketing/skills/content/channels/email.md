@@ -114,7 +114,7 @@ ACTION: Clear CTA
 | "Learn more" | "See how it works"      |
 | "Download"   | "Download the playbook" |
 
-### Data-Backed tips
+### Data-backed tips
 
 - Single CTA: 371% more clicks
 - Personalized CTAs: 202% better conversion
@@ -129,7 +129,7 @@ One of the most-read parts of an email. Use for:
 - Secondary CTA
 - Personal touch
 
-## 5-Day launch sequence
+## 5-day launch sequence
 
 | Day | Purpose             | Hook                                    |
 | --- | ------------------- | --------------------------------------- |

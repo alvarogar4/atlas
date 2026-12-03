@@ -2,8 +2,7 @@
 
 The HN audience strongly favors open-source, privacy-first projects presented by creators who "talk to HN as fellow builders and engineers."
 
-## The golden rule: no marketing language
-
+## The golden rule: No marketing language
 Marketing language is an instant turnoff for HN. Modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer.
 
 ## Title format
@@ -44,7 +43,7 @@ Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse
 
 The founding author's first comment seeds the discussion.
 
-### Required 7-Part structure
+### Required 7-part structure
 
 1. Personal introduction - Briefly who you are
 2. One-sentence definition - What the tool does

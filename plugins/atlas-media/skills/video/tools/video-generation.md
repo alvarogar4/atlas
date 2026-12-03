@@ -18,7 +18,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
 `{NN}-{name}` below follows the content folder's numbering, shared with diagrams (`01-architecture.png`, `02-agent-flow.mp4`).
 
-1. **Read the visual identity** (`{PROJECT_PATH}/marketing/visual-identity.md`) (or follow **Visual identity** in SKILL.md when the file does not exist) and find the brand font files (`.woff2`). The template ships with dark Blueprint-style defaults; replace them with the project's.
+1. **Read the visual identity** (`${PROJECT_PATH}/marketing/visual-identity.md`) (or follow **Visual identity** in SKILL.md when the file does not exist) and find the brand font files (`.woff2`). The template ships with dark Blueprint-style defaults; replace them with the project's.
 
 2. **Write the storyboard first**, in the content folder as `resources/{NN}-{name}-storyboard.md`. Get the user's OK on it before animating if the post depends on the beats.
 

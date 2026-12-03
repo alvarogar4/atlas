@@ -23,8 +23,7 @@ cd {SKILL_DIR}/tools/processing-assets
 
 The examples below use short file names. In a real run, every input file, input folder and output path (`-o`, or the second file of `remove-bg`) is an absolute path in double quotes, resolved before the `cd` against the folder the session started in: after the `cd`, a relative path points inside this assets folder.
 
-### 1. crop (`bun crop`)
-
+### 1. Crop (`bun crop`)
 Crop images by aspect ratio or edge percentages.
 
 ```bash
@@ -50,8 +49,7 @@ bun crop photo.png -r 16:9 -o hero.png
 
 **Output naming**: `{name}-{ratio}.{ext}` or `{name}-cropped.{ext}`
 
-### 2. remove background (`bun remove-bg`)
-
+### 2. Remove background (`bun remove-bg`)
 AI-powered background removal. Outputs PNG with transparency.
 
 ```bash
@@ -67,8 +65,7 @@ bun remove-bg ./portraits
 
 **Output naming**: `{name}_nobg.png`
 
-### 3. polish (`bun polish`)
-
+### 3. Polish (`bun polish`)
 Enhance brightness, contrast, saturation, and sharpness.
 
 ```bash
@@ -92,8 +89,7 @@ bun polish ./images --auto
 
 **Output naming**: `{name}-polished.{ext}`
 
-### 4. optimize (`bun optimize`)
-
+### 4. Optimize (`bun optimize`)
 Compress and convert images for web.
 
 ```bash

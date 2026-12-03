@@ -1,5 +1,4 @@
-# Foundation: visual identity
-
+# Foundation: Visual identity
 Interactive wizard for defining the project's visual style and color palette.
 
 ## Pattern

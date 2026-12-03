@@ -1,8 +1,7 @@
-# Workflow: write
-
+# Workflow: Write
 **Purpose**: Generate channel-specific content from approved content brief.
 
-## Channel-Specific guidelines
+## Channel-specific guidelines
 
 **You must read the appropriate channel guidelines before writing.** See the channel table in SKILL.md.
 
@@ -80,7 +79,7 @@ After saving the draft, check the channel guidelines (`channels/{channel}.md`) f
 - Read the channel's image requirements section
 - Determine how many images are needed and their purpose (hero/social card, diagram, illustration, etc.)
 - **Visual assets.** Images, diagrams and videos belong to `atlas-media`. If its skills are in your skills list, load the one that fits before any visual work: `atlas-media:images` (AI image prompts, cropping, optimizing), `atlas-media:diagrams` (schemas, flowcharts), `atlas-media:video` (animations, films). Do not improvise with ad-hoc scripts. If they are not available, do not make the asset: write an image brief instead, `{CONTENT_FOLDER}/resources/{NN}-{name}-brief.md`, with the purpose, the size from the channel's image requirements, what it must show, the colors and style from `visual-identity.md`, and the alt text. Say once that `atlas-media@atlas-marketplace` produces the asset.
-- Save prompts and any generated assets to `{CONTENT_FOLDER}/resources/`
+- Save prompts and any generated assets to `${CONTENT_FOLDER}/resources/`
 - **An image is a file.** A prompt or a brief is not the image. When the channel needs an image and no tool here can turn a prompt into a picture, render the post's schema as a PNG with `atlas-media:diagrams` (if available) and use that. If there is still no image file, the image is **pending**: say so in the output, with the prompt or brief path.
 - If the channel guidelines say no images are needed, skip and note "No images required for this channel" in the output
 - **Reuse across channels**: Images in `resources/` are shared. When writing for a second channel on the same topic, check existing assets before generating new ones: if they fit for the use case, you can reuse or adapt across channels if they serve the purpose.

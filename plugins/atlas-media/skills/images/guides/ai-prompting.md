@@ -4,16 +4,14 @@ Compose prompts for AI image generators (conceptual illustrations, hero images, 
 
 ## Process
 
-### 1. check for visual identity
-
+### 1. Check for visual identity
 ```bash
 cat ${PROJECT_PATH}/marketing/visual-identity.md 2>/dev/null
 ```
 
 If exists, use as color/style defaults.
 
-### 2. gather requirements from user
-
+### 2. Gather requirements from user
 **If visual identity exists (Step 1), use it as the source of truth** for colors, style, mood, and rendering. Only ask the user about subject, purpose, and restrictions.
 
 **If no visual identity exists**, follow **Visual identity** in SKILL.md: offer to define one with `atlas-marketing:brand` when that skill is available. If the user declines, or it is not installed, ask the style, color, mood and rendering questions below before composing.
@@ -45,8 +43,7 @@ If exists, use as color/style defaults.
 
 7. **Rendering**: "Illustrated or photorealistic? 2D flat or 3D depth?"
 
-### 3. compose the prompt
-
+### 3. Compose the prompt
 ## Prompt structure
 
 Include sections as needed:

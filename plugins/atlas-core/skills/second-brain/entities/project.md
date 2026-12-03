@@ -1,5 +1,4 @@
-# Entity: project
-
+# Entity: Project
 ## Purpose
 
 Projects are isolated silos for different businesses or clients. Each project contains its own context, strategy, competitors, brand, and content. All projects live inside the brain under `projects/`. Projects that need their own git history can have a separate repo inside their folder (gitignored from the main brain repo).
@@ -45,7 +44,7 @@ Run **Brain** from SKILL.md.
 
 3. Generate README.md using template from `templates/readme.md`.
 
-4. Generate `dashboard.base` using the Default project dashboard template from `reference/obsidian-bases.md`. This provides an Obsidian Bases view with Recent activity, Content Pipeline, and Strategy & Competitors tabs.
+4. Generate `dashboard.base` using the Default project dashboard template from `reference/obsidian-bases.md`. This provides an Obsidian Bases view with Recent Activity, Content Pipeline, and Strategy & Competitors tabs.
 
 5. Output:
 

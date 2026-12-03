@@ -32,20 +32,17 @@ Then conduct web research to supplement.
 
 ## Research process
 
-### 1. review existing knowledge
-
+### 1. Review existing knowledge
 Read every file the caller gave you before you search.
 
-### 2. analyze the query
-
+### 2. Analyze the query
 Break down research needs into:
 
 - Key search terms and concepts
 - Types of sources needed (reports, news, company sites, industry publications)
 - Multiple search angles for comprehensive coverage
 
-### 3. execute strategic searches
-
+### 3. Execute strategic searches
 In the examples, `{year}` is the current year.
 
 **General Market Research:**
@@ -74,8 +71,7 @@ In the examples, `{year}` is the current year.
 - "site:gartner.com {topic}"
 - "{topic} industry report pdf"
 
-### 4. fetch and analyze content
-
+### 4. Fetch and analyze content
 - Use **defuddle** as the preferred extraction tool for standard web pages (articles, docs, blog posts):
   ```bash
   defuddle parse <url> --md
@@ -86,8 +82,7 @@ In the examples, `{year}` is the current year.
 - Extract specific quotes with attribution
 - Note publication dates
 
-### 5. synthesize findings
-
+### 5. Synthesize findings
 Organize by:
 
 - Relevance and authority

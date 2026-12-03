@@ -1,5 +1,4 @@
-# Entity: content calendar
-
+# Entity: Content calendar
 ## Purpose
 
 Content calendars define publishing plans with phase objectives, scheduled content, and theme balance. Each entry can reference specific project files (competitors, audiences) that should be loaded when working on that content piece.

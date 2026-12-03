@@ -1,5 +1,4 @@
-# Workflow: content status
-
+# Workflow: Content status
 **Purpose**: Cross-topic overview of all content in the pipeline.
 
 ## Setup

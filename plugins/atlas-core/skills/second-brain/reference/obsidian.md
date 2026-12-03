@@ -49,7 +49,7 @@ Callouts render as styled blockquotes in Obsidian and as regular blockquotes els
 | `tip` | Practical advice, shortcuts |
 | `example` | Concrete illustrations |
 | `question` | Open questions, things to revisit |
-| `to-do` | Action items |
+| `todo` | Action items |
 | `success` | Wins, validated assumptions |
 | `failure` | Failed experiments, lessons learned |
 | `quote` | External quotes with attribution |

@@ -1,5 +1,4 @@
-# Foundation: project context
-
+# Foundation: Project context
 Interactive wizard for defining what the project is.
 
 ## Pattern

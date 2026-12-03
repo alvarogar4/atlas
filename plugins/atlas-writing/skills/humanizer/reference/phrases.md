@@ -6,29 +6,28 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 | # | Pattern |
 | --- | --- |
-| 1 | Undue Emphasis on Significance, Legacy, and Broader Trends |
-| 2 | Undue Emphasis on Notability and Media Coverage |
-| 4 | Promotional and Advertisement-like Language |
-| 5 | Vague Attributions and Weasel Words |
-| 7 | Overused "AI Vocabulary" Words |
-| 19 | Collaborative Communication Artifacts |
-| 20 | Knowledge-Cutoff Disclaimers |
-| 21 | Sycophantic/Servile Tone |
-| 22 | Filler Phrases |
-| 23 | Excessive Hedging |
-| 24 | Generic Positive Conclusions |
-| 30 | Business Jargon |
-| 31 | Throat-Clearing Openers |
-| 32 | Emphasis Crutches |
-| 33 | Meta-Commentary and Self-Referential Asides |
-| 35 | Adverbs and Intensifiers |
-| 36 | Lazy Extremes |
-| 37 | Vague Declaratives |
+| 1 | Undue emphasis on significance, legacy, and broader trends |
+| 2 | Undue emphasis on notability and media coverage |
+| 4 | Promotional and advertisement-like language |
+| 5 | Vague attributions and weasel words |
+| 7 | Overused "AI vocabulary" words |
+| 19 | Collaborative communication artifacts |
+| 20 | Knowledge-cutoff disclaimers |
+| 21 | Sycophantic/Servile tone |
+| 22 | Filler phrases |
+| 23 | Excessive hedging |
+| 24 | Generic positive conclusions |
+| 30 | Business jargon |
+| 31 | Throat-clearing openers |
+| 32 | Emphasis crutches |
+| 33 | Meta-commentary and self-referential asides |
+| 35 | Adverbs and intensifiers |
+| 36 | Lazy extremes |
+| 37 | Vague declaratives |
 
 ---
 
-### 1. undue emphasis on significance, legacy, and broader trends
-
+### 1. Undue emphasis on significance, legacy, and broader trends
 **Words to watch:** stands/serves as, is a testament/reminder, a vital/significant/crucial/pivotal/key role/moment, underscores/highlights its importance/significance, reflects broader, symbolizing its ongoing/enduring/lasting, contributing to the, setting the stage for, marking/shaping the, represents/marks a shift, key turning point, evolving landscape, focal point, indelible mark, deeply rooted
 
 **Problem:** LLM writing puffs up importance by adding statements about how arbitrary aspects represent or contribute to a broader topic.
@@ -43,8 +42,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 2. undue emphasis on notability and media coverage
-
+### 2. Undue emphasis on notability and media coverage
 **Words to watch:** independent coverage, local/regional/national media outlets, written by a leading expert, active social media presence
 
 **Problem:** LLMs hit readers over the head with claims of notability, often listing sources without context.
@@ -59,8 +57,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 4. promotional and advertisement-like language
-
+### 4. Promotional and advertisement-like language
 **Words to watch:** boasts a, vibrant, rich (figurative), profound, enhancing its, showcasing, exemplifies, commitment to, natural beauty, nestled, in the heart of, groundbreaking (figurative), renowned, breathtaking, must-visit, stunning
 
 **Problem:** LLMs have serious problems keeping a neutral tone, especially for "cultural heritage" topics.
@@ -75,8 +72,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 5. vague attributions and weasel words
-
+### 5. Vague attributions and weasel words
 **Words to watch:** Industry reports, Observers have cited, Experts argue, Some critics argue, several sources/publications (when few cited)
 
 **Problem:** AI chatbots attribute opinions to vague authorities without specific sources.
@@ -91,8 +87,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 7. overused "AI vocabulary" words
-
+### 7. Overused "AI vocabulary" words
 **High-frequency AI words:** Additionally, align with, crucial, delve, emphasizing, enduring, enhance, fostering, garner, highlight (verb), interplay, intricate/intricacies, key (adjective), landscape (abstract noun), pivotal, showcase, tapestry (abstract noun), testament, underscore (verb), valuable, vibrant
 
 **Pseudo-insight openers:** "the real unlock is", "the part nobody mentions is", "the bigger concern is", "here's the thing nobody talks about", "what most people miss is", "the real question is". These are fine when followed by actual insight or specific knowledge. They become AI slop when they frame obvious or generic statements as hidden wisdom.
@@ -109,8 +104,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 19. collaborative communication artifacts
-
+### 19. Collaborative communication artifacts
 **Words to watch:** I hope this helps, Of course!, Certainly!, You're absolutely right!, Would you like..., let me know, here is a...
 
 **Problem:** Text meant as chatbot correspondence gets pasted as content.
@@ -127,8 +121,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 20. knowledge-Cutoff disclaimers
-
+### 20. Knowledge-cutoff disclaimers
 **Words to watch:** as of [date], Up to my last training update, While specific details are limited/scarce..., based on available information...
 
 **Problem:** AI disclaimers about incomplete information get left in text.
@@ -143,8 +136,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 21. sycophantic/Servile tone
-
+### 21. Sycophantic/Servile tone
 **Problem:** Overly positive, people-pleasing language.
 
 **Before:**
@@ -157,12 +149,11 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-## FILLER AND HEDGING
+## Filler and hedging
 
 ---
 
-### 22. filler phrases
-
+### 22. Filler phrases
 **Before → After:**
 
 - "In order to achieve this goal" → "To achieve this"
@@ -174,8 +165,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 23. excessive hedging
-
+### 23. Excessive hedging
 **Problem:** Over-qualifying statements.
 
 **Before:**
@@ -188,8 +178,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 24. generic positive conclusions
-
+### 24. Generic positive conclusions
 **Problem:** Vague upbeat endings.
 
 **Before:**
@@ -202,7 +191,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-## STRUCTURAL PATTERNS
+## Structural patterns
 
 AI detectors don't just look at words. They analyze statistical patterns across the whole text: sentence length distribution, paragraph uniformity, section symmetry, information density. These structural signals are harder to fix after the fact because they're baked into how the content was generated. Apply these rules during writing, not after.
 
@@ -248,8 +237,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 31. throat-Clearing openers
-
+### 31. Throat-clearing openers
 **Words to watch:** "Here's the thing:", "Here's what/why/how [X]", "The uncomfortable truth is", "It turns out", "The real [X] is", "Let me be clear", "The truth is,", "I'll say it again:", "I'm going to be honest", "Can we talk about", "Here's what I find interesting", "Here's the problem though", "What most people miss is", "The real question is", "The interesting part is", "The honest answer is", "In the end"
 
 **Problem:** Any "here's what/this/that" construction announces a point before making it. The announcement carries no information and primes the reader to expect insight that the following sentence often fails to deliver.
@@ -266,8 +254,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 32. emphasis crutches
-
+### 32. Emphasis crutches
 **Words to watch:** "Full stop.", "Period.", "Let that sink in.", "This matters because", "Make no mistake", "Here's why that matters", "I keep coming back to", "And I mean that"
 
 **Problem:** These instruct the reader to find the previous sentence important. A sentence that needs the instruction is not important enough to keep.
@@ -282,8 +269,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 33. meta-Commentary and self-Referential asides
-
+### 33. Meta-commentary and self-referential asides
 **Words to watch:** "Hint:", "Plot twist:", "Spoiler:", "You already know this, but", "But that's another post", "X is a feature, not a bug", "Dressed up as", "The rest of this essay explains...", "Let me walk you through...", "In this section, we'll...", "As we'll see...", "I want to explore...", "More on that later"
 
 **Problem:** The piece narrates its own structure instead of moving. Readers do not need a table of contents in prose form.
@@ -300,8 +286,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 35. adverbs and intensifiers
-
+### 35. Adverbs and intensifiers
 **Rule:** default zero adverbs. Keep one only when it carries meaning no other word does ("the merge runs asynchronously" survives, "this is genuinely hard" does not).
 
 **Ban list, no budget:** really, just, literally, genuinely, honestly, simply, actually, deeply, truly, fundamentally, inherently, inevitably, interestingly, importantly, crucially, incredibly, remarkably, notably
@@ -324,8 +309,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 36. lazy extremes
-
+### 36. Lazy extremes
 **Words to watch:** every, always, never, everyone, everybody, nobody, all, none, any
 
 **Problem:** absolutes claim authority the writer has not earned and the reader can disprove with one counterexample. They are also a hedge in disguise: "everyone knows" means "I did not check."
@@ -342,8 +326,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 37. vague declaratives
-
+### 37. Vague declaratives
 **Words to watch:** "The reasons are structural", "The implications are significant", "This is the deepest problem", "The stakes are high", "The consequences are real", "It runs deeper than that"
 
 **Problem:** the sentence announces that something is important, deep, or structural without naming it. It is pattern 1 at sentence scale, and it reads as filler because it is.
@@ -360,6 +343,6 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-## AGENCY AND VOICE PATTERNS
+## Agency and voice patterns
 
 ---

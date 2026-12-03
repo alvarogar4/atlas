@@ -4,8 +4,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 
 ## Review categories
 
-### 1. typos & grammar
-
+### 1. Typos & grammar
 **Check for:**
 
 - Spelling errors
@@ -22,8 +21,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 - WARNING: Typos in body text
 - SUGGESTION: Style improvements, word choice
 
-### 2. legal risks
-
+### 2. Legal risks
 **HIGH RISK - Mark as BLOCKER:**
 
 | Issue                              | Example                         | Fix                                     |
@@ -44,8 +42,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 | Comparatives | "better than", "faster than"    | Add data source        |
 | Guarantees   | "will definitely", "guaranteed" | Soften language        |
 
-### 3. factual accuracy
-
+### 3. Factual accuracy
 **Process:**
 
 1. Extract all factual claims (statistics, dates, quotes, company info)
@@ -111,8 +108,7 @@ Read the GEO section of `../content/channels/blog.md` and verify against its che
 - WARNING: Fewer than 4 FAQ questions, invented FAQ questions, missing `dateModified`, `dateModified` moved without a substantive change
 - SUGGESTION: Format could be a comparison page or listicle instead of a standard article
 
-### 6. flow & structure
-
+### 6. Flow & structure
 **Check for:**
 
 - Ideas introduced in one section that are never resolved or addressed in a later section (orphaned concepts)

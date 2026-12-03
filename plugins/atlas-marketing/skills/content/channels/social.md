@@ -1,5 +1,4 @@
-# Channel: social media (Generic)
-
+# Channel: Social media (Generic)
 Use this guide for social media platforms not covered by the specific channel files (blog, linkedin, twitter, email, hackernews). Applies to Facebook, Instagram, Reddit, Product Hunt, and other platforms.
 
 ## Copywriting frameworks

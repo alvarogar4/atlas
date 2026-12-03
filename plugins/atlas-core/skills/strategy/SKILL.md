@@ -90,7 +90,7 @@ All paths follow `../second-brain/reference/folder-structure.md`. This skill dec
 3. **General**: neither. Use the brain-level paths (`resources/strategy/`, `areas/decisions/`).
 4. **Unclear**: ask once whether this is about a named project, one of the user's areas, or a general question.
 
-Analyzes skip step 2: they are reference material and go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
+Analyses skip step 2: they are reference material and go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
 
 ## Error handling
 

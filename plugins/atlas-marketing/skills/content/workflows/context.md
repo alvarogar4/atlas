@@ -1,5 +1,4 @@
-# Workflow: context
-
+# Workflow: Context
 **Purpose**: Conversational intake step where user and agent align on angle, constraints, tone, narrative structure, and framing decisions before any research or planning begins. This is step 0, the foundation that all downstream workflows reference.
 
 ## Checkpoint enforcement
@@ -104,7 +103,7 @@ Does this capture everything? Anything to add or change?
 
 7. If user has adjustments, iterate. Remove sections that don't apply: the context file should only contain what's relevant to this specific piece.
 
-8. **Only after user confirms**, save: `{CONTENT_FOLDER}/0_context.md`
+8. **Only after user confirms**, save: `${CONTENT_FOLDER}/0_context.md`
 
 9. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to the calendar entry for this topic (if one exists) and any referenced theme/audience files.
 

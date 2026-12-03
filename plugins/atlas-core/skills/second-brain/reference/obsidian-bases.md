@@ -225,7 +225,7 @@ views:
       - file.mtime
 ```
 
-## On-Demand base examples
+## On-demand base examples
 
 ### Inbox triage
 

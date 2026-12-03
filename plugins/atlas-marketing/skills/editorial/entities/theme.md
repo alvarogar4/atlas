@@ -1,5 +1,4 @@
-# Entity: content theme
-
+# Entity: Content theme
 ## Purpose
 
 Content themes organize marketing content into topic areas. Each theme defines a content category with its target audience, channels, objectives, and content guidelines. Themes are the foundation for calendar planning and content strategy.

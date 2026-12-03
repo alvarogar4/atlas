@@ -1,5 +1,4 @@
-# Workflow: qualify
-
+# Workflow: Qualify
 **Purpose**: decide where to spend time, and tell the prospect honestly.
 
 Run **Brain** from SKILL.md.

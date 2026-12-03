@@ -242,7 +242,7 @@ The table is the extractable unit. Engines lift tables whole, so it carries most
 
 Sections 4 and 5 are not humility exercises. A page that concedes nothing reads as marketing to both the reader and the engine, and balanced sources get cited over one-sided ones.
 
-**Before writing one**, check `{PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats unsourced competitor claims as BLOCKING, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
+**Before writing one**, check `${PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats unsourced competitor claims as BLOCKING, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
 
 #### Pain-led pages
 
@@ -380,7 +380,7 @@ Blog posts require visual assets as part of the draft. Prefer schemas and techni
 - **In-content images**: Schemas and diagrams as needed. If the plan doesn't specify images, evaluate where architecture diagrams, flowcharts, comparison charts, or process flows would strengthen the piece
 - **AI-generated images**: Use sparingly, only when no schema/diagram fits (e.g., non-tech articles, abstract concepts, mood/tone pieces)
 
-All image prompts and assets go in `{CONTENT_FOLDER}/resources/`.
+All image prompts and assets go in `${CONTENT_FOLDER}/resources/`.
 
 ### Images and diagrams
 
@@ -394,7 +394,7 @@ All image prompts and assets go in `{CONTENT_FOLDER}/resources/`.
 
 Without `atlas-media`, write an image brief instead (pointer in SKILL.md → Visual assets).
 
-All images go in `{CONTENT_FOLDER}/resources/` and are referenced as `./resources/{image}.png`.
+All images go in `${CONTENT_FOLDER}/resources/` and are referenced as `./resources/{image}.png`.
 
 ## Blog post frontmatter
 

@@ -1,5 +1,4 @@
-# Workflow: results
-
+# Workflow: Results
 **Purpose**: Document content performance metrics and learnings after publishing. Closes the feedback loop.
 
 ## Checkpoint enforcement
@@ -119,7 +118,7 @@ Should this content be:
 [ ] Promoted further
 ```
 
-5. **Save:** `{CONTENT_FOLDER}/5_results-{channel}.md`
+5. **Save:** `${CONTENT_FOLDER}/5_results-${channel}.md`
 
 6. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, the post idea's file, and any referenced theme/audience files.
 

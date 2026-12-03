@@ -124,7 +124,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
 
 8. **Hand off** as in `tools/video-generation.md` step 10: open defects, placeholders still waiting for a real screen, unverified sources, and that nobody has listened to the sound.
 
-## BANNED by default
+## Banned by default
 
 Generated films fall into these when nothing else is decided. Each is banned unless the brand's own visual identity or the reference uses it, and then only as they use it:
 

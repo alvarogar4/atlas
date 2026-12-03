@@ -1,5 +1,4 @@
-# Entity: post ideas
-
+# Entity: Post ideas
 ## Purpose
 
 Post ideas are the pool content calendars pick from. Each session that produces ideas (a conversation, a research pass, a call debrief) saves them in one dated file with the context they came from, so the reason behind an idea stays next to it.

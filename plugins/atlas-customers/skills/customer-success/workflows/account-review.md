@@ -1,5 +1,4 @@
-# Workflow: account review
-
+# Workflow: Account review
 **Purpose**: give the user a quick read of their accounts and turn anything that needs action into to-dos. The account list, owners and state come from the context.
 
 Run **Brain** from SKILL.md.

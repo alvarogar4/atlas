@@ -1,5 +1,4 @@
-# Foundation: project strategy
-
+# Foundation: Project strategy
 Interactive wizard for defining the project's strategic direction.
 
 ## Pattern

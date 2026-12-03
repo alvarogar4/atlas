@@ -11,7 +11,7 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 {BRAIN_PATH}/
 ├── inbox/                      # Quick captures, unprocessed (default)
 ├── projects/                   # Active work with deadlines
-│   └── {project-name}/         # See "Project Structure" below
+│   └── {project-name}/         # See "Project structure" below
 ├── areas/                      # Ongoing responsibilities (no deadline)
 │   ├── {area-name}/            # Topic areas (health, finances, career, etc.)
 │   │   ├── context.md
@@ -43,7 +43,7 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 | --- | --- |
 | `inbox/`, `areas/`, `resources/`, `archives/`, `projects/{name}/README.md`, `context.md`, `dashboard.base`, `competitors/` | `atlas-core:second-brain` |
 | `areas/reviews/` | `atlas-core:driver` (day plan, daily, weekly, monthly) and `atlas-core:strategy` (quarterly, annual) |
-| `.to-dos/{YYYY-MM-DD}.md` | Every skill that creates a to-do, only when the user has no to-do tool (rule 8 of **Brain**) |
+| `.todos/{YYYY-MM-DD}.md` | Every skill that creates a to-do, only when the user has no to-do tool (rule 8 of **Brain**) |
 | `areas/decisions/`, `areas/{area}/decisions/`, `resources/strategy/`, `projects/{name}/strategy/` | `atlas-core:strategy` |
 | `projects/{name}/marketing/brand-voice.md`, `visual-identity.md`, `audiences/` | `atlas-marketing:brand` |
 | `projects/{name}/marketing/themes/`, `calendars/`, `ideas/` | `atlas-marketing:editorial` |

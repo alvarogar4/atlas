@@ -1,5 +1,4 @@
-# Workflow: plan
-
+# Workflow: Plan
 **Purpose**: Create a shared content brief covering all target channels from research.
 
 ## Checkpoint enforcement
@@ -138,7 +137,7 @@ Does this structure work? Any sections to add/remove/adjust?
 
 10. If user requests changes, adjust and re-present.
 
-11. **Only after user approves**, save: `{CONTENT_FOLDER}/2_plan.md`
+11. **Only after user approves**, save: `${CONTENT_FOLDER}/2_plan.md`
 
 12. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 

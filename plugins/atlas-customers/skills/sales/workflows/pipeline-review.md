@@ -1,5 +1,4 @@
-# Workflow: pipeline review
-
+# Workflow: Pipeline review
 **Purpose**: a weekly read of the open deals, and one move for each that needs it. The list of prospects, their owners and their state come from the context.
 
 Run **Brain** from SKILL.md.

@@ -6,29 +6,29 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 | # | Pattern |
 | --- | --- |
-| 3 | Superficial Analyzes with -ing Endings |
-| 6 | Outline-like "Challenges and Future Prospects" Sections |
-| 8 | Avoidance of "is"/"are" (Copula Avoidance) |
-| 9 | Negative Parallelisms |
-| 10 | Rule of Three Overuse |
-| 11 | Elegant Variation (Synonym Cycling) |
-| 12 | False Ranges |
+| 3 | Superficial analyses with -ing endings |
+| 6 | Outline-like "challenges and future prospects" sections |
+| 8 | Avoidance of "is"/"are" (Copula avoidance) |
+| 9 | Negative parallelisms |
+| 10 | Rule of three overuse |
+| 11 | Elegant variation (Synonym cycling) |
+| 12 | False ranges |
 | 25 | Uniform paragraph lengths |
 | 26 | Uniform sentence lengths |
 | 27 | Parallel section structures |
 | 28 | Uniform information density |
 | 29 | Too-clean logical flow |
-| 34 | Rhetorical Setups |
-| 38 | False Agency |
-| 39 | Passive Voice and the Hidden Actor |
-| 40 | Narrator-from-a-Distance |
-| 41 | Wh- Sentence Starters |
-| 42 | Dramatic Fragmentation |
-| 43 | Pull-Quote Sentences |
+| 34 | Rhetorical setups |
+| 38 | False agency |
+| 39 | Passive voice and the hidden actor |
+| 40 | Narrator-from-a-distance |
+| 41 | Wh- sentence starters |
+| 42 | Dramatic fragmentation |
+| 43 | Pull-quote sentences |
 
 ---
 
-### 3. superficial analyzes with -ing endings
+### 3. Superficial analyses with -ing endings
 
 **Words to watch:** highlighting/underscoring/emphasizing..., ensuring..., reflecting/symbolizing..., contributing to..., cultivating/fostering..., encompassing..., showcasing...
 
@@ -44,8 +44,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 6. outline-like "challenges and future prospects" sections
-
+### 6. Outline-like "challenges and future prospects" sections
 **Words to watch:** Despite its... faces several challenges..., Despite these challenges, Challenges and Legacy, Future Outlook
 
 **Problem:** Many LLM-generated articles include formulaic "Challenges" sections.
@@ -60,12 +59,11 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-## LANGUAGE AND GRAMMAR PATTERNS
+## Language and grammar patterns
 
 ---
 
-### 8. avoidance of "is"/"are" (Copula avoidance)
-
+### 8. Avoidance of "is"/"are" (Copula avoidance)
 **Words to watch:** serves as/stands as/marks/represents [a], boasts/features/offers [a]
 
 **Problem:** LLMs substitute elaborate constructions for simple copulas.
@@ -80,8 +78,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 9. negative parallelisms
-
+### 9. Negative parallelisms
 **Problem:** Any sentence pair where the first negates and the second affirms in parallel structure. "Not only...but...", "It's not just about X, it's Y", and every variant below. This is one of the strongest AI tells and it survives casual review because each variant looks different on the page.
 
 **The full family.** All of these are the same pattern. Do not treat this as an exact-phrase list, treat it as a shape: negate, then reveal.
@@ -115,8 +112,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 10. rule of three overuse
-
+### 10. Rule of three overuse
 **Problem:** LLMs force ideas into groups of three to appear comprehensive.
 
 **Before:**
@@ -129,8 +125,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 11. elegant variation (Synonym cycling)
-
+### 11. Elegant variation (Synonym cycling)
 **Problem:** AI has repetition-penalty code causing excessive synonym substitution.
 
 **Before:**
@@ -143,8 +138,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 12. false ranges
-
+### 12. False ranges
 **Problem:** LLMs use "from X to Y" constructions where X and Y aren't on a meaningful scale.
 
 **Before:**
@@ -157,12 +151,11 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-## STYLE PATTERNS
+## Style patterns
 
 ---
 
-### 25. uniform paragraph lengths
-
+### 25. Uniform paragraph lengths
 **How to detect:** 4+ consecutive paragraphs within ~20% of the same word count.
 
 **Problem:** LLMs produce paragraphs of remarkably similar length. Real writing has natural variance: a one-sentence paragraph followed by a five-sentence one, a dense technical block followed by a short aside.
@@ -187,8 +180,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 26. uniform sentence lengths
-
+### 26. Uniform sentence lengths
 **How to detect:** Most sentences cluster around 15-20 words with low variance. Compute the standard deviation of sentence word counts across a section.
 
 **Problem:** LLMs gravitate toward a narrow band of sentence length. Human writing has much higher variance: a 4-word sentence next to a 30-word one.
@@ -205,8 +197,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 27. parallel section structures
-
+### 27. Parallel section structures
 **How to detect:** Multiple sections follow the same template (intro sentence, explanation, list, summary). Each section opens the same way or uses the same rhetorical device.
 
 **Problem:** LLMs generate sections as independent completions from similar prompts, producing mirror-image structures. Real articles have sections with distinct shapes: one might be a narrative, the next a code walkthrough, the next a short opinionated aside.
@@ -241,8 +232,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 28. uniform information density
-
+### 28. Uniform information density
 **How to detect:** Every paragraph is equally packed with facts, data, or claims. No breathing room, no reflection, no opinion paragraphs.
 
 **Problem:** LLMs maximize information per token. Human writing alternates between dense technical content and lighter opinion, reflection, or narrative. The variation is what makes it readable.
@@ -261,8 +251,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 29. too-clean logical flow
-
+### 29. Too-clean logical flow
 **How to detect:** Every paragraph follows logically from the previous one. No tangents, no self-corrections, no asides. The argument moves in a perfectly straight line from A to B to C.
 
 **Problem:** Real writing has controlled messiness: the author doubles back, qualifies a previous statement, introduces a tangent, or admits uncertainty. LLMs optimize for coherence, which paradoxically makes text feel less human.
@@ -281,14 +270,13 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-## DIRECTNESS PATTERNS
+## Directness patterns
 
 Patterns 30 to 34 all share one failure: the sentence announces that content is coming instead of delivering it. Cut the announcement and keep the content.
 
 ---
 
-### 34. rhetorical setups
-
+### 34. Rhetorical setups
 **Words to watch:** "What if [reframe]?", "Here's what I mean:", "Think about it:", "And that's okay.", "Sound familiar?", "But wait."
 
 **Problem:** These announce insight rather than deliver it. "What if" reframes are Socratic posturing, "Think about it" is condescending, and "And that's okay" grants permission nobody asked for.
@@ -305,12 +293,11 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-## PRECISION PATTERNS
+## Precision patterns
 
 ---
 
-### 38. false agency
-
+### 38. False agency
 **Problem:** giving inanimate things human verbs. Complaints do not become fixes, decisions do not emerge, cultures do not shift. A person does something. AI reaches for this construction because it avoids naming an actor it does not know.
 
 | Pattern                        | Problem                                              |
@@ -335,8 +322,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 39. passive voice and the hidden actor
-
+### 39. Passive voice and the hidden actor
 **Problem:** passive voice hides who did the thing and drains energy from the sentence. It is also the default register of corporate blame avoidance, which readers hear.
 
 | Pattern                   | Fix                    |
@@ -359,8 +345,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 40. narrator-from-a-Distance
-
+### 40. Narrator-from-a-distance
 **Words to watch:** "Nobody designed this.", "This happens because...", "This is why...", "People tend to...", "There's a reason...", "Teams often find..."
 
 **Problem:** the lecturer voice, floating above the scene. It describes a situation the reader is standing in as though observing it from orbit.
@@ -377,8 +362,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 41. wh- sentence starters
-
+### 41. Wh- sentence starters
 **Problem:** sentences opening with What, When, Where, Which, Who, Why, or How become a crutch that delays the subject. "What makes this hard is the sort key" is three words of scaffolding before the content.
 
 **Fix:** restructure. Lead with the subject or the verb. "What makes this hard is..." becomes "The sort key is the hard part" or better, name the specific constraint.
@@ -395,8 +379,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 42. dramatic fragmentation
-
+### 42. Dramatic fragmentation
 **Problem:** sentence fragments deployed for emphasis read as manufactured profundity. One fragment in a section is rhythm. Two is a habit. Three is a tell.
 
 | Pattern                              | Problem                 |
@@ -420,8 +403,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 43. pull-Quote sentences
-
+### 43. Pull-quote sentences
 **Problem:** sentences engineered to be quotable. They read as written for a screenshot rather than for the paragraph they sit in, and they are the single most recognizable LinkedIn-slop signature.
 
 **How to detect:** read each sentence alone. If it works as a standalone graphic with the author's name under it, it is a pull-quote. Aphorisms, chiasmus ("X isn't about Y, Y is about X"), and any sentence that generalizes far beyond the surrounding evidence.
@@ -438,7 +420,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-## SCORING
+## Scoring
 
 Use this on the review pass, after the checklist scan. Rate the draft 1-10 on each dimension.
 
@@ -468,7 +450,7 @@ Scoring is not a substitute for the checklist scan. It catches the failures that
    - Maintains appropriate tone for context
    - Uses simple constructions (is/are/has) where appropriate
    - Stays inside the voice budgets (adverbs, fragments, first-person openers, rhetorical questions)
-5. **Score it.** Rate the draft on the five dimensions in the SCORING section. Below 35/50, revise and scan again before presenting.
+5. **Score it.** Rate the draft on the five dimensions in the Scoring section. Below 35/50, revise and scan again before presenting.
 6. Present the humanized version
 
 ## Output format

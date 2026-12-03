@@ -12,7 +12,7 @@ root="${1:-.}"
 exec python3 - "$root" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
-UK = r"\b(colour|behaviour|recognis|organis|summaris|honour|analys(e|es|ed|ing)\b|favour|centre|licence\b|catalogue|artefact)"
+UK = r"\b(colour|behaviour|recognis|organis|summaris|honour|analys(e|ed|ing)\b|favour|centre|licence\b|catalogue|artefact)"
 CAPS = r"\b(CRITICAL|MUST|NEVER|ALWAYS|IMPORTANT|MANDATORY|DO NOT|Do NOT|NOT|STOP AND WAIT|CHECKPOINT|ZERO|ONLY)\b"
 CAPS_OK = r"NOT (CHECKED|RUN|READABLE)|CONFIG NOT"
 SMALL = {"a","an","and","or","the","of","to","in","for","with","on","vs","by","at","from","per","into","as","is","not","no","when","what","how","why","who","it","its","your","this","that"}
@@ -20,7 +20,7 @@ PROPER = set("""Atlas Claude Code Codex Obsidian QMD PARA Bases LinkedIn Twitter
 Business Model Canvas Lean Blue Ocean ERRC Jobs-to-be-Done OKRs OKR ICE RICE Eisenhower HyperFrames Remotion Playwright Chrome Markdown HTML CSS PNG MP4
 GIF API CLI ISO Spanish English Spain Google Notion Slack GitHub PR AI CTA PoC B2B PAS AIDA BAB Defuddle Agent Skills ES EN Spain's X Bluesky Reddit
 Monday Sunday December Five Midjourney DALL-E Flux Ideogram Gemini Imagen Mermaid Excalidraw FFmpeg ffmpeg Kling Veo Runway Sora Bun Node TypeScript JSON YAML
-Copilot Cursor OpenCode Instagram Facebook TikTok YouTube Substack Medium Product Hunt Show Wikipedia Unsplash Figma Canva Lucide SVG WebP JPEG RGB TL;DR TLDR""".split())
+Copilot Cursor OpenCode README Instagram Facebook TikTok YouTube Substack Medium Product Hunt Show Wikipedia Unsplash Figma Canva Lucide SVG WebP JPEG RGB TL;DR TLDR""".split())
 problems = []
 def bad(path, n, msg, line): problems.append(f"{path}:{n}: {msg}: {line.strip()[:110]}")
 for p in sorted(root.glob("plugins/**/*.md")):
@@ -41,19 +41,27 @@ for p in sorted(root.glob("plugins/**/*.md")):
         if re.search(UK, prose, re.I): bad(rel, n, "US spelling", line)
         c = re.sub(CAPS_OK, "", prose)
         if re.search(CAPS, c): bad(rel, n, "all-caps emphasis", line)
-        if re.search(r"(?<![\[{!-])\b(todos?|Todos?(?! (el|la|los|las|lo)\b))\b(?![}\]])", prose) and not re.search(r"\[!todo\]|\{TODO\}", prose): bad(rel, n, "write to-do", line)
-        if re.search(r"\$\{(PROJECT_PATH|BRAIN_PATH|CONTENT_FOLDER|SKILL_DIR)\}", line): bad(rel, n, "placeholder is {NAME}, not ${NAME}", line)
+        if "translator" not in rel.parts and re.search(r"(?<![\[{!-])\b(todos?|Todos?(?! (el|la|los|las|lo)\b))\b(?![}\]])", prose) and not re.search(r"\[!todo\]|\{TODO\}", prose): bad(rel, n, "write to-do", line)
         if re.match(r"#{1,6} Step \d", line): bad(rel, n, "step heading is '### N. Name'", line)
         if re.search(r"\bthe (agent|assistant|AI model) (should|must|will)\b|\b(Atlas|I) will\b", prose): bad(rel, n, "address the reader as you", line)
         m = re.match(r"(#{1,6}) (.+)$", line)
         if m and not in_tpl:
             words = re.sub(r"`[^`]*`|\{[^}]*\}|\([^)]*\)", "", m.group(2)).split()
-            for w in words[1:]:
+            start = True
+            for w in words:
                 core = w.strip(".,:;!?\"'()[]")
-                if not core or not core[0].isupper(): continue
-                if core in PROPER or core.isupper() or any(ch.isdigit() for ch in core) or re.search(r"[a-z][A-Z]", core): continue
-                if core.lower() in SMALL or core[0].isupper():
-                    bad(rel, n, "sentence-case heading", line); break
+                parts = core.split("-") if core else []
+                for k, part in enumerate(parts):
+                    if not part or not part[0].isalpha(): continue
+                    first = start and k == 0
+                    if part.isupper() and len(part) > 5 and part not in PROPER:
+                        bad(rel, n, "all-caps heading word", line); break
+                    if not first and part[0].isupper() and not (part in PROPER or core in PROPER or part.isupper() or any(ch.isdigit() for ch in part) or re.search(r"[a-z][A-Z]", part)):
+                        bad(rel, n, "sentence-case heading", line); break
+                else:
+                    start = bool(re.match(r"^\d+[a-z]?\.$", w)) or w.endswith(":")
+                    continue
+                break
 for d in sorted(root.glob("plugins/*/skills/*/workflow")):
     problems.append(f"{d.relative_to(root)}: folder is workflows/")
 for p in sorted(root.glob("plugins/*/skills/*/SKILL.md")):

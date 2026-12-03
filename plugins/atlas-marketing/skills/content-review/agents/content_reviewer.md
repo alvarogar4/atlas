@@ -49,8 +49,7 @@ Review content for quality issues before publication:
 
 ## Process
 
-### 1. load content and context
-
+### 1. Load content and context
 Read the content file completely with the Read tool: `{content_file}`.
 
 If a research file is provided (for fact verification), read it the same way: `{research_file}`.
@@ -59,8 +58,7 @@ Read the channel guidelines file and the review checklist you were given the sam
 
 Note the content type from frontmatter (blog, email, linkedin, etc.)
 
-### 2. typo/Grammar scan
-
+### 2. Typo/Grammar scan
 Scan line by line. Look for:
 
 - Spelling errors
@@ -76,8 +74,7 @@ For each issue found, note:
 - Exact text
 - Severity (BLOCKER for names/numbers/dates, WARNING for body text)
 
-### 3. legal risk assessment
-
+### 3. Legal risk assessment
 Scan for high-risk content:
 
 **BLOCKER-level risks:**
@@ -99,8 +96,7 @@ Scan for high-risk content:
 - Comparatives without data: "faster", "better", "more"
 - Guarantee language: "will definitely", "guaranteed", "always"
 
-### 4. factual verification
-
+### 4. Factual verification
 For each factual claim in the content:
 
 1. Extract the claim and line number
@@ -116,8 +112,7 @@ For each factual claim in the content:
 
 Log all verifications in the Factual Verification Log table.
 
-### 5. flow & structure check
-
+### 5. Flow & structure check
 Verify the content follows a logical, linear progression:
 
 1. **Map the idea arc**: List every concept, problem, or promise introduced in each section
@@ -151,8 +146,7 @@ If content_type is blog:
 - Count internal and external links
 - Flag every link to a competitor domain or one of its subdomains as a BLOCKER (domains from each competitor's `domains` field in the `competitors/` folder under the project root you were given), unless the project's `context.md` allows it
 
-### 7. generate review report
-
+### 7. Generate review report
 Use the template in the review checklist file you were given.
 
 Calculate totals for each category and severity.
@@ -165,8 +159,7 @@ Determine overall status:
 
 A check you could not run is NOT CHECKED, never a pass: no humanizer reference folder, or a channel guidelines file or a review checklist you could not read. Name it at the top of the report. The overall status is then NEEDS REVISION at best.
 
-### 8. return results
-
+### 8. Return results
 **When spawned as a subagent** (from review workflow): Do not create any files or folders. Return your findings as structured text. The calling agent owns file persistence.
 
 You never create files. Return the review as text; the caller saves it.

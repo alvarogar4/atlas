@@ -31,7 +31,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `{PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `${PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
 
 When a reply names a file or folder inside the brain, write its path relative to the brain root, with no leading `/` (`projects/acme-app/marketing/brand-voice.md`). Files outside the brain keep their absolute paths, and shell commands always use the full path.
 
@@ -112,7 +112,7 @@ Folders, file names, frontmatter and the `related` rule are in `reference/layout
 
 ### Content folder discovery
 
-Resolve these once, before the other steps of a workflow, and use the same absolute paths to its end. They are values you write into the commands, not shell variables: where a workflow file writes `{CONTENT_FOLDER}`, it means the same path, and you put it in.
+Resolve these once, before the other steps of a workflow, and use the same absolute paths to its end. They are values you write into the commands, not shell variables: where a workflow file writes `${CONTENT_FOLDER}`, it means the same path, and you put it in.
 
 - `{CONTENT_DIR}` is the folder that holds the project's content folders. The project's `STRUCTURE.md` decides it when it places content somewhere else (for example `posts/`). Otherwise it is `{PROJECT_PATH}/marketing/content`.
 - `{CONTENT_FOLDER}` is the topic's folder inside it. List the folders that match the topic:

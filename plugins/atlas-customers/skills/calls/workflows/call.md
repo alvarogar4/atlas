@@ -1,5 +1,4 @@
-# Workflow: call
-
+# Workflow: Call
 **Purpose**: prepare a call with a prospect or a client, read it afterwards, and close it out. The agent is not in the call; the user is.
 
 Run **Brain** from SKILL.md.

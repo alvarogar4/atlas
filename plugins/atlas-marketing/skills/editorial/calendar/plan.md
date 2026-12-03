@@ -1,5 +1,4 @@
-# Calendar: plan
-
+# Calendar: Plan
 **Purpose**: Plan the next content calendar with phase objectives.
 
 ## Checkpoint enforcement

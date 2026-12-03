@@ -8,7 +8,7 @@ Generate pixel-perfect diagrams and schemas as PNG images from HTML+CSS.
 
 ## Workflow
 
-1. **Create HTML file** in `{CONTENT_FOLDER}/resources/{NN}-{name}.html`
+1. **Create HTML file** in `${CONTENT_FOLDER}/resources/{NN}-{name}.html`
 2. **Run generator** from skill folder, as one command so the output folder is resolved to an absolute path before the `cd` and handed to the renderer in quotes:
    ```bash
    OUT="$(cd "${CONTENT_FOLDER}/resources" && pwd)" &&

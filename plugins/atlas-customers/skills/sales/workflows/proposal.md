@@ -1,5 +1,4 @@
-# Workflow: proposal
-
+# Workflow: Proposal
 **Purpose**: one page they can say yes or no to. Every commercial proposal runs here: a new deal, a renewal or an expansion, for a prospect or a signed client.
 
 Run **Brain** from SKILL.md.

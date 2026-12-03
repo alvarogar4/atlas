@@ -1,5 +1,4 @@
-# Workflow: follow-up
-
+# Workflow: Follow-up
 **Purpose**: stay useful without chasing.
 
 Run **Brain** from SKILL.md.

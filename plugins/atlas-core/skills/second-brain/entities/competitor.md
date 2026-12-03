@@ -1,5 +1,4 @@
-# Entity: competitor profile
-
+# Entity: Competitor profile
 ## Purpose
 
 Competitor profiles document companies that compete in the same space. Each profile captures positioning, strengths, weaknesses, and differentiation. Competitor data feeds into strategic analysis and content differentiation.

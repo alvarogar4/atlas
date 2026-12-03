@@ -1,5 +1,4 @@
-# Entity: audience persona
-
+# Entity: Audience persona
 ## Purpose
 
 Audience personas define target user segments with their demographics, goals, pain points, and behavior. Personas inform content channel selection, messaging, and tone.

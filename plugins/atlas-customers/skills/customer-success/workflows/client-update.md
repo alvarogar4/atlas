@@ -1,5 +1,4 @@
-# Workflow: client update
-
+# Workflow: Client update
 **Purpose**: draft or review any client-facing text: Slack, email, incident update, report, call brief or recap. A proposal goes to the `sales` skill (`../sales/workflows/proposal.md`), including one for a renewal or an expansion.
 
 Run **Brain** from SKILL.md.

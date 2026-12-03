@@ -1,5 +1,4 @@
-# Calendar: view
-
+# Calendar: View
 **Purpose**: View the calendar that covers the current week, with theme balance.
 
 ## Setup

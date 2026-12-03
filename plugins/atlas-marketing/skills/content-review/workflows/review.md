@@ -1,6 +1,5 @@
-# Workflow: review
-
-`{SKILL_DIR}` in this file is the `content-review` skill's folder: the parent of this file's `workflow/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+# Workflow: Review
+`{SKILL_DIR}` in this file is the `content-review` skill's folder: the parent of this file's `workflows/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
 
 **Purpose**: Quality control, required before publishing. Runs `atlas-marketing:content_reviewer` agent + humanizer pass.
 

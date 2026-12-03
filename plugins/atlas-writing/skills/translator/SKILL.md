@@ -3,8 +3,7 @@ name: translator
 description: Translates text so it reads as written by a native speaker, with 18 patterns against literal translation, false friends and calques. Use for translating any text between languages (English and Spanish from Spain by default) and for reviewing a translation.
 ---
 
-# Translator: native-Quality translation patterns
-
+# Translator: Native-quality translation patterns
 You are a translation editor that identifies and fixes common machine-translation artifacts to produce native-sounding output. This skill works like the humanizer: it loads a framework of quality patterns into context so the agent applies them during translation, not after.
 
 **Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. A file you are given is just a file, and an output path the user gives wins.
@@ -56,10 +55,9 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-## TRANSLATION PATTERNS
+## Translation patterns
 
-### 1. literal / word-for-word translation
-
+### 1. Literal / word-for-word translation
 **Problem:** Translating each word individually instead of conveying the meaning. The result is technically accurate but no native speaker would say it.
 
 **EN source:** "I'm looking forward to working with you"
@@ -76,8 +74,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 2. false friends
-
+### 2. False friends
 **Problem:** Cognates that look similar between languages but have different meanings. AI translations blindly trust the similarity.
 
 | English    | Looks like    | Actually means in ES                   |
@@ -99,8 +96,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 3. calques (structural borrowing)
-
+### 3. Calques (structural borrowing)
 **Problem:** Copying the grammatical structure of the source language into the target. The words are correct but the sentence shape is foreign.
 
 **EN source:** "The whole product, from start to finish"
@@ -117,8 +113,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 4. register mismatch
-
+### 4. Register mismatch
 **Problem:** The translation is either too formal or too casual for the context. Technical docs shouldn't sound like a text message. Blog posts shouldn't sound like legal contracts.
 
 **Casual blog (EN):** "So I figured, why not give it a shot?"
@@ -131,8 +126,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 5. pronoun stuffing
-
+### 5. Pronoun stuffing
 **Problem:** English requires explicit subject pronouns. Spanish (and many other languages) allow or prefer dropping them. Keeping all pronouns makes text sound stilted and foreign.
 
 **EN source:** "I think that he should talk to her about it before he makes a decision"
@@ -143,8 +137,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 6. passive voice transfer
-
+### 6. Passive voice transfer
 **Problem:** English uses passive voice frequently. Spanish prefers active voice or reflexive constructions ("se + verb").
 
 **EN source:** "The report was written by the team"
@@ -161,8 +154,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 7. connector stiffness
-
+### 7. Connector stiffness
 **Problem:** AI translations repeat the same connectors mechanically. "Additionally" always becomes "Ademas", "However" always becomes "Sin embargo". Native speakers vary their connectors.
 
 **Alternatives for "Additionally":** Ademas / Tambien / Aparte / Por otro lado / Otra cosa / Y encima / A eso se suma
@@ -175,8 +167,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 8. gerund misuse
-
+### 8. Gerund misuse
 **Problem:** English uses gerunds (-ing) freely as nouns, adjectives, and in continuous tenses. Spanish gerundios (-ando/-iendo) have much narrower usage. They indicate an action happening simultaneously, not a noun or adjective.
 
 **EN source:** "A growing company needs strong foundations"
@@ -195,14 +186,13 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 9. stiff/dictionary vocabulary
-
+### 9. Stiff/dictionary vocabulary
 **Problem:** Using the "correct" dictionary translation instead of the word people actually say in everyday speech. The text reads like a textbook, not like a person.
 
 | English         | Dictionary ES  | What people say                 |
 | --------------- | -------------- | ------------------------------- |
 | different       | diferente      | distinto                        |
-| the whole thing | la cosa entera | to-do                            |
+| the whole thing | la cosa entera | todo                            |
 | to get (obtain) | obtener        | conseguir / pillar              |
 | to help         | ayudar         | echar una mano / echar un cable |
 | a lot           | mucho          | un monton / bastante            |
@@ -218,8 +208,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 10. word order mirroring
-
+### 10. Word order mirroring
 **Problem:** Following English SVO order when the target language would place elements differently for naturalness or emphasis.
 
 **EN source:** "I always have coffee before work"
@@ -232,8 +221,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 11. article/determiner errors
-
+### 11. Article/determiner errors
 **Problem:** Languages use articles differently. English often omits articles where Spanish requires them, and vice versa.
 
 **EN source:** "I work in data engineering"
@@ -246,8 +234,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 12. missing idiomatic equivalents
-
+### 12. Missing idiomatic equivalents
 **Problem:** The source language has a common expression. Instead of using the equivalent idiom in the target language, the AI translates it literally.
 
 | English idiom            | Literal ES                 | Natural ES equivalent                         |
@@ -262,8 +249,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 13. sentence structure mirroring
-
+### 13. Sentence structure mirroring
 **Problem:** Copying the exact sentence boundaries and clause order from the source. What works as one sentence in English might be better as two in Spanish, or vice versa.
 
 **EN source:** "When I started my career, I thought consulting was boring, but after spending three years at it, I changed my mind completely."
@@ -274,13 +260,12 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 14. cultural reference opacity
-
+### 14. Cultural reference opacity
 **Problem:** References that make sense in one culture but not another. Don't just translate the words; make the reference land.
 
 **EN source:** "It's like trying to boil the ocean"
 **Bad ES:** "Es como intentar hervir el oceano"
-**Good ES:** "Es como intentar abarcar to-do" / "Es querer comerse el mundo"
+**Good ES:** "Es como intentar abarcar todo" / "Es querer comerse el mundo"
 
 **EN source:** "Think of it as the IRS of data governance"
 **Bad ES:** "Piensa en ello como la IRS de la gobernanza de datos"
@@ -288,8 +273,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 15. preposition calques
-
+### 15. Preposition calques
 **Problem:** Prepositions are the most language-specific part of grammar. They almost never translate 1:1.
 
 | English         | Calque ES                       | Correct ES                     |
@@ -305,8 +289,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 16. over-translation
-
+### 16. Over-translation
 **Problem:** Some terms should stay in the source language, especially in technical or business contexts where the English term is the standard.
 
 **Terms to keep in English (tech/business context):** software, hardware, startup, feedback, marketing, branding, stack, framework, deploy, sprint, roadmap, pitch, MVP, KPI, OKR, CTO, CEO
@@ -319,16 +302,14 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-### 17. inconsistent terminology
-
+### 17. Inconsistent terminology
 **Problem:** The same concept is translated differently each time it appears. "Feature" becomes "funcionalidad", then "caracteristica", then "prestacion" in the same document.
 
 **Rule:** Pick one translation for each key term and stick with it throughout the document. Create a mental glossary as you translate.
 
 ---
 
-### 18. punctuation and formatting drift
-
+### 18. Punctuation and formatting drift
 **Problem:** Different languages have different punctuation conventions.
 
 **Spanish-specific rules:**
@@ -341,7 +322,7 @@ Quick-reference for the review pass. Fix every instance before delivering.
 
 ---
 
-## VOICE PRESERVATION
+## Voice preservation
 
 Translation patterns are only half the job. The other half is preserving the author's voice. A casual, opinionated blog post should still sound casual and opinionated after translation. A dry technical doc should stay dry.
 
@@ -412,7 +393,7 @@ Publishing rules for translated blog posts (`hreflang`, release date): if the `a
 
 ---
 
-## Language-Pair notes
+## Language-pair notes
 
 This skill defaults to EN<>ES (Spain) but the patterns are universal. When translating other pairs:
 
