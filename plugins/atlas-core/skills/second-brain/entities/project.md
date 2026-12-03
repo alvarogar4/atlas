@@ -17,7 +17,7 @@ Use the Project README template from `templates/readme.md` when creating.
 
 - **Create**: Validate name is kebab-case. Check project doesn't already exist, neither as a folder in `{BRAIN_PATH}/projects/` nor as an `ATLAS_PATH_<NAME>` key. Create directory and README.md using template.
 - **List**: List all projects: the folders in `{BRAIN_PATH}/projects/` and the projects of the `ATLAS_PATH_<NAME>` keys. Show content stats.
-- **Link a folder**: when the user works on a project from a folder whose path does not contain the project's name, offer to add one line to the config file: `ATLAS_PATH_<NAME>=<absolute path>`, with `<NAME>` the project name in upper case and `-` written as `_`. Append it as a new line, and leave any line that maps another folder to the same project. Write it only on a yes.
+- **Link a folder**: when the user works on a project from a folder whose path does not contain the project's name, offer to add one line to the config file: `ATLAS_PATH_<NAME>=<absolute path>`, with `<NAME>` the project name in upper case and `-` written as `_`. Append it as a new line, in the form `workflows/setup.md` → Config keys sets, and leave any line that maps another folder to the same project. Write it only on a yes.
 - **Info**: Show project overview, context summary, content stats, and recent activity.
 
 ## Create flow

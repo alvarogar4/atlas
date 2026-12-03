@@ -31,14 +31,14 @@ Three modes. Run Prep before the call. After the call, run Read, then Follow-up.
    - Attendees: is the economic buyer in the call? If not, note what has to reach them afterwards.
    - One offer, so the call gives them something: a call cadence, a review, a short video, a doc.
 
-4. **Write the internal brief** with `templates/call-brief.md`, in the account's `calls/` folder (SKILL.md → Where things are saved). The candidate names, in order, are `calls/{YYYY-MM-DD}-{type}.md`, then `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with its start time, then `calls/{YYYY-MM-DD}-{HHMM}-{type}-2.md`, `-3` and so on. Check every candidate that exists against this call, and reuse one only when it is this call: the same attendees and start time. Otherwise write to the first free candidate; never overwrite another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, ask the user for that detail first.
+4. **Write the internal brief** with `templates/call-brief.md`, in the account's `calls/` folder (`../customer-success/reference/accounts.md` → Where things are saved). The candidate names, in order, are `calls/{YYYY-MM-DD}-{type}.md`, then `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with its start time, then `calls/{YYYY-MM-DD}-{HHMM}-{type}-2.md`, `-3` and so on. Check every candidate that exists against this call, and reuse one only when it is this call: the same attendees and start time. Otherwise write to the first free candidate; never overwrite another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, ask the user for that detail first.
 
 5. **Draft the brief to the client or prospect** (always, right after the points are agreed):
    - One line on the purpose of the call.
    - The points as bullets, each with what we need from them.
    - Anything they should bring or prepare.
 
-   Run the checks in `../customer-success/workflows/client-update.md`, and write the draft under the humanizer's rules when that skill is available (SKILL.md → Works with). Hand it to the user to send, ideally a day before the call.
+   Run the checks in `../customer-success/workflows/client-update.md`, and write the draft under the humanizer's rules when that skill is available (`../customer-success/reference/accounts.md` → Writing). Hand it to the user to send, ideally a day before the call.
 
 6. **Output**:
 
@@ -98,5 +98,5 @@ Same day as the call.
 
 1. **Update the per-account doc**: stage, last contact with the economic buyer, roadmap, risks, next update due. For a prospect, update the qualification note and, if the stage changed, the PoC plan.
 2. **Create the to-dos**: one dated to-do per action item for the user, where rule 8 of **Brain** says. Action items owned by the team, the client or the prospect are recorded in the Outcome section, not as the user's to-dos, unless the user follows up on them.
-3. **Draft the recap to the client or prospect** within 24 h, in the shape of `../customer-success/workflows/client-update.md`: what we agreed, impact, next steps with owners, dates. A short message is enough after a short call. Write it under the humanizer's rules when that skill is available (SKILL.md → Works with). The user sends it.
+3. **Draft the recap to the client or prospect** within 24 h, in the shape of `../customer-success/workflows/client-update.md`: what we agreed, impact, next steps with owners, dates. A short message is enough after a short call. Write it under the humanizer's rules when that skill is available (`../customer-success/reference/accounts.md` → Writing). The user sends it.
 4. **Output**: the doc changes, the to-dos created, and the recap draft.
