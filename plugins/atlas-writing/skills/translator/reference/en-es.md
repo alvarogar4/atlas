@@ -1,6 +1,6 @@
 # English and Spanish (Spain) examples
 
-Examples, word lists and Spanish rules for the translator's patterns, by number. The patterns themselves are in `SKILL.md`. The Spanish rules hold whatever the other language is.
+Examples, word lists and Spanish rules for the translator's patterns, by number. The patterns themselves are in `phrases.md`, `structures.md` and `style.md`. The Spanish rules hold whatever the other language is.
 
 ---
 
@@ -59,6 +59,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 
 ### 4. Register mismatch
 
+When translating to Spanish, default to informal "tu" unless the context is clearly formal (legal, institutional, customer service to strangers).
+
 **Casual blog (EN):** "So I figured, why not give it a shot?"
 **Too formal ES:** "Por consiguiente, determine que seria conveniente intentarlo"
 **Good ES:** "Asi que pense, por que no probarlo?"
@@ -71,6 +73,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 
 ### 5. Pronoun stuffing
 
+**English and Spanish:** English requires explicit subject pronouns. Spanish (and many other languages) allow or prefer dropping them.
+
 **EN source:** "I think that he should talk to her about it before he makes a decision"
 **Bad ES:** "Yo creo que el deberia hablar con ella sobre eso antes de que el tome una decision"
 **Good ES:** "Creo que deberia hablar con ella antes de decidirse"
@@ -80,6 +84,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 ---
 
 ### 6. Passive voice transfer
+
+**English and Spanish:** English uses passive voice frequently. Spanish prefers active voice or reflexive constructions ("se + verb").
 
 **EN source:** "The report was written by the team"
 **Bad ES:** "El informe fue escrito por el equipo"
@@ -97,6 +103,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 
 ### 7. Connector stiffness
 
+**English and Spanish:** "Additionally" always becomes "Ademas", "However" always becomes "Sin embargo".
+
 **Alternatives for "Additionally":** Ademas / Tambien / Aparte / Por otro lado / Otra cosa / Y encima / A eso se suma
 
 **Alternatives for "However":** Sin embargo / Pero / Ahora bien / No obstante / Eso si / El problema es que / La cuestion es que
@@ -106,6 +114,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 ---
 
 ### 8. Gerund misuse
+
+**English and Spanish:** English uses gerunds (-ing) freely as nouns, adjectives, and in continuous tenses. Spanish gerundios (-ando/-iendo) have much narrower usage. They indicate an action happening simultaneously, not a noun or adjective.
 
 **EN source:** "A growing company needs strong foundations"
 **Bad ES:** "Una compania creciendo necesita bases solidas"
@@ -146,6 +156,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 
 ### 10. Word order mirroring
 
+**English and Spanish:** English keeps a strict SVO order; Spanish moves elements more freely for naturalness or emphasis.
+
 **EN source:** "I always have coffee before work"
 **Bad ES:** "Yo siempre tengo cafe antes del trabajo"
 **Good ES:** "Siempre me tomo un cafe antes de currar" / "Antes de trabajar siempre me tomo un cafe"
@@ -157,6 +169,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 ---
 
 ### 11. Article/determiner errors
+
+**English and Spanish:** English often omits articles where Spanish requires them, and vice versa.
 
 **EN source:** "I work in data engineering"
 **Bad ES:** "Trabajo en ingenieria de datos" (missing article feels incomplete in some contexts)
@@ -183,6 +197,8 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 ---
 
 ### 13. Sentence structure mirroring
+
+**English and Spanish:** What works as one sentence in English might be better as two in Spanish, or vice versa.
 
 **EN source:** "When I started my career, I thought consulting was boring, but after spending three years at it, I changed my mind completely."
 **Bad ES:** "Cuando empece mi carrera, pense que la consultoria era aburrida, pero despues de pasar tres anos en ella, cambie mi opinion completamente."
@@ -227,6 +243,12 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 
 ---
 
+### 17. Inconsistent terminology
+
+"Feature" becomes "funcionalidad", then "caracteristica", then "prestacion" in the same document.
+
+---
+
 ### 18. Punctuation and formatting drift
 
 **Spanish-specific rules:**
@@ -236,3 +258,11 @@ Examples, word lists and Spanish rules for the translator's patterns, by number.
 - Decimal separator: Spain uses comma (3,14), not period (3.14)
 - Thousands separator: Spain uses period (1.000), not comma (1,000)
 - Lists: Same conventions as English in digital content
+
+---
+
+## Voice preservation
+
+**Match energy, not words.** If the source says "This blew my mind", don't write "Esto volo mi mente." Write "Esto me dejo flipado" or "Esto me dejo loco."
+
+**First person stays first person.** "I think..." = "Creo que..." not "Se podria argumentar que..."

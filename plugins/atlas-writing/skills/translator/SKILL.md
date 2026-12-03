@@ -15,7 +15,7 @@ When translating text:
 1. **Read the source** - Understand the meaning, tone, and intent (not just words)
 2. **Identify the register** - Formal, casual, technical, conversational? Match it
 3. **Translate meaning, not words** - Render the idea in how a native speaker would express it
-4. **Apply the patterns below** - Check against every anti-pattern
+4. **Apply the patterns** - Check against every anti-pattern
 5. **Read aloud test** - Would a native speaker actually say this? If not, rewrite
 
 ## Config
@@ -23,20 +23,31 @@ When translating text:
 **Default pair:** English <> Spanish (Spain)
 **Direction:** Detected from input, or ask if ambiguous
 **Register:** Match source unless user specifies otherwise
+**Address:** Informal when the target language marks formal and informal address, unless the context is clearly formal (legal, institutional, customer service to strangers). For Spanish that is tú: see `reference/en-es.md`.
 
-When translating to Spanish, default to informal "tu" unless the context is clearly formal (legal, institutional, customer service to strangers).
+## Load this first
 
-## Load on demand
+Read the three pattern files before translating or reviewing a single word. Do not load them selectively: you cannot know you need a pattern you have not read.
 
-- Spanish on either side, from or into any language: read `reference/en-es.md` before you translate. It holds the English and Spanish examples, the word lists and the Spanish rules for the patterns below.
-- A web page to publish: also read `reference/web-pages.md` (see **Translating web pages for search**).
+| File | Contents |
+| --- | --- |
+| `reference/phrases.md` | 7 patterns, word and phrase choice |
+| `reference/structures.md` | 8 patterns, grammar and sentence shape |
+| `reference/style.md` | 3 patterns, register, flow and formatting |
+
+Then read these only when they apply:
+
+- Spanish on either side, from or into any language: `reference/en-es.md`. It holds the English and Spanish examples, the word lists and the Spanish rules for each pattern.
+- A web page to publish: `reference/web-pages.md` (see **Translating web pages for search**).
 - A pair without Spanish: there is no examples file. See **Language-pair notes**.
+
+`tools/check.sh --self-check` checks that every pattern has one section in the pattern files and one checklist row.
 
 ---
 
 ## Zero-tolerance checklist
 
-Quick-reference for the review pass. Fix every instance before delivering.
+Quick-reference for the review pass. Fix every instance before delivering. The definitions are in the three pattern files (**Load this first**).
 
 | #   | Pattern                       | Signal    | Rule                                                   |
 | --- | ----------------------------- | --------- | ------------------------------------------------------ |
@@ -46,8 +57,8 @@ Quick-reference for the review pass. Fix every instance before delivering.
 | 4   | Register mismatch             | High      | Match formality level of the source                    |
 | 5   | Pronoun stuffing              | High      | Omit subject pronouns when target language allows      |
 | 6   | Passive voice transfer        | High      | Convert to active or reflexive in target language      |
-| 7   | Connector stiffness           | High      | Vary connectors, don't repeat "Ademas" / "Sin embargo" |
-| 8   | Gerund misuse                 | High      | English gerunds rarely map 1:1 to Spanish gerundios    |
+| 7   | Connector stiffness           | High      | Vary connectors, don't map each to one fixed word      |
+| 8   | Gerund misuse                 | High      | Gerunds rarely map 1:1 between languages               |
 | 9   | Stiff/dictionary vocabulary   | High      | Use the word people actually say, not the formal one   |
 | 10  | Word order mirroring          | Medium    | Follow target-language natural word order              |
 | 11  | Article/determiner errors     | Medium    | Languages differ on when to use articles               |
@@ -58,106 +69,6 @@ Quick-reference for the review pass. Fix every instance before delivering.
 | 16  | Over-translation              | Low       | Some terms should stay in the source language          |
 | 17  | Inconsistent terminology      | Low       | Same term = same translation throughout                |
 | 18  | Punctuation/formatting drift  | Low       | Follow target-language punctuation conventions         |
-
----
-
-## Translation patterns
-
-### 1. Literal / word-for-word translation
-**Problem:** Translating each word individually instead of conveying the meaning. The result is technically accurate but no native speaker would say it.
-
----
-
-### 2. False friends
-**Problem:** Cognates that look similar between languages but have different meanings. AI translations blindly trust the similarity.
-
----
-
-### 3. Calques (structural borrowing)
-**Problem:** Copying the grammatical structure of the source language into the target. The words are correct but the sentence shape is foreign.
-
----
-
-### 4. Register mismatch
-**Problem:** The translation is either too formal or too casual for the context. Technical docs shouldn't sound like a text message. Blog posts shouldn't sound like legal contracts.
-
----
-
-### 5. Pronoun stuffing
-**Problem:** English requires explicit subject pronouns. Spanish (and many other languages) allow or prefer dropping them. Keeping all pronouns makes text sound stilted and foreign.
-
----
-
-### 6. Passive voice transfer
-**Problem:** English uses passive voice frequently. Spanish prefers active voice or reflexive constructions ("se + verb").
-
----
-
-### 7. Connector stiffness
-**Problem:** AI translations repeat the same connectors mechanically. "Additionally" always becomes "Ademas", "However" always becomes "Sin embargo". Native speakers vary their connectors.
-
-**Rule:** Never use the same connector twice in the same section. Vary them.
-
----
-
-### 8. Gerund misuse
-**Problem:** English uses gerunds (-ing) freely as nouns, adjectives, and in continuous tenses. Spanish gerundios (-ando/-iendo) have much narrower usage. They indicate an action happening simultaneously, not a noun or adjective.
-
----
-
-### 9. Stiff/dictionary vocabulary
-**Problem:** Using the "correct" dictionary translation instead of the word people actually say in everyday speech. The text reads like a textbook, not like a person.
-
----
-
-### 10. Word order mirroring
-**Problem:** Following English SVO order when the target language would place elements differently for naturalness or emphasis.
-
----
-
-### 11. Article/determiner errors
-**Problem:** Languages use articles differently. English often omits articles where Spanish requires them, and vice versa.
-
----
-
-### 12. Missing idiomatic equivalents
-**Problem:** The source language has a common expression. Instead of using the equivalent idiom in the target language, the AI translates it literally.
-
----
-
-### 13. Sentence structure mirroring
-**Problem:** Copying the exact sentence boundaries and clause order from the source. What works as one sentence in English might be better as two in Spanish, or vice versa.
-
-**Rule:** Don't feel bound by the source's sentence breaks. Split, merge, or reorder for natural target-language rhythm.
-
----
-
-### 14. Cultural reference opacity
-**Problem:** References that make sense in one culture but not another. Don't just translate the words; make the reference land.
-
----
-
-### 15. Preposition calques
-**Problem:** Prepositions are the most language-specific part of grammar. They almost never translate 1:1.
-
----
-
-### 16. Over-translation
-**Problem:** Some terms should stay in the source language, especially in technical or business contexts where the English term is the standard.
-
-**Rule:** If the English term is commonly used in the target language's professional context, keep it. Don't force a translation that nobody uses.
-
----
-
-### 17. Inconsistent terminology
-**Problem:** The same concept is translated differently each time it appears. "Feature" becomes "funcionalidad", then "caracteristica", then "prestacion" in the same document.
-
-**Rule:** Pick one translation for each key term and stick with it throughout the document. Create a mental glossary as you translate.
-
----
-
-### 18. Punctuation and formatting drift
-**Problem:** Different languages have different punctuation conventions.
 
 ---
 
@@ -175,13 +86,13 @@ Translation patterns are only half the job. The other half is preserving the aut
 
 ### How to preserve voice:
 
-**Match energy, not words.** If the source says "This blew my mind", don't write "Esto volo mi mente." Write "Esto me dejo flipado" or "Esto me dejo loco."
+**Match energy, not words.** Render an expression with the one a native speaker uses for the same feeling, never word for word.
 
 **Keep the rhythm.** Short sentences stay short. Long ones can adapt but shouldn't lose their flow.
 
 **Preserve the mess.** If the source has informal asides, tangents, or incomplete thoughts, keep them. Don't clean up the translation to be "more correct" than the source.
 
-**First person stays first person.** "I think..." = "Creo que..." not "Se podria argumentar que..."
+**First person stays first person.** "I think" stays a first-person verb, never an impersonal "it could be argued".
 
 ---
 
