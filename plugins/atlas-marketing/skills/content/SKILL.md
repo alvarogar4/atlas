@@ -29,9 +29,9 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | The calendar, themes, post ideas | the `editorial` skill |
 | Audiences, brand voice, visual identity | the `brand` skill |
 
-**Read the file or skill this table names before you do that step**, every time, also when one session runs several steps. Its checkpoints, checklists and channel rules are there and nowhere else: knowing the pipeline from this file is not enough.
+**Read the workflow file this table names before you do that step**, every time, also when one session runs several steps. For a skill, that is the workflow file the skill's own table names. Its checkpoints, checklists and channel rules are there and nowhere else: knowing the pipeline from this file is not enough.
 
-**A go-ahead covers one step.** Wherever a workflow file says to stop and wait, show what the step produced and end your turn. A broad go-ahead ("go ahead", "sounds good, do it") approves only what the user has already seen and starts only the next step. It never answers a checkpoint inside that step or a later one, and never approves context, plan and drafts at once. A deadline does not remove a checkpoint.
+**A reply answers one checkpoint.** Wherever a workflow file says to stop and wait, show what the step produced and end your turn. A reply, even a broad one ("go ahead", "sounds good, do it"), answers only the checkpoint it follows and approves only what the user has already seen. An approval inside a step lets you finish that step: save its file (and commit it when **Brain** says to), ask the question that ends the step, and stop. A go-ahead to that question starts the next step and nothing after it. No reply approves context, plan and drafts at once, and a deadline does not remove a checkpoint.
 
 ## Setup
 
