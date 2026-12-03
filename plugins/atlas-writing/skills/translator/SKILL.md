@@ -135,7 +135,7 @@ These hold for every translation, web page or not.
 
 **Local names.** Institutions, laws and taxes keep their names, with a short gloss on first mention: "Spain's data protection agency (AEPD)". Product UI that only exists in the source language keeps its label with the meaning in brackets on first mention: «Enviar ahora» (Send now).
 
-**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register. The review subagent of the workflow counts when it read both side by side and you rechecked your polish edits against the source. A pass you make yourself is a self-review: say so, never call it an independent read.
+**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalized without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register. The review subagent of the workflow counts when it read both side by side and you rechecked your polish edits against the source. A pass you make yourself is a self-review: say so, never call it an independent read.
 
 ---
 

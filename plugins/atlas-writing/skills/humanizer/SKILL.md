@@ -30,7 +30,7 @@ When the text is in Spanish or German, also read `reference/locales/es-ES.md` or
 
 Then run the linter on any file you produce or edit: see **Linter** below.
 
-It catches the mechanically detectable patterns with no judgement involved. A blocking hit is not a
+It catches the mechanically detectable patterns with no judgment involved. A blocking hit is not a
 suggestion. The one exception is an intentional use that a locale file lists (the Spanish raya in
 dialogue or in a transcriber's interruption): report each such line to the user and keep it only with their explicit OK; otherwise rewrite. Passing the linter is necessary, never sufficient: it sees about a third of the 43
 patterns and none of the structural ones.

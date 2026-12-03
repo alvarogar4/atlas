@@ -242,7 +242,7 @@ The table is the extractable unit. Engines lift tables whole, so it carries most
 
 Sections 4 and 5 are not humility exercises. A page that concedes nothing reads as marketing to both the reader and the engine, and balanced sources get cited over one-sided ones.
 
-**Before writing one**, check `${PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats unsourced competitor claims as BLOCKING, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
+**Before writing one**, check `${PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats unsourced competitor claims as a BLOCKER, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
 
 #### Pain-led pages
 

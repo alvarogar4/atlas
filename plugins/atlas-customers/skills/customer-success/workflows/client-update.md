@@ -28,7 +28,7 @@ Run **Brain** from SKILL.md.
    - [ ] If the client has gone quiet: names it and proposes a call
    - [ ] Short. One ask at most.
 
-6. **Output**: the draft, ready to paste, then one line per check that needed a judgement call (e.g. "no date given: the team hasn't agreed one").
+6. **Output**: the draft, ready to paste, then one line per check that needed a judgment call (e.g. "no date given: the team hasn't agreed one").
 
 ## Reviewing a draft the user wrote
 
