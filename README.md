@@ -10,7 +10,7 @@ Atlas is five focused plugins for Claude Code that also load as standard [Agent 
 | `atlas-writing` | 4.0.1 | `humanizer` (43 patterns and a linter), `translator` (18 patterns) | | |
 | `atlas-marketing` | 4.0.1 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
 | `atlas-media` | 4.0.1 | `images`, `diagrams`, `video` | | `atlas-marketing` |
-| `atlas-customers` | 2.0.1 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
+| `atlas-customers` | 2.0.2 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
 
 ## Install
 
