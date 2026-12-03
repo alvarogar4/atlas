@@ -3,7 +3,7 @@
 
 **Setup**: run **Brain** from SKILL.md.
 
-**File**: the planned day's review file, `{BRAIN_PATH}/areas/reviews/{YYYY-WXX}/{YYYY-MM-DD}.md` (ISO week, worked out as in `workflows/review.md` → Daily). The plan creates it as a draft, or updates it when it exists; the blocks closed during the day and the wrap-up finish it.
+**File**: the planned day's review file, `{BRAIN_PATH}/areas/reviews/{YYYY-WXX}/{YYYY-MM-DD}.md` (ISO week and layout in `templates/daily.md`). The plan creates it as a draft, or updates it when it exists; the blocks closed during the day and the wrap-up finish it.
 
 ## Rules for the whole session
 
@@ -70,7 +70,7 @@ Show, in one message:
 ### 5. Write the agreed plan
 1. **Their calendar or time-block system**, when a tool can reach it: read the planned day again, then create one entry per new block with its time (with the UTC offset), type, target and goal, and apply the moves and removals you listed. Before creating an entry, check the read for one this session already created for the same block (same title and time, after a retry or a partial failure): update it rather than adding a second. Change only what the agreed plan created or moved. If a write fails partway, say which changes went through and which did not before you try again.
 2. **The to-dos**, as agreed and where rule 8 of **Brain** says: every item that moved to another day, and every new one, is a to-do with its date and its agreed goal. An item that already is a to-do gets its new date in place (in `.todos/`, its line moves); it never gets a second copy. Mentioning an item in the day's file does not replace this step.
-3. **The day's file**. If it is missing, create it from the Daily Review template in `templates/review.md`, with `status: draft`. If it exists, read it again and change only the blocks this plan added or moved: closed blocks, their Actual and the notes stay as they are. A file with `status: final` is reopened only when the user asks. Fill the Blocks table (time, block, type, goal, target, an empty Actual) and the Brief section (what the sources showed and what could not be reached). The day's file holds no to-dos: they live where rule 8 says.
+3. **The day's file**. If it is missing, create it from `templates/daily.md`, with `status: draft`. If it exists, read it again and change only the blocks this plan added or moved: closed blocks, their Actual and the notes stay as they are. A file with `status: final` is reopened only when the user asks. Fill the Blocks table (time, block, type, goal, target, an empty Actual) and the Brief section (what the sources showed and what could not be reached). The day's file holds no to-dos: they live where rule 8 says.
 4. **The planning session is a block of its own.** Log it like any other block (light work, goal: the day planned and agreed) on the day the session runs, in the user's tools and in that day's Blocks table. Its time is the planning session's own span: from the user's first planning message to the moment the agreed plan is written, rounded to the quarter hour, never the whole conversation's span. A replan later in the day gets its own block for its own span.
 5. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there.
 
@@ -86,4 +86,4 @@ Keep the user's tools and the day's file in sync after every change, reading the
 - **A block that wasn't finished**: close it with the reason (took longer, or couldn't be done and why) and propose where the remaining work goes (a new block or a to-do with a date). Write it once the user agrees. A block that never started just moves to its new time.
 - Add the block's notes to the day's file and ask any question about it right then, while it is fresh.
 
-The wrap-up (`workflows/review.md` → Daily) then reviews this draft instead of building the day from scratch.
+The wrap-up (`workflows/daily.md`) then reviews this draft instead of building the day from scratch.
