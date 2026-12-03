@@ -27,15 +27,16 @@ SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # A fence opens with 3 or more backticks or tildes indented by at most 3 spaces (a backtick fence
 # has no backtick after it on the line), and closes only with the same character, at least as many,
 # indented by at most 3 spaces, with nothing else on the line. An unclosed fence runs to the end of
-# the file. Known limit: list items and block quotes are not tracked, so a fence opened inside one
-# stays open here after the container ends.
+# the file. Known limits: list items and block quotes are not tracked, so indentation is measured
+# from the left margin, not from the item's content, and a fence opened inside one stays open here
+# after the container ends. Regexes avoid interval braces, which some mawk builds lack.
 blank_code() {
   awk '
       NR==1 && /^---[[:space:]]*$/ {fm=1; print ""; next}
       fm && /^---[[:space:]]*$/    {fm=0; print ""; next}
       fm                          {print ""; next}
       fence {
-        line = $0; match(line, /^ {0,3}/); line = substr(line, RLENGTH + 1)
+        line = $0; match(line, /^ ? ? ?/); line = substr(line, RLENGTH + 1)
         c = substr(fence, 1, 1)
         if (substr(line, 1, 1) == c) {
           run = line; gsub("[^" c "].*$", "", run)
@@ -43,7 +44,7 @@ blank_code() {
         }
         print ""; next
       }
-      match($0, /^ {0,3}(```+|~~~+)/) {
+      match($0, /^ ? ? ?(```+|~~~+)/) {
         f = substr($0, RSTART, RLENGTH); sub(/^ +/, "", f)
         if (substr(f, 1, 1) != "`" || substr($0, RSTART + RLENGTH) !~ /`/) { fence = f; print ""; next }
       }
@@ -65,10 +66,17 @@ if [[ "${1:-}" == "--self-check" ]]; then
   # outside fenced code, and cites only patterns 1 to 43 (a table row's first cell, with or without
   # a leading pipe, or "pattern N" and "patterns N, M and P to Q" in prose)
   loc="$SKILL_DIR/reference/locales"
-  named=$(grep -oE 'reference/locales/[A-Za-z]{2}(-[A-Za-z]{2})?\.md' "$SKILL_DIR/SKILL.md" | sort -u)
+  decl=$(grep -oE '`reference/locales/[^`]*`' "$SKILL_DIR/SKILL.md"); rc=$?
+  (( rc <= 1 )) || { echo "NOT RUN: could not read SKILL.md"; exit 2; }
+  named=""
+  for p in $decl; do
+    p="${p//\`/}"
+    if [[ "$p" =~ ^reference/locales/[a-z]{2}(-[A-Z]{2})?\.md$ ]]; then named="$named $p"
+    else echo "SKILL.md names a malformed locale path: $p (expected reference/locales/xx-XX.md or xx.md)"; status=1; fi
+  done
   [[ -n "$named" ]] || { echo "SKILL.md names no locale file (reference/locales/<code>.md)"; status=1; }
   for p in $named; do
-    [[ -r "$SKILL_DIR/$p" ]] || { echo "$p: named in SKILL.md but missing or unreadable"; status=1; }
+    [[ -f "$SKILL_DIR/$p" && -r "$SKILL_DIR/$p" ]] || { echo "$p: named in SKILL.md but missing or unreadable"; status=1; }
   done
   want=$(blank_code "$loc/TEMPLATE.md" 2>/dev/null | grep -E '^## ')
   [[ -n "$want" ]] || { echo "reference/locales/TEMPLATE.md: missing or has no ## headings"; status=1; }
@@ -185,6 +193,8 @@ for file in "$@"; do
             # replace an opening low mark and the first closing mark after it with straight quotes,
             # when the opener is followed by a non-space and the closer by a space, ASCII
             # punctuation, U+0080 to U+00BF or U+2000 to U+2FFF (lead bytes C2 and E2), or nothing
+            # (known limit: only the lead byte is read, so fullwidth punctuation after a closer
+            # leaves the opener unpaired and blocks, and a C2 letter such as U+00BA passes)
             function pair(s, o, c,   out, i, j, a, z) {
               out = ""
               while ((i = index(s, o)) > 0) {

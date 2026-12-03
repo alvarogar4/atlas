@@ -27,11 +27,11 @@ N=22
 clean() {
   awk '
     { sub(/\r$/, "") }
-    !fence && match($0, /^ {0,3}(```+|~~~+)/) {
+    !fence && match($0, /^ ? ? ?(```+|~~~+)/) {
       f = substr($0, RSTART, RLENGTH); sub(/^ +/, "", f); fence = f; print ""; next
     }
     fence {
-      line = $0; sub(/^ +/, "", line)
+      line = $0; sub(/^ ? ? ?/, "", line)
       c = substr(fence, 1, 1); n = length(fence)
       if (substr(line, 1, 1) == c) {
         run = line; gsub("[^" c "].*$", "", run)
@@ -107,8 +107,9 @@ rows="$(printf '%s\n' "$body" | awk '
     gsub(/^[ \t]+|[ \t]+$/, "", n); gsub(/^[ \t]+|[ \t]+$/, "", m); print n "\t" m
   }
 ')" || fail "awk failed on SKILL.md"
+nums="$(printf '%s\n' "$rows" | cut -f1)" || fail "cut failed on the checklist"
 for ((n = 1; n <= N; n++)); do
-  c=$(printf '%s\n' "$rows" | cut -f1 | grep -cx "$n"); rc=$?; (( rc <= 1 )) || fail "grep failed on the checklist"
+  c=$(printf '%s\n' "$nums" | grep -cx "$n"); rc=$?; (( rc <= 1 )) || fail "grep failed on the checklist"
   [[ "$c" == "1" ]] || problem "pattern $n: $c checklist rows in SKILL.md, expected 1"
 done
 end=""
@@ -125,10 +126,17 @@ done < <(lines "$rows")
 [[ -n "$end" ]] || fail "could not read the checklist rows"
 
 # --- locale files: every one SKILL.md names exists, and each follows the template
-named="$(printf '%s\n' "$body" | sed -n 's/.*Locale files exist for //p' | grep -oE '`[a-z]{2}(-[A-Z]{2})?\.md`' | tr -d '`')"
+decl="$(printf '%s\n' "$body" | sed -n 's/.*Locale files exist for //p')" || fail "sed failed on SKILL.md"
+toks="$(printf '%s\n' "$decl" | grep -oE '`[^`]*`')"; rc=$?; (( rc <= 1 )) || fail "grep failed on SKILL.md"
+named=""
+for t in $toks; do
+  t="${t//\`/}"
+  if [[ "$t" =~ ^[a-z]{2}(-[A-Z]{2})?\.md$ ]]; then named="$named $t"
+  else problem "SKILL.md names a malformed locale file: $t (expected xx.md or xx-XX.md)"; fi
+done
 [[ -n "$named" ]] || problem "SKILL.md names no locale file (\"Locale files exist for \`es.md\`, ...\")"
 for p in $named; do
-  [[ -r "$REF/locales/$p" ]] || problem "locales/$p: named in SKILL.md but missing or unreadable"
+  [[ -f "$REF/locales/$p" && -r "$REF/locales/$p" ]] || problem "locales/$p: named in SKILL.md but missing or unreadable"
 done
 tbody="$(clean "$TEMPLATE")" || fail "cannot read TEMPLATE.md"
 theads="$(printf '%s\n' "$tbody" | grep -E '^## ')"; rc=$?; (( rc == 0 )) || fail "TEMPLATE.md has no ## headings"

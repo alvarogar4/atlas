@@ -14,7 +14,7 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 | 8 | `se erige como`, `se posiciona como`, `constituye` become `es` |
 | 9 | `no es X, sino Y`, `no solo X, sino también Y`, `más que X, se trata de Y` |
 | 10 | Triads, often with `más`: `más rápido, más claro, más eficaz` |
-| 13 | The raya is the em dash character (U+2014), so the linter blocks it in every use. Put incisos between commas or parentheses. Standard rayas stay: dialogue, and a transcriber's interruption inside a quotation (RAE). The lint flags them, so tell the user and let a person decide. The horizontal bar U+2015 is a different character, which the linter does not block |
+| 13 | The raya is the em dash character (U+2014), so the linter blocks it in every use. Put incisos between commas or parentheses. Standard rayas in dialogue and in a transcriber's interruption inside a quotation (RAE) are an intentional exception the lint still blocks: report each such line to the user as one, and keep it only with the user's explicit OK; otherwise rewrite it. The horizontal bar U+2015 is a different character, which the linter does not block |
 | 16 | Spanish headings take sentence case by rule, so English title case reads as a calque |
 | 18 | `«»` (the RAE's first choice) and straight `"` pass. Curly `“”` and `‘’` are blocked |
 | 32 | The colon as a drum roll (`La razón es sencilla: ...`): one per text at most |
