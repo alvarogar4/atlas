@@ -131,7 +131,7 @@ Verify the content follows a logical, linear progression:
 
 ### 5b. AI writing patterns
 
-Read the files in the humanizer reference folder you were given: `phrases.md`, `structures.md` and `style.md`, and `examples.md` when a call is close. The lint report already covers the mechanical patterns: do not repeat its hits. Scan the draft for the patterns the linter cannot see, the structural ones (25 to 29) and the agency ones (38 to 43) first, and report each hit with its pattern number and line. If you were given no reference folder, or cannot read it, write `**Status**: NOT CHECKED` under AI Writing Patterns with the reason, and carry on with the other checks. The overall status then cannot be PASS (step 7).
+Read the files in the humanizer reference folder you were given: `phrases.md`, `structures.md` and `style.md`, and `examples.md` when a call is close. For a draft in Spanish or German, also read `locales/es-ES.md` or `locales/de-DE.md` in that folder. The lint report already covers the mechanical patterns: do not repeat its hits. Scan the draft for the patterns the linter cannot see, the structural ones (25 to 29) and the agency ones (38 to 43) first, and report each hit with its pattern number and line. If you were given no reference folder, or cannot read it, write `**Status**: NOT CHECKED` under AI Writing Patterns with the reason, and carry on with the other checks. The overall status then cannot be PASS (step 7).
 
 ### 6. SEO check (Blog content only)
 
