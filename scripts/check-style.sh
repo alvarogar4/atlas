@@ -27,6 +27,7 @@ problems = []
 def bad(path, n, msg, line): problems.append(f"{path}:{n}: {msg}: {line.strip()[:110]}")
 for p in sorted(root.glob("plugins/**/*.md")):
     rel = p.relative_to(root)
+    if ".local" in rel.parts: continue  # gitignored loop data, not shipped
     in_tpl = "templates" in rel.parts
     fence = False
     for n, line in enumerate(p.read_text().split("\n"), 1):
