@@ -6,7 +6,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 | # | Pattern |
 | --- | --- |
-| 3 | Superficial Analyses with -ing Endings |
+| 3 | Superficial Analyzes with -ing Endings |
 | 6 | Outline-like "Challenges and Future Prospects" Sections |
 | 8 | Avoidance of "is"/"are" (Copula Avoidance) |
 | 9 | Negative Parallelisms |
@@ -28,7 +28,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 3. Superficial Analyses with -ing Endings
+### 3. superficial analyzes with -ing endings
 
 **Words to watch:** highlighting/underscoring/emphasizing..., ensuring..., reflecting/symbolizing..., contributing to..., cultivating/fostering..., encompassing..., showcasing...
 
@@ -44,7 +44,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 6. Outline-like "Challenges and Future Prospects" Sections
+### 6. outline-like "challenges and future prospects" sections
 
 **Words to watch:** Despite its... faces several challenges..., Despite these challenges, Challenges and Legacy, Future Outlook
 
@@ -64,7 +64,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 8. Avoidance of "is"/"are" (Copula Avoidance)
+### 8. avoidance of "is"/"are" (Copula avoidance)
 
 **Words to watch:** serves as/stands as/marks/represents [a], boasts/features/offers [a]
 
@@ -80,7 +80,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 9. Negative Parallelisms
+### 9. negative parallelisms
 
 **Problem:** Any sentence pair where the first negates and the second affirms in parallel structure. "Not only...but...", "It's not just about X, it's Y", and every variant below. This is one of the strongest AI tells and it survives casual review because each variant looks different on the page.
 
@@ -115,7 +115,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 10. Rule of Three Overuse
+### 10. rule of three overuse
 
 **Problem:** LLMs force ideas into groups of three to appear comprehensive.
 
@@ -129,7 +129,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 11. Elegant Variation (Synonym Cycling)
+### 11. elegant variation (Synonym cycling)
 
 **Problem:** AI has repetition-penalty code causing excessive synonym substitution.
 
@@ -143,7 +143,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 12. False Ranges
+### 12. false ranges
 
 **Problem:** LLMs use "from X to Y" constructions where X and Y aren't on a meaningful scale.
 
@@ -161,7 +161,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 25. Uniform paragraph lengths
+### 25. uniform paragraph lengths
 
 **How to detect:** 4+ consecutive paragraphs within ~20% of the same word count.
 
@@ -187,7 +187,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 26. Uniform sentence lengths
+### 26. uniform sentence lengths
 
 **How to detect:** Most sentences cluster around 15-20 words with low variance. Compute the standard deviation of sentence word counts across a section.
 
@@ -205,7 +205,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 27. Parallel section structures
+### 27. parallel section structures
 
 **How to detect:** Multiple sections follow the same template (intro sentence, explanation, list, summary). Each section opens the same way or uses the same rhetorical device.
 
@@ -241,7 +241,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 28. Uniform information density
+### 28. uniform information density
 
 **How to detect:** Every paragraph is equally packed with facts, data, or claims. No breathing room, no reflection, no opinion paragraphs.
 
@@ -261,7 +261,7 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 
 ---
 
-### 29. Too-clean logical flow
+### 29. too-clean logical flow
 
 **How to detect:** Every paragraph follows logically from the previous one. No tangents, no self-corrections, no asides. The argument moves in a perfectly straight line from A to B to C.
 
@@ -287,7 +287,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 34. Rhetorical Setups
+### 34. rhetorical setups
 
 **Words to watch:** "What if [reframe]?", "Here's what I mean:", "Think about it:", "And that's okay.", "Sound familiar?", "But wait."
 
@@ -309,7 +309,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 38. False Agency
+### 38. false agency
 
 **Problem:** giving inanimate things human verbs. Complaints do not become fixes, decisions do not emerge, cultures do not shift. A person does something. AI reaches for this construction because it avoids naming an actor it does not know.
 
@@ -335,7 +335,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 39. Passive Voice and the Hidden Actor
+### 39. passive voice and the hidden actor
 
 **Problem:** passive voice hides who did the thing and drains energy from the sentence. It is also the default register of corporate blame avoidance, which readers hear.
 
@@ -359,7 +359,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 40. Narrator-from-a-Distance
+### 40. narrator-from-a-Distance
 
 **Words to watch:** "Nobody designed this.", "This happens because...", "This is why...", "People tend to...", "There's a reason...", "Teams often find..."
 
@@ -377,7 +377,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 41. Wh- Sentence Starters
+### 41. wh- sentence starters
 
 **Problem:** sentences opening with What, When, Where, Which, Who, Why, or How become a crutch that delays the subject. "What makes this hard is the sort key" is three words of scaffolding before the content.
 
@@ -395,7 +395,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 42. Dramatic Fragmentation
+### 42. dramatic fragmentation
 
 **Problem:** sentence fragments deployed for emphasis read as manufactured profundity. One fragment in a section is rhythm. Two is a habit. Three is a tell.
 
@@ -420,7 +420,7 @@ Patterns 30 to 34 all share one failure: the sentence announces that content is 
 
 ---
 
-### 43. Pull-Quote Sentences
+### 43. pull-Quote sentences
 
 **Problem:** sentences engineered to be quotable. They read as written for a screenshot rather than for the paragraph they sit in, and they are the single most recognizable LinkedIn-slop signature.
 
@@ -459,7 +459,7 @@ Scoring is not a substitute for the checklist scan. It catches the failures that
 ## Process
 
 1. Read the input text carefully
-2. **Mandatory systematic checklist scan.** Go through all 43 patterns one by one. For each pattern: read its description, then scan the entire text looking specifically for that pattern. Do NOT do a "read and spot what jumps out" pass. That catches obvious issues but misses subtle variants. Check for **variant forms**, not just the exact examples listed. Every pattern must be actively searched for across every paragraph.
+2. **Mandatory systematic checklist scan.** Go through all 43 patterns one by one. For each pattern: read its description, then scan the entire text looking specifically for that pattern. Do not do a "read and spot what jumps out" pass. That catches obvious issues but misses subtle variants. Check for **variant forms**, not just the exact examples listed. Every pattern must be actively searched for across every paragraph.
 3. Rewrite each problematic section
 4. Ensure the revised text:
    - Sounds natural when read aloud
@@ -471,7 +471,7 @@ Scoring is not a substitute for the checklist scan. It catches the failures that
 5. **Score it.** Rate the draft on the five dimensions in the SCORING section. Below 35/50, revise and scan again before presenting.
 6. Present the humanized version
 
-## Output Format
+## Output format
 
 Provide:
 
@@ -480,7 +480,7 @@ Provide:
 
 ---
 
-## Full Example
+## Full example
 
 **Before (AI-sounding):**
 

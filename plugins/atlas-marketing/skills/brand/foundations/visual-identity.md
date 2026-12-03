@@ -1,4 +1,4 @@
-# Foundation: Visual Identity
+# Foundation: visual identity
 
 Interactive wizard for defining the project's visual style and color palette.
 
@@ -20,26 +20,26 @@ Run **Brain** and **Project** from SKILL.md.
 
 ## Questions
 
-### Brand Colors
+### Brand colors
 
 1. "What is your primary brand color?" (hex or name)
 2. "What is your secondary brand color?"
 
-### Visual Style
+### Visual style
 
 3. "What visual style?" (modern, classic, playful, minimal, bold)
 4. "What mood/feeling?" (energetic, calm, professional, creative)
 
-### AI Image Generation
+### AI image generation
 
-5. "For AI-generated images — what perspective?" (front-facing, bird's-eye, isometric, dramatic angle)
-6. "For AI-generated images — what rendering style?" (flat vector, 3D with soft shadows, painterly, photorealistic)
-7. "For AI-generated images — any restrictions?" (e.g., no human faces, no text overlays)
+5. "For AI-generated images: what perspective?" (front-facing, bird's-eye, isometric, dramatic angle)
+6. "For AI-generated images: what rendering style?" (flat vector, 3D with soft shadows, painterly, photorealistic)
+7. "For AI-generated images: any restrictions?" (e.g., no human faces, no text overlays)
 
-### AI Schema Diagrams
+### AI schema diagrams
 
-8. "For schema diagrams — what visual patterns?" (e.g., rounded cards, sharp edges, glassmorphism)
-9. "For schema diagrams — what should they convey?" (e.g., technical precision, approachable simplicity, data flow)
+8. "For schema diagrams: what visual patterns?" (e.g., rounded cards, sharp edges, glassmorphism)
+9. "For schema diagrams: what should they convey?" (e.g., technical precision, approachable simplicity, data flow)
 
 ### References
 

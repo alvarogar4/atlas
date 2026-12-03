@@ -1,6 +1,6 @@
 ---
 name: calls
-description: Any external call, with a prospect or a client. Prepare it (goals, points, a brief), read it afterwards from notes or a transcript, and follow up (recap, to-dos, the account doc). Use for "prep the call with X", "brief for the X call", "agenda for X", "what came out of the call", "follow up after the call", or a pasted call transcript.
+description: Prepares any external call with a prospect or a client (goals, points, a brief), reads it afterwards from notes or a transcript, and follows up (recap, to-dos, the account doc). Use for "prep the call with X", "brief for the X call", "agenda for X", "what came out of the call", "follow up after the call", or a pasted call transcript.
 ---
 
 # Calls

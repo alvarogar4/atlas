@@ -1,20 +1,20 @@
-# Hacker News Show HN Writing Guidelines
+# Hacker News Show HN writing guidelines
 
 The HN audience strongly favors open-source, privacy-first projects presented by creators who "talk to HN as fellow builders and engineers."
 
-## The Golden Rule: No Marketing Language
+## The golden rule: no marketing language
 
 Marketing language is an instant turnoff for HN. Modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer.
 
-## Title Format
+## Title format
 
-### Title Formula
+### Title formula
 
 ```
 Show HN: [Product Name] - [clear use-case description]
 ```
 
-### Title Rules
+### Title rules
 
 | Rule                 | Details                                                   |
 | -------------------- | --------------------------------------------------------- |
@@ -24,7 +24,7 @@ Show HN: [Product Name] - [clear use-case description]
 | Keep tagline         | 50 characters or less                                     |
 | State if open-source | "Show HN: [Name] - Open-source alternative to X"          |
 
-### Strong Title Examples
+### Strong title examples
 
 ```
 Show HN: Layerform - Open-source development environments using Terraform files
@@ -32,7 +32,7 @@ Show HN: PromptTools - open-source tools for evaluating LLMs and vector DBs
 Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse
 ```
 
-### Title Mistakes
+### Title mistakes
 
 - Vague descriptions ("A new database tool")
 - Superlatives ("fastest," "best," "revolutionary")
@@ -40,11 +40,11 @@ Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse
 - Clickbait patterns
 - Marketing speak
 
-## First Comment Structure (Critical)
+## First comment structure (Critical)
 
 The founding author's first comment seeds the discussion.
 
-### Required 7-Part Structure
+### Required 7-Part structure
 
 1. Personal introduction - Briefly who you are
 2. One-sentence definition - What the tool does
@@ -54,7 +54,7 @@ The founding author's first comment seeds the discussion.
 6. What's different - Honest differentiation
 7. Invitation for feedback - Ask for specific input
 
-### First Comment Template
+### First comment template
 
 ```
 Hey HN, I'm [name]. I've been working on [project] for [time period].
@@ -83,7 +83,7 @@ GitHub: [link]
 - Share technical details
 - Don't use it for additional promotion
 
-## Link Strategy
+## Link strategy
 
 Link to GitHub - not a marketing page.
 
@@ -91,15 +91,15 @@ Link to GitHub - not a marketing page.
 - README becomes your landing page
 - HN audience expects to see code
 
-### Access Rules
+### Access rules
 
 - Make it trivially easy to try
 - No signup required if possible
 - Free tier or demo available
 
-## Voice and Tone
+## Voice and tone
 
-### What Works
+### What works
 
 - First person ("I built", "I noticed")
 - Personal backstory
@@ -107,14 +107,14 @@ Link to GitHub - not a marketing page.
 - Modest language
 - Direct, factual
 
-### What Fails
+### What fails
 
 - Corporate voice or marketing tone
 - Superlatives or hype
 - Hiding affiliation
 - Fake enthusiasm from friends/employees
 
-## Complete Draft Format
+## Complete draft format
 
 ```markdown
 # Show HN Post
@@ -157,7 +157,7 @@ I'd love feedback on {specific aspect}. What would make this useful for you?
 - Q: {anticipated question 3}
 ```
 
-## Common Mistakes That Get Flagged
+## Common mistakes that get flagged
 
 | Mistake                  | Consequence                       |
 | ------------------------ | --------------------------------- |
@@ -166,7 +166,7 @@ I'd love feedback on {specific aspect}. What would make this useful for you?
 | Marketing/sales language | Ignored by audience               |
 | Reposting same link      | Flagged as duplicate              |
 
-## Engagement Strategy
+## Engagement strategy
 
 Comments are a stronger ranking signal than upvotes.
 
@@ -193,7 +193,7 @@ Comments are a stronger ranking signal than upvotes.
 | 12:00 UTC            | Catches EU midday + early NA readers |
 | 9 AM - 12 PM Pacific | Peak user activity                   |
 
-## HN Post Frontmatter
+## HN post frontmatter
 
 ```yaml
 ---
@@ -208,11 +208,11 @@ github_url: "{url}"
 ---
 ```
 
-## Image Requirements
+## Image requirements
 
 None. Hacker News is text-only.
 
-## HN Quality Checklist
+## HN quality checklist
 
 - [ ] Title starts with "Show HN: " exactly
 - [ ] Title tagline is under 50 characters
@@ -227,7 +227,7 @@ None. Hacker News is text-only.
 - [ ] Voice is personal ("I built") not corporate
 - [ ] No asks for upvotes anywhere
 
-## Engagement Preparation
+## Engagement preparation
 
 Before posting, prepare:
 

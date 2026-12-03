@@ -1,13 +1,13 @@
-# Eisenhower Matrix
+# Eisenhower matrix
 
 For prioritizing tasks and decisions based on urgency and importance.
 
-## How to Use
+## How to use
 
 - **Urgent**: Has a deadline or requires immediate attention
 - **Important**: Contributes to long-term goals and values
 
-## The Matrix
+## The matrix
 
 ```
                     URGENT                     NOT URGENT

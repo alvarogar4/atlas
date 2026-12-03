@@ -1,10 +1,10 @@
-# Content Review Checklist
+# Content review checklist
 
 Patterns and checklists for content quality control. Used by the `atlas-marketing:content_reviewer` agent.
 
-## Review Categories
+## Review categories
 
-### 1. Typos & Grammar
+### 1. typos & grammar
 
 **Check for:**
 
@@ -22,7 +22,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 - WARNING: Typos in body text
 - SUGGESTION: Style improvements, word choice
 
-### 2. Legal Risks
+### 2. legal risks
 
 **HIGH RISK - Mark as BLOCKER:**
 
@@ -44,7 +44,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 | Comparatives | "better than", "faster than"    | Add data source        |
 | Guarantees   | "will definitely", "guaranteed" | Soften language        |
 
-### 3. Factual Accuracy
+### 3. factual accuracy
 
 **Process:**
 
@@ -62,7 +62,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 - Company information (founding date, employee count)
 - Quotes attributed to people
 
-### 4. SEO Compliance (Blog only)
+### 4. SEO compliance (Blog only)
 
 **Checklist:**
 
@@ -82,7 +82,7 @@ Patterns and checklists for content quality control. Used by the `atlas-marketin
 
 - BLOCKER: A link to a competitor domain, unless the project's `context.md` allows it
 
-### 5. GEO Compliance (Blog only)
+### 5. GEO compliance (Blog only)
 
 Read the GEO section of `../content/channels/blog.md` and verify against its checklist. This is a systematic pass, not a spot check.
 
@@ -111,7 +111,7 @@ Read the GEO section of `../content/channels/blog.md` and verify against its che
 - WARNING: Fewer than 4 FAQ questions, invented FAQ questions, missing `dateModified`, `dateModified` moved without a substantive change
 - SUGGESTION: Format could be a comparison page or listicle instead of a standard article
 
-### 6. Flow & Structure
+### 6. flow & structure
 
 **Check for:**
 
@@ -136,7 +136,7 @@ Read the GEO section of `../content/channels/blog.md` and verify against its che
 - WARNING: Minor structural jumps that may confuse the reader
 - SUGGESTION: Reordering that would improve readability
 
-## Review Output Template
+## Review output template
 
 ```yaml
 ---
@@ -211,7 +211,7 @@ reviewer: {atlas-marketing:content_reviewer | fresh subagent given its file | se
 *Reviewed: {timestamp} by {the reviewer named in the frontmatter}*
 ```
 
-## Severity Definitions
+## Severity definitions
 
 **BLOCKER** - Content CANNOT be published:
 

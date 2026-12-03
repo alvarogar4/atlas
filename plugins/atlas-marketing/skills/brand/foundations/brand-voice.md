@@ -1,4 +1,4 @@
-# Foundation: Brand Voice
+# Foundation: brand voice
 
 Interactive wizard for defining the project's brand voice and tone.
 

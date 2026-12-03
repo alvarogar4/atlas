@@ -1,4 +1,4 @@
-# Foundation: Project Strategy
+# Foundation: project strategy
 
 Interactive wizard for defining the project's strategic direction.
 

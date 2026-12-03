@@ -93,7 +93,7 @@ What are the major costs in this model?
 ```
 ```
 
-## When to Use
+## When to use
 
 - Business model innovation
 - Pivots and strategic shifts

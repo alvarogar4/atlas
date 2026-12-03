@@ -1,4 +1,4 @@
-# Workflow: Decision
+# Workflow: decision
 
 **Purpose**: Document a major business decision with context and rationale.
 

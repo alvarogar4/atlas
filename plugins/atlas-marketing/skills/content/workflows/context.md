@@ -1,10 +1,10 @@
-# Workflow: Context
+# Workflow: context
 
-**Purpose**: Conversational intake step where user and agent align on angle, constraints, tone, narrative structure, and framing decisions before any research or planning begins. This is step 0 — the foundation that all downstream workflows reference.
+**Purpose**: Conversational intake step where user and agent align on angle, constraints, tone, narrative structure, and framing decisions before any research or planning begins. This is step 0, the foundation that all downstream workflows reference.
 
-## Checkpoint Enforcement (CRITICAL)
+## Checkpoint enforcement
 
-**STOP AND WAIT at every checkpoint.** This workflow is conversational, not a form to fill out.
+**Stop and wait at every checkpoint.** This workflow is conversational, not a form to fill out.
 
 ## Setup
 
@@ -12,9 +12,9 @@ Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
-1. **Determine topic**: Follow the Topic Determination pattern from SKILL.md.
+1. **Determine topic**: Follow the Topic determination pattern from SKILL.md.
 
-2. **Check for existing content folder** (follow Content Folder Discovery from SKILL.md):
+2. **Check for existing content folder** (follow Content folder discovery from SKILL.md):
 
 ```bash
 TOPIC_SLUG=$(echo "{topic}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
@@ -34,7 +34,7 @@ Options:
 Your choice?
 ```
 
-**CHECKPOINT — STOP AND WAIT.**
+**Checkpoint: stop and wait.**
 
 3. **Create content folder** (only if no existing folder chosen). The new folder is always a new one, never a folder that exists: when today's `{date}_{topic}` name is taken (option 2 on a topic that already has a folder from today), the name gets `-2`, `-3` and so on. The topic folder is made with a plain `mkdir`, not `mkdir -p`, so a name that is taken fails instead of reusing that folder:
 
@@ -55,12 +55,12 @@ cat "${PROJECT_PATH}/context.md" 2>/dev/null
 cat "${PROJECT_PATH}/marketing/brand-voice.md" 2>/dev/null
 ```
 
-This gives you the project's identity, rules, and voice. Use it to ground the conversation — don't repeat what's already defined there.
+This gives you the project's identity, rules, and voice. Use it to ground the conversation: don't repeat what's already defined there.
 
 5. **Start the conversation.** First, ask for a bulk dump of the context. Then, if necessary, ask the user ONE question at a time to build the context. Don't present a form or checklist. Have a natural back-and-forth to uncover:
 
 - **Core angle**: What's the main thesis or point of view?
-- **Constraints**: What must NOT be said? What must be said exactly?
+- **Constraints**: What must not be said? What must be said exactly?
 - **Tone and register**: How should this piece feel? (beyond brand voice defaults)
 - **Narrative structure**: Story arc, logical progression, comparison, etc.
 - **Framing decisions**: Specific terminology choices, positioning, emphasis
@@ -69,7 +69,7 @@ This gives you the project's identity, rules, and voice. Use it to ground the co
 
 Not every piece needs all of these. Let the conversation flow naturally. The user may provide several of these upfront, or may need prompting.
 
-**CHECKPOINT — STOP AND WAIT after each exchange.** This is a dialogue, not a monologue.
+**Checkpoint: stop and wait after each exchange.** This is a dialogue, not a monologue.
 
 6. **When the user signals alignment** (or you've covered enough ground), synthesize the context into a summary and present it:
 
@@ -100,11 +100,11 @@ Here's what I've captured for this piece:
 Does this capture everything? Anything to add or change?
 ```
 
-**CHECKPOINT — STOP AND WAIT.**
+**Checkpoint: stop and wait.**
 
-7. If user has adjustments, iterate. Remove sections that don't apply — the context file should only contain what's relevant to this specific piece.
+7. If user has adjustments, iterate. Remove sections that don't apply: the context file should only contain what's relevant to this specific piece.
 
-8. **Only after user confirms**, save: `${CONTENT_FOLDER}/0_context.md`
+8. **Only after user confirms**, save: `{CONTENT_FOLDER}/0_context.md`
 
 9. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to the calendar entry for this topic (if one exists) and any referenced theme/audience files.
 
@@ -116,7 +116,7 @@ Context saved: ${CONTENT_FOLDER}/0_context.md
 Ready to start researching this topic?
 ```
 
-## Output Format
+## Output format
 
 ```yaml
 ---

@@ -1,6 +1,6 @@
 ---
 name: sales
-description: A sales method that points a prospect in the right direction without pushing. Qualify a lead, scope a proof of concept with written success criteria, write or review a proposal, follow up, and review the pipeline. Product-led where the product can sell itself, a person for the last mile. Use for "is this lead worth it", "qualify X", "scope the PoC", "write the proposal", "review this proposal for the prospect", "follow up with the prospect", "review my pipeline".
+description: Runs a sales method that points a prospect in the right direction without pushing, product-led where the product can sell itself and a person for the last mile. Qualifies a lead, scopes a proof of concept with written success criteria, writes or reviews a proposal, follows up, and reviews the pipeline. Use for "is this lead worth it", "qualify X", "scope the PoC", "write the proposal", "review this proposal for the prospect", "follow up with the prospect", "review my pipeline".
 ---
 
 # Sales

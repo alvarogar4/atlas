@@ -1,16 +1,16 @@
-# Workflow: Review
+# Workflow: review
 
 `{SKILL_DIR}` in this file is the `content-review` skill's folder: the parent of this file's `workflow/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
 
-**Purpose**: Quality control — MANDATORY before publishing. Runs `atlas-marketing:content_reviewer` agent + humanizer pass.
+**Purpose**: Quality control, required before publishing. Runs `atlas-marketing:content_reviewer` agent + humanizer pass.
 
-## Humanizer Checks (CRITICAL)
+## Humanizer checks
 
 Load the `atlas-writing:humanizer` skill for the full pattern reference and zero-tolerance checklist. Verify the draft against every pattern listed there. The humanizer was applied during writing; this pass catches anything that slipped through. You have rights to fix any pattern detected, even if it requires deep edits or its one of the less relevant patterns.
 
-## Checkpoint Enforcement (CRITICAL)
+## Checkpoint enforcement
 
-**STOP AND WAIT at every checkpoint.**
+**Stop and wait at every checkpoint.**
 
 ## Setup
 
@@ -24,12 +24,12 @@ When the evidence names one project, it counts as the request naming that projec
 
 ## Process
 
-1. **Determine channel and topic**: Take the topic and the channel from the request. The Topic Determination pattern is in the `content` skill's SKILL.md (`../content/SKILL.md`).
+1. **Determine channel and topic**: Take the topic and the channel from the request. The Topic determination pattern is in the `content` skill's SKILL.md (`../content/SKILL.md`).
 
 2. **Resolve the draft, once.** Every later step uses this one absolute `{DRAFT_PATH}`: the read, the lint, the reviewer's input, the edits and the report.
 
    - The user named or attached a file: that file is `{DRAFT_PATH}`. Do not look for another draft of the same topic. Then look for the content folder it belongs to, which is `{CONTENT_FOLDER}` for the rest of this review: the folder that holds it, when it is a `3_draft-{channel}.md` inside a content folder; otherwise the folder of a `0_context.md` or `1_research.md` that its frontmatter `related` lists (wikilink paths start at the brain root, or at the current folder when there is no brain), or, when the review has a project, the content folder whose `2_plan.md` records this file under `drafts:` (`grep -rlF --include=2_plan.md -e "{DRAFT_PATH}" "{CONTENT_DIR}"`). Take the channel from that record, from the draft's `channel` field or from the request. Only when none of these finds a folder, follow **Standalone draft** below.
-   - Otherwise resolve `{CONTENT_DIR}`, `{CONTENT_FOLDER}` and `{DRAFT_PATH}` as Content Folder Discovery says in the `content` skill's SKILL.md (`../content/SKILL.md`): the draft is the path `2_plan.md` records for the channel under `drafts:`, otherwise `{CONTENT_FOLDER}/3_draft-{channel}.md`. When several folders match the topic, ask which one.
+   - Otherwise resolve `{CONTENT_DIR}`, `{CONTENT_FOLDER}` and `{DRAFT_PATH}` as Content folder discovery says in the `content` skill's SKILL.md (`../content/SKILL.md`): the draft is the path `2_plan.md` records for the channel under `drafts:`, otherwise `{CONTENT_FOLDER}/3_draft-{channel}.md`. When several folders match the topic, ask which one.
 
    Check that it exists: `test -f "{DRAFT_PATH}"`. If it does not: "I don't see a draft for this channel yet. Want to write it?" `{REVIEW_PATH}` is `{CONTENT_FOLDER}/4_review-{channel}.md` whenever the draft has a content folder, wherever the draft itself sits, or `{name}-review.md` next to a standalone draft.
 
@@ -51,7 +51,7 @@ First, the linter. It is deterministic and takes a second. It lives in the human
 
 Every blocking hit must be fixed; then lint again until the report says `PASS`. Warnings need your judgement. If the humanizer skill is not available, or the report is `NOT RUN`, stop here: the review is BLOCKED with the reason "the humanizer check could not run" plus the linter's own `NOT RUN:` line when there is one. Tell the user to install `atlas-writing` only when the skill itself is missing. The same goes for blocking hits you cannot fix: BLOCKED, with the hits as the reason. Before you stop, save that BLOCKED status and its reason as `{REVIEW_PATH}` (step 8, with the final lint as `NOT RUN` or `BLOCKED` and the checks that did not run marked `NOT RUN` or `NOT CHECKED`), so an earlier PASS in that file does not outlive this run. For a review file outside the project, the question of **Standalone draft** comes first.
 
-Second, go through every one of the 43 patterns in the zero-tolerance checklist, one by one, actively searching the draft text for each pattern. Do NOT do a "read and spot what jumps out" pass. That misses subtle variants, and the linter only sees about a third of the patterns. The structural ones (25 to 29) and the agency ones (38 to 43) are invisible to it.
+Second, go through every one of the 43 patterns in the zero-tolerance checklist, one by one, actively searching the draft text for each pattern. Do not do a "read and spot what jumps out" pass. That misses subtle variants, and the linter only sees about a third of the patterns. The structural ones (25 to 29) and the agency ones (38 to 43) are invisible to it.
 
 For each pattern: read its description, then scan the entire draft looking specifically for that pattern. Check for **variant forms**, not just the exact examples listed.
 
@@ -111,9 +111,9 @@ If the agent type is not available, start a fresh general-purpose subagent inste
 
 7. **Lint the final draft, and send a changed draft back to the reviewer.** After the last edit, take the draft's SHA-256 (the command of step 8) and keep it, then get the humanizer's **Lint for a caller** report on `{DRAFT_PATH}` once more. This report, on the file as it is saved, is the one the review states. If it is not `PASS`, fix the hits and lint again. If it still is not `PASS`, the review is BLOCKED: go to step 8. When the draft changed after the reviewer read it (fixes in step 6, or lint fixes here), the reviewer's verdict is about an older version: run step 5 again on the saved draft, with this lint report, then steps 6 and 7 for what it finds. The third reviewer run is the last: do not apply its fixes (step 6 is skipped for it), so the saved draft stays the file it read, and the status is that run's verdict.
 
-8. **Save the review as `{REVIEW_PATH}`**, in the Review Output Format below, with the corrections log at its end. When `{REVIEW_PATH}` already exists, keep its earlier `## Corrections Applied` sections word for word below the new one. The rest of the old file is replaced. Under the status line, record `{DRAFT_PATH}` and the SHA-256 of the draft as it is saved now, after its last edit: `if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi < "{DRAFT_PATH}" | cut -d' ' -f1`. Compare it with the hash you took right before the last lint (the same command): when they differ, the draft changed while it was being checked, so the status is NEEDS REVISION with the reason "changed during review", and the review runs again. The status covers that file with that content only: the `content` skill's status check reports any other file, or any later change, as changed since review. The status is PASS only when the final lint is `PASS`, the last reviewer run returned PASS on the draft as it is saved now (no edit after that run read it), that reviewer was independent (the agent or a fresh subagent, step 5), and nothing was left unchecked. A check that could not run (the reviewer's AI-pattern scan with no humanizer reference folder, a channel guidelines file or a checklist that could not be read) makes the status NEEDS REVISION at best, and the review names the unchecked part first. A self-review counts as such a check. Every reviewer check (typos, legal, facts, flow, channel and, for a blog, GEO) is `NOT CHECKED`, with its details left out, whenever no reviewer run read the draft as it is saved now: the review stopped before step 5, or the draft was edited after the last reviewer run read it (for example, step 7 stops on lint hits that remain after the step 6 fixes). A review that stops early (step 4 or 7) is saved here too, as BLOCKED with its reason, and with the reviewer checks set by that rule.
+8. **Save the review as `{REVIEW_PATH}`**, in the Review output format below, with the corrections log at its end. When `{REVIEW_PATH}` already exists, keep its earlier `## Corrections Applied` sections word for word below the new one. The rest of the old file is replaced. Under the status line, record `{DRAFT_PATH}` and the SHA-256 of the draft as it is saved now, after its last edit: `if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi < "{DRAFT_PATH}" | cut -d' ' -f1`. Compare it with the hash you took right before the last lint (the same command): when they differ, the draft changed while it was being checked, so the status is NEEDS REVISION with the reason "changed during review", and the review runs again. The status covers that file with that content only: the `content` skill's status check reports any other file, or any later change, as changed since review. The status is PASS only when the final lint is `PASS`, the last reviewer run returned PASS on the draft as it is saved now (no edit after that run read it), that reviewer was independent (the agent or a fresh subagent, step 5), and nothing was left unchecked. A check that could not run (the reviewer's AI-pattern scan with no humanizer reference folder, a channel guidelines file or a checklist that could not be read) makes the status NEEDS REVISION at best, and the review names the unchecked part first. A self-review counts as such a check. Every reviewer check (typos, legal, facts, flow, channel and, for a blog, GEO) is `NOT CHECKED`, with its details left out, whenever no reviewer run read the draft as it is saved now: the review stopped before step 5, or the draft was edited after the last reviewer run read it (for example, step 7 stops on lint hits that remain after the step 6 fixes). A review that stops early (step 4 or 7) is saved here too, as BLOCKED with its reason, and with the reviewer checks set by that rule.
 
-9. **CHECKPOINT — STOP AND WAIT.** Present review results:
+9. **Checkpoint: stop and wait.** Present review results:
 
 **If BLOCKED:**
 
@@ -139,7 +139,7 @@ Options:
 2. Override and proceed
 ```
 
-**STOP AND WAIT.**
+**Stop and wait.**
 
 **If PASS:**
 
@@ -175,7 +175,7 @@ A draft is standalone when step 2 finds no content folder for it: a file the use
 - When that folder is outside the project, say where the review will be saved and ask once before writing it. This is the write check of the **Project** section in SKILL.md. The draft itself is the path the user gave, so the fixes go into it without another question.
 - The corrections log goes into that review file, as for any draft.
 
-## Review Output Format
+## Review output format
 
 ```markdown
 # Content Review: {Title}

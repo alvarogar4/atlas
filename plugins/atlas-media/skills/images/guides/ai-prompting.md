@@ -1,10 +1,10 @@
-# AI Image Prompting
+# AI image prompting
 
 Compose prompts for AI image generators (conceptual illustrations, hero images, mood visuals).
 
 ## Process
 
-### Step 1: Check for Visual Identity
+### 1. check for visual identity
 
 ```bash
 cat ${PROJECT_PATH}/marketing/visual-identity.md 2>/dev/null
@@ -12,11 +12,11 @@ cat ${PROJECT_PATH}/marketing/visual-identity.md 2>/dev/null
 
 If exists, use as color/style defaults.
 
-### Step 2: Gather Requirements from User
+### 2. gather requirements from user
 
 **If visual identity exists (Step 1), use it as the source of truth** for colors, style, mood, and rendering. Only ask the user about subject, purpose, and restrictions.
 
-**If no visual identity exists**, follow **Visual identity** in SKILL.md: offer to define one with `atlas-marketing:brand` when that skill is available. If the user declines, or it is not installed, ask the style, colour, mood and rendering questions below before composing.
+**If no visual identity exists**, follow **Visual identity** in SKILL.md: offer to define one with `atlas-marketing:brand` when that skill is available. If the user declines, or it is not installed, ask the style, color, mood and rendering questions below before composing.
 
 > **Note**: Examples throughout this guide (e.g., "isometric", "3D depth", specific hex codes) define the prompt _structure_, not recommended defaults. Never treat example values as the style to use.
 
@@ -45,9 +45,9 @@ If exists, use as color/style defaults.
 
 7. **Rendering**: "Illustrated or photorealistic? 2D flat or 3D depth?"
 
-### Step 3: Compose the Prompt
+### 3. compose the prompt
 
-## Prompt Structure
+## Prompt structure
 
 Include sections as needed:
 
@@ -75,19 +75,19 @@ SUBJECT: {main concept/scene}
 ELEMENTS: {specific objects with colors and positions}
 ```
 
-## Key Principles
+## Key principles
 
-### Be Specific About Colors
+### Be specific about colors
 
 Always use hex codes: "Primary #0077B6 (ocean blue)" not "blue tones"
 
-### Define Composition
+### Define composition
 
 - Specify canvas fill (60%, 75%, etc.)
 - Define positioning (centered, off-center)
 - Leave room for text overlays if needed
 
-### Always Add Restrictions
+### Always add restrictions
 
 Defaults + user restrictions:
 
@@ -95,19 +95,19 @@ Defaults + user restrictions:
 - No logos or brand names
 - No human faces (unless user wants them)
 
-### Match Complexity to Size
+### Match complexity to size
 
 - Small (thumbnails): fewer elements, simpler
 - Large (heroes): more detail and elements
 
-### Describe Elements with Colors
+### Describe elements with colors
 
 Each element should reference the palette:
 
 - "Central icon in Primary (#0077B6)"
 - "Accent shapes in Tertiary (#90E0EF)"
 
-## Elements Inspiration
+## Elements inspiration
 
 | Concept       | Possible Elements                                 |
 | ------------- | ------------------------------------------------- |
@@ -120,7 +120,7 @@ Each element should reference the palette:
 | Success       | Checkmarks, stars, trophies, peaks                |
 | Communication | Speech bubbles, envelopes, signals                |
 
-## Output Location
+## Output location
 
 Save prompts and generated images to the content's `resources/` folder:
 

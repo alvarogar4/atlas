@@ -1,8 +1,8 @@
-# Content Metrics
+# Content metrics
 
 Reference statistics for content planning. Cite sources when using these figures.
 
-## Blog Post Length
+## Blog post length
 
 | Length            | Recommendation      | Source    |
 | ----------------- | ------------------- | --------- |
@@ -10,9 +10,9 @@ Reference statistics for content planning. Cite sources when using these figures
 | 3,000+ words      | 56% LESS traffic    | HubSpot   |
 | 1,500+ words      | Minimum for ranking | Backlinko |
 
-### Word Count by Content Intent
+### Word count by content intent
 
-| Content Type             | Target Length      | When to Use                      |
+| Content Type             | Target Length      | When to use                      |
 | ------------------------ | ------------------ | -------------------------------- |
 | **Awareness** (TOFU)     | 1,200-1,800 words  | Educational, "what is X" content |
 | **Consideration** (MOFU) | 1,500-2,000 words  | Comparisons, "how to choose"     |
@@ -20,11 +20,11 @@ Reference statistics for content planning. Cite sources when using these figures
 | **Quick Answer**         | 500-800 words      | Simple queries, news updates     |
 | **Pillar Pages**         | 3,000-4,000+ words | Cornerstone content              |
 
-### The Real Rule
+### The real rule
 
 **Cover the topic completely without padding.** A 1,500-word post that answers everything is better than a 3,000-word post with fluff.
 
-## Publishing Frequency
+## Publishing frequency
 
 | Frequency           | Impact                     | Source           |
 | ------------------- | -------------------------- | ---------------- |
@@ -34,7 +34,7 @@ Reference statistics for content planning. Cite sources when using these figures
 
 ## Headlines
 
-### Headline Effectiveness Data
+### Headline effectiveness data
 
 | Element              | Guideline             | Source                      |
 | -------------------- | --------------------- | --------------------------- |
@@ -44,14 +44,14 @@ Reference statistics for content planning. Cite sources when using these figures
 | Negative headlines   | 60% higher CTR        | Outbrain                    |
 | List-based headlines | 36% prefer them       | Buffer                      |
 
-### The 4 U's Checklist (Rate 1-4 each)
+### The 4 u's checklist (Rate 1-4 each)
 
 - **Useful**: Does it promise a clear benefit?
 - **Urgent**: Is there a reason to read NOW?
 - **Unique**: What makes this different?
 - **Ultra-Specific**: Numbers, details, concrete promises?
 
-### Top 10 Headline Templates
+### Top 10 headline templates
 
 1. "How to [Task] (Even If [Obstacle])"
 2. "[Number] [Adjective] Ways to [Desired Result]"
@@ -64,7 +64,7 @@ Reference statistics for content planning. Cite sources when using these figures
 9. "[Do This], Not [That]: The [Topic] Guide"
 10. "[Topic] for [Audience]: A Complete Guide"
 
-## Engagement Benchmarks
+## Engagement benchmarks
 
 | Metric               | Benchmark      | Source    |
 | -------------------- | -------------- | --------- |
@@ -72,7 +72,7 @@ Reference statistics for content planning. Cite sources when using these figures
 | Bounce rate          | 41-55% average | Semrush   |
 | Scroll depth         | 50%+ is good   | Crazy Egg |
 
-## SEO Guidelines
+## SEO guidelines
 
 | Element            | Best Practice                   | Impact     |
 | ------------------ | ------------------------------- | ---------- |
@@ -82,7 +82,7 @@ Reference statistics for content planning. Cite sources when using these figures
 | Internal links     | 3-5 per 1000 words              | Medium     |
 | External links     | 2-3 authoritative sources       | Low-Medium |
 
-## Social Sharing
+## Social sharing
 
 | Platform  | Optimal Image Size | Character Limit                    |
 | --------- | ------------------ | ---------------------------------- |
@@ -90,7 +90,7 @@ Reference statistics for content planning. Cite sources when using these figures
 | Twitter/X | 1200x675 px        | 280                                |
 | Facebook  | 1200x630 px        | 63,206 (but short performs better) |
 
-## Email Newsletter
+## Email newsletter
 
 | Element             | Benchmark          | Source           |
 | ------------------- | ------------------ | ---------------- |

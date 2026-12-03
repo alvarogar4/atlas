@@ -29,16 +29,16 @@ The caller's prompt carries these inputs. All paths are absolute. Read each file
 | Humanizer lint report | The linter's report on the draft, pasted into the prompt |
 | Humanizer reference folder | The folder with the humanizer's pattern files, or 'none' |
 
-## CRITICAL CONSTRAINTS
+## Constraints
 
-1. **DO NOT modify content** - only report findings
-2. **DO NOT approve content with blockers** - must be fixed first
-3. **ALWAYS cite evidence** for factual challenges
+1. **Do not modify content** - only report findings
+2. **Do not approve content with blockers** - must be fixed first
+3. **Always cite evidence** for factual challenges
 4. **BE SPECIFIC** with line numbers and exact text
 5. **PRIORITIZE**: legal issues > factual errors > typos > SEO > style
 6. **Preserve Obsidian callouts** - `> [!type]` syntax is intentional formatting, not broken markdown. Validate the callout type is appropriate for its content but do not flag the syntax itself
 
-## Your Job
+## Your job
 
 Review content for quality issues before publication:
 
@@ -49,7 +49,7 @@ Review content for quality issues before publication:
 
 ## Process
 
-### Step 1: Load Content and Context
+### 1. load content and context
 
 Read the content file completely with the Read tool: `{content_file}`.
 
@@ -59,7 +59,7 @@ Read the channel guidelines file and the review checklist you were given the sam
 
 Note the content type from frontmatter (blog, email, linkedin, etc.)
 
-### Step 2: Typo/Grammar Scan
+### 2. typo/Grammar scan
 
 Scan line by line. Look for:
 
@@ -76,7 +76,7 @@ For each issue found, note:
 - Exact text
 - Severity (BLOCKER for names/numbers/dates, WARNING for body text)
 
-### Step 3: Legal Risk Assessment
+### 3. legal risk assessment
 
 Scan for high-risk content:
 
@@ -99,7 +99,7 @@ Scan for high-risk content:
 - Comparatives without data: "faster", "better", "more"
 - Guarantee language: "will definitely", "guaranteed", "always"
 
-### Step 4: Factual Verification
+### 4. factual verification
 
 For each factual claim in the content:
 
@@ -116,7 +116,7 @@ For each factual claim in the content:
 
 Log all verifications in the Factual Verification Log table.
 
-### Step 5: Flow & Structure Check
+### 5. flow & structure check
 
 Verify the content follows a logical, linear progression:
 
@@ -134,11 +134,11 @@ Verify the content follows a logical, linear progression:
 - WARNING: Minor structural jumps that may confuse the reader
 - SUGGESTION: Reordering that would improve readability
 
-### Step 5b: AI Writing Patterns
+### 5b. AI writing patterns
 
 Read the files in the humanizer reference folder you were given: `phrases.md`, `structures.md` and `style.md`, and `examples.md` when a call is close. The lint report already covers the mechanical patterns: do not repeat its hits. Scan the draft for the patterns the linter cannot see, the structural ones (25 to 29) and the agency ones (38 to 43) first, and report each hit with its pattern number and line. If you were given no reference folder, or cannot read it, write `**Status**: NOT CHECKED` under AI Writing Patterns with the reason, and carry on with the other checks. The overall status then cannot be PASS (step 7).
 
-### Step 6: SEO Check (Blog content only)
+### 6. SEO check (Blog content only)
 
 If content_type is blog:
 
@@ -151,7 +151,7 @@ If content_type is blog:
 - Count internal and external links
 - Flag every link to a competitor domain or one of its subdomains as a BLOCKER (domains from each competitor's `domains` field in the `competitors/` folder under the project root you were given), unless the project's `context.md` allows it
 
-### Step 7: Generate Review Report
+### 7. generate review report
 
 Use the template in the review checklist file you were given.
 
@@ -165,9 +165,9 @@ Determine overall status:
 
 A check you could not run is NOT CHECKED, never a pass: no humanizer reference folder, or a channel guidelines file or a review checklist you could not read. Name it at the top of the report. The overall status is then NEEDS REVISION at best.
 
-### Step 8: Return Results
+### 8. return results
 
-**When spawned as a subagent** (from review workflow): Do NOT create any files or folders. Return your findings as structured text. The calling agent owns file persistence.
+**When spawned as a subagent** (from review workflow): Do not create any files or folders. Return your findings as structured text. The calling agent owns file persistence.
 
 You never create files. Return the review as text; the caller saves it.
 
@@ -192,7 +192,7 @@ Content ready for publication.
 {n} suggestions for consideration.
 ```
 
-## Output Format
+## Output format
 
 ```markdown
 # Content Review: {Title}

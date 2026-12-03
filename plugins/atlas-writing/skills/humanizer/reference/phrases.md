@@ -27,7 +27,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 1. Undue Emphasis on Significance, Legacy, and Broader Trends
+### 1. undue emphasis on significance, legacy, and broader trends
 
 **Words to watch:** stands/serves as, is a testament/reminder, a vital/significant/crucial/pivotal/key role/moment, underscores/highlights its importance/significance, reflects broader, symbolizing its ongoing/enduring/lasting, contributing to the, setting the stage for, marking/shaping the, represents/marks a shift, key turning point, evolving landscape, focal point, indelible mark, deeply rooted
 
@@ -43,7 +43,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 2. Undue Emphasis on Notability and Media Coverage
+### 2. undue emphasis on notability and media coverage
 
 **Words to watch:** independent coverage, local/regional/national media outlets, written by a leading expert, active social media presence
 
@@ -59,7 +59,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 4. Promotional and Advertisement-like Language
+### 4. promotional and advertisement-like language
 
 **Words to watch:** boasts a, vibrant, rich (figurative), profound, enhancing its, showcasing, exemplifies, commitment to, natural beauty, nestled, in the heart of, groundbreaking (figurative), renowned, breathtaking, must-visit, stunning
 
@@ -75,7 +75,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 5. Vague Attributions and Weasel Words
+### 5. vague attributions and weasel words
 
 **Words to watch:** Industry reports, Observers have cited, Experts argue, Some critics argue, several sources/publications (when few cited)
 
@@ -91,7 +91,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 7. Overused "AI Vocabulary" Words
+### 7. overused "AI vocabulary" words
 
 **High-frequency AI words:** Additionally, align with, crucial, delve, emphasizing, enduring, enhance, fostering, garner, highlight (verb), interplay, intricate/intricacies, key (adjective), landscape (abstract noun), pivotal, showcase, tapestry (abstract noun), testament, underscore (verb), valuable, vibrant
 
@@ -109,7 +109,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 19. Collaborative Communication Artifacts
+### 19. collaborative communication artifacts
 
 **Words to watch:** I hope this helps, Of course!, Certainly!, You're absolutely right!, Would you like..., let me know, here is a...
 
@@ -127,7 +127,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 20. Knowledge-Cutoff Disclaimers
+### 20. knowledge-Cutoff disclaimers
 
 **Words to watch:** as of [date], Up to my last training update, While specific details are limited/scarce..., based on available information...
 
@@ -143,7 +143,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 21. Sycophantic/Servile Tone
+### 21. sycophantic/Servile tone
 
 **Problem:** Overly positive, people-pleasing language.
 
@@ -161,7 +161,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 22. Filler Phrases
+### 22. filler phrases
 
 **Before → After:**
 
@@ -174,7 +174,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 23. Excessive Hedging
+### 23. excessive hedging
 
 **Problem:** Over-qualifying statements.
 
@@ -188,7 +188,7 @@ Scan every paragraph for each pattern. Check for **variant forms**, not just the
 
 ---
 
-### 24. Generic Positive Conclusions
+### 24. generic positive conclusions
 
 **Problem:** Vague upbeat endings.
 
@@ -208,7 +208,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 30. Business Jargon
+### 30. Business jargon
 
 **Problem:** Consultant vocabulary that replaces a plain verb with a longer one. It signals effort without adding meaning.
 
@@ -248,7 +248,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 31. Throat-Clearing Openers
+### 31. throat-Clearing openers
 
 **Words to watch:** "Here's the thing:", "Here's what/why/how [X]", "The uncomfortable truth is", "It turns out", "The real [X] is", "Let me be clear", "The truth is,", "I'll say it again:", "I'm going to be honest", "Can we talk about", "Here's what I find interesting", "Here's the problem though", "What most people miss is", "The real question is", "The interesting part is", "The honest answer is", "In the end"
 
@@ -266,7 +266,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 32. Emphasis Crutches
+### 32. emphasis crutches
 
 **Words to watch:** "Full stop.", "Period.", "Let that sink in.", "This matters because", "Make no mistake", "Here's why that matters", "I keep coming back to", "And I mean that"
 
@@ -282,7 +282,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 33. Meta-Commentary and Self-Referential Asides
+### 33. meta-Commentary and self-Referential asides
 
 **Words to watch:** "Hint:", "Plot twist:", "Spoiler:", "You already know this, but", "But that's another post", "X is a feature, not a bug", "Dressed up as", "The rest of this essay explains...", "Let me walk you through...", "In this section, we'll...", "As we'll see...", "I want to explore...", "More on that later"
 
@@ -300,7 +300,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 35. Adverbs and Intensifiers
+### 35. adverbs and intensifiers
 
 **Rule:** default zero adverbs. Keep one only when it carries meaning no other word does ("the merge runs asynchronously" survives, "this is genuinely hard" does not).
 
@@ -324,7 +324,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 36. Lazy Extremes
+### 36. lazy extremes
 
 **Words to watch:** every, always, never, everyone, everybody, nobody, all, none, any
 
@@ -342,7 +342,7 @@ AI detectors don't just look at words. They analyze statistical patterns across 
 
 ---
 
-### 37. Vague Declaratives
+### 37. vague declaratives
 
 **Words to watch:** "The reasons are structural", "The implications are significant", "This is the deepest problem", "The stakes are high", "The consequences are real", "It runs deeper than that"
 

@@ -1,6 +1,6 @@
 ---
 name: images
-description: Still images. Compose AI image-generation prompts (hero images, covers, social cards) and process existing images (crop, remove a background, enhance, optimize). Use for "make a hero image", "write an image prompt", "crop this photo", "remove the background", "optimize this image".
+description: Composes AI image-generation prompts (hero images, covers, social cards) and processes existing images (crop, remove a background, enhance, optimize). Use for "make a hero image", "write an image prompt", "crop this photo", "remove the background", "optimize this image".
 ---
 
 # Images
@@ -26,7 +26,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | A diagram, schema or flowchart | the `diagrams` skill |
 | An animation, a GIF or a film | the `video` skill |
 
-## Canvas Size Quick Reference
+## Canvas size quick reference
 
 | Use Case                    | Size      | Ratio        |
 | --------------------------- | --------- | ------------ |
@@ -42,7 +42,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | Comparison (2 panels)       | 1200x660  | side-by-side |
 | Comparison (detailed)       | 1456x1020 | more space   |
 
-## Output Location
+## Output location
 
 All visual assets go in the content's `resources/` folder:
 
@@ -58,7 +58,7 @@ Reference in content as: `./resources/{filename}`
 
 With no content folder, save to the path the user gives, or to `./resources/` in the current folder. The processing guide runs its commands from its assets folder, so give it every input and output as an absolute path, resolved against the folder the session started in: a relative path there points inside the skill.
 
-## Workflow Chaining
+## Workflow chaining
 
 Visual tools compose together for common workflows:
 
@@ -74,9 +74,9 @@ Always read the project's visual identity first for brand colors and style defau
 
 ## Visual identity
 
-Read the project's visual identity first and use its colours and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colours (primary and secondary), the style and the mood, and use the answers for this asset only.
+Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
 
-An image that belongs to no project skips the paragraph above: read no visual identity and make no offer to define one. Processing needs no colours. For a prompt, take the colours and style from the request, and ask the colour, style, mood and rendering questions of `guides/ai-prompting.md` only for what it leaves open, as choices for this image alone. Tell the user in one line that no project visual identity was used.
+An image that belongs to no project skips the paragraph above: read no visual identity and make no offer to define one. Processing needs no colors. For a prompt, take the colors and style from the request, and ask the color, style, mood and rendering questions of `guides/ai-prompting.md` only for what it leaves open, as choices for this image alone. Tell the user in one line that no project visual identity was used.
 
 ## Outside Claude Code
 

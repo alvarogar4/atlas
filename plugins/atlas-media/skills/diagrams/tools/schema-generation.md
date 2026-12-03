@@ -1,4 +1,4 @@
-# Schema Generation
+# Schema generation
 
 `{SKILL_DIR}` in this file is the `diagrams` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
 
@@ -8,7 +8,7 @@ Generate pixel-perfect diagrams and schemas as PNG images from HTML+CSS.
 
 ## Workflow
 
-1. **Create HTML file** in `${CONTENT_FOLDER}/resources/{NN}-{name}.html`
+1. **Create HTML file** in `{CONTENT_FOLDER}/resources/{NN}-{name}.html`
 2. **Run generator** from skill folder, as one command so the output folder is resolved to an absolute path before the `cd` and handed to the renderer in quotes:
    ```bash
    OUT="$(cd "${CONTENT_FOLDER}/resources" && pwd)" &&
@@ -16,19 +16,19 @@ Generate pixel-perfect diagrams and schemas as PNG images from HTML+CSS.
    { [ -d node_modules ] || bun install; } &&
    bun generate-pngs.mjs "$OUT"
    ```
-3. **Quality check** (MANDATORY - do not skip):
+3. **Quality check** (required):
 
    Read the generated PNG using the `Read` tool and verify ALL of the following before delivering:
 
    **Layout & spacing:**
-   - Content fills the canvas — no more than 5-8% margin on any side
+   - Content fills the canvas: no more than 5-8% margin on any side
    - Grid/layout is centered both horizontally and vertically
    - Elements are visually connected, not floating in isolation
    - No large empty gaps between content sections
 
    **Connections & lines:**
    - Every arrow/line actually start from the source and reaches its target element (verify coordinates match)
-   - Prefer CSS connections (gradient divs, borders, pseudo-elements with `::before`/`::after`) over SVG paths — SVG coordinates easily desync from CSS-positioned elements
+   - Prefer CSS connections (gradient divs, borders, pseudo-elements with `::before`/`::after`) over SVG paths: SVG coordinates easily desync from CSS-positioned elements
    - If SVG is used: double-check that path start/end points align with the actual rendered position of HTML elements
 
    **Text readability:**
@@ -38,13 +38,13 @@ Generate pixel-perfect diagrams and schemas as PNG images from HTML+CSS.
    - All text has sufficient contrast against its background (WCAG tests)
 
    **Visual consistency:**
-   - No emojis in professional/technical diagrams — use icons or shapes instead
+   - No emojis in professional/technical diagrams: use icons or shapes instead
    - Consistent color usage following the color mapping below
    - Consistent border-radius, padding, and shadow across similar elements
 
    If ANY check fails: edit HTML/CSS → re-run generator → re-verify. Only deliver when all checks pass.
 
-## Color Mapping
+## Color mapping
 
 Map visual-identity.md colors to CSS variables:
 
@@ -59,7 +59,7 @@ Map visual-identity.md colors to CSS variables:
 | Primary               | `--primary`                 |
 | Accent                | `--accent`                  |
 
-## Design Patterns
+## Design patterns
 
 **Box/Card:**
 
@@ -129,7 +129,7 @@ Map visual-identity.md colors to CSS variables:
 }
 ```
 
-## File Naming
+## File naming
 
 ```
 {NN}-{description}.html    # Source HTML

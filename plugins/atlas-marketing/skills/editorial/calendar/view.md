@@ -1,4 +1,4 @@
-# Calendar: View
+# Calendar: view
 
 **Purpose**: View the calendar that covers the current week, with theme balance.
 
@@ -16,7 +16,7 @@ WEEK=$(date '+%G-W%V')
 
 2. **Find current quarter content:**
 
-`{CONTENT_DIR}` is the project's content folder: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (`../content/SKILL.md` → Content Folder Discovery).
+`{CONTENT_DIR}` is the project's content folder: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (`../content/SKILL.md` → Content folder discovery).
 
 ```bash
 # List content folders (match their dates against the calendar's weeks)

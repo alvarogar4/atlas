@@ -1,8 +1,8 @@
-# Obsidian Features Reference
+# Obsidian features reference
 
 **This is the reference** for Obsidian-specific features available in brain notes. All notes remain standard markdown-compatible; these features enhance the experience when viewing in Obsidian.
 
-## Link Format
+## Link format
 
 Atlas uses **standard relative markdown links** exclusively:
 
@@ -39,7 +39,7 @@ Callouts render as styled blockquotes in Obsidian and as regular blockquotes els
 > Foldable callout (- collapsed, + expanded).
 ```
 
-### Callout Types
+### Callout types
 
 | Type | Use in brain notes |
 |------|-------------------|
@@ -49,14 +49,14 @@ Callouts render as styled blockquotes in Obsidian and as regular blockquotes els
 | `tip` | Practical advice, shortcuts |
 | `example` | Concrete illustrations |
 | `question` | Open questions, things to revisit |
-| `todo` | Action items |
+| `to-do` | Action items |
 | `success` | Wins, validated assumptions |
 | `failure` | Failed experiments, lessons learned |
 | `quote` | External quotes with attribution |
 | `abstract` | Executive summaries, TLDRs |
 | `bug` | Known issues, things to fix |
 
-### Nesting Callouts
+### Nesting callouts
 
 ```markdown
 > [!question] Should we expand to enterprise?
@@ -131,7 +131,7 @@ cssclasses:
 | `aliases` | Alternative names for the note; Obsidian suggests these in link autocomplete |
 | `cssclasses` | Apply custom CSS styling to specific notes |
 
-### Tag Syntax
+### Tag syntax
 
 Tags support hierarchy via forward slashes:
 
@@ -156,7 +156,7 @@ Interact with Obsidian vaults through its command line when Obsidian is running.
 - The CLI includes `eval` and developer commands that run code inside the app, so switching it on is the user's decision. Never do it for them
 - Falls back to standard file operations (grep, read) if unavailable
 
-### Key Commands
+### Key commands
 
 ```bash
 # Read a note
@@ -194,7 +194,7 @@ obsidian properties
 - Search results are not ranked: it lists the notes that match, like `grep -l`. For search it does the same job as grep, with Obsidian's operators.
 - `path=` is exact (`folder/note.md` from the vault root); `file=` resolves a name the way a wikilink does.
 
-### Vault Targeting
+### Vault targeting
 
 ```bash
 # Target a specific vault (defaults to most recently focused)
@@ -203,7 +203,7 @@ obsidian vault="My Vault" search query="test"
 
 Without `vault=`, the CLI answers for whichever vault was focused last. Always pass the name of the vault whose path is `{BRAIN_PATH}` (`obsidian vaults verbose`).
 
-### CLI vs File Operations
+### CLI vs file operations
 
 | Operation | Obsidian CLI | File Fallback |
 |-----------|-------------|---------------|
@@ -216,7 +216,7 @@ Without `vault=`, the CLI answers for whichever vault was focused last. Always p
 
 Use the CLI where it answers something files cannot (links, tags, properties) or where the user wants the change made through the app, and only when the prerequisites above hold. Otherwise use file operations, silently. For search, pick the tool by the request: `reference/search-tools.md`.
 
-## Defuddle (Web Content Extraction)
+## Defuddle (Web content extraction)
 
 Extract clean markdown from web pages, stripping navigation, ads, and clutter:
 

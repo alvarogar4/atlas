@@ -1,4 +1,4 @@
-# SWOT Analysis
+# SWOT analysis
 
 Best for: Understanding current position, strategic planning
 
@@ -67,7 +67,7 @@ What obstacles do we face? What are competitors doing?
 {How to minimize weaknesses and avoid threats}
 ```
 
-## When to Use
+## When to use
 
 - Annual planning sessions
 - New initiative evaluation

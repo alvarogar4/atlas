@@ -1,6 +1,6 @@
 ---
 name: diagrams
-description: Diagrams rendered to PNG from HTML and CSS, such as architecture diagrams, flowcharts, comparisons, data visuals and UI mockups. Use for "draw a diagram of X", "make a flowchart", "create an architecture diagram", "visualize this comparison". For posts, docs and READMEs. Not for Excalidraw files or other editable diagrams.
+description: Renders diagrams to PNG from HTML and CSS for posts, docs and READMEs, such as architecture diagrams, flowcharts, comparisons, data visuals and UI mockups. Use for "draw a diagram of X", "make a flowchart", "create an architecture diagram", "visualize this comparison". Not for Excalidraw files or other editable diagrams.
 ---
 
 # Diagrams
@@ -46,13 +46,13 @@ A diagram made for a piece of content goes in that content folder's `resources/`
 
 `{CONTENT_FOLDER}` is the content folder the diagram is for, as an absolute path: the one the content workflow is working in, or the one the user names. `{NN}` follows the numbering of the assets already in `resources/`. Reference the PNG in the content as `./resources/{filename}`.
 
-With no content folder, save both files to the path the user gives, or to `./resources/` in the current folder. The guide writes `${CONTENT_FOLDER}/resources` in its steps: use the folder you chose in its place, as an absolute path. Resolve a relative one against the folder the session started in, never against the assets folder the guide runs its commands from: a relative path there points inside the skill.
+With no content folder, save both files to the path the user gives, or to `./resources/` in the current folder. The guide writes `{CONTENT_FOLDER}/resources` in its steps: use the folder you chose in its place, as an absolute path. Resolve a relative one against the folder the session started in, never against the assets folder the guide runs its commands from: a relative path there points inside the skill.
 
 ## Visual identity
 
-Read the project's visual identity first and use its colours and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colours (primary and secondary), the style and the mood, and use the answers for this asset only.
+Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
 
-A diagram that belongs to no project skips the paragraph above: read no visual identity, make no offer and ask no question about one. Fill the template's empty colour variables with a plain, readable palette, or with the colours the request gives, and tell the user in one line that no project visual identity was used.
+A diagram that belongs to no project skips the paragraph above: read no visual identity, make no offer and ask no question about one. Fill the template's empty color variables with a plain, readable palette, or with the colors the request gives, and tell the user in one line that no project visual identity was used.
 
 ## Outside Claude Code
 

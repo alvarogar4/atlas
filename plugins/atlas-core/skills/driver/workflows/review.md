@@ -1,4 +1,4 @@
-# Workflow: Review
+# Workflow: review
 
 Periodic reviews at three cadences. Determine the period from the conversation:
 
@@ -25,10 +25,10 @@ Before step 1, read on your own whatever the user keeps the day in: their task o
 **Accounts.** If the `atlas-customers:customer-success` skill is available and the user owns client accounts, load it, run its Account review (Daily for the wrap-up, Weekly for the weekly review) and put the lines it returns under an `## Accounts` heading. If it is not available, leave the section out and do not mention it.
 
 1. **Questions**: ask the user everything you can't answer from those sources: open or unclosed blocks, background work and its results, why something moved or didn't happen. One message, short list.
-2. **Verify**: check the day's file is complete (blocks with planned vs actual, per-topic notes, open items, tomorrow, to-do delta). In the user's task system, close only the items that belong to the reviewed day and whose outcome the user confirmed, with what actually happened. Never close an item created during this review or dated after the reviewed day. Give each carry-over its new date, and its goal if it has none yet (propose it in step 1), where rule 8 of **Brain** says: the existing to-do or task gets the new date in place (in `.todos/`, its line moves); create a new one only for a distinct remainder, never a second copy (and never in the review file: it holds context, not to-dos). Then write the missing pieces.
+2. **Verify**: check the day's file is complete (blocks with planned vs actual, per-topic notes, open items, tomorrow, to-do delta). In the user's task system, close only the items that belong to the reviewed day and whose outcome the user confirmed, with what actually happened. Never close an item created during this review or dated after the reviewed day. Give each carry-over its new date, and its goal if it has none yet (propose it in step 1), where rule 8 of **Brain** says: the existing to-do or task gets the new date in place (in `.to-dos/`, its line moves); create a new one only for a distinct remainder, never a second copy (and never in the review file: it holds context, not to-dos). Then write the missing pieces.
 3. **Conclusions**: give your read on the day: what moved, what slipped and why, patterns across days, risks for tomorrow. Benchmark against the plan and the user's own rules, not an ideal day. The user corrects what's off and you discuss it.
 
-   **STOP AND WAIT.** Send the questions of step 1 and the read of step 3, then wait for the user's answer. Do this even when the request sounds complete ("nothing else"): the read is theirs to agree. Until they agree it, the day's file is at most a draft: write no "Read on the day", and run no `git commit` or `git push`.
+   **Stop and wait.** Send the questions of step 1 and the read of step 3, then wait for the user's answer. Do this even when the request sounds complete ("nothing else"): the read is theirs to agree. Until they agree it, the day's file is at most a draft: write no "Read on the day", and run no `git commit` or `git push`.
 4. **Final**, only after the user agreed the read: write the agreed conclusions into the file's "Read on the day" section, set `status: final`, and save. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there.
 
 Keep the day's file as a draft during the day if the user shares notes; the wrap-up turns it into the final version.

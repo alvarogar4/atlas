@@ -1,4 +1,4 @@
-# Entity: Competitor Profile
+# Entity: competitor profile
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Competitor profiles document companies that compete in the same space. Each prof
 
 ## Storage
 
-- **Path**: `{PROJECT_PATH}/competitors/{slug}.md` — one file per competitor
+- **Path**: `{PROJECT_PATH}/competitors/{slug}.md`, one file per competitor
 - **Type**: Collection (multiple per project)
 - **Slug rule**: Lowercase, spaces to hyphens, strip non-alphanumeric except hyphens
 
@@ -30,7 +30,7 @@ Use the Competitor Profile template from `templates/competitor.md`.
 
 Read `{PROJECT_PATH}/context.md` before creating a competitor profile. This provides comparison context for the differentiation section.
 
-## Research Enrichment
+## Research enrichment
 
 When creating a competitor, start the `researcher` agent to gather real data before writing the profile:
 
@@ -48,11 +48,11 @@ Return the Research block defined in your instructions, every finding with its U
 
 If the agent type is not available, follow `agents/researcher.md` yourself.
 
-Merge the researcher's findings with what the user provided. Present the combined profile to the user for confirmation before saving — the user may disagree with or want to adjust the researcher's findings.
+Merge the researcher's findings with what the user provided. Present the combined profile to the user for confirmation before saving: the user may disagree with or want to adjust the researcher's findings.
 
 ## Management
 
-- **Create**: Read project context first. Ask for competitor name and website. Start the `researcher` agent to enrich (Research Enrichment above). Merge user input with research findings. Present for confirmation. Check if slug exists (offer overwrite or cancel). Create `competitors/` directory if needed. Write using template.
+- **Create**: Read project context first. Ask for competitor name and website. Start the `researcher` agent to enrich (Research enrichment above). Merge user input with research findings. Present for confirmation. Check if slug exists (offer overwrite or cancel). Create `competitors/` directory if needed. Write using template.
 - **List**: Read all `.md` files in competitors directory. Display table: name, core offering, positioning, our differentiation.
 - **Edit**: Find by name or slug. Show current values. Ask which sections to update. Preserve unchanged sections. Update `updated` timestamp.
 - **Delete**: Confirm before deleting. Unlike themes, competitors are hard-deleted (no archive).

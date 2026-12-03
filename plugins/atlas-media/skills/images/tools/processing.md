@@ -1,4 +1,4 @@
-# Image Processing
+# Image processing
 
 `{SKILL_DIR}` in this file is the `images` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
 
@@ -6,14 +6,14 @@ Process and enhance images for marketing content using CLI tools.
 
 **Use this for**: Cropping photos, removing backgrounds, enhancing brightness/contrast, sharpening, and optimizing file size.
 
-## Setup (First Time Only)
+## Setup (First time only)
 
 ```bash
 cd {SKILL_DIR}/tools/processing-assets
 bun install
 ```
 
-## Available Tools
+## Available tools
 
 Run all commands from the assets directory:
 
@@ -23,7 +23,7 @@ cd {SKILL_DIR}/tools/processing-assets
 
 The examples below use short file names. In a real run, every input file, input folder and output path (`-o`, or the second file of `remove-bg`) is an absolute path in double quotes, resolved before the `cd` against the folder the session started in: after the `cd`, a relative path points inside this assets folder.
 
-### 1. Crop (`bun crop`)
+### 1. crop (`bun crop`)
 
 Crop images by aspect ratio or edge percentages.
 
@@ -50,7 +50,7 @@ bun crop photo.png -r 16:9 -o hero.png
 
 **Output naming**: `{name}-{ratio}.{ext}` or `{name}-cropped.{ext}`
 
-### 2. Remove Background (`bun remove-bg`)
+### 2. remove background (`bun remove-bg`)
 
 AI-powered background removal. Outputs PNG with transparency.
 
@@ -67,7 +67,7 @@ bun remove-bg ./portraits
 
 **Output naming**: `{name}_nobg.png`
 
-### 3. Polish (`bun polish`)
+### 3. polish (`bun polish`)
 
 Enhance brightness, contrast, saturation, and sharpness.
 
@@ -92,7 +92,7 @@ bun polish ./images --auto
 
 **Output naming**: `{name}-polished.{ext}`
 
-### 4. Optimize (`bun optimize`)
+### 4. optimize (`bun optimize`)
 
 Compress and convert images for web.
 
@@ -113,9 +113,9 @@ bun optimize ./images
 
 **Output naming**: `{name}.webp` or `{name}-optimized.{ext}`
 
-## Common Workflows
+## Common workflows
 
-### Prepare Portrait for Website
+### Prepare portrait for website
 
 ```bash
 cd {SKILL_DIR}/tools/processing-assets
@@ -126,7 +126,7 @@ bun polish portrait_nobg-1x1.png --auto
 bun optimize portrait_nobg-1x1-polished.png
 ```
 
-### Prepare Blog Hero Image
+### Prepare blog hero image
 
 ```bash
 bun crop photo.jpg -r 2:1

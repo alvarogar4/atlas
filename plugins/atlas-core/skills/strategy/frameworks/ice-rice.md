@@ -1,14 +1,14 @@
-# ICE & RICE Scoring
+# ICE & RICE scoring
 
 Prioritization frameworks for initiatives, features, and product decisions.
 
-## ICE Scoring
+## ICE scoring
 
 For prioritizing initiatives and features.
 
 **Formula**: ICE Score = (Impact + Confidence + Ease) / 3
 
-### Scoring Criteria
+### Scoring criteria
 
 | Score | Impact | Confidence | Ease |
 |-------|--------|------------|------|
@@ -38,7 +38,7 @@ For prioritizing initiatives and features.
 - Items with ICE < 5: Reconsider or backlog
 ```
 
-## RICE Scoring
+## RICE scoring
 
 For product prioritization with reach consideration.
 
@@ -72,7 +72,7 @@ For product prioritization with reach consideration.
 - {Item requiring validation before committing}
 ```
 
-## When to Use Which
+## When to use which
 
 - **ICE**: Quick prioritization, smaller teams, internal initiatives
 - **RICE**: Product roadmaps, larger teams, customer-facing features where reach matters

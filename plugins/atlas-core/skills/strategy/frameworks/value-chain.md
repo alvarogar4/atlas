@@ -1,4 +1,4 @@
-# Value Chain Analysis
+# Value Chain analysis
 
 Best for: Understanding internal operations, competitive advantage
 
@@ -82,7 +82,7 @@ Purchasing inputs and resources
 {Activities that could be better integrated}
 ```
 
-## When to Use
+## When to use
 
 - Cost reduction initiatives
 - Process improvement

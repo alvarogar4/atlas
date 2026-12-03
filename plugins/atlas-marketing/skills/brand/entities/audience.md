@@ -1,4 +1,4 @@
-# Entity: Audience Persona
+# Entity: audience persona
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Audience personas define target user segments with their demographics, goals, pa
 
 ## Storage
 
-- **Path**: `{PROJECT_PATH}/marketing/audiences/{slug}.md` — one file per persona
+- **Path**: `{PROJECT_PATH}/marketing/audiences/{slug}.md`, one file per persona
 - **Type**: Collection (multiple per project)
 - **Slug rule**: Lowercase, spaces to hyphens, strip non-alphanumeric except hyphens
 
@@ -37,6 +37,6 @@ Read `{PROJECT_PATH}/context.md` before creating a persona. This informs who the
 
 ## Integration
 
-- **Content planning** (`../content/workflow/plan.md`): Audience personas inform channel selection and messaging alignment
+- **Content planning** (`../content/workflows/plan.md`): Audience personas inform channel selection and messaging alignment
 - **Brand voice** (`marketing/brand-voice.md`): Personas reference brand voice for tone consistency
 - **Calendar planning**: Personas help validate content relevance to target segments

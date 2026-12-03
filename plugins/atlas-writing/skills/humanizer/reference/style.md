@@ -13,9 +13,9 @@ Typographic and formatting patterns. Every one of these is caught deterministica
 
 ---
 
-### 13. Em Dashes (zero tolerance)
+### 13. em dashes (zero tolerance)
 
-**Rule:** ZERO em dashes (`—`) allowed. Replace every instance with a comma, period, colon, or parentheses. No exceptions.
+**Rule:** No em dashes (`—`) allowed. Replace every instance with a comma, period, colon, or parentheses. No exceptions.
 
 **Problem:** LLMs use em dashes far more than humans, mimicking "punchy" sales writing. AI detectors specifically flag em dash frequency.
 
@@ -29,7 +29,7 @@ Typographic and formatting patterns. Every one of these is caught deterministica
 
 ---
 
-### 14. Overuse of Boldface
+### 14. overuse of boldface
 
 **Problem:** AI chatbots emphasize phrases in boldface mechanically.
 
@@ -43,7 +43,7 @@ Typographic and formatting patterns. Every one of these is caught deterministica
 
 ---
 
-### 15. Inline-Header Vertical Lists
+### 15. inline-Header vertical lists
 
 **Problem:** AI outputs lists where items start with bolded headers followed by colons.
 
@@ -59,7 +59,7 @@ Typographic and formatting patterns. Every one of these is caught deterministica
 
 ---
 
-### 16. Title Case in Headings
+### 16. title case in headings
 
 **Problem:** AI chatbots capitalize all main words in headings.
 
@@ -73,7 +73,7 @@ Typographic and formatting patterns. Every one of these is caught deterministica
 
 ---
 
-### 17. Emojis
+### 17. emojis
 
 **Problem:** AI chatbots often decorate headings or bullet points with emojis.
 
@@ -89,7 +89,7 @@ Typographic and formatting patterns. Every one of these is caught deterministica
 
 ---
 
-### 18. Curly quotation marks and apostrophes
+### 18. curly quotation marks and apostrophes
 
 **Problem:** ChatGPT uses curly quotes ("\u201c...\u201d") and curly apostrophes (\u2019) instead of straight quotes ("...") and straight apostrophes (').
 

@@ -1,11 +1,11 @@
-# Knowledge Base Folder Structure
+# Knowledge base folder structure
 
 This is the default Atlas layout: the one map of the whole brain. A plugin that works without `atlas-core` carries only the part it owns.
 
 > [!important] A project's `STRUCTURE.md` overrides this document.
-> If the task's project has a `STRUCTURE.md` at its root (`{PROJECT_PATH}/STRUCTURE.md`), that file is **authoritative** for that project's folder layout, file naming, frontmatter, and cross-link style. Use this document only as the fallback for whatever the project's `STRUCTURE.md` does not specify. See `SKILL.md` → [Project Structure Spec](../SKILL.md#project-structure-spec).
+> If the task's project has a `STRUCTURE.md` at its root (`{PROJECT_PATH}/STRUCTURE.md`), that file is **authoritative** for that project's folder layout, file naming, frontmatter, and cross-link style. Use this document only as the fallback for whatever the project's `STRUCTURE.md` does not specify. See `SKILL.md` → [Project structure spec](../SKILL.md#project-structure-spec).
 
-## Brain Root
+## Brain root
 
 ```
 {BRAIN_PATH}/
@@ -43,14 +43,14 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 | --- | --- |
 | `inbox/`, `areas/`, `resources/`, `archives/`, `projects/{name}/README.md`, `context.md`, `dashboard.base`, `competitors/` | `atlas-core:second-brain` |
 | `areas/reviews/` | `atlas-core:driver` (day plan, daily, weekly, monthly) and `atlas-core:strategy` (quarterly, annual) |
-| `.todos/{YYYY-MM-DD}.md` | Every skill that creates a to-do, only when the user has no to-do tool (rule 8 of **Brain**) |
+| `.to-dos/{YYYY-MM-DD}.md` | Every skill that creates a to-do, only when the user has no to-do tool (rule 8 of **Brain**) |
 | `areas/decisions/`, `areas/{area}/decisions/`, `resources/strategy/`, `projects/{name}/strategy/` | `atlas-core:strategy` |
 | `projects/{name}/marketing/brand-voice.md`, `visual-identity.md`, `audiences/` | `atlas-marketing:brand` |
 | `projects/{name}/marketing/themes/`, `calendars/`, `ideas/` | `atlas-marketing:editorial` |
 | `projects/{name}/marketing/content/` | `atlas-marketing:content` and `content-review`; `resources/` inside a content folder is filled by `atlas-media` |
 | `.rules/` | The user. Agents read it on demand and never capture into it |
 
-## Git Isolation
+## Git isolation
 
 Projects that need their own git history (e.g., client projects, open-source work) can have a separate git repo inside their `projects/{name}/` folder. Add the project folder to the brain's `.gitignore`:
 
@@ -60,11 +60,11 @@ projects/acme-app/
 projects/client-project/
 ```
 
-These projects are managed identically to any other project — the only difference is git tracking.
+These projects are managed identically to any other project: the only difference is git tracking.
 
 **Brain-level PARA** (inbox, areas, resources, archives) always uses `ATLAS_BRAIN_PATH`, whatever project the task is about.
 
-## Project Structure
+## Project structure
 
 Each project under `projects/{project-name}/`:
 
@@ -110,7 +110,7 @@ Each project under `projects/{project-name}/`:
 
 **Principle**: Business assets (context, strategy/, competitors/) at project root. Marketing assets inside `marketing/`.
 
-## Directory Creation Commands
+## Directory creation commands
 
 ```bash
 # Brain-level directories
@@ -129,13 +129,13 @@ mkdir -p {PROJECT_PATH}/marketing/themes/_archived
 mkdir -p {PROJECT_PATH}/marketing/content
 ```
 
-## File Naming Convention
+## File naming convention
 
 ```
 YYYY-MM-DD-{kebab-case-topic}.md
 ```
 
-## Frontmatter Template
+## Frontmatter template
 
 ```yaml
 ---
@@ -166,7 +166,7 @@ related:
 
 See `reference/cross-referencing.md` for what to link in `related` and tag guidelines.
 
-## Categorization Guide
+## Categorization guide
 
 | If it has...           | Put in...    |
 | ---------------------- | ------------ |
@@ -180,7 +180,7 @@ See `reference/cross-referencing.md` for what to link in `related` and tag guide
 
 File operations always work. The Obsidian CLI adds links, tags and daily notes when the app is already running and the user has the CLI switched on (`reference/obsidian.md`). For search, pick the tool by the request: `reference/search-tools.md`.
 
-### Search Notes
+### Search notes
 
 ```bash
 # Files (always)
@@ -194,7 +194,7 @@ obsidian backlinks file="{note}"
 # Questions and topics: QMD, when available (reference/qmd.md)
 ```
 
-### Read & Append Notes
+### Read & append notes
 
 ```bash
 # Files (always)
@@ -205,14 +205,14 @@ obsidian read file="{note}"
 obsidian append file="{note}" content="{content}"
 ```
 
-### Daily Notes
+### Daily notes
 
 ```bash
 obsidian daily:read
 obsidian daily:append content="- [ ] {task}"
 ```
 
-### Recent Activity
+### Recent activity
 
 ```bash
 # Modified this week
@@ -240,7 +240,7 @@ The templates, and the definitions of how each file is created and managed, live
 | Brand voice, visual identity and audience | `atlas-marketing:brand` |
 | Theme, calendar and ideas | `atlas-marketing:editorial` |
 
-## Tag Conventions
+## Tag conventions
 
 Broad categories. Hierarchical tags via `/` are supported for sub-categorization:
 

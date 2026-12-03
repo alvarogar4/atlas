@@ -1,6 +1,6 @@
 ---
 name: driver
-description: Runs the user's day and periods. Plans the day ("plan my day", "prep the day", "daily organization", "what should I do today") by reading the calendar, to-dos, mail, chat and open work, briefing the user and building a schedule of deep work blocks and pomodoros, each task with an agreed goal. During the day it stays the user's driver and hands any work to a subagent or another session instead of doing it. Also the daily wrap-up ("wrap up", "close the day", "how was today"), the weekly review ("weekly review", "how was this week") and the monthly review. Never for reviewing a document, a draft, a plan, code or an account. A bare "review this" or "review this plan" is not for this skill.
+description: Plans the user's day and runs their periodic reviews. Reads the calendar, to-dos, mail, chat and open work, briefs the user and builds a schedule of deep work blocks and pomodoros, each task with an agreed goal; during the day it hands any work to a subagent or another session instead of doing it. Also runs the daily wrap-up, the weekly review and the monthly review. Use for "plan my day", "prep the day", "daily organization", "what should I do today", "wrap up", "close the day", "how was today", "weekly review", "how was this week", "monthly review". Not for reviewing a document, a draft, a plan, code or an account; a bare "review this" or "review this plan" goes elsewhere.
 ---
 
 # Driver

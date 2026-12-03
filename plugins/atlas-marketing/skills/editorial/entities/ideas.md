@@ -1,4 +1,4 @@
-# Entity: Post Ideas
+# Entity: post ideas
 
 ## Purpose
 
@@ -35,5 +35,5 @@ Status lives only in the idea's own row, never copied elsewhere:
 ## Integration
 
 - **Calendar planning** (`calendar/plan.md`): builds the bench from open ideas and marks the ones it schedules.
-- **Content results** (`../content/workflow/results.md`): marks the idea Published.
+- **Content results** (`../content/workflows/results.md`): marks the idea Published.
 - **Capture** (`atlas-core:second-brain`, when installed): post ideas for a known project go here instead of `inbox/`.

@@ -1,4 +1,4 @@
-# Entity: Project
+# Entity: project
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Projects are isolated silos for different businesses or clients. Each project co
 
 ## Storage
 
-- **Path**: `{BRAIN_PATH}/projects/{name}/` — one directory per project
+- **Path**: `{BRAIN_PATH}/projects/{name}/`, one directory per project
 - **Type**: Collection (multiple per brain)
 - **Name rule**: kebab-case (lowercase, hyphens, numbers only)
 
@@ -21,7 +21,7 @@ Use the Project README template from `templates/readme.md` when creating.
 - **Link a folder**: when the user works on a project from a folder whose path does not contain the project's name, offer to add one line to the config file: `ATLAS_PATH_<NAME>=<absolute path>`, with `<NAME>` the project name in upper case and `-` written as `_`. Append it as a new line, and leave any line that maps another folder to the same project. Write it only on a yes.
 - **Info**: Show project overview, context summary, content stats, and recent activity.
 
-## Create Flow
+## Create flow
 
 ### Setup
 
@@ -45,7 +45,7 @@ Run **Brain** from SKILL.md.
 
 3. Generate README.md using template from `templates/readme.md`.
 
-4. Generate `dashboard.base` using the Default Project Dashboard Template from `reference/obsidian-bases.md`. This provides an Obsidian Bases view with Recent Activity, Content Pipeline, and Strategy & Competitors tabs.
+4. Generate `dashboard.base` using the Default project dashboard template from `reference/obsidian-bases.md`. This provides an Obsidian Bases view with Recent activity, Content Pipeline, and Strategy & Competitors tabs.
 
 5. Output:
 
@@ -73,7 +73,7 @@ Next steps (recommended order):
 Want to start defining the project context?
 ```
 
-## List Flow
+## List flow
 
 ### Setup
 
@@ -102,7 +102,7 @@ Projects:
 Name a project in your request to work on it.
 ```
 
-## Info Flow
+## Info flow
 
 ### Setup
 

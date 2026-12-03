@@ -1,4 +1,4 @@
-# Video Generation
+# Video generation
 
 `{SKILL_DIR}` in this file is the `video` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
 
@@ -18,7 +18,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
 `{NN}-{name}` below follows the content folder's numbering, shared with diagrams (`01-architecture.png`, `02-agent-flow.mp4`).
 
-1. **Read the visual identity** (`${PROJECT_PATH}/marketing/visual-identity.md`) (or follow **Visual identity** in SKILL.md when the file does not exist) and find the brand font files (`.woff2`). The template ships with dark Blueprint-style defaults; replace them with the project's.
+1. **Read the visual identity** (`{PROJECT_PATH}/marketing/visual-identity.md`) (or follow **Visual identity** in SKILL.md when the file does not exist) and find the brand font files (`.woff2`). The template ships with dark Blueprint-style defaults; replace them with the project's.
 
 2. **Write the storyboard first**, in the content folder as `resources/{NN}-{name}-storyboard.md`. Get the user's OK on it before animating if the post depends on the beats.
 
@@ -53,7 +53,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
    Each format is its own composition with its own layout, never a crop or a scale of another. A 1080x1920 story needs larger figures and labels (`fig`, `label`), fewer elements side by side, a stacked flow and labels moved out of the dots' new path. The starter's `Video` and `Story` layouts show the difference. Remove formats the post doesn't use.
 
-5. **Check stills before rendering** (MANDATORY). Render one frame per beat plus the transition midpoint, then `Read` the contact sheet. Then render a strip every 2 frames around the fastest transition: labels and moving dots collide between beats, not on them.
+5. **Check stills before rendering** (required). Render one frame per beat plus the transition midpoint, then `Read` the contact sheet. Then render a strip every 2 frames around the fastest transition: labels and moving dots collide between beats, not on them.
 
    ```bash
    bun stills ${SCRATCH}/{NN}-{name} 10 60 130 200
@@ -64,7 +64,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
    Fix layout here. A still takes seconds; a full render takes a minute.
 
-6. **Blind review** (MANDATORY). The agent that built the scene sees what it meant to draw. Hand the beat contact sheet of each format to a fresh subagent that has not seen the storyboard or the code, with this prompt:
+6. **Blind review** (required). The agent that built the scene sees what it meant to draw. Hand the beat contact sheet of each format to a fresh subagent that has not seen the storyboard or the code, with this prompt:
 
    ```
    You are reviewing a short silent animation from its contact sheet.
@@ -108,7 +108,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
 10. **Hand off with what still needs a human**: defects left open after the review rounds, any `Sources:` line you could not verify, and, if the video has sound, that nobody has listened to it yet (an agent can't). The video is done when this list is empty or the user accepts it, not when the render command exits.
 
-## Quality Checks
+## Quality checks
 
 Check every item on the stills and again on the GIF sheet. If one fails: edit, re-run stills, re-render.
 
@@ -140,7 +140,7 @@ Check every item on the stills and again on the GIF sheet. If one fails: edit, r
 - Solid filled shapes (`fill={T.surface}` plus a stroke) instead of outline icons; outlines disappear in GIF compression.
 - No emoji, no logos of third parties unless the brand guide allows them.
 
-## Formats and Limits
+## Formats and limits
 
 | Channel    | File  | Canvas    | `FORMATS` id | Notes                                                    |
 | ---------- | ----- | --------- | ------------ | -------------------------------------------------------- |
@@ -168,7 +168,7 @@ Off by default. X plays the GIF, which has no sound; LinkedIn and the blog autop
 4. **Check the numbers `render` prints.** For a music bed, aim for -16 to -14 LUFS integrated. Cue-only audio reads low on LUFS, so check that its peak sits between -10 and -1 dB (above -1 clips on phone speakers).
 5. **Say in the handoff that nobody has listened to it yet.** Ask the user to listen once with their eyes closed: if it has no shape without the picture, the sound isn't finished.
 
-## Kit Reference (`src/kit.tsx`)
+## Kit reference (`src/kit.tsx`)
 
 | Export | What it does |
 | --- | --- |
@@ -188,7 +188,7 @@ Off by default. X plays the GIF, which has no sound; LinkedIn and the blog autop
 
 The template's `Scene.tsx` uses all of them. For a larger scene, start from a `resources/*-src/` folder this tool saved for an earlier post.
 
-## File Naming
+## File naming
 
 ```
 {NN}-{description}-storyboard.md   # Says, beats with states, sources

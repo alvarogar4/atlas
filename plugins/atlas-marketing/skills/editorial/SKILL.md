@@ -1,6 +1,6 @@
 ---
 name: editorial
-description: What to publish and when. Content themes, the content calendar (plan the next one, view the current one) and the pool of post ideas. Use for "plan the content calendar", "what is scheduled this week", "add a theme", "save these post ideas", "which ideas are open".
+description: Decides what to publish and when. Manages content themes, the content calendar (plan the next one, view the current one) and the pool of post ideas. Use for "plan the content calendar", "what is scheduled this week", "add a theme", "save these post ideas", "which ideas are open".
 ---
 
 # Editorial
@@ -28,7 +28,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `{PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
 
 ## How it fits
 

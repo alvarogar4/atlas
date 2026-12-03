@@ -1,4 +1,4 @@
-# Workflow: Plan the day
+# Workflow: plan the day
 
 **Purpose**: Start the day with a plan the user agreed, built from everything that is open, so nothing stays as "I'll remember". The plan fits the hours the user has that day. Deep work gets protected blocks, light work goes into pomodoros, and every open item leaves the session with a time, a new date or an explicit drop.
 
@@ -17,13 +17,13 @@
 
 ## Process
 
-### 1. Get the day, the time and the hours
+### 1. get the day, the time and the hours
 
 Run `date` for the local time and time zone. The **planned day** is today, or tomorrow when the user plans it the evening before; every step below uses that day (its due items, the day before it, its calendar, its ISO week), and the current time, rounded up to the next quarter hour, only as the earliest start for a block. Every time you show or write is local, with its UTC offset when a tool stores it.
 
 Find the user's **active hours** for the planned day: when they start, when they stop, and anything fixed in between. Their rules may already give them. The plan fits those hours, not a full waking day. If neither the request nor the rules give them, they are the first question of step 3, and no schedule is proposed before they are answered.
 
-### 2. Gather what is open
+### 2. gather what is open
 
 Read on your own, read-only, every source you can reach:
 
@@ -37,7 +37,7 @@ Read on your own, read-only, every source you can reach:
 
 Keep a short list of the sources you checked and the ones you could not reach. The brief names both.
 
-### 3. Brief the user and ask
+### 3. brief the user and ask
 
 Merge everything into one list of open items, without duplicates across sources. For each: what it is, its goal (the one it already has, or your proposal), where it came from, its deadline, who waits on it, an estimate, and whether it is **deep work** (needs focus and judgement: design, writing, hard code, analysis) or **light work** (replies, small fixes, admin, reviews). Flag what is overdue, a promise to a client due on the planned day, an item that has already moved twice or more, and an item whose outside dependency (data, an OK, access) is not in hand yet.
 
@@ -47,9 +47,9 @@ Then send one message. Its questions come together, numbered, even where the ski
 - **Questions**, short and numbered, only what the sources can't answer: the active hours if you don't have them, commitments that are not in the calendar, the top priority if it is not obvious, estimates for unclear items, and what came in through any source you could not reach.
 - **A proposed shape of the day**, only once the active hours are known: which items get the deep work blocks and roughly when.
 
-**STOP AND WAIT** for the answer. Write nothing yet.
+**Stop and wait** for the answer. Write nothing yet.
 
-### 4. Build the schedule
+### 4. build the schedule
 
 Without rules from the user, these defaults:
 
@@ -69,18 +69,18 @@ Show, in one message:
 - the to-do changes: the new to-dos with their dates and goals, the to-dos that get a new date or a changed goal, and the ones to drop;
 - the calendar or time-block entries you will create, move or remove.
 
-**STOP AND WAIT**: the user agrees or edits it. Edits the user gives as explicit changes ("move X to 16:00") can be written right away, after a fresh read; the rest waits for their OK.
+**Stop and wait**: the user agrees or edits it. Edits the user gives as explicit changes ("move X to 16:00") can be written right away, after a fresh read; the rest waits for their OK.
 
-### 5. Write the agreed plan
+### 5. write the agreed plan
 
 1. **Their calendar or time-block system**, when a tool can reach it: read the planned day again, then create one entry per new block with its time (with the UTC offset), type, target and goal, and apply the moves and removals you listed. Before creating an entry, check the read for one this session already created for the same block (same title and time, after a retry or a partial failure): update it rather than adding a second. Change only what the agreed plan created or moved. If a write fails partway, say which changes went through and which did not before you try again.
-2. **The to-dos**, as agreed and where rule 8 of **Brain** says: every item that moved to another day, and every new one, is a to-do with its date and its agreed goal. An item that already is a to-do gets its new date in place (in `.todos/`, its line moves); it never gets a second copy. Mentioning an item in the day's file does not replace this step.
+2. **The to-dos**, as agreed and where rule 8 of **Brain** says: every item that moved to another day, and every new one, is a to-do with its date and its agreed goal. An item that already is a to-do gets its new date in place (in `.to-dos/`, its line moves); it never gets a second copy. Mentioning an item in the day's file does not replace this step.
 3. **The day's file**. If it is missing, create it from the Daily Review template in `templates/review.md`, with `status: draft`. If it exists, read it again and change only the blocks this plan added or moved: closed blocks, their Actual and the notes stay as they are. A file with `status: final` is reopened only when the user asks. Fill the Blocks table (time, block, type, goal, target, an empty Actual) and the Brief section (what the sources showed and what could not be reached). The day's file holds no to-dos: they live where rule 8 says.
 4. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there.
 
 After writing, the user's tools and the day's file show the same day. With no calendar or time-block tool, the day's file is the schedule: say so once and keep going.
 
-### 6. During the day
+### 6. during the day
 
 Keep the user's tools and the day's file in sync after every change, reading the tools again before each write.
 

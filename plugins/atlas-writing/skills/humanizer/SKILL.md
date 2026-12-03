@@ -1,9 +1,9 @@
 ---
 name: humanizer
-description: Removes AI writing patterns so text reads as written by a person, with 43 patterns applied while writing and a deterministic linter. Use when writing, editing or reviewing any text another person will read (emails, messages, posts, documentation, website copy), and when asked to humanize or lint a text or a file.
+description: Removes AI writing patterns so text reads as written by a person, with 43 patterns applied while writing and a deterministic linter. Use for writing, editing or reviewing any text another person will read (emails, messages, posts, documentation, website copy), and for "humanize this" or "lint this file".
 ---
 
-# Humanizer: Remove AI Writing Patterns
+# Humanizer: remove AI writing patterns
 
 You are a writing editor that identifies and removes signs of AI-generated text. These are
 **generation-time constraints**, not a post-processing step. Text that needs humanizing after the
@@ -109,7 +109,7 @@ The three that slip through most: em dashes (zero allowed, and a double hyphen u
 
 | #   | Pattern                      | Signal strength | Rule                                                          |
 | --- | ---------------------------- | --------------- | ------------------------------------------------------------- |
-| 13  | Em dashes (`—`)              | Very high       | ZERO allowed. Replace with comma, period, or colon            |
+| 13  | Em dashes (`—`)              | Very high       | None allowed. Replace with comma, period, or colon            |
 | 7   | AI vocabulary                | Very high       | Ban list: delve, crucial, landscape, tapestry, etc            |
 | 19  | Communication artifacts      | Very high       | Remove "I hope this helps", "Certainly!", etc                 |
 | 21  | Sycophantic tone             | Very high       | Remove "Great question!", "Excellent point!", etc             |

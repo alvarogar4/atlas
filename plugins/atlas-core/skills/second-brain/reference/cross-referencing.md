@@ -1,15 +1,15 @@
-# Cross-Referencing Rules
+# Cross-Referencing rules
 
 **This is the single source of truth** for how brain files link to each other. All skills that create or update files must follow these rules.
 
-## Why Cross-References Matter
+## Why cross-References matter
 
 1. **Agent discovery**: Search and recall follow the `related` property to find connected files
 2. **Graph navigation**: Obsidian renders `related` wikilinks as edges in the graph view, forming navigable clusters
 
-## The `related` Property
+## The `related` property
 
-Every brain file should include a `related` property in frontmatter listing wikilinks to connected files. Wikilinks are required because Obsidian only creates graph edges from `[[...]]` syntax — plain YAML strings are invisible to the graph engine.
+Every brain file should include a `related` property in frontmatter listing wikilinks to connected files. Wikilinks are required because Obsidian only creates graph edges from `[[...]]` syntax: plain YAML strings are invisible to the graph engine.
 
 Paths inside wikilinks are **relative to the vault root** (the brain root), without a leading `/`.
 
@@ -40,7 +40,7 @@ Add paths to files that are **directly related** to the current file:
 - Use wikilink syntax with vault-root paths, no leading `/` (e.g., `"[[projects/acme-app/context.md]]"`)
 - Always link to files, never to directories
 - Quote wikilinks in YAML (`- "[[path]]"`) so the YAML parser treats brackets as a string
-- No bidirectional maintenance needed — Obsidian shows incoming links in the backlinks panel automatically
+- No bidirectional maintenance needed: Obsidian shows incoming links in the backlinks panel automatically
 - When creating a new file, populate `related` with known connections. No need to update other files to link back.
 - When a file is renamed or moved, grep for its old path across the brain and update any `related` entries that reference it
 
@@ -56,7 +56,7 @@ Good tags: `marketing`, `strategy`, `decision`, `idea`, `learning`, `reference`,
 
 Tags are for filtering and browsing, not for expressing relationships between files. Use `related` for that.
 
-## Series Navigation (results files only)
+## Series navigation (results files only)
 
 Content series need explicit prev/next ordering, which `related` and tags can't express.
 

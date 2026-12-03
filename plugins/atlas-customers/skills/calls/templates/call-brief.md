@@ -35,7 +35,7 @@ With {attendees}. {Economic buyer: attending | not attending → what reaches th
 
 - Outcome below, per point.
 - Per-account doc updated.
-- Todos created; recap to the client drafted.
+- To-dos created; recap to the client drafted.
 
 ## Outcome ({notes source}, {length}, {attendees})
 

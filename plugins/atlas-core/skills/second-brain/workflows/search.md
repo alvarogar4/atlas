@@ -1,4 +1,4 @@
-# Workflow: Search & Recall
+# Workflow: search & recall
 
 ## Search
 

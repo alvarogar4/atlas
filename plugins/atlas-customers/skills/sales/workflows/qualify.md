@@ -1,4 +1,4 @@
-# Workflow: Qualify
+# Workflow: qualify
 
 **Purpose**: decide where to spend time, and tell the prospect honestly.
 

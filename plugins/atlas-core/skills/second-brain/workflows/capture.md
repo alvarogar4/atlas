@@ -1,4 +1,4 @@
-# Workflow: Capture
+# Workflow: capture
 
 **Purpose**: Quick capture an idea to inbox with minimal friction.
 

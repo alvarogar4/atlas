@@ -1,8 +1,8 @@
-# Channel: Social Media (Generic)
+# Channel: social media (Generic)
 
 Use this guide for social media platforms not covered by the specific channel files (blog, linkedin, twitter, email, hackernews). Applies to Facebook, Instagram, Reddit, Product Hunt, and other platforms.
 
-## Copywriting Frameworks
+## Copywriting frameworks
 
 ### PAS (Problem-Agitation-Solution)
 
@@ -38,9 +38,9 @@ Proof: {Evidence it works}
 Push: {CTA with urgency}
 ```
 
-## Channel Best Practices
+## Channel best practices
 
-### General Social
+### General social
 
 - Platform-appropriate length (shorter is usually better)
 - Engagement-focused (ask questions, invite discussion)
@@ -49,7 +49,7 @@ Push: {CTA with urgency}
 - Post when your audience is active
 - Respond to comments quickly
 
-### Content Repurposing Matrix
+### Content repurposing matrix
 
 One piece of pillar content can become:
 
@@ -63,7 +63,7 @@ One piece of pillar content can become:
 | Blog post | Podcast episode     | Medium |
 | Blog post | Slide deck          | Medium |
 
-## CTA Best Practices
+## CTA best practices
 
 | Element         | Best Practice                                               |
 | --------------- | ----------------------------------------------------------- |
@@ -78,9 +78,9 @@ One piece of pillar content can become:
 - Single CTA per email: **371% more clicks**
 - "Get Started" beats "Book a Demo" by **111.55%**
 
-## Quality Checklist
+## Quality checklist
 
-### Before Publishing
+### Before publishing
 
 - [ ] Clear, benefit-focused headline/hook
 - [ ] One main message/CTA
@@ -92,11 +92,11 @@ One piece of pillar content can become:
 - [ ] No placeholder text
 - [ ] Formatting renders correctly
 
-## Image Requirements
+## Image requirements
 
 It really depends on the channel. Evaluate individually if not specific folder exists.
 
-## Social Post Frontmatter
+## Social post frontmatter
 
 ```yaml
 ---

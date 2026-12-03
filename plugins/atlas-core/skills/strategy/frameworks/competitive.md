@@ -1,4 +1,4 @@
-# Competitive Analysis Framework
+# Competitive analysis framework
 
 Best for: Understanding competitors, market positioning
 
@@ -89,7 +89,7 @@ Low Price ------------------------------------
 {How we should position/respond}
 ```
 
-## When to Use
+## When to use
 
 - Market analysis
 - Positioning decisions

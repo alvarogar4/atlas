@@ -1,10 +1,10 @@
-# Workflow: Results
+# Workflow: results
 
 **Purpose**: Document content performance metrics and learnings after publishing. Closes the feedback loop.
 
-## Checkpoint Enforcement (CRITICAL)
+## Checkpoint enforcement
 
-**STOP AND WAIT at every checkpoint.**
+**Stop and wait at every checkpoint.**
 
 ## Setup
 
@@ -12,19 +12,19 @@ Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
-1. **Determine channel and topic**: Follow the Topic Determination pattern from SKILL.md. Channel from conversation.
+1. **Determine channel and topic**: Follow the Topic determination pattern from SKILL.md. Channel from conversation.
 
-2. **Find content folder:** Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says. When several folders match, ask which one.
+2. **Find content folder:** Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content folder discovery in SKILL.md says. When several folders match, ask which one.
 
 If not found → "Content folder not found."
 
-3. **Read draft to understand what was published.** The draft is `{DRAFT_PATH}` as Content Folder Discovery in SKILL.md gives it for the channel: the path `2_plan.md` records under `drafts:`, otherwise `3_draft-{channel}.md` in the folder.
+3. **Read draft to understand what was published.** The draft is `{DRAFT_PATH}` as Content folder discovery in SKILL.md gives it for the channel: the path `2_plan.md` records under `drafts:`, otherwise `3_draft-{channel}.md` in the folder.
 
 ```bash
 cat "{DRAFT_PATH}"
 ```
 
-4. **CHECKPOINT — STOP AND WAIT.** Gather metrics and learnings:
+4. **Checkpoint: stop and wait.** Gather metrics and learnings:
 
 **Blog metrics** (leave blank if not available):
 
@@ -119,7 +119,7 @@ Should this content be:
 [ ] Promoted further
 ```
 
-5. **Save:** `${CONTENT_FOLDER}/5_results-${channel}.md`
+5. **Save:** `{CONTENT_FOLDER}/5_results-{channel}.md`
 
 6. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, the post idea's file, and any referenced theme/audience files.
 
@@ -137,7 +137,7 @@ Key learning: {one-sentence summary}
 Suggested next action: {based on results}
 ```
 
-## Output Format
+## Output format
 
 ```yaml
 ---
@@ -198,6 +198,6 @@ performance: {above_benchmark|meets_benchmark|below_benchmark}
 
 ```
 
-## Benchmarks by Channel
+## Benchmarks by channel
 
 See `reference/metrics.md` for full benchmark tables. Use these when comparing content performance.

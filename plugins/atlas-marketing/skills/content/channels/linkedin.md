@@ -1,10 +1,10 @@
-# LinkedIn Writing Guidelines
+# LinkedIn writing guidelines
 
-## The Golden Rule: Hook in 140 Characters
+## The golden rule: hook in 140 characters
 
 The first 140 characters appear before "see more" - this is your only chance to stop the scroll.
 
-### Hook Techniques
+### Hook techniques
 
 | Technique      | Example                                                |
 | -------------- | ------------------------------------------------------ |
@@ -17,7 +17,7 @@ The first 140 characters appear before "see more" - this is your only chance to 
 | Story opener   | "3 years ago, I almost gave up on my startup."         |
 | Direct address | "If you're a founder struggling with hiring..."        |
 
-### Hook Formula
+### Hook formula
 
 ```
 [Contrarian/Surprising statement] + [Promise of value]
@@ -26,9 +26,9 @@ Example:
 "I turned down a $500K salary. Best decision I ever made."
 ```
 
-## Post Structures
+## Post structures
 
-### Standard Post (Short-Form)
+### Standard post (Short-Form)
 
 ```
 [HOOK - 140 chars max]
@@ -45,7 +45,7 @@ Example:
 [CLOSING THOUGHT or CTA — see brand voice]
 ```
 
-### Story Post
+### Story post
 
 ```
 [HOOK - sets up the story]
@@ -57,7 +57,7 @@ Example:
 [CLOSING THOUGHT or CTA — see brand voice]
 ```
 
-### List Post
+### List post
 
 ```
 [HOOK - "X things I learned about Y"]
@@ -69,7 +69,7 @@ Example:
 [CLOSING THOUGHT]
 ```
 
-## Character Limits
+## Character limits
 
 | Element        | Limit                         |
 | -------------- | ----------------------------- |
@@ -78,7 +78,7 @@ Example:
 | Ideal length   | 800-1,200 characters          |
 | Article title  | 100 characters                |
 
-## Formatting Rules
+## Formatting rules
 
 Use line breaks to create white space. LinkedIn compresses text.
 
@@ -104,7 +104,7 @@ But here's what nobody tells you:
 The order matters less than the speed.
 ```
 
-### Emoji Usage
+### Emoji usage
 
 - Use sparingly (0-3 per post)
 - Never as bullet points (looks spammy)
@@ -115,11 +115,11 @@ The order matters less than the speed.
 Depends on brand voice. Options:
 
 - **Strategic use**: 3-5 relevant, placed at end. Mix broad + niche
-- **None**: Some brands skip them entirely — they can feel forced
+- **None**: Some brands skip them entirely, they can feel forced
 
 Check `brand-voice.md` for the project's preference.
 
-## Engagement & Closing
+## Engagement & closing
 
 Adapt to brand voice. Common patterns:
 
@@ -130,16 +130,16 @@ Adapt to brand voice. Common patterns:
 
 Avoid generic engagement bait ("Comment YES if...") unless the brand voice explicitly calls for it.
 
-### Tag Strategically
+### Tag strategically
 
 - Tag people you genuinely mention (they may engage)
 - Don't tag randomly for attention
 
-## Carousel Posts
+## Carousel posts
 
 Carousels get 3x+ engagement vs text posts.
 
-### Slide Structure (8-12 slides)
+### Slide structure (8-12 slides)
 
 ```
 Slide 1: HOOK SLIDE - Bold headline, visual hook, "Swipe to learn..."
@@ -151,7 +151,7 @@ Final Slide: CTA SLIDE - Summary, follow CTA, save/share prompt
 - Use consistent brand colors/fonts
 - Keep text large (readable on mobile)
 
-## Content Types by Engagement
+## Content types by engagement
 
 | Content Type     | Engagement  | Best For            |
 | ---------------- | ----------- | ------------------- |
@@ -162,13 +162,13 @@ Final Slide: CTA SLIDE - Summary, follow CTA, save/share prompt
 | Industry news    | Medium      | Staying relevant    |
 | Promotional      | Low         | Use sparingly       |
 
-## Posting Best Practices
+## Posting best practices
 
 - Tuesday-Thursday, 8-10am local time
 - 3-5 posts per week for growth
 - Engage for 30 min after posting
 
-## LinkedIn Post Frontmatter
+## LinkedIn post frontmatter
 
 ```yaml
 ---
@@ -181,11 +181,11 @@ hook_preview: "{first 140 chars}"
 ---
 ```
 
-## Image Requirements
+## Image requirements
 
-Every LinkedIn post requires exactly 1 image. The typical approach is an AI-generated image with a schema overlay — combining visual appeal with content value. Generate the image prompt and schema with the generated image as background as part of the draft and save to `${CONTENT_FOLDER}/resources/`.
+Every LinkedIn post requires exactly 1 image. The typical approach is an AI-generated image with a schema overlay: combining visual appeal with content value. Generate the image prompt and schema with the generated image as background as part of the draft and save to `{CONTENT_FOLDER}/resources/`.
 
-## LinkedIn Quality Checklist
+## LinkedIn quality checklist
 
 - [ ] Hook is under 140 characters and stops the scroll
 - [ ] First line creates curiosity or emotion
@@ -197,7 +197,7 @@ Every LinkedIn post requires exactly 1 image. The typical approach is an AI-gene
 - [ ] Reads well on mobile
 - [ ] Authentic to your voice (not generic)
 
-## What to Avoid
+## What to avoid
 
 - Starting with "I'm excited to announce..."
 - Walls of text without line breaks

@@ -24,18 +24,34 @@ This repo is a Claude Code plugin marketplace with five plugins. It holds method
 - An agent exists only when a workflow step calls it by name. No `tools:` list: agents inherit every tool, and read-only ones set `disallowedTools: [Write, Edit, NotebookEdit]`. The agent file sits in its skill's `agents/` folder and is listed in the plugin's `plugin.json`.
 - A command that needs a skill's own folder is written in its `SKILL.md` with `${CLAUDE_SKILL_DIR}`. Other files of the skill write `{SKILL_DIR}` and say in their first line whose folder that is. A skill hands over to such a file of a sibling skill by naming the skill ("load the `images` skill"), never by its path.
 
+## Writing style
+
+Every file under `plugins/` reads the same way. `scripts/check-style.sh` enforces the mechanical rules; fenced code, quoted examples (`>` lines) and the headings of `templates/` files are exempt.
+
+- Address the reader as "you", in the imperative ("Read the file", "Ask the user"). Never "the agent should" or "Atlas will".
+- Headings in sentence case. Proper nouns and acronyms keep their capitals.
+- US spelling (color, behavior, organize).
+- No em dashes. Use a colon, a comma or a new sentence.
+- Arrows are `→`, never `->`.
+- No all-caps emphasis (MUST, NEVER, CRITICAL). Use bold for a hard rule. A gate that waits for the user is written **Stop and wait.** Status values stay in capitals: PASS, NEEDS REVISION, BLOCKED, NOT CHECKED, NOT RUN.
+- "To-do", never "todo".
+- Placeholders outside code are `{NAME}`, never `${NAME}`.
+- Numbered steps are `### 1. Name` or `1. **Name**`, never `Step 1`. Workflow files live in `workflows/`.
+- A description is one shape: what the skill does, starting with a verb; then `Use for` with the phrases that should trigger it; then `Not for` when another skill owns a close request. No `: ` in it, because the frontmatter is unquoted YAML.
+
 ## Checks before a PR
 
 ```bash
 claude plugin validate .
 for p in plugins/*/; do claude plugin validate "$p"; done
 scripts/check-brain-contract.sh
+scripts/check-style.sh
 plugins/atlas-writing/skills/humanizer/tools/lint.sh --self-check
 ```
 
 Bump `version` in the `plugin.json` of every plugin you changed: an unchanged version reaches nobody. The version lives only there, never in the catalog.
 
-## Working on This Repo
+## Working on this repo
 
 This repo is public. It holds the plugins, which carry method only, and anyone can read them, install them and open PRs.
 

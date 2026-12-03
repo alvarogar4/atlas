@@ -1,4 +1,4 @@
-# Workflow: Analyze
+# Workflow: analyze
 
 **Purpose**: Apply strategic frameworks to understand a situation.
 
@@ -9,9 +9,9 @@
    - What's the scope? (company, product, market, initiative)
    - What's driving this need for analysis?
 
-2. **Find existing knowledge.** When the task has a project, first read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` and the competitor profiles in `{PROJECT_PATH}/competitors/` that the question touches (all of them for a competitive or positioning question). Then search the brain yourself with the routing in `../second-brain/reference/search-tools.md` for the rest: past analyses in `resources/strategy/`, decisions in `areas/`, and the other files in `{PROJECT_PATH}/strategy/`. Of those, read the 3 to 5 most relevant. If more than about 10 files matter, hand the reading to one general-purpose subagent: give it the absolute paths and the question, tell it not to create files, and ask for a briefing with file references. Its prompt also names, as absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source to query as well, when the project declares one.
+2. **Find existing knowledge.** When the task has a project, first read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` and the competitor profiles in `{PROJECT_PATH}/competitors/` that the question touches (all of them for a competitive or positioning question). Then search the brain yourself with the routing in `../second-brain/reference/search-tools.md` for the rest: past analyzes in `resources/strategy/`, decisions in `areas/`, and the other files in `{PROJECT_PATH}/strategy/`. Of those, read the 3 to 5 most relevant. If more than about 10 files matter, hand the reading to one general-purpose subagent: give it the absolute paths and the question, tell it not to create files, and ask for a briefing with file references. Its prompt also names, as absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source to query as well, when the project declares one.
 
-3. **Select appropriate framework** from the Framework Selection Guide in this skill's SKILL.md.
+3. **Select appropriate framework** from the Framework selection guide in this skill's SKILL.md.
 
 If the right framework isn't obvious from the question, ask the user:
 
@@ -20,7 +20,7 @@ Which angle would be most useful?
 - {relevant framework}: {brief description}
 ```
 
-**CHECKPOINT — STOP AND WAIT** for user to confirm framework choice.
+**Checkpoint: stop and wait.** for user to confirm framework choice.
 
 4. **Research outside facts** (named step). When the framework needs facts from outside the notes (PESTEL, Porter's Five Forces, competitive analysis, market sizing, any claim about a competitor or a market), start the `researcher` agent, one per competitor or question, in parallel:
 

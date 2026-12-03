@@ -1,6 +1,6 @@
 ---
 name: brand
-description: A project's brand foundations (brand voice and tone, visual identity, audience personas). Use to define, view or edit any of them, for example "define our brand voice", "set up the visual identity", "create a persona", "who are we writing for".
+description: Defines a project's brand foundations (brand voice and tone, visual identity, audience personas) and shows or edits them. Use for "define our brand voice", "set up the visual identity", "create a persona", "who are we writing for".
 ---
 
 # Brand
@@ -27,7 +27,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `{PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
 
 ## Where files go
 

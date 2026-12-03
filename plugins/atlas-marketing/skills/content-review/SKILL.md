@@ -1,6 +1,6 @@
 ---
 name: content-review
-description: The pre-publish gate for a content draft. Runs the humanizer's lint and pattern scan, then an independent reviewer for facts, legal and trademark risks, channel rules and structure. Use for "review the draft", "is this post ready to publish", "check the blog post", and always before a draft from the content pipeline is published. Only for marketing content drafts, never for code, pull requests, client messages, plans or periodic reviews.
+description: Gates a content draft before it is published. Runs the humanizer's lint and pattern scan, then an independent reviewer for facts, legal and trademark risks, channel rules and structure. Use for "review the draft", "is this post ready to publish", "check the blog post", and always before a draft from the content pipeline is published. Not for code, pull requests, client messages, plans or periodic reviews.
 ---
 
 # Content review
@@ -21,13 +21,13 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 
 | What the user wants | Read |
 | --- | --- |
-| Review a draft before publishing | `workflow/review.md` |
-| Review a file that is not in a content folder | `workflow/review.md` → Standalone draft |
+| Review a draft before publishing | `workflows/review.md` |
+| Review a file that is not in a content folder | `workflows/review.md` → Standalone draft |
 | What the reviewer checks | `reference/review-checklist.md` |
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md`, `{PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `{PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
 
 ## Rules
 
@@ -40,7 +40,7 @@ Run **Brain** and **Project** above. Then read the project's foundations when th
 
 ## Agents
 
-`atlas-marketing:content_reviewer` is the independent reviewer that step 5 of `workflow/review.md` starts. Its definition is `agents/content_reviewer.md`; where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed, and returns the review as text. It never writes a file: this skill applies the fixes and saves the review.
+`atlas-marketing:content_reviewer` is the independent reviewer that step 5 of `workflows/review.md` starts. Its definition is `agents/content_reviewer.md`; where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed, and returns the review as text. It never writes a file: this skill applies the fixes and saves the review.
 
 ## Works with
 

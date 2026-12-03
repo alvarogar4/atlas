@@ -1,6 +1,6 @@
-# Email Writing Guidelines
+# Email writing guidelines
 
-## Email Anatomy
+## Email anatomy
 
 ```
 ┌─────────────────────────────────────┐
@@ -18,9 +18,9 @@
 └─────────────────────────────────────┘
 ```
 
-## Subject Line Formulas
+## Subject line formulas
 
-### Character Limits
+### Character limits
 
 | Device  | Visible Characters |
 | ------- | ------------------ |
@@ -28,7 +28,7 @@
 | Mobile  | 30-40 characters   |
 | Optimal | 30-50 characters   |
 
-### What Works
+### What works
 
 | Formula          | Example                                          |
 | ---------------- | ------------------------------------------------ |
@@ -41,16 +41,16 @@
 | Story tease      | "I almost quit yesterday..."                     |
 | Direct benefit   | "Get more done in less time"                     |
 
-### Power Words
+### Power words
 
 **Increase opens:** "Free" (+10%), Numbers (+57%), Personalized names (+29%), "You/Your"
 
 **Decrease opens:** "Newsletter" (-18.7%), ALL CAPS, Excessive punctuation, Spam triggers
 
-## Preheader Text
+## Preheader text
 
 - 40-90 characters
-- NEVER repeat the subject line
+- never repeat the subject line
 - Complement the subject with curiosity or benefit
 - Add blank spaces after to prevent body text bleeding in
 
@@ -61,7 +61,7 @@ Subject: You're leaving money on the table
 Preheader: The 3-minute fix that recovered $47k for Sarah...
 ```
 
-## Email Types
+## Email types
 
 | Type            | Format                                       | Length        |
 | --------------- | -------------------------------------------- | ------------- |
@@ -71,7 +71,7 @@ Preheader: The 3-minute fix that recovered $47k for Sarah...
 | Transactional   | Clear purpose, essential info only           | Brief         |
 | Sales           | Benefit-focused, social proof                | 150-300 words |
 
-## Email Structure (AIDA)
+## Email structure (AIDA)
 
 ```
 ATTENTION: Subject + First line hooks
@@ -80,7 +80,7 @@ DESIRE: Paint the benefit/outcome
 ACTION: Clear CTA
 ```
 
-### Opening Lines That Work
+### Opening lines that work
 
 | Technique    | Example                                  |
 | ------------ | ---------------------------------------- |
@@ -90,14 +90,14 @@ ACTION: Clear CTA
 | Personalized | "I noticed you downloaded our guide..."  |
 | Benefit      | "Want to double your email open rates?"  |
 
-### What NOT to Start With
+### What not to start with
 
 - "I hope this email finds you well"
 - "Just checking in"
 - "It's been a while since..."
 - Generic greetings
 
-## CTA Best Practices
+## CTA best practices
 
 ### Placement
 
@@ -105,7 +105,7 @@ ACTION: Clear CTA
 - End of email (repeat CTA)
 - ONE primary action per email
 
-### Button Copy
+### Button copy
 
 | Weak         | Strong                  |
 | ------------ | ----------------------- |
@@ -114,13 +114,13 @@ ACTION: Clear CTA
 | "Learn more" | "See how it works"      |
 | "Download"   | "Download the playbook" |
 
-### Data-Backed Tips
+### Data-Backed tips
 
 - Single CTA: 371% more clicks
 - Personalized CTAs: 202% better conversion
 - "Get Started" beats "Book a Demo" by 111%
 
-## The P.S. Line
+## The P.S. line
 
 One of the most-read parts of an email. Use for:
 
@@ -129,7 +129,7 @@ One of the most-read parts of an email. Use for:
 - Secondary CTA
 - Personal touch
 
-## 5-Day Launch Sequence
+## 5-Day launch sequence
 
 | Day | Purpose             | Hook                                    |
 | --- | ------------------- | --------------------------------------- |
@@ -141,7 +141,7 @@ One of the most-read parts of an email. Use for:
 
 Each email: 150-200 words, ONE idea, curiosity-driven subject lines.
 
-## Email Frontmatter
+## Email frontmatter
 
 ```yaml
 ---
@@ -157,11 +157,11 @@ cta_primary: "{cta text}"
 ---
 ```
 
-## Image Requirements
+## Image requirements
 
 No images required unless the content brief explicitly specifies visual assets.
 
-## Email Quality Checklist
+## Email quality checklist
 
 - [ ] Subject line is 30-50 characters
 - [ ] Preheader complements (not repeats) subject
@@ -175,7 +175,7 @@ No images required unless the content brief explicitly specifies visual assets.
 - [ ] Mobile-friendly formatting
 - [ ] P.S. line adds value (if included)
 
-## What to Avoid
+## What to avoid
 
 - Multiple CTAs competing for attention
 - Walls of text without line breaks

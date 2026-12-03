@@ -1,4 +1,4 @@
-# Entity: Content Theme
+# Entity: content theme
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Content themes organize marketing content into topic areas. Each theme defines a
 
 ## Storage
 
-- **Path**: `{PROJECT_PATH}/marketing/themes/{slug}.md` — one file per theme
+- **Path**: `{PROJECT_PATH}/marketing/themes/{slug}.md`, one file per theme
 - **Archive**: `{PROJECT_PATH}/marketing/themes/_archived/{slug}.md`
 - **Type**: Collection (multiple per project)
 - **Slug rule**: Lowercase, spaces to hyphens, strip non-alphanumeric except hyphens
@@ -33,6 +33,6 @@ Use the Content Theme template from `templates/theme.md`.
 
 ## Integration
 
-- **Content research** (`../content/workflow/research.md`): Reads themes to match topics against theme guidelines and keywords
+- **Content research** (`../content/workflows/research.md`): Reads themes to match topics against theme guidelines and keywords
 - **Calendar planning** (`calendar/plan.md`): Reads themes for coverage analysis and balance visualization
 - **Content writing**: References theme tone and key messages for voice consistency

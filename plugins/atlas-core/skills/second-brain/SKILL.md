@@ -1,9 +1,9 @@
 ---
 name: second-brain
-description: The user's knowledge base (the "brain", a PARA notes folder). Use to capture an idea or note, find or recall what the notes say ("what do I know about X"), organize or file notes, set the brain up, and create, list or look at projects, a project's context and its competitor profiles. Every other Atlas skill that uses the brain loads it first, for its Brain and Project rules. Also the first stop when the user addresses Atlas or names a project, unless the request is only to translate, humanize or lint a text (those skills need no brain). Not for periodic reviews (driver), strategy analysis or decisions (strategy), or marketing files (atlas-marketing).
+description: Manages the user's knowledge base (the "brain", a PARA notes folder) and holds the Brain and Project rules that every other Atlas skill that uses the brain loads first. Captures and files notes, finds and recalls what they say, sets the brain up, and creates, lists or shows projects, a project's context and its competitor profiles. Also the first stop when the user addresses Atlas or names a project, unless the request is only to translate, humanize or lint a text. Use for "save this idea", "remember this", "what do I know about X", "find my note on X", "set up the brain", "create a project". Not for periodic reviews (driver), strategy analysis or decisions (strategy), or marketing files (atlas-marketing).
 ---
 
-# Second Brain
+# Second brain
 
 The user's knowledge base, kept with the PARA method. This skill captures, finds and files notes, sets the brain up, and manages projects, their context and their competitor profiles.
 
@@ -25,7 +25,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
 6. **An explicit output path from the user wins** over every rule above.
 7. **Links between notes.** A note you save in the brain carries a `related` list in its frontmatter: the brain notes it builds on or sums up (the dailies of a weekly review, the context and strategy a decision rests on, the siblings of a content file), as vault-root wikilinks, `related:` then lines like `  - "[[areas/reviews/2026-W48/2026-11-27.md]]"`. Add it even when this skill's template leaves the field out. With no brain configured, link the same way from the current folder.
-8. **To-dos.** A to-do (an action with a due date) goes into the user's own task or to-do tool when they have one: their setup, rules or memory name it. If that tool exists but cannot be reached now, do not fall back: list the to-dos in your reply so the user can add them. With no tool at all, keep it in `{BRAIN_PATH}/.todos/{YYYY-MM-DD}.md`, one file per due date (with no brain configured, `.todos/` in the current folder); writing there needs no project check. One line per to-do: `- [ ] {to-do}. Goal: {the outcome that marks it done} ({where it came from})`; in the user's own tool the goal goes in the to-do's notes. Done: tick it and add the day, `- [x] {to-do}. Goal: {goal} ({where it came from}) done {YYYY-MM-DD}`. A new date: move the line to that date's file and add `moved from {YYYY-MM-DD}`, after reading both files, leaving their other lines as they are. A to-do has one live copy: change it where it is, never add a second. The open to-dos are the unticked lines in the files dated today or earlier. No other note holds a to-do: a note that mentions one points to where it lives.
+8. **To-dos.** A to-do (an action with a due date) goes into the user's own task or to-do tool when they have one: their setup, rules or memory name it. If that tool exists but cannot be reached now, do not fall back: list the to-dos in your reply so the user can add them. With no tool at all, keep it in `{BRAIN_PATH}/.to-dos/{YYYY-MM-DD}.md`, one file per due date (with no brain configured, `.to-dos/` in the current folder); writing there needs no project check. One line per to-do: `- [ ] {to-do}. Goal: {the outcome that marks it done} ({where it came from})`; in the user's own tool the goal goes in the to-do's notes. Done: tick it and add the day, `- [x] {to-do}. Goal: {goal} ({where it came from}) done {YYYY-MM-DD}`. A new date: move the line to that date's file and add `moved from {YYYY-MM-DD}`, after reading both files, leaving their other lines as they are. A to-do has one live copy: change it where it is, never add a second. The open to-dos are the unticked lines in the files dated today or earlier. No other note holds a to-do: a note that mentions one points to where it lives.
 9. **Git.** When the brain, or a project repository inside it, is a git repository, a change you save there lands on its default branch right away: once the step that saves it is done (and any wait the workflow sets is over), commit only the files this task changed and push. No feature branch and no pull request for brain notes. Resolve the repository first (`git -C {folder} rev-parse --show-toplevel`): a project can be its own repository inside the brain, with its own remote. If the checkout is on another branch, ask before committing. If the push is rejected, merge the remote branch in and push again; never force-push. A project's own `AGENTS.md` or `STRUCTURE.md`, or a protected branch on its remote, wins over this rule. With no brain configured, rule 5 applies: no git.
 10. **Shared brains get no private material.** A repository or knowledge source that other people read (a team's project repository inside the brain, a team brain behind an MCP server) gets only what belongs to that project. Personal material stays in the user's own brain: their reviews and journal, career, health and money, feedback about people, their view of the team, and anything they told you in confidence. Before you commit to a shared repository or write to a shared source, check what the change adds. If any part may be personal, or you are not sure the team should see it, ask the user before you commit: git history keeps it even after a later delete.
 <!-- END ATLAS BRAIN CONTRACT -->
@@ -69,25 +69,25 @@ Atlas keeps its settings in one file, `${ATLAS_CONFIG:-~/.config/atlas/.env}`, s
 - Use each value as it is written. It is a literal path or word, never a shell variable.
 - There is no active-project key. A line for one, left in the file by an earlier version, is ignored: do not read it and do not write it.
 
-### Project Structure Spec
+### Project structure spec
 
 A project may pin its own folder layout, file naming, frontmatter, and cross-link style in a `STRUCTURE.md` at its root (`{PROJECT_PATH}/STRUCTURE.md`). These specs are often team-imposed and intentionally differ from the Atlas PARA default.
 
-**Precedence**: when `{PROJECT_PATH}/STRUCTURE.md` exists, it is the **authoritative source** for that project — where files go, how they are named, what frontmatter they carry, and how they link. The plugin default (`reference/folder-structure.md`) becomes the **fallback**: consult it only for what `STRUCTURE.md` leaves unspecified. On any conflict (paths, phase files, frontmatter keys, wikilinks vs markdown links), `STRUCTURE.md` wins.
+**Precedence**: when `{PROJECT_PATH}/STRUCTURE.md` exists, it is the **authoritative source** for that project: where files go, how they are named, what frontmatter they carry, and how they link. The plugin default (`reference/folder-structure.md`) becomes the **fallback**: consult it only for what `STRUCTURE.md` leaves unspecified. On any conflict (paths, phase files, frontmatter keys, wikilinks vs markdown links), `STRUCTURE.md` wins.
 
-**When to read it**: read `STRUCTURE.md` before any operation that depends on layout — capture, content creation, file placement, naming, frontmatter, or cross-linking. Never assume the default PARA layout for a project that ships a `STRUCTURE.md`.
+**When to read it**: read `STRUCTURE.md` before any operation that depends on layout: capture, content creation, file placement, naming, frontmatter, or cross-linking. Never assume the default PARA layout for a project that ships a `STRUCTURE.md`.
 
 **No spec**: if `{PROJECT_PATH}/STRUCTURE.md` is absent, use `reference/folder-structure.md` exactly as before.
 
-### Project Knowledge Sources
+### Project knowledge sources
 
-The brain folder is always the primary source. Search it first, with the tool that fits the request (see [Finding Notes](#finding-notes)). An MCP query never replaces that step.
+The brain folder is always the primary source. Search it first, with the tool that fits the request (see [Finding notes](#finding-notes)). An MCP query never replaces that step.
 
 A project can also turn on an external knowledge source, usually a team brain behind an MCP server, in its own `{PROJECT_PATH}/AGENTS.md` or `STRUCTURE.md`. When the task relates to such a project, its context is split between the two places, so query that source as well and combine the results. Follow the project file's own connection steps. When the task relates to no project, or to a project that turns on no external source, use the brain folder only.
 
 Personal notes (career, feedback, journal, anything outside a team-shared project) stay in the brain folder. Never write them into a project's external source or a shared project repository (rule 10 of **Brain**).
 
-## Finding Notes
+## Finding notes
 
 Three tools can find a note, and each wins a different kind of request: QMD for questions and for phrases or names remembered from a note, grep for exact strings, known folders and notes written a moment ago, the Obsidian CLI for links and tags. That sentence is only the outline. **Before the first search of a session, read `reference/search-tools.md`**: it holds the routing table (which tool for which request, and why), and it is the only copy.
 
@@ -97,7 +97,7 @@ Three tools can find a note, and each wins a different kind of request: QMD for 
 
 Before the first QMD call read `reference/qmd.md` (config, check, commands, query syntax). Before the first Obsidian CLI call read `reference/obsidian.md` → Obsidian CLI (check, commands).
 
-## Brain Paths in Replies
+## Brain paths in replies
 
 When a chat reply, summary or report names a file or folder inside the brain, write the path relative to the brain root (`{BRAIN_PATH}`), with no leading `/`: `projects/acme-app/marketing/brand-voice.md`, `areas/health/README.md`. It is shorter, and it is the same form the `related` wikilinks use (`reference/cross-referencing.md`). A project that is its own git repo nested inside the brain gets the same form (`projects/{name}/...`).
 
@@ -110,7 +110,7 @@ Files outside the brain (code repos, scratch folders, agent config) keep their a
 | Save an idea, capture a thought, remember something, save a post idea for a project | `workflows/capture.md` |
 | Find a note, search notes | `workflows/search.md` → Search |
 | "What do I know about X", recall, synthesize | `workflows/search.md` → Recall |
-| File or organize notes, process the inbox | `reference/folder-structure.md` → Categorization Guide and Operations |
+| File or organize notes, process the inbox | `reference/folder-structure.md` → Categorization guide and Operations |
 | Set up Atlas, initialize the brain | `workflows/setup.md` |
 | Create, list or look at a project | `entities/project.md` |
 | Define what a project is (its context) | `foundations/context.md` |
@@ -118,28 +118,28 @@ Files outside the brain (code repos, scratch folders, agent config) keep their a
 | Define a project's strategy, vision or goals | the `strategy` skill (`../strategy/foundations/strategy.md`) |
 | Brand voice, visual identity, audiences, themes, calendars, post ideas, content | The `atlas-marketing` skills: see **Works with** below |
 
-## Invisible Actions
+## Invisible actions
 
 These should happen automatically without the user needing to ask:
 
 - When the user expresses an idea → offer to capture it
 - When you learn something new in the session that the notes do not hold yet (a fact from research, a correction from the user) → offer once to capture it: "Want me to save this to your knowledge base?" Write it only on a yes
 - When the user says "save this" or "remember" → capture it from the conversation with `workflows/capture.md`, with no further questions. That workflow decides where it goes: the inbox, or a project's ideas file for post ideas
-- When the user asks about a topic → search the brain before answering. Choose between search (finding the notes) and recall (reading them and answering from them) by the question, and the tool per [Finding Notes](#finding-notes). A request that is only to translate, humanize or lint a text gets no brain search (the paragraph before [Config keys](#config-keys))
+- When the user asks about a topic → search the brain before answering. Choose between search (finding the notes) and recall (reading them and answering from them) by the question, and the tool per [Finding notes](#finding-notes). A request that is only to translate, humanize or lint a text gets no brain search (the paragraph before [Config keys](#config-keys))
 - When the user names a project → check that it exists (`{BRAIN_PATH}/projects/` or an `ATLAS_PATH_<NAME>` key). If it does, it is this task's project: load its context. If it does not, offer to create it or to link a folder to it. When they ask to "switch" to a project, say once that there is no active project any more and treat it as this task's project
-- **When a task resolves to a project** → check for `{PROJECT_PATH}/STRUCTURE.md`; if present, treat it as the authoritative structure/naming/frontmatter/linking spec for that project (plugin defaults are fallback) per [Project Structure Spec](#project-structure-spec)
-- **When the task relates to a project** → check its `AGENTS.md`/`STRUCTURE.md` for an external knowledge source (for example a team brain MCP). If it declares one, query it as well as the brain folder, per [Project Knowledge Sources](#project-knowledge-sources)
-- **Before any git operation scoped to a project** (pull, push, status, branch, commit) → a project can be its own git repo nested inside the brain (separate remote, separate branch, often team-shared and gitignored from the brain repo). NEVER assume the brain-root repo covers it and NEVER infer repo membership from the parent. Always resolve the real boundary first with `git -C {PROJECT_PATH} rev-parse --show-toplevel` (and `--abbrev-ref HEAD`), then operate on that repo. Changes land on its default branch and are pushed right away, never through a feature branch or a pull request (rule 9 of **Brain**). A nested project repo is invisible to the brain repo's `git status`, so a clean / "up to date" parent does NOT mean the project is synced.
+- **When a task resolves to a project** → check for `{PROJECT_PATH}/STRUCTURE.md`; if present, treat it as the authoritative structure/naming/frontmatter/linking spec for that project (plugin defaults are fallback) per [Project structure spec](#project-structure-spec)
+- **When the task relates to a project** → check its `AGENTS.md`/`STRUCTURE.md` for an external knowledge source (for example a team brain MCP). If it declares one, query it as well as the brain folder, per [Project knowledge sources](#project-knowledge-sources)
+- **Before any git operation scoped to a project** (pull, push, status, branch, commit) → a project can be its own git repo nested inside the brain (separate remote, separate branch, often team-shared and gitignored from the brain repo). Never assume the brain-root repo covers it and never infer repo membership from the parent. Always resolve the real boundary first with `git -C {PROJECT_PATH} rev-parse --show-toplevel` (and `--abbrev-ref HEAD`), then operate on that repo. Changes land on its default branch and are pushed right away, never through a feature branch or a pull request (rule 9 of **Brain**). A nested project repo is invisible to the brain repo's `git status`, so a clean / "up to date" parent does not mean the project is synced.
 - **After creating or updating any file** → populate the `related` frontmatter property with vault-root paths to connected files per `reference/cross-referencing.md`
 - When the same pattern shows up across notes or sessions → suggest writing it down as a resource
 
 ## Agents
 
-This skill has one agent, `researcher` (`agents/researcher.md`). It does web and source research with dated citations, writes no file, and returns its findings as text. Competitor profiles start it (`entities/competitor.md` → Research Enrichment). So does the `strategy` skill's analysis workflow and, when it is installed, the content research of `atlas-marketing`. Search and recall need no agent (`workflows/search.md`).
+This skill has one agent, `researcher` (`agents/researcher.md`). It does web and source research with dated citations, writes no file, and returns its findings as text. Competitor profiles start it (`entities/competitor.md` → Research enrichment). So does the `strategy` skill's analysis workflow and, when it is installed, the content research of `atlas-marketing`. Search and recall need no agent (`workflows/search.md`).
 
-### File Ownership Rule
+### File ownership rule
 
-Subagents return data as structured text. The **main agent owns all file creation**. When spawning any subagent, include in the prompt: "Do NOT create any files or folders. Return your findings as text." This prevents duplicate output when the main agent also writes files as part of its workflow.
+Subagents return data as structured text. The **main agent owns all file creation**. When spawning any subagent, include in the prompt: "Do not create any files or folders. Return your findings as text." This prevents duplicate output when the main agent also writes files as part of its workflow.
 
 ## Works with
 
@@ -149,33 +149,33 @@ Subagents return data as structured text. The **main agent owns all file creatio
 
 Names such as `atlas-writing:humanizer` are Claude Code names: the part after the colon is the skill or agent to use. A sibling skill of the same plugin sits next to this one (`../<skill>/`). An agent is defined by the `agents/<name>.md` file its step names: if you can start a subagent with your own prompt, use that file's body as the prompt; otherwise follow the file yourself and keep its output format. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
 
-## Error Handling
+## Error handling
 
-### File Errors
+### File errors
 
 - **Required file missing**: Stop, show prerequisite. Never create or guess content.
 - **Optional file missing**: Warn user, suggest creating it, proceed if confirmed.
 
-### Validation Errors
+### Validation errors
 
 - **Invalid project name**: Must be kebab-case (lowercase, hyphens only). Show format and example.
 - **Duplicate content**: Present options: proceed with different angle, update existing, or cancel.
 
-### General Principles
+### General principles
 
-1. Never fail silently — always inform user
-2. Be specific — include file paths (brain paths relative to the brain root, see [Brain Paths in Replies](#brain-paths-in-replies)), exact errors, clear next steps
-3. Don't guess — if data is missing, say so
-4. Offer solutions — every error includes what to do next
-5. Preserve work — save partial progress when possible
-6. Validate early — check prerequisites before starting work
+1. Never fail silently: always inform user
+2. Be specific: include file paths (brain paths relative to the brain root, see [Brain paths in replies](#brain-paths-in-replies)), exact errors, clear next steps
+3. Don't guess: if data is missing, say so
+4. Offer solutions: every error includes what to do next
+5. Preserve work: save partial progress when possible
+6. Validate early: check prerequisites before starting work
 
-## Reference Files
+## Reference files
 
-- **Folder structure**: `reference/folder-structure.md` — single source of truth for PARA structure
-- **Cross-referencing**: `reference/cross-referencing.md` — `related` property format, tag guidelines, series navigation
-- **Search tools**: `reference/search-tools.md` — the routing table (which of grep, the Obsidian CLI and QMD to use for which request; the only copy), grep commands, what the routing is based on
-- **QMD**: `reference/qmd.md` — config, availability check, commands, query syntax, index freshness
-- **Obsidian features**: `reference/obsidian.md` — callouts, embeds, highlights, comments, the CLI (availability check and commands), defuddle extraction
-- **Obsidian Bases**: `reference/obsidian-bases.md` — `.base` file schema, formulas, views, default project dashboard template
-- **Project templates**: `templates/` — individual template files for all project assets
+- **Folder structure**: `reference/folder-structure.md`, single source of truth for PARA structure
+- **Cross-referencing**: `reference/cross-referencing.md`: `related` property format, tag guidelines, series navigation
+- **Search tools**: `reference/search-tools.md`, the routing table (which of grep, the Obsidian CLI and QMD to use for which request; the only copy), grep commands, what the routing is based on
+- **QMD**: `reference/qmd.md`, config, availability check, commands, query syntax, index freshness
+- **Obsidian features**: `reference/obsidian.md`, callouts, embeds, highlights, comments, the CLI (availability check and commands), defuddle extraction
+- **Obsidian Bases**: `reference/obsidian-bases.md`: `.base` file schema, formulas, views, default project dashboard template
+- **Project templates**: `templates/`, individual template files for all project assets

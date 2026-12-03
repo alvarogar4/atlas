@@ -1,4 +1,4 @@
-# Blue Ocean Strategy (Four Actions Framework)
+# Blue Ocean strategy (Four actions framework)
 
 Best for: Creating uncontested market space
 
@@ -78,7 +78,7 @@ Three Tiers of Non-Customers:
 **Target**: {which tier and why}
 ```
 
-## When to Use
+## When to use
 
 - Differentiation strategy
 - Market creation

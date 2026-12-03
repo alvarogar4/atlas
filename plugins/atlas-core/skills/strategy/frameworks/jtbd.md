@@ -1,4 +1,4 @@
-# Jobs-to-be-Done Framework
+# Jobs-to-be-Done framework
 
 Best for: Understanding customer needs, innovation
 
@@ -71,7 +71,7 @@ What does success look like?
 {How to design solution based on JTBD insights}
 ```
 
-## When to Use
+## When to use
 
 - Product development
 - Marketing messaging

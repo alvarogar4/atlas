@@ -1,10 +1,10 @@
-# Calendar: Plan
+# Calendar: plan
 
 **Purpose**: Plan the next content calendar with phase objectives.
 
-## Checkpoint Enforcement (CRITICAL)
+## Checkpoint enforcement
 
-**STOP AND WAIT at every checkpoint.**
+**Stop and wait at every checkpoint.**
 
 ## Setup
 
@@ -22,15 +22,15 @@ Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 Read these files to inform planning:
 
-- `{PROJECT_PATH}/strategy/strategy.md` — Vision, goals, priorities, success metrics
-- `{PROJECT_PATH}/marketing/themes/*.md` — Available content themes (topics, keywords, frequency targets)
-- `{PROJECT_PATH}/marketing/audiences/*.md` — Target audience personas (goals, pain points, preferred channels)
+- `{PROJECT_PATH}/strategy/strategy.md`: Vision, goals, priorities, success metrics
+- `{PROJECT_PATH}/marketing/themes/*.md`: Available content themes (topics, keywords, frequency targets)
+- `{PROJECT_PATH}/marketing/audiences/*.md`: Target audience personas (goals, pain points, preferred channels)
 
 Skip any that don't exist yet, but note them as gaps to the user and propose creating them first.
 
 3. **Survey existing content:**
 
-`{CONTENT_DIR}` is the project's content folder: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (`../content/SKILL.md` → Content Folder Discovery).
+`{CONTENT_DIR}` is the project's content folder: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (`../content/SKILL.md` → Content folder discovery).
 
 ```bash
 # List all content folders with their pipeline state
@@ -84,7 +84,7 @@ Calendar Planning: {Project} - {G}-W{ww} to W{ww}
 1. {Date}: {description} → Recommend: {action}
 ```
 
-6. **CHECKPOINT — STOP AND WAIT.**
+6. **Checkpoint: stop and wait.**
 
 ```
 Save calendar? (y/n)

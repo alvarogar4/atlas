@@ -1,6 +1,6 @@
 ---
 name: strategy
-description: Business strategy for a project or a question. Apply a framework (SWOT, Porter's Five Forces, PESTEL, Value Chain, Business Model Canvas, Lean Canvas, Blue Ocean, Jobs-to-be-Done, OKRs, competitive analysis, Eisenhower, ICE/RICE), research a market or a competitor, define a project's strategy (vision, goals), document a decision with an independent critique, critique a plan, and run the quarterly or annual strategic review. Use for "analyze our position", "research the market", "should we do X or Y", "set OKRs", "log this decision", "poke holes in this plan", "quarterly review".
+description: Applies business strategy to a project or a question. Uses a framework (SWOT, Porter's Five Forces, PESTEL, Value Chain, Business Model Canvas, Lean Canvas, Blue Ocean, Jobs-to-be-Done, OKRs, competitive analysis, Eisenhower, ICE/RICE), researches a market or a competitor, defines a project's strategy (vision, goals), documents a decision with an independent critique, critiques a plan, and runs the quarterly or annual strategic review. Use for "analyze our position", "research the market", "should we do X or Y", "set OKRs", "log this decision", "poke holes in this plan", "review this plan", "quarterly review".
 ---
 
 # Strategy
@@ -28,7 +28,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | Daily, weekly or monthly review | the `driver` skill |
 | Create or edit a competitor profile | the `second-brain` skill (`../second-brain/entities/competitor.md`) |
 
-## Framework Selection Guide
+## Framework selection guide
 
 | Situation                   | Recommended Framework | File                        |
 | --------------------------- | --------------------- | --------------------------- |
@@ -42,8 +42,8 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | Understand customer needs   | Jobs-to-be-Done       | `frameworks/jtbd.md`        |
 | Set and track goals         | OKRs                  | `frameworks/okrs.md`        |
 | Understand competitors      | Competitive Analysis  | `frameworks/competitive.md` |
-| Prioritize tasks            | Eisenhower Matrix     | `frameworks/eisenhower.md`  |
-| Score initiatives           | ICE/RICE Scoring      | `frameworks/ice-rice.md`    |
+| Prioritize tasks            | Eisenhower matrix     | `frameworks/eisenhower.md`  |
+| Score initiatives           | ICE/RICE scoring      | `frameworks/ice-rice.md`    |
 
 ## Templates
 
@@ -90,9 +90,9 @@ All paths follow `../second-brain/reference/folder-structure.md`. This skill dec
 3. **General**: neither. Use the brain-level paths (`resources/strategy/`, `areas/decisions/`).
 4. **Unclear**: ask once whether this is about a named project, one of the user's areas, or a general question.
 
-Analyses skip step 2: they are reference material and go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
+Analyzes skip step 2: they are reference material and go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
 
-## Error Handling
+## Error handling
 
 - **No brain configured**: follow rule 5 of **Brain**. Work in the current folder with the same layout
 - **Required file missing**: Explain what's needed and offer to create it

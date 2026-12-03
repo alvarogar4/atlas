@@ -1,4 +1,4 @@
-# Launch Film
+# Launch film
 
 `{SKILL_DIR}` in this file is the `video` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
 
@@ -81,7 +81,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
 
    | Beat     | Share | Job                                                                 |
    | -------- | ----- | ------------------------------------------------------------------- |
-   | Hook     | ~8%   | the need, or the feature already working on something recognisable |
+   | Hook     | ~8%   | the need, or the feature already working on something recognizable |
    | Tension  | ~12%  | the old way failing on screen                                      |
    | Reveal   | ~8%   | the product named, 20-30% in ("Introducing" is fine after the pain) |
    | Proof    | ~40%  | the real task in the real UI as 3-6 verbs, one beat each           |
@@ -100,7 +100,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    - something new every 2-4 s; a demo may hold one framing for 7-10 s while the UI acts;
    - a landed title holds still until it leaves; exits are about half as long as entrances;
    - vary how titles enter (word by word, blur in, grey to ink), never the same fade-and-slide on every line;
-   - 3-5 kinds of transition, each caused by something on screen (a click, a zoom through a button, a colour flood).
+   - 3-5 kinds of transition, each caused by something on screen (a click, a zoom through a button, a color flood).
 
 6. **Review, measured then blind.** After the first full render:
 

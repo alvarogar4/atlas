@@ -1,8 +1,8 @@
-# Blog Writing Guidelines
+# Blog writing guidelines
 
-## Blog Structure
+## Blog structure
 
-### Standard Blog Post
+### Standard blog post
 
 ```
 1. Hero image (schema or diagram)
@@ -43,7 +43,7 @@
 
 The answer capsule, per-section leads, and FAQ are GEO requirements. See the GEO section below for the rules behind each.
 
-### Word Count Targets
+### Word count targets
 
 | Content Type   | Word Count  | Reading Time |
 | -------------- | ----------- | ------------ |
@@ -52,9 +52,9 @@ The answer capsule, per-section leads, and FAQ are GEO requirements. See the GEO
 | Pillar content | 2,500-4,000 | 10-15 min    |
 | Ultimate guide | 5,000+      | 20+ min      |
 
-## SEO Requirements
+## SEO requirements
 
-### Title Optimization
+### Title optimization
 
 - Include primary keyword
 - Keep under 60 characters (Google truncates after 60)
@@ -62,14 +62,14 @@ The answer capsule, per-section leads, and FAQ are GEO requirements. See the GEO
 - Use power words: "Ultimate", "Complete", "Essential", numbers
 - If the H1 needs more room, give the page a separate SEO title (the `<title>` and the social title) under 60 characters and let the H1 run longer
 
-### Meta Description
+### Meta description
 
 - 150-160 characters
 - Include primary keyword naturally
 - Include a call-to-action or benefit
 - Make it compelling to click
 
-### Heading Structure
+### Heading structure
 
 ```
 H1: Title (only one per post)
@@ -80,11 +80,11 @@ H1: Title (only one per post)
 
 **Rules:**
 
-- Never skip levels (H2 -> H4 is wrong)
+- Never skip levels (H2 → H4 is wrong)
 - Primary keyword in at least one H2
 - Use descriptive headings (not "Part 1", "Section A")
 
-### Keyword Placement
+### Keyword placement
 
 | Location         | Requirement                |
 | ---------------- | -------------------------- |
@@ -96,7 +96,7 @@ H1: Title (only one per post)
 | Image alt text   | Where relevant             |
 | Throughout body  | Natural usage, no stuffing |
 
-## GEO (Generative Engine Optimization)
+## GEO (Generative engine optimization)
 
 SEO targets ranked pages. GEO targets cited passages, in ChatGPT, Claude, Perplexity, Google AI Mode and AI Overviews, and Copilot.
 
@@ -242,7 +242,7 @@ The table is the extractable unit. Engines lift tables whole, so it carries most
 
 Sections 4 and 5 are not humility exercises. A page that concedes nothing reads as marketing to both the reader and the engine, and balanced sources get cited over one-sided ones.
 
-**Before writing one**, check `${PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats unsourced competitor claims as BLOCKING, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
+**Before writing one**, check `{PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats unsourced competitor claims as BLOCKING, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
 
 #### Pain-led pages
 
@@ -283,7 +283,7 @@ A pass that only touches the date is detectable and worthless. Each one adds sub
 A batch written in one go and released over weeks needs the site to behave as if each post had been written on its day:
 
 - `datePublished` is the release instant in the site's time zone, with its offset (`2026-10-24T00:00:00+02:00`), not the day the post was written.
-- A post that is not out yet stays off the sitemap, the RSS feed, listing and topic pages, related-post blocks, and other posts' links (see Internal Linking).
+- A post that is not out yet stays off the sitemap, the RSS feed, listing and topic pages, related-post blocks, and other posts' links (see Internal linking).
 - Release on fixed weekdays, and let the build enforce the calendar (one post per release day, nothing public before its date) instead of someone remembering it.
 - On each release day: rebuild, deploy, and send the new URLs to IndexNow (Bing, Yandex and the engines that read from them).
 
@@ -305,7 +305,7 @@ A post in a second language is a separate page in a separate search market:
 - [Content chunking and AI extractability](https://www.lumar.io/blog/best-practice/content-chunking-ai-extractability-geo-aeo-explainer/) - Lumar
 - [How content freshness affects AI citations](https://writesonic.com/blog/how-content-freshness-affects-ai-citations) - Writesonic, 2026
 
-## Hook Techniques (Blog-Specific)
+## Hook techniques (Blog-Specific)
 
 1. **Speak directly**: "You're about to make a mistake..."
 2. **Shocking stat**: "67% of blog posts get zero shares."
@@ -316,7 +316,7 @@ A post in a second language is a separate page in a separate search market:
 7. **Newsjack**: "After Google's latest update..."
 8. **Paint a picture**: "Imagine waking up to 10,000 new subscribers..."
 
-### Open Loops
+### Open loops
 
 Create "mental gaps" that compel continued reading:
 
@@ -325,7 +325,7 @@ Create "mental gaps" that compel continued reading:
 
 **Close every loop.** Unresolved open loops = clickbait that destroys trust.
 
-## Bucket Brigades
+## Bucket brigades
 
 Short phrases that keep readers scrolling:
 
@@ -337,7 +337,7 @@ Short phrases that keep readers scrolling:
 
 **Usage:** 1-2 per 500 words.
 
-## Internal Linking
+## Internal linking
 
 - Link to 2-5 related posts per article
 - Use descriptive anchor text (not "click here")
@@ -345,7 +345,7 @@ Short phrases that keep readers scrolling:
 - Create content clusters around pillar topics
 - Link only to posts that are public on this post's release day. When a batch is released on a schedule, links to later posts stay as plain text until those posts go live (a build that publishes by date can unwrap them automatically), or get added in a refresh pass
 
-## External Linking
+## External linking
 
 - Link to authoritative sources (research, stats, expert quotes)
 - 2-5 external links per 1000 words
@@ -353,7 +353,7 @@ Short phrases that keep readers scrolling:
 
 ### Never link to competitors
 
-Do not link to any competitor domain, not even with `nofollow`. That covers the competitor's home and pricing pages, help centre, reports and blog. It also covers the newsletters, blogs and shops their customers host on the competitor's subdomains (`someone.substack.com`, `name.ghost.io`). Check the link's domain, not the brand named in the text.
+Do not link to any competitor domain, not even with `nofollow`. That covers the competitor's home and pricing pages, help center, reports and blog. It also covers the newsletters, blogs and shops their customers host on the competitor's subdomains (`someone.substack.com`, `name.ghost.io`). Check the link's domain, not the brand named in the text.
 
 The reason is commercial more than technical. `rel="nofollow"` already stops PageRank from flowing, but it does not stop the click. A reader comparing tools leaves mid-decision for the competitor's site, the competitor gets the referral traffic, and the link reads as an endorsement.
 
@@ -365,24 +365,24 @@ The reason is commercial more than technical. `rel="nofollow"` already stops Pag
 
 The domains come from each competitor's `domains` field (`atlas-core:second-brain` → `entities/competitor.md`, when that plugin is installed; otherwise the `domains` field of each profile in `{PROJECT_PATH}/competitors/`). When the site is built from code, enforce the rule with a build check that fails on any `<a>` pointing at one of those domains or their subdomains. A review pass misses links in old posts, translations and landing pages, and a check does not. A project that wants to allow some of these links says so in its `context.md`.
 
-## Formatting for Readability
+## Formatting for readability
 
 - Max 3-4 sentences per paragraph
 - One idea per paragraph
 - Use single-sentence paragraphs for emphasis
 - Visual break every 300-400 words (subheading, image, blockquote, bullet list)
 
-### Image Requirements
+### Image requirements
 
-Blog posts require visual assets as part of the draft. Prefer schemas and technical diagrams over AI-generated images — they carry more value, especially in technical articles where architecture diagrams, flowcharts, and data flows are essential.
+Blog posts require visual assets as part of the draft. Prefer schemas and technical diagrams over AI-generated images: they carry more value, especially in technical articles where architecture diagrams, flowcharts, and data flows are essential.
 
 - **Social card**: Always 1 (schema or diagram that captures the article's core concept)
 - **In-content images**: Schemas and diagrams as needed. If the plan doesn't specify images, evaluate where architecture diagrams, flowcharts, comparison charts, or process flows would strengthen the piece
-- **AI-generated images**: Use sparingly — only when no schema/diagram fits (e.g., non-tech articles, abstract concepts, mood/tone pieces)
+- **AI-generated images**: Use sparingly, only when no schema/diagram fits (e.g., non-tech articles, abstract concepts, mood/tone pieces)
 
-All image prompts and assets go in `${CONTENT_FOLDER}/resources/`.
+All image prompts and assets go in `{CONTENT_FOLDER}/resources/`.
 
-### Images and Diagrams
+### Images and diagrams
 
 | Image Type                         | Tool                                       |
 | ---------------------------------- | ------------------------------------------ |
@@ -394,9 +394,9 @@ All image prompts and assets go in `${CONTENT_FOLDER}/resources/`.
 
 Without `atlas-media`, write an image brief instead (pointer in SKILL.md → Visual assets).
 
-All images go in `${CONTENT_FOLDER}/resources/` and are referenced as `./resources/{image}.png`.
+All images go in `{CONTENT_FOLDER}/resources/` and are referenced as `./resources/{image}.png`.
 
-## Blog Post Frontmatter
+## Blog post frontmatter
 
 ```yaml
 ---
@@ -419,7 +419,7 @@ refresh_passes: { scheduled dates for passes 1-3, or "unscheduled" }
 ---
 ```
 
-## Blog Quality Checklist
+## Blog quality checklist
 
 - [ ] Hook grabs attention in first 2 sentences
 - [ ] Primary keyword in title, first 100 words, and at least one H2
@@ -449,7 +449,7 @@ refresh_passes: { scheduled dates for passes 1-3, or "unscheduled" }
 - [ ] Comparison content: table has no empty cells, competitor strengths section present
 - [ ] Refresh passes scheduled on the calendar
 
-## Content Upgrades (Optional)
+## Content upgrades (Optional)
 
 | Content Type   | Best Upgrade           |
 | -------------- | ---------------------- |

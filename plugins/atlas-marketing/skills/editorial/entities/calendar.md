@@ -1,4 +1,4 @@
-# Entity: Content Calendar
+# Entity: content calendar
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Content calendars define publishing plans with phase objectives, scheduled conte
 
 ## Storage
 
-- **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md` — one file per calendar, always named by the ISO weeks it covers, whatever its length. `{G}` is the ISO week-numbering year and weeks are two digits (`date '+%G-W%V'`): `2026-W50-W53.md`. A calendar that crosses the year names both years: `2026-W52-2027-W03.md`.
+- **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, one file per calendar, always named by the ISO weeks it covers, whatever its length. `{G}` is the ISO week-numbering year and weeks are two digits (`date '+%G-W%V'`): `2026-W50-W53.md`. A calendar that crosses the year names both years: `2026-W52-2027-W03.md`.
 - **Type**: Collection (keyed by week range)
 - **Length**: agreed with the user for each calendar (step 1 of the planning flow); the name is always the week range. A few weeks (around 4) usually works best: much shorter means planning all the time, and long ranges (12 weeks, a quarter) drift because priorities change quickly in many projects.
 - **No overlaps**: every week belongs to at most one calendar. The next calendar starts the week after the current one ends. To change a week that another calendar already covers, edit that calendar.
@@ -36,7 +36,7 @@ Examples:
 - A post targeting a specific persona: `marketing/audiences/technical-tim.md`
 - A post targeting a persona with competitor context: `competitors/acme.md, marketing/audiences/technical-tim.md`
 
-## Calendar Planning Flow
+## Calendar planning flow
 
 Calendar planning is more than CRUD. The planning process:
 
@@ -53,7 +53,7 @@ Calendar planning is more than CRUD. The planning process:
 
 See `calendar/plan.md` for the full planning flow.
 
-## Calendar Viewing
+## Calendar viewing
 
 Read the calendar that covers the current week, and themes. Display:
 
@@ -72,6 +72,6 @@ See `calendar/view.md` for the view flow.
 
 ## Integration
 
-- **Content research** (`../content/workflow/research.md`): Reads calendar for phase objectives, per-post objectives, AND referenced files (competitors/audiences for this specific entry)
-- **Content planning** (`../content/workflow/plan.md`): Reads referenced audience files to inform channel selection and messaging
+- **Content research** (`../content/workflows/research.md`): Reads calendar for phase objectives, per-post objectives, AND referenced files (competitors/audiences for this specific entry)
+- **Content planning** (`../content/workflows/plan.md`): Reads referenced audience files to inform channel selection and messaging
 - **Theme management**: Calendars reference themes for content categorization and balance tracking

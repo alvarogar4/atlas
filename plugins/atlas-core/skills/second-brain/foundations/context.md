@@ -1,4 +1,4 @@
-# Foundation: Project Context
+# Foundation: project context
 
 Interactive wizard for defining what the project is.
 

@@ -1,4 +1,4 @@
-# PESTEL Analysis
+# PESTEL analysis
 
 Best for: Macro-environment analysis, external factors
 
@@ -84,7 +84,7 @@ Laws, regulations, compliance requirements
 {What this means for strategy}
 ```
 
-## When to Use
+## When to use
 
 - International expansion planning
 - Long-term strategic planning

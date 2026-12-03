@@ -1,6 +1,6 @@
-# Twitter/X Writing Guidelines
+# Twitter/X writing guidelines
 
-## Character Limits
+## Character limits
 
 | Element        | Limit            |
 | -------------- | ---------------- |
@@ -9,16 +9,16 @@
 | Optimal thread | 5-15 tweets      |
 | Image alt text | 1,000 characters |
 
-## The First Tweet Rule
+## The first tweet rule
 
-The first tweet MUST stand alone. It should:
+The first tweet must stand alone. It should:
 
 - Hook the reader immediately
 - Make sense without the thread
 - Work as a standalone viral tweet
 - Create curiosity for the thread
 
-### First Tweet Formulas
+### First tweet formulas
 
 ```
 [Bold/Contrarian statement or question]
@@ -34,7 +34,7 @@ or
 Here's what I learned:
 ```
 
-### Hook Techniques
+### Hook techniques
 
 | Technique     | Example                                             |
 | ------------- | --------------------------------------------------- |
@@ -46,7 +46,7 @@ Here's what I learned:
 | Promise       | "I'll explain compound interest in 60 seconds:"     |
 | Achievement   | "I went from $0 to $1M ARR. Here's the playbook:"   |
 
-## Thread Structure (7-12 Tweets)
+## Thread structure (7-12 tweets)
 
 ```
 Tweet 1: HOOK
@@ -71,7 +71,7 @@ Tweet N: CLOSE
 - CTA adapted to brand voice
 ```
 
-### Tweet Formatting
+### Tweet formatting
 
 **Each tweet should:**
 
@@ -88,7 +88,7 @@ Tweet N: CLOSE
 [Brief explanation or example]
 ```
 
-## Single Tweet Formulas
+## Single tweet formulas
 
 **The Observation:**
 
@@ -120,9 +120,9 @@ Unpopular opinion:
 Here's why:
 ```
 
-## Formatting Tips
+## Formatting tips
 
-### Line Breaks
+### Line breaks
 
 Use line breaks to create rhythm:
 
@@ -144,7 +144,7 @@ Be yourself.
 These 3 things > everything else.
 ```
 
-### Symbols and Formatting
+### Symbols and formatting
 
 | Symbol | Use For              |
 | ------ | -------------------- |
@@ -153,9 +153,9 @@ These 3 things > everything else.
 | ↓      | Continue reading     |
 | 1/     | Thread numbering     |
 
-## Image Requirements
+## Image requirements
 
-At least 1 image per post for the first tweet in a thread. The typical approach is an AI-generated image with a schema overlay — combining visual appeal with content value. Generate the image prompt and schema as part of the draft and save to `${CONTENT_FOLDER}/resources/`.
+At least 1 image per post for the first tweet in a thread. The typical approach is an AI-generated image with a schema overlay: combining visual appeal with content value. Generate the image prompt and schema as part of the draft and save to `{CONTENT_FOLDER}/resources/`.
 
 | Content Type    | Image?      | Why                       |
 | --------------- | ----------- | ------------------------- |
@@ -168,26 +168,26 @@ At least 1 image per post for the first tweet in a thread. The typical approach 
 - Keep text on images minimal
 - Add alt text for accessibility
 
-## CTA Strategies
+## CTA strategies
 
-### End of Thread CTAs
+### End of thread cTAs
 
 Adapt to brand voice. Common patterns:
 
 - **Action-oriented** (product): "Try it free at [link]"
 - **Engagement** (community): Ask a genuine question related to the content
-- **Strong close**: End with a takeaway that stands on its own — no CTA needed
+- **Strong close**: End with a takeaway that stands on its own, no CTA needed
 
 Always check `brand-voice.md` for the project's preferred CTA style.
 
-## Thread Pacing
+## Thread pacing
 
 - Each tweet should earn the next
 - Cut tweets that don't add value
 - 7-12 tweets is the sweet spot
 - End before they're bored
 
-## Twitter Post Frontmatter
+## Twitter post frontmatter
 
 ```yaml
 ---
@@ -201,7 +201,7 @@ first_tweet_preview: "{first tweet content}"
 ---
 ```
 
-## Twitter Quality Checklist
+## Twitter quality checklist
 
 - [ ] First tweet hooks and works standalone
 - [ ] Each tweet is under 280 characters
@@ -214,7 +214,7 @@ first_tweet_preview: "{first tweet content}"
 - [ ] No filler tweets
 - [ ] Would you retweet this?
 
-## What to Avoid
+## What to avoid
 
 - First tweet that needs context from thread
 - Tweets that just say "Let me explain:"

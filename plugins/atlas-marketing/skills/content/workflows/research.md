@@ -1,10 +1,10 @@
-# Workflow: Research
+# Workflow: research
 
 **Purpose**: Investigate topic, find sources, check calendar alignment. Research is shared across all channels.
 
-## Checkpoint Enforcement (CRITICAL)
+## Checkpoint enforcement
 
-**STOP AND WAIT at every checkpoint.** This workflow is iterative, not a pipeline.
+**Stop and wait at every checkpoint.** This workflow is iterative, not a pipeline.
 
 ## Setup
 
@@ -12,7 +12,7 @@ Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
-1. **Determine topic**: Follow the Topic Determination pattern from SKILL.md.
+1. **Determine topic**: Follow the Topic determination pattern from SKILL.md.
 
 2. **Verify context exists:**
 
@@ -20,7 +20,7 @@ Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 test -f "${CONTENT_FOLDER}/0_context.md"
 ```
 
-If missing → "Context hasn't been defined yet for this topic. Let's start there to align on angle, constraints, and framing." Then run `workflow/context.md`.
+If missing → "Context hasn't been defined yet for this topic. Let's start there to align on angle, constraints, and framing." Then run `workflows/context.md`.
 
 If found, read it into context:
 
@@ -58,7 +58,7 @@ Find the calendar entry matching the current topic. If the entry has a `Referenc
 - Pass competitor data to the researcher (step 10) for differentiation context
 - Pass audience data to inform research angle and reader perspective
 
-6. **Find content folder** (follow Content Folder Discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says. When several folders match, ask which one.
+6. **Find content folder** (follow Content folder discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content folder discovery in SKILL.md says. When several folders match, ask which one.
 
 The content folder should already exist from the context step. If not found → "I don't see a content folder for this topic. Let's start with context to define the angle and constraints."
 
@@ -81,7 +81,7 @@ done
 
 For the 3 to 5 closest, read `2_plan.md`, the draft of each channel (`3_draft-*.md`, or the path its `2_plan.md` records under `drafts:`) and the results (`5_results.md` or `5_results-*.md`). Note per piece: title, date, overlap (high, medium, low), and what worked (hook, structure, CTA, results). With more than about 10 candidate folders, hand the reading to one general-purpose subagent: give it the absolute paths and "do not create files", and ask for that same list. Its prompt also names, as absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source to query as well, when the project declares one.
 
-9. **CHECKPOINT — STOP AND WAIT.** If overlapping content found:
+9. **Checkpoint: stop and wait.** If overlapping content found:
 
 ```
 Found {n} related pieces:
@@ -122,7 +122,7 @@ Return the Research block defined in your instructions, every finding with its U
 
 If the agent `atlas-core:researcher` is not available (it is not in your agents list, or the call fails), do the research yourself in this conversation with the same objectives, and the same two questions for a referenced competitor and a referenced audience. Give back what the agent would: the sources, each with its URL, its publication date (or "undated") and today's date as the retrieval date; a recommended angle with its reason; the key data and examples; and the open questions for the user.
 
-11. **CHECKPOINT — STOP AND WAIT.** Present research findings:
+11. **Checkpoint: stop and wait.** Present research findings:
 
 ```
 Research complete!
@@ -139,7 +139,7 @@ Proceed with this angle? (y/n/adjust)
 
 12. If user has questions or adjustments, iterate.
 
-13. **Only after user confirms**, save: `${CONTENT_FOLDER}/1_research.md`
+13. **Only after user confirms**, save: `{CONTENT_FOLDER}/1_research.md`
 
 14. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 

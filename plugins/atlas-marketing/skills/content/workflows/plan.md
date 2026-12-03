@@ -1,10 +1,10 @@
-# Workflow: Plan
+# Workflow: plan
 
 **Purpose**: Create a shared content brief covering all target channels from research.
 
-## Checkpoint Enforcement (CRITICAL)
+## Checkpoint enforcement
 
-**STOP AND WAIT at every checkpoint.**
+**Stop and wait at every checkpoint.**
 
 ## Setup
 
@@ -12,9 +12,9 @@ Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
 
 ## Process
 
-1. **Determine topic**: Follow the Topic Determination pattern from SKILL.md.
+1. **Determine topic**: Follow the Topic determination pattern from SKILL.md.
 
-2. **Find content folder** (follow Content Folder Discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content Folder Discovery in SKILL.md says. When several folders match, ask which one.
+2. **Find content folder** (follow Content folder discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content folder discovery in SKILL.md says. When several folders match, ask which one.
 
 If not found → "I don't see a content folder for this topic. Want to start with context?"
 
@@ -34,7 +34,7 @@ If research missing → "Research hasn't been done yet for this topic. Want to s
 cat "${CONTENT_FOLDER}/0_context.md"
 ```
 
-The context file defines the angle, constraints, tone, and framing decisions for this piece. The content brief must serve these — don't propose outlines that conflict with the context.
+The context file defines the angle, constraints, tone, and framing decisions for this piece. The content brief must serve these: don't propose outlines that conflict with the context.
 
 5. **Load calendar references for this topic:**
 
@@ -45,16 +45,16 @@ Read the current calendar. Find the entry matching this topic. If the entry refe
 
 Present audience-informed channel recommendations:
 
-- {Persona} hangs out on {platforms} -> recommend {channels}
+- {Persona} hangs out on {platforms} → recommend {channels}
 
-6. **Determine target channels** — ask user:
+6. **Determine target channels**: ask user:
 
 ```
 Which channels do you want to target?
 Options: blog, linkedin, twitter, email, hackernews, social
 ```
 
-**CHECKPOINT — STOP AND WAIT.**
+**Checkpoint: stop and wait.**
 
 Read the corresponding writing guidelines from the channel files listed in SKILL.md. **Channel guidelines are hard constraints, not suggestions.** Every measurable requirement (character limits, keyword placement, word count targets, structure rules) must be satisfied in the outline. Do not propose options that violate the channel's own rules.
 
@@ -66,7 +66,7 @@ cat "${CONTENT_FOLDER}/1_research.md"
 
 8. **Create unified content brief** with per-channel outlines:
 
-### Blog Outline Structure
+### Blog outline structure
 
 Read the GEO section of `channels/blog.md` before outlining a blog post. GEO decisions belong in the brief, not in the draft, because format and FAQ questions change the outline itself.
 
@@ -90,7 +90,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 
 **Format selection**: if the topic is a head-to-head, an "alternatives to X" query, or a tool selection question, propose a comparison page or ranked listicle instead of a standard article. If the project holds proprietary data on the topic (benchmarks, usage stats, survey results), propose an original-data post. Format specs and the citation evidence are in the GEO section of `channels/blog.md`.
 
-### LinkedIn Outline Structure
+### LinkedIn outline structure
 
 ```
 - Hook (first 140 characters - before "see more")
@@ -100,7 +100,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - Carousel slides (if applicable)
 ```
 
-### Twitter Outline Structure
+### Twitter outline structure
 
 ```
 - Thread hook (first tweet - must stand alone)
@@ -110,7 +110,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - Final tweet CTA
 ```
 
-### Email Outline Structure
+### Email outline structure
 
 ```
 - Subject line options (3)
@@ -122,7 +122,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - P.S. line (optional)
 ```
 
-9. **CHECKPOINT — STOP AND WAIT.** Present content brief:
+9. **Checkpoint: stop and wait.** Present content brief:
 
 ```
 Based on research, I propose this content brief:
@@ -138,7 +138,7 @@ Does this structure work? Any sections to add/remove/adjust?
 
 10. If user requests changes, adjust and re-present.
 
-11. **Only after user approves**, save: `${CONTENT_FOLDER}/2_plan.md`
+11. **Only after user approves**, save: `{CONTENT_FOLDER}/2_plan.md`
 
 12. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 
@@ -150,7 +150,7 @@ Content brief approved and saved: ${CONTENT_FOLDER}/2_plan.md
 Ready to write? Which channel should we start with?
 ```
 
-## Output Format
+## Output format
 
 ```yaml
 ---

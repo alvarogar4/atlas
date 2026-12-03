@@ -1,10 +1,10 @@
-# Workflow: Setup
+# Workflow: setup
 
 **Purpose**: Initialize the brain directory and configure Atlas.
 
 ## Process
 
-### 1. Check if Already Configured
+### 1. check if already configured
 
 Read `ATLAS_BRAIN_PATH` as rule 2 of **Brain** in SKILL.md shows. If `ATLAS_BRAIN_PATH` is found in any source, tell user it's already configured, show the path, ask if they want to reconfigure. If the value is not an existing folder, show it to the user and offer to correct it.
 
@@ -12,9 +12,9 @@ If rule 2 printed `CONFIG NOT READABLE`, the config file is there but could not 
 
 If not found: Proceed to step 2.
 
-### 2. Ask for Brain Path (REQUIRED)
+### 2. ask for brain path (REQUIRED)
 
-**DO NOT SKIP. DO NOT ASSUME A DEFAULT.**
+**Do not skip this, and do not assume a default.**
 
 Ask the user (use a structured question tool such as AskUserQuestion if your harness has one):
 
@@ -29,7 +29,7 @@ Examples:
 
 Wait for user's response before proceeding.
 
-### 3. Save Configuration
+### 3. save configuration
 
 Create or update the shared config file `${ATLAS_CONFIG:-~/.config/atlas/.env}` (create `~/.config/atlas/` if needed):
 
@@ -37,7 +37,7 @@ Create or update the shared config file `${ATLAS_CONFIG:-~/.config/atlas/.env}` 
 ATLAS_BRAIN_PATH={USER_PROVIDED_PATH}
 ```
 
-### 4. Create Directory Structure
+### 4. create directory structure
 
 ```bash
 mkdir -p {USER_PROVIDED_PATH}/{inbox,projects,areas,resources,archives,.rules}
@@ -45,7 +45,7 @@ mkdir -p {USER_PROVIDED_PATH}/areas/{decisions,reviews}
 mkdir -p {USER_PROVIDED_PATH}/resources/{market,strategy}
 ```
 
-### 5. Create the Rules Folder README
+### 5. create the rules folder README
 
 Write to `{BRAIN_PATH}/.rules/README.md`:
 
@@ -59,7 +59,7 @@ This folder holds your setup facts and your rules for how you like things done, 
 - This folder is not a capture target. Ideas and notes go to `inbox/` and the PARA folders.
 ```
 
-### 6. Offer the Rules Symlink
+### 6. offer the rules symlink
 
 Offer to create the symlink `~/.config/atlas/rules`, pointing at `{BRAIN_PATH}/.rules`. With it, the user's global agent instructions can name one stable path on every machine, wherever the brain sits.
 
@@ -70,7 +70,7 @@ mkdir -p ~/.config/atlas
 [ -e ~/.config/atlas/rules ] || [ -L ~/.config/atlas/rules ] || ln -s "{BRAIN_PATH}/.rules" ~/.config/atlas/rules
 ```
 
-### 7. Create Brain README
+### 7. create brain README
 
 Write to `{BRAIN_PATH}/README.md`:
 
@@ -94,7 +94,7 @@ Personal knowledge base using PARA method.
 - Deep recall by asking "what do I know about X?"
 ```
 
-### 8. Search Tools (optional)
+### 8. search tools (optional)
 
 Atlas finds notes with grep out of the box. Two optional tools add to it (`reference/search-tools.md`): QMD for ranked keyword and meaning search (`reference/qmd.md`), and the Obsidian CLI for links and tags (`reference/obsidian.md`). Do not install or switch on either one. Only record what is already there, with the user's yes:
 
@@ -104,7 +104,7 @@ Atlas finds notes with grep out of the box. Two optional tools add to it (`refer
 
 Skip this step silently when neither tool is present.
 
-### 9. Confirm
+### 9. confirm
 
 ```
 Atlas initialized!

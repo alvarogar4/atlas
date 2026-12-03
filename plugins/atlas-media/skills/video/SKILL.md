@@ -1,6 +1,6 @@
 ---
 name: video
-description: Short animated videos and launch films. 8 to 15 second loops (MP4 and looping GIF) built with Remotion, and 20 to 60 second launch or feature films. Use for "animate this", "make a GIF or a video for the post", "launch video", "feature film".
+description: Makes short animated videos and launch films, 8 to 15 second loops (MP4 and looping GIF) built with Remotion, and 20 to 60 second launch or feature films. Use for "animate this", "make a GIF or a video for the post", "launch video", "feature film".
 ---
 
 # Video
@@ -46,13 +46,13 @@ A video made for a piece of content goes in that content folder's `resources/`:
 
 `{CONTENT_FOLDER}` is the content folder the video is for, as an absolute path: the one the content workflow is working in, or the one the user names. `{NN}` follows the numbering of the assets already in `resources/`, shared with diagrams. A film has no GIF. Reference the video in the content as `./resources/{filename}`.
 
-With no content folder, save them to the path the user gives, or to `./resources/` in the current folder. The guides write `${CONTENT_FOLDER}/resources` and `resources/` in their steps: use the folder you chose in its place, as an absolute path. Resolve a relative one against the folder the session started in, never against the assets folder the guides run their commands from: a relative path there points inside the skill.
+With no content folder, save them to the path the user gives, or to `./resources/` in the current folder. The guides write `{CONTENT_FOLDER}/resources` and `resources/` in their steps: use the folder you chose in its place, as an absolute path. Resolve a relative one against the folder the session started in, never against the assets folder the guides run their commands from: a relative path there points inside the skill.
 
 ## Visual identity
 
-Read the project's visual identity first and use its colours and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colours (primary and secondary), the style and the mood, and use the answers for this asset only.
+Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
 
-A video that belongs to no project skips the paragraph above: read no visual identity, make no offer and ask no question about one. Keep the template's default tokens in `src/kit.tsx`, or use the colours the request gives, and scaffold without a fonts folder unless the user gives one (the text then uses system fonts). Tell the user in one line that no project visual identity was used.
+A video that belongs to no project skips the paragraph above: read no visual identity, make no offer and ask no question about one. Keep the template's default tokens in `src/kit.tsx`, or use the colors the request gives, and scaffold without a fonts folder unless the user gives one (the text then uses system fonts). Tell the user in one line that no project visual identity was used.
 
 ## Outside Claude Code
 

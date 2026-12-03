@@ -1,12 +1,12 @@
-# Obsidian Bases Reference
+# Obsidian Bases reference
 
 **This is the reference** for creating Obsidian Bases (`.base` files) that provide database-like views of brain notes. Bases use YAML and sit alongside regular notes without modifying them.
 
-## What Bases Are
+## What Bases are
 
 A `.base` file creates filtered, sorted, computed views over your notes. Think of them as saved queries with a visual table/card/list UI in Obsidian. They read note properties (frontmatter) and file metadata to build dynamic views.
 
-## When to Use
+## When to use
 
 | Scenario | Base provides |
 |----------|--------------|
@@ -45,7 +45,7 @@ views:                      # One or more visual layouts
       property: Average
 ```
 
-## Filter Syntax
+## Filter syntax
 
 ```yaml
 # Single condition
@@ -77,7 +77,7 @@ filters:
         - 'type == "review"'
 ```
 
-### Filter Functions
+### Filter functions
 
 | Function | Example |
 |----------|---------|
@@ -91,11 +91,11 @@ filters:
 
 ## Properties
 
-### Note Properties (from frontmatter)
+### Note properties (from frontmatter)
 
 Reference directly by name: `status`, `type`, `tags`, `project`, `captured`
 
-### File Properties
+### File properties
 
 | Property | Type | Description |
 |----------|------|-------------|
@@ -130,7 +130,7 @@ formulas:
   words: '(file.size / 5).round(0)'
 ```
 
-### Key Functions
+### Key functions
 
 | Function | Description |
 |----------|-------------|
@@ -140,7 +140,7 @@ formulas:
 | `if(cond, true, false?)` | Conditional |
 | `duration(string)` | Parse duration |
 
-### Duration Handling
+### Duration handling
 
 Date subtraction returns a Duration, not a number. Access fields first:
 
@@ -153,7 +153,7 @@ Date subtraction returns a Duration, not a number. Access fields first:
 "(now() - file.ctime).round(0)"
 ```
 
-## Summary Functions
+## Summary functions
 
 | Name | Input | Description |
 |------|-------|-------------|
@@ -165,7 +165,7 @@ Date subtraction returns a Duration, not a number. Access fields first:
 | `Filled` / `Empty` | Any | Count non-empty / empty |
 | `Unique` | Any | Count distinct values |
 
-## Default Project Dashboard Template
+## Default project dashboard template
 
 Auto-generated when creating a project. Placed at `{PROJECT_PATH}/dashboard.base`.
 
@@ -225,9 +225,9 @@ views:
       - file.mtime
 ```
 
-## On-Demand Base Examples
+## On-Demand base examples
 
-### Inbox Triage
+### Inbox triage
 
 ```yaml
 filters:
@@ -247,7 +247,7 @@ views:
       - formula.age
 ```
 
-### Content by Channel
+### Content by channel
 
 ```yaml
 filters:
@@ -278,7 +278,7 @@ Embed a base view inside a regular note:
 ![[dashboard.base#Content Pipeline]]
 ```
 
-## YAML Quoting Rules
+## YAML quoting rules
 
 - Single quotes for formulas containing double quotes: `'if(done, "Yes", "No")'`
 - Double quotes for simple strings: `"My View"`

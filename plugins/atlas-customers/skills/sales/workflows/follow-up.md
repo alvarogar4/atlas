@@ -1,4 +1,4 @@
-# Workflow: Follow-up
+# Workflow: follow-up
 
 **Purpose**: stay useful without chasing.
 

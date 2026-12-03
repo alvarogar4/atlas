@@ -93,7 +93,7 @@ How much leverage do customers have?
 **Recommended Positioning**: {strategy recommendation}
 ```
 
-## When to Use
+## When to use
 
 - Market entry decisions
 - Industry analysis

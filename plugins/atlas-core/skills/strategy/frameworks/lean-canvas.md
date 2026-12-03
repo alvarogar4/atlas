@@ -80,7 +80,7 @@ iteration: {version number}
 2. {Experiment}
 ```
 
-## When to Use
+## When to use
 
 - Early-stage startups
 - MVP planning

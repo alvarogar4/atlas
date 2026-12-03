@@ -1,4 +1,4 @@
-# OKR Framework (Objectives and Key Results)
+# OKR framework (Objectives and key results)
 
 Best for: Goal setting, alignment, measuring progress
 
@@ -87,7 +87,7 @@ status: {draft|active|complete}
 **Target average**: 0.6-0.7 across all OKRs
 ```
 
-## When to Use
+## When to use
 
 - Quarterly planning
 - Team alignment

@@ -1,6 +1,6 @@
-# Workflow: Account review
+# Workflow: account review
 
-**Purpose**: give the user a quick read of their accounts and turn anything that needs action into todos. The account list, owners and state come from the context.
+**Purpose**: give the user a quick read of their accounts and turn anything that needs action into to-dos. The account list, owners and state come from the context.
 
 Run **Brain** from SKILL.md.
 
@@ -23,7 +23,7 @@ Only signed accounts are reviewed here. A prospect, an unsigned PoC included, is
    {Account} ({stage}): {action today | nothing}. Buyer last: {date}. Next update: {date}.
    ```
 
-   Anything that needs action becomes a dated todo where rule 8 of **Brain** says. When the `driver` skill's day plan or wrap-up runs this review, return those to-dos as proposals instead: it creates them once the user agrees.
+   Anything that needs action becomes a dated to-do where rule 8 of **Brain** says. When the `driver` skill's day plan or wrap-up runs this review, return those to-dos as proposals instead: it creates them once the user agrees.
 
 ## Weekly
 

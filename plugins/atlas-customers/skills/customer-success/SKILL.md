@@ -1,9 +1,9 @@
 ---
 name: customer-success
-description: Customer success for B2B accounts after the sale. Draft or review any message, update, email or report to a client, check an account's health, stage and economic buyer, and run the daily or weekly account review. Use for "draft a message to the client", "reply to X", "update X on Y", "how are my accounts", "where is this account". Calls are the calls skill, and prospects before a contract are the sales skill.
+description: Handles customer success for B2B accounts after the sale. Drafts or reviews any message, update, email or report to a client, checks an account's health, stage and economic buyer, and runs the daily or weekly account review. Use for "draft a message to the client", "reply to X", "update X on Y", "how are my accounts", "where is this account". Not for calls (the calls skill) or prospects before a contract (the sales skill).
 ---
 
-# Customer Success
+# Customer success
 
 Guidelines for an agent doing customer success work for the account owner (the user): drafting client messages and reviewing accounts. The agent prepares, drafts and evaluates. The user talks to the client.
 
