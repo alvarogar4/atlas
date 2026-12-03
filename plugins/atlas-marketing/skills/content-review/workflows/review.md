@@ -79,7 +79,7 @@ Humanizer reference folder: {HUMANIZER_DIR}/reference (or 'none')
 Work through the review checklist and return your report in its format. Create or change no file."
 ```
 
-If the agent type is not available, start a fresh general-purpose subagent instead. Its prompt is the body of `{SKILL_DIR}/agents/content_reviewer.md` (everything after the frontmatter), followed by the prompt above with every value filled in; it creates no file either. Only when you cannot start a subagent at all, follow that file yourself on the same inputs, and label the result "Self-review (no independent reviewer available)". A self-review is not independent: its status is NEEDS REVISION at best (step 8), and the review says so first.
+If the agent type is not available, start a fresh general-purpose subagent instead. Its prompt is the body of `{SKILL_DIR}/agents/content_reviewer.md` (everything after the frontmatter), followed by the prompt above with every value filled in; it creates no file either. Only when you cannot start a subagent at all, follow that file yourself on the same inputs and in its report format, and label the result "Self-review (no independent reviewer available)". A self-review is not independent: its status is NEEDS REVISION at best (step 8), and the review says so first.
 
 6. **Apply the reviewer's fixes to `{DRAFT_PATH}`.** For each issue: read the line, apply the fix, and note the original and the new text for the review file. Only content goes into the draft. The corrections log is part of the review file (step 8): a log that quotes the removed text would put that text back into the file the user publishes. Optional suggestions are applied only when the user asks, and an applied suggestion is an edit like any other.
 

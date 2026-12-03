@@ -34,7 +34,7 @@ Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md d
 Return the Research block defined in your instructions, every finding with its URL and dates. Do NOT create or change any file."
 ```
 
-Skip this step for a framework that only uses what the notes already hold (a SWOT from known facts, Eisenhower, ICE or RICE, OKRs). If the agent type is not available, follow `../second-brain/agents/researcher.md` yourself.
+Skip this step for a framework that only uses what the notes already hold (a SWOT from known facts, Eisenhower, ICE or RICE, OKRs). If the agent type is not available, start a fresh subagent whose prompt is the body of `../second-brain/agents/researcher.md` followed by the filled prompt above; if you cannot start one, follow that file yourself and keep its output format.
 
 5. **Apply the framework yourself.** Read `frameworks/{file}` for the framework chosen in step 3 and work through every section of it with the project data, the existing knowledge from step 2 and the research from step 4. Then go beyond filling it in: give the key insights, the options with their trade-offs, a recommendation and the next steps. A gap in the data becomes an open question for the user, never a guess.
 

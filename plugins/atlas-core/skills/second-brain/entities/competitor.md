@@ -45,7 +45,7 @@ Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md d
 Return the Research block defined in your instructions, every finding with its URL and dates. Do NOT create or change any file."
 ```
 
-If the agent type is not available, follow `agents/researcher.md` yourself.
+If the agent type is not available, start a fresh subagent whose prompt is the body of `agents/researcher.md` followed by the filled prompt above; if you cannot start one, follow that file yourself and keep its output format.
 
 Merge the researcher's findings with what the user provided. Present the combined profile to the user for confirmation before saving: the user may disagree with or want to adjust the researcher's findings.
 
