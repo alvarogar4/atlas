@@ -23,7 +23,7 @@ This adds the Atlas marketplace first when you have not added it yet. Inside a s
 ## Works best with
 
 - `atlas-writing` for drafts. Without it, the drafts are plain.
-- `atlas-core` for its search routing over the account's history. Without it, a configured brain is still searched for the account, with grep. Only with no brain and no notes does it work from what you give it.
+- `atlas-core` for its search routing over the account's history. Without it there is no brain: it works from what you give it and the folder you are in, and lists to-dos in its reply.
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
 
