@@ -159,7 +159,7 @@ Read the GEO section of the Channel guidelines file and verify against its check
 
 ### 10. AI writing patterns
 
-Read the files in the Humanizer reference folder: `phrases.md`, `structures.md` and `style.md`, and `examples.md` when a call is close. The Humanizer lint report already covers the mechanical patterns: do not repeat its hits. Scan the draft for the patterns the linter cannot see, the structural ones (25 to 29) and the agency ones (38 to 43) first, and report each hit with its pattern number and line. With no reference folder, or one you cannot read, this check is NOT CHECKED with the reason: carry on with the other checks.
+Read the files in the Humanizer reference folder: `phrases.md`, `structures.md` and `style.md`, and `examples.md` when a call is close. For a draft in Spanish or German, also read `locales/es-ES.md` or `locales/de-DE.md` in that folder when it has them. The Humanizer lint report already covers the mechanical patterns: do not repeat its hits. Scan the draft for the patterns the linter cannot see, the structural ones (25 to 29) and the agency ones (38 to 43) first, and report each hit with its pattern number and line. With no reference folder, or one you cannot read, this check is NOT CHECKED with the reason: carry on with the other checks.
 
 ## Severity definitions
 
