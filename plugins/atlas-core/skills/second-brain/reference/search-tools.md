@@ -22,8 +22,8 @@ After any search: read the top 3 to 5 results before answering. If none fits, re
 
 QMD and the Obsidian CLI each have a check to pass first. A failed check is not an error to report: use grep.
 
-- **QMD**: only when the Atlas config names it (`ATLAS_QMD_CMD`) and it indexes this brain. Read `reference/qmd.md` before the first QMD call: the check, the commands, the query syntax, and what Atlas never runs.
-- **Obsidian CLI**: only while the Obsidian app is already running, and always with the brain's vault named. Read `reference/obsidian.md` (Obsidian CLI) before the first call: the check and the commands.
+- **QMD**: only when the Atlas config names it (`ATLAS_QMD_CMD`, the absolute path of one executable) and it indexes this brain. Run `{QMD} update` only when the config has `ATLAS_QMD_REFRESH=1`. Read `reference/qmd.md` before the first QMD call: the check, the commands, the query syntax, and what Atlas never runs.
+- **Obsidian CLI**: the command in `ATLAS_OBSIDIAN_CMD`, or `obsidian`, only while the Obsidian app is already running, and always with the brain's vault named. Read `reference/obsidian.md` (Obsidian CLI) before the first call: the check and the commands.
 - **grep and find**: always. Use the harness's own tools (Grep, Glob, ripgrep) when it has them.
 
 ## grep
