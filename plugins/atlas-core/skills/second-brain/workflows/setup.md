@@ -6,7 +6,7 @@
 
 ### 1. Check if Already Configured
 
-Read `ATLAS_BRAIN_PATH` as rule 2 of the Brain block in SKILL.md shows. If `ATLAS_BRAIN_PATH` is found in any source, tell user it's already configured, show the path, ask if they want to reconfigure. If the value is not an existing folder, show it to the user and offer to correct it.
+Read `ATLAS_BRAIN_PATH` as rule 2 of **Brain** in SKILL.md shows. If `ATLAS_BRAIN_PATH` is found in any source, tell user it's already configured, show the path, ask if they want to reconfigure. If the value is not an existing folder, show it to the user and offer to correct it.
 
 If rule 2 printed `CONFIG NOT READABLE`, the config file is there but could not be read. Show the path and stop: never create or overwrite that file, and write nothing until the user fixes it.
 

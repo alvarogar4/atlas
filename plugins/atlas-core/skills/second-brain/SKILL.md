@@ -1,6 +1,6 @@
 ---
 name: second-brain
-description: The user's knowledge base (the "brain", a PARA notes folder). Use to capture an idea or note, find or recall what the notes say ("what do I know about X"), organize or file notes, set the brain up, and create, list or look at projects, a project's context and its competitor profiles. Also the first stop when the user addresses Atlas or names a project, unless the request is only to translate, humanize or lint a text (those skills need no brain). Not for periodic reviews (driver), strategy analysis or decisions (strategy), or marketing files (atlas-marketing).
+description: The user's knowledge base (the "brain", a PARA notes folder). Use to capture an idea or note, find or recall what the notes say ("what do I know about X"), organize or file notes, set the brain up, and create, list or look at projects, a project's context and its competitor profiles. Every other Atlas skill that uses the brain loads it first, for its Brain and Project rules. Also the first stop when the user addresses Atlas or names a project, unless the request is only to translate, humanize or lint a text (those skills need no brain). Not for periodic reviews (driver), strategy analysis or decisions (strategy), or marketing files (atlas-marketing).
 ---
 
 # Second Brain
@@ -9,10 +9,10 @@ The user's knowledge base, kept with the PARA method. This skill captures, finds
 
 **Brain level: lookup.** The project, context and competitor workflows work at level `project`.
 
-<!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
+<!-- BEGIN ATLAS BRAIN CONTRACT (the one copy: every other Atlas skill that uses the brain loads this skill and follows these rules; scripts/check-brain-contract.sh checks the pointers) -->
 ## Brain
 
-The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line above says how this skill uses it. Do this before anything else in the skill:
+The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line of the skill that is running says how it uses the brain: this skill's line above, or the line of the skill that loaded this one. Do this before anything else in that skill:
 
 1. **Level `none`**: this skill needs no brain. Do not look for one and do not load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits, and rule 6 still applies.
 2. **Find the brain.** Use `ATLAS_BRAIN_PATH` if the conversation already gives it. Otherwise read that one key, never the whole config file: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; if [ -n "${ATLAS_BRAIN_PATH:-}" ]; then printf '%s\n' "$ATLAS_BRAIN_PATH"; elif [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?ATLAS_BRAIN_PATH[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then printf '%s\n' "$v" | tail -n 1 | tr -d '\r"' | tr -d "'"; elif [ -e "$cfg" ] || [ -L "$cfg" ]; then echo "CONFIG NOT READABLE: $cfg"; else echo; fi`. The command already drops quotes; expand a leading `~/`. Read any other `ATLAS_` key the same way, one key per command. Then:
@@ -30,7 +30,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 10. **Shared brains get no private material.** A repository or knowledge source that other people read (a team's project repository inside the brain, a team brain behind an MCP server) gets only what belongs to that project. Personal material stays in the user's own brain: their reviews and journal, career, health and money, feedback about people, their view of the team, and anything they told you in confidence. Before you commit to a shared repository or write to a shared source, check what the change adds. If any part may be personal, or you are not sure the team should see it, ask the user before you commit: git history keeps it even after a later delete.
 <!-- END ATLAS BRAIN CONTRACT -->
 
-<!-- BEGIN ATLAS PROJECT RESOLUTION (identical in every Atlas skill that has it; scripts/check-brain-contract.sh compares the copies) -->
+<!-- BEGIN ATLAS PROJECT RESOLUTION (the one copy, used by every Atlas skill at level project) -->
 ## Project
 
 There is no "active project" setting. Work out the project again for every task:

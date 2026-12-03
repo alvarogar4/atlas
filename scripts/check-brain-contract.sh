@@ -1,43 +1,50 @@
 #!/usr/bin/env bash
-# Checks the two shared blocks every Atlas skill carries.
+# Checks how Atlas skills reach the brain rules.
 #
 #   scripts/check-brain-contract.sh [REPO_ROOT]     check; exit 0 ok, 1 problems found, 2 usage
-#   scripts/check-brain-contract.sh --print brain   print the reference Brain block
-#   scripts/check-brain-contract.sh --print project print the reference Project block
+#   scripts/check-brain-contract.sh --print brain   print the Brain rules (second-brain)
+#   scripts/check-brain-contract.sh --print project print the Project rules (second-brain)
+#   scripts/check-brain-contract.sh --print pointer print the reference pointer block
 #
+# The Brain and Project rules live once, in plugins/atlas-core/skills/second-brain/SKILL.md.
 # Rules, for every plugins/*/skills/*/SKILL.md:
-#   1. exactly one "**Brain level: project|lookup|none.**" line, placed before the Brain block
-#   2. exactly one Brain block, identical in every skill
-#   3. the level, and whether the skill carries the Project block, are the ones EXPECTED lists
-#      for its plugin/skill; every copy of the Project block is identical
+#   1. exactly one "**Brain level: project|lookup|none.**" line, with the level EXPECTED lists
+#   2. second-brain carries the Brain and Project rules, and no pointer
+#   3. every other skill at level project or lookup carries exactly one pointer block, placed
+#      after its level line and identical to the reference copy (plugins/atlas-core/skills/driver/SKILL.md),
+#      and no Brain or Project rules of its own
+#   4. a skill at level none carries no pointer and no rules: its level line says it needs no brain
 # And for the repo: every plugin/skill in EXPECTED exists, in that plugin; no skill name is used
 # twice; nothing under plugins/ reads the whole config file (cat, source, "." or grep -v on a
 # spelling of it that this script knows); nothing names the retired ATLAS_ACTIVE_PROJECT key.
-# The reference copy is the one in plugins/atlas-core/skills/second-brain/SKILL.md.
-# A new skill needs a line in EXPECTED: plugin/skill, its level, yes or no for the Project block.
+# A new skill needs a line in EXPECTED: plugin/skill and its level. A writing skill that never
+# reads or saves notes is level none.
 set -uo pipefail
 
-EXPECTED='atlas-core/second-brain lookup yes
-atlas-core/driver lookup no
-atlas-core/strategy project yes
-atlas-writing/humanizer none no
-atlas-writing/translator none no
-atlas-marketing/brand project yes
-atlas-marketing/editorial project yes
-atlas-marketing/content project yes
-atlas-marketing/content-review project yes
-atlas-media/images project yes
-atlas-media/diagrams project yes
-atlas-media/video project yes
-atlas-customers/calls lookup no
-atlas-customers/customer-success lookup no
-atlas-customers/sales lookup no'
+EXPECTED='atlas-core/second-brain lookup
+atlas-core/driver lookup
+atlas-core/strategy project
+atlas-writing/humanizer none
+atlas-writing/translator none
+atlas-marketing/brand project
+atlas-marketing/editorial project
+atlas-marketing/content project
+atlas-marketing/content-review project
+atlas-media/images project
+atlas-media/diagrams project
+atlas-media/video project
+atlas-customers/calls lookup
+atlas-customers/customer-success lookup
+atlas-customers/sales lookup'
 
 B_BEGIN='<!-- BEGIN ATLAS BRAIN CONTRACT'
 B_END='<!-- END ATLAS BRAIN CONTRACT -->'
 P_BEGIN='<!-- BEGIN ATLAS PROJECT RESOLUTION'
 P_END='<!-- END ATLAS PROJECT RESOLUTION -->'
 REF_REL='plugins/atlas-core/skills/second-brain/SKILL.md'
+PTR_REL='plugins/atlas-core/skills/driver/SKILL.md'
+T_BEGIN='<!-- BEGIN ATLAS BRAIN POINTER'
+T_END='<!-- END ATLAS BRAIN POINTER -->'
 
 block() {  # block FILE BEGIN END: the lines from BEGIN to END, markers included
   awk -v b="$2" -v e="$3" 'index($0,b)==1{on=1} on{print} index($0,e)==1{on=0}' "$1"
@@ -49,7 +56,7 @@ case "${1:-}" in
   --print) mode=print; what="${2:-}"; root="${3:-.}" ;;
   -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
   "") ;;
-  -*) echo "usage: check-brain-contract.sh [REPO_ROOT] | --print brain|project" >&2; exit 2 ;;
+  -*) echo "usage: check-brain-contract.sh [REPO_ROOT] | --print brain|project|pointer" >&2; exit 2 ;;
   *) root="$1" ;;
 esac
 ref="$root/$REF_REL"
@@ -59,15 +66,18 @@ if [ "$mode" = print ]; then
   case "$what" in
     brain) block "$ref" "$B_BEGIN" "$B_END" ;;
     project) block "$ref" "$P_BEGIN" "$P_END" ;;
-    *) echo "usage: check-brain-contract.sh --print brain|project" >&2; exit 2 ;;
+    pointer) block "$root/$PTR_REL" "$T_BEGIN" "$T_END" ;;
+    *) echo "usage: check-brain-contract.sh --print brain|project|pointer" >&2; exit 2 ;;
   esac
   exit 0
 fi
 
 ref_brain="$(block "$ref" "$B_BEGIN" "$B_END")"
 ref_project="$(block "$ref" "$P_BEGIN" "$P_END")"
-[ -n "$ref_brain" ] || { echo "$REF_REL: no Brain block" >&2; exit 1; }
-[ -n "$ref_project" ] || { echo "$REF_REL: no Project block" >&2; exit 1; }
+ref_ptr="$(block "$root/$PTR_REL" "$T_BEGIN" "$T_END")"
+[ -n "$ref_brain" ] || { echo "$REF_REL: no Brain rules" >&2; exit 1; }
+[ -n "$ref_project" ] || { echo "$REF_REL: no Project rules" >&2; exit 1; }
+[ -n "$ref_ptr" ] || { echo "$PTR_REL: no pointer block" >&2; exit 1; }
 
 status=0; n=0; np=0; nl=0; nn=0; seen=' '; names=''
 fail() { echo "FAIL $1"; status=1; }
@@ -85,29 +95,30 @@ for f in "$root"/plugins/*/skills/*/SKILL.md; do
   level_line="${levels%%:*}"
   case "$level" in project) np=$((np+1)) ;; lookup) nl=$((nl+1)) ;; none) nn=$((nn+1)) ;; esac
 
-  if [ "$(count "$f" "$B_BEGIN")" != 1 ] || [ "$(count "$f" "$B_END")" != 1 ]; then
-    fail "$rel: expected exactly one Brain block"; continue
-  fi
-  begin_line="$(grep -nF -- "$B_BEGIN" "$f" | head -n 1 | cut -d: -f1)"
-  [ "$level_line" -lt "$begin_line" ] || fail "$rel: the Brain level line must come before the Brain block"
-  if [ "$(block "$f" "$B_BEGIN" "$B_END")" != "$ref_brain" ]; then
-    fail "$rel: Brain block differs from $REF_REL"
-    diff <(printf '%s\n' "$ref_brain") <(block "$f" "$B_BEGIN" "$B_END") | sed 's/^/    /' | head -n 12
-  fi
-
-  pb="$(count "$f" "$P_BEGIN")"; pe="$(count "$f" "$P_END")"
-  if [ "$pb" != "$pe" ] || [ "$pb" -gt 1 ]; then fail "$rel: broken Project block markers"; continue; fi
-  want="$(printf '%s\n' "$EXPECTED" | awk -v s="$key" '$1==s{print $2 " " $3}')"
+  want="$(printf '%s\n' "$EXPECTED" | awk -v s="$key" '$1==s{print $2}')"
   if [ -z "$want" ]; then
     fail "$rel: \"$key\" is not in EXPECTED (a new skill needs a line in this script; a listed one belongs in its own plugin)"
   else
-    [ "$level" = "${want% *}" ] || fail "$rel: level $level, expected ${want% *}"
-    if [ "${want#* }" = yes ] && [ "$pb" != 1 ]; then fail "$rel: needs the Project block"; fi
-    if [ "${want#* }" = no ] && [ "$pb" != 0 ]; then fail "$rel: must not carry the Project block"; fi
+    [ "$level" = "$want" ] || fail "$rel: level $level, expected $want"
   fi
-  if [ "$pb" = 1 ] && [ "$(block "$f" "$P_BEGIN" "$P_END")" != "$ref_project" ]; then
-    fail "$rel: Project block differs from $REF_REL"
-    diff <(printf '%s\n' "$ref_project") <(block "$f" "$P_BEGIN" "$P_END") | sed 's/^/    /' | head -n 12
+
+  nb="$(count "$f" "$B_BEGIN")"; npj="$(count "$f" "$P_BEGIN")"; nt="$(count "$f" "$T_BEGIN")"; nte="$(count "$f" "$T_END")"
+  if [ "$rel" = "$REF_REL" ]; then
+    [ "$nb" = 1 ] && [ "$npj" = 1 ] || fail "$rel: must carry the Brain and Project rules once each"
+    [ "$nt" = 0 ] || fail "$rel: must not carry the pointer"
+    continue
+  fi
+  [ "$nb" = 0 ] && [ "$npj" = 0 ] || fail "$rel: carries Brain or Project rules; they live only in $REF_REL"
+  if [ "$level" = none ]; then
+    [ "$nt" = 0 ] || fail "$rel: level none carries no pointer"
+    continue
+  fi
+  if [ "$nt" != 1 ] || [ "$nte" != 1 ]; then fail "$rel: expected exactly one pointer block"; continue; fi
+  ptr_line="$(grep -nF -- "$T_BEGIN" "$f" | head -n 1 | cut -d: -f1)"
+  [ "$level_line" -lt "$ptr_line" ] || fail "$rel: the Brain level line must come before the pointer"
+  if [ "$(block "$f" "$T_BEGIN" "$T_END")" != "$ref_ptr" ]; then
+    fail "$rel: pointer differs from $PTR_REL"
+    diff <(printf '%s\n' "$ref_ptr") <(block "$f" "$T_BEGIN" "$T_END") | sed 's/^/    /' | head -n 12
   fi
 done
 
@@ -127,6 +138,6 @@ hits="$(grep -rn 'ATLAS_ACTIVE_PROJECT' "$root/plugins" "$root/.env.example" 2>/
 [ -z "$hits" ] || { fail "ATLAS_ACTIVE_PROJECT is retired:"; printf '%s\n' "$hits" | sed 's/^/    /'; }
 
 if [ "$status" = 0 ]; then
-  echo "brain contract ok: $n skills ($np project, $nl lookup, $nn none)"
+  echo "brain contract ok: $n skills ($np project, $nl lookup, $nn none); rules only in second-brain"
 fi
 exit "$status"

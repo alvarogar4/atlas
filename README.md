@@ -64,7 +64,7 @@ Other agents do not install dependencies for you: the marketing set needs `human
 
 ## With or without a brain
 
-The brain is a folder of notes in the PARA layout (`inbox/`, `projects/`, `areas/`, `resources/`, `archives/`), and it is optional. With one, the marketing and media skills load the project first, the customer skills look the account up first, and the writing skills leave it alone. Without one, each skill works in the current folder with the same layout. The path is one line in `~/.config/atlas/.env`, `ATLAS_BRAIN_PATH=~/brain`, and every agent on the machine reads the same file. There is no "active project" any more: each task works out its project from your request, the folder you work in and the files it touches.
+The brain is a folder of notes in the PARA layout (`inbox/`, `projects/`, `areas/`, `resources/`, `archives/`), and it is optional. With one, every skill that reads or saves notes first loads `atlas-core:second-brain`, which holds the brain rules once: the marketing and media skills then load the project, and the customer skills look the account up. The writing skills leave the brain alone. Without a brain, or without `atlas-core` installed, each skill works in the current folder and follows the conventions of the repository you are in. The path is one line in `~/.config/atlas/.env`, `ATLAS_BRAIN_PATH=~/brain`, and every agent on the machine reads the same file. There is no "active project" any more: each task works out its project from your request, the folder you work in and the files it touches.
 
 ## Upgrading from 3.x
 
