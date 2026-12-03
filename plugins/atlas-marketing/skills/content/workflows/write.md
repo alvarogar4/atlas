@@ -98,6 +98,8 @@ Images: {N} image file(s) in ${CONTENT_FOLDER}/resources/, or "pending: prompt o
 Ready for the pre-publish review (the `content-review` skill)?
 ```
 
+**Stop and wait.**
+
 ## Output format
 
 ```yaml
