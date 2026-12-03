@@ -35,7 +35,7 @@ Run **Brain** and **Project** above. Then read the project's foundations when th
 - A review ends in one of three statuses. BLOCKED must be fixed before publishing. NEEDS REVISION should be fixed, and the user can override it. PASS is ready to publish.
 - A check that could not run is never a PASS. The review names the unchecked part first and its status is NEEDS REVISION at best. If the humanizer's lint could not run at all, the review is BLOCKED, and that BLOCKED is saved to the review file before the review stops, so an older PASS never stays there.
 - The status describes the draft as it is saved after the last fix. A lint report or a reviewer verdict taken before a later edit does not count: a draft edited after the reviewer read it goes back to the reviewer. The review file records the draft's path and SHA-256 next to the status, so a PASS covers that one file as saved and nothing else.
-- Only an independent reviewer can give PASS: the `content_reviewer` agent, or a fresh subagent given its file. A review you write yourself is labelled a self-review and is NEEDS REVISION at best.
+- Only an independent reviewer can give PASS: the `content_reviewer` agent, or a fresh subagent given its file.
 - The humanizer runs twice: while the draft is written, and again here. The reviewer agent alone does not check AI patterns. The linter finds the mechanical ones, and the reviewer needs the humanizer's reference folder to see the rest.
 
 ## Agents

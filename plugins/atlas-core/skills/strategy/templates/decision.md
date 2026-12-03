@@ -102,7 +102,7 @@ impact: {high|medium|low}
 
 ## Independent Critique
 
-{The critic's block, as returned. If the critique was skipped, one line on why. If no independent critic could run, this heading becomes "Self-review (no independent critic available)".}
+{The critic's block, as returned. If the critique was skipped, one line on why.}
 
 **Where it disagreed with the recommendation, and what was decided:** {…}
 
