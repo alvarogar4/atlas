@@ -1,6 +1,6 @@
 ---
 name: driver
-description: Runs the user's day and periods. Plans the day ("plan my day", "prep the day", "daily organization", "what should I do today") by reading the calendar, to-dos, mail, chat and open work, briefing the user and building a schedule of deep work blocks and pomodoros. Also the daily wrap-up ("wrap up", "close the day", "how was today"), the weekly review ("weekly review", "how was this week") and the monthly review. Never for reviewing a document, a draft, a plan, code or an account. A bare "review this" or "review this plan" is not for this skill.
+description: Runs the user's day and periods. Plans the day ("plan my day", "prep the day", "daily organization", "what should I do today") by reading the calendar, to-dos, mail, chat and open work, briefing the user and building a schedule of deep work blocks and pomodoros, each task with an agreed goal. During the day it stays the user's driver and hands any work to a subagent or another session instead of doing it. Also the daily wrap-up ("wrap up", "close the day", "how was today"), the weekly review ("weekly review", "how was this week") and the monthly review. Never for reviewing a document, a draft, a plan, code or an account. A bare "review this" or "review this plan" is not for this skill.
 ---
 
 # Driver
@@ -25,7 +25,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
 6. **An explicit output path from the user wins** over every rule above.
 7. **Links between notes.** A note you save in the brain carries a `related` list in its frontmatter: the brain notes it builds on or sums up (the dailies of a weekly review, the context and strategy a decision rests on, the siblings of a content file), as vault-root wikilinks, `related:` then lines like `  - "[[areas/reviews/2026-W48/2026-11-27.md]]"`. Add it even when this skill's template leaves the field out. With no brain configured, link the same way from the current folder.
-8. **To-dos.** A to-do (an action with a due date) goes into the user's own task or to-do tool when they have one: their setup, rules or memory name it. If that tool exists but cannot be reached now, do not fall back: list the to-dos in your reply so the user can add them. With no tool at all, keep it in `{BRAIN_PATH}/.todos/{YYYY-MM-DD}.md`, one file per due date (with no brain configured, `.todos/` in the current folder); writing there needs no project check. One line per to-do: `- [ ] {to-do} ({where it came from})`. Done: tick it and add the day, `- [x] {to-do} ({where it came from}) done {YYYY-MM-DD}`. A new date: move the line to that date's file and add `moved from {YYYY-MM-DD}`, after reading both files, leaving their other lines as they are. A to-do has one live copy: change it where it is, never add a second. The open to-dos are the unticked lines in the files dated today or earlier. No other note holds a to-do: a note that mentions one points to where it lives.
+8. **To-dos.** A to-do (an action with a due date) goes into the user's own task or to-do tool when they have one: their setup, rules or memory name it. If that tool exists but cannot be reached now, do not fall back: list the to-dos in your reply so the user can add them. With no tool at all, keep it in `{BRAIN_PATH}/.todos/{YYYY-MM-DD}.md`, one file per due date (with no brain configured, `.todos/` in the current folder); writing there needs no project check. One line per to-do: `- [ ] {to-do}. Goal: {the outcome that marks it done} ({where it came from})`; in the user's own tool the goal goes in the to-do's notes. Done: tick it and add the day, `- [x] {to-do}. Goal: {goal} ({where it came from}) done {YYYY-MM-DD}`. A new date: move the line to that date's file and add `moved from {YYYY-MM-DD}`, after reading both files, leaving their other lines as they are. A to-do has one live copy: change it where it is, never add a second. The open to-dos are the unticked lines in the files dated today or earlier. No other note holds a to-do: a note that mentions one points to where it lives.
 <!-- END ATLAS BRAIN CONTRACT -->
 
 ## What to read
@@ -38,6 +38,18 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 | "monthly review", "month in review" | `workflows/review.md` → Monthly |
 | "quarterly review", "Q1 review" (any quarter), "annual review", "year in review", "yearly review", "strategic review" | the `strategy` skill (`../strategy/workflows/strategic-review.md`) |
 | "review" with no period and no object | Ask one question: which period, or what should be reviewed. Never default to weekly |
+
+## Every task has a goal
+
+Every block and every to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Align it with the user when the task is planned (the day plan) or when it is created (during the day, in a review, from a call): propose the goal with the task, and save the task once the user confirms or changes it. The goal goes into the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only into the day's file. A task or to-do that arrives without a goal gets one proposed before it is saved.
+
+## The driver stays free
+
+A session running this skill is the user's driver for the day: it plans, keeps the day's file and the user's tools in sync, and runs the reviews. It stays ready to answer, so it never does a task's work itself (code, writing, research, analysis, a message to send). When a request for that kind of work comes in:
+
+- **The user expects the driver to get it done**: hand it to a subagent that runs in the background, and stay free for the user. The subagent's brief holds the task, its agreed goal, the context and files it needs, what it may change, and what to return. Nothing outward-facing (a message, a merge, a publish) goes out from a subagent without the user's OK. When it reports back, give the user the result and update the block or the to-do.
+- **The user works on it in another session they opened**: find that session (with your harness's tool for listing and messaging sessions, matched by its name, folder or task) and send it a brief: the task, its goal, the context, and where it is tracked. End the brief with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." If you can't find or reach the session, ask the user which one it is, or give them the brief to paste.
+- **Not clear which**: ask in one line.
 
 ## Templates
 

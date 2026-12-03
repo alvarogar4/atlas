@@ -29,9 +29,9 @@ related:
 
 ## Blocks
 
-| When | Block | Type | Outcome | Planned | Actual |
+| When | Block | Type | Goal | Planned | Actual |
 | --- | --- | --- | --- | --- | --- |
-| {time} | {block} | {deep or light} | {what gets sent, decided or merged} | {planned} | {actual, or why it didn't happen} |
+| {time} | {block} | {deep or light} | {the outcome that marks it done} | {planned} | {actual, or why it didn't happen} |
 
 {Short note on what changed against the plan.}
 
