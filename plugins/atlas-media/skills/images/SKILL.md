@@ -51,7 +51,7 @@ ${CONTENT_FOLDER}/resources/
 ├── hero-prompt.md              # AI prompt composition
 ├── hero.png                    # Generated/processed image
 ├── portrait_nobg.png           # Background removed
-└── hero-processed.webp         # Optimized for web
+└── hero-png-optimized.webp     # Optimized for web
 ```
 
 Reference in content as: `./resources/{filename}`

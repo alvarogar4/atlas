@@ -118,11 +118,11 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    | Words alone      | the captions, read in order as plain text, make the pitch to a stranger             |
    | BANNED           | no default from the list below appears; any new one found goes into `BANNED:`       |
 
-   Then the blind review from `tools/video-generation.md` step 6, with the film sheet and the phone sheet. Add to the prompt: "Say which beat is the weakest and whether you would watch to the end." If its sentence doesn't match `Says:`, fix the story before anything else. Two rounds at most.
+   Then follow **Blind review** in `tools/review-and-handoff.md`, with the film sheet and the phone sheet. Add to the prompt: "Say which beat is the weakest and whether you would watch to the end."
 
 7. **Save.** Remotion: `bun save` as for loops. HyperFrames: copy the MP4 into `resources/` and the project (without `node_modules` and `renders/`) into `resources/{NN}-{name}-src/`.
 
-8. **Hand off** as in `tools/video-generation.md` step 10: open defects, placeholders still waiting for a real screen, unverified sources, and that nobody has listened to the sound.
+8. **Hand off**: follow **Handoff** in `tools/review-and-handoff.md`, and add the placeholders still waiting for a real screen.
 
 ## Banned by default
 
