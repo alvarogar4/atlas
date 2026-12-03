@@ -33,7 +33,7 @@ If something is missing, look for it first (search the knowledge base, read the 
 
 | What the user wants | Read |
 | --- | --- |
-| Draft or review any client message, update or report | `workflows/client-update.md` |
+| Draft or review any client message, update or report | Load the `atlas-writing:humanizer` skill first, if it is available, then `workflows/client-update.md` |
 | Check accounts (daily organization, weekly review) | `workflows/account-review.md` |
 | Prepare, read or follow up a call | the `calls` skill (`../calls/workflows/call.md`) |
 | Where is this account, what moves it on | `reference/lifecycle.md` |
