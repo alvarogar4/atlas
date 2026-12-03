@@ -19,7 +19,7 @@
 
 ### 1. Get the day, the time and the hours
 
-Run `date` for the local time and time zone. The **planned day** is today, or tomorrow when the user plans it the evening before; every step below uses that day (its due items, the day before it, its calendar, its ISO week), and the current time only as the earliest start for a block. Every time you show or write is local, with its UTC offset when a tool stores it.
+Run `date` for the local time and time zone. The **planned day** is today, or tomorrow when the user plans it the evening before; every step below uses that day (its due items, the day before it, its calendar, its ISO week), and the current time, rounded up to the next quarter hour, only as the earliest start for a block. Every time you show or write is local, with its UTC offset when a tool stores it.
 
 Find the user's **active hours** for the planned day: when they start, when they stop, and anything fixed in between. Their rules may already give them. The plan fits those hours, not a full waking day. If neither the request nor the rules give them, they are the first question of step 3, and no schedule is proposed before they are answered.
 
@@ -59,6 +59,7 @@ Without rules from the user, these defaults:
 - **Fixed points stay fixed.** Meetings, meals and personal routines are calendar events, not tasks, and nothing is planned over them. Blocks the user placed, or keeps as fixed every day, stay where they are: when the day is too full, trim or move the blocks with no deadline first.
 - **Estimates.** Size each block by how the work is done today (with agents running in parallel, where the user works that way), not by old manual estimates. When the user names a fallback ("30, but it may need 60"), plan the fallback.
 - **Dependencies first.** A block that depends on someone else (data, a sign-off, access) is planned only once that is in hand; otherwise plan a short block to get it first.
+- **Quarter-hour starts.** Every block starts and ends on :00, :15, :30 or :45. Round to the nearest quarter rather than fitting blocks to the minute; a few minutes of overlap with the next block is fine.
 - **Every block** has a type (deep or light), a target in pomodoros (one per 30 planned minutes), and a goal: the outcome that marks it done (what gets sent, decided or merged). The block's goal and its to-do's goal are the same one.
 - **Every item due on the planned day or earlier** ends with a block, a new date, or the user's explicit drop. Nothing stays undated.
 
@@ -85,7 +86,8 @@ Keep the user's tools and the day's file in sync after every change, reading the
 
 - **"Starting X"**: reply with that block's goal, the context it needs, and when it ends. If the block has no agreed goal, propose one first.
 - **A new task or to-do comes in**: propose its goal and date with it, and save it once the user agrees. If the user wants it done now, hand it off as **The driver stays free** in SKILL.md says.
-- **A block is done**: set its Actual from the time the work took, taken from the messages about that block (not from the whole conversation's span, and not from the planned length). If the user's number and the timestamps disagree, ask one short question. Make the block's time match the time worked, without moving or overlapping the blocks after it unless the user asks. The target stays the original plan, so overruns show; extending a block changes its time, never its target.
+- **A block is done**: set its Actual from the time the work took, taken from the messages about that block (not from the whole conversation's span, and not from the planned length). If the user's number and the timestamps disagree, ask one short question. Make the block's time match the time worked, rounded to the quarter hour, without moving the blocks after it unless the user asks. The target stays the original plan, so overruns show; extending a block changes its time, never its target.
+- **A small delay changes nothing.** A block that starts or ends up to 10 minutes off its plan keeps its time, and the blocks after it stay where they are. Move blocks only when the shift is bigger, or the user asks.
 - **A block that wasn't finished**: close it with the reason (took longer, or couldn't be done and why) and propose where the remaining work goes (a new block or a to-do with a date). Write it once the user agrees. A block that never started just moves to its new time.
 - Add the block's notes to the day's file and ask any question about it right then, while it is fresh.
 
