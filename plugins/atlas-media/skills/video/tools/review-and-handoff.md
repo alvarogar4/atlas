@@ -25,7 +25,6 @@ eye goes first, and one clear focus per frame. If fewer than 3 real defects exis
 - If its sentence doesn't match the storyboard's `Says:`, the story failed. Fix that before any polish.
 - Patch only the listed defects, then re-render the stills or the sheet for the frames they touch.
 - Two review rounds at most. Defects still open after that go into the handoff, not into a third round.
-- If the harness can't spawn subagents, review the sheet yourself without re-reading the storyboard or the source (`Scene.tsx`, or the HyperFrames project) first. That is a self-review, not an independent one: say so in the handoff.
 
 ## Handoff
 
