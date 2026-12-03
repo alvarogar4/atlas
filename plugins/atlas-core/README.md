@@ -7,7 +7,7 @@ The base plugin of Atlas: a second brain for your notes, periodic reviews (daily
 | Skill | What it does | Example request |
 | --- | --- | --- |
 | `second-brain` | Captures, finds and files notes, sets the brain up, and manages projects, their context and their competitor profiles | "What do I know about pricing?" |
-| `driver` | Runs the daily wrap-up, the weekly review and the monthly review | "Wrap up the day" |
+| `driver` | Plans the day (calendar, to-dos, mail, chat, open work, then deep work blocks and pomodoros), and runs the daily wrap-up, the weekly review and the monthly review | "Plan my day", "Wrap up the day" |
 | `strategy` | Applies a strategy framework to a question, researches a market, defines a project's strategy, documents a decision with an independent critique, and runs the quarterly and annual reviews | "Should we build or buy billing?" |
 
 ## Agents

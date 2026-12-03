@@ -1,13 +1,13 @@
 ---
 name: driver
-description: Periodic personal reviews. The daily wrap-up ("wrap up", "close the day", "how was today"), the weekly review ("weekly review", "how was this week") and the monthly review. Use only when the user asks for one of these by name or by period. Never for reviewing a document, a draft, a plan, code or an account. A bare "review this" is not a periodic review.
+description: Runs the user's day and periods. Plans the day ("plan my day", "prep the day", "daily organization", "what should I do today") by reading the calendar, to-dos, mail, chat and open work, briefing the user and building a schedule of deep work blocks and pomodoros. Also the daily wrap-up ("wrap up", "close the day", "how was today"), the weekly review ("weekly review", "how was this week") and the monthly review. Never for reviewing a document, a draft, a plan, code or an account. A bare "review this" or "review this plan" is not for this skill.
 ---
 
 # Driver
 
-Periodic personal reviews: the daily wrap-up, the weekly review and the monthly review. Each one closes a period together with the user, and the weekly and monthly ones are built from the reviews below them.
+The user's day and periods: the morning plan, the daily wrap-up, the weekly review and the monthly review. The plan opens the day's file and the wrap-up closes it, together with the user; the weekly and monthly reviews are built from the reviews below them.
 
-**Brain level: lookup.** Reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there.
+**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there.
 
 <!-- BEGIN ATLAS BRAIN CONTRACT (identical in every Atlas skill; scripts/check-brain-contract.sh compares the copies) -->
 ## Brain
@@ -31,6 +31,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 
 | What the user wants | Read |
 | --- | --- |
+| "plan my day", "prep the day", "plan tomorrow", "daily organization", "what should I do today", "what's on today" | `workflows/plan.md` |
 | "wrap up", "wrap up the day", "close the day", "daily review", "how was today" | `workflows/review.md` → Daily |
 | "weekly review", "how was this week" | `workflows/review.md` → Weekly |
 | "monthly review", "month in review" | `workflows/review.md` → Monthly |
@@ -39,7 +40,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 
 ## Templates
 
-- Daily, Weekly and Monthly Review: `templates/review.md`
+- Daily, Weekly and Monthly Review: `templates/review.md` (the day plan writes the Daily Review as a draft)
 
 ## Agents
 
@@ -47,7 +48,7 @@ This skill has one agent, `digest` (`agents/digest.md`). Step 2 of the Weekly an
 
 ## Works with
 
-**Accounts.** If the `atlas-customers:customer-success` skill is available and the user owns client accounts, load it, run its Account review (Daily for the wrap-up, Weekly for the weekly review) and put the lines it returns under an `## Accounts` heading. If it is not available, leave the section out and do not mention it.
+**Accounts.** If the `atlas-customers:customer-success` skill is available and the user owns client accounts, load it, run its Account review (Daily for the day plan and the wrap-up, Weekly for the weekly review) and put the lines it returns under an `## Accounts` heading. If it is not available, leave the section out and do not mention it.
 
 ## Outside Claude Code
 

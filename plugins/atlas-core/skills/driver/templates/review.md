@@ -18,6 +18,7 @@ created: {timestamp}
 updated: {timestamp}
 type: review
 period: {YYYY-MM-DD}
+status: draft | final
 related:
   - "{previous day's review}"
 ---
@@ -33,6 +34,10 @@ related:
 | {time} | {block} | {planned} | {actual, or why it didn't happen} |
 
 {Short note on what changed against the plan.}
+
+## Brief
+
+{From the day plan: meetings, what was overdue or due, what came in by mail and chat, flags, the sources checked and the ones that could not be reached.}
 
 ## {Topic}
 
