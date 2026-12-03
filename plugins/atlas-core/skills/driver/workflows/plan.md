@@ -27,7 +27,7 @@ Find the user's **active hours** for the day: when they start, when they stop, a
 Read on your own, read-only, every source you can reach:
 
 - **Calendar**: every calendar of the user's for the day, including the ones that hold meals or personal routines, so no block lands on them.
-- **To-do list or task tracker**: every open item due today or earlier, one by one, then the ones due in the next 7 days and the open items with no date.
+- **To-dos**, where rule 8 of **Brain** keeps them (the user's own tool, or `.todos/`): every open item due today or earlier, one by one, then the ones due in the next 7 days, and any open item with no date.
 - **Yesterday**: the previous day's review file (its Open, Tomorrow and "Read on the day" sections) and yesterday's blocks in the user's time-block system. List the unfinished ones.
 - **Mail and chat** (Slack, Teams, email, whatever the user has connected): messages since the last check that ask the user something, threads waiting on their answer, deadlines or meetings mentioned. Read only: never send, reply or mark anything as read. If no tool reaches them, say so at the top of the brief and ask the user to paste anything that came in, or to say "nothing".
 - **Open work**: what an open item depends on (a pull request waiting for the user's review or with failing checks, an issue assigned to them, results of background jobs or agent runs that came in overnight).
@@ -64,11 +64,12 @@ Show the plan as a table (time, block, type, target, outcome), the block that mo
 
 ### 5. Write the agreed plan
 
-1. **Their calendar or time-block system**, when a tool can reach it: read the day again, then write one entry per block with its time (with the UTC offset), type, target and outcome. Create the new to-dos and the new dates in their to-do system. Change only what this plan created or moved.
-2. **The day's file**, from the Daily Review template in `templates/review.md`, with `status: draft`: the Blocks table with the planned targets and an empty Actual, and the Brief section (what the sources showed and what could not be reached). The brain holds context, never to-dos: carry-overs live in the to-do system only.
-3. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there.
+1. **Their calendar or time-block system**, when a tool can reach it: read the day again, then write one entry per block with its time (with the UTC offset), type, target and outcome. Change only what this plan created or moved.
+2. **The to-dos**: the new ones and the new dates, where rule 8 of **Brain** says (the user's tool, or `.todos/`).
+3. **The day's file**, from the Daily Review template in `templates/review.md`, with `status: draft`: the Blocks table with the planned targets and an empty Actual, and the Brief section (what the sources showed and what could not be reached). The day's file holds no to-dos: they live where rule 8 says.
+4. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there.
 
-After writing, the user's tools and the day's file show the same day. With no calendar, time-block or to-do tool, the day's file is the plan: say so once and keep going.
+After writing, the user's tools and the day's file show the same day. With no calendar or time-block tool, the day's file is the schedule: say so once and keep going.
 
 ### 6. During the day
 

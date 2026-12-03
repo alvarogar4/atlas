@@ -20,12 +20,12 @@ All templates are in `templates/review.md`.
 
 ### Process
 
-Before step 1, read on your own whatever the user keeps the day in: their task or time-block system (planned vs actual), their to-do list, tomorrow's calendar, and the day's file if a draft already exists. Ask only what those can't answer.
+Before step 1, read on your own whatever the user keeps the day in: their task or time-block system (planned vs actual), their to-dos (rule 8 of **Brain**), tomorrow's calendar, and the day's file if a draft already exists. Ask only what those can't answer.
 
 **Accounts.** If the `atlas-customers:customer-success` skill is available and the user owns client accounts, load it, run its Account review (Daily for the wrap-up, Weekly for the weekly review) and put the lines it returns under an `## Accounts` heading. If it is not available, leave the section out and do not mention it.
 
 1. **Questions**: ask the user everything you can't answer from those sources: open or unclosed blocks, background work and its results, why something moved or didn't happen. One message, short list.
-2. **Verify**: check the day's file is complete (blocks with planned vs actual, per-topic notes, open items, tomorrow, to-do delta). In the user's task system, close only the items that belong to the reviewed day and whose outcome the user confirmed, with what actually happened. Never close an item created during this review or dated after the reviewed day. Put carry-overs into new tasks or to-dos, or reuse a carry-over task that already exists (never into the review file: the brain holds context, not to-dos), and write the missing pieces.
+2. **Verify**: check the day's file is complete (blocks with planned vs actual, per-topic notes, open items, tomorrow, to-do delta). In the user's task system, close only the items that belong to the reviewed day and whose outcome the user confirmed, with what actually happened. Never close an item created during this review or dated after the reviewed day. Put carry-overs into new tasks or to-dos where rule 8 of **Brain** says, or reuse a carry-over task that already exists (never into the review file: it holds context, not to-dos), and write the missing pieces.
 3. **Conclusions**: give your read on the day: what moved, what slipped and why, patterns across days, risks for tomorrow. Benchmark against the plan and the user's own rules, not an ideal day. The user corrects what's off and you discuss it.
 
    **STOP AND WAIT.** Send the questions of step 1 and the read of step 3, then wait for the user's answer. Do this even when the request sounds complete ("nothing else"): the read is theirs to agree. Until they agree it, the day's file is at most a draft: write no "Read on the day", and run no `git commit` or `git push`.
@@ -56,7 +56,7 @@ Brain root: {BRAIN_PATH}
 Units: the daily reviews in {BRAIN_PATH}/areas/reviews/{YYYY-WXX}/
 Previous review: {the previous weekly review, absolute path, or 'none'}
 Projects, one line per project that has results files or a knowledge source: {absolute project root}: {the absolute paths the find printed under it, or 'results: none'}; knowledge source: {the external source its AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}. Or 'none'.
-Other sources to query: {the user's task or time-block system, calendar and to-do list, as the brain or the user names them; or 'none'}
+Other sources to query: {the user's task or time-block system, calendar and to-dos, as the brain or the user names them, or {BRAIN_PATH}/.todos/ when rule 8 of the Brain block puts them there; or 'none'}
 Decisions and analyses: none
 Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAIN_PATH}/projects, {BRAIN_PATH}/areas, {BRAIN_PATH}/resources, {BRAIN_PATH}/inbox and {BRAIN_PATH}/archives.
 
