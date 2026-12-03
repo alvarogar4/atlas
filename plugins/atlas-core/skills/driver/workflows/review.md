@@ -19,7 +19,7 @@ All templates are in `templates/review.md`.
 
 ### Process
 
-Before step 1, read on your own whatever the user keeps the day in: their task or time-block system (planned vs actual), their to-dos (rule 8 of **Brain**), tomorrow's calendar, and the day's file if a draft already exists. Ask only what those can't answer.
+Before step 1, read on your own whatever the user keeps the day in: their task or time-block system (planned vs actual), their to-dos (rule 8 of **Brain**), the alert or monitoring sources the morning brief read (the entries since that brief, grouped by source, test entries skipped, urgent ones flagged; read only, nothing acknowledged unless the user asks), tomorrow's calendar, and the day's file if a draft already exists. Ask only what those can't answer.
 
 **Accounts.** If the `atlas-customers:customer-success` skill is available and the user owns client accounts, load it, run its Account review (Daily for the wrap-up, Weekly for the weekly review) and put the lines it returns under an `## Accounts` heading. If it is not available, leave the section out and do not mention it.
 
@@ -96,7 +96,14 @@ Wait for it: the next steps are built on its block, the "Recorded conclusions" t
 
    In the weekly file, keep one line per item: what was decided or clarified, plus the path to where it now lives. Reading the weekly file gives the week; following its links gives the detail. Without this, a project's context ends up split across a year of weekly files.
 
-6. Save the finished version into the same file, and the notes from step 5 where they belong. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there. If the user keeps a recurring review slot, make sure next week's exists.
+6. **Clean up agent memory.** Agent memory holds only the corrections the user has not yet approved as rules. If your harness keeps memory files the user can review, list them and go through each one with the user, one at a time. Each one ends one of three ways, by the user's call:
+   - **Becomes a rule**: write it into the user's rules, wherever their setup keeps them, then delete the memory file.
+   - **Moves to the brain**: project or account state (a status, who owns what, a client's preference) goes into that project's or area's notes, as step 5 does, then delete the memory file.
+   - **Stale**: delete it.
+
+   Only the corrections from this week that the user wants to watch for another week stay in memory. Keep any index of the memory files in step with what you deleted. Delete nothing the user did not decide on, and with no memory files, skip this step.
+
+7. Save the finished version into the same file, and the notes from step 5 where they belong. Commit and push only when a brain is configured (rule 2 of **Brain** found its folder) and that folder is a git repository. With no brain configured the file sits in the current folder (rule 5): run no git command there. If the user keeps a recurring review slot, make sure next week's exists.
 
 ---
 

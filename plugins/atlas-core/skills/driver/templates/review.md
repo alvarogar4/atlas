@@ -37,7 +37,7 @@ related:
 
 ## Brief
 
-{From the day plan: meetings, what was overdue or due, what came in by mail and chat, flags, the sources checked and the ones that could not be reached.}
+{From the day plan: meetings, what was overdue or due, what came in by mail and chat, alerts by source with the urgent ones flagged, flags, the sources checked and the ones that could not be reached.}
 
 ## {Topic}
 
