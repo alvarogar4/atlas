@@ -137,7 +137,7 @@ Does this structure work? Any sections to add/remove/adjust?
 
 10. If user requests changes, adjust and re-present.
 
-11. **Only after user approves**, save: `${CONTENT_FOLDER}/2_plan.md`
+11. **Only after the user approves the brief of step 9**, given after they saw it, save `${CONTENT_FOLDER}/2_plan.md` with `status: approved`. Until then, **Stop and wait.**
 
 12. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 
@@ -148,6 +148,8 @@ Content brief approved and saved: ${CONTENT_FOLDER}/2_plan.md
 
 Ready to write? Which channel should we start with?
 ```
+
+**Stop and wait.**
 
 ## Output format
 

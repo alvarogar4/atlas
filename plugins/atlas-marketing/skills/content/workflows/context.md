@@ -103,7 +103,7 @@ Does this capture everything? Anything to add or change?
 
 7. If user has adjustments, iterate. Remove sections that don't apply: the context file should only contain what's relevant to this specific piece.
 
-8. **Only after user confirms**, save: `${CONTENT_FOLDER}/0_context.md`
+8. **Only after the user confirms the summary of step 6**, given after they saw it, save `${CONTENT_FOLDER}/0_context.md` with `status: approved`. Until then, **Stop and wait.**
 
 9. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to the calendar entry for this topic (if one exists) and any referenced theme/audience files.
 
@@ -114,6 +114,8 @@ Context saved: ${CONTENT_FOLDER}/0_context.md
 
 Ready to start researching this topic?
 ```
+
+**Stop and wait.**
 
 ## Output format
 
