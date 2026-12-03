@@ -27,4 +27,4 @@ This adds the Atlas marketplace first when you have not added it yet. Inside a s
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
 
-Upgrading from 3.x and configuration: https://github.com/alvarogar4/atlas#upgrading-from-3x
+Configuration: https://github.com/alvarogar4/atlas#configuration

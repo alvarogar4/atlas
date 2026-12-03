@@ -29,11 +29,11 @@ if [ -r "$cfg" ] && [ "$(value ATLAS_QMD_REFRESH)" = 1 ]; then
   # One executable by absolute path: never a command line, a bare name or a path relative to
   # whatever project the agent happens to be working in.
   case "$qmd" in
-    /*) py=$(command -v python3 2>/dev/null); if [ -f "$qmd" ] && [ -x "$qmd" ] && [ -d "$brain" ] && [ -n "$py" ]; then enabled=1; fi ;;
+    /*) uv=$(command -v uv 2>/dev/null); if [ -f "$qmd" ] && [ -x "$qmd" ] && [ -d "$brain" ] && [ -n "$uv" ]; then enabled=1; fi ;;
   esac
 fi
 [ "$enabled" = 1 ] || exit 0
 
 # The rest needs a JSON parser and a lock that the system releases if the process dies.
-# -I: Python must not import anything from the current folder or the user's environment.
-PATH=$USER_PATH exec "$py" -I "$(dirname "$0")/qmd-refresh.py" "$qmd" "$brain" 2>/dev/null
+# uv runs Python outside any project; -I: Python must not import anything from the current folder or the user's environment.
+PATH=$USER_PATH exec "$uv" run --no-project --quiet python -I "$(dirname "$0")/qmd-refresh.py" "$qmd" "$brain" 2>/dev/null

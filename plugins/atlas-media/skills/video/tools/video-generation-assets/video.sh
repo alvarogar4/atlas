@@ -42,7 +42,7 @@ case "$cmd" in
     i=0
     for f in "$@"; do
       i=$((i + 1))
-      npx remotion still src/index.ts "${COMP:-Video}" "out/still-$(printf %03d $i).png" --frame="$f" >/dev/null
+      bunx remotion still src/index.ts "${COMP:-Video}" "out/still-$(printf %03d $i).png" --frame="$f" >/dev/null
     done
     rows=$(( (i + 1) / 2 ))
     ffmpeg -loglevel error -y -i out/still-%03d.png -vf "scale=600:-1,tile=2x${rows}:padding=4:color=white" -frames:v 1 out/stills.png
@@ -52,11 +52,11 @@ case "$cmd" in
   render)
     W="${1:?workdir}"; NAME="${2:?name}"
     cd "$W"; mkdir -p out
-    npx remotion render src/index.ts "${COMP:-Video}" "out/$NAME.mp4" --codec=h264 --crf=18 >/dev/null
+    bunx remotion render src/index.ts "${COMP:-Video}" "out/$NAME.mp4" --codec=h264 --crf=18 >/dev/null
     if [ "${GIF:-1}" = 0 ]; then
       ls -la "out/$NAME.mp4" | awk '{print $5, $9}'
     else
-      npx remotion render src/index.ts "${COMP:-Video}" "out/$NAME.gif" --codec=gif --every-nth-frame="${GIF_NTH:-2}" >/dev/null
+      bunx remotion render src/index.ts "${COMP:-Video}" "out/$NAME.gif" --codec=gif --every-nth-frame="${GIF_NTH:-2}" >/dev/null
       # Loop check: first and last GIF frames should be black (luma max near 16).
       ffmpeg -loglevel error -i "out/$NAME.gif" -vf "signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=out/ymax.txt" -f null -
       first=$(grep -o 'YMAX=[0-9]*' out/ymax.txt | head -1 | cut -d= -f2)

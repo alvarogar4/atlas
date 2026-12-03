@@ -5,3 +5,12 @@
 
 # Data the improvement loop produces (logs, eval runs, session notes) lives in the brain, never in this public repo.
 .local/
+
+# Dependencies and build output (JavaScript runs with Bun, Python with uv).
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+dist/
+out/
+.DS_Store
