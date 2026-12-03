@@ -43,6 +43,9 @@ fi
 # U+2611, the signs U+2640, U+2642 and U+26A7, the chess pawn U+265F, the card suits U+2660, U+2663,
 # U+2665 and U+2666, infinity U+267E) are a warning instead. Other symbols of that block, such as
 # the empty check box U+2610, the stars U+2605 and U+2606 and the notes U+266A and U+266B, pass.
+# Presentation selectors: a warning symbol followed by U+FE0F (emoji style) blocks. A symbol of
+# U+2600 to U+26FF, U+2B50, U+2B55 or the flags followed by U+FE0E (text style) passes, except
+# U+26A0 and U+26A1, which were blocked before the selectors were read and stay blocked.
 # The curly-quote rule is in bytes too: as a bracket of characters, a C or POSIX locale reads it
 # as a set of single bytes and flags arrows, the euro sign and em dashes. It matches U+2018,
 # U+2019, U+201C and U+201D only, the same in every locale.
@@ -50,8 +53,8 @@ read -r -d '' RULES <<'RULES_EOF'
 13~BLOCK~em dash~—
 13~BLOCK~double hyphen used as dash~[[:alnum:]] -- [[:alnum:]]
 18~BLOCK~curly quote or apostrophe~\xe2\x80[\x98\x99\x9c\x9d]~b
-17~BLOCK~emoji~\xf0\x9f[\x8c-\xbf][\x80-\xbf]|\xf0\x9f\x87[\xa6-\xbf]|\xe2[\x9c-\x9e][\x80-\xbf]|\xe2\xad[\x90\x95]|\xe2\x98[\x80-\x84\x8e\x94\x95\x98\x9d\xa0\xa2\xa3\xa6\xaa\xae\xaf\xb8-\xba]|\xe2\x99[\x88-\x93\xa8\xbb\xbf]|\xe2\x9a[\x92-\x97\x99\x9b\x9c\xa0\xa1\xaa\xab\xb0\xb1\xbd\xbe]|\xe2\x9b[\x84\x85\x88\x8e\x8f\x91\x93\x94\xa9\xaa\xb0-\xb5\xb7-\xba\xbd]~b
-17~WARN~symbol often used as emoji~\xe2\x98\x91|\xe2\x99[\x80\x82\x9f\xa0\xa3\xa5\xa6\xbe]|\xe2\x9a\xa7~b
+17~BLOCK~emoji~\xf0\x9f[\x8c-\xbf][\x80-\xbf]|\xe2[\x9c-\x9e][\x80-\xbf]|\xe2\x9a[\xa0\xa1]|(\xf0\x9f\x87[\xa6-\xbf]|\xe2\xad[\x90\x95]|\xe2\x98[\x80-\x84\x8e\x94\x95\x98\x9d\xa0\xa2\xa3\xa6\xaa\xae\xaf\xb8-\xba]|\xe2\x99[\x88-\x93\xa8\xbb\xbf]|\xe2\x9a[\x92-\x97\x99\x9b\x9c\xaa\xab\xb0\xb1\xbd\xbe]|\xe2\x9b[\x84\x85\x88\x8e\x8f\x91\x93\x94\xa9\xaa\xb0-\xb5\xb7-\xba\xbd])([^\xef]|\xef[^\xb8]|\xef\xb8[^\x8e]|\xef$|\xef\xb8$|$)|(\xe2\x98\x91|\xe2\x99[\x80\x82\x9f\xa0\xa3\xa5\xa6\xbe]|\xe2\x9a\xa7)\xef\xb8\x8f~b
+17~WARN~symbol often used as emoji~(\xe2\x98\x91|\xe2\x99[\x80\x82\x9f\xa0\xa3\xa5\xa6\xbe]|\xe2\x9a\xa7)([^\xef]|\xef[^\xb8]|\xef\xb8[^\x8e\x8f]|\xef$|\xef\xb8$|$)~b
 19~BLOCK~chatbot artifact~(i hope this helps|let me know if|feel free to ask|would you like me to|here is a (brief|short|quick) (overview|summary))
 21~BLOCK~sycophancy~(great question|excellent point|you're absolutely right|that's a great)
 20~BLOCK~knowledge-cutoff disclaimer~(as of my (last|knowledge)|up to my last training|based on available information|while specific details (are|about))

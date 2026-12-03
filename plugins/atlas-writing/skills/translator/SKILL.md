@@ -212,13 +212,17 @@ These hold for every translation, web page or not.
 
 **Facts do not move.** Same numbers, dates, sources and caveats as the original. If a fact is out of date, fix the original first, then the translation.
 
+**Quotes.** A quote that the source text had translated from the target language goes back to its original wording: open the cited page and copy it. A quote from a source-language source is translated faithfully and stays attributed.
+
+**Local names.** Institutions, laws and taxes keep their names, with a short gloss on first mention: "Spain's data protection agency (AEPD)". Product UI that only exists in the source language keeps its label with the meaning in brackets on first mention: «Enviar ahora» (Send now).
+
 **A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register.
 
 ---
 
 ## Translating web pages for search
 
-When the text is a blog post, landing page or doc page in a new language, read `reference/web-pages.md` before you translate: keywords, length limits, slugs, links, quotes, local names and publishing.
+When the text is a blog post, landing page or doc page in a new language, read `reference/web-pages.md` before you translate: keywords, length limits, slugs, links and publishing.
 
 ---
 
