@@ -108,4 +108,4 @@ Populate the References column accordingly, with paths from the project root (`c
 
 10. **Populate `related` in frontmatter** (see `../content/reference/layout.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
 
-11. **Schedule the next calendar:** if the user keeps a task or to-do system, add a task due in this calendar's last week: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.
+11. **Schedule the next calendar:** add a to-do due on the Monday of this calendar's last week, where rule 8 of **Brain** says: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.

@@ -26,4 +26,4 @@ Run **Brain** from SKILL.md.
    {Prospect} ({stage}, {n} days): {action this week or "nothing"}. Next: {step, date}.
    ```
 
-   Every action becomes a dated to-do in the user's task system.
+   Every action becomes a dated to-do where rule 8 of **Brain** says.

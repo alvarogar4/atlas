@@ -49,7 +49,7 @@ Calendar planning is more than CRUD. The planning process:
 7. **Gather objectives**: Ask user for phase objective and success criteria.
 8. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `marketing/audiences/` directories.
 9. **Write calendar**: Save using template with References column populated.
-10. **Schedule the next one**: if the user keeps a task or to-do system, add a task in the calendar's last week to plan the next calendar, so the next one exists before the current one runs out.
+10. **Schedule the next one**: add a to-do due on the Monday of the calendar's last week, where rule 8 of **Brain** says, to plan the next calendar, so the next one exists before the current one runs out.
 
 See `calendar/plan.md` for the full planning flow.
 

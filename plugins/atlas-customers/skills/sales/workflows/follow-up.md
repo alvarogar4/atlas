@@ -14,7 +14,7 @@ Run **Brain** from SKILL.md.
 
 4. **Keep the cadence.** At most three follow-ups to silence, spaced out. Then one closing message that says the thread is being closed and how to reopen it.
 
-5. **Output**: the draft, and the date of the next touch as a to-do in the user's task system.
+5. **Output**: the draft, and the date of the next touch as a to-do where rule 8 of **Brain** says.
 
 ## Rules
 

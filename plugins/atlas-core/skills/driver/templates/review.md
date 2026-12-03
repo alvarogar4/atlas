@@ -10,7 +10,7 @@ Paths: `areas/reviews/` in the brain (`../second-brain/reference/folder-structur
 
 **Path**: `{BRAIN_PATH}/areas/reviews/YYYY-WXX/YYYY-MM-DD.md` (ISO week of the day)
 
-Drop sections that don't apply to the user (no task system → no blocks table). Add per-topic sections (one per client, project or area that moved that day) between Blocks and Open.
+Drop sections that don't apply to the user (a day with no planned blocks → no blocks table; a planned day always keeps it). Add per-topic sections (one per client, project or area that moved that day) between Blocks and Open.
 
 ```yaml
 ---
@@ -29,9 +29,9 @@ related:
 
 ## Blocks
 
-| When | Block | Planned | Actual |
-| --- | --- | --- | --- |
-| {time} | {block} | {planned} | {actual, or why it didn't happen} |
+| When | Block | Type | Outcome | Planned | Actual |
+| --- | --- | --- | --- | --- | --- |
+| {time} | {block} | {deep or light} | {what gets sent, decided or merged} | {planned} | {actual, or why it didn't happen} |
 
 {Short note on what changed against the plan.}
 
@@ -44,7 +44,7 @@ related:
 {What happened, results, numbers, decisions.}
 
 ## Open
-- {Unfinished item}: {next step and date}
+- {Unfinished item}: {why it is open}. To-do: {where it lives, e.g. `.todos/YYYY-MM-DD.md` or the user's tool}, due {date}
 
 ## Tomorrow
 - {time}: {block or event}

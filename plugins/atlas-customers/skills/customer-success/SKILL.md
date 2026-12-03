@@ -25,7 +25,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 5. **No brain configured**: work in the current folder with the same layout, as if it were the brain or the project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: that folder is whatever checkout the session started in.
 6. **An explicit output path from the user wins** over every rule above.
 7. **Links between notes.** A note you save in the brain carries a `related` list in its frontmatter: the brain notes it builds on or sums up (the dailies of a weekly review, the context and strategy a decision rests on, the siblings of a content file), as vault-root wikilinks, `related:` then lines like `  - "[[areas/reviews/2026-W48/2026-11-27.md]]"`. Add it even when this skill's template leaves the field out. With no brain configured, link the same way from the current folder.
-8. **To-dos.** A to-do (an action with a due date) goes into the user's own task or to-do tool when they have one: their setup, rules or memory name it. With none, keep it in `{BRAIN_PATH}/.todos/{YYYY-MM-DD}.md`, one file per due date (with no brain configured, `.todos/` in the current folder), one line per to-do: `- [ ] {to-do} ({where it came from})`. Tick it `- [x]` when it is done; to give it a new date, move the line to that date's file. The open to-dos are the unticked lines in the files dated today or earlier. No other note holds a to-do.
+8. **To-dos.** A to-do (an action with a due date) goes into the user's own task or to-do tool when they have one: their setup, rules or memory name it. If that tool exists but cannot be reached now, do not fall back: list the to-dos in your reply so the user can add them. With no tool at all, keep it in `{BRAIN_PATH}/.todos/{YYYY-MM-DD}.md`, one file per due date (with no brain configured, `.todos/` in the current folder); writing there needs no project check. One line per to-do: `- [ ] {to-do} ({where it came from})`. Done: tick it and add the day, `- [x] {to-do} ({where it came from}) done {YYYY-MM-DD}`. A new date: move the line to that date's file and add `moved from {YYYY-MM-DD}`, after reading both files, leaving their other lines as they are. A to-do has one live copy: change it where it is, never add a second. The open to-dos are the unticked lines in the files dated today or earlier. No other note holds a to-do: a note that mentions one points to where it lives.
 <!-- END ATLAS BRAIN CONTRACT -->
 
 ## Context
@@ -38,7 +38,7 @@ This skill is the method only. Before running a workflow, get from the calling c
 | Where client material lives (folder, doc, CRM) | Reading history, saving briefs and outcomes |
 | The per-account doc (`reference/lifecycle.md`) | Stage, economic buyer, roadmap, risks |
 | The thread or call notes in question | The facts to work from |
-| The user's task system | Where action items go |
+| The user's task system, or `.todos/` (rule 8 of **Brain**) | Where action items go |
 
 If something is missing, look for it first (search the knowledge base, read the client folder). Ask the user only for what can't be found, in one question.
 
@@ -77,7 +77,7 @@ Apply these as tests: every draft is checked against them, and every call is rea
 - Never send anything to a client, a prospect or a teammate. Draft it; the user sends.
 - Never promise a date, a price or a result the team has not agreed. Write "we'll confirm by X" instead.
 - Never invent a fact about an account. A missing fact is marked `[to confirm]` in the draft.
-- Every action item becomes a dated to-do in the user's task system, never a loose note.
+- Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**: their own tool, or `.todos/`), never a loose note.
 - This skill is method only. It holds no accounts, names or client data, and none may be written into it.
 - No client messages on weekends unless the matter is urgent.
 

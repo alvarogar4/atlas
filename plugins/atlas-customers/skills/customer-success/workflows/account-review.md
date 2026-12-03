@@ -23,7 +23,7 @@ Only signed accounts are reviewed here. A prospect, an unsigned PoC included, is
    {Account} ({stage}): {action today | nothing}. Buyer last: {date}. Next update: {date}.
    ```
 
-   Anything that needs action becomes a dated todo in the user's task system.
+   Anything that needs action becomes a dated todo where rule 8 of **Brain** says. When the `driver` skill's day plan or wrap-up runs this review, return those to-dos as proposals instead: it creates them once the user agrees.
 
 ## Weekly
 
