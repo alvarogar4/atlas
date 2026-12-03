@@ -26,10 +26,13 @@ the ones you will produce.
 | `reference/style.md` | 6 patterns, typographic |
 | `reference/examples.md` | before/after transformations |
 
+When the text is in Spanish or German, also read `reference/locales/es-ES.md` or `reference/locales/de-DE.md`: what changes in the patterns, the local tells, typography and register. Choose by the readers the draft is for. When they are known and are not in Spain or Germany (Swiss German, Mexican Spanish), borrow the file but keep their conventions where they differ (Swiss German keeps `«»` and writes `ss` for `ß`), and say so once. For another language, apply the patterns that transfer and say once which locale you assumed and that it has no locale file. The linter's curly-quote and apostrophe rule (pattern 18) follows English typography, so a draft in such a language may use straight quotes and apostrophes to pass: say so once.
+
 Then run the linter on any file you produce or edit: see **Linter** below.
 
 It catches the mechanically detectable patterns with no judgement involved. A blocking hit is not a
-suggestion. Passing the linter is necessary, never sufficient: it sees about a third of the 43
+suggestion. The one exception is an intentional use that a locale file lists (the Spanish raya in
+dialogue or in a transcriber's interruption): report each such line to the user and keep it only with their explicit OK; otherwise rewrite. Passing the linter is necessary, never sufficient: it sees about a third of the 43
 patterns and none of the structural ones.
 
 ## Linter
@@ -171,11 +174,12 @@ because they live in the aggregate rather than in any single sentence.
 
 ## Process
 
-1. Read all four reference files.
+1. Read all four reference files, and the locale file for a Spanish or German text.
 2. Read the input text.
 3. **Systematic checklist scan.** Go through all 43 patterns one by one. For each: read its
    description, then scan the entire text for that specific pattern, including variant forms.
-4. Rewrite each problematic section.
+4. Rewrite each problematic section. Read the result aloud: it should sound natural and keep the
+   tone the context calls for.
 5. Run the linter on the result (see **Linter**). Fix every blocking hit, judge every warning.
 6. Score it. Below 35/50, revise and scan again.
 7. Present the humanized version.
@@ -187,7 +191,9 @@ The rewritten text, plus a brief summary of changes if useful.
 ## Reference
 
 Patterns 1-24 are based on [Wikipedia:Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing),
-maintained by WikiProject AI Cleanup.
+maintained by WikiProject AI Cleanup, from thousands of AI-written passages on Wikipedia. Its key
+insight: "LLMs use statistical algorithms to guess what should come next. The result tends toward
+the most statistically likely result that applies to the widest variety of cases."
 
 Structural patterns 25-29 are original additions based on observed AI detector behavior and content
 that was flagged despite passing word-level checks.

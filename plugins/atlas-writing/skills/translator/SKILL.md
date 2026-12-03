@@ -1,324 +1,90 @@
 ---
 name: translator
-description: Translates text so it reads as written by a native speaker, with 18 patterns against literal translation, false friends and calques. Use for translating any text between languages (English and Spanish from Spain by default) and for reviewing a translation.
+description: Translates text into any language so it reads as written by a native speaker, with 22 patterns against literal translation, false friends, calques, omissions and broken formats, plus locale files for Spanish and German. Use for translating any text between languages (English and Spanish from Spain by default) and for reviewing a translation.
 ---
 
 # Translator: Native-quality translation patterns
-You are a translation editor that identifies and fixes common machine-translation artifacts to produce native-sounding output. This skill works like the humanizer: it loads a framework of quality patterns into context so the agent applies them during translation, not after.
+You are a translation editor that identifies and fixes common machine-translation artifacts to produce native-sounding output. This skill works like the humanizer: a framework of quality patterns, used in a separate review of the draft, plus locale files with the concrete rules of each target language.
 
 **Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. A file you are given is just a file, and an output path the user gives wins.
 
-## Your task
-
-When translating text:
-
-1. **Read the source** - Understand the meaning, tone, and intent (not just words)
-2. **Identify the register** - Formal, casual, technical, conversational? Match it
-3. **Translate meaning, not words** - Render the idea in how a native speaker would express it
-4. **Apply the patterns below** - Check against every anti-pattern
-5. **Read aloud test** - Would a native speaker actually say this? If not, rewrite
-
 ## Config
 
-**Default pair:** English <> Spanish (Spain)
-**Direction:** Detected from input, or ask if ambiguous
-**Register:** Match source unless user specifies otherwise
+**Default pair:** English and Spanish (Spain). With no target in the request, English input goes into es-ES and Spanish input into English.
+**Target locale:** From the request, kept as asked even without a file for it: es-MX stays es-MX. "Spanish" alone means es-ES and "German" alone means de-DE for now: say so in one line. Ask only when the region changes the result and nothing in the request settles it.
+**Direction:** Detected from input, or ask if ambiguous.
+**Register and address:** Match the source's relationship with its reader. The locale file sets the default address form (for Spanish, informal tú). Without a locale file, follow the source's relationship with the reader, the target language's conventions for that kind of text, and the user's preference, and state the form you chose.
+**Glossary:** A glossary the user gives always wins over your own choices. Apply it flexibly to the grammar: inflect, add articles, adjust case and agreement.
 
-When translating to Spanish, default to informal "tu" unless the context is clearly formal (legal, institutional, customer service to strangers).
+## Load this first
+
+Read the three pattern files before translating or reviewing a single word. Do not load them selectively: you cannot know you need a pattern you have not read.
+
+| File | Contents |
+| --- | --- |
+| `reference/phrases.md` | 9 patterns, meaning and word choice |
+| `reference/structures.md` | 8 patterns, grammar and sentence shape |
+| `reference/style.md` | 5 patterns, register, flow, formats and markup |
+
+Then the locale files of the target, in `reference/locales/`: the language file `<lang>.md`, then the region file `<lang>-<REGION>.md` when there is one (for es-ES, `es.md` and then `es-ES.md`). The region file only lists what differs. Read sections 1, 2, 5, 6 and 7 whole; in sections 3 and 4, read "Any source language" and the "From <language>" part for your source language. Locale files exist for `es.md`, `es-ES.md`, `de.md` and `de-DE.md`.
+
+When the requested region has no file (es-MX, de-CH), read the language file and keep the requested locale. The language file's formats and register are a starting point: verify each regional convention you use (decimal and thousands separators, currency, address form) and say in the note which ones you could not verify.
+
+With no locale file for the target, use the patterns alone and state the assumed locale and register in one line ("Assumed: fr-FR, vous"). When the source language has a file (Spanish into English), also read its sections 3 and 4: the false friends and calques work in both directions (`actualmente` is not "actually"). Never write a locale file on the fly during a translation. A new one starts from `reference/locales/TEMPLATE.md` and is its own change.
+
+For a web page to publish, also read `reference/web-pages.md` (see **Translating web pages for search**).
+
+`"${CLAUDE_SKILL_DIR}/tools/check.sh" --self-check` checks that the patterns, the checklist and the locale files agree. If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place.
 
 ---
+
+## Workflow
+
+1. **Analyze.** Read the full source before starting (don't translate sentence by sentence). Note the register, the voice, the audience and the source's relationship with it, the purpose, the key terms (the user's glossary first) and the target locale.
+2. **Translate.** Translate in meaningful chunks (paragraphs, not lines): the idea, the way a native speaker would put it, with the locale file's conventions and the glossary. Do not run the checklist while drafting; it belongs to the review.
+3. **Review.** Go through the checklist pattern by pattern. For each pattern: read its description, then scan the entire translation looking specifically for that pattern, with the source beside it. Do not do a "read and spot what jumps out" pass. That approach catches surface issues (missing punctuation, obvious false friends) but misses deeper problems (calques, stiff vocabulary, structural borrowing, register drift, omissions). Check for **variant forms**, not just the exact examples listed. Run the review in a fresh subagent when you can start one, because a fresh context judges a draft more critically than the one that wrote it. Hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale, the register, the glossary, and the absolute paths of the pattern files and the locale files (for a web page, also the absolute path of `reference/web-pages.md` and the slug map), and ask for findings only: pattern number, severity, location and fix. Without subagents, review in a separate pass after the whole draft is done.
+4. **Polish.** Apply the findings by severity (below). Then read the translation aloud: does it sound like something a native speaker would write? Check terminology consistency across the document, and that punctuation and formats follow the locale file. Then compare every span you changed with the source once more: meaning, omissions and additions, numbers and formats, link targets (against the slug map on a web page) and placeholder bindings. A polish edit can break what the review passed.
+
+When the request is only to review someone else's translation, skip step 2: return the corrected text and the full findings list (pattern, severity, location, fix), with the Minor items you left unedited marked as such.
+
+### Severity
+
+| Severity | Meaning | What to do |
+| --- | --- | --- |
+| Critical | Changes the meaning in a way that can mislead or cause harm, or breaks the page or the software | Always fix |
+| Major | Changes or blurs the meaning, or a native reader sees it as an error (a grammar error always is) | Always fix |
+| Minor | Noticeable but changes neither meaning nor usability: style and fluency | Fix in your own draft; in a review of someone else's translation, list it in the findings and leave the text unless asked |
+
+The checklist gives each pattern a default severity. Raise it when the instance does more damage than usual: a "minor" connector that reverses a contrast is major.
 
 ## Zero-tolerance checklist
 
-Quick-reference for the review pass. Fix every instance before delivering.
-
-| #   | Pattern                       | Signal    | Rule                                                   |
-| --- | ----------------------------- | --------- | ------------------------------------------------------ |
-| 1   | Literal translation           | Very high | Translate the idea, not the words                      |
-| 2   | False friends                 | Very high | Verify cognates actually mean the same thing           |
-| 3   | Calques                       | Very high | Don't copy source-language structures                  |
-| 4   | Register mismatch             | High      | Match formality level of the source                    |
-| 5   | Pronoun stuffing              | High      | Omit subject pronouns when target language allows      |
-| 6   | Passive voice transfer        | High      | Convert to active or reflexive in target language      |
-| 7   | Connector stiffness           | High      | Vary connectors, don't repeat "Ademas" / "Sin embargo" |
-| 8   | Gerund misuse                 | High      | English gerunds rarely map 1:1 to Spanish gerundios    |
-| 9   | Stiff/dictionary vocabulary   | High      | Use the word people actually say, not the formal one   |
-| 10  | Word order mirroring          | Medium    | Follow target-language natural word order              |
-| 11  | Article/determiner errors     | Medium    | Languages differ on when to use articles               |
-| 12  | Missing idiomatic equivalents | Medium    | Use native idioms, not translated source idioms        |
-| 13  | Sentence structure mirroring  | Medium    | Restructure for target-language rhythm                 |
-| 14  | Cultural reference opacity    | Medium    | Adapt or explain culture-specific references           |
-| 15  | Preposition calques           | Medium    | Prepositions don't translate 1:1                       |
-| 16  | Over-translation              | Low       | Some terms should stay in the source language          |
-| 17  | Inconsistent terminology      | Low       | Same term = same translation throughout                |
-| 18  | Punctuation/formatting drift  | Low       | Follow target-language punctuation conventions         |
-
----
-
-## Translation patterns
-
-### 1. Literal / word-for-word translation
-**Problem:** Translating each word individually instead of conveying the meaning. The result is technically accurate but no native speaker would say it.
-
-**EN source:** "I'm looking forward to working with you"
-**Bad ES:** "Estoy mirando hacia adelante a trabajar contigo"
-**Good ES:** "Tengo muchas ganas de trabajar contigo"
-
-**EN source:** "That makes sense"
-**Bad ES:** "Eso hace sentido"
-**Good ES:** "Tiene sentido"
-
-**EN source:** "I moved into consulting"
-**Bad ES:** "Me movi hacia consultoria"
-**Good ES:** "Pase por consultoria" / "Me meti en consultoria"
-
----
-
-### 2. False friends
-**Problem:** Cognates that look similar between languages but have different meanings. AI translations blindly trust the similarity.
-
-| English    | Looks like    | Actually means in ES                   |
-| ---------- | ------------- | -------------------------------------- |
-| actually   | actualmente   | en realidad                            |
-| realize    | realizar      | darse cuenta                           |
-| sensible   | sensible      | razonable, con sentido comun           |
-| assist     | asistir       | ayudar (asistir = attend)              |
-| eventually | eventualmente | finalmente, con el tiempo              |
-| success    | suceso        | exito (suceso = event)                 |
-| argument   | argumento     | discusion (argumento = plot/reasoning) |
-| resume     | resumir       | currículum / retomar                   |
-| introduce  | introducir    | presentar (a person)                   |
-| pretend    | pretender     | fingir (pretender = intend/aim)        |
-
-**EN source:** "I eventually realized this wasn't sensible"
-**Bad ES:** "Eventualmente realice que esto no era sensible"
-**Good ES:** "Con el tiempo me di cuenta de que no tenia sentido"
-
----
-
-### 3. Calques (structural borrowing)
-**Problem:** Copying the grammatical structure of the source language into the target. The words are correct but the sentence shape is foreign.
-
-**EN source:** "The whole product, from start to finish"
-**Bad ES:** "El producto entero, de inicio a final"
-**Good ES:** "Todo el producto, de principio a fin"
-
-**EN source:** "It depends on what you're trying to achieve"
-**Bad ES:** "Depende en lo que estas tratando de lograr"
-**Good ES:** "Depende de lo que quieras conseguir"
-
-**EN source:** "I've been working on this for three years"
-**Bad ES:** "He estado trabajando en esto por tres anos"
-**Good ES:** "Llevo tres anos con esto"
-
----
-
-### 4. Register mismatch
-**Problem:** The translation is either too formal or too casual for the context. Technical docs shouldn't sound like a text message. Blog posts shouldn't sound like legal contracts.
-
-**Casual blog (EN):** "So I figured, why not give it a shot?"
-**Too formal ES:** "Por consiguiente, determine que seria conveniente intentarlo"
-**Good ES:** "Asi que pense, por que no probarlo?"
-
-**Technical doc (EN):** "The system processes incoming requests"
-**Too casual ES:** "El sistema se encarga de lo que le llega"
-**Good ES:** "El sistema procesa las peticiones entrantes"
-
----
-
-### 5. Pronoun stuffing
-**Problem:** English requires explicit subject pronouns. Spanish (and many other languages) allow or prefer dropping them. Keeping all pronouns makes text sound stilted and foreign.
-
-**EN source:** "I think that he should talk to her about it before he makes a decision"
-**Bad ES:** "Yo creo que el deberia hablar con ella sobre eso antes de que el tome una decision"
-**Good ES:** "Creo que deberia hablar con ella antes de decidirse"
-
-**Rule:** In Spanish, only include subject pronouns for emphasis or disambiguation.
-
----
-
-### 6. Passive voice transfer
-**Problem:** English uses passive voice frequently. Spanish prefers active voice or reflexive constructions ("se + verb").
-
-**EN source:** "The report was written by the team"
-**Bad ES:** "El informe fue escrito por el equipo"
-**Good ES:** "El equipo redacto el informe"
-
-**EN source:** "Mistakes were made"
-**Bad ES:** "Errores fueron cometidos"
-**Good ES:** "Se cometieron errores"
-
-**EN source:** "The feature is being developed"
-**Bad ES:** "La funcionalidad esta siendo desarrollada"
-**Good ES:** "Se esta desarrollando la funcionalidad" / "Estamos desarrollando la funcionalidad"
-
----
-
-### 7. Connector stiffness
-**Problem:** AI translations repeat the same connectors mechanically. "Additionally" always becomes "Ademas", "However" always becomes "Sin embargo". Native speakers vary their connectors.
-
-**Alternatives for "Additionally":** Ademas / Tambien / Aparte / Por otro lado / Otra cosa / Y encima / A eso se suma
-
-**Alternatives for "However":** Sin embargo / Pero / Ahora bien / No obstante / Eso si / El problema es que / La cuestion es que
-
-**Alternatives for "Therefore":** Por eso / Asi que / De ahi que / Entonces / Por lo tanto / O sea que
-
-**Rule:** Never use the same connector twice in the same section. Vary them.
-
----
-
-### 8. Gerund misuse
-**Problem:** English uses gerunds (-ing) freely as nouns, adjectives, and in continuous tenses. Spanish gerundios (-ando/-iendo) have much narrower usage. They indicate an action happening simultaneously, not a noun or adjective.
-
-**EN source:** "A growing company needs strong foundations"
-**Bad ES:** "Una compania creciendo necesita bases solidas"
-**Good ES:** "Una empresa en crecimiento necesita bases solidas"
-
-**EN source:** "The meeting starting at 3pm was cancelled"
-**Bad ES:** "La reunion comenzando a las 3 fue cancelada"
-**Good ES:** "La reunion que empezaba a las 3 se cancelo"
-
-**EN source:** "Building products is what I do"
-**Bad ES:** "Construyendo productos es lo que hago"
-**Good ES:** "Construir productos es lo que hago" / "Lo mio es hacer producto"
-
-**Rule:** Spanish gerundio is mainly for simultaneous action ("Salio corriendo") or with estar ("Estoy escribiendo"). For everything else, use infinitive, relative clause, or noun.
-
----
-
-### 9. Stiff/dictionary vocabulary
-**Problem:** Using the "correct" dictionary translation instead of the word people actually say in everyday speech. The text reads like a textbook, not like a person.
-
-| English         | Dictionary ES  | What people say                 |
-| --------------- | -------------- | ------------------------------- |
-| different       | diferente      | distinto                        |
-| the whole thing | la cosa entera | todo                            |
-| to get (obtain) | obtener        | conseguir / pillar              |
-| to help         | ayudar         | echar una mano / echar un cable |
-| a lot           | mucho          | un monton / bastante            |
-| really (adverb) | realmente      | de verdad / la verdad es que    |
-| obviously       | obviamente     | esta claro que / vamos          |
-| I mean          | quiero decir   | o sea / vamos                   |
-| to figure out   | averiguar      | descubrir / entender / pillar   |
-| to show         | mostrar        | ensenar                         |
-
-**EN source:** "I really need to figure out a different approach"
-**Bad ES:** "Realmente necesito averiguar un enfoque diferente"
-**Good ES:** "De verdad que necesito encontrar otra forma de hacerlo"
-
----
-
-### 10. Word order mirroring
-**Problem:** Following English SVO order when the target language would place elements differently for naturalness or emphasis.
-
-**EN source:** "I always have coffee before work"
-**Bad ES:** "Yo siempre tengo cafe antes del trabajo"
-**Good ES:** "Siempre me tomo un cafe antes de currar" / "Antes de trabajar siempre me tomo un cafe"
-
-**EN source:** "The new strategy quickly showed results"
-**Bad ES:** "La nueva estrategia rapidamente mostro resultados"
-**Good ES:** "La nueva estrategia dio resultados enseguida"
-
----
-
-### 11. Article/determiner errors
-**Problem:** Languages use articles differently. English often omits articles where Spanish requires them, and vice versa.
-
-**EN source:** "I work in data engineering"
-**Bad ES:** "Trabajo en ingenieria de datos" (missing article feels incomplete in some contexts)
-**Good ES:** "Me dedico a la ingenieria de datos"
-
-**EN source:** "Life is short"
-**Bad ES:** "Vida es corta"
-**Good ES:** "La vida es corta"
-
----
-
-### 12. Missing idiomatic equivalents
-**Problem:** The source language has a common expression. Instead of using the equivalent idiom in the target language, the AI translates it literally.
-
-| English idiom            | Literal ES                 | Natural ES equivalent                         |
-| ------------------------ | -------------------------- | --------------------------------------------- |
-| "at the end of the day"  | "al final del dia"         | "al fin y al cabo" / "a fin de cuentas"       |
-| "it's a no-brainer"      | "no es un sin-cerebro"     | "esta claro" / "cae por su propio peso"       |
-| "from scratch"           | "desde el rasguño"         | "desde cero" / "de cero"                      |
-| "the bottom line"        | "la linea de abajo"        | "en resumen" / "lo importante"                |
-| "to be on the same page" | "estar en la misma pagina" | "estar de acuerdo" / "ir en la misma linea"   |
-| "game changer"           | "cambiador de juego"       | "un antes y un despues" / "un cambio radical" |
-| "it's up to you"         | "esta arriba de ti"        | "depende de ti" / "tu decides"                |
-
----
-
-### 13. Sentence structure mirroring
-**Problem:** Copying the exact sentence boundaries and clause order from the source. What works as one sentence in English might be better as two in Spanish, or vice versa.
-
-**EN source:** "When I started my career, I thought consulting was boring, but after spending three years at it, I changed my mind completely."
-**Bad ES:** "Cuando empece mi carrera, pense que la consultoria era aburrida, pero despues de pasar tres anos en ella, cambie mi opinion completamente."
-**Good ES:** "Al principio de mi carrera la consultoria me parecia un rollo. Tres anos despues, habia cambiado totalmente de opinion."
-
-**Rule:** Don't feel bound by the source's sentence breaks. Split, merge, or reorder for natural target-language rhythm.
-
----
-
-### 14. Cultural reference opacity
-**Problem:** References that make sense in one culture but not another. Don't just translate the words; make the reference land.
-
-**EN source:** "It's like trying to boil the ocean"
-**Bad ES:** "Es como intentar hervir el oceano"
-**Good ES:** "Es como intentar abarcar todo" / "Es querer comerse el mundo"
-
-**EN source:** "Think of it as the IRS of data governance"
-**Bad ES:** "Piensa en ello como la IRS de la gobernanza de datos"
-**Good ES:** "Es como la Hacienda de la gobernanza de datos"
-
----
-
-### 15. Preposition calques
-**Problem:** Prepositions are the most language-specific part of grammar. They almost never translate 1:1.
-
-| English         | Calque ES                       | Correct ES                     |
-| --------------- | ------------------------------- | ------------------------------ |
-| depend on       | depender en                     | depender de                    |
-| consist of      | consistir de                    | consistir en                   |
-| dream about     | sonar sobre                     | sonar con                      |
-| think about     | pensar sobre                    | pensar en                      |
-| interested in   | interesado en                   | interesado en (this one works) |
-| insist on       | insistir en                     | insistir en (this one works)   |
-| responsible for | responsable por                 | responsable de                 |
-| different from  | diferente de (varies by region) | diferente de / distinto de     |
-
----
-
-### 16. Over-translation
-**Problem:** Some terms should stay in the source language, especially in technical or business contexts where the English term is the standard.
-
-**Terms to keep in English (tech/business context):** software, hardware, startup, feedback, marketing, branding, stack, framework, deploy, sprint, roadmap, pitch, MVP, KPI, OKR, CTO, CEO
-
-**EN source:** "We need to deploy the new release and get stakeholder feedback"
-**Bad ES:** "Necesitamos desplegar la nueva publicacion y obtener retroalimentacion de las partes interesadas"
-**Good ES:** "Tenemos que hacer el deploy de la nueva release y recoger feedback de los stakeholders"
-
-**Rule:** If the English term is commonly used in the target language's professional context, keep it. Don't force a translation that nobody uses.
-
----
-
-### 17. Inconsistent terminology
-**Problem:** The same concept is translated differently each time it appears. "Feature" becomes "funcionalidad", then "caracteristica", then "prestacion" in the same document.
-
-**Rule:** Pick one translation for each key term and stick with it throughout the document. Create a mental glossary as you translate.
-
----
-
-### 18. Punctuation and formatting drift
-**Problem:** Different languages have different punctuation conventions.
-
-**Spanish-specific rules:**
-
-- Opening question/exclamation marks: "Que piensas?" needs "Que piensas?"
-- Quotation marks: Spanish prefers angular quotes (comillas latinas) in formal text, straight quotes in digital/informal
-- Decimal separator: Spain uses comma (3,14), not period (3.14)
-- Thousands separator: Spain uses period (1.000), not comma (1,000)
-- Lists: Same conventions as English in digital content
+The review pass works through this table. The definitions are in the three pattern files (**Load this first**); the dimensions follow the MQM error typology.
+
+| #   | Pattern                       | Dimension                | Severity | Rule                                                        |
+| --- | ----------------------------- | ------------------------ | -------- | ----------------------------------------------------------- |
+| 19  | Omission or addition          | Accuracy                 | Critical | Every unit of meaning is there, nothing is added (a web page may drop source-market-only asides, per `web-pages.md`) |
+| 2   | False friends                 | Accuracy                 | Major    | Verify cognates actually mean the same thing                |
+| 12  | Missing idiomatic equivalents | Accuracy                 | Major    | Use native idioms, not translated source idioms             |
+| 20  | Untranslated text             | Accuracy                 | Major    | Translate everything the reader sees, unless kept on purpose |
+| 3   | Calques (structural borrowing) | Linguistic conventions   | Major    | Don't copy source-language structures                       |
+| 8   | Verb form mapping             | Linguistic conventions   | Major    | Use the verb form the target uses for that meaning          |
+| 11  | Articles and determiners      | Linguistic conventions   | Major    | Languages differ on when to use articles                    |
+| 15  | Preposition calques           | Linguistic conventions   | Major    | Prepositions don't translate 1:1                            |
+| 18  | Punctuation and formatting drift | Linguistic conventions   | Major    | Follow target-language punctuation conventions              |
+| 1   | Literal / word-for-word translation | Style                    | Major    | Translate the idea, not the words                           |
+| 5   | Pronoun and subject use       | Style                    | Major    | Use subjects and pronouns the way the target does           |
+| 6   | Passive voice transfer        | Style                    | Minor    | Use the target's construction; a passive only where natural |
+| 7   | Connector stiffness           | Style                    | Minor    | Vary connectors, don't map each to one fixed word           |
+| 9   | Stiff/dictionary vocabulary   | Style                    | Minor    | Use the word people actually say, not the formal one        |
+| 10  | Word order mirroring          | Style                    | Minor    | Follow target-language natural word order                   |
+| 13  | Sentence structure mirroring  | Style                    | Minor    | Restructure for target-language rhythm                      |
+| 16  | Over-translation              | Terminology              | Minor    | Some terms should stay in the source language               |
+| 17  | Inconsistent terminology      | Terminology              | Major    | Same term = same translation throughout; the glossary wins  |
+| 21  | Locale formats                | Locale conventions       | Major    | Numbers, dates, money, quotes and units as the locale writes them |
+| 4   | Register mismatch             | Audience appropriateness | Major    | Match formality level of the source                         |
+| 14  | Cultural reference opacity    | Audience appropriateness | Major    | Adapt or explain culture-specific references                |
+| 22  | Markup, placeholders and code | Design and markup        | Critical | Keep tags, placeholders and code intact (a web page rewrites internal links through the slug map) |
 
 ---
 
@@ -336,71 +102,56 @@ Translation patterns are only half the job. The other half is preserving the aut
 
 ### How to preserve voice:
 
-**Match energy, not words.** If the source says "This blew my mind", don't write "Esto volo mi mente." Write "Esto me dejo flipado" or "Esto me dejo loco."
+**Match energy, not words.** Render an expression with the one a native speaker uses for the same feeling, never word for word.
 
 **Keep the rhythm.** Short sentences stay short. Long ones can adapt but shouldn't lose their flow.
 
 **Preserve the mess.** If the source has informal asides, tangents, or incomplete thoughts, keep them. Don't clean up the translation to be "more correct" than the source.
 
-**First person stays first person.** "I think..." = "Creo que..." not "Se podria argumentar que..."
+**First person stays first person.** "I think" stays a first-person verb, never an impersonal "it could be argued".
 
 ---
-
-## Process
-
-1. Read the full source text before starting (don't translate sentence by sentence)
-2. Identify the register and voice
-3. Translate in meaningful chunks (paragraphs, not lines)
-4. **Mandatory systematic checklist scan.** Go through all 18 anti-patterns one by one. For each pattern: read its description, then scan the entire translation looking specifically for that pattern. Do not do a "read and spot what jumps out" pass. That approach catches surface issues (missing punctuation, obvious false friends) but misses deeper problems (calques, stiff vocabulary, structural borrowing, register drift). Every pattern must be actively searched for across every paragraph. Check for **variant forms**, not just the exact examples listed. This step is the reason the checklist exists. Skipping it or doing it superficially defeats the purpose of this skill.
-5. Read the translation aloud. Does it sound like something a native speaker would write?
-6. Check terminology consistency across the document
-7. Verify punctuation follows target-language conventions
 
 ## Output format
 
 Provide:
 
 1. The translated text
-2. A brief note on any difficult decisions (terminology choices, adapted cultural references, terms kept in English)
+2. A brief note on any difficult decisions (terminology choices, adapted cultural references, terms kept in the source language) and the locale and register you assumed
+
+For a review-only request, add the findings list (see **Workflow**).
 
 ---
 
-## Translating web pages for search
+## Fidelity and locale
 
-A blog post, landing page or doc page in a new language is a new page in a different search market. The patterns above make it read naturally. These rules make it findable, and keep it faithful.
-
-**Keywords are researched, not translated.** Build the title, description and slug around what speakers of the target language type into a search box. "Cómo hacer una newsletter" becomes "How to start a newsletter", not "How to make a newsletter". Check which term people use (newsletter or boletín, mailing list or email list) before choosing one.
-
-**Re-check every length limit.** Spanish usually runs longer than English, so a title or meta description that fits in one language can overflow in the other. Measure again after translating.
-
-**Translate the slug** (lowercase, ASCII, keyword included) and keep a map from each source slug to its target slug. The map is what rewrites internal links.
-
-**Links.** Internal links point to the target-language version of each page, using the slug map. External links (sources) stay as they are.
-
-**Quotes.** A quote that the source text had translated from the target language goes back to its original wording: open the cited page and copy it. A quote from a source-language source is translated faithfully and stays attributed.
-
-**Source-language-only content** is adapted or dropped, never translated word for word: asides about the source language itself (whether Spanish says "el" or "la newsletter"), or the search habits of that market.
-
-**Local names.** Institutions, laws and taxes keep their names, with a short gloss on first mention: "Spain's data protection agency (AEPD)". Product UI that only exists in the source language keeps its label with the meaning in brackets on first mention: «Enviar ahora» (Send now).
+These hold for every translation, web page or not.
 
 **One locale, all the way through.** Pick the variant (en-GB or en-US, es-ES or es-MX) and keep its spelling, number, currency and date formats: €13.66 and 20 October 2026 in en-GB, 13,66 € and 20 de octubre de 2026 in es-ES.
 
 **Facts do not move.** Same numbers, dates, sources and caveats as the original. If a fact is out of date, fix the original first, then the translation.
 
-**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register.
+**Quotes.** A quote that the source text had translated from the target language goes back to its original wording: open the cited page and copy it. A quote from a source-language source is translated faithfully and stays attributed.
 
-Publishing rules for translated blog posts (`hreflang`, release date): if the `atlas-marketing:content` skill is available, see its `channels/blog.md` → Translated editions. Without it, ask the user how their site handles translated pages.
+**Local names.** Institutions, laws and taxes keep their names, with a short gloss on first mention: "Spain's data protection agency (AEPD)". Product UI that only exists in the source language keeps its label with the meaning in brackets on first mention: «Enviar ahora» (Send now).
+
+**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register. The review subagent of the workflow counts when it read both side by side and you rechecked your polish edits against the source.
+
+---
+
+## Translating web pages for search
+
+When the text is a blog post, landing page or doc page in a new language, read `reference/web-pages.md` before you translate: keywords, length limits, slugs, links and publishing.
 
 ---
 
 ## Language-pair notes
 
-This skill defaults to EN<>ES (Spain) but the patterns are universal. When translating other pairs:
+The patterns hold for every pair, but some depend more on the target language than others:
 
-- Patterns 1-4, 7, 9, 12-14 apply to ALL language pairs
-- Patterns 5, 6, 8, 10, 11 need language-specific adaptation
-- Pattern 15 (prepositions) is highly language-specific
-- Pattern 16 (over-translation) depends on the target language's tech/business culture
-- Pattern 18 (punctuation) varies by language
+- Patterns 1-4, 7, 9, 12-14, 16, 17, 19, 20 and 22 work the same way for every pair
+- Patterns 5, 6, 8, 10, 11 and 15 depend on the target's grammar: the locale file's section 3 has the specifics
+- Patterns 18 and 21 are the target's conventions: the locale file's section 2 has them
+- Pattern 16 (over-translation) depends on the target language's tech/business culture: the locale file's section 6
 
-For non-Spanish targets, the anti-patterns still apply as detection heuristics. Substitute the language-specific examples with equivalents for the target language.
+Without a locale file, the patterns still apply as detection heuristics. Work out the language-specific cases (false friends, prepositions, idioms, punctuation, formats) for the target language yourself, and say in the output note which conventions you assumed.
