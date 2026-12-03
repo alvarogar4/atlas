@@ -7,23 +7,25 @@ Write a proposal for a new deal only after qualification (`workflows/qualify.md`
 
 ## Process
 
-1. **Load the context.** For a prospect: the qualification note, and the PoC plan with its outcome when there was a PoC. For a signed client: the per-account doc (`../customer-success/reference/lifecycle.md` lists its fields), their business goals, their results so far and the latest call outcomes. In both cases: the thread, and what the team has agreed on scope, price and dates.
+1. **Load the humanizer.** Before you draft, load the `atlas-writing:humanizer` skill (once per conversation); if it is not installed, write a plain draft.
 
-2. **Draft it** with `templates/proposal.md`, in this order:
+2. **Load the context.** For a prospect: the qualification note, and the PoC plan with its outcome when there was a PoC. For a signed client: the per-account doc (`../customer-success/reference/lifecycle.md` lists its fields), their business goals, their results so far and the latest call outcomes. In both cases: the thread, and what the team has agreed on scope, price and dates.
+
+3. **Draft it** with `templates/proposal.md`, in this order:
    1. Their problem, in their words.
    2. What was shown: the PoC results against each criterion when there was a PoC; otherwise what they tried or saw. For a renewal or an expansion: their results against their business goals.
    3. The offer: the scope, the shape of the price, the term, and how to leave.
    4. What happens next, with dates.
 
-3. **Run the checks** before it goes out:
+4. **Run the checks** before it goes out:
    - [ ] No price or date the team has not agreed; unknowns marked `[to confirm]`
    - [ ] No deadline invented to rush them
    - [ ] Limits stated: what the product does not do for their case
    - [ ] One ask
    - [ ] Holds against the sales principles (`reference/principles.md`), and for a signed client against the customer success principles too (`../customer-success/reference/principles.md`)
 
-4. **Output**: the draft from the template, then one line per check that needed a judgement call.
+5. **Output**: the draft from the template, then one line per check that needed a judgement call.
 
 ## Reviewing a proposal the user wrote
 
-Run the checks in step 3 and return only the failures, each with a fix. Keep the user's voice; don't rewrite what passes.
+Run the checks in step 4 and return only the failures, each with a fix. Keep the user's voice; don't rewrite what passes.
