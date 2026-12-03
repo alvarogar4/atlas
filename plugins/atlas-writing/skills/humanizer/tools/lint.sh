@@ -28,7 +28,23 @@ if [[ "${1:-}" == "--self-check" ]]; then
   done
   bad=$(grep -ohE "^### [0-9]+\. " "$SKILL_DIR"/reference/*.md | grep -oE "[0-9]+" | sort -n | uniq | awk '$1<1||$1>43')
   [[ -z "$bad" ]] || { echo "reference/ defines out-of-range patterns: $bad"; status=1; }
-  [[ $status -eq 0 ]] && echo "self-check ok: 43 patterns, one reference section and one checklist row each"
+  # locale files: the template's "## " headings in order, and only patterns 1 to 43 cited
+  # (a table row's first cell, or "pattern N" and "patterns N, M and P to Q" in prose)
+  loc="$SKILL_DIR/reference/locales"
+  want=$(grep -E '^## ' "$loc/TEMPLATE.md" 2>/dev/null)
+  [[ -n "$want" ]] || { echo "reference/locales/TEMPLATE.md: missing or has no ## headings"; status=1; }
+  nloc=0
+  for f in "$loc"/*.md; do
+    [[ -f "$f" && "$(basename "$f")" != TEMPLATE.md ]] || continue
+    nloc=$((nloc+1))
+    [[ "$(grep -E '^## ' "$f")" == "$want" ]] \
+      || { echo "$(basename "$f"): its ## headings differ from TEMPLATE.md (same words, same order)"; status=1; }
+    cited=$( { grep -oE '^\| *[0-9]+ *\|' "$f"
+               grep -oiE '\bpatterns? [0-9]+((,| and|, and| to) [0-9]+)*' "$f"; } | grep -oE '[0-9]+')
+    out=$(printf '%s\n' $cited | awk 'NF && ($1<1 || $1>43)' | sort -nu | tr '\n' ' ')
+    [[ -z "$out" ]] || { echo "$(basename "$f"): cites patterns outside 1-43: $out"; status=1; }
+  done
+  [[ $status -eq 0 ]] && echo "self-check ok: 43 patterns, one reference section and one checklist row each; $nloc locale files match the template"
   exit $status
 fi
 

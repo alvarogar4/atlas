@@ -26,6 +26,8 @@ the ones you will produce.
 | `reference/style.md` | 6 patterns, typographic |
 | `reference/examples.md` | before/after transformations |
 
+When the text is in Spanish or German, also read `reference/locales/es-ES.md` or `reference/locales/de-DE.md`: what changes in the patterns, the local tells, typography and register. For another language, apply the patterns that transfer and say once which locale you assumed and that it has no locale file.
+
 Then run the linter on any file you produce or edit: see **Linter** below.
 
 It catches the mechanically detectable patterns with no judgement involved. A blocking hit is not a
@@ -171,7 +173,7 @@ because they live in the aggregate rather than in any single sentence.
 
 ## Process
 
-1. Read all four reference files.
+1. Read all four reference files, and the locale file for a Spanish or German text.
 2. Read the input text.
 3. **Systematic checklist scan.** Go through all 43 patterns one by one. For each: read its
    description, then scan the entire text for that specific pattern, including variant forms.
