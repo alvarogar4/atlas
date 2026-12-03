@@ -22,7 +22,7 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | "plan my day", "prep the day", "plan tomorrow", "daily organization", "what should I do today" | `workflows/plan.md` |
 | "wrap up", "wrap up the day", "close the day", "daily review", "how was today" | `workflows/daily.md` |
 | "weekly review", "how was this week" | `workflows/weekly.md` |
-| "monthly review", "month in review", "how was this month" | `workflows/monthly.md` |
+| "monthly review", "month in review", "this month", "how was this month" | `workflows/monthly.md` |
 | "quarterly review", "Q1 review" (any quarter), "annual review", "year in review", "yearly review", "strategic review" | the `strategy` skill (`../strategy/workflows/strategic-review.md`) |
 | "review" with no period and no object | Ask one question: which period, or what should be reviewed. Never default to weekly |
 
