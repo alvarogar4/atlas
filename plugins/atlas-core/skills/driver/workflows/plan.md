@@ -28,7 +28,7 @@ Find the user's **active hours** for the planned day: when they start, when they
 Read on your own, read-only, every source you can reach:
 
 - **Calendar and time blocks**: every calendar of the user's for the planned day, including the ones that hold meals or personal routines, and the blocks already in their time-block system for that day, so nothing new lands on them.
-- **To-dos**, where rule 8 of **Brain** keeps them (the user's own tool, or `.todos/`): every open item due on the planned day or earlier, one by one, then the ones due in the next 7 days, and any open item with no date.
+- **To-dos**, where rule 8 of **Brain** keeps them: every open item due on the planned day or earlier, one by one, then the ones due in the next 7 days, and any open item with no date.
 - **The day before**: its review file (Open, Tomorrow and "Read on the day") and its blocks in the user's time-block system. List the unfinished ones. Check each against the to-dos before you carry it forward: an item already done or already dated there is not open again.
 - **The planned day's file**, if it exists: a plan made earlier, blocks already closed, notes. A replan keeps them.
 - **Mail and chat** (whatever the user has connected): messages since the last check (the day before's plan, or the last 24 hours when there is none) that ask the user something, threads waiting on their answer, deadlines or meetings mentioned. Read only, and only with operations that leave a message unread: never send, reply, archive or mark anything as read. If no tool reaches them, or reading would mark messages as read, say so at the top of the brief and ask the user to paste anything that came in, or to say "nothing".

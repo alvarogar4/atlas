@@ -12,7 +12,7 @@ Guidelines for an agent doing customer success work for the account owner (the u
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
 ## Brain
 
-Before anything else, load the `atlas-core:second-brain` skill (once per conversation) and follow its **Brain** rules for the level above, and its **Project** rules at level `project`. They say where the brain is, when to stop, and where notes, links, to-dos and commits go. In this skill, "**Brain**" and "**Project**", with or without a rule number, mean those rules. If `second-brain` is not installed, there is no brain: work in the current folder, follow the conventions of the repository you are in, and put any output where the user says.
+Before anything else, load the `atlas-core:second-brain` skill (once per conversation) and follow its **Brain** rules for the level above, and its **Project** rules at level `project`. They say where the brain is, when to stop, and where notes, links, to-dos and commits go. In this skill, "**Brain**" and "**Project**", with or without a rule number, mean those rules. If `second-brain` is not installed, there is no brain: do not look for one, work in the current folder, follow the conventions of the repository you are in, and put any output where the user says. Create no note or to-do file the repository does not already use: list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
 ## Context
@@ -25,7 +25,7 @@ This skill is the method only. Before running a workflow, get from the calling c
 | Where client material lives (folder, doc, CRM) | Reading history, saving briefs and outcomes |
 | The per-account doc (`reference/lifecycle.md`) | Stage, economic buyer, roadmap, risks |
 | The thread or call notes in question | The facts to work from |
-| The user's task system, or `.todos/` (rule 8 of **Brain**) | Where action items go |
+| The user's task system (rule 8 of **Brain**) | Where action items go |
 
 If something is missing, look for it first (search the knowledge base, read the client folder). Ask the user only for what can't be found, in one question.
 
@@ -64,7 +64,7 @@ Apply these as tests: every draft is checked against them, and every call is rea
 - Never send anything to a client, a prospect or a teammate. Draft it; the user sends.
 - Never promise a date, a price or a result the team has not agreed. Write "we'll confirm by X" instead.
 - Never invent a fact about an account. A missing fact is marked `[to confirm]` in the draft.
-- Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**: their own tool, or `.todos/`), never a loose note.
+- Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**), never a loose note.
 - This skill is method only. It holds no accounts, names or client data, and none may be written into it.
 - No client messages on weekends unless the matter is urgent.
 

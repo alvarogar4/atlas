@@ -98,6 +98,6 @@ Three modes. Run Prep before the call. After the call, run Read, then Follow-up.
 Same day as the call.
 
 1. **Update the per-account doc**: stage, last contact with the economic buyer, roadmap, risks, next update due. For a prospect, update the qualification note and, if the stage changed, the PoC plan.
-2. **Create the todos**: one dated todo per action item for the user, where rule 8 of **Brain** says (their task system, or `.todos/`). Action items owned by the team, the client or the prospect are recorded in the Outcome section, not as the user's todos, unless the user follows up on them.
+2. **Create the todos**: one dated todo per action item for the user, where rule 8 of **Brain** says. Action items owned by the team, the client or the prospect are recorded in the Outcome section, not as the user's todos, unless the user follows up on them.
 3. **Draft the recap to the client or prospect** within 24 h, in the shape of `../customer-success/workflows/client-update.md`: what we agreed, impact, next steps with owners, dates. A short message is enough after a short call. Write it under the humanizer's rules when that skill is available (SKILL.md → Works with). The user sends it.
 4. **Output**: the doc changes, the todos created, and the recap draft.
