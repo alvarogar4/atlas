@@ -6,10 +6,13 @@
 #
 # BLOCK = zero tolerance, no legitimate use. Exit 1.
 # WARN  = needs human judgement, reported but does not fail.
-# NOT RUN = the scan did not finish: a file it could not read, rules it could not load, a grep
-#           or perl that failed. Exit 2, with a "NOT RUN: <reason>" line. Exit 0 means a completed scan.
-# Without perl 5.32 or newer, only the extended emoji rules are skipped: each file gets one WARN
-# line saying so, and the rest of the scan, including the byte-level emoji rule, still runs.
+# NOT RUN = the scan did not finish: a file it could not read, rules it could not load, a grep,
+#           awk or perl that failed. Exit 2, with a "NOT RUN: <reason>" line. Exit 0 means a completed scan.
+# Without perl, or with a perl that lacks the Unicode emoji properties (older than 5.32), only the
+# extended emoji rules are skipped: each file gets one WARN line saying so, and the rest of the scan,
+# including the byte-level emoji rule, still runs. Any other perl failure is NOT RUN.
+# Perl always runs with PERL5OPT and PERL5LIB unset, so inherited options cannot change how it
+# decodes the text.
 #
 # This sees roughly a third of the 43 patterns and none of the structural ones.
 # Passing is necessary, never sufficient. YAML frontmatter and fenced code are skipped.
@@ -19,6 +22,34 @@
 set -uo pipefail
 
 SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Print a file with YAML frontmatter and fenced code blanked, keeping line numbers (CommonMark).
+# A fence opens with 3 or more backticks or tildes indented by at most 3 spaces (a backtick fence
+# has no backtick after it on the line), and closes only with the same character, at least as many,
+# indented by at most 3 spaces, with nothing else on the line. An unclosed fence runs to the end of
+# the file. Known limit: list items and block quotes are not tracked, so a fence opened inside one
+# stays open here after the container ends.
+blank_code() {
+  awk '
+      NR==1 && /^---[[:space:]]*$/ {fm=1; print ""; next}
+      fm && /^---[[:space:]]*$/    {fm=0; print ""; next}
+      fm                          {print ""; next}
+      fence {
+        line = $0; match(line, /^ {0,3}/); line = substr(line, RLENGTH + 1)
+        c = substr(fence, 1, 1)
+        if (substr(line, 1, 1) == c) {
+          run = line; gsub("[^" c "].*$", "", run)
+          if (length(run) >= length(fence) && substr(line, length(run) + 1) ~ /^[[:space:]]*$/) fence = ""
+        }
+        print ""; next
+      }
+      match($0, /^ {0,3}(```+|~~~+)/) {
+        f = substr($0, RSTART, RLENGTH); sub(/^ +/, "", f)
+        if (substr(f, 1, 1) != "`" || substr($0, RSTART + RLENGTH) !~ /`/) { fence = f; print ""; next }
+      }
+                                  {print}
+    ' "$1"
+}
 
 if [[ "${1:-}" == "--self-check" ]]; then
   status=0
@@ -30,19 +61,26 @@ if [[ "${1:-}" == "--self-check" ]]; then
   done
   bad=$(grep -ohE "^### [0-9]+\. " "$SKILL_DIR"/reference/*.md | grep -oE "[0-9]+" | sort -n | uniq | awk '$1<1||$1>43')
   [[ -z "$bad" ]] || { echo "reference/ defines out-of-range patterns: $bad"; status=1; }
-  # locale files: the template's "## " headings in order, and only patterns 1 to 43 cited
-  # (a table row's first cell, or "pattern N" and "patterns N, M and P to Q" in prose)
+  # locale files: every one SKILL.md names exists; each has the template's "## " headings in order,
+  # outside fenced code, and cites only patterns 1 to 43 (a table row's first cell, with or without
+  # a leading pipe, or "pattern N" and "patterns N, M and P to Q" in prose)
   loc="$SKILL_DIR/reference/locales"
-  want=$(grep -E '^## ' "$loc/TEMPLATE.md" 2>/dev/null)
+  named=$(grep -oE 'reference/locales/[A-Za-z]{2}(-[A-Za-z]{2})?\.md' "$SKILL_DIR/SKILL.md" | sort -u)
+  [[ -n "$named" ]] || { echo "SKILL.md names no locale file (reference/locales/<code>.md)"; status=1; }
+  for p in $named; do
+    [[ -r "$SKILL_DIR/$p" ]] || { echo "$p: named in SKILL.md but missing or unreadable"; status=1; }
+  done
+  want=$(blank_code "$loc/TEMPLATE.md" 2>/dev/null | grep -E '^## ')
   [[ -n "$want" ]] || { echo "reference/locales/TEMPLATE.md: missing or has no ## headings"; status=1; }
   nloc=0
   for f in "$loc"/*.md; do
     [[ -f "$f" && "$(basename "$f")" != TEMPLATE.md ]] || continue
     nloc=$((nloc+1))
-    [[ "$(grep -E '^## ' "$f")" == "$want" ]] \
+    text=$(blank_code "$f") || { echo "$(basename "$f"): could not read it"; status=1; continue; }
+    [[ "$(printf '%s\n' "$text" | grep -E '^## ')" == "$want" ]] \
       || { echo "$(basename "$f"): its ## headings differ from TEMPLATE.md (same words, same order)"; status=1; }
-    cited=$( { grep -oE '^\| *[0-9]+ *\|' "$f"
-               grep -oiE '\bpatterns? [0-9]+((,| and|, and| to) [0-9]+)*' "$f"; } | grep -oE '[0-9]+')
+    cited=$( { printf '%s\n' "$text" | grep -oE '^\|? *[0-9]+ *\|'
+               printf '%s\n' "$text" | grep -oiE '\bpatterns? [0-9]+((,| and|, and| to) [0-9]+)*'; } | grep -oE '[0-9]+')
     out=$(printf '%s\n' $cited | awk 'NF && ($1<1 || $1>43)' | sort -nu | tr '\n' ' ')
     [[ -z "$out" ]] || { echo "$(basename "$f"): cites patterns outside 1-43: $out"; status=1; }
   done
@@ -51,12 +89,22 @@ if [[ "${1:-}" == "--self-check" ]]; then
 fi
 
 [[ $# -gt 0 ]] || { echo "NOT RUN: no file given (usage: lint.sh FILE.md [FILE.md ...] | --self-check)"; exit 2; }
-# The Perl rules need perl with the Unicode emoji properties (5.32 or newer). Probe once.
+# The Perl rules need perl with the Unicode emoji properties (5.32 or newer). Probe once, through
+# the same input path as the scan: a flag on stdin must decode to its code points and match.
+PERL=(env -u PERL5OPT -u PERL5LIB perl -CSD)
 perl_skip=""
 if ! command -v perl >/dev/null 2>&1; then
   perl_skip="perl not found"
-elif ! perl -CSD -e 'qr/\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji}\p{Cn}/' >/dev/null 2>&1; then
-  perl_skip="this perl lacks the Unicode emoji properties (5.32 or newer needed)"
+else
+  perr=$(printf '\xf0\x9f\x87\xa9\xf0\x9f\x87\xaa\n' | "${PERL[@]}" -ne 'exit(/^\x{1F1E9}\x{1F1EA}$/ ? 0 : 3)' 2>&1) \
+    || { echo "NOT RUN: the perl probe failed: $(printf '%s' "${perr:-a known emoji did not decode as UTF-8}" | head -1)"; exit 2; }
+  if ! perr=$(printf '\xf0\x9f\x87\xa9\n' \
+      | "${PERL[@]}" -ne 'exit(/\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji}|\p{Cn}/ ? 0 : 3)' 2>&1); then
+    case "$perr" in
+      *"Can't find Unicode property"*) perl_skip="this perl lacks the Unicode emoji properties (5.32 or newer needed)" ;;
+      *) echo "NOT RUN: the perl probe failed: $(printf '%s' "${perr:-no match on a known emoji}" | head -1)"; exit 2 ;;
+    esac
+  fi
 fi
 
 # id ~ severity ~ label ~ extended-regex ~ [s = case sensitive, default insensitive,
@@ -75,8 +123,11 @@ fi
 # The curly-quote rule is in bytes too: as a bracket of characters, a C or POSIX locale reads it
 # as a set of single bytes and flags arrows, the euro sign and em dashes. It matches U+2018,
 # U+2019, U+201C and U+201D only, the same in every locale. German quotation marks pass as pairs:
-# a closing U+201C after an opening U+201E on the same line, and a closing U+2018 after U+201A.
-# A lone U+201C or U+2018, and English pairs, still block.
+# an opening U+201E followed by a non-space, then the first U+201C after it on the same line, and
+# likewise U+201A with U+2018. That closing mark must be followed by a space, punctuation or the end
+# of the line, never a letter or digit, or the opener stays unpaired. A lone U+201C or U+2018, a
+# mark inside a word, English pairs and the curly apostrophe U+2019 still block. A quotation that
+# a soft line wrap splits across two source lines is not paired, so its marks block.
 read -r -d '' RULES <<'RULES_EOF'
 13~BLOCK~em dash~—
 13~BLOCK~double hyphen used as dash~[[:alnum:]] -- [[:alnum:]]
@@ -116,27 +167,8 @@ status=0
 for file in "$@"; do
   [[ -f "$file" ]] || { echo "NOT RUN: no such file: $file"; status=2; continue; }
 
-  # blank out YAML frontmatter, fenced code, inline code and URLs; keep line numbers intact.
-  # A fence opens with 3 or more backticks or tildes and closes only with the same character,
-  # at least as many, and nothing else on the line (CommonMark).
-  body="$(awk '
-      NR==1 && /^---[[:space:]]*$/ {fm=1; print ""; next}
-      fm && /^---[[:space:]]*$/    {fm=0; print ""; next}
-      fm                          {print ""; next}
-      fence {
-        line = $0; sub(/^[[:space:]]+/, "", line)
-        c = substr(fence, 1, 1)
-        if (substr(line, 1, 1) == c) {
-          run = line; gsub("[^" c "].*$", "", run)
-          if (length(run) >= length(fence) && substr(line, length(run) + 1) ~ /^[[:space:]]*$/) fence = ""
-        }
-        print ""; next
-      }
-      match($0, /^[[:space:]]*(```+|~~~+)/) {
-        fence = substr($0, RSTART, RLENGTH); sub(/^[[:space:]]+/, "", fence); print ""; next
-      }
-                                  {print}
-    ' "$file" | sed -E 's/`[^`]*`//g; s#https?://[^ )"]*##g')" \
+  # blank out YAML frontmatter, fenced code (see blank_code), inline code and URLs; keep line numbers intact.
+  body="$(blank_code "$file" | sed -E 's/`[^`]*`//g; s#https?://[^ )"]*##g')" \
     || { echo "NOT RUN: could not read $file"; status=2; continue; }
 
   blocks=0; warns=0; ran=0; skipped=0; failed=""; seen=" "
@@ -146,23 +178,29 @@ for file in "$@"; do
     case "${csense:-}" in
       s) hits="$(printf '%s\n' "$body" | grep -nE "$regex")" ;;
       b) hits="$(printf '%s\n' "$body" | LC_ALL=C grep -nE "$(printf '%b' "$regex")")" ;;
-      g) hits="$(printf '%s\n' "$body" | LC_ALL=C awk \
+      g) paired="$(printf '%s\n' "$body" | LC_ALL=C awk \
             -v lo="$(printf '\xe2\x80\x9e')" -v lc="$(printf '\xe2\x80\x9c')" \
-            -v so="$(printf '\xe2\x80\x9a')" -v sc="$(printf '\xe2\x80\x98')" '
-            # replace each opening low mark and the next matching closing mark with straight quotes
-            function pair(s, o, c,   out, i, j) {
+            -v so="$(printf '\xe2\x80\x9a')" -v sc="$(printf '\xe2\x80\x98')" \
+            -v mb="$(printf '\xc2\xe2')" '
+            # replace an opening low mark and the first closing mark after it with straight quotes,
+            # when the opener is followed by a non-space and the closer by a space, ASCII
+            # punctuation, U+0080 to U+00BF or U+2000 to U+2FFF (lead bytes C2 and E2), or nothing
+            function pair(s, o, c,   out, i, j, a, z) {
               out = ""
               while ((i = index(s, o)) > 0) {
-                j = index(substr(s, i + 3), c)
-                if (j == 0) break
-                out = out substr(s, 1, i - 1) "\"" substr(s, i + 3, j - 1) "\""
-                s = substr(s, i + j + 5)
+                out = out substr(s, 1, i - 1); s = substr(s, i + 3)
+                a = substr(s, 1, 1); j = index(s, c); z = j ? substr(s, j + 3, 1) : ""
+                if (a == "" || a ~ /[[:space:]]/ || j == 0 \
+                    || (z != "" && z !~ /[[:space:][:punct:]]/ && index(mb, z) == 0)) { out = out o; continue }
+                out = out "\"" substr(s, 1, j - 1) "\""
+                s = substr(s, j + 3)
               }
               return out s
             }
-            { print pair(pair($0, lo, lc), so, sc) }' \
-          | LC_ALL=C grep -nE "$(printf '%b' "$regex")")" ;;
-      p) hits="$(printf '%s\n' "$body" | RE="$regex" perl -CSD -ne 'BEGIN { $re = qr/$ENV{RE}/ } print "$.:$_" if $_ =~ $re')" ;;
+            { print pair(pair($0, lo, lc), so, sc) }')" \
+            || { failed="quote preprocessing (awk) failed on rule p$id ($label)"; break; }
+         hits="$(printf '%s\n' "$paired" | LC_ALL=C grep -nE "$(printf '%b' "$regex")")" ;;
+      p) hits="$(printf '%s\n' "$body" | RE="$regex" "${PERL[@]}" -ne 'BEGIN { $re = qr/$ENV{RE}/ } print "$.:$_" if $_ =~ $re')" ;;
       *) hits="$(printf '%s\n' "$body" | grep -niE "$regex")" ;;
     esac
     rc=$?
