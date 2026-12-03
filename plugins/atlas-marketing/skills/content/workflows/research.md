@@ -95,7 +95,7 @@ Options:
 Your choice?
 ```
 
-10. **Only after the user confirms**, research the topic with the `researcher` agent:
+10. **Only after the user picks an option in step 9** (when it found related pieces), research the topic with the `researcher` agent:
 
 ```
 subagent_type: atlas-core:researcher
@@ -138,7 +138,7 @@ Proceed with this angle? (y/n/adjust)
 
 12. If user has questions or adjustments, iterate.
 
-13. **Only after user confirms**, save: `${CONTENT_FOLDER}/1_research.md`
+13. **Only after the user confirms the findings of step 11**, given after they saw them, save `${CONTENT_FOLDER}/1_research.md`. Until then, **Stop and wait.**
 
 14. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 
@@ -149,3 +149,5 @@ Research saved: ${CONTENT_FOLDER}/1_research.md
 
 Review the research file. Ready to plan the content structure?
 ```
+
+**Stop and wait.**

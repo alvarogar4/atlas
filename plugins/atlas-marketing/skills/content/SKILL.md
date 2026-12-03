@@ -29,6 +29,10 @@ Before anything else, load the `atlas-core:second-brain` skill (once per convers
 | The calendar, themes, post ideas | the `editorial` skill |
 | Audiences, brand voice, visual identity | the `brand` skill |
 
+**Read the file or skill this table names before you do that step**, every time, also when one session runs several steps. Its checkpoints, checklists and channel rules are there and nowhere else: knowing the pipeline from this file is not enough.
+
+**A go-ahead covers one step.** Wherever a workflow file says to stop and wait, show what the step produced and end your turn. A broad go-ahead ("go ahead", "sounds good, do it") approves only what the user has already seen and starts only the next step. It never answers a checkpoint inside that step or a later one, and never approves context, plan and drafts at once. A deadline does not remove a checkpoint.
+
 ## Setup
 
 Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
