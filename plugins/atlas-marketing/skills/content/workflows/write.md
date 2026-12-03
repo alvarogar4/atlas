@@ -41,9 +41,9 @@ cat "${CONTENT_FOLDER}/1_research.md"
 
 The `0_context.md` file contains the framing decisions, constraints, and tone for this piece. These are **hard constraints** during writing: every sentence must respect the angle, use the approved terminology, and avoid anything the constraints rule out.
 
-6. **Load the `atlas-writing:humanizer` skill and read all four reference files** (`reference/phrases.md`, `reference/structures.md`, `reference/style.md`, `reference/examples.md`). These are **generation constraints**, not post-processing. Do not load them selectively: you cannot know you need a pattern you have not read. Before writing a single word, you must know all 43 patterns well enough to avoid them during generation, including variant forms. The checklist exists because "internalizing" rules isn't enough. Treat each pattern as a hard constraint: if a sentence would trigger any pattern, rewrite it before moving on.
+6. **Read the writing rules and load the humanizer.** Read `reference/writing.md` (hooks, CTAs, ideas first, technical depth, trademarks) and follow its **Humanization** section: load the `atlas-writing:humanizer` skill and read all four of its reference files before you write a single word. These are hard constraints during generation, not post-processing.
 
-7. **Write content following the channel guidelines and humanizer rules:**
+7. **Write content following the channel guidelines, the writing rules and the humanizer:**
 
 | Channel    | Key Requirements                                                                  |
 | ---------- | --------------------------------------------------------------------------------- |
@@ -78,12 +78,12 @@ After saving the draft, check the channel guidelines (`channels/{channel}.md`) f
 
 - Read the channel's image requirements section
 - Determine how many images are needed and their purpose (hero/social card, diagram, illustration, etc.)
-- **Visual assets.** Images, diagrams and videos belong to `atlas-media`. If its skills are in your skills list, load the one that fits before any visual work: `atlas-media:images` (AI image prompts, cropping, optimizing), `atlas-media:diagrams` (schemas, flowcharts), `atlas-media:video` (animations, films). Do not improvise with ad-hoc scripts. If they are not available, do not make the asset: write an image brief instead, `{CONTENT_FOLDER}/resources/{NN}-{name}-brief.md`, with the purpose, the size from the channel's image requirements, what it must show, the colors and style from `visual-identity.md`, and the alt text. Say once that `atlas-media@atlas-marketplace` produces the asset.
+- Make each asset as **Visual assets** in `reference/writing.md` says: with the `atlas-media` skill that fits, or an image brief when `atlas-media` is not available
 - Save prompts and any generated assets to `${CONTENT_FOLDER}/resources/`
 - **An image is a file.** A prompt or a brief is not the image. When the channel needs an image and no tool here can turn a prompt into a picture, render the post's schema as a PNG with `atlas-media:diagrams` (if available) and use that. If there is still no image file, the image is **pending**: say so in the output, with the prompt or brief path.
 - If the channel guidelines say no images are needed, skip and note "No images required for this channel" in the output
 - **Reuse across channels**: Images in `resources/` are shared. When writing for a second channel on the same topic, check existing assets before generating new ones: if they fit for the use case, you can reuse or adapt across channels if they serve the purpose.
-- **Link, don't copy**: an image that already lives in another content folder or project is linked from there, never copied into this folder's `resources/` (see SKILL.md → Visual assets).
+- **Link, don't copy**: an image that already lives in another content folder or project is linked from there, never copied into this folder's `resources/` (`reference/writing.md` → Link images, don't copy them).
 
 10. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
 

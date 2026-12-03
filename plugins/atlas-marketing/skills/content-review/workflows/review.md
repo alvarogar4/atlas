@@ -156,7 +156,7 @@ Content is ready for publication!
 ```
 Content is ready! You can now:
 - Copy the content from `{DRAFT_PATH}` to your publishing platform
-- Create the images with `atlas-media` if it is installed; otherwise write an image brief (the `content` skill → Visual assets).
+- Create the images with `atlas-media` if it is installed; otherwise write an image brief (`../content/reference/writing.md` → Visual assets).
 
 When the channel needs an image and `resources/` holds only a prompt or a brief, the image is **pending**, never "fixed": the report says "Image: pending ({path})" and the output above lists it as the step left before publishing.
 
