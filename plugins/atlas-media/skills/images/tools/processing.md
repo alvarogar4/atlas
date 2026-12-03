@@ -107,7 +107,7 @@ bun optimize photo.png --keep-format
 bun optimize ./images
 ```
 
-**Output naming**: `{name}.webp` or `{name}-optimized.{ext}`
+**Output naming**: `{name}-optimized.webp`, or `{name}-optimized.{ext}` with `--keep-format`. When the folder holds another image with the same name (`hero.png` and `hero.jpg`), the source extension goes into the name: `hero-png-optimized.webp`. If two outputs of a folder run would still collide, the tool writes nothing and names the pair. A batch skips files whose name contains `-optimized`.
 
 ## Common workflows
 

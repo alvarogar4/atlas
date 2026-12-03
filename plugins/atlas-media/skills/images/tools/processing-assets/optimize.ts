@@ -4,6 +4,11 @@
  * Optimizes images for web using Sharp. Converts to WebP by default for best compression.
  * Supports batch processing of directories.
  *
+ * Output: {name}-optimized.webp, or {name}-optimized.{ext} with --keep-format. When another
+ * image in the same folder has the same name (hero.png and hero.jpg), the source extension
+ * goes into the name: hero-png-optimized.webp. A batch whose outputs would still collide
+ * writes nothing.
+ *
  * Usage:
  *   bun image:optimize <input|directory> [options]
  *
@@ -52,11 +57,53 @@ function isSupportedImage(filename: string): boolean {
   return SUPPORTED_EXTENSIONS.includes(ext);
 }
 
-function getOutputPath(inputPath: string, keepFormat: boolean): string {
-  const parsed = parse(inputPath);
-  const ext = keepFormat ? parsed.ext : ".webp";
-  const suffix = keepFormat ? "-optimized" : "";
-  return join(parsed.dir, `${parsed.name}${suffix}${ext}`);
+function isOptimizeInput(filename: string): boolean {
+  return isSupportedImage(filename) && !filename.includes("-optimized");
+}
+
+/**
+ * Output path for each input file name of one folder. Always adds "-optimized", so an
+ * output is never its own input and the next batch run skips it. Without --keep-format,
+ * images that share a name (hero.png, hero.jpg) would all become hero-optimized.webp, so
+ * those get their source extension in the name. Throws if two outputs still collide.
+ */
+function planOutputPaths(
+  dir: string,
+  names: readonly string[],
+  keepFormat: boolean
+): Map<string, string> {
+  const stemCount = new Map<string, number>();
+  for (const name of names) {
+    const stem = parse(name).name.toLowerCase();
+    stemCount.set(stem, (stemCount.get(stem) ?? 0) + 1);
+  }
+
+  const plan = new Map<string, string>();
+  const taken = new Map<string, string>();
+  for (const name of names) {
+    const parsed = parse(name);
+    const ext = keepFormat ? parsed.ext : ".webp";
+    const shared = !keepFormat && (stemCount.get(parsed.name.toLowerCase()) ?? 0) > 1;
+    const source = shared ? `-${parsed.ext.slice(1)}` : "";
+    const output = `${parsed.name}${source}-optimized${ext}`;
+    const clash = taken.get(output.toLowerCase());
+    if (clash) {
+      throw new Error(`${clash} and ${name} would both write ${output}; rename one first`);
+    }
+    taken.set(output.toLowerCase(), name);
+    plan.set(name, join(dir, output));
+  }
+  return plan;
+}
+
+async function planSingleOutput(inputPath: string, keepFormat: boolean): Promise<string> {
+  const { dir, base, name } = parse(inputPath);
+  const stem = name.toLowerCase();
+  const names = (await readdir(dir || ".")).filter(
+    (file) => isOptimizeInput(file) && parse(file).name.toLowerCase() === stem
+  );
+  if (!names.includes(base)) names.push(base);
+  return planOutputPaths(dir, names, keepFormat).get(base)!;
 }
 
 function formatBytes(bytes: number): string {
@@ -71,7 +118,7 @@ async function optimizeImage(options: OptimizeOptions): Promise<OptimizeResult> 
   const inputStats = await stat(inputPath);
   const inputSize = inputStats.size;
 
-  const finalOutputPath = outputPath || getOutputPath(inputPath, keepFormat);
+  const finalOutputPath = outputPath || (await planSingleOutput(inputPath, keepFormat));
   const parsed = parse(inputPath);
   const inputFormat = parsed.ext.toLowerCase().replace(".", "") as SupportedFormat;
 
@@ -136,16 +183,19 @@ async function processDirectory(
   const entries = await readdir(dirPath, { withFileTypes: true });
 
   const imageFiles = entries.filter(
-    (entry) =>
-      entry.isFile() &&
-      isSupportedImage(entry.name) &&
-      !entry.name.includes("-optimized")
+    (entry) => entry.isFile() && isOptimizeInput(entry.name)
   );
 
   if (imageFiles.length === 0) {
     console.log("No supported images found (.png, .jpg, .jpeg, .webp)");
     return;
   }
+
+  const plan = planOutputPaths(
+    dirPath,
+    imageFiles.map((file) => file.name),
+    keepFormat
+  );
 
   console.log(`Found ${imageFiles.length} images to optimize...\n`);
 
@@ -156,7 +206,13 @@ async function processDirectory(
   for (const file of imageFiles) {
     const inputPath = join(dirPath, file.name);
     try {
-      const result = await optimizeImage({ inputPath, quality, lossless, keepFormat });
+      const result = await optimizeImage({
+        inputPath,
+        quality,
+        lossless,
+        keepFormat,
+        outputPath: plan.get(file.name),
+      });
       totalInputSize += result.inputSize;
       totalOutputSize += result.outputSize;
       successCount++;
