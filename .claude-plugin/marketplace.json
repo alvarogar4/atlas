@@ -8,7 +8,7 @@
     {
       "name": "atlas-core",
       "source": "./plugins/atlas-core",
-      "description": "Second brain (capture, recall, PARA, projects, competitors), daily, weekly and monthly reviews, and business strategy (frameworks, decisions, OKRs)."
+      "description": "Second brain (capture, recall, PARA, projects, competitors), the day plan with daily, weekly and monthly reviews, and business strategy (frameworks, decisions, OKRs)."
     },
     {
       "name": "atlas-writing",
@@ -30,5 +30,8 @@
       "source": "./plugins/atlas-customers",
       "description": "External calls (prep, read, follow up), customer success for B2B accounts, and a sales method that qualifies before it invests."
     }
-  ]
+  ],
+  "renames": {
+    "atlas": "atlas-core"
+  }
 }
