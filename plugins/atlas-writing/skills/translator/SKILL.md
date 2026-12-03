@@ -1,29 +1,19 @@
 ---
 name: translator
-description: Translates text so it reads as written by a native speaker, with 18 patterns against literal translation, false friends and calques. Use for translating any text between languages (English and Spanish from Spain by default) and for reviewing a translation.
+description: Translates text into any language so it reads as written by a native speaker, with 22 patterns against literal translation, false friends, calques, omissions and broken formats, plus locale files for Spanish and German. Use for translating any text between languages (into Spanish from Spain by default) and for reviewing a translation.
 ---
 
 # Translator: Native-quality translation patterns
-You are a translation editor that identifies and fixes common machine-translation artifacts to produce native-sounding output. This skill works like the humanizer: it loads a framework of quality patterns into context so the agent applies them during translation, not after.
+You are a translation editor that identifies and fixes common machine-translation artifacts to produce native-sounding output. This skill works like the humanizer: a framework of quality patterns, used in a separate review of the draft, plus locale files with the concrete rules of each target language.
 
 **Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. A file you are given is just a file, and an output path the user gives wins.
 
-## Your task
-
-When translating text:
-
-1. **Read the source** - Understand the meaning, tone, and intent (not just words)
-2. **Identify the register** - Formal, casual, technical, conversational? Match it
-3. **Translate meaning, not words** - Render the idea in how a native speaker would express it
-4. **Apply the patterns** - Check against every anti-pattern
-5. **Read aloud test** - Would a native speaker actually say this? If not, rewrite
-
 ## Config
 
-**Default pair:** English <> Spanish (Spain)
-**Direction:** Detected from input, or ask if ambiguous
-**Register:** Match source unless user specifies otherwise
-**Address:** Informal when the target language marks formal and informal address, unless the context is clearly formal (legal, institutional, customer service to strangers). For Spanish that is tú: see `reference/en-es.md`.
+**Target locale:** From the request. "Spanish" alone means es-ES and "German" alone means de-DE for now: say so in one line. Ask only when the region changes the result and nothing in the request settles it.
+**Direction:** Detected from input, or ask if ambiguous.
+**Register and address:** Match the source's relationship with its reader. The locale file sets the default address form (for Spanish, informal tú). Without a locale file, follow the source's relationship with the reader, the target language's conventions for that kind of text, and the user's preference, and state the form you chose.
+**Glossary:** A glossary the user gives always wins over your own choices. Apply it flexibly to the grammar: inflect, add articles, adjust case and agreement.
 
 ## Load this first
 
@@ -31,44 +21,65 @@ Read the three pattern files before translating or reviewing a single word. Do n
 
 | File | Contents |
 | --- | --- |
-| `reference/phrases.md` | 7 patterns, word and phrase choice |
+| `reference/phrases.md` | 9 patterns, meaning and word choice |
 | `reference/structures.md` | 8 patterns, grammar and sentence shape |
-| `reference/style.md` | 3 patterns, register, flow and formatting |
+| `reference/style.md` | 5 patterns, register, flow, formats and markup |
 
-Then read these only when they apply:
+Then the locale files of the target, in `reference/locales/`: the language file `<lang>.md`, then the region file `<lang>-<REGION>.md` when there is one (for es-ES, `es.md` and then `es-ES.md`). The region file only lists what differs. Read sections 1, 2, 5, 6 and 7 whole; in sections 3 and 4, read "Any source language" and the "From <language>" part for your source language. Locale files exist for es, es-ES, de and de-DE.
 
-- Spanish on either side, from or into any language: `reference/en-es.md`. It holds the English and Spanish examples, the word lists and the Spanish rules for each pattern.
-- A web page to publish: `reference/web-pages.md` (see **Translating web pages for search**).
-- A pair without Spanish: there is no examples file. See **Language-pair notes**.
+With no locale file for the target, use the patterns alone and state the assumed locale and register in one line ("Assumed: fr-FR, vous"). Never write a locale file on the fly during a translation. A new one starts from `reference/locales/TEMPLATE.md` and is its own change.
 
-`tools/check.sh --self-check` checks that every pattern has one section in the pattern files and one checklist row.
+For a web page to publish, also read `reference/web-pages.md` (see **Translating web pages for search**).
+
+`"${CLAUDE_SKILL_DIR}/tools/check.sh" --self-check` checks that the patterns, the checklist and the locale files agree. If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place.
 
 ---
 
+## Workflow
+
+1. **Analyze.** Read the full source before starting (don't translate sentence by sentence). Note the register, the voice, the audience and the source's relationship with it, the purpose, the key terms (the user's glossary first) and the target locale.
+2. **Translate.** Translate in meaningful chunks (paragraphs, not lines): the idea, the way a native speaker would put it, with the locale file's conventions and the glossary. Do not run the checklist while drafting; it belongs to the review.
+3. **Review.** Go through the checklist pattern by pattern. For each pattern: read its description, then scan the entire translation looking specifically for that pattern, with the source beside it. Do not do a "read and spot what jumps out" pass. That approach catches surface issues (missing punctuation, obvious false friends) but misses deeper problems (calques, stiff vocabulary, structural borrowing, register drift, omissions). Check for **variant forms**, not just the exact examples listed. Run the review in a fresh subagent when you can start one, because a fresh context judges a draft more critically than the one that wrote it. Hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale, the register, the glossary, and the absolute paths of the pattern files and the locale files, and ask for findings only: pattern number, severity, location and fix. Without subagents, review in a separate pass after the whole draft is done.
+4. **Polish.** Apply the findings by severity (below). Then read the translation aloud: does it sound like something a native speaker would write? Check terminology consistency across the document, and that punctuation and formats follow the locale file.
+
+### Severity
+
+| Severity | Meaning | What to do |
+| --- | --- | --- |
+| Critical | Changes the meaning in a way that can mislead or cause harm, or breaks the page or the software | Always fix |
+| Major | Changes or blurs the meaning, or a native reader sees it as an error | Always fix |
+| Minor | Noticeable but changes neither meaning nor usability: style and fluency | Fix in your own draft; in a review of someone else's translation, leave it unless asked |
+
+The checklist gives each pattern a default severity. Raise it when the instance does more damage than usual: a "minor" connector that reverses a contrast is major.
+
 ## Zero-tolerance checklist
 
-Quick-reference for the review pass. Fix every instance before delivering. The definitions are in the three pattern files (**Load this first**).
+The review pass works through this table. The definitions are in the three pattern files (**Load this first**); the dimensions follow the MQM error typology.
 
-| #   | Pattern                       | Signal    | Rule                                                   |
-| --- | ----------------------------- | --------- | ------------------------------------------------------ |
-| 1   | Literal translation           | Very high | Translate the idea, not the words                      |
-| 2   | False friends                 | Very high | Verify cognates actually mean the same thing           |
-| 3   | Calques                       | Very high | Don't copy source-language structures                  |
-| 4   | Register mismatch             | High      | Match formality level of the source                    |
-| 5   | Pronoun stuffing              | High      | Omit subject pronouns when target language allows      |
-| 6   | Passive voice transfer        | High      | Convert to active or reflexive in target language      |
-| 7   | Connector stiffness           | High      | Vary connectors, don't map each to one fixed word      |
-| 8   | Gerund misuse                 | High      | Gerunds rarely map 1:1 between languages               |
-| 9   | Stiff/dictionary vocabulary   | High      | Use the word people actually say, not the formal one   |
-| 10  | Word order mirroring          | Medium    | Follow target-language natural word order              |
-| 11  | Article/determiner errors     | Medium    | Languages differ on when to use articles               |
-| 12  | Missing idiomatic equivalents | Medium    | Use native idioms, not translated source idioms        |
-| 13  | Sentence structure mirroring  | Medium    | Restructure for target-language rhythm                 |
-| 14  | Cultural reference opacity    | Medium    | Adapt or explain culture-specific references           |
-| 15  | Preposition calques           | Medium    | Prepositions don't translate 1:1                       |
-| 16  | Over-translation              | Low       | Some terms should stay in the source language          |
-| 17  | Inconsistent terminology      | Low       | Same term = same translation throughout                |
-| 18  | Punctuation/formatting drift  | Low       | Follow target-language punctuation conventions         |
+| #   | Pattern                       | Dimension                | Severity | Rule                                                        |
+| --- | ----------------------------- | ------------------------ | -------- | ----------------------------------------------------------- |
+| 19  | Omission or addition          | Accuracy                 | Critical | Every unit of meaning is there, nothing is added             |
+| 2   | False friends                 | Accuracy                 | Major    | Verify cognates actually mean the same thing                |
+| 12  | Missing idiomatic equivalents | Accuracy                 | Major    | Use native idioms, not translated source idioms             |
+| 20  | Untranslated text             | Accuracy                 | Major    | Translate everything the reader sees, unless kept on purpose |
+| 3   | Calques                       | Linguistic conventions   | Major    | Don't copy source-language structures                       |
+| 8   | Verb form mapping             | Linguistic conventions   | Major    | Use the verb form the target uses for that meaning          |
+| 11  | Articles and determiners      | Linguistic conventions   | Major    | Languages differ on when to use articles                    |
+| 15  | Preposition calques           | Linguistic conventions   | Major    | Prepositions don't translate 1:1                            |
+| 18  | Punctuation/formatting drift  | Linguistic conventions   | Major    | Follow target-language punctuation conventions              |
+| 1   | Literal translation           | Style                    | Major    | Translate the idea, not the words                           |
+| 5   | Pronoun and subject use       | Style                    | Major    | Use subjects and pronouns the way the target does           |
+| 6   | Passive voice transfer        | Style                    | Minor    | Use the target's construction; a passive only where natural |
+| 7   | Connector stiffness           | Style                    | Minor    | Vary connectors, don't map each to one fixed word           |
+| 9   | Stiff/dictionary vocabulary   | Style                    | Minor    | Use the word people actually say, not the formal one        |
+| 10  | Word order mirroring          | Style                    | Minor    | Follow target-language natural word order                   |
+| 13  | Sentence structure mirroring  | Style                    | Minor    | Restructure for target-language rhythm                      |
+| 16  | Over-translation              | Terminology              | Minor    | Some terms should stay in the source language               |
+| 17  | Inconsistent terminology      | Terminology              | Major    | Same term = same translation throughout; the glossary wins  |
+| 21  | Locale formats                | Locale conventions       | Major    | Numbers, dates, money, quotes and units as the locale writes them |
+| 4   | Register mismatch             | Audience appropriateness | Major    | Match formality level of the source                         |
+| 14  | Cultural reference opacity    | Audience appropriateness | Major    | Adapt or explain culture-specific references                |
+| 22  | Markup, placeholders and code | Design and markup        | Critical | Keep tags, placeholders and code intact                     |
 
 ---
 
@@ -96,22 +107,12 @@ Translation patterns are only half the job. The other half is preserving the aut
 
 ---
 
-## Process
-
-1. Read the full source text before starting (don't translate sentence by sentence)
-2. Identify the register and voice
-3. Translate in meaningful chunks (paragraphs, not lines)
-4. **Mandatory systematic checklist scan.** Go through all 18 anti-patterns one by one. For each pattern: read its description, then scan the entire translation looking specifically for that pattern. Do not do a "read and spot what jumps out" pass. That approach catches surface issues (missing punctuation, obvious false friends) but misses deeper problems (calques, stiff vocabulary, structural borrowing, register drift). Every pattern must be actively searched for across every paragraph. Check for **variant forms**, not just the exact examples listed. This step is the reason the checklist exists. Skipping it or doing it superficially defeats the purpose of this skill.
-5. Read the translation aloud. Does it sound like something a native speaker would write?
-6. Check terminology consistency across the document
-7. Verify punctuation follows target-language conventions
-
 ## Output format
 
 Provide:
 
 1. The translated text
-2. A brief note on any difficult decisions (terminology choices, adapted cultural references, terms kept in English)
+2. A brief note on any difficult decisions (terminology choices, adapted cultural references, terms kept in the source language) and the locale and register you assumed
 
 ---
 
@@ -127,7 +128,7 @@ These hold for every translation, web page or not.
 
 **Local names.** Institutions, laws and taxes keep their names, with a short gloss on first mention: "Spain's data protection agency (AEPD)". Product UI that only exists in the source language keeps its label with the meaning in brackets on first mention: «Enviar ahora» (Send now).
 
-**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register.
+**A second reader.** For anything published, a separate pass (a fresh subagent works) reads the source and the translation side by side for fidelity and naturalness. It catches what the translator normalised without noticing. A fresh subagent starts without this conversation, so hand it the source and the translation word for word, or the absolute paths of both files, together with the target locale (es-ES, en-GB) and the register. The review subagent of the workflow counts when it read both side by side.
 
 ---
 
@@ -139,12 +140,11 @@ When the text is a blog post, landing page or doc page in a new language, read `
 
 ## Language-pair notes
 
-This skill defaults to EN<>ES (Spain) but the patterns are universal. When translating other pairs:
+The patterns hold for every pair, but some depend more on the target language than others:
 
-- Patterns 1-4, 7, 9, 12-14 apply to ALL language pairs
-- Patterns 5, 6, 8, 10, 11 need language-specific adaptation
-- Pattern 15 (prepositions) is highly language-specific
-- Pattern 16 (over-translation) depends on the target language's tech/business culture
-- Pattern 18 (punctuation) varies by language
+- Patterns 1-4, 7, 9, 12-14, 16, 17, 19, 20 and 22 work the same way for every pair
+- Patterns 5, 6, 8, 10, 11 and 15 depend on the target's grammar: the locale file's section 3 has the specifics
+- Patterns 18 and 21 are the target's conventions: the locale file's section 2 has them
+- Pattern 16 (over-translation) depends on the target language's tech/business culture: the locale file's section 6
 
-For non-Spanish targets, the anti-patterns still apply as detection heuristics. Work out the language-specific cases (false friends, prepositions, idioms, punctuation) for the target language yourself.
+Without a locale file, the patterns still apply as detection heuristics. Work out the language-specific cases (false friends, prepositions, idioms, punctuation, formats) for the target language yourself, and say in the output note which conventions you assumed.

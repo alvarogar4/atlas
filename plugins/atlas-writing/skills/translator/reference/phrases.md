@@ -1,6 +1,6 @@
 # Phrases
 
-Word and phrase patterns: which word or expression the target language uses for the meaning in front of you.
+Word and phrase patterns: what the translation says, and which word or expression the target language uses for it.
 
 | # | Pattern |
 | --- | --- |
@@ -11,6 +11,8 @@ Word and phrase patterns: which word or expression the target language uses for 
 | 14 | Cultural reference opacity |
 | 16 | Over-translation |
 | 17 | Inconsistent terminology |
+| 19 | Omission or addition |
+| 20 | Untranslated text |
 
 ---
 
@@ -49,4 +51,18 @@ Word and phrase patterns: which word or expression the target language uses for 
 ### 17. Inconsistent terminology
 **Problem:** The same concept is translated differently each time it appears in the same document.
 
-**Rule:** Pick one translation for each key term and stick with it throughout the document. Create a mental glossary as you translate.
+**Rule:** Pick one translation for each key term and stick with it throughout the document. Create a mental glossary as you translate. A glossary the user gives wins over your choice.
+
+---
+
+### 19. Omission or addition
+**Problem:** A sentence, clause, qualifier, number or caveat of the source is missing from the translation, or the translation adds a claim, an example or an emphasis the source does not have. Fluent output hides both.
+
+**Rule:** Every unit of meaning in the source has a counterpart in the translation, and nothing else is added. Restructuring is fine; losing or inventing content is not.
+
+---
+
+### 20. Untranslated text
+**Problem:** Source-language words, sentences, alt text, captions or UI strings left in the translation by accident, as opposed to terms kept on purpose (pattern 16).
+
+**Rule:** Translate everything the reader sees unless it is a name, a quoted original, a deliberate loanword or code (pattern 22).
