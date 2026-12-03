@@ -15,7 +15,7 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 | 9 | `nicht nur ..., sondern auch`, `Es geht nicht um X, sondern um Y` |
 | 13 | The Gedankenstrich is a spaced en dash (U+2013): correct German, and the linter allows it. Chatbots overuse it, so prefer a comma, colon or parentheses, use one dash or pair per text at most, never as a bullet. The em dash (U+2014) is not German typography; the linter blocks it and the double hyphen. Ranges take an unspaced en dash (`9–17 Uhr`) |
 | 16 | Nouns always take a capital, headings included. Otherwise headings take sentence case: capitalized adjectives and verbs (`Die Besten Tipps Für Teams`) are English title case |
-| 18 | The standard `„…“` fails the linter, because its closing mark is U+201C. Use `»…«`, also standard German typography, or straight `"`. Apostrophes are straight `'` |
+| 18 | Use the standard `„…“`, nested `‚…‘`: the linter passes a closing `“` or `‘` that follows its low opening mark on the same line. `»…«` is the accepted alternative, and straight `"` passes. A lone `“` or `‘`, English `“…”` and curly apostrophes still fail. Apostrophes are straight `'` |
 | 35 | `wirklich`, `tatsächlich`, `ehrlich gesagt`, `grundsätzlich`, `letztendlich`, `durchaus` |
 | 39 | Passive and Nominalstil hide the actor together: `Die Durchführung der Umstellung wurde beschlossen`. Name who decided, with a verb |
 | 41 | The cleft `Was wir brauchen, ist...`. Lead with the subject |
@@ -36,7 +36,7 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 
 ## Typography and punctuation
 
-- Quotes: `»…«` (or straight `"`) for this linter; `‚…‘` single quotes fail it too, so nest with `›…‹`.
+- Quotes: `„…“`, nested `‚…‘`, with the opening and closing mark on the same line. `»…«` nested `›…‹` is the accepted alternative.
 - Gedankenstrich spaced (`Er kam – zu spät.`); ranges unspaced (`2020–2024`, `3–4 €`).
 - Decimal comma (`3,5`), thousands point (`12.500`).
 - A space before `%` and `€`: `25 %`, `30 €`.

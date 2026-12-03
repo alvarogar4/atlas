@@ -7,7 +7,9 @@
 # BLOCK = zero tolerance, no legitimate use. Exit 1.
 # WARN  = needs human judgement, reported but does not fail.
 # NOT RUN = the scan did not finish: a file it could not read, rules it could not load, a grep
-#           that failed. Exit 2, with a "NOT RUN: <reason>" line. Exit 0 means a completed scan.
+#           or perl that failed. Exit 2, with a "NOT RUN: <reason>" line. Exit 0 means a completed scan.
+# Without perl 5.32 or newer, only the extended emoji rules are skipped: each file gets one WARN
+# line saying so, and the rest of the scan, including the byte-level emoji rule, still runs.
 #
 # This sees roughly a third of the 43 patterns and none of the structural ones.
 # Passing is necessary, never sufficient. YAML frontmatter and fenced code are skipped.
@@ -49,11 +51,18 @@ if [[ "${1:-}" == "--self-check" ]]; then
 fi
 
 [[ $# -gt 0 ]] || { echo "NOT RUN: no file given (usage: lint.sh FILE.md [FILE.md ...] | --self-check)"; exit 2; }
-command -v perl >/dev/null 2>&1 || { echo "NOT RUN: perl not found"; exit 2; }
+# The Perl rules need perl with the Unicode emoji properties (5.32 or newer). Probe once.
+perl_skip=""
+if ! command -v perl >/dev/null 2>&1; then
+  perl_skip="perl not found"
+elif ! perl -CSD -e 'qr/\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji}\p{Cn}/' >/dev/null 2>&1; then
+  perl_skip="this perl lacks the Unicode emoji properties (5.32 or newer needed)"
+fi
 
 # id ~ severity ~ label ~ extended-regex ~ [s = case sensitive, default insensitive,
 #   b = UTF-8 bytes written as \xHH, matched in the C locale,
-#   p = Perl regex, run with perl -CSD so it reads UTF-8 in every locale]
+#   p = Perl regex, run with perl -CSD so it reads UTF-8 in every locale,
+#   g = like b, on the text with German quotation pairs taken out]
 # The first emoji rule is in bytes because GNU grep rejected its old multibyte ranges in UTF-8
 # locales ("Invalid collation character"). It covers U+1F300 to U+1FFFF, U+2700 to U+27BF, U+26A0,
 # U+26A1, whatever presentation selector follows.
@@ -65,11 +74,13 @@ command -v perl >/dev/null 2>&1 || { echo "NOT RUN: perl not found"; exit 2; }
 # hooked arrows, the double exclamation and exclamation question marks) are a warning instead.
 # The curly-quote rule is in bytes too: as a bracket of characters, a C or POSIX locale reads it
 # as a set of single bytes and flags arrows, the euro sign and em dashes. It matches U+2018,
-# U+2019, U+201C and U+201D only, the same in every locale.
+# U+2019, U+201C and U+201D only, the same in every locale. German quotation marks pass as pairs:
+# a closing U+201C after an opening U+201E on the same line, and a closing U+2018 after U+201A.
+# A lone U+201C or U+2018, and English pairs, still block.
 read -r -d '' RULES <<'RULES_EOF'
 13~BLOCK~em dash~—
 13~BLOCK~double hyphen used as dash~[[:alnum:]] -- [[:alnum:]]
-18~BLOCK~curly quote or apostrophe~\xe2\x80[\x98\x99\x9c\x9d]~b
+18~BLOCK~curly quote or apostrophe~\xe2\x80[\x98\x99\x9c\x9d]~g
 17~BLOCK~emoji~\xf0\x9f[\x8c-\xbf][\x80-\xbf]|\xe2[\x9c-\x9e][\x80-\xbf]|\xe2\x9a[\xa0\xa1]~b
 17~BLOCK~emoji~(?![\x{1F300}-\x{1FFFF}\x{2700}-\x{27BF}\x{26A0}\x{26A1}])(?:(?![\x{A9}\x{AE}\x{2122}]|[\x{2611}\x{2640}\x{2642}\x{265F}\x{2660}\x{2663}\x{2665}\x{2666}\x{267E}\x{26A7}\x{2194}-\x{2199}\x{21A9}\x{21AA}\x{203C}\x{2049}])(?:(?=\p{Extended_Pictographic})[\p{Emoji}\p{Cn}]|\p{Regional_Indicator})(?!\x{FE0E})|.\x{FE0F})~p
 17~WARN~symbol often used as emoji~[\x{2611}\x{2640}\x{2642}\x{265F}\x{2660}\x{2663}\x{2665}\x{2666}\x{267E}\x{26A7}\x{2194}-\x{2199}\x{21A9}\x{21AA}\x{203C}\x{2049}](?![\x{FE0E}\x{FE0F}])~p
@@ -105,40 +116,82 @@ status=0
 for file in "$@"; do
   [[ -f "$file" ]] || { echo "NOT RUN: no such file: $file"; status=2; continue; }
 
-  # blank out YAML frontmatter, fenced code, inline code and URLs; keep line numbers intact
+  # blank out YAML frontmatter, fenced code, inline code and URLs; keep line numbers intact.
+  # A fence opens with 3 or more backticks or tildes and closes only with the same character,
+  # at least as many, and nothing else on the line (CommonMark).
   body="$(awk '
       NR==1 && /^---[[:space:]]*$/ {fm=1; print ""; next}
       fm && /^---[[:space:]]*$/    {fm=0; print ""; next}
       fm                          {print ""; next}
-      /^[[:space:]]*```/          {inb=!inb; print ""; next}
-      inb                         {print ""; next}
+      fence {
+        line = $0; sub(/^[[:space:]]+/, "", line)
+        c = substr(fence, 1, 1)
+        if (substr(line, 1, 1) == c) {
+          run = line; gsub("[^" c "].*$", "", run)
+          if (length(run) >= length(fence) && substr(line, length(run) + 1) ~ /^[[:space:]]*$/) fence = ""
+        }
+        print ""; next
+      }
+      match($0, /^[[:space:]]*(```+|~~~+)/) {
+        fence = substr($0, RSTART, RLENGTH); sub(/^[[:space:]]+/, "", fence); print ""; next
+      }
                                   {print}
     ' "$file" | sed -E 's/`[^`]*`//g; s#https?://[^ )"]*##g')" \
     || { echo "NOT RUN: could not read $file"; status=2; continue; }
 
-  blocks=0; warns=0; ran=0; failed=""
+  blocks=0; warns=0; ran=0; skipped=0; failed=""; seen=" "
   while IFS='~' read -r id sev label regex csense; do
     [[ -z "${id:-}" ]] && continue
+    if [[ "${csense:-}" == "p" && -n "$perl_skip" ]]; then skipped=$((skipped+1)); continue; fi
     case "${csense:-}" in
       s) hits="$(printf '%s\n' "$body" | grep -nE "$regex")" ;;
       b) hits="$(printf '%s\n' "$body" | LC_ALL=C grep -nE "$(printf '%b' "$regex")")" ;;
+      g) hits="$(printf '%s\n' "$body" | LC_ALL=C awk \
+            -v lo="$(printf '\xe2\x80\x9e')" -v lc="$(printf '\xe2\x80\x9c')" \
+            -v so="$(printf '\xe2\x80\x9a')" -v sc="$(printf '\xe2\x80\x98')" '
+            # replace each opening low mark and the next matching closing mark with straight quotes
+            function pair(s, o, c,   out, i, j) {
+              out = ""
+              while ((i = index(s, o)) > 0) {
+                j = index(substr(s, i + 3), c)
+                if (j == 0) break
+                out = out substr(s, 1, i - 1) "\"" substr(s, i + 3, j - 1) "\""
+                s = substr(s, i + j + 5)
+              }
+              return out s
+            }
+            { print pair(pair($0, lo, lc), so, sc) }' \
+          | LC_ALL=C grep -nE "$(printf '%b' "$regex")")" ;;
       p) hits="$(printf '%s\n' "$body" | RE="$regex" perl -CSD -ne 'BEGIN { $re = qr/$ENV{RE}/ } print "$.:$_" if $_ =~ $re')" ;;
       *) hits="$(printf '%s\n' "$body" | grep -niE "$regex")" ;;
     esac
-    # grep: 0 = match, 1 = no match, anything else = the rule did not run
-    [[ $? -le 1 ]] || { failed="grep failed on rule p$id ($label)"; break; }
+    rc=$?
+    # grep: 0 = match, 1 = no match, anything else = the rule did not run.
+    # perl: 0 whether or not it matched, anything else = the rule did not run.
+    if [[ "${csense:-}" == "p" ]]; then
+      [[ $rc -eq 0 ]] || { failed="perl failed on rule p$id ($label)"; break; }
+    else
+      [[ $rc -le 1 ]] || { failed="grep failed on rule p$id ($label)"; break; }
+    fi
     ran=$((ran+1))
     [[ -z "$hits" ]] && continue
-    n=$(printf '%s\n' "$hits" | grep -c .) || { failed="grep failed on rule p$id ($label)"; break; }
-    if [[ "$sev" == "BLOCK" ]]; then blocks=$((blocks+n)); else warns=$((warns+n)); fi
-    printf '%s\n' "$hits" | while IFS= read -r hit; do
+    # one hit per source line for each rule label, even when two rules with that label match it
+    while IFS= read -r hit; do
+      [[ -z "$hit" ]] && continue
       ln="${hit%%:*}"; txt="${hit#*:}"
+      case "$seen" in *" $id|$sev|$label|$ln "*) continue ;; esac
+      seen="$seen$id|$sev|$label|$ln "
+      if [[ "$sev" == "BLOCK" ]]; then blocks=$((blocks+1)); else warns=$((warns+1)); fi
       printf '%s:%s: %-5s p%-2s %-32s %s\n' "$file" "$ln" "$sev" "$id" "$label" \
         "$(printf '%s' "$txt" | sed 's/^[[:space:]]*//' | cut -c1-80)"
-    done
+    done <<< "$hits"
   done <<< "$RULES"
-  [[ -z "$failed" && $ran -eq $nrules ]] \
+  [[ -z "$failed" && $((ran + skipped)) -eq $nrules ]] \
     || { echo "NOT RUN: ${failed:-$ran of $nrules rules ran} in $file"; status=2; continue; }
+  if [[ $skipped -gt 0 ]]; then
+    warns=$((warns+1))
+    printf '%s: %-5s p%-2s %-32s %s\n' "$file" "WARN" "17" "extended emoji check skipped" "$perl_skip; the byte-level emoji rule ran"
+  fi
 
   if [[ $blocks -gt 0 ]]; then
     echo "$file: FAIL  $blocks blocking, $warns warnings"
