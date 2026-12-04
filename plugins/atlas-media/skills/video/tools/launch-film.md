@@ -17,12 +17,12 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
 
 ## Workflow
 
-1. **Sources and brand.** Read the visual identity and collect the real material: the product's screens (screenshots or a recording, named per beat), the brand's logo and fonts, the copy the user approved. Everything that claims to be the product is the product. If a beat needs a screen you don't have, put a labelled placeholder ("Screenshot: Settings → Members") and ask for it. Never draw a plausible dashboard.
+1. **Sources and brand.** Read the visual identity and collect the real material: the product's screens (screenshots or a recording, named per beat), the brand's logo and fonts, the copy the user approved. Everything that claims to be the product is the product. If a beat needs a screen you don't have, put a labeled placeholder ("Screenshot: Settings → Members") and ask for it. Never draw a plausible dashboard.
 
 2. **Reference intake.** Most strong launch films start from a reference: the user sends one or picks one from a gallery of launch videos. Download it to the scratchpad and look at it:
 
    ```bash
-   bun sheet ${SCRATCH}/ref.mp4      # → ref-sheet.png, one frame a second, plus frozen stretches
+   bun sheet ${SCRATCH}/ref.mp4      # → ref-sheet-480.png, one frame a second, plus frozen stretches
    ```
 
    `Read` the sheet and write the reference's beat map: time, act, what is on screen, how it moves to the next beat. Then write one adherence line per dimension, so the user can say how much to borrow:
@@ -66,7 +66,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    Spine: {one viewer} does {one real task}; {one piece of data} travels from hook to payoff
    Formats: Film (1920x1080, 30 fps) [, Square, Story]
    Engine: HyperFrames | Remotion
-   Sound: {music bed source and licence, or silent and why}
+   Sound: {music bed source and license, or silent and why}
 
    | Time   | Beat    | Caption (≤ 6 words)        | On screen                     | Exit state → next beat     |
    | ------ | ------- | -------------------------- | ----------------------------- | -------------------------- |
@@ -99,14 +99,14 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
 5. **Build.** Hand off to HyperFrames, or build in Remotion with stills per beat as in `tools/video-generation.md` step 5. Motion rules for Remotion builds:
    - something new every 2-4 s; a demo may hold one framing for 7-10 s while the UI acts;
    - a landed title holds still until it leaves; exits are about half as long as entrances;
-   - vary how titles enter (word by word, blur in, grey to ink), never the same fade-and-slide on every line;
+   - vary how titles enter (word by word, blur in, gray to ink), never the same fade-and-slide on every line;
    - 3-5 kinds of transition, each caused by something on screen (a click, a zoom through a button, a color flood).
 
 6. **Review, measured then blind.** After the first full render:
 
    ```bash
-   bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4        # film sheet, frozen stretches, first frame
-   bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4 360    # phone width: every caption still readable?
+   bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4        # → {NN}-{name}-sheet-480.png, frozen stretches, first frame
+   bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4 360    # → {NN}-{name}-sheet-360.png, phone width: every caption still readable?
    ```
 
    | Check            | Passes when                                                                          |
@@ -116,9 +116,9 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    | Read time        | every caption is on screen for 0.5 s + 0.3 s a word (check against the beat table)  |
    | Phone sheet      | every caption reads at 360 px wide                                                  |
    | Words alone      | the captions, read in order as plain text, make the pitch to a stranger             |
-   | BANNED           | no default from the list below appears; any new one found goes into `BANNED:`       |
+   | `BANNED`         | no default from the list below appears; any new one found goes into `BANNED:`       |
 
-   Then follow **Blind review** in `tools/review-and-handoff.md`, with the film sheet and the phone sheet. Add to the prompt: "Say which beat is the weakest and whether you would watch to the end."
+   Then follow **Blind review** in `tools/review-and-handoff.md`, with both sheets, the film sheet (`-sheet-480.png`) and the phone sheet (`-sheet-360.png`). Add to the prompt: "Say which beat is the weakest and whether you would watch to the end."
 
 7. **Save.** Remotion: `bun save` as for loops. HyperFrames: copy the MP4 into `resources/` and the project (without `node_modules` and `renders/`) into `resources/{NN}-{name}-src/`.
 
