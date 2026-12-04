@@ -18,7 +18,8 @@ The caller's prompt carries these inputs. All paths are absolute. Read each file
 
 | Input | What it is |
 | --- | --- |
-| Draft | The content file to review |
+| Draft | A copy of the content file to review, made for this run: review it as the draft |
+| Draft it copies | The draft's own path, given only so its relative links resolve against that file's folder: do not read it |
 | Context | The piece's `0_context.md` with its angle, constraints and framing decisions, or 'none' |
 | Research | The piece's `1_research.md`, for the fact checks, or 'none' |
 | Channel | blog, linkedin, twitter, email, hackernews or social |
