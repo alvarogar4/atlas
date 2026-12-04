@@ -9,7 +9,7 @@ and skipped otherwise. A Codex patch counts only when it was applied on this mac
 Worker mode: run `<qmd> update` from the brain folder, one refresh at a time.
 - QMD's update lists the files, then drops from the index what is not on its list. Two
   overlapping updates can therefore drop a note written between their two listings, so
-  refreshes are serialised with a lock the system releases when the process ends.
+  refreshes are serialized with a lock the system releases when the process ends.
 - Writes that arrive while a refresh is waiting for its turn are covered by it: it lists the
   files after they were written. So at most one refresh waits, and a burst of writes costs two.
 """

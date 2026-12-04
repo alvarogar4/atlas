@@ -116,7 +116,7 @@ const bez = (a: P, c: P, b: P, t: number): P => [
 // Point at `t` (0-1) along the curve Bubbles draws from `a` to `b`. Use it to put a barrier at `stopAt`.
 export const pathAt = (a: P, b: P, bend: number, t: number): P => bez(a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + bend], b, t)
 
-// Dots travelling a curved path from `a` to `b`, `count` in flight, one lap every `period` frames.
+// Dots traveling a curved path from `a` to `b`, `count` in flight, one lap every `period` frames.
 // `stopAt` (0-1) blocks them partway: each dot pops in an accent ring at that point.
 export const Bubbles: React.FC<{
   a: P; b: P; bend?: number; frame: number; start: number; end?: number; count?: number; period?: number; color?: string; size?: number; stopAt?: number
