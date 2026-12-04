@@ -23,7 +23,7 @@ related:
 
 ## Ideas
 
-IDs are `{YYYY-MM-DD}#{n}`. Flags: green publishable · yellow needs someone's OK or anonymising · red blocked until a condition clears.
+IDs are `{YYYY-MM-DD}#{n}`. Flags: green publishable · yellow needs someone's OK or anonymizing · red blocked until a condition clears.
 
 | # | Idea | Theme | Evidence | Flag | Status |
 | --- | --- | --- | --- | --- | --- |

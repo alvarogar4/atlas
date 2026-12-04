@@ -24,7 +24,7 @@ Write a proposal for a new deal only after qualification (`workflows/qualify.md`
    - [ ] One ask
    - [ ] Holds against the sales principles (`reference/principles.md`), and for a signed client against the customer success principles too (`../customer-success/reference/principles.md`)
 
-5. **Output**: the draft from the template, then one line per check that needed a judgement call.
+5. **Output**: the draft from the template, then one line per check that needed a judgment call.
 
 ## Reviewing a proposal the user wrote
 

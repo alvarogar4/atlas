@@ -45,7 +45,7 @@
 
 **Increase opens:** "Free" (+10%), Numbers (+57%), Personalized names (+29%), "You/Your"
 
-**Decrease opens:** "Newsletter" (-18.7%), ALL CAPS, Excessive punctuation, Spam triggers
+**Decrease opens:** "Newsletter" (-18.7%), All caps, Excessive punctuation, Spam triggers
 
 ## Preheader text
 
@@ -133,7 +133,7 @@ One of the most-read parts of an email. Use for:
 
 | Day | Purpose             | Hook                                    |
 | --- | ------------------- | --------------------------------------- |
-| 1   | Agitate the Problem | Make them FEEL the pain                 |
+| 1   | Agitate the Problem | Make them feel the pain                 |
 | 2   | Tease Solution      | Paint the "after" picture               |
 | 3   | Show Proof          | Case studies, testimonials              |
 | 4   | Details             | Pricing, what's included, risk reversal |

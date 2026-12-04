@@ -36,7 +36,7 @@ Read on your own, read-only, every source you can reach:
 Keep a short list of the sources you checked and the ones you could not reach. The brief names both.
 
 ### 3. Brief the user and ask
-Merge everything into one list of open items, without duplicates across sources. For each: what it is, its goal (the one it already has, or your proposal), where it came from, its deadline, who waits on it, an estimate, and whether it is **deep work** (needs focus and judgement: design, writing, hard code, analysis) or **light work** (replies, small fixes, admin, reviews). Flag what is overdue, a promise to a client due on the planned day, an item that has already moved twice or more, and an item whose outside dependency (data, an OK, access) is not in hand yet.
+Merge everything into one list of open items, without duplicates across sources. For each: what it is, its goal (the one it already has, or your proposal), where it came from, its deadline, who waits on it, an estimate, and whether it is **deep work** (needs focus and judgment: design, writing, hard code, analysis) or **light work** (replies, small fixes, admin, reviews). Flag what is overdue, a promise to a client due on the planned day, an item that has already moved twice or more, and an item whose outside dependency (data, an OK, access) is not in hand yet.
 
 Then send one message. Its questions come together, numbered, even where the skill otherwise asks one question at a time:
 
@@ -50,7 +50,7 @@ Then send one message. Its questions come together, numbered, even where the ski
 Without rules from the user, these defaults:
 
 - **Fill the active hours.** Plan the whole span instead of leaving idle buffer, and mark the one block that moves first if something urgent comes in: if it comes, that block moves; if it doesn't, the day runs as planned. Leave a gap open only when the user asks for one.
-- **Deep work**: one or two blocks of 60 to 120 minutes for the most important, judgement-heavy items, in the user's best focus hours (the morning, unless they say otherwise). No meetings, mail or chat inside a block. If background work (agent runs, long jobs) helps, plan its start right before the block, so it runs while the user thinks.
+- **Deep work**: one or two blocks of 60 to 120 minutes for the most important, judgment-heavy items, in the user's best focus hours (the morning, unless they say otherwise). No meetings, mail or chat inside a block. If background work (agent runs, long jobs) helps, plan its start right before the block, so it runs while the user thinks.
 - **Light work in pomodoros**: 25 minutes of work and a 5-minute break count as one pomodoro, a 30-minute unit, with a longer break after four. Batch light work by context: one round for replies, one for small fixes, one for admin. Use the user's own unit if they have one.
 - **Fixed points stay fixed.** Meetings, meals and personal routines are calendar events, not tasks, and nothing is planned over them. Blocks the user placed, or keeps as fixed every day, stay where they are: when the day is too full, trim or move the blocks with no deadline first.
 - **Estimates.** Size each block by how the work is done today (with agents running in parallel, where the user works that way), not by old manual estimates. When the user names a fallback ("30, but it may need 60"), plan the fallback.

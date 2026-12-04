@@ -7,7 +7,7 @@ Reference statistics for content planning. Cite sources when using these figures
 | Length            | Recommendation      | Source    |
 | ----------------- | ------------------- | --------- |
 | 2,000-2,500 words | Sweet spot for SEO  | Semrush   |
-| 3,000+ words      | 56% LESS traffic    | HubSpot   |
+| 3,000+ words      | 56% less traffic    | HubSpot   |
 | 1,500+ words      | Minimum for ranking | Backlinko |
 
 ### Word count by content intent
