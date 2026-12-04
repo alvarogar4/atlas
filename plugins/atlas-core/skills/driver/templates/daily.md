@@ -47,7 +47,7 @@ related:
 {Atlas's conclusions after the user corrected them: what moved, what slipped and why, patterns, risks for tomorrow.}
 
 ## Feedback
-[[areas/learning/daily-feedback/{YYYY-MM-DD}.md]]
+{Added by the wrap-up once the feedback file is saved: [[areas/learning/daily-feedback/{YYYY-MM-DD}.md]]}
 
 ## To-do delta
 - **Done:** {items}

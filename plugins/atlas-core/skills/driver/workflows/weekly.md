@@ -16,6 +16,7 @@ subagent_type: atlas-core:digest
 prompt: "Cadence: weekly. Period: {YYYY-WXX}, {first day YYYY-MM-DD} to {last day YYYY-MM-DD}
 Brain root: {BRAIN_PATH}
 Units: the daily reviews in {BRAIN_PATH}/areas/reviews/{YYYY-WXX}/
+Daily feedback: the files in {BRAIN_PATH}/areas/learning/daily-feedback/ dated {first day} to {last day}
 Previous review: {the previous weekly review, absolute path, or 'none'}
 Projects, one line per project that has results files or a knowledge source: {absolute project root}: {the absolute paths the find printed under it, or 'results: none'}; knowledge source: {the external source its AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}. Or 'none'.
 Other sources to query: {the user's task or time-block system, calendar and to-dos, as the brain or the user names them, or {BRAIN_PATH}/.todos/ when rule 8 of **Brain** puts them there; or 'none'}
