@@ -9,7 +9,7 @@
 #                                              (GIF_NTH=3 keeps every 3rd frame for a smaller GIF; default 2;
 #                                              GIF=0 renders the MP4 only, for films)
 #   video.sh save   <workdir> <resources_dir> <name>   copy outputs of every format, source and audio
-#   video.sh sheet  <video> [px]               contact sheet of any video, one frame a second (<video>-sheet.png),
+#   video.sh sheet  <video> [px]               contact sheet of any video, one frame a second (<video>-sheet-<px>.png),
 #                                              plus frozen stretches of 3 s or more and the first frame's luma;
 #                                              for a reference film or a finished render (px 360 = phone width)
 #
@@ -84,7 +84,7 @@ case "$cmd" in
   sheet)
     V="${1:?video}"; PX="${2:-480}"
     need ffmpeg "brew install ffmpeg"
-    OUT="${V%.*}-sheet.png"
+    OUT="${V%.*}-sheet-$PX.png"
     dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
     # One frame a second; past 72 s, 72 frames spread over the whole video.
     fps=$(awk -v d="$dur" 'BEGIN { printf "%.4f", (d > 72 ? 72 / d : 1) }')
