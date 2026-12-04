@@ -13,7 +13,7 @@ Marketing for a project, from its brand foundations to a reviewed draft: who you
 
 ## Agents
 
-`content_reviewer` is a read-only reviewer that the `content-review` skill starts. It checks facts, legal and trademark risks, channel rules, structure and AI writing patterns, and returns its review as text. If the agent is not available, a fresh subagent runs the same review. If no subagent can be started, the skill reviews the draft itself, labels the result a self-review and does not mark it ready to publish.
+`content_reviewer` is a read-only reviewer that the `content-review` skill starts. It checks facts, legal and trademark risks, channel rules, structure and AI writing patterns, and returns its review as text. If the agent is not available, a fresh subagent runs the same review.
 
 ## Install
 
