@@ -5,7 +5,7 @@
 #
 # Off unless the Atlas config has ATLAS_QMD_REFRESH=1 and ATLAS_QMD_CMD is the absolute path of
 # an executable. It only ever runs `<qmd> update`, from the brain folder. It is an
-# optimisation: searches stay correct without it (grep sees every file).
+# optimization: searches stay correct without it (grep sees every file).
 # It prints nothing, never waits for QMD and always exits 0.
 
 # The hook runs in whatever folder the agent is working in. Nothing here may depend on that

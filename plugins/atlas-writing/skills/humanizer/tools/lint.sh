@@ -5,7 +5,7 @@
 #   ./tools/lint.sh --self-check            verify the skill itself is internally consistent
 #
 # BLOCK = zero tolerance, no legitimate use. Exit 1.
-# WARN  = needs human judgement, reported but does not fail.
+# WARN  = needs human judgment, reported but does not fail.
 # NOT RUN = the scan did not finish: a file it could not read, rules it could not load, a grep,
 #           awk or perl that failed. Exit 2, with a "NOT RUN: <reason>" line. Exit 0 means a completed scan.
 # Without perl, or with a perl that lacks the Unicode emoji properties (older than 5.32), only the
