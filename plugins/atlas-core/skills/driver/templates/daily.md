@@ -46,6 +46,14 @@ related:
 ## Read on the day
 {Atlas's conclusions after the user corrected them: what moved, what slipped and why, patterns, risks for tomorrow.}
 
+## Feedback
+
+### Improve
+- {What to improve}: {evidence from the day}. Tomorrow: {one concrete change}
+
+### Worked
+- {What worked}: {evidence from the day}
+
 ## To-do delta
 - **Done:** {items}
 - **Added:** {items}

@@ -39,7 +39,7 @@ Wait for it: the next steps are built on its block, the "Recorded conclusions" t
 
    Run that Account review for the week of step 1, not the current one.
 
-   Also draft **Atlas's read and recommendations**: 3-6 concrete recommendations, ordered by expected impact, each tied to evidence from this week (a number, a pattern across dailies, a repeated slip). Before drafting, read the "Atlas's Read and Recommendations" tables of the last few weekly reviews: do not re-propose anything the user rejected or deferred unless the reason they gave no longer holds (for example "after the funding round" once it has closed). Benchmark against the user's own constraints and rules, not an ideal week.
+   Also draft **Atlas's read and recommendations**: 3-6 concrete recommendations, ordered by expected impact, each tied to evidence from this week (a number, a pattern across dailies, a repeated slip). Before drafting, read the "Atlas's Read and Recommendations" tables of the last few weekly reviews: do not re-propose anything the user rejected or deferred unless the reason they gave no longer holds (for example "after the funding round" once it has closed). Benchmark against the user's own constraints and rules, not an ideal week. Look for patterns in the dailies' Feedback, in the "Recorded conclusions" table: the same improvement on 3 or more days, or a change for tomorrow that didn't hold the next day, becomes a recommendation with those days as evidence. An agent mistake that repeats becomes a recommendation to change the skill or the user's rules.
 
 4. Walk through review questions with user, starting from the prep version:
 
