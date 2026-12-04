@@ -21,10 +21,10 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 │   ├── decisions/              # General decision logs (not area-specific)
 │   │   └── YYYY-MM-DD-{topic}.md
 │   ├── learning/               # Deliberate practice (see "Learning area" below). Personal
-│   │   ├── {practice}/         # One folder per thing practised: its tries, feedback and lessons
+│   │   ├── {practice}/         # One folder per thing practiced: its tries, feedback and lessons
 │   │   │   └── YYYY-MM-DD-{topic}.md
-│   │   └── daily-feedback/     # The wrap-up's feedback on how each day was worked
-│   │       └── YYYY-MM-DD.md
+│   │   └── daily-learnings/    # Learnings agreed in the daily wrap-up or the weekly review, one file each
+│   │       └── YYYY-MM-DD-{learning}.md
 │   └── reviews/                # Personal periodic reviews
 │       ├── YYYY-WXX/           # One folder per ISO week (date '+%G-W%V')
 │       │   ├── YYYY-MM-DD.md   # Daily reviews (nightly wrap-up), one per day
@@ -48,7 +48,7 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 | --- | --- |
 | `inbox/`, `areas/`, `resources/`, `archives/`, `projects/{name}/README.md`, `context.md`, `dashboard.base`, `competitors/` | `atlas-core:second-brain` |
 | `areas/reviews/` | `atlas-core:driver` (day plan, daily, weekly, monthly) and `atlas-core:strategy` (quarterly, annual) |
-| `areas/learning/daily-feedback/` | `atlas-core:driver` (daily wrap-up; the weekly review reads it) |
+| `areas/learning/daily-learnings/` | `atlas-core:driver` (daily wrap-up and weekly review) |
 | `.todos/{YYYY-MM-DD}.md` | Every skill that creates a to-do, only when the user has no to-do tool (rule 8 of **Brain**) |
 | `areas/decisions/`, `areas/{area}/decisions/`, `resources/strategy/`, `projects/{name}/strategy/` | `atlas-core:strategy` |
 | `projects/{name}/marketing/brand-voice.md`, `visual-identity.md`, `audiences/` | `atlas-marketing:brand` |
@@ -58,7 +58,7 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 
 ## Learning area
 
-`areas/learning/` holds everything the user practises on purpose, all in one place: one subfolder per practice (for example `public-speaking/` with a note per talk and the feedback on it, `negotiation/` with a debrief per round, and `daily-feedback/` from the daily wrap-up). Each subfolder tracks the tries, the feedback on each and what was learned, dated, so progress shows over time. A lesson about a practice goes into its subfolder, not into the area or project where it happened; that note links to it.
+`areas/learning/` holds everything the user practices on purpose, all in one place: one subfolder per practice (for example `public-speaking/` with a note per talk and the feedback on it, `negotiation/` with a debrief per round, and `daily-learnings/`, one file per learning the user agreed to keep in the daily wrap-up or the weekly review, named by the day it was agreed and a short slug). Each subfolder tracks the tries, the feedback on each and what was learned, dated, so progress shows over time. A lesson about a practice goes into its subfolder, not into the area or project where it happened; that note links to it.
 
 It is personal: it never goes to a shared repository or a team brain (rule 10 of **Brain**).
 

@@ -47,7 +47,21 @@ related:
 {Atlas's conclusions after the user corrected them: what moved, what slipped and why, patterns, risks for tomorrow.}
 
 ## Feedback
-{Added by the wrap-up once the feedback file is saved: [[areas/learning/daily-feedback/{YYYY-MM-DD}.md]]}
+
+### Last changes
+- {Change to try from the day before's Feedback}: held | didn't hold | not tried. {Evidence}
+
+### Improve
+- {What to improve}: {evidence from the day}. Change to try: {one concrete change}
+
+### Worked
+- {What worked}: {evidence from the day}
+
+### Agent mistakes
+- {Correction the user had to make, wrong assumption or rework}: {what it cost}. Change: {to the agent's instructions}
+
+### Learnings kept
+- [[areas/learning/daily-learnings/{YYYY-MM-DD}-{learning-slug}.md]]
 
 ## To-do delta
 - **Done:** {items}
