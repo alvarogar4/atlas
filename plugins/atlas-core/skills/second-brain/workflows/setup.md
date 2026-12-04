@@ -36,7 +36,7 @@ ATLAS_BRAIN_PATH={USER_PROVIDED_PATH}
 ### 4. Create directory structure
 ```bash
 mkdir -p {USER_PROVIDED_PATH}/{inbox,projects,areas,resources,archives,.rules}
-mkdir -p {USER_PROVIDED_PATH}/areas/{decisions,reviews}
+mkdir -p {USER_PROVIDED_PATH}/areas/{decisions,reviews,learning}
 mkdir -p {USER_PROVIDED_PATH}/resources/{market,strategy}
 ```
 

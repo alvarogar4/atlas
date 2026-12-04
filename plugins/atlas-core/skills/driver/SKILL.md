@@ -41,6 +41,7 @@ A session running this skill is the user's driver for the day: it plans, keeps t
 ## Templates
 
 - Daily review: `templates/daily.md`, the one layout the day plan and the wrap-up share (the day plan writes it as a draft)
+- Learning: `templates/learning.md`, one file per learning the user agreed to keep in the wrap-up or the weekly review
 - Weekly review: `templates/weekly.md`
 - Monthly review: `templates/monthly.md`
 
