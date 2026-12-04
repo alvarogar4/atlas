@@ -189,7 +189,7 @@ Read the files in the Humanizer reference folder: `phrases.md`, `structures.md` 
 - **NEEDS REVISION**: no blockers, but warnings exist.
 - **PASS**: no blockers, no warnings (suggestions are fine).
 
-A check you could not run is NOT CHECKED, never a pass: no humanizer reference folder, or a Channel guidelines file that could not be read. Name it at the top of the report. The status is then NEEDS REVISION at best.
+A check you could not run is NOT CHECKED, never a pass: no humanizer reference folder, a Channel guidelines file that could not be read, or a linked local file that exists but that you could not read. A linked file marked missing is not a check you could not run: report it as the check that needs it says. Name it at the top of the report. The status is then NEEDS REVISION at best.
 
 ## Report
 
