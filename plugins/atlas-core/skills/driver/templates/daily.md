@@ -47,12 +47,7 @@ related:
 {Atlas's conclusions after the user corrected them: what moved, what slipped and why, patterns, risks for tomorrow.}
 
 ## Feedback
-
-### Improve
-- {What to improve}: {evidence from the day}. Tomorrow: {one concrete change}
-
-### Worked
-- {What worked}: {evidence from the day}
+[[areas/learning/daily-feedback/{YYYY-MM-DD}.md]]
 
 ## To-do delta
 - **Done:** {items}
