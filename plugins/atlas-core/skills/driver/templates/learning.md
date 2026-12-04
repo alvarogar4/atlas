@@ -2,7 +2,7 @@
 
 The daily wrap-up (`workflows/daily.md`, step 4) and the weekly review (`workflows/weekly.md`, step 7) write this file, one per learning the user agreed to keep there. No learning agreed, no file: never one file per day.
 
-**Path**: `{BRAIN_PATH}/areas/learning/daily-learnings/{YYYY-MM-DD}-{learning-slug}.md`, the day it was agreed and a short slug for the learning (`2026-03-10-stop-at-planned-end.md`). The folder is described in `../second-brain/reference/folder-structure.md`.
+**Path**: `{BRAIN_PATH}/areas/learning/daily-learnings/{YYYY-MM-DD}-{learning-slug}.md`, the day it was agreed and a short slug for the learning (`2026-03-10-stop-at-planned-end.md`). If another learning already has that name, pick another slug: never overwrite a learning file. A new learning starts `open`. The folder is described in `../second-brain/reference/folder-structure.md`.
 
 ```yaml
 ---
