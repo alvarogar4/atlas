@@ -27,14 +27,14 @@ This repo is a Claude Code plugin marketplace with five plugins. It holds method
 
 ## Writing style
 
-Every file under `plugins/` reads the same way. `scripts/check-style.sh` enforces the mechanical rules; fenced code, quoted examples (`>` lines) and the headings of `templates/` files are exempt.
+Every file under `plugins/` reads the same way. `scripts/check-style.sh` enforces the mechanical rules; fenced code, quoted examples (`>` lines) and the headings of `templates/` files are exempt. In `reference/locales/` files, text in quotes skips the spelling and all-caps checks.
 
 - Address the reader as "you", in the imperative ("Read the file", "Ask the user"). Never "the agent should" or "Atlas will".
 - Headings in sentence case: capitalize the first word, the word after a step number (`### 2. Read the file`) or a colon, proper nouns and acronyms.
 - US spelling (color, behavior, organize).
 - No em dashes. Use a colon, a comma or a new sentence.
 - Arrows are `→`, never `->`.
-- No all-caps emphasis (MUST, NEVER, CRITICAL). Use bold for a hard rule. A gate that waits for the user is written **Stop and wait.** Status values stay in capitals: PASS, NEEDS REVISION, BLOCKED, NOT CHECKED, NOT RUN.
+- No all-caps emphasis (MUST, NEVER, CRITICAL). Use bold for a hard rule. A gate that waits for the user is written **Stop and wait.** Status values stay in capitals: PASS, NEEDS REVISION, BLOCKED, NOT CHECKED, NOT RUN, and the severities BLOCKER, WARNING and SUGGESTION.
 - "To-do", never "todo", except where a tool needs the literal word (the `.todos/` folder, Obsidian's `[!todo]` callout) and in Spanish examples.
 - Numbered steps are `### 1. Name` or `1. **Name**`, never `Step 1`. Workflow files live in `workflows/`.
 - A description is one shape: what the skill does, starting with a verb; then `Use for` with the phrases that should trigger it; then `Not for` when another skill owns a close request. No `: ` in it, because the frontmatter is unquoted YAML.
