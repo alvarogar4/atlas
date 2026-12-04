@@ -52,6 +52,10 @@ blank_code() {
     ' "$1"
 }
 
+# Feed a variable to a while loop through a pipe, not a here-string (which needs a temporary file
+# in some shells). The last line is a marker: a loop that never reads it did not get its input.
+lines() { printf "%s\n" "$1"; echo "__END__"; }
+
 if [[ "${1:-}" == "--self-check" ]]; then
   status=0
   for n in $(seq 1 43); do
@@ -224,7 +228,9 @@ for file in "$@"; do
     ran=$((ran+1))
     [[ -z "$hits" ]] && continue
     # one hit per source line for each rule label, even when two rules with that label match it
+    end=""
     while IFS= read -r hit; do
+      [[ "$hit" == __END__ ]] && { end=1; break; }
       [[ -z "$hit" ]] && continue
       ln="${hit%%:*}"; txt="${hit#*:}"
       case "$seen" in *" $id|$sev|$label|$ln "*) continue ;; esac
@@ -232,7 +238,8 @@ for file in "$@"; do
       if [[ "$sev" == "BLOCK" ]]; then blocks=$((blocks+1)); else warns=$((warns+1)); fi
       printf '%s:%s: %-5s p%-2s %-32s %s\n' "$file" "$ln" "$sev" "$id" "$label" \
         "$(printf '%s' "$txt" | sed 's/^[[:space:]]*//' | cut -c1-80)"
-    done <<< "$hits"
+    done < <(lines "$hits")
+    [[ -n "$end" ]] || { failed="could not read the hits of rule p$id ($label)"; break; }
   done <<< "$RULES"
   [[ -z "$failed" && $((ran + skipped)) -eq $nrules ]] \
     || { echo "NOT RUN: ${failed:-$ran of $nrules rules ran} in $file"; status=2; continue; }
