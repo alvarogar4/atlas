@@ -149,6 +149,8 @@ def python() -> str:
         rules.append(f"    ({rs(name)}, {rs(pattern)}, {repl}, {chk}),")
     lines += ["pub static RULES: &[(&str, &str, Repl, Check)] = &[", *rules, "];"]
     const("TOKENS", "usize", log_redact.TOKENS)
+    const("USER_PART", "usize", log_redact.USER_PART)
+    const("HOMES", "&[&str]", strs(log_redact.HOMES))
     const("MARK", "&str", rs(log_redact.MARK))
     const("SCAN", "usize", log_redact.SCAN)
     const("MARKED", "&str", rs(log_redact.MARKED))
@@ -156,15 +158,19 @@ def python() -> str:
     const("BREAKS", "&str", rs(log_redact.BREAKS))
     const("INNER", "&str", rs(log_redact.INNER.pattern))
     r = log_record
-    for name in ("V", "LINE_MAX", "COMMAND_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "TAIL", "AGY_TRANSCRIPT", "LOOKUPS"):
+    for name in ("V", "LINE_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "TAIL", "AGY_TRANSCRIPT", "LOOKUPS",
+                 "PROGRAMS", "SKILL_SCAN"):
         const(f"RECORD_{name}", "i64", getattr(r, name))
+    const("SHELLS", "&[&str]", strs(r.SHELLS))
+    lines.append("pub static SUBCOMMANDS: &[(&str, &[&str])] = &["
+                 + ", ".join(f"({rs(k)}, {strs(v)})" for k, v in r.SUBCOMMANDS.items()) + "];")
     lines.append("pub static EVENTS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.EVENTS.items()) + "];")
     lines.append("pub static CLASSES: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.CLASSES.items()) + "];")
     lines.append("pub static AGY_EVENTS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.AGY_EVENTS.items()) + "];")
     lines.append("pub static AGY_KEYS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.AGY_KEYS.items()) + "];")
     for name in ("PATH_KEYS", "OLD_KEYS", "NEW_KEYS", "PATCH_HEADERS"):
         const(name, "&[&str]", strs(getattr(r, name)))
-    for name in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD", "AGY_EXIT"):
+    for name in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD", "AGY_EXIT", "PROGRAM", "ASSIGNED", "INLINE", "SHELL_READ", "SED_SCRIPT"):
         const(f"RE_{name}", "&str", rs(getattr(r, name).pattern))
     k = log_lookup
     const("QUERY_MAX", "usize", k.QUERY_MAX)

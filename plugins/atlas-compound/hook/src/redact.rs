@@ -2,7 +2,7 @@
 //! generated from log_redact.RULES; this file is the code around them, line for line.
 use crate::pyre::{expand, group, Caps, Regex};
 use crate::pystr::{is_alpha, is_digit, is_lower, is_upper};
-use crate::python::{BREAKS, INNER, MARK, MARKED, QUOTES, RULES, SCAN, TOKENS};
+use crate::python::{BREAKS, HOMES, INNER, MARK, MARKED, QUOTES, RULES, SCAN, TOKENS, USER_PART};
 use std::sync::OnceLock;
 
 pub enum Repl { Text(&'static str), Header, Word, Size }
@@ -139,10 +139,11 @@ pub fn redact_chars(mut text: S) -> S {
 
 pub fn redact(text: &str) -> String { redact_chars(chars(text)).into_iter().collect() }
 
-/// Whether a rule that knows a token by its shape finds one in a name.
+/// Whether a name holds a secret: a rule that knows a token by its shape finds one, or the user
+/// part of an address.
 pub fn token(text: &str) -> bool {
     let original = chars(text);
-    let mut out = original.clone();
+    let mut out = apply(&compiled()[USER_PART], original.clone());
     for rule in &compiled()[TOKENS..] { out = apply(rule, out) }
     out != original
 }
@@ -168,8 +169,38 @@ pub fn keep(text: &str, limit: usize) -> String {
     }
 }
 
-pub fn before_heredoc(command: &str) -> String {
-    match command.find("<<") { Some(i) => format!("{}<<…", &command[..i]), None => command.to_string() }
+/// `place(path, limit)`: a path from `~` under the home folder, with no user's name past it.
+pub fn place(path: &str, limit: usize) -> String {
+    let home = crate::paths::expanduser("~");
+    let home = home.trim_end_matches('/');
+    let mut path = path.to_string();
+    if home.starts_with('/') && (path == home || path.starts_with(&format!("{home}/"))) {
+        path = format!("~{}", &path[home.len()..]);
+    } else if path.starts_with('~') && path != "~" && !path.starts_with("~/") {
+        path = match path.find('/') { Some(i) => format!("~*{}", &path[i..]), None => "~*".to_string() };
+    } else {
+        for base in HOMES {
+            if path.starts_with(base) && path.len() > base.len() && !path[base.len()..].starts_with('/') {
+                path = match path[base.len()..].find('/') { Some(i) => format!("{base}*{}", &path[base.len() + i..]), None => format!("{base}*") };
+                break;
+            }
+        }
+    }
+    if home.starts_with('/') {
+        let slug: String = format!("/projects/{}", home.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
+        let mut out = String::new();
+        let mut i = 0;
+        while let Some(k) = path[i..].find(&slug) {
+            let found = i + k;
+            let after = found + slug.len();
+            out.push_str(&path[i..found]);
+            out.push_str(if after == path.len() || path[after..].starts_with(['-', '/']) { "/projects/~" } else { &slug });
+            i = after;
+        }
+        out.push_str(&path[i..]);
+        path = out;
+    }
+    keep(&path, limit)
 }
 
 /// One rule alone, for the parity probe.

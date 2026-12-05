@@ -6,7 +6,7 @@ use crate::pyre::{group, Regex};
 use crate::pystr::decode_utf8;
 use crate::python::*;
 use crate::record::Abort;
-use crate::redact::keep;
+use crate::redact::place;
 use std::os::unix::ffi::OsStrExt;
 use std::sync::OnceLock;
 
@@ -190,8 +190,10 @@ pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
     use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
     for (kind, path) in lister(cwd, &home)? {
         if files.len() >= INSTR_FILES { break }
-        let bytes = os(&path).map_err(|_| Abort)?;
-        let Ok(fd) = openat(CWD, as_os(&bytes), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty()) else { continue };
+        // The file a link leads to is found first, then opened without following a link.
+        let real = crate::paths::realpath(&path).map_err(|_| Abort)?;
+        let bytes = os(&real).map_err(|_| Abort)?;
+        let Ok(fd) = openat(CWD, as_os(&bytes), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()) else { continue };
         let Ok(st) = fstat(&fd) else { continue };
         let id = (st.st_dev as u64, st.st_ino as u64);
         if !FileType::from_raw_mode(st.st_mode as _).is_file() || seen.contains(&id) { continue }
@@ -203,9 +205,9 @@ pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
         seen.push(id);
         let mut entry = Dict::new();
         entry.insert("kind", V::Str(kind.to_string()));
-        entry.insert("path", V::Str(keep(&shown(&normpath(&path), root.as_deref(), &home), INSTR_PATH_MAX)));
+        entry.insert("path", V::Str(place(&shown(&normpath(&path), root.as_deref(), &home), INSTR_PATH_MAX)));
         // a link to some other file (a key named CLAUDE.md): nothing of what it leads to
-        if !crate::paths::realpath(&path).map_err(|_| Abort)?.ends_with(".md") { files.push(V::Dict(entry)); continue }
+        if !real.ends_with(".md") { files.push(V::Dict(entry)); continue }
         entry.insert("bytes", V::Int(Int::Small(size as i64)));
         if size <= INSTR_READ_MAX as u64 && data.len() as u64 == size { entry.insert("sha", V::Str(crate::sha256::hex(&data)[..16].to_string())) }
         files.push(V::Dict(entry));

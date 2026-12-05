@@ -51,16 +51,68 @@ pub fn home() -> Option<String> {
     }
 }
 
-/// `os.path.expanduser`. A `~name` other than the user's own `~` is left as it is: that needs
-/// the password database by name, which only Python reads (a documented difference).
+/// `os.path.expanduser`, for `~` and `~/...` alone: a `~name` is left as it is. For the places
+/// that only ever name the user's own home folder.
 pub fn expanduser(p: &str) -> String {
-    if !p.starts_with('~') { return p.to_string() }
+    if p.starts_with('~') && !p.starts_with("~/") && p != "~" { return p.to_string() }
+    expand_user(p).unwrap_or_else(|_| p.to_string())
+}
+
+/// `os.path.expanduser`: `~` from $HOME (else the password database), `~name` from the password
+/// database by name, as Python's pwd.getpwnam reads it; a name it does not know is left as it is.
+/// Err where Python raises (a NUL in the name, a surrogate the file system encoding cannot hold).
+pub fn expand_user(p: &str) -> R<String> {
+    if !p.starts_with('~') { return Ok(p.to_string()) }
     let i = p[1..].find('/').map_or(p.len(), |k| k + 1);
-    if i != 1 { return p.to_string() }
-    match home() {
+    let home = if i == 1 { home() } else {
+        let name = os(&p[1..i])?;
+        if name.contains(&0) { return Err(Raise) }  // pwd.getpwnam: "embedded null byte"
+        home_of(&name)
+    };
+    Ok(match home {
         Some(h) => { let h = h.trim_end_matches('/'); let out = format!("{h}{}", &p[i..]); if out.is_empty() { "/".into() } else { out } }
         None => p.to_string(),
+    })
+}
+
+/// The `pw_dir` of a user by name, through getpwnam_r as CPython's pwd module calls it.
+fn home_of(name: &[u8]) -> Option<String> {
+    use std::ffi::{c_char, c_int, CStr, CString};
+    #[repr(C)]
+    struct Passwd {
+        pw_name: *mut c_char,
+        pw_passwd: *mut c_char,
+        pw_uid: u32,
+        pw_gid: u32,
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
+        pw_change: i64,
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
+        pw_class: *mut c_char,
+        pw_gecos: *mut c_char,
+        pw_dir: *mut c_char,
+        pw_shell: *mut c_char,
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
+        pw_expire: i64,
+        #[cfg(any(target_os = "freebsd", target_os = "dragonfly"))]
+        pw_fields: c_int,
     }
+    extern "C" {
+        fn getpwnam_r(name: *const c_char, pwd: *mut Passwd, buf: *mut c_char, size: usize, result: *mut *mut Passwd) -> c_int;
+    }
+    let name = CString::new(name).ok()?;
+    let mut size = 16 * 1024;
+    while size <= 1 << 20 {
+        let mut buf = vec![0 as c_char; size];
+        // SAFETY: every pointer is to a live, writable buffer of the given size, and the struct
+        // matches the platform's `struct passwd`; pw_dir is read only when an entry was found.
+        let (mut entry, mut found): (Passwd, *mut Passwd) = unsafe { (std::mem::zeroed(), std::ptr::null_mut()) };
+        let rc = unsafe { getpwnam_r(name.as_ptr(), &mut entry, buf.as_mut_ptr(), size, &mut found) };
+        if rc == 34 /* ERANGE */ { size *= 4; continue }
+        if rc != 0 || found.is_null() || entry.pw_dir.is_null() { return None }
+        let dir = unsafe { CStr::from_ptr(entry.pw_dir) };
+        return Some(decode_utf8(dir.to_bytes(), true));
+    }
+    None
 }
 
 /// `os.path.realpath(p)` (not strict): links are followed as far as they lead, a part that is

@@ -12,7 +12,20 @@ pub struct Unclosed;
 
 /// Every token, or Err where Python raises ValueError (no closing quotation, no escaped character).
 pub fn tokens(text: &[char]) -> Result<Vec<String>, Unclosed> {
-    let (mut i, mut state, mut pushback, mut out): (usize, St, Vec<char>, Vec<String>) = (0, St::Space, vec![], vec![]);
+    let mut out = vec![];
+    scan(text, &mut out)?;
+    Ok(out)
+}
+
+/// The tokens before the place where Python raises ValueError, or every token.
+pub fn tokens_partial(text: &[char]) -> Vec<String> {
+    let mut out = vec![];
+    let _ = scan(text, &mut out);
+    out
+}
+
+fn scan(text: &[char], out: &mut Vec<String>) -> Result<(), Unclosed> {
+    let (mut i, mut state, mut pushback): (usize, St, Vec<char>) = (0, St::Space, vec![]);
     loop {
         let mut quoted = false;
         let mut escaped_state = St::Word;
@@ -59,7 +72,7 @@ pub fn tokens(text: &[char]) -> Result<Vec<String>, Unclosed> {
                 },
             }
         }
-        if !quoted && token.is_empty() { return Ok(out) }
+        if !quoted && token.is_empty() { return Ok(()) }
         out.push(token);
     }
 }

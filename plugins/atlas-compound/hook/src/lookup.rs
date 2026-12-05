@@ -1,6 +1,6 @@
 //! log_lookup.py: brain lookups in a tool call. `Err(Raise)` is where Python raises inside
 //! tool_events, which the record's caller turns into "no lookups".
-use crate::paths::{basename, exists, expanduser, isabs, isfile, join, realpath, relpath, Raise, R};
+use crate::paths::{basename, exists, expand_user, isabs, isfile, join, realpath, relpath, Raise, R};
 use crate::pyjson::{str_of, Dict, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::{int_of, py_lower, splitlines};
@@ -33,7 +33,7 @@ impl Brain {
             return Ok(if self.inside(&inside) && isfile(&inside) { Some(relpath(&inside, &self.root)?) } else { None });
         }
         let cwd = cwd.ok_or(Raise)?;
-        let full = realpath(&join(cwd, &expanduser(path)))?;
+        let full = realpath(&join(cwd, &expand_user(path)?))?;
         if full == self.root || self.inside(&full) { return Ok(Some(relpath(&full, &self.root)?)) }
         if !path.is_empty() && !isabs(path) && !path.starts_with('~') && !path.starts_with("..") && !exists(&join(cwd, path)) {
             let inside = realpath(&join(&self.root, path))?;
@@ -43,9 +43,8 @@ impl Brain {
     }
 }
 
-/// The simple commands of a command line, or None where Python's generator yields nothing.
-fn words(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
-    if command.contains("<<") { return Ok(vec![]) }
+/// `split(command, partial)`: the simple commands of a command line; Err where Python raises.
+fn split(command: &str, partial: bool) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
     let mut c = chars(command);
     if c.len() > LOOKUP_SCAN {
         c.truncate(LOOKUP_SCAN);
@@ -54,9 +53,10 @@ fn words(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
     }
     let text: String = c.into_iter().collect();
     let text: Vec<char> = text.replace("$'", "'").chars().collect();
+    let tokens = if partial { shlex::tokens_partial(&text) } else { shlex::tokens(&text)? };
     let mut out = vec![];
     let mut current: Vec<String> = vec![];
-    for token in shlex::tokens(&text)? {
+    for token in tokens {
         if SEPARATORS.contains(&token.as_str()) || token.chars().all(|c| ";&|()\n".contains(c)) {
             if !current.is_empty() { out.push(std::mem::take(&mut current)) }
         } else {
@@ -65,6 +65,18 @@ fn words(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
     }
     if !current.is_empty() { out.push(current) }
     Ok(out)
+}
+
+/// `words(command)`: the simple commands, for the lookups; none for a heredoc or a here-string.
+fn words(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
+    if command.contains("<<") { return Ok(vec![]) }
+    split(command, false)
+}
+
+/// `commands(command)`: the simple commands before the first `<<`, read up to an unclosed quote.
+pub fn commands(command: &str) -> Vec<Vec<String>> {
+    let head = command.find("<<").map_or(command, |i| &command[..i]);
+    split(head, true).unwrap_or_default()
 }
 
 const TAKES: &[&str] = &["-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type"];
@@ -99,7 +111,7 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
         let mut name = basename(&argv[0]).to_string();
         let mut args = &argv[1..];
         if name == "cd" && !args.is_empty() {
-            here = Some(join(here.as_deref().ok_or(Raise)?, &expanduser(&args[0])));
+            here = Some(join(here.as_deref().ok_or(Raise)?, &expand_user(&args[0])?));
             continue;
         }
         let mut in_brain = |brain: &mut Brain, here: &Option<String>| -> R<bool> {

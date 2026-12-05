@@ -4,7 +4,7 @@
 use atlas_log_hook::pyjson::{dumps_len, loads, str_of, Dict, Int, V};
 use atlas_log_hook::pyre::Regex;
 use atlas_log_hook::pystr::{float_repr, round6, surrogate_of};
-use atlas_log_hook::{lookup, paths, redact, url};
+use atlas_log_hook::{lookup, paths, record, redact, url};
 use std::io::{BufRead, Write};
 
 fn esc(s: &str, out: &mut String) {
@@ -61,6 +61,9 @@ fn answer(task: &Dict) -> V {
             }
         }
         "words" => match lookup::words_for_probe(&t) { Ok(w) => list(w, |c| list(c, s)), Err(_) => s("ValueError") },
+        "commands" => list(lookup::commands(&t), |c| list(c, s)),
+        "programs" => { let (found, count) = record::programs_for_probe(&t); V::List(vec![list(found, s), V::Int(Int::Small(count))]) }
+        "place" => s(redact::place(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
         "loads" => {
             let bytes: Vec<u8> = match task.get("bytes") { Some(V::List(l)) => l.iter().map(|b| match b { V::Int(Int::Small(x)) => *x as u8, _ => 0 }).collect(), _ => vec![] };
             match loads(&bytes, true) {
@@ -73,7 +76,7 @@ fn answer(task: &Dict) -> V {
         "realpath" => paths::realpath(&t).map_or(s("raise"), s),
         "relpath" => paths::relpath(&t, &text(task, "start")).map_or(s("raise"), s),
         "normpath" => s(paths::normpath(&t)),
-        "expanduser" => s(paths::expanduser(&t)),
+        "expanduser" => paths::expand_user(&t).map_or(s("raise"), s),
         "float" => {
             let x = match task.get("value") { Some(V::Float(f)) => *f, Some(V::Int(Int::Small(i))) => *i as f64, _ => 0.0 };
             list([float_repr(x), float_repr(round6(x))], s)

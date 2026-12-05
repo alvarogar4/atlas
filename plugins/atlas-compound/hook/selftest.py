@@ -6,9 +6,10 @@ the same bytes. Python is right by definition: any difference is a bug of the po
 1. gen.py --check: the tables and the module data the port was generated from are this Python's.
 2. With a native build (scripts/build-hook.sh made one for this plugin version) and its probe:
    - the probe runs the port's parts (the regex engine on every pattern the hook uses, each
-     redaction rule alone, redact/keep/secret/token, the shell word splitter, json.loads with
-     str() and the length of json.dumps, urlsplit, the path functions, float repr and round) on
-     the same inputs as Python, inputs longer than the log keeps included;
+     redaction rule alone, redact/keep/secret/token, the shell word splitter, the programs of a
+     command line, json.loads with str() and the length of json.dumps, urlsplit, the path
+     functions with `~name`, a path from `~`, float repr and round) on the same inputs as
+     Python, inputs longer than the log keeps included;
    - events: every event the base selftest builds a record from, plus generated ones (secrets,
      odd Unicode, lone surrogates, huge and deep inputs, other encodings, malformed JSON, wrong
      types, brain lookups, transcripts), each run by Python and by the native hook into a fresh
@@ -17,7 +18,8 @@ the same bytes. Python is right by definition: any difference is a bug of the po
      Python half: all its checks must pass, and every log tree must equal the Python run's;
    - log-hook.sh picks the native hook when it was built from this folder's sources, and Python
      otherwise, and many native hooks appending at once keep every line whole.
-   Without a build, part 2 is skipped with a note.
+   Without a build, part 2 is skipped with a note, or fails with ATLAS_COMPOUND_REQUIRE_NATIVE=1
+   (a run that must check parity, like the one before a pull request).
 
     selftest.py [--fuzz N] [--seed S] [--keep-going]
 """
@@ -32,6 +34,7 @@ import io
 import json
 import math
 import os
+import pwd
 import random
 import re
 import shutil
@@ -187,6 +190,12 @@ def python_answer(task):
             return list(log_lookup.words(t))
         except ValueError:
             return "ValueError"
+    if op == "commands":
+        return log_lookup.commands(t)
+    if op == "programs":
+        return list(rec.programs(t))
+    if op == "place":
+        return red.place(t, task["limit"])
     if op == "loads":
         try:
             value = json.loads(bytes(task["bytes"]))
@@ -215,7 +224,10 @@ def python_answer(task):
     if op == "normpath":
         return os.path.normpath(t)
     if op == "expanduser":
-        return os.path.expanduser(t)
+        try:
+            return os.path.expanduser(t)
+        except ValueError:
+            return "raise"
     if op == "float":
         return [repr(task["value"]), repr(round(task["value"], 6))]
     if op == "lower":
@@ -309,6 +321,13 @@ URLS = ["https://bob:x@docs.example.com:8443/guide/start?q=1#top", "https://hook
         "https://[::01.2.3.4]/", "https://[12345::]/", "https://[::g]/", "https://ex.com%2F/x", "https://ex.com\u3002/x", ""]
 
 
+SHELL_LINES = ["git -C x stash pop", "git stash list && gh pr view 3", "FOO=1 BAR=2 docker compose up -d", "env FOO=1 make", "bash -lc 'uv run x; ls'",
+               "sh -c \"sh -c 'ls'\"", "zsh -c", "bash -c 'a' extra", "/usr/bin/git commit -m x", "./run.sh | tee o", "(cd a && make) || exit 1",
+               "cat <<EOF\nx\nEOF\nls", "echo \"$(cat <<'E'\nx\nE\n)\"", "git commit -m 'open", "a\\", "$'x y' z", "a;b;c;d;e;f;g;h;i;j",
+               "x=1", "=1 a", "1a b", "ghp_" + "a1" * 18 + " x", "two\\ words x", "kubectl rollout restart deploy/x", "go mod tidy",
+               "claude plugin validate .", "uv tool install x", "été x", "git status", "a && b", "a\nb\rc\td"]
+
+
 def path_tasks(tmp: Path) -> list:
     tree = tmp / "paths"
     (tree / "real" / "sub").mkdir(parents=True)
@@ -319,7 +338,9 @@ def path_tasks(tmp: Path) -> list:
     (tree / "loop-b").symlink_to(tree / "loop-a")
     (tree / "dangling").symlink_to(tree / "nowhere")
     (tree / "up").symlink_to("..")
-    names = ["", ".", "..", "/", "//", "///x", "//x/../y", "a/b/../c", "./a", "~", "~/x", "~x/y", "~/", "a//b/", "\x00", "a\udc80b"]
+    names = ["", ".", "..", "/", "//", "///x", "//x/../y", "a/b/../c", "./a", "~", "~/x", "~x/y", "~/", "a//b/", "\x00", "a\udc80b",
+             # `~name` from the password database: root, this run's own user, one nobody has, a name Python cannot pass on
+             "~root/x", f"~{pwd.getpwuid(os.getuid()).pw_name}", "~no-such-user-zz/x", "~a\x00b/x", "~\udc80/x", "~\ud800/x"]
     names += [str(tree / p) for p in ("real", "link", "link/sub/../note.md", "rel-link", "rel-link/..", "loop-a", "loop-a/x", "dangling/x",
                                       "up/up/paths/real", "real/missing/../note.md", "link/./sub//", "a\udcffb", "a\ud800b", "nul\x00x")]
     tasks = [{"op": op, "text": n} for n in names for op in ("realpath", "normpath", "expanduser")]
@@ -340,6 +361,12 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
               if isinstance(r, str) for t in sample[:120]]
     compare(probe, regex, "the regex engine")
     compare(probe, [{"op": "words", "text": t} for t in texts], "shell words")
+    compare(probe, [{"op": op, "text": t} for t in texts + SHELL_LINES for op in ("commands", "programs")], "simple commands and their programs")
+    home = os.path.expanduser("~").rstrip("/")
+    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
+    places = [home, home + "/", f"{home}/a/b.md", home + "x/y", "/home/someone/x", "/home/", "/home//x", "/Users/a", "~a", "~a/b", "~/a", "~",
+              f"/x/.claude/projects/{slug}", f"/x/.claude/projects/{slug}-a/m", f"/x/projects/{slug}x", f"/projects/{slug}/projects/{slug}-"]
+    compare(probe, [{"op": "place", "text": p, "limit": lim} for p in places + sample for lim in (300, 20)], "paths from ~")
     compare(probe, [{"op": "loads", "bytes": list(b)} for b in byte_inputs(rng)], "json.loads, str() and json.dumps")
     compare(probe, [{"op": "url", "text": u} for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)]], "urlsplit")
     compare(probe, path_tasks(tmp), "path functions")
@@ -1055,6 +1082,8 @@ def main(argv: list):
     root = cache_root()
     native, probe = root / version() / "atlas-log-hook", root / "build" / "release" / "parity-probe"
     if not native.is_file():
+        if os.environ.get("ATLAS_COMPOUND_REQUIRE_NATIVE") == "1":  # a run that must check parity: a skip is a failure
+            sys.exit(f"selftest FAILED: ATLAS_COMPOUND_REQUIRE_NATIVE=1 and no native build at {native}: run scripts/build-hook.sh first")
         print(f"selftest ok ({checks} checks; parity SKIPPED: no native build at {native}, scripts/build-hook.sh makes one)")
         return
     done = subprocess.run([str(native), "/nonexistent/atlas.env", str(PLUGIN)], capture_output=True, timeout=30)
