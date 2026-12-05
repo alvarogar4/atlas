@@ -34,14 +34,7 @@ Explain the log in these two lines, then ask:
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off: the key is removed
 ```
 
-Before you turn it on, check that the config names the Python the hook runs: `ATLAS_COMPOUND_PYTHON`, the path of a Python 3.13 interpreter. The hook starts that interpreter by its path, never a `python` or a `uv` from the agent's `PATH`, which an activated environment could replace. When `{CONFIG} show` lists no such interpreter, record one:
-
-```bash
-(cd / && uv run --no-project --no-config --managed-python --no-python-downloads --python 3.13 --quiet python -I -c "import sys; print(sys.executable)")
-{CONFIG} set ATLAS_COMPOUND_PYTHON <the path it printed>
-```
-
-It runs from `/`, so nothing of the folder you are in (a `.venv`, a `.python-version`) picks the interpreter. When uv has no Python 3.13, say so and ask before you run the same line without `--no-python-downloads`, which downloads one. **Stop and wait.** Without it the log stays off, unless the native hook of step 4 is built, which needs no Python.
+Before you turn it on, check that the config names the Python the hook runs: `ATLAS_COMPOUND_PYTHON`, the path of a Python 3.13 interpreter. The hook starts that interpreter by its path, never a `python` or a `uv` from the agent's `PATH`, which an activated environment could replace. When `{CONFIG} show` lists no `python`, or a `python_problem`, record one as step 5 of `workflows/setup.md` does: `{CONFIG} find-python`, then `{CONFIG} set ATLAS_COMPOUND_PYTHON <the path it printed>` after a yes, and `uv python install 3.13` first, after a yes, when it prints `NO PYTHON 3.13`. **Stop and wait.** Without it the log stays off, unless the native hook of step 4 is built, which needs no Python.
 
 Then pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request to turn the log on is the yes for that folder; say which folder you pinned. If `set` refuses it (git could commit it), stop and report, and leave the log off. The hook never starts git and never looks for a checkout: it writes to the pinned folder, or to the state folder when nothing is pinned, and trusts the config. `set` is where git is asked, once, whether it could commit the folder: `set ATLAS_COMPOUND_DATA` for the folder it pins, and `set ATLAS_COMPOUND_LOG 1` for the folder the log would use, which refuses to turn the log on over a state folder Git could commit.
 

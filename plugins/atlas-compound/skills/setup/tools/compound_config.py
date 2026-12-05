@@ -776,10 +776,10 @@ def show() -> dict:
 
 def copies() -> dict:
     """The agents that run two or more enabled copies of atlas-compound, each copy with its
-    version, its folder and whether it is the one that logs (the hook's own rule, in
-    scripts/log_copies.py: the highest version, then the folder whose real path sorts first).
-    Grok runs the copies Claude Code installed, so the `claude` list stands for both. Skills
-    installed alone have no hook, and nothing to compare."""
+    version, its folder and whether it logs (the hook's own rule, in scripts/log_copies.py: in
+    Claude Code the highest version logs, then the folder whose real path sorts first; in the
+    agents log_copies.ELECTS does not name, every copy logs, so each event is logged twice).
+    Skills installed alone have no hook, and nothing to compare."""
     plugin = Path(__file__).resolve().parents[3]
     if not (plugin / "scripts" / "log_copies.py").is_file():
         return {"copies": {}, "warning": None}
@@ -798,12 +798,15 @@ def copies() -> dict:
             key, top = lc.version_key(version), lc.version_key(best[0])
             if key > top or (key == top and path < best[1]):
                 best = (version, path)
-        found[agent] = [{"version": version, "path": path, "logs": (version, path) == best} for version, path in listed]
+        elects = agent in getattr(lc, "ELECTS", ("claude",))
+        found[agent] = [{"version": version, "path": path, "logs": (version, path) == best or not elects} for version, path in listed]
     warning = None
     if found:
+        twice = sorted(a for a in found if a not in getattr(lc, "ELECTS", ("claude",)))
         warning = (f"{' and '.join(sorted(found))} run{'s' if len(found) == 1 else ''} more than one enabled copy of atlas-compound: "
-                   "each event is logged once, by the copy marked `logs`, and the others step aside. "
-                   "Switch off or uninstall the copies you do not use")
+                   + ("in Claude Code each event is logged once, by the copy marked `logs`, and the others step aside. " if "claude" in found else "")
+                   + (f"In {' and '.join(twice)} every copy logs, so each event is logged twice. " if twice else "")
+                   + "Switch off or uninstall the copies you do not use")
     return {"copies": found, "warning": warning}
 
 

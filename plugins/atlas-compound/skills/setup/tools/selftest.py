@@ -647,8 +647,9 @@ def main():
         (codex / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n[plugins."atlas-compound@m2"]\nenabled = true\n')
         done = subprocess.run([sys.executable, "-I", str(cached / "skills" / "setup" / "tools" / "compound_config.py"), "copies"],
                               env=dict(env, CODEX_HOME=str(codex)), capture_output=True, text=True)
-        shown = json.loads(done.stdout)["copies"].get("codex", [])
-        check(sorted((c["version"], c["logs"]) for c in shown), [(mine, False), ("99.0.0", True)], "copies: from a Codex cache copy, both marketplaces")
+        shown = json.loads(done.stdout)
+        check((sorted((c["version"], c["logs"]) for c in shown["copies"].get("codex", [])), "logged twice" in (shown["warning"] or "")),
+              ([(mine, True), ("99.0.0", True)], True), "copies: from a Codex cache copy, both marketplaces log, and the warning says twice")
         del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 
