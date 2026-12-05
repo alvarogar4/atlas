@@ -1,28 +1,32 @@
 """Which copy of atlas-compound logs an event, when an agent runs more than one.
 
-An agent with two enabled copies of the plugin (two marketplaces, a user and a project install
-from another source) runs the hook of each copy for every event. Each copy reads
-the agent's own record of the copies it runs and steps aside when another one is newer: the copy
-with the highest version writes, and of two with the same version, the one whose folder's real
-path sorts first. The records are a few small files, read at every event:
+Each agent's hook decides from that agent's own records only, and writes whenever they cannot
+tell: a line logged twice is better than one lost.
 
-- Claude Code, and Grok, which runs the plugins Claude Code installed: plugins/installed_plugins.json
-  in ${CLAUDE_CONFIG_DIR:-~/.claude} (a copy's version is read from its folder's manifest, a
-  folder that is gone is no copy, and a folder beside this copy's own is this install updated: a
-  session that started before the update still runs this one), then `enabledPlugins` in that folder's settings.json and in
-  the project's .claude/settings.json and .claude/settings.local.json (the project is
-  CLAUDE_PROJECT_DIR, else the event's folder). The settings are read only when the record names
-  a copy in another folder.
-- Codex: `enabled = true` under [plugins."atlas-compound@<marketplace>"] in
-  ${CODEX_HOME:-~/.codex}/config.toml, and the newest version folder of the plugin in
-  plugins/cache/<marketplace>/atlas-compound/ (Codex runs one version of a marketplace's plugin;
-  its config does not say which, and this copy's own marketplace is never compared).
-- Antigravity: ~/.gemini/config/plugins/atlas-compound/ and .agents/plugins/atlas-compound/ of each
-  workspace folder of the event. Its record of what is enabled is not read: every copy there counts.
+- Claude Code runs one copy per marketplace that lists the plugin and has it enabled
+  (`atlas-compound@one`, `atlas-compound@two`), each with its own hook. A copy that Claude Code's
+  records show as installed and enabled steps aside when another copy they show is newer: the
+  highest version writes, and of two with the same version, the one whose folder's real path
+  sorts first. The records: plugins/installed_plugins.json in ${CLAUDE_CONFIG_DIR:-~/.claude} (a
+  copy's version is read from its folder's manifest, a folder that is gone is no copy, and a
+  folder beside this copy's own is this install updated: a session that started before the
+  update still runs this one), then `enabledPlugins` in that folder's settings.json and in the
+  project's .claude/settings.json and .claude/settings.local.json. The project is
+  CLAUDE_PROJECT_DIR, which Claude Code sets for every hook: without it the project's switches
+  cannot be read, and the copy writes. A copy the records do not show as installed and enabled
+  (a folder loaded with --plugin-dir, which takes the place of the installed ones; a copy
+  switched off after the session started) is the one that runs, and writes.
+- Grok loads one copy of a plugin name, the one of highest priority (Grok's plugin guide, checked
+  2026-12-05): its copy always writes, whatever Claude Code's records say.
+- Codex runs one copy per marketplace, and runs a plugin's hooks only once the user trusts them;
+  it records that trust against hashes of the hook and its scripts that this hook cannot work
+  out, so a newer copy updated since its last review looks trusted and runs nothing. Every Codex
+  copy writes: with two marketplaces that list the plugin, both enabled and trusted, each event
+  is logged twice.
+- Antigravity keeps a switched-off plugin's folder in place and records which plugins are on
+  where this hook cannot read it (`agy plugin list` asks the CLI): every Antigravity copy writes.
 
-A copy the records do not show (a folder loaded with --plugin-dir) compares itself with the ones
-they show, but they do not know about it. Anything that cannot be read counts as no copy: when in
-doubt, a copy writes.
+codex_copies() and agy_copies() only list the copies there are, for setup's `copies` report.
 """
 import json
 import os
@@ -32,9 +36,8 @@ import stat
 NAME = "atlas-compound"
 CAP = 4 * 1024 * 1024  # bytes read of one record file
 VERSION = re.compile(r"[0-9A-Za-z.+-]{1,64}\Z")
-TABLE = re.compile(r"\s*\[\s*plugins\s*\.\s*\"([^\"]*)\"\s*\]\s*(?:#.*)?\Z")
-ENABLED = re.compile(r"\s*enabled\s*=\s*(true|false)\s*(?:#.*)?\Z")
-WORKSPACES = 8  # workspace folders of an Antigravity event that are looked at
+WORKSPACES = 8  # workspace folders of an Antigravity event that are looked at, for the list
+ELECTS = ("claude",)  # the agents whose copies elect one writer; every copy of the others writes
 
 
 def read(path: str):
@@ -88,25 +91,32 @@ def manifest_version(plugin: str):
 
 
 def claude_copies(event: dict, me: str) -> list:
+    """The copies Claude Code's records show as installed and enabled for the project, as
+    (version, real path). A record of a folder beside `me` (this install, updated while a session
+    still runs the old folder) stands for `me`. The project is CLAUDE_PROJECT_DIR, else the
+    event's folder (setup's list; the hook does not elect without CLAUDE_PROJECT_DIR)."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    if not (project and project.startswith("/")):
+        cwd = event.get("cwd")
+        project = cwd if isinstance(cwd, str) and cwd.startswith("/") else None
     home = folder("CLAUDE_CONFIG_DIR", "~/.claude")
     data = load(os.path.join(home, "plugins", "installed_plugins.json"))
     plugins = data.get("plugins") if data else None
     if not isinstance(plugins, dict):
         return []
-    entries = [(key, entry) for key, items in plugins.items() if key.split("@", 1)[0] == NAME and isinstance(items, list)
-               for entry in items if isinstance(entry, dict)]
     found = []
-    for key, entry in entries:
-        path = entry.get("installPath")
-        real = os.path.realpath(path) if isinstance(path, str) and path.startswith("/") else None
-        if real is not None and not (real != me and os.path.dirname(real) == os.path.dirname(me)):
-            found.append((key, entry, real))  # a folder beside this one is the same install, updated: one of them runs
-    if all(path == me for *_, path in found):
+    for key, items in plugins.items():
+        if key.split("@", 1)[0] != NAME or not isinstance(items, list):
+            continue
+        for entry in items:
+            path = entry.get("installPath") if isinstance(entry, dict) else None
+            if isinstance(path, str) and path.startswith("/"):
+                real = os.path.realpath(path)
+                if real != me and os.path.dirname(real) == os.path.dirname(me):
+                    real = me  # a folder beside this one is the same install, updated: this one runs
+                found.append((key, entry, real))
+    if all(real == me for *_, real in found):
         return []  # no copy in another folder: nothing to compare, no settings to read
-    project = os.environ.get("CLAUDE_PROJECT_DIR")
-    if not (project and project.startswith("/")):
-        cwd = event.get("cwd")
-        project = cwd if isinstance(cwd, str) and cwd.startswith("/") else None
     files = [os.path.join(home, "settings.json")]
     if project:
         files += [os.path.join(project, ".claude", "settings.json"), os.path.join(project, ".claude", "settings.local.json")]
@@ -117,43 +127,40 @@ def claude_copies(event: dict, me: str) -> list:
         if isinstance(switches, dict):
             enabled.update({key: value for key, value in switches.items() if isinstance(value, bool)})
     copies = []
-    for key, entry, path in found:
+    for key, entry, real in found:
         if enabled.get(key) is not True:
             continue
         if entry.get("scope") in ("project", "local"):
             where = entry.get("projectPath")
             if not (project and isinstance(where, str) and os.path.realpath(where) == os.path.realpath(project)):
                 continue
-        version = manifest_version(path) if os.path.isdir(path) else None  # what is there, not what the record says
+        version = manifest_version(real) if os.path.isdir(real) else None  # what is there, not what the record says
         if version is not None:
-            copies.append((version, path))
+            copies.append((version, real))
     return copies
 
 
 def codex_copies(event: dict, me: str) -> list:
+    """For the list only: the marketplaces config.toml enables the plugin from, each with the
+    newest version folder of its cache (Codex runs one version of a marketplace's plugin; its
+    config does not say which)."""
+    import tomllib  # setup's list only: the hook never reads Codex's config
+
     home = folder("CODEX_HOME", "~/.codex")
     raw = read(os.path.join(home, "config.toml"))
-    if raw is None or f'"{NAME}@'.encode() not in raw:
+    try:
+        config = tomllib.loads(raw.decode("utf-8")) if raw is not None else {}
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
         return []
-    enabled, table = {}, None
-    for line in raw.decode("utf-8", "replace").splitlines():
-        header = TABLE.match(line)
-        if header:
-            table = header.group(1)
-        elif line.lstrip().startswith("["):
-            table = None
-        elif table is not None:
-            switch = ENABLED.match(line)
-            if switch:
-                enabled[table] = switch.group(1) == "true"
+    plugins = config.get("plugins")
     copies = []
-    for key, on in enabled.items():
+    for key, table in (plugins.items() if isinstance(plugins, dict) else ()):
         name, _, market = key.partition("@")
-        if not on or name != NAME or market in ("", ".", "..") or "/" in market or "\0" in market:
+        if name != NAME or not isinstance(table, dict) or table.get("enabled") is not True:
+            continue
+        if market in ("", ".", "..") or "/" in market or "\0" in market:
             continue
         cache = os.path.join(home, "plugins", "cache", market, NAME)
-        if me.startswith(os.path.realpath(cache) + "/"):
-            continue  # Codex runs one version of a marketplace's plugin: this one
         try:
             versions = sorted(os.listdir(cache))
         except (OSError, ValueError):
@@ -163,12 +170,14 @@ def codex_copies(event: dict, me: str) -> list:
             path = os.path.join(cache, version)
             if VERSION.match(version) and os.path.isdir(path) and (newest is None or version_key(version) > version_key(newest[0])):
                 newest = (version, path)
-        if newest is not None:  # which cached version Codex runs is not in its config: the newest is taken
+        if newest is not None:
             copies.append((newest[0], os.path.realpath(newest[1])))
     return copies
 
 
 def agy_copies(event: dict, me: str) -> list:
+    """For the list only: the copies in ~/.gemini/config/plugins/ and in .agents/plugins/ of each
+    workspace folder of the event, switched on or not (where Antigravity records that is not read)."""
     places = [os.path.expanduser("~/.gemini/config/plugins")]
     workspaces = event.get("workspacePaths")
     if not isinstance(workspaces, list):
@@ -185,22 +194,28 @@ def agy_copies(event: dict, me: str) -> list:
     return copies
 
 
-READERS = {"claude": claude_copies, "grok": claude_copies, "codex": codex_copies, "antigravity": agy_copies}
+READERS = {"claude": claude_copies, "codex": codex_copies, "antigravity": agy_copies}
 
 
 def steps_aside(event: dict, agent: str, plugin: str) -> bool:
-    """Whether this copy (the plugin folder `plugin`) leaves the event to another enabled copy:
-    one with a higher version, or the same version in a folder whose real path sorts first."""
+    """Whether this copy (the plugin folder `plugin`) leaves the event to another copy the agent
+    runs: only in Claude Code, only when its records show this copy too, and only for a copy with
+    a higher version, or the same version in a folder whose real path sorts first."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    if agent not in ELECTS or not (project and project.startswith("/")):
+        return False  # another agent, or the project's switches cannot be read: this copy writes
     try:
         me = os.path.realpath(plugin)
         mine = manifest_version(me)
-        reader = READERS.get(agent)
-        if mine is None or reader is None:
+        if mine is None:
             return False
+        copies = claude_copies(event, me)
+        if me not in {path for _, path in copies}:
+            return False  # the records do not show this copy, yet it runs: it writes
         key = version_key(mine)
-        for version, path in reader(event, me):
+        for version, path in copies:
             if path != me and (version_key(version) > key or (version_key(version) == key and path < me)):
                 return True
-    except Exception:  # a record that cannot be read is no copy
+    except Exception:  # a record that cannot be read: the copy writes
         return False
     return False

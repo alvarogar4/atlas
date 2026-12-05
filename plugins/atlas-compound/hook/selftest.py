@@ -756,10 +756,10 @@ def run_base(folder: Path, native: Path = None) -> dict:
             target.parent.mkdir(parents=True)
             target.symlink_to(native)
 
-    def native_sh(box, event, fake_uv=False, **more):
-        if not fake_uv:  # the fake uv probes the Python path: no native build then
+    def native_sh(box, event, fake_py=False, **more):
+        if not fake_py:  # the fake Python probes the Python path: no native build then
             more.setdefault("XDG_CACHE_HOME", str(shared))
-        sh(box, event, fake_uv=fake_uv, **more)
+        sh(box, event, fake_py=fake_py, **more)
 
     def native_py(box, event, timeout=30, **more):
         data = event if isinstance(event, bytes) else json.dumps(event).encode()
@@ -807,12 +807,12 @@ def test_selection(native: Path, tmp: Path):
         target.parent.mkdir(parents=True)
         shutil.copy2(native, target)
         event = {"hook_event_name": "PostToolUse", "session_id": "pick", "cwd": "/w", "tool_name": "Bash", "tool_input": {"command": "ls"}}
-        done = subprocess.run(["sh", str(copy / "scripts" / "log-hook.sh")], input=json.dumps(event).encode(), env=box.env(fake_uv=True),
+        done = subprocess.run(["sh", str(copy / "scripts" / "log-hook.sh")], input=json.dumps(event).encode(), env=box.env(fake_py=True),
                               capture_output=True, timeout=30, cwd=box.root)
         check((done.returncode, done.stdout, done.stderr), (0, b"", b""), f"{label}: exits 0, prints nothing")
         logged = len(base.records(box.data))
         check((box.marker.exists(), logged), (wants_python, 0 if wants_python else 1),
-              f"{label}: {'Python (the fake uv started)' if wants_python else 'the native hook, once, and no Python'}")
+              f"{label}: {'Python (the stand-in started)' if wants_python else 'the native hook, once, and no Python'}")
     # A source that is a named pipe with no writer: no hang, the event goes to Python.
     copy = tmp / "plugin-fifo"
     shutil.copytree(PLUGIN, copy, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
@@ -825,7 +825,7 @@ def test_selection(native: Path, tmp: Path):
     started = time.monotonic()
     try:
         code = subprocess.run(["sh", str(copy / "scripts" / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
-                              env=box.env(fake_uv=True), capture_output=True, timeout=10, cwd=box.root).returncode
+                              env=box.env(fake_py=True), capture_output=True, timeout=10, cwd=box.root).returncode
     except subprocess.TimeoutExpired:
         code = "hung"
     check((code, box.marker.exists(), time.monotonic() - started < 5), (0, True, True),
@@ -845,7 +845,7 @@ def test_selection(native: Path, tmp: Path):
         target.parent.mkdir(parents=True)
         shutil.copy2(native, target)
         run = lambda: subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
-                                     env=box.env(fake_uv=True), capture_output=True, timeout=30, cwd=box.root)
+                                     env=box.env(fake_py=True), capture_output=True, timeout=30, cwd=box.root)
         run()
         check((box.marker.exists(), len(base.records(box.data))), (False, 1), "this build checks the folder and logs")
         shutil.copy2(tmp / "other-target" / "release" / "atlas-log-hook", target)
@@ -856,7 +856,7 @@ def test_selection(native: Path, tmp: Path):
     # Without a build in the cache, the Python half runs as before.
     box = base.Box(tmp, "select-none")
     done = subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
-                          env=box.env(fake_uv=True), capture_output=True, timeout=30, cwd=box.root)
+                          env=box.env(fake_py=True), capture_output=True, timeout=30, cwd=box.root)
     check((done.returncode, box.marker.exists()), (0, True), "no native build: the Python half")
 
 
@@ -978,8 +978,9 @@ def test_relative_state(native: Path, tmp: Path):
 
 
 def test_copies(native: Path, tmp: Path):
-    """Two enabled copies of one version, natively: exactly one writes, the one Python picks; a record
-    that names a newer copy makes this one step aside, natively as in Python."""
+    """Two enabled copies of one version in Claude Code, natively: exactly one writes, the one Python
+    picks; a record that names a newer copy makes this one step aside, natively as in Python; a copy
+    the record does not show writes; every copy of Codex and Antigravity writes."""
     copies = base.make_copies(tmp / "native-copies", {"left": version(), "right": version(), "newer": version() + ".1"})
     folders = [copies["left"][1], copies["right"][1]]
     event = {"hook_event_name": "PostToolUse", "session_id": "copies", "cwd": "/", "tool_name": "Bash", "tool_use_id": "t1",
@@ -987,7 +988,8 @@ def test_copies(native: Path, tmp: Path):
 
     def run(box, folder, ev, py_half):
         argv = [sys.executable, "-I", str(folder / "scripts" / "log_hook.py"), str(box.cfg)] if py_half else [str(native), str(box.cfg), str(folder)]
-        return subprocess.run(argv, input=json.dumps(ev).encode(), env=box.env(), capture_output=True, timeout=30, cwd="/").returncode
+        env = box.env(CLAUDE_PROJECT_DIR=str(box.root))  # Claude Code sets it for every hook
+        return subprocess.run(argv, input=json.dumps(ev).encode(), env=env, capture_output=True, timeout=30, cwd="/").returncode
 
     scenarios = []
     box = base.Box(tmp, "copies-twins")
@@ -1011,13 +1013,16 @@ def test_copies(native: Path, tmp: Path):
     shutil.copytree(copies["newer"][1], one / (version() + ".1"))
     (box.root / "home" / ".codex" / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n')
     scenarios.append((box, [one / version()], dict(event, turn_id="t"), "codex: two versions of one marketplace in the cache", [1]))
+    box = base.Box(tmp, "copies-plugin-dir")
+    base.claude_record(box.root / "home", dict(right=copies["newer"]), {"right": True})
+    scenarios.append((box, folders[:1], event, "claude: a --plugin-dir copy older than the installed one", [1]))
     box = base.Box(tmp, "copies-codex")
     codex = box.root / "home" / ".codex"
     cached = [codex / "plugins" / "cache" / market / "atlas-compound" / version() for market in ("m1", "m2")]
     for folder in cached:
         shutil.copytree(copies["left"][1], folder)
     (codex / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n[plugins."atlas-compound@m2"]\nenabled = true\n')
-    scenarios.append((box, cached, dict(event, turn_id="t"), "codex: one version in two marketplaces", [0, 1]))
+    scenarios.append((box, cached, dict(event, turn_id="t"), "codex: one version in two marketplaces (both write)", [1, 1]))
     box = base.Box(tmp, "copies-agy")
     work = box.root / "work"
     placed = [box.root / "home" / ".gemini" / "config" / "plugins" / "atlas-compound", work / ".agents" / "plugins" / "atlas-compound"]
@@ -1025,7 +1030,7 @@ def test_copies(native: Path, tmp: Path):
         shutil.copytree(copies["left"][1], folder)
     agy = {"conversationId": "c-copies", "hookEventName": "PostToolUse", "cwd": str(work), "workspacePaths": [str(work)],
            "toolCall": {"name": "run_command", "args": {}}}
-    scenarios.append((box, placed, agy, "antigravity: a user copy and a workspace copy", [0, 1]))
+    scenarios.append((box, placed, agy, "antigravity: a user copy and a workspace copy (both write)", [1, 1]))
     for box, runs, ev, label, want in scenarios:
         wrote = {}
         for folder in runs:

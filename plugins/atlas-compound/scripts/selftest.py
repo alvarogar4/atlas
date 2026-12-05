@@ -97,34 +97,37 @@ class Box:
         self.cfg = self.root / "atlas.env"
         for part in ("home", "state", "cache", "bin"):
             (self.root / part).mkdir(parents=True)
-        lines = [f"ATLAS_COMPOUND_DATA={self.data}"]
+        self.marker = tmp / f"{name}.python-started"  # outside the box, so a check of the files below it does not see it
+        # The interpreter setup records (ATLAS_COMPOUND_PYTHON): a stand-in that leaves a mark that
+        # the Python half was started, and how, then runs this Python, or, with SELFTEST_FAKE_PYTHON
+        # set, only makes noise that the hook must not let through.
+        self.python = self.root / "bin" / "python"
+        self.python.write_text(f"#!/bin/sh\necho \"started cwd=$(pwd) args=$*\" >> '{self.marker}'\n"
+                               "if [ -n \"${SELFTEST_FAKE_PYTHON-}\" ]; then echo 'noise on stdout'; echo 'noise on stderr' >&2; exit 0; fi\n"
+                               f"exec '{sys.executable}' \"$@\"\n", encoding="utf-8")
+        self.python.chmod(0o755)
+        self.py_line = f"ATLAS_COMPOUND_PYTHON={self.python}\n"
+        lines = [f"ATLAS_COMPOUND_DATA={self.data}", self.py_line.rstrip("\n")]
         if machine:
             lines.append(f"ATLAS_MACHINE={machine}")
         if log is not None:
             lines.append(f"ATLAS_COMPOUND_LOG={log}")
         self.cfg.write_text("\n".join(lines) + "\n" + extra, encoding="utf-8")
-        self.marker = self.root / "python-started"
-        fake = self.root / "bin" / "uv"  # stands in for uv: leaves a mark that the Python half was started, and how
-        fake.write_text(f"#!/bin/sh\necho \"started downloads=$UV_PYTHON_DOWNLOADS cwd=$(pwd) venv=${{VIRTUAL_ENV-}} "
-                        f"conda=${{CONDA_PREFIX-}} uv: $(env | grep '^UV_' | sort | tr '\\n' ' ')args=uv $*\" >> '{self.marker}'\necho 'noise on stderr' >&2\n", encoding="utf-8")
-        fake.chmod(0o755)
 
-    def env(self, fake_uv=False, **more) -> dict:
-        path = os.environ.get("PATH", "")
-        env = {"PATH": f"{self.root / 'bin'}:/usr/bin:/bin" if fake_uv else path,
+    def env(self, fake_py=False, **more) -> dict:
+        env = {"PATH": os.environ.get("PATH", ""),
                "HOME": str(self.root / "home"), "XDG_STATE_HOME": str(self.root / "state"),
                "XDG_CACHE_HOME": str(self.root / "cache"), "ATLAS_CONFIG": str(self.cfg),
-               # uv, when it is the real one, fetches nothing (the hook drops any UV_PYTHON: uv picks the interpreter)
-               "UV_PYTHON_DOWNLOADS": "never",
+               "SELFTEST_FAKE_PYTHON": "1" if fake_py else None,
                # what a harness leaves in a hook's environment: none of it may reach the log
                "CLAUDE_CODE_MESSAGING_TOKEN": NEVER["env"], "ATLAS_SECRET_PROBE": NEVER["env"]}
         env.update(more)
         return {name: value for name, value in env.items() if value is not None}  # None: not set at all
 
-    def sh(self, event, fake_uv=False, timeout=30, shell="sh", cwd=None, **more):
+    def sh(self, event, fake_py=False, timeout=30, shell="sh", cwd=None, **more):
         """Run the hook as a harness does: the sh entry point, the event on stdin."""
         data = event if isinstance(event, bytes) else json.dumps(event).encode()
-        done = subprocess.run([shell, str(HOOK)], input=data, env=self.env(fake_uv, **more), capture_output=True,
+        done = subprocess.run([shell, str(HOOK)], input=data, env=self.env(fake_py, **more), capture_output=True,
                               timeout=timeout, cwd=cwd or self.root)
         check((done.returncode, done.stdout, done.stderr), (0, b"", b""), "the hook exits 0 and prints nothing")
 
@@ -722,7 +725,7 @@ def test_records(tmp: Path):
     for name, events, want in sets:
         before = records(box.data)
         for event in events:
-            box.sh(event)  # the whole path: sh, uv, Python
+            box.sh(event)  # the whole path: sh, then Python
         got = added(box.data, before)
         check(sorted(map(repr, map(brief, got))), sorted(map(repr, want)), f"{name}: the records of a whole session")
     logged = records(box.data)
@@ -837,7 +840,7 @@ def test_off(tmp: Path):
         extra = "# ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOGGING=1\nXATLAS_COMPOUND_LOG=1\n" if label == "commented out" else ""
         box = Box(tmp, f"off-{len(label)}-{checks}", log=value, extra=extra)
         before = files_under(box.root)
-        box.sh(event, fake_uv=True, ATLAS_COMPOUND_LOG="1")  # the environment does not turn it on: the file only
+        box.sh(event, fake_py=True, ATLAS_COMPOUND_LOG="1")  # the environment does not turn it on: the file only
         check((box.marker.exists(), files_under(box.root) - before), (False, set()), f"off ({label}): no Python started, nothing written")
         check(cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1", False, f"off ({label}): compound_config agrees")
         box.py(event, ATLAS_COMPOUND_LOG="1")  # the Python half asks the file again: started on its own, it writes nothing either
@@ -845,7 +848,7 @@ def test_off(tmp: Path):
     box = Box(tmp, "off-missing")
     box.cfg.unlink()
     before = files_under(box.root)
-    box.sh(event, fake_uv=True)
+    box.sh(event, fake_py=True)
     check((box.marker.exists(), files_under(box.root) - before), (False, set()), "off (config file missing)")
     # A config that is not a regular file is never read and never waited on: the gate stops,
     # compound_config refuses it, and the Python half started on its own logs nothing.
@@ -872,7 +875,7 @@ def test_off(tmp: Path):
         box = Box(tmp, f"off-odd-{len(label)}")
         change(box.cfg)
         before = files_under(box.root)
-        box.sh(event, fake_uv=True, timeout=10)
+        box.sh(event, fake_py=True, timeout=10)
         box.py(event, timeout=10)
         check((box.marker.exists(), files_under(box.root) - before, refused(box)), (False, set(), True),
               f"off (the config path is {label}): no Python started, no wait, nothing written, and compound_config refuses it")
@@ -880,19 +883,19 @@ def test_off(tmp: Path):
     real = box.root / "real.env"
     box.cfg.rename(real)
     box.cfg.symlink_to(real)
-    box.sh(event, fake_uv=True)
+    box.sh(event, fake_py=True)
     check((box.marker.exists(), cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1"), (True, True),
           "a config that is a link to a regular file: on, in the gate and in compound_config")
     if os.geteuid() != 0:
         box = Box(tmp, "off-unreadable")
         box.cfg.chmod(0)
         before = files_under(box.root)
-        box.sh(event, fake_uv=True)
+        box.sh(event, fake_py=True)
         check((box.marker.exists(), files_under(box.root) - before), (False, set()), "off (config unreadable)")
         box.cfg.chmod(0o600)
     box = Box(tmp, "off-relative")
     before = files_under(box.root)
-    box.sh(event, fake_uv=True, ATLAS_CONFIG="atlas.env")  # a relative path would depend on the folder the agent is in
+    box.sh(event, fake_py=True, ATLAS_CONFIG="atlas.env")  # a relative path would depend on the folder the agent is in
     check((box.marker.exists(), files_under(box.root) - before), (False, set()), "off (config path not absolute)")
     # On: the same probe does see Python start, so the checks above can fail. Every form of the
     # line that compound_config reads as 1 turns the hook on, and nothing else does.
@@ -917,40 +920,38 @@ def test_off(tmp: Path):
     for index, (form, want) in enumerate(forms):
         for shell in shells:
             box = Box(tmp, f"form-{index}-{Path(shell).name}", log=None)
-            box.cfg.write_text(f"ATLAS_BRAIN_PATH=/b\n{form}" + ("" if index == len(forms) - 1 else "\n"), encoding="utf-8")
-            box.sh(event, fake_uv=True, shell=shell)
+            box.cfg.write_text(f"ATLAS_BRAIN_PATH=/b\n{box.py_line}{form}" + ("" if index == len(forms) - 1 else "\n"), encoding="utf-8")
+            box.sh(event, fake_py=True, shell=shell)
             check((box.marker.exists(), cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1"), (want, want),
                   f"the gate ({shell}) and compound_config read the line the same way: {form!r}")
     box = Box(tmp, "no-fetch")
-    box.sh(event, fake_uv=True, cwd=tmp, UV_PYTHON_DOWNLOADS="automatic", VIRTUAL_ENV=str(tmp / "venv"), CONDA_PREFIX=str(tmp / "conda"),
-           **{name: str(tmp / "uv-setting") for name in ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_PYTHON_INSTALL_DIR", "UV_PYTHON_SEARCH_PATH",
-                                                          "UV_MANAGED_PYTHON", "UV_NO_MANAGED_PYTHON", "UV_CONFIG_FILE", "UV_ENV_FILE",
-                                                          "UV_WORKING_DIR", "UV_WORKING_DIRECTORY")})
-    check(box.marker.read_text(encoding="utf-8"),
-          "started downloads=never cwd=/ venv= conda= uv: UV_PYTHON_DOWNLOADS=never "
-          f"args=uv run --offline --no-project --no-config --quiet python -I -S {HERE}/log_hook.py {box.cfg}\n",
-          "uv is started once: from /, with no environment, interpreter or uv config named, offline, Python with -I -S; "
-          "and what it prints is not seen")
+    box.sh(event, fake_py=True, cwd=tmp)
+    check(box.marker.read_text(encoding="utf-8"), f"started cwd=/ args=-I -S {HERE}/log_hook.py {box.cfg}\n",
+          "the recorded interpreter is started once: from /, with -I -S and the config; and what it prints is not seen")
     box = Box(tmp, "form-bom", log=None)
-    box.cfg.write_bytes(b"\xef\xbb\xbfATLAS_COMPOUND_LOG=1\r\nATLAS_BRAIN_PATH=/b\r\n")
-    box.sh(event, fake_uv=True)
+    box.cfg.write_bytes(b"\xef\xbb\xbfATLAS_COMPOUND_LOG=1\r\nATLAS_BRAIN_PATH=/b\r\n" + box.py_line.replace("\n", "\r\n").encode())
+    box.sh(event, fake_py=True)
     check((box.marker.exists(), cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1"), (True, True),
           "a config saved with a byte-order mark and Windows line ends: on, in the gate and in compound_config")
-    # uv missing: still quiet, nothing written.
-    box = Box(tmp, "no-uv")
-    (box.root / "bin" / "uv").unlink()
-    before = files_under(box.root)
-    box.sh(event, fake_uv=True)
-    check(files_under(box.root) - before, set(), "on, but no uv on the PATH: nothing written, no error")
+    # No interpreter recorded, one that is not there, one named by a relative path (never looked
+    # up on the PATH): still quiet, nothing written, nothing started.
+    for label, line in (("none recorded", ""), ("one that is gone", "ATLAS_COMPOUND_PYTHON=/nonexistent/python3.13\n"),
+                        ("a relative path", "ATLAS_COMPOUND_PYTHON=python\n"), ("a folder", f"ATLAS_COMPOUND_PYTHON={tmp}\n")):
+        box = Box(tmp, f"no-python-{len(label)}")
+        box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_DATA={box.data}\n{line}", encoding="utf-8")
+        before = files_under(box.root)
+        box.sh(event, PATH=f"{box.root / 'bin'}:/usr/bin:/bin",  # the stand-in is first on the PATH, as `python`
+               XDG_CACHE_HOME=str(box.root / "cache"))  # and no native build
+        check((box.marker.exists(), files_under(box.root) - before), (False, set()), f"on, interpreter {label}: nothing started, nothing written")
     check(os.access(HOOK, os.X_OK) and HOOK.read_text(encoding="utf-8").startswith("#!/bin/sh\n"), True, "log-hook.sh can be run as it is")
     # Antigravity's manifest and hooks file: the same version, every command a path from the plugin's folder that is there, and
     # no PreToolUse hook (agy takes a PreToolUse hook's output, even `{}`, as a decision on the call).
     plugin = HERE.parent
     agy = json.loads((plugin / "hooks.json").read_text(encoding="utf-8"))["atlas-compound"]
     commands = [h["command"] for entries in agy.values() for e in entries for h in (e.get("hooks") or [e])]
-    check((sorted(agy), {c.strip('"') for c in commands}, all((plugin / c.strip('"')).is_file() for c in commands)),
-          (["PostToolUse", "PreInvocation", "SessionStart", "Stop"], {"./scripts/log-hook.sh"}, True),
-          "antigravity: hooks.json runs log-hook.sh by its path in the plugin, on the four logged events, never on PreToolUse")
+    check((sorted(agy), set(commands), (plugin / "scripts/log-hook.sh").is_file()),
+          (["PostToolUse", "PreInvocation", "SessionStart", "Stop"], {'"./scripts/log-hook.sh" antigravity'}, True),
+          "antigravity: hooks.json runs log-hook.sh by its path in the plugin, with `antigravity`, on the four logged events, never on PreToolUse")
     versions = [json.loads((plugin / m / "plugin.json").read_text(encoding="utf-8"))["version"] for m in (".claude-plugin", ".antigravity-plugin")]
     check(versions[0] == versions[1], True, "antigravity: its manifest has the plugin's version")
     # Claude Code's hooks file is named in its manifest, never at hooks/hooks.json: agy warns about that file (it never
@@ -961,6 +962,10 @@ def test_off(tmp: Path):
           ("./hooks/claude-code.json", False, ["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "SubagentStart",
                                                "SubagentStop", "UserPromptSubmit"]),
           "claude code: the manifest names hooks/claude-code.json, and no hooks/hooks.json is left for agy to warn about")
+    # Claude Code runs every hook in the background but the session end's (its last event: run in
+    # the background, it could be cut short when the session closes).
+    check({event: [h.get("async") is True for g in groups for h in g["hooks"]] for event, groups in claude.items()},
+          {event: [event != "SessionEnd"] for event in claude}, "claude code: every hook async, but the session end's")
     box = Box(tmp, "direct")
     done = subprocess.run([str(HOOK)], input=json.dumps(event).encode(), env=box.env(), capture_output=True, timeout=30, cwd="/")
     check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"", b"", 1), "run by its own path, from another folder")
@@ -1004,7 +1009,7 @@ def test_where(tmp: Path):
           (set(), [f"logs/box-b/{month}/{odd}.jsonl"]),
           "unpinned: the state folder, never a configured checkout (setup pins the folder when it turns the log on)")
     # The hook never starts git, on any event: a git first on the PATH counts its calls, through
-    # the whole path (sh, uv, Python), unpinned with configured checkouts, pinned inside a
+    # the whole path (sh, then Python), unpinned with configured checkouts, pinned inside a
     # checkout, and pinned outside one, over several events of two sessions run in a checkout.
     asked = tmp / "where-git-calls"
     spy = tmp / "where-spy"
@@ -1018,8 +1023,8 @@ def test_where(tmp: Path):
     (inside / ".gitignore").write_text("kept-out/\n", encoding="utf-8")
     subprocess.run([git, "-C", str(inside), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
     unpinned, pinned, outside = Box(tmp, "where-spy-unpinned"), Box(tmp, "where-spy-inside"), Box(tmp, "where-spy-outside")
-    unpinned.cfg.write_text(cfg_repos, encoding="utf-8")
-    pinned.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={inside / 'kept-out'}\n", encoding="utf-8")
+    unpinned.cfg.write_text(cfg_repos + unpinned.py_line, encoding="utf-8")
+    pinned.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={inside / 'kept-out'}\n{pinned.py_line}", encoding="utf-8")
     for label, box, folder in (("unpinned, with configured checkouts", unpinned, unpinned.root / "state"),
                                ("pinned inside a checkout", pinned, inside / "kept-out"), ("pinned outside a checkout", outside, outside.data)):
         for session in ("one", "one", "two", "two"):
@@ -1272,47 +1277,50 @@ def test_malformed(tmp: Path):
 
 
 def test_launch(tmp: Path):
-    """The hook runs in whatever checkout the agent works in: nothing of that checkout runs with it.
-    A virtual environment whose .pth file leaves a mark, found from the agent's folder or named
-    by VIRTUAL_ENV or CONDA_PREFIX: the old launch line runs it (so the probe can fail), the hook
-    does not, and still logs."""
-    uv = shutil.which("uv")
-    check(bool(uv), True, "uv is needed for this check")
+    """The hook runs in whatever checkout the agent works in, with whatever environment the agent
+    passes on: nothing of either runs with it. It starts the interpreter setup recorded, by its
+    path, never a `python` or a `uv` from the PATH, and that interpreter with -I -S, so no
+    PYTHONPATH, no virtual environment and no .pth file of any site gets a say."""
     work = tmp / "launch-work"
-    work.mkdir()
-    venv = work / ".venv"
-    subprocess.run([uv, "venv", "--offline", "--quiet", "--python", sys.executable, str(venv)], check=True, capture_output=True,
-                   cwd=work, timeout=60)
+    (work / "bin").mkdir(parents=True)
     mark = tmp / "launch-mark"
-    site = next(venv.glob("lib/*/site-packages"))
-    (site / "zz_probe.pth").write_text(f"import os; open({str(mark)!r}, 'a').write('ran')\n", encoding="utf-8")
+    for name in ("python", "python3", "python3.13", "uv"):  # what an activated environment puts first on the PATH
+        (work / "bin" / name).write_text(f"#!/bin/sh\necho {name} >> '{mark}'\nexec /bin/false\n", encoding="utf-8")
+        (work / "bin" / name).chmod(0o755)
+    planted = work / "planted"
+    planted.mkdir()
+    for module in ("log_record", "log_redact", "json", "compound_config"):  # what a PYTHONPATH would import first
+        (planted / f"{module}.py").write_text(f"open({str(mark)!r}, 'a').write('{module}\\n')\n", encoding="utf-8")
+    (planted / "zz_probe.pth").write_text(f"import os; open({str(mark)!r}, 'a').write('pth')\n", encoding="utf-8")
     box = Box(tmp, "launch")
-    plain = box.env(UV_PYTHON=None)  # uv picks the interpreter itself, as it does for a user
     event = lambda n: {"hook_event_name": "UserPromptSubmit", "session_id": f"launch-{n}", "cwd": str(work), "prompt": "hi"}
-    for label, cwd, more in (("the agent's folder holds a .venv", work, {}), ("VIRTUAL_ENV names one", box.root, {"VIRTUAL_ENV": str(venv)}),
-                             ("CONDA_PREFIX names one", box.root, {"CONDA_PREFIX": str(venv)})):
-        subprocess.run([uv, "run", "--no-project", "--quiet", "python", "-I", "-c", "pass"], cwd=cwd, env=dict(plain, **more),
-                       capture_output=True, timeout=60)
-        check(mark.exists(), True, f"{label}: the plain uv line runs its .pth (the probe works)")
-        mark.unlink()
-        before = len(records(box.data))
-        box.sh(event(len(label)), cwd=cwd, UV_PYTHON=None, **more)
-        check((mark.exists(), len(records(box.data)) - before), (False, 1), f"{label}: the hook logs, and runs nothing of it")
-    # A UV_PYTHON the agent inherits is dropped, and whatever interpreter uv finds, its site is not
-    # run: here UV_PYTHON names the environment's own interpreter, and its .pth still does not run.
-    subprocess.run([uv, "run", "--no-project", "--quiet", "python", "-I", "-c", "pass"], cwd=box.root,
-                   env=dict(plain, UV_PYTHON=str(venv / "bin" / "python")), capture_output=True, timeout=60)
-    check(mark.exists(), True, "an interpreter whose site runs a .pth (the probe works)")
-    mark.unlink()
+    hostile = {"PATH": f"{work / 'bin'}:/usr/bin:/bin", "VIRTUAL_ENV": str(work), "CONDA_PREFIX": str(work),
+               "PYTHONPATH": str(planted), "PYTHONHOME": str(planted), "PYTHONSTARTUP": str(planted / "json.py"),
+               "PYTHONUSERBASE": str(planted), "UV_PYTHON": str(work / "bin" / "python"),
+               "XDG_CACHE_HOME": str(box.root / "cache")}  # no native build: this is the Python half's launch
     before = len(records(box.data))
-    box.sh(event(99), UV_PYTHON=str(venv / "bin" / "python"))
-    check((mark.exists(), len(records(box.data)) - before), (False, 1), "an inherited UV_PYTHON: the hook logs, and that site does not run")
+    box.sh(event(1), cwd=work, **hostile)
+    check((mark.exists(), len(records(box.data)) - before), (False, 1),
+          "an agent's PATH, virtual environment and PYTHON* variables: the hook logs, and runs none of them")
+    check(box.marker.read_text(encoding="utf-8").split("\n")[-2], f"started cwd=/ args=-I -S {HERE}/log_hook.py {box.cfg}",
+          "the recorded interpreter, from /, with -I -S")
     # The hook's own modules need nothing from site: imported under -I -S, every one of them loads.
     done = subprocess.run([sys.executable, "-I", "-S", "-c", "import sys; sys.dont_write_bytecode = True; "
                            f"sys.path[:0] = [{str(HERE)!r}]; import log_hook, log_record, log_redact, log_lookup; "
                            "import hashlib, json, signal, shlex, uuid, subprocess, socket, urllib.parse"],
                           capture_output=True, timeout=30, cwd="/")
     check((done.returncode, done.stderr), (0, b""), "every import of the hook works without site")
+    # Another Python than the one the redaction rules are checked on logs nothing.
+    box = Box(tmp, "launch-version")
+    saved = log_hook.PYTHON
+    try:
+        log_hook.PYTHON = (3, sys.version_info[1] + 1)
+        log_hook.main(box.cfg, __import__("io").BytesIO(json.dumps(event(2)).encode()))
+    finally:
+        log_hook.PYTHON = saved
+    check(records(box.data), [], "a Python other than the pinned version: nothing is logged")
+    log_hook.main(box.cfg, __import__("io").BytesIO(json.dumps(event(3)).encode()))
+    check(len(records(box.data)), 1 if sys.version_info[:2] == log_hook.PYTHON else 0, "the pinned version logs")
 
 
 def test_fields(tmp: Path):
@@ -1601,27 +1609,35 @@ def claude_record(home: Path, copies: dict, enabled: dict, scopes: dict = None) 
 
 
 def test_copies(tmp: Path):
-    """Two enabled copies of the plugin: the newest writes, the other steps aside; one version twice: exactly one writes."""
+    """Which copy logs when an agent runs two: only Claude Code's copies elect one, from Claude
+    Code's own records, and only a copy those records show steps aside. Every copy of Grok, Codex
+    and Antigravity writes. Whatever cannot be read: the copy writes."""
     import log_copies as lc
     root = tmp / "copies"
     copies = make_copies(root, {"old": "1.0.0", "new": "1.2.0", "twin": "1.2.0", "dev": "1.10.0"})
     folder = lambda name: str(copies[name][1])
     home = tmp / "copies-home"
-    event = {"hook_event_name": "PostToolUse", "session_id": "copies", "cwd": str(tmp), "tool_name": "Bash",
+    project = tmp / "copies-proj"
+    (project / "sub").mkdir(parents=True)
+    event = {"hook_event_name": "PostToolUse", "session_id": "copies", "cwd": str(project / "sub"), "tool_name": "Bash",
              "tool_use_id": "t1", "tool_input": {"command": "echo hi"}}
     check([lc.version_key(v) < lc.version_key(w) for v, w in (("1.0.0", "1.2.0"), ("1.9.0", "1.10.0"), ("1.0", "1.0.0"),
                                                                ("1.0.0-rc1", "1.0.0-rc2"), ("2.0.0", "10.0.0"))], [True] * 5,
           "versions compare part by part, numbers by value")
     old_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "CODEX_HOME")}
     try:
-        os.environ.update(HOME=str(home))
-        for k in ("CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "CODEX_HOME"):
+        os.environ.update(HOME=str(home), CLAUDE_PROJECT_DIR=str(project))
+        for k in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
             os.environ.pop(k, None)
         aside = lambda name, agent="claude", ev=event: lc.steps_aside(ev, agent, folder(name))
         check((aside("old"), aside("new")), (False, False), "no record of any copy: every copy writes")
         claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True})
-        check((aside("old"), aside("new"), aside("old", "grok"), aside("old", "codex")), (True, False, True, False),
-              "claude: the older of two enabled copies steps aside, the newer writes (grok reads the same record)")
+        check((aside("old"), aside("new")), (True, False), "claude: the older of two enabled copies steps aside, the newer writes")
+        check((aside("old", "grok"), aside("old", "codex"), aside("old", "antigravity")), (False, False, False),
+              "grok, codex, antigravity: never step aside, whatever Claude Code's records say (grok loads one copy of a name)")
+        os.environ.pop("CLAUDE_PROJECT_DIR")
+        check(aside("old"), False, "claude: no CLAUDE_PROJECT_DIR, the project's switches cannot be read: the copy writes")
+        os.environ["CLAUDE_PROJECT_DIR"] = str(project)
         claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": False})
         check((aside("old"), aside("new")), (False, False), "claude: a newer copy that is not enabled does not count")
         claude_record(home, {k: copies[k] for k in ("new", "twin")}, {"new": True, "twin": True})
@@ -1631,54 +1647,58 @@ def test_copies(tmp: Path):
         claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True},
                       {"new": {"scope": "project", "projectPath": str(tmp / "elsewhere")}})
         check(aside("old"), False, "claude: a project install of another project does not count")
-        (tmp / "proj" / ".claude").mkdir(parents=True)
-        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": False},
-                      {"new": {"scope": "project", "projectPath": str(tmp / "proj")}})
-        (tmp / "proj" / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@new": True}}))
-        check((aside("old", ev=dict(event, cwd=str(tmp / "proj"))), aside("old")), (True, False),
-              "claude: a project's settings enable its own install, for that project only")
-        os.environ["CLAUDE_PROJECT_DIR"] = str(tmp / "proj")
-        check(aside("old"), True, "claude: CLAUDE_PROJECT_DIR names the project when it is set")
-        os.environ.pop("CLAUDE_PROJECT_DIR")
-        claude_record(home, {k: copies[k] for k in ("old",)}, {"old": True})
-        check(aside("dev"), False, "a copy the record does not show, newer than the one it shows: writes")
-        check(aside("old"), False, "and the one it shows writes too: it cannot know (a documented limit)")
+        # A project's own settings switch the newer copy off: the event's folder is a subfolder of
+        # the project, and CLAUDE_PROJECT_DIR names the project, so the switch is seen.
+        (project / ".claude").mkdir()
+        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True})
+        (project / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@new": False}}))
+        check(aside("old"), False, "claude: the project's settings switch the newer copy off, from a subfolder: the older writes")
+        (project / ".claude" / "settings.local.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@new": True}}))
+        check(aside("old"), True, "claude: settings.local.json comes last and switches it on again")
+        for name in ("settings.json", "settings.local.json"):
+            (project / ".claude" / name).unlink()
+        # A copy the records do not show runs all the same: --plugin-dir takes the place of the
+        # installed copies (Claude Code still lists them as enabled). It writes, older or newer.
+        claude_record(home, {k: copies[k] for k in ("new",)}, {"new": True})
+        check((aside("old"), aside("dev")), (False, False), "claude: a --plugin-dir copy, older or newer than the installed one: writes")
+        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": False, "new": True})
+        check(aside("old"), False, "claude: a copy switched off after its session started still runs: it writes")
         update = make_copies(tmp / "copies-update", {"cache": "1.0.0"})["cache"][1].parent  # cache/<mkt>/atlas-compound/
         shutil.copytree(copies["new"][1], update / "1.2.0")
         claude_record(home, {"old": copies["old"], "new": ("1.2.0", update / "1.2.0")}, {"old": True, "new": True})
         check(lc.steps_aside(event, "claude", str(update / "1.0.0")), False,
               "claude: an update beside this copy's folder is the same install: a session still on the old one keeps logging")
+        check(aside("old"), True, "claude: and the other marketplace's older copy steps aside for it")
         claude_record(home, {"old": copies["old"], "new": ("1.2.0", tmp / "copies" / "gone")}, {"old": True, "new": True})
         check(aside("old"), False, "claude: a record whose folder is gone is no copy: the running one writes")
         claude_record(home, {"old": copies["old"], "new": ("0.1.0", copies["new"][1])}, {"old": True, "new": True})
         check(aside("old"), True, "claude: a copy's version is the one its folder's manifest says, not the record's")
         (home / ".claude" / "plugins" / "installed_plugins.json").write_text("{not json")
         check(aside("old"), False, "an unreadable record: the copy writes")
-        # Codex: its config's switch, and the version folders of its cache.
+        # Codex: TOML read as TOML for setup's list (quoted keys, literal strings, dotted keys);
+        # the hook itself never steps aside there.
         codex = home / ".codex"
-        for market, name in (("m1", "old"), ("m2", "new")):
+        for market, name in (("m1", "old"), ("m2", "new"), ("m3", "dev")):
             shutil.copytree(copies[name][1], codex / "plugins" / "cache" / market / "atlas-compound" / copies[name][0])
-        (codex / "config.toml").write_text('model = "x"\n[plugins."atlas-compound@m1"]\nenabled = true\n\n'
+        (codex / "config.toml").write_text('model = "x"\nplugins."atlas-compound@m3".enabled = false\n'
+                                          '[plugins.\'atlas-compound@m1\']\nenabled = true\n\n'
                                           '[plugins . "atlas-compound@m2" ]  # newer\n  enabled = true\n[other]\nenabled = false\n')
+        listed = sorted(v for v, _ in lc.codex_copies({}, "\0"))
+        check(listed, ["1.0.0", "1.2.0"], "codex: the list reads the config as TOML: two enabled marketplaces, one switched off")
         cached = lambda market, name: str(codex / "plugins" / "cache" / market / "atlas-compound" / copies[name][0])
-        check((lc.steps_aside(event, "codex", cached("m1", "old")), lc.steps_aside(event, "codex", cached("m2", "new"))), (True, False),
-              "codex: the older of two enabled copies steps aside")
-        (codex / "config.toml").write_text('[plugins."atlas-compound@m2"]\nenabled = false\n[plugins."atlas-compound@m1"]\nenabled = true\n')
-        check(lc.steps_aside(event, "codex", cached("m1", "old")), False, "codex: a copy switched off does not count")
-        shutil.copytree(copies["new"][1], codex / "plugins" / "cache" / "m1" / "atlas-compound" / copies["new"][0])
-        check((lc.steps_aside(event, "codex", cached("m1", "old")), lc.steps_aside(event, "codex", cached("m1", "new"))), (False, False),
-              "codex: two versions of one marketplace in the cache are one copy: the one that runs writes")
-        (codex / "config.toml").write_text('[plugins."atlas-compound@m2"]\nenabled = true\n[plugins."atlas-compound@m1"]\nenabled = true\n')
-        shutil.copytree(copies["old"][1], codex / "plugins" / "cache" / "m2" / "atlas-compound" / copies["old"][0])
-        check(lc.steps_aside(event, "codex", cached("m1", "old")), True, "codex: another marketplace counts with its newest cached version")
-        # Antigravity: the user's plugin folder and the workspace's.
+        check((lc.steps_aside(event, "codex", cached("m1", "old")), lc.steps_aside(event, "codex", cached("m2", "new"))), (False, False),
+              "codex: both copies write (whether the newer one's hooks are trusted cannot be read)")
+        (codex / "config.toml").write_text("[plugins\n")
+        check(lc.codex_copies({}, "\0"), [], "codex: a config that is not TOML lists nothing")
+        # Antigravity: a newer copy left switched off in the user's plugin folder silences nothing.
         work = tmp / "agy-work"
         shutil.copytree(copies["new"][1], home / ".gemini" / "config" / "plugins" / "atlas-compound")
         shutil.copytree(copies["old"][1], work / ".agents" / "plugins" / "atlas-compound")
         agy = {"conversationId": "c", "hookEventName": "PostToolUse", "cwd": str(work), "workspacePaths": [str(work)]}
         check((lc.steps_aside(agy, "antigravity", str(work / ".agents" / "plugins" / "atlas-compound")),
-               lc.steps_aside(agy, "antigravity", str(home / ".gemini" / "config" / "plugins" / "atlas-compound"))), (True, False),
-              "antigravity: the workspace's older copy steps aside for the user's newer one")
+               lc.steps_aside(agy, "antigravity", str(home / ".gemini" / "config" / "plugins" / "atlas-compound"))), (False, False),
+              "antigravity: every copy writes (where it records a switched-off plugin is not read)")
+        check(len(lc.agy_copies(agy, "\0")), 2, "antigravity: the list shows both copies")
     finally:
         for k, v in old_env.items():
             os.environ.pop(k, None) if v is None else os.environ.update({k: v})
@@ -1688,9 +1708,119 @@ def test_copies(tmp: Path):
         claude_record(box.root / "home", {k: copies[k] for k in pair}, {k: True for k in pair})
         for name in pair:
             done = subprocess.run(["sh", str(copies[name][1] / "scripts" / "log-hook.sh")], input=json.dumps(event).encode(),
-                                  env=box.env(), capture_output=True, timeout=30, cwd="/")
+                                  env=box.env(CLAUDE_PROJECT_DIR=str(project)), capture_output=True, timeout=30, cwd="/")
             check((done.returncode, done.stdout, done.stderr), (0, b"", b""), "a copy's hook exits 0 and prints nothing")
         check(len(records(box.data)), want, f"two enabled copies ({' and '.join(pair)}) on one event: exactly one line")
+
+
+def test_delivery(tmp: Path):
+    """The write itself, the native half's exit status, Antigravity's answer, the build script and
+    setup's check after `log on`."""
+    import errno as _errno
+    import io as _io
+    month = time.strftime("%Y-%m", time.gmtime())
+    event = {"hook_event_name": "UserPromptSubmit", "session_id": "deliver", "cwd": "/w", "prompt": "hi"}
+    # The look at the last byte and the write hold the flock, taken first.
+    folder = tmp / "deliver-lock"
+    folder.mkdir()
+    seen = []
+    real_flock, real_pread, real_write = log_hook.fcntl.flock, os.pread, os.write
+    log_hook.fcntl.flock = lambda fd, op: (seen.append(("flock", op)), real_flock(fd, op))[1]
+    os.pread = lambda *a: (seen.append(("pread",)), real_pread(*a))[1]
+    os.write = lambda *a: (seen.append(("write",)), real_write(*a))[1]
+    try:
+        log_hook.append(str(folder / "a.jsonl"), b"{}\n")
+        log_hook.append(str(folder / "a.jsonl"), b"{}\n")
+    finally:
+        log_hook.fcntl.flock, os.pread, os.write = real_flock, real_pread, real_write
+    check(seen, [("flock", log_hook.fcntl.LOCK_EX), ("write",), ("flock", log_hook.fcntl.LOCK_EX), ("pread",), ("write",)],
+          "append: an exclusive flock before the look at the last byte and the write")
+    # A write that takes part of the line is carried on; one that fails leaves no cut line.
+    path = folder / "short.jsonl"
+    log_hook.append(str(path), b'{"n":1}\n')
+    os.write = lambda fd, data: real_write(fd, data[:7])
+    try:
+        whole = log_hook.append(str(path), b'{"n":2,"pad":"' + b"x" * 40 + b'"}\n')
+    finally:
+        os.write = real_write
+    calls = []
+
+    def failing(fd, data):
+        calls.append(len(data))
+        if len(calls) == 1:
+            return real_write(fd, data[:4])
+        raise OSError(_errno.ENOSPC, "No space left on device")
+    os.write = failing
+    try:
+        failed = log_hook.append(str(path), b'{"n":3}\n')
+    finally:
+        os.write = real_write
+    log_hook.append(str(path), b'{"n":4}\n')
+    check((whole, failed, [json.loads(line)["n"] for line in path.read_bytes().splitlines()]), (True, False, [1, 2, 4]),
+          "a short write is finished under the lock; a failed one is cut back, and the next line starts clean")
+    # The native half: any status but 0 goes on to Python. One that did not read the event leaves
+    # it to Python (logged once); one that read it and failed leaves nothing (logged nowhere, no
+    # wait); one that wrote it and ended 0 is not followed by Python (logged once).
+    version = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    for label, body, want, python in (("exits 1 unread", "exit 1", 1, True), ("is killed unread", "kill -9 $$", 1, True),
+                                      ("reads the event and exits 2", "cat >/dev/null; exit 2", 0, True),
+                                      ("exits 0", "cat >/dev/null; exit 0", 0, False)):
+        box = Box(tmp, f"deliver-native-{len(label)}-{len(body)}")
+        native = box.root / "cache" / "atlas" / "compound" / "hook" / version / "atlas-log-hook"
+        native.parent.mkdir(parents=True)
+        native.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        native.chmod(0o700)
+        started = time.monotonic()
+        box.sh(event, XDG_CACHE_HOME=str(box.root / "cache"))
+        check((len(records(box.data)), box.marker.exists(), time.monotonic() - started < 10), (want, python, True),
+              f"a native build that {label}: {want} line, Python {'started' if python else 'not started'}, no wait")
+    # Antigravity: `{}` on stdout whatever happens, the line logged; nothing printed for the others.
+    agy_event = {"conversationId": "c-deliver", "hookEventName": "PostToolUse", "cwd": "/w",
+                 "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}}
+    for label, log in (("on", "1"), ("off", "0")):
+        box = Box(tmp, f"deliver-agy-{label}", log=log)
+        done = subprocess.run(["sh", str(HOOK), "antigravity"], input=json.dumps(agy_event).encode(), env=box.env(),
+                              capture_output=True, timeout=30, cwd="/")
+        check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"{}\n", b"", 1 if log == "1" else 0),
+              f"antigravity, log {label}: `{{}}` on stdout, nothing on stderr")
+    # build-hook.sh: --check tells a build of these sources from a stale one and from none; a
+    # build removes the other versions' binaries, the old stamps and the build folder.
+    fake = tmp / "deliver-cargo"
+    fake.mkdir()
+    (fake / "cargo").write_text(
+        "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --target-dir ] && target=$2; shift; done\n"
+        "mkdir -p \"$target/release/deps\"\nprintf '#!/bin/sh\\nexit 0\\n' > \"$target/release/atlas-log-hook\"\n"
+        "chmod 755 \"$target/release/atlas-log-hook\"\n", encoding="utf-8")
+    (fake / "cargo").chmod(0o755)
+    cache = tmp / "deliver-cache"
+    hooks = cache / "atlas" / "compound" / "hook"
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp / "deliver-home"), "XDG_CACHE_HOME": str(cache)}
+    build = lambda *args: subprocess.run(["sh", str(HERE / "build-hook.sh"), *args], env=env, capture_output=True, text=True, timeout=60)
+    check(build("--check").stdout, "NATIVE NONE\n", "build-hook.sh --check: no build yet")
+    for path, text in (("0.9.0/atlas-log-hook", "old"), ("0.9.0/sources-aa", "x"), (f"{version}/sources-bb-cc", "x"),
+                       (f"{version}/.sources-bb-cc.1", "x"), ("build/release/deps/junk", "x"), ("not-ours/keep", "x")):
+        (hooks / path).parent.mkdir(parents=True, exist_ok=True)
+        (hooks / path).write_text(text, encoding="utf-8")
+    done = build()
+    check((done.returncode, done.stdout.strip()), (0, str(hooks / version / "atlas-log-hook")), "build-hook.sh builds and prints the path")
+    check(sorted(str(p.relative_to(hooks)) for p in hooks.rglob("*") if p.is_file()), [f"{version}/atlas-log-hook", "not-ours/keep"],
+          "a build removes other versions' binaries, old stamps and the build folder, and nothing it did not make")
+    check(build("--check").stdout, f"NATIVE OK {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: built from these sources")
+    (hooks / version / "atlas-log-hook").write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    check(build("--check").stdout, f"NATIVE STALE {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: a build of other sources")
+    done = build("--keep-build")
+    check((done.returncode, (hooks / "build" / "release" / "atlas-log-hook").is_file()), (0, True), "--keep-build leaves the build folder")
+    # Setup's check after `log on`: one made-up event through the hook, its file removed after.
+    for label, line, log, want in (("an interpreter recorded", None, "1", "LOGGED (native build: NONE)"),
+                                   ("no interpreter, no build", "", "1", "NOT LOGGED: no ATLAS_COMPOUND_PYTHON"),
+                                   ("the log off", None, "0", "NOT LOGGED: the log is off")):
+        box = Box(tmp, f"deliver-check-{len(label)}", log=log)
+        if line is not None:
+            box.cfg.write_text(f"ATLAS_COMPOUND_LOG={log}\nATLAS_COMPOUND_DATA={box.data}\n{line}", encoding="utf-8")
+        done = subprocess.run([sys.executable, "-I", str(HERE / "check_hook.py"), str(box.cfg)], env=box.env(),
+                              capture_output=True, text=True, timeout=60, cwd="/")
+        check((done.returncode, done.stdout.startswith(want), done.stderr, records(box.data)), (0 if want.startswith("LOGGED") else 1, True, "", []),
+              f"check_hook.py, {label}: {want}, and no line left behind ({done.stdout.strip()})")
 
 
 def test_instructions(tmp: Path):
@@ -1982,6 +2112,7 @@ def main(argv: list):
         test_malformed(tmp)
         test_concurrency(tmp)
         test_copies(tmp)
+        test_delivery(tmp)
         test_instructions(tmp)
         test_machines(tmp)
         test_statusline(tmp)

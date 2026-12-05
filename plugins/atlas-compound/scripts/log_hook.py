@@ -9,12 +9,16 @@ The config file is the one log-hook.sh read (its path is the only argument); key
 file only, never from the environment. Nothing is printed, nothing goes to the network, and
 whatever goes wrong the hook ends quietly with status 0: a hook must never fail a tool call.
 It uses the standard library only: log-hook.sh starts it with -I -S, so nothing from the folder
-the agent works in, the user's environment or an installed package is ever imported.
+the agent works in, the user's environment or an installed package is ever imported. It runs on
+the Python 3.13 interpreter setup recorded (ATLAS_COMPOUND_PYTHON), and on no other: the
+redaction rules and the native build's parity are checked on 3.13, and another version reads
+some Unicode text differently.
 """
 import sys
 
 sys.dont_write_bytecode = True
 
+import errno
 import fcntl
 import json
 import os
@@ -30,6 +34,7 @@ import log_copies
 import log_lookup
 import log_record
 
+PYTHON = (3, 13)              # the only Python version that logs
 INPUT_MAX = 64 * 1024 * 1024  # bytes read from stdin; a larger event is not logged
 DEADLINE = 2                  # seconds all of it may take: the session end runs in the foreground
 CLOEXEC = getattr(os, "O_CLOEXEC", 0)
@@ -47,10 +52,12 @@ def append(path, line: bytes, dir_fd=None) -> bool:
     never swallows this one. The look at the last byte and the write hold an exclusive flock on
     the file, the one the native hook takes too: without it, a writer that looks while another
     one's line is still being copied in finds no newline at the end and adds one, which leaves
-    an empty line. The lock comes before the size is read; the deadline bounds the wait. On
-    macOS an open that creates the file by name in its folder fails with ENOENT now and then
-    while another hook creates the same file (the first events of a session): it is tried again,
-    at most OPEN_TRIES times."""
+    an empty line. The lock comes before the size is read; the deadline bounds the wait. A write
+    that takes only part of the line (a signal, a disk close to full) is carried on under the
+    lock until the line is whole; one that fails leaves the file at the size it had, so no cut
+    line stays behind. On macOS an open that creates the file by name in its folder fails with
+    ENOENT now and then while another hook creates the same file (the first events of a
+    session): it is tried again, at most OPEN_TRIES times."""
     for tries in range(OPEN_TRIES, 0, -1):
         try:
             fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | CLOEXEC, 0o600, dir_fd=dir_fd)
@@ -69,7 +76,21 @@ def append(path, line: bytes, dir_fd=None) -> bool:
             os.fchmod(fd, 0o600)
         if info.st_size and os.pread(fd, 1, info.st_size - 1) != b"\n":
             line = b"\n" + line
-        return os.write(fd, line) == len(line)
+        done = 0
+        try:
+            while done < len(line):
+                wrote = os.write(fd, line[done:])
+                if wrote <= 0:
+                    raise OSError(errno.EIO, "nothing written")
+                done += wrote
+        except OSError:
+            if done:
+                try:
+                    os.ftruncate(fd, info.st_size)  # O_APPEND under the lock: what this write added is the end
+                except OSError:
+                    pass
+            return False
+        return True
     finally:
         os.close(fd)
 
@@ -131,6 +152,8 @@ def log_file(config: Path, machine: str, record: dict):
 
 
 def main(config: Path, stream) -> None:
+    if sys.version_info[:2] != PYTHON:
+        return  # setup records a 3.13 interpreter; its check after `log on` says when none logs
     if cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=config) != "1":
         return  # log-hook.sh checked this already; a direct call gets the same answer
     raw = stream.read(INPUT_MAX + 1)

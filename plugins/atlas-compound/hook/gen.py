@@ -182,10 +182,9 @@ def python() -> str:
     c = log_copies
     const("COPIES_NAME", "&str", rs(c.NAME))
     const("COPIES_CAP", "usize", c.CAP)
-    const("COPIES_WORKSPACES", "usize", c.WORKSPACES)
     const("COPIES_MANIFESTS", "&[&str]", strs(c.MANIFESTS))
-    for name in ("VERSION", "TABLE", "ENABLED"):
-        const(f"RE_COPIES_{name}", "&str", rs(getattr(c, name).pattern))
+    const("COPIES_ELECTS", "&[&str]", strs(c.ELECTS))
+    const("RE_COPIES_VERSION", "&str", rs(c.VERSION.pattern))
     i = log_instructions
     for name in ("FILES", "READ_MAX", "LEVELS", "LISTED", "DEPTH", "FOLDERS", "PATH_MAX"):
         const(f"INSTR_{name}", "usize", getattr(i, name))

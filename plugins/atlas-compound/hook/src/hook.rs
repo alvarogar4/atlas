@@ -48,9 +48,15 @@ fn folder_below(data: &str, parts: &[&str]) -> Result<OwnedFd, Abort> {
 
 /// append(): one write on an O_APPEND descriptor, into a regular file of the user's with one name.
 /// The look at the last byte and the write hold an exclusive flock on the file, the one
-/// log_hook.py takes: taken before the size is read, bounded by the deadline. An open that fails
-/// with ENOENT while another hook creates the same file (macOS) is tried again, OPEN_TRIES in all.
+/// log_hook.py takes: taken before the size is read, bounded by the deadline. A write that takes
+/// part of the line is carried on under the lock; one that fails truncates the file back to the
+/// size it had. An open that fails with ENOENT while another hook creates the same file (macOS)
+/// is tried again, OPEN_TRIES in all.
 fn append(dir: &OwnedFd, name: &str, line: &[u8]) -> Result<(), Abort> {
+    append_with(dir, name, line, &mut |fd, bytes| rustix::io::write(fd, bytes))
+}
+
+fn append_with(dir: &OwnedFd, name: &str, line: &[u8], write: &mut dyn FnMut(&OwnedFd, &[u8]) -> rustix::io::Result<usize>) -> Result<(), Abort> {
     let flags = OFlags::RDWR | OFlags::APPEND | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let name = os(name)?;
     let mut tries = crate::python::OPEN_TRIES;
@@ -73,7 +79,18 @@ fn append(dir: &OwnedFd, name: &str, line: &[u8]) -> Result<(), Abort> {
         if n != 1 || last[0] != b'\n' { out.push(b'\n') }
     }
     out.extend_from_slice(line);
-    let _ = rustix::io::write(&fd, &out);
+    let mut done = 0;
+    while done < out.len() {
+        match write(&fd, &out[done..]) {
+            Ok(n) if n > 0 => done += n,
+            Err(Errno::INTR) => {}
+            _ => {
+                // O_APPEND under the lock: what this write added is the end of the file
+                if done > 0 { let _ = rustix::fs::ftruncate(&fd, st.st_size as u64); }
+                return Ok(());
+            }
+        }
+    }
     Ok(())
 }
 
@@ -117,6 +134,25 @@ pub fn main(config_path: &str, plugin: &str, input: &mut dyn Read) -> Result<Out
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A write that takes part of the line is carried on until the line is whole; one that fails
+    /// after part of it leaves the file at the size it had, so the next line starts clean.
+    #[test]
+    fn short_and_failed_writes() {
+        let folder = std::env::temp_dir().join(format!("atlas-hook-short-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let dir = openat(CWD, &folder, FOLDER, Mode::empty()).unwrap();
+        append(&dir, "s.jsonl", b"{\"n\":1}\n").unwrap();
+        let mut seven = |fd: &OwnedFd, bytes: &[u8]| rustix::io::write(fd, &bytes[..bytes.len().min(7)]);
+        append_with(&dir, "s.jsonl", b"{\"n\":2,\"pad\":\"xxxxxxxxxxxxxxxxxxxx\"}\n", &mut seven).unwrap();
+        let mut calls = 0;
+        let mut fails = |fd: &OwnedFd, bytes: &[u8]| { calls += 1; if calls == 1 { rustix::io::write(fd, &bytes[..4]) } else { Err(Errno::NOSPC) } };
+        append_with(&dir, "s.jsonl", b"{\"n\":3}\n", &mut fails).unwrap();
+        append(&dir, "s.jsonl", b"{\"n\":4}\n").unwrap();
+        let data = std::fs::read(folder.join("s.jsonl")).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(data, b"{\"n\":1}\n{\"n\":2,\"pad\":\"xxxxxxxxxxxxxxxxxxxx\"}\n{\"n\":4}\n".to_vec());
+    }
 
     /// Many writers appending to one file at once, as the hooks of one session do: every line
     /// whole, none empty, the count exact (16 threads, each opening the file for every line).

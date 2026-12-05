@@ -1,10 +1,11 @@
 //! log_copies.py: which copy of atlas-compound logs an event, when an agent runs more than one.
+//! Only Claude Code's copies elect one writer; every copy of the other agents writes.
 //! `Err(Raise)` is where Python raises an exception that only `steps_aside` catches: the copy
 //! then writes.
 use crate::paths::{dirname, expanduser, isdir, join, os, realpath, R};
 use crate::pyjson::{loads, Dict, V};
-use crate::pyre::{group, Regex};
-use crate::pystr::{decode_utf8, is_space, py_cmp, splitlines};
+use crate::pyre::Regex;
+use crate::pystr::{decode_utf8, py_cmp};
 use crate::python::*;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -65,29 +66,40 @@ fn manifest_version(plugin: &str) -> R<Option<String>> {
     Ok(None)
 }
 
+fn env_abs(name: &str) -> Option<String> {
+    match std::env::var_os(name).map(|v| decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(v.as_os_str()), true)) {
+        Some(p) if p.starts_with('/') => Some(p),
+        _ => None,
+    }
+}
+
+/// `claude_copies()`: the copies Claude Code's records show as installed and enabled for the
+/// project; a record of a folder beside `me` stands for `me`.
 fn claude_copies(event: &Dict, me: &str) -> R<Vec<(String, String)>> {
+    let project = match env_abs("CLAUDE_PROJECT_DIR") {
+        Some(p) => Some(p),
+        None => match event.get("cwd") { Some(V::Str(c)) if c.starts_with('/') => Some(c.clone()), _ => None },
+    };
     let home = folder("CLAUDE_CONFIG_DIR", "~/.claude");
     let Some(data) = load(&join(&join(&home, "plugins"), "installed_plugins.json"))? else { return Ok(vec![]) };
     let Some(V::Dict(plugins)) = data.get("plugins") else { return Ok(vec![]) };
     let mut found = Vec::new();
     for (key, items) in plugins.iter() {
-        let V::List(items) = items else { continue };
         if key.split('@').next() != Some(COPIES_NAME) { continue }
-        for entry in items.iter().filter_map(|e| e.dict()) {
+        let V::List(items) = items else { continue };
+        for entry in items.iter() {
+            let Some(entry) = entry.dict() else { continue };
             if let Some(V::Str(path)) = entry.get("installPath") {
                 if !path.starts_with('/') { continue }
-                let real = realpath(path)?;
-                // a folder beside this one is the same install, updated: one of them runs
-                if real != me && dirname(&real) == dirname(me) { continue }
+                let mut real = realpath(path)?;
+                // a folder beside this one is the same install, updated: this one runs
+                if real != me && dirname(&real) == dirname(me) { real = me.to_string() }
                 found.push((key.as_str(), entry, real));
             }
         }
     }
+    // no copy in another folder: nothing to compare, no settings to read
     if found.iter().all(|(_, _, path)| path == me) { return Ok(vec![]) }
-    let project = match std::env::var_os("CLAUDE_PROJECT_DIR").map(|v| decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(v.as_os_str()), true)) {
-        Some(p) if p.starts_with('/') => Some(p),
-        _ => match event.get("cwd") { Some(V::Str(c)) if c.starts_with('/') => Some(c.clone()), _ => None },
-    };
     let mut files = vec![join(&home, "settings.json")];
     if let Some(p) = &project { files.push(join(&join(p, ".claude"), "settings.json")); files.push(join(&join(p, ".claude"), "settings.local.json")) }
     let mut enabled: HashMap<String, bool> = HashMap::new();
@@ -113,79 +125,17 @@ fn claude_copies(event: &Dict, me: &str) -> R<Vec<(String, String)>> {
     Ok(copies)
 }
 
-fn codex_copies(_event: &Dict, me: &str) -> R<Vec<(String, String)>> {
-    let home = folder("CODEX_HOME", "~/.codex");
-    let Some(raw) = read(&join(&home, "config.toml"))? else { return Ok(vec![]) };
-    let needle = format!("\"{COPIES_NAME}@");
-    if !raw.windows(needle.len()).any(|w| w == needle.as_bytes()) { return Ok(vec![]) }
-    let text = decode_utf8(&raw, false);
-    let mut enabled: Vec<(String, bool)> = Vec::new();
-    let mut table: Option<String> = None;
-    for line in splitlines(&text) {
-        let c = chars(line);
-        if let Some(m) = regex!(RE_COPIES_TABLE).match_at(&c, 0) {
-            table = Some(group(&c, &m, 1).unwrap_or(&[]).iter().collect());
-        } else if line.trim_start_matches(is_space).starts_with('[') {
-            table = None;
-        } else if let Some(t) = &table {
-            if let Some(m) = regex!(RE_COPIES_ENABLED).match_at(&c, 0) {
-                let on = group(&c, &m, 1).unwrap_or(&[]).iter().collect::<String>() == "true";
-                match enabled.iter_mut().find(|(k, _)| k == t) { Some(e) => e.1 = on, None => enabled.push((t.clone(), on)) }
-            }
-        }
-    }
-    let mut copies = Vec::new();
-    for (key, on) in enabled {
-        let (name, market) = key.split_once('@').unwrap_or((&key, ""));
-        if !on || name != COPIES_NAME || market.is_empty() || market == "." || market == ".." || market.contains('/') || market.contains('\0') { continue }
-        let cache = join(&join(&join(&join(&home, "plugins"), "cache"), market), COPIES_NAME);
-        // Codex runs one version of a marketplace's plugin: this one
-        if me.starts_with(&format!("{}/", realpath(&cache)?)) { continue }
-        let Ok(bytes) = os(&cache) else { continue };
-        let Ok(dir) = std::fs::read_dir(crate::paths::as_os(&bytes)) else { continue };
-        let mut versions: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(e.file_name().as_os_str()), true)).collect();
-        versions.sort_by(|a, b| py_cmp(a, b));
-        let mut newest: Option<(String, String)> = None;
-        for version in versions {
-            let path = join(&cache, &version);
-            if valid(&version) && isdir(&path) && newest.as_ref().is_none_or(|(v, _)| version_key(&version) > version_key(v)) {
-                newest = Some((version, path));
-            }
-        }
-        // which cached version Codex runs is not in its config: the newest is taken
-        if let Some((version, path)) = newest { copies.push((version, realpath(&path)?)) }
-    }
-    Ok(copies)
-}
-
-fn agy_copies(event: &Dict, _me: &str) -> R<Vec<(String, String)>> {
-    let mut places = vec![expanduser("~/.gemini/config/plugins")];
-    let cwd = vec![event.get("cwd").cloned().unwrap_or(V::Null)];
-    let workspaces = match event.get("workspacePaths") { Some(V::List(l)) => l, _ => &cwd };
-    for w in workspaces.iter().take(COPIES_WORKSPACES) {
-        if let V::Str(w) = w { if w.starts_with('/') { places.push(join(&join(w, ".agents"), "plugins")) } }
-    }
-    let mut copies = Vec::new();
-    for place in places {
-        let path = join(&place, COPIES_NAME);
-        if !isdir(&path) { continue }
-        if let Some(version) = manifest_version(&path)? { copies.push((version, realpath(&path)?)) }
-    }
-    Ok(copies)
-}
-
-/// `steps_aside()`: whether this copy leaves the event to another enabled copy, a newer one or
-/// one of the same version whose folder's real path sorts first.
+/// `steps_aside()`: whether this copy leaves the event to another copy the agent runs: only in
+/// Claude Code with CLAUDE_PROJECT_DIR set, only when the records show this copy too, and only
+/// for a newer copy or one of the same version whose folder's real path sorts first.
 pub fn steps_aside(event: &Dict, agent: &str, plugin: &str) -> bool {
+    if !COPIES_ELECTS.contains(&agent) || env_abs("CLAUDE_PROJECT_DIR").is_none() { return false }
     let run = || -> R<bool> {
         let me = realpath(plugin)?;
         let Some(mine) = manifest_version(&me)? else { return Ok(false) };
-        let copies = match agent {
-            "claude" | "grok" => claude_copies(event, &me)?,
-            "codex" => codex_copies(event, &me)?,
-            "antigravity" => agy_copies(event, &me)?,
-            _ => return Ok(false),
-        };
+        let copies = claude_copies(event, &me)?;
+        // the records do not show this copy, yet it runs: it writes
+        if !copies.iter().any(|(_, path)| *path == me) { return Ok(false) }
         let key = version_key(&mine);
         Ok(copies.iter().any(|(version, path)| *path != me && (version_key(version) > key || (version_key(version) == key && py_cmp(path, &me).is_lt()))))
     };
