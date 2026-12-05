@@ -1345,6 +1345,24 @@ def capture_checks(tmp):
     watcher.join()
     check((result["status"], len(seen), isinstance(seen[0]["pid"], int), bool(seen[0]["started"]), journal.entries, agents.load_json(journal.path)),
           ("ok", 1, True, True, [], []), "the journal names the running child and forgets it when it ends")
+    # A grandchild that closes its output and outlives the CLI ends with the trial: the watcher ends the whole group.
+    left = tmp / "grandchild.pid"
+    script = ("import os, sys, time\n"
+              "if os.fork() == 0:\n"
+              "    os.close(1)\n"
+              f"    open({str(left)!r}, 'w').write(str(os.getpid()))\n"
+              "    time.sleep(30)\n"
+              "    os._exit(0)\n"
+              f"while not os.path.exists({str(left)!r}): time.sleep(.01)\n"
+              "print('done', flush=True)\n")
+    result = capture("orphan", script)
+    check((result["status"], gone(int(left.read_text()), 1)), ("ok", True), "a grandchild that outlives the CLI ends with the trial")
+    # A launch whose journal entry cannot be written: the agent is stopped at once, never left running unrecorded.
+    started = []
+    with patch.object(run, "birth", side_effect=lambda pid: started.append(pid)), patch.object(journal, "add", side_effect=OSError("disk full")):
+        raises(OSError, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ, tmp / "unrecorded",
+                                            5, stop, journal), "a journal that cannot be written stops the trial", "disk full")
+    check((len(started), gone(started[0], 1)), (1, True), "and the agent it started is gone")
     # A stream with no sign that the session ended is no result, whatever the exit code; each CLI has its own sign.
     for agent, stream, ok in [
             ("claude", '{"type":"result","result":"51","usage":{}}', True), ("claude", '{"type":"assistant","message":{"content":[]}}', False),
@@ -1621,6 +1639,17 @@ sys.exit(run.main())
 """
 
 
+def gone(pid, seconds=5):
+    """Whether a process is gone (or a zombie no one has reaped yet) within `seconds`."""
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        if not state or state.startswith("Z"):
+            return True
+        time.sleep(.05)
+    return False
+
+
 def wait_for(path, proc, seconds=20):
     until = time.monotonic() + seconds
     while not path.exists() or not path.read_text():
@@ -1672,6 +1701,17 @@ def runner_cli(tmp, repo):
     check((refused.returncode != 0, "or its installed copy" in refused.stderr, made[2].exists()), (True, True, False),
           f"a workspace inside the installed copy under test: refused: {refused.stderr}")
     inside.rmdir()
+    # The work area gets copies of the sign-ins: never inside a checkout or a plugin folder, whatever XDG_CACHE_HOME says.
+    for label, cache in [("the checkout of the plugin under test", repo / ".cache"), ("a plugin folder", repo / "plugins" / PLUGIN / ".cache"),
+                         ("a link into the checkout", tmp / "cache-link")]:
+        if label.startswith("a link"):
+            cache.symlink_to(repo / "linked-cache")
+        refused = subprocess.run(start + ["--workspace", workspace, "--out", made[2]], cwd=tmp, env=dict(env, XDG_CACHE_HOME=str(cache)),
+                                 capture_output=True, text=True)
+        check((refused.returncode != 0, "The eval work area" in refused.stderr, made[2].exists(), os.path.exists(cache)), (True, True, False, False),
+              f"a work area inside {label}: refused before anything is made: {refused.stderr}")
+        if cache.is_symlink():
+            cache.unlink()
 
     cmd = base + ["--workspace", workspace, "--cases", cases, "--refs", "main=HEAD", "pr=HEAD", "--agents", "opus",
                   "--only-cases", "c01,c02", "--reps", "1", "--parallel", "2", "--out", out.relative_to(tmp)]
@@ -2071,16 +2111,21 @@ def killed_run(tmp, base, env, cases, gate):
               "killed run: the stand-in for Grok kept a session folder in its trial's home, never in the version's")
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait(timeout=15)
+        check([gone(pid) for pid in children], [True, True], "killed run: its agents go with it (each one's watcher ends its group)")
         check((agents.load_json(dead / "manifest.json")["status"], len(list(run.registry().glob("*.json"))), work.is_dir(), cases.exists()),
-              ("running", 1, True, False), "killed run: everything is still in place, and registered")
-        # Its agents outlive it. Nothing is restored under them, they are not signaled, and the user is told.
+              ("running", 1, True, False), "killed run: everything else is still in place, and registered")
+        # An agent that outlived its watcher (someone stopped the watcher): nothing is restored under it, it is not
+        # signaled, and the user is told.
+        survivor = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        children = [survivor.pid]
+        run.Journal(dead, work).add("child", path=dead / "raw", pid=survivor.pid, started=run.birth(survivor.pid))
         result = subprocess.run(cleanup, cwd=tmp, env=env, capture_output=True, text=True)
         check((result.returncode, "still running" in result.stderr, all(f"{pid}" in result.stderr for pid in children),
                f"It holds {workspace / 'private'} in {dead / 'hidden/private'}" in result.stderr), (1, True, True, True),
               f"a bare --cleanup that could not undo a run says so, lists what the run holds, and exits non-zero: {result.stderr}")
         check(((work / "codexhome-main").exists() or any(work.glob("*home-main.*")), (work / "grokhome-main").exists(), cases.exists(), (work / "home-main").is_dir(),
                len(list(run.registry().glob("*.json"))), [run.started(pid) is not None for pid in children],
-               "The copied credentials were deleted; nothing else was restored." in result.stderr), (False, False, False, True, 1, [True, True], True),
+               "The copied credentials were deleted; nothing else was restored." in result.stderr), (False, False, False, True, 1, [True], True),
               "both homes with their sign-in copies are deleted all the same; nothing else is restored, no process is stopped, and it says so")
         again = subprocess.run(base + ["--workspace", workspace, "--cases", cases, "--versions", "none", "--agents", "claude", "--out", tmp / "second-out"],
                                cwd=tmp, env=env, capture_output=True, text=True)
@@ -2095,6 +2140,8 @@ def killed_run(tmp, base, env, cases, gate):
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+        if "survivor" in locals():
+            survivor.wait()
     until = time.monotonic() + 10
     while any(run.started(pid) for pid in children) and time.monotonic() < until:
         time.sleep(.05)
@@ -2185,6 +2232,20 @@ def results_paths(tmp, repo, base, env):
           "work areas are apart and outside the results")
     same = [run.work_dir(Path("/a/x/2030-01-01-0900-pier")), run.work_dir(Path("/b/y/2030-01-01-0900-pier"))]
     check(same[0] != same[1] and same[0].name.startswith("2030-01-01-0900-pier-"), True, "two runs with one id get two work areas")
+    with patch.dict(os.environ, XDG_CACHE_HOME="relative/cache"):
+        check(run.work_root(), tmp / "home/.cache/atlas/compound/eval-work", "a relative XDG_CACHE_HOME is ignored")
+    # The work area holds copies of the sign-ins: a checkout may hold it only when it ignores it, and never one of the run's own.
+    other = tmp / "other-checkout"
+    other.mkdir()
+    run.git(other, "init", "-q")
+    raises(ValueError, lambda: run.check_work(other / "cache/eval-work"), "a checkout that does not ignore the work area", "does not ignore it")
+    (other / ".gitignore").write_text("cache/\n")
+    run.check_work(other / "cache/eval-work")
+    raises(ValueError, lambda: run.check_work(other / "cache/eval-work", [other]), "the run's own checkout, ignored or not",
+           "a checkout or a plugin folder of this run")
+    (other / "cache/.claude-plugin").mkdir(parents=True)
+    raises(ValueError, lambda: run.check_work(other / "cache/eval-work"), "a plugin folder, ignored or not", "inside the plugin folder")
+    shutil.rmtree(other)
     # The same through the CLI: no --out, then --resume with the run id.
     # The suite is named, not given as a path: it is looked up in the private cases folder.
     config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")

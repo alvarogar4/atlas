@@ -227,6 +227,7 @@ def execute(args, journal):
     started = now()
     harness.update(args.out, run_id=args.out.name, machine=cc.machine(), plugin=args.plugin, suite=SUITE, scorer=SUITE,
                    harness=HARNESS, status="running", complete=False, started=started, ended=None, error=None)
+    harness.check_work(journal.work, [*cc.repos(), repo, *(source or ()), *([Path(parsed["path"]).expanduser()] if parsed["kind"] == "path" else [])])
     journal.add("work", path=journal.work)
     harness.erase(journal.work)
     journal.work.mkdir(mode=0o700, parents=True)
@@ -238,15 +239,12 @@ def execute(args, journal):
         (journal.work / "atlas.env").write_text("")
         argv = command(version["folder"], raw, args.max_cost_usd, args.extra, args.trust_plugin)
         LOG.info("Starting %s", " ".join(argv[:4]))
-        proc = subprocess.Popen(argv, cwd=journal.work, env=agent_env(journal.work / "atlas.env"), start_new_session=True)
-        child = journal.add("child", path=raw, pid=proc.pid, started=harness.birth(proc.pid))
-        try:
-            exit_code = proc.wait()
-        except BaseException:
-            harness.stop_group(proc)
-            journal.drop(child)
-            raise
-        journal.drop(child)
+        with harness.supervised(argv, journal, raw, cwd=journal.work, env=agent_env(journal.work / "atlas.env")) as proc:
+            try:
+                exit_code = proc.wait()
+            except BaseException:
+                harness.stop_group(proc)
+                raise
         if vs.tree_digest(version["folder"]) != version["tree_sha256"]:
             raise ValueError(f"The copy of the plugin changed during the run: {version['folder']}")
     manifest = import_result(args.out, args.plugin, name, version, exit_code, started)

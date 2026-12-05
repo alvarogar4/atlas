@@ -13,6 +13,7 @@ to commit with the change. Standard library only.
 import argparse
 import atexit
 import concurrent.futures
+import contextlib
 import ctypes
 import errno
 import fcntl
@@ -324,9 +325,42 @@ def move(src, dst, staging, holding=None):
 def work_dir(out):
     """The private work area of one results folder: outside every checkout and outside the
     results, so an agent that looks around its own folder finds no earlier run. The hash keeps two
-    runs with the same id (two plugins started in the same minute) apart."""
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return cache / "atlas" / "compound" / "eval-work" / f"{out.name}-{hashlib.sha256(os.fsencode(out)).hexdigest()[:8]}"
+    runs with the same id (two plugins started in the same minute) apart. A relative
+    XDG_CACHE_HOME is ignored, as the XDG spec says: it would follow the folder the run starts in."""
+    return work_root() / f"{out.name}-{hashlib.sha256(os.fsencode(out)).hexdigest()[:8]}"
+
+
+def work_root():
+    cache = os.environ.get("XDG_CACHE_HOME")
+    return Path(cache if cache and cache.startswith("/") else Path.home() / ".cache") / "atlas" / "compound" / "eval-work"
+
+
+PLUGIN_MARKS = (".claude-plugin", ".codex-plugin", ".antigravity-plugin")  # a folder with one of these is a plugin or a marketplace
+
+
+def check_work(work, folders=()):
+    """Refuse a work area where the sign-in copies it gets (Codex's and Grok's auth.json) could be
+    committed or installed: inside a plugin folder or a marketplace (an install copies the folder),
+    inside one of `folders` (the configured checkouts, the plugin's source, the versions' folders), or
+    inside another Git checkout that does not ignore it. Links are followed first."""
+    real = Path(os.path.realpath(work))
+    why = None
+    for parent in (real, *real.parents):
+        if any(os.path.lexists(parent / mark) for mark in PLUGIN_MARKS):
+            why = f"inside the plugin folder {parent}"
+            break
+    for folder in folders:
+        if why is None and folder and real.is_relative_to(Path(os.path.realpath(folder))):
+            why = f"inside {folder}, a checkout or a plugin folder of this run"
+    if why is None and any(os.path.lexists(parent / ".git") for parent in (real, *real.parents)):
+        try:
+            cc.ensure_ignored(real)
+        except cc.ConfigError:
+            why = "inside a Git checkout that does not ignore it"
+    if why:
+        raise ValueError(f"The eval work area {real} is {why}: the copied sign-ins would sit where Git could commit them "
+                         "or an install could copy them. Point XDG_CACHE_HOME at a folder outside every checkout and "
+                         "plugin folder, or unset it")
 
 
 def same(a, b):
@@ -613,6 +647,76 @@ def grok_names(plugin, off):
     return sorted({plugin, *(i.split("@")[0] for i in off)})
 
 
+# How an agent or a judge starts: in a process group of its own, through this short Python program.
+# It forks a watcher, then becomes the agent. The watcher waits on a pipe whose only write end the
+# harness holds, and kills the group when that end closes: when the trial ends (a grandchild that
+# outlived the agent's CLI goes with it), and when the harness dies, a `kill -9` included.
+GUARD = """import os, signal, sys
+fd = int(sys.argv[1])
+if os.fork() == 0:
+    try:
+        null = os.open(os.devnull, os.O_RDWR)
+        for n in (0, 1, 2):
+            os.dup2(null, n)
+        while os.read(fd, 1):
+            pass
+        os.killpg(0, signal.SIGKILL)
+    finally:
+        os._exit(0)
+os.close(fd)
+try:
+    os.execvp(sys.argv[2], sys.argv[2:])
+except OSError as exc:
+    sys.stderr.write(f"{sys.argv[2]}: {exc.strerror}\\n")
+    os._exit(127)
+"""
+GONE = 5  # seconds the harness waits for an agent's group to be gone at the end of its trial
+
+
+@contextlib.contextmanager
+def supervised(argv, journal=None, path=None, **popen):
+    """Start `argv` under GUARD, in a group of its own, and write it in the journal at once: the
+    watcher ends the group if anything stops the harness from here on. On the way out the group is
+    ended (the watcher's pipe is closed) and waited for, then the journal entry goes."""
+    lifeline, held = os.pipe()  # neither end is inherited: the guard gets `lifeline` by pass_fds
+    try:
+        proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", GUARD, str(lifeline), *map(str, argv)],
+                                start_new_session=True, pass_fds=(lifeline,), **popen)
+    except BaseException:
+        os.close(held)
+        raise
+    finally:
+        os.close(lifeline)
+    child = None
+    try:
+        child = journal.add("child", path=path, pid=proc.pid, started=birth(proc.pid)) if journal else None
+        yield proc
+    finally:
+        os.close(held)
+        try:
+            end_group(proc)
+        finally:
+            if child:
+                journal.drop(child)
+
+
+def end_group(proc):
+    """Wait for a group whose watcher was told to end it; kill it when the watcher did not. The
+    watcher is a member, so the group id is not reused while one of its processes is left."""
+    proc.poll()
+    deadline = time.monotonic() + GONE
+    try:
+        while time.monotonic() < deadline:
+            os.killpg(proc.pid, 0)
+            time.sleep(.02)
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        pass  # a sandbox that hides a vanished group
+    proc.wait()
+
+
 def stop_group(proc):
     try:
         os.killpg(proc.pid, signal.SIGTERM)
@@ -636,52 +740,42 @@ def stop_group(proc):
 
 def capture(argv, cwd, env, base, timeout, stop, journal=None):
     """A silent child, partial line or grandchild holding stdout must still time out. The child is
-    written in the journal while it runs: a harness that is killed leaves it running, and nothing
-    is restored under it."""
+    written in the journal while it runs, and runs under a watcher (supervised): its whole group
+    ends with the trial, and with the harness if the harness is killed."""
     start = time.monotonic()
     expired = False
     rc = -1
     with artifact(base, ".jsonl").open("wb") as raw, artifact(base, ".times").open("w") as times, (
             artifact(base, ".stderr").open("wb")) as err:
-        try:
-            proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                    stderr=err, start_new_session=True)
-        except OSError as exc:
-            err.write((str(exc) + "\n").encode())
-        else:
-            child = journal.add("child", path=base, pid=proc.pid, started=birth(proc.pid)) if journal else None
-            with proc.stdout, selectors.DefaultSelector() as poll:
-                try:
-                    poll.register(proc.stdout, selectors.EVENT_READ)
-                    pending = b""
-                    while poll.get_map() or proc.poll() is None:
-                        remaining = start + timeout - time.monotonic()
-                        if stop.is_set() or remaining <= 0:
-                            expired = True
-                            stop_group(proc)
-                            break
-                        if not poll.select(min(.2, remaining)):
-                            continue
-                        chunk = os.read(proc.stdout.fileno(), 65536)
-                        if not chunk:
-                            poll.unregister(proc.stdout)
-                            continue
-                        offset = time.monotonic() - start
-                        raw.write(chunk)
-                        times.write(f"{offset:.2f}\n" * chunk.count(b"\n"))
-                        raw.flush()
-                        times.flush()
-                        pending = chunk[-1:]
-                    if pending and pending != b"\n":
-                        times.write(f"{offset:.2f}\n")
-                    rc = proc.wait()
-                except BaseException:
-                    stop_group(proc)
-                    if child:
-                        journal.drop(child)
-                    raise
-            if child:
-                journal.drop(child)
+        with supervised(argv, journal, base, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=err) as proc, proc.stdout, selectors.DefaultSelector() as poll:
+            try:
+                poll.register(proc.stdout, selectors.EVENT_READ)
+                pending = b""
+                while poll.get_map() or proc.poll() is None:
+                    remaining = start + timeout - time.monotonic()
+                    if stop.is_set() or remaining <= 0:
+                        expired = True
+                        stop_group(proc)
+                        break
+                    if not poll.select(min(.2, remaining)):
+                        continue
+                    chunk = os.read(proc.stdout.fileno(), 65536)
+                    if not chunk:
+                        poll.unregister(proc.stdout)
+                        continue
+                    offset = time.monotonic() - start
+                    raw.write(chunk)
+                    times.write(f"{offset:.2f}\n" * chunk.count(b"\n"))
+                    raw.flush()
+                    times.flush()
+                    pending = chunk[-1:]
+                if pending and pending != b"\n":
+                    times.write(f"{offset:.2f}\n")
+                rc = proc.wait()
+            except BaseException:
+                stop_group(proc)
+                raise
     elapsed = time.monotonic() - start
     with artifact(base, ".stderr").open("rb") as err, artifact(base, ".jsonl").open("rb") as raw:
         quota = any(QUOTA.search(line) for stream in (err, raw) for line in stream)
@@ -1117,6 +1211,7 @@ def plan_run(run):
         grok_telemetry_off(grok_config(run.grok_text, grok_names(run.plugin, run.off)))
         grok_pinned()
     run.settings = claude_settings(run.off)
+    check_work(work_root(), guarded_folders(run))  # before anything is made, and before a sign-in is copied there
     run.machine = cc.machine()
     run.effective = {a: run.models.get(a) or DEFAULT_MODEL.get(a) or (tomllib.loads(run.codex_text).get("model")
                                                                         if a == "codex" else None) or "default"
@@ -1145,6 +1240,20 @@ def same_setup(old, fixed, recorded, described):
             refuse(f"the model of {agent}")
         if before and before.get("cli") != now_["cli"]:
             refuse(f"the CLI version of {agent}")
+
+
+def guarded_folders(run):
+    """The folders a work area must stay out of: the configured checkouts, the measured one, the
+    plugin's source and the folder of each `path` or `installed` version."""
+    folders = [*cc.repos(), run.source_repo]
+    source = cc.plugin_source(run.plugin)
+    folders += [source[0]] if source else []
+    for spec in run.specs.values():
+        if spec["kind"] == "path":
+            folders.append(Path(spec["path"]).expanduser())
+        elif spec["kind"] == "installed":
+            folders.append(vs.install_path(spec, run.plugin)[2])
+    return [f for f in folders if f]
 
 
 def execute(run, journal, stop):

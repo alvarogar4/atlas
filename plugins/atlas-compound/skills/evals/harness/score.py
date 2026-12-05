@@ -380,9 +380,8 @@ def judge_command(judge, prompt, output, settings):
 
 
 def judge_vote(judge, prompt, env, settings, journal):
-    """One vote, from an empty folder in the run's work area. The judge is in the journal while it
-    runs, like a trial's agent: a scoring that is killed leaves it running, and nothing is removed
-    under it."""
+    """One vote, from an empty folder in the run's work area. The judge runs like a trial's agent:
+    in the journal while it runs, and under a watcher that ends it with the scoring."""
     import run as harness
     work = journal.work
     scratch = Path(tempfile.mkdtemp(prefix="judge-", dir=work))
@@ -391,15 +390,8 @@ def judge_vote(judge, prompt, env, settings, journal):
         argv = judge_command(judge, prompt, output, settings)
         if judge == "codex":
             env = dict(env, CODEX_HOME=str(work / "codexhome-judge"))
-        with subprocess.Popen(argv, cwd=scratch, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as proc:
-            child = journal.add("child", path=scratch, pid=proc.pid, started=harness.birth(proc.pid))
-            try:
-                raw, _ = proc.communicate()
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
-                journal.drop(child)
+        with harness.supervised(argv, journal, scratch, cwd=scratch, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as proc:
+            raw, _ = proc.communicate()
         if proc.returncode:
             raise subprocess.CalledProcessError(proc.returncode, argv[0])  # never the argv: it holds the prompt
         return load_json(output) if judge == "codex" else json.loads(json.loads(raw)["result"])
@@ -416,6 +408,7 @@ def judges(out, manifest, cases, rows):
     journal = harness.Journal(out)
     entry = harness.register(out, journal.work)
     try:
+        harness.check_work(journal.work, [*cc.repos(), *(cc.plugin_source(manifest["plugin"]) or ())])
         journal.add("work", path=journal.work)
         harness.erase(journal.work)
         journal.work.mkdir(mode=0o700, parents=True)
