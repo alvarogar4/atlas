@@ -87,7 +87,8 @@ if command == "pr create":
     number = 100 + len(state["prs"])
     url = f"https://github.com/{slug}/pull/{number}"
     state["prs"].append({"number": number, "repo": slug, "url": url, "title": opt("--title"), "base": opt("--base"),
-                         "head": opt("--head"), "body": Path(opt("--body-file")).read_text(), "closingIssuesReferences": []})
+                         "head": opt("--head"), "body": Path(opt("--body-file")).read_text(), "closingIssuesReferences": [],
+                         "author": {"login": state.get("login", "tester-gh")}, "isCrossRepository": False, "state": "OPEN"})
     done(0, url + "\n")
 if command == "pr view":
     for pr in state.get("prs", []):
@@ -929,7 +930,14 @@ def main():
         applied = entry_of("Sorting drops nested items")
         pr = f"https://github.com/{slug}/pull/7"
         ref = lambda where, number: {"number": number, "url": f"https://github.com/{where}/issues/{number}"}
-        gh_state(reset=True, prs=[{"number": 7, "repo": slug, "url": pr, "body": "Keeps nesting.", "closingIssuesReferences": [ref(slug, 1)]},
+        mine = {"author": {"login": "tester-gh"}, "isCrossRepository": False, "state": "OPEN"}
+        stranger = {"author": {"login": "drive-by"}, "isCrossRepository": True, "state": "OPEN"}
+        gh_state(reset=True, prs=[dict(mine, number=7, repo=slug, url=pr, body="Keeps nesting.", closingIssuesReferences=[ref(slug, 1)]),
+                                  dict(stranger, number=13, repo=slug, url=pr[:-1] + "13", body="Closes #1", closingIssuesReferences=[ref(slug, 1)]),
+                                  dict(stranger, number=14, repo=slug, url=pr[:-1] + "14", body="Closes #1", closingIssuesReferences=[ref(slug, 1)],
+                                       isCrossRepository=False),
+                                  dict(stranger, number=15, repo=slug, url=pr[:-1] + "15", body="Closes #1", closingIssuesReferences=[ref(slug, 1)],
+                                       state="MERGED"),
                                   {"number": 8, "repo": slug, "url": pr[:-1] + "8", "body": "Other work.\n\nCloses #44\n", "closingIssuesReferences": [ref(slug, 44)]},
                                   {"number": 9, "repo": slug, "url": pr[:-1] + "9", "body": "Keeps nesting.\n\nCloses #1\n", "closingIssuesReferences": []},
                                   {"number": 10, "repo": slug, "url": "https://github.com/someone-else/fork/pull/10", "body": "Closes #1", "closingIssuesReferences": [ref(slug, 1)]},
@@ -940,7 +948,9 @@ def main():
         check(run("mark", str(applied)).returncode, 2, "mark: one of the two")
         for number, label in ((8, "that closes another issue"), (10, "that GitHub places in another repository"), (11, "that does not exist"),
                               (12, "that closes an issue with the same number in another repository"),
-                              (9, "whose text has the closing line while GitHub lists no closing reference")):
+                              (9, "whose text has the closing line while GitHub lists no closing reference"),
+                              (13, "that a stranger opened from a fork with `Closes #1`"),
+                              (14, "that someone else opened from a branch of the repository, still open")):
             out = run("mark", str(applied), "--applied", "--pr", pr[:-1] + str(number))
             check((out.returncode, fb.parse_entry(applied)[0]["status"]), (1, "pending"), f"mark: a pull request {label} is refused")
         check("stays pending" in out.stderr, True, "mark: the entry stays pending, and the tool says why")
@@ -948,6 +958,11 @@ def main():
         check((run("mark", str(applied), "--applied", "--pr", pr).returncode, fb.parse_entry(applied)[0]["status"]), (1, "pending"),
               "mark: a pull request that cannot be read is refused")
         gh_state(fail=[])
+        copy = applied.with_name("copy-" + applied.name)
+        shutil.copy(applied, copy)
+        out = run("mark", str(copy), "--applied", "--pr", pr[:-1] + "15")
+        check((out.returncode, fb.parse_entry(copy)[0]["status"]), (0, "applied"), "mark: a merged pull request that closes the issue counts, whoever opened it")
+        copy.unlink()
         out = run("mark", str(applied), "--applied", "--pr", pr)
         meta, kept, body = fb.parse_entry(applied)
         check((out.returncode, meta["status"], meta["pr"], meta["applied"][-1], home_path in kept, "Nested items" in body),

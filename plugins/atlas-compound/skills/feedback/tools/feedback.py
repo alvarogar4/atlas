@@ -1383,13 +1383,24 @@ def cmd_mark(a) -> int:
             if m.group(1).lower() != target.slug.lower():
                 raise Stop(f"that pull request is in {m.group(1)}, and this entry belongs to {target.slug}", 1)
             try:
-                pr = json.loads(gh("pr", "view", m.group(2), "-R", target.slug, "--json", "number,url,closingIssuesReferences"))
+                pr = json.loads(gh("pr", "view", m.group(2), "-R", target.slug, "--json",
+                                   "number,url,closingIssuesReferences,author,isCrossRepository,state"))
                 closes = {str(ref.get("url") or "").lower().rstrip("/") for ref in pr.get("closingIssuesReferences") or []}
                 home = PR_URL.match(pr.get("url") or "")
+                author = str((pr.get("author") or {}).get("login") or "")
+                merged = pr.get("state") == "MERGED"
+                ours = pr.get("isCrossRepository") is False and author and author.lower() == (gh_login() or "").lower()
             except (GhError, ValueError, AttributeError) as exc:
                 raise Stop(f"pull request #{m.group(2)} of {target.slug} could not be read ({exc}): the entry was not marked", 1) from exc
             if not home or home.group(1).lower() != target.slug.lower():
                 raise Stop(f"pull request #{m.group(2)} is not one of {target.slug}: the entry was not marked", 1)
+            # Anyone can write `Closes #<n>` in a pull request. One counts when it was merged, or when it is
+            # yours, from a branch of the repository itself, as improve opens it: a stranger's open pull
+            # request, from a fork or not, is no change made.
+            if not (merged or ours):
+                raise Stop(f"pull request #{m.group(2)} is open and was not opened by you ({gh_login() or 'gh did not say who you are'}) "
+                           f"from a branch of {target.slug}: the entry stays {meta['status']}. Mark it applied once that pull "
+                           "request is merged.", 1)
             if meta["issue_url"].lower().rstrip("/") not in closes:
                 raise Stop(f"GitHub lists no closing reference from pull request #{m.group(2)} to issue #{number} of "
                            f"{target.slug} ({meta['issue_url']}), the issue of this entry: the entry stays {meta['status']}. "
