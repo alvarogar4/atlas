@@ -215,6 +215,8 @@ class Log:
 
     def add(self, when: float, event: dict):
         record = log_record.build(event, self.machine, brain=lambda: self.brain, now=when)
+        if record is None:  # an event the log does not keep (Antigravity's later model calls of a turn)
+            return
         folder = self.data / "logs" / self.machine / record["ts"][:7]
         folder.mkdir(parents=True, exist_ok=True)
         with open(folder / f"{log_record.stem(record['session'])}.jsonl", "ab") as f:
@@ -996,13 +998,13 @@ def test_generated(tmp: Path, queries: list, now: float):
            (S2, "demo", None, "demo", "read"), (S3, "demo", None, "demo", "read")],
           "skill_loads: the Skill tool, a typed command, a read of SKILL.md")
 
-    runs = world.rows("SELECT agent, session, agent_id, subagent_type, description, prompt_chars, launched, started IS NOT NULL AS started, "
+    runs = world.rows("SELECT agent, session, agent_id, subagent_type, description_chars, prompt_chars, launched, started IS NOT NULL AS started, "
                       "stopped IS NOT NULL AS stopped, model, tokens, reported_tool_calls, reported_ms, tool_calls, failed_calls "
                       "FROM agent_runs ORDER BY ts")
     check([tuple(r.values()) for r in runs],
-          [("claude", S1, "sub1", "Explore", "Look around", 40, True, True, True, "claude-test-1", 1000, 2, 3000, 2, 1),
-           ("grok", S3, S3_CHILD, "general-purpose", "Look around", 30, True, True, True, None, None, 1, 4008, 1, 0)],
-          "agent_runs: the launch joined to what the log saw of the subagent")
+          [("claude", S1, "sub1", "Explore", 11, 40, True, True, True, "claude-test-1", 1000, 2, 3000, 2, 1),
+           ("grok", S3, S3_CHILD, "general-purpose", 11, 30, True, True, True, None, None, 1, 4008, 1, 0)],
+          "agent_runs: the launch joined to what the log saw of the subagent; of its description, the length")
 
     check([tuple(r.values()) for r in world.rows("SELECT session, prompt_chars, command, in_subagent FROM prompts ORDER BY ts")],
           [(S1, 24, "demo-plugin:demo", False), (S1, 6, None, False), (S2, 10, "typed", False), (S3, 12, None, False),
@@ -1396,12 +1398,16 @@ def test_edges(tmp: Path, queries: list):
              ("PostToolUse", "Bash", {"command": "cat /x/other.txt; echo /x/skills/later-word/SKILL.md"}, {"stdout": ""}),
              ("PostToolUse", "Bash", {"command": "cat /x/other.txt > /x/skills/written/SKILL.md"}, {"stdout": ""}),
              ("PostToolUse", "Bash", {"command": "cat --label=/x/skills/option-value/SKILL.md /x/other.txt"}, {"stdout": ""})]
+    s6 = "66666666-aaaa-4bbb-8ccc-000000000007"
     for n, (event, tool, args, response) in enumerate(calls):
         more = dict(tool_response=response) if response is not None else dict(error="Exit code 1")
-        log.add(now + 10 + n, claude(s5, event, "/w", tool_name=tool, tool_use_id=f"k-{n}", duration_ms=1, tool_input=args, **more))
-    check([r["name"] for r in world.rows("SELECT name FROM skill_loads WHERE how = 'read' ORDER BY name")],
+        log.add(now + 10 + n, codex(s5, event, "/w", tool_name=tool, tool_use_id=f"k-{n}", tool_input=args, **more))
+        log.add(now + 10 + n, claude(s6, event, "/w", tool_name=tool, tool_use_id=f"c-{n}", duration_ms=1, tool_input=args, **more))
+    check([r["name"] for r in world.rows(f"SELECT name FROM skill_loads WHERE how = 'read' AND session = '{s5}' ORDER BY name")],
           ["after-cd", "printed", "read-ok", "second-file"],
           "a skill load is a read of SKILL.md that did not fail, the file a word of the reader's own; naming the file is not one")
+    check(world.rows(f"SELECT name FROM skill_loads WHERE session = '{s6}'"), [],
+          "in Claude Code a read of a SKILL.md is no load: it reports its loads through the Skill tool")
 
     # Claude Code and Codex logged the same session id on this machine: two sessions. Each typed
     # the same command, read the same note and loaded the same skill; a feedback entry written in
@@ -1411,7 +1417,7 @@ def test_edges(tmp: Path, queries: list):
     skill = source / "skills" / "demo" / "SKILL.md"
     for n, (make, read, load) in enumerate((
             (claude, dict(tool_name="Read", tool_input={"file_path": str(brain / "inbox" / "b.md")}, tool_response={"file": {"numLines": 1}}),
-             dict(tool_name="Read", tool_input={"file_path": str(skill)}, tool_response={"file": {"numLines": 3}})),
+             dict(tool_name="Skill", tool_input={"skill": "demo-plugin:demo"}, tool_response={"success": True})),
             (codex, dict(tool_name="Bash", tool_input={"command": f"cat {brain / 'inbox' / 'b.md'}"}, tool_response="note\n"),
              dict(tool_name="Bash", tool_input={"command": f"cat {skill}"}, tool_response="text\n")))):
         log.add(now + 30 + n, make(twin, "UserPromptSubmit", "/w", prompt="/twin-check go"))
@@ -1431,6 +1437,84 @@ def test_edges(tmp: Path, queries: list):
     notes = world.rows(asked["Which notes are read most?"])
     check([(r["reads"], r["sessions"]) for r in notes if r["note"] == "inbox/b.md"], [(2, 2)],
           "the same session id in two agents on one machine is two sessions (a note)")
+
+
+def test_new_record(tmp: Path):
+    """The views over the record the hook writes now: a shell call is its programs and counts, an
+    error its length, a description, a pattern or a web query its length; a failed Skill call and
+    Claude Code's read of a SKILL.md are no load; an Antigravity session is turns, never closed,
+    its child conversation folded in. And no text of the events reaches a table or a view."""
+    world = World(tmp, "new-record")
+    source = world.marketplace(skills=("demo",))
+    log, now = Log(world.data, "laptop"), time.time() - DAY
+    work = str(world.repo)
+    marks = ["COMMIT-TEXT-Q7", "PIPE-WORD-Q7", "ERROR-LINE-Q7", "PATTERN-Q7", "GLOB-Q7", "URL-PATH-Q7", "URL-QUERY-Q7",
+             "WEB-QUERY-Q7", "DESCRIPTION-Q7", "PROMPT-Q7", "SKILL-ERROR-Q7"]
+    cc_s = "77777777-aaaa-4bbb-8ccc-000000000007"
+    call = lambda t, event, n, tool, args, **more: log.add(now + t, claude(cc_s, event, work, tool_name=tool, tool_use_id=f"n-{n}",
+                                                                           duration_ms=1, tool_input=args, **more))
+    log.add(now, claude(cc_s, "SessionStart", work, source="startup"))
+    call(1, "PostToolUse", 1, "Bash", {"command": "git commit -m 'COMMIT-TEXT-Q7 more words'"}, tool_response={"stdout": ""})
+    call(2, "PostToolUseFailure", 2, "Bash", {"command": "cat missing.txt | grep -c PIPE-WORD-Q7"}, error="Exit code 1\nERROR-LINE-Q7")
+    call(3, "PostToolUseFailure", 3, "Skill", {"skill": "demo-plugin:demo"}, error="SKILL-ERROR-Q7 unknown skill")
+    call(4, "PostToolUse", 4, "Read", {"file_path": str(source / "skills" / "demo" / "SKILL.md")}, tool_response={"file": {"numLines": 3}})
+    call(5, "PostToolUse", 5, "Grep", {"pattern": "PATTERN-Q7", "glob": "*.GLOB-Q7", "path": work}, tool_response={"numFiles": 0})
+    call(6, "PostToolUse", 6, "WebFetch", {"url": "https://docs.example.test/URL-PATH-Q7?k=URL-QUERY-Q7", "prompt": "x"},
+         tool_response={"code": 200})
+    call(7, "PostToolUse", 7, "WebSearch", {"query": "WEB-QUERY-Q7 now"}, tool_response={"results": []})
+    call(8, "PostToolUse", 8, "Agent", {"description": "DESCRIPTION-Q7", "prompt": "p" * 12, "subagent_type": "Explore"},
+         tool_response={"agentId": "sub7", "totalTokens": 5})
+    log.add(now + 9, claude(cc_s, "SessionEnd", work, reason="other"))
+
+    root, child = "0ccccccc-1111-4222-8333-77777777aaaa", "0ccccccc-5555-4666-8777-77777777bbbb"
+    transcript = world.root / "agy-transcript.jsonl"
+    turn = {"model": "gemini-test-high", "input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 10}
+    transcript.write_text(json.dumps(turn) + "\n", encoding="utf-8")
+    base = {"conversationId": root, "rootConversationId": root, "cwd": work, "workspacePaths": [work], "modelName": "gemini-test-high",
+            "transcriptPath": str(transcript), "lastUserInput": "/demo-plugin:demo PROMPT-Q7"}
+    agy = lambda t, **event: log.add(now + t, dict(base, **event))
+    agy(20, hookEventName="SessionStart")
+    agy(21, hookEventName="PreInvocation", invocationNum=0, initialNumSteps=1)
+    agy(22, hookEventName="PreInvocation", invocationNum=1, initialNumSteps=3)
+    agy(23, hookEventName="PostToolUse", stepIdx=2, error="", result="text",
+        toolCall={"args": {"Path": str(source / "skills" / "demo" / "SKILL.md")}, "id": "a-1", "name": "read_file"})
+    agy(24, conversationId=child, hookEventName="PostToolUse", error="", result="Command exited with code 0.\n\nCommand output:\nsub\n",
+        toolCall={"args": {"CommandLine": "echo sub"}, "id": "a-2", "name": "run_command"})
+    agy(25, hookEventName="Stop", terminationReason="NO_TOOL_CALL", error="")
+    with open(transcript, "a", encoding="utf-8") as f:
+        f.write(json.dumps(turn) + "\n")
+    agy(30, hookEventName="PreInvocation", invocationNum=0, initialNumSteps=5)
+    agy(31, hookEventName="Stop", terminationReason="NO_TOOL_CALL", error="")
+
+    calls = world.rows(f"SELECT tool_use_id, tool, programs, argc, command_chars, error_chars, ok, \"exit\" FROM tool_calls "
+                       f"WHERE session = '{cc_s}' AND tool_class = 'shell' ORDER BY ts")
+    check([(r["tool_use_id"], r["programs"], r["argc"], r["command_chars"], r["ok"], r["exit"]) for r in calls],
+          [("n-1", ["git commit"], 4, len("git commit -m 'COMMIT-TEXT-Q7 more words'"), True, None),
+           ("n-2", ["cat", "grep"], 5, len("cat missing.txt | grep -c PIPE-WORD-Q7"), False, 1)],
+          "tool_calls: a shell call is its programs (with a known subcommand), words and characters")
+    check([isinstance(r["error_chars"], int) and r["error_chars"] > 0 for r in calls], [False, True], "tool_calls: an error is its length")
+    args = {r["tool"]: json.loads(r["a"]) for r in world.rows(f"SELECT tool, CAST(args AS VARCHAR) AS a FROM tool_calls "
+                                                               f"WHERE session = '{cc_s}' AND tool IN ('Grep', 'WebFetch', 'WebSearch', 'Agent')")}
+    check((sorted(args["Grep"]), sorted(args["WebFetch"]), sorted(args["WebSearch"])),
+          (["glob_chars", "path", "pattern_chars"], ["host"], ["query_chars"]), "tool_calls: a pattern, a glob and a web query are lengths")
+    check(world.rows(f"SELECT description_chars, prompt_chars FROM agent_runs WHERE session = '{cc_s}'"),
+          [{"description_chars": 14, "prompt_chars": 12}], "agent_runs: the description's length")
+    check(world.rows(f"SELECT how, name FROM skill_loads WHERE session = '{cc_s}'"), [],
+          "skill_loads: a failed Skill call and Claude Code's read of a SKILL.md are no load")
+
+    sessions = world.rows(f"SELECT session, agent, closed, turns, prompts, tool_calls, subagent_calls, tokens_in, tokens_cached, "
+                          f"tokens_out, model FROM sessions WHERE agent = 'antigravity'")
+    check([tuple(r.values()) for r in sessions], [(root, "antigravity", False, 2, 2, 2, 1, 300, 100, 20, "gemini-test-high")],
+          "sessions: an Antigravity session is its turns, never closed, its tokens the last turn's totals, its child folded in")
+    check(world.rows(f"SELECT how, name FROM skill_loads WHERE session = '{root}' ORDER BY how"),
+          [{"how": "command", "name": "demo"}, {"how": "command", "name": "demo"}, {"how": "read", "name": "demo"}],
+          "skill_loads: Antigravity's typed command on a turn's first model call, and its read of SKILL.md")
+
+    text = world.run("--csv", "SELECT CAST(to_json(e) AS VARCHAR) AS row FROM events e").stdout
+    text += "".join(world.run("--csv", f"SELECT CAST(to_json(t) AS VARCHAR) AS row FROM {view} t").stdout
+                    for view in ("tool_calls", "sessions", "skill_loads", "agent_runs", "prompts", "lookups"))
+    check([mark for mark in marks if mark in text], [], "no text of an event reaches a table or a view: commands, errors, patterns, "
+          "queries, descriptions, prompts")
 
 
 def test_broken(tmp: Path):
@@ -1758,6 +1842,7 @@ def main(argv: list):
                 guarded(tmp, test_newer, world, tmp)
                 skipped += guarded(tmp, test_merge, world, other, queries)
                 guarded(tmp, test_edges, tmp, queries)
+                guarded(tmp, test_new_record, tmp)
                 for test in (test_broken, test_timeout, test_sweep_duckdb, test_since_local):
                     guarded(tmp, test, tmp)
                 guarded(tmp, test_eval_machines, tmp, queries)

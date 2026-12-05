@@ -61,7 +61,7 @@ EVENTS = (
     ("source", "VARCHAR"), ("reason", "VARCHAR"), ("tokens_in", "BIGINT"), ("tokens_cached", "BIGINT"),
     ("tokens_out", "BIGINT"), ("cost_usd", "DOUBLE"), ("prompt_chars", "BIGINT"), ("command", "VARCHAR"),
     ("tool", "VARCHAR"), ("tool_class", "VARCHAR"), ("tool_use_id", "VARCHAR"), ("ok", "BOOLEAN"), ("exit", "BIGINT"),
-    ("error", "VARCHAR"), ("interrupted", "BOOLEAN"), ("duration_ms", "BIGINT"), ("skill", "VARCHAR"),
+    ("error_chars", "BIGINT"), ("interrupted", "BOOLEAN"), ("duration_ms", "BIGINT"), ("skill", "VARCHAR"),
     ("subagent_type", "VARCHAR"), ("sub_id", "VARCHAR"), ("sub_model", "VARCHAR"), ("sub_tokens", "BIGINT"),
     ("sub_tool_calls", "BIGINT"), ("sub_duration_ms", "BIGINT"), ("in_subagent", "BOOLEAN"), ("agent_id", "VARCHAR"),
     ("agent_type", "VARCHAR"), ("args", "JSON"),
@@ -87,16 +87,6 @@ FEEDBACK = (("id", "VARCHAR"), ("date", "DATE"), ("created", "TIMESTAMPTZ"), ("m
             ("reason", "VARCHAR"), ("session", "VARCHAR"), ("filename", "VARCHAR"))
 SKILLS = (("plugin", "VARCHAR"), ("skill", "VARCHAR"))
 
-# A shell command that prints a skill's SKILL.md: a reader, after an optional `cd <folder> &&`,
-# with the file as one whole word of its own (quoted or not). A word is a quoted string or a run
-# of characters that ends at a space, a quote, `;`, `&`, `|`, `<` or `>`, so a path inside a quoted
-# `sed` script or after a pipe is never one. The skill's name is the first group.
-WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'";&|<>])+"""
-SKILL_FILE = r"""['"]?(?:[^\s'";&|<>=-][^\s'";&|<>=]*/)?skills/([A-Za-z0-9][\w.-]*)/SKILL\.md['"]?(?:\s|[|;&<>]|$)"""
-SHELL_READ = (r"^\s*(?:cd\s+" + WORD + r"\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)(?:\s+" + WORD + r")*?\s+"
-              + SKILL_FILE)
-SED_SCRIPT = r"^\s*(?:cd\s+" + WORD + r"\s*&&\s*)?sed\s(?:.*\s)?(?:-[ef]|--file|--expression)(?:\s+|=)" + SKILL_FILE  # the file is sed's script, not its input
-
 VIEWS = r"""
 -- Events with `root`: the session an event belongs to. Grok gives a subagent a session of its
 -- own (its id is the subagent's id): its events are folded into the session that started it,
@@ -119,11 +109,15 @@ SELECT e.*, COALESCE(t.root, e.session) AS root
 FROM events e
 LEFT JOIN top t ON t.machine = e.machine AND t.agent = e.agent AND t.child = e.session;
 
+-- A tool call. Of a shell command the log keeps the programs it runs (`git commit`, `uv run`), its
+-- number of words and characters, and the SKILL.md it prints: never its text. Of an error, its
+-- length.
 CREATE VIEW tool_calls AS
-SELECT ts, machine, agent, root AS session, repo, cwd, tool, tool_class, tool_use_id, ok, "exit", error,
+SELECT ts, machine, agent, root AS session, repo, cwd, tool, tool_class, tool_use_id, ok, "exit", error_chars,
        COALESCE(interrupted, false) AS interrupted, duration_ms, COALESCE(in_subagent, false) AS in_subagent,
-       agent_id, agent_type, skill, subagent_type, model, args->>'command' AS command, args->>'path' AS path,
-       args, lookup, COALESCE(cut, false) AS cut
+       agent_id, agent_type, skill, subagent_type, model, TRY_CAST(args->'programs' AS VARCHAR[]) AS programs,
+       TRY_CAST(args->>'argc' AS BIGINT) AS argc, TRY_CAST(args->>'command_chars' AS BIGINT) AS command_chars,
+       args->>'path' AS path, args, lookup, COALESCE(cut, false) AS cut
 FROM events_rooted WHERE event = 'tool';
 
 CREATE VIEW prompts AS
@@ -131,6 +125,8 @@ SELECT ts, machine, agent, root AS session, repo, prompt_chars, command, COALESC
        agent_type, model
 FROM events_rooted WHERE event = 'prompt';
 
+-- A session. Antigravity ends a turn, never the session: its turn_end carries the token totals
+-- of the session so far, and its sessions are never `closed`.
 CREATE VIEW sessions AS
 SELECT machine, agent, root AS session,
        min(ts) AS started, max(ts) AS ended, epoch(max(ts) - min(ts)) AS seconds,
@@ -140,42 +136,40 @@ SELECT machine, agent, root AS session,
        arg_min(source, ts) FILTER (WHERE event = 'session_start' AND NOT sub) AS source,
        arg_max(reason, ts) FILTER (WHERE event = 'session_end' AND NOT sub) AS reason,
        count(*) FILTER (WHERE event = 'session_end' AND NOT sub) > 0 AS closed,
+       count(*) FILTER (WHERE event = 'turn_end' AND NOT sub) AS turns,
        count(*) FILTER (WHERE event = 'prompt' AND NOT sub) AS prompts,
        count(*) FILTER (WHERE event = 'tool') AS tool_calls,
        count(*) FILTER (WHERE event = 'tool' AND ok = false) AS failed_calls,
        count(*) FILTER (WHERE event = 'tool' AND sub) AS subagent_calls,
        count(*) FILTER (WHERE event = 'tool' AND tool_class = 'skill') AS skill_calls,
        count(*) FILTER (WHERE event = 'subagent_start') AS subagents,
-       arg_max(tokens_in, ts) FILTER (WHERE event = 'session_end' AND NOT sub AND tokens_in IS NOT NULL) AS tokens_in,
-       arg_max(tokens_cached, ts) FILTER (WHERE event = 'session_end' AND NOT sub AND tokens_cached IS NOT NULL) AS tokens_cached,
-       arg_max(tokens_out, ts) FILTER (WHERE event = 'session_end' AND NOT sub AND tokens_out IS NOT NULL) AS tokens_out,
-       arg_max(cost_usd, ts) FILTER (WHERE event = 'session_end' AND NOT sub AND cost_usd IS NOT NULL) AS cost_usd
+       arg_max(tokens_in, ts) FILTER (WHERE event IN ('session_end', 'turn_end') AND NOT sub AND tokens_in IS NOT NULL) AS tokens_in,
+       arg_max(tokens_cached, ts) FILTER (WHERE event IN ('session_end', 'turn_end') AND NOT sub AND tokens_cached IS NOT NULL) AS tokens_cached,
+       arg_max(tokens_out, ts) FILTER (WHERE event IN ('session_end', 'turn_end') AND NOT sub AND tokens_out IS NOT NULL) AS tokens_out,
+       arg_max(cost_usd, ts) FILTER (WHERE event IN ('session_end', 'turn_end') AND NOT sub AND cost_usd IS NOT NULL) AS cost_usd
 FROM (SELECT *, COALESCE(in_subagent, false) AS sub FROM events_rooted)
 GROUP BY machine, agent, root;
 
--- A skill load, however the harness did it: the Skill tool (Claude Code), a command the user
--- typed that names a plugin's skill, or a read of a skill's SKILL.md that did not fail (how Codex
--- and Grok load one): the read tool on it, or a shell command that prints it (`cat`, `sed`,
--- `head`...) with the file as one of its own words, after a `cd <folder> &&` too. A command that
--- only names the file (`ls`, `grep`, `echo`), a word inside a quoted `sed` script, a `sed -f`
--- script and a word after a pipe or a `;` are no load.
+-- A skill load, however the harness did it: the Skill tool (Claude Code) when the call did not
+-- fail, a command the user typed that names a plugin's skill, or a read of a skill's SKILL.md that
+-- did not fail, in Codex, Grok and Antigravity (how they load one): the read tool on it, or a shell
+-- command the hook saw print it (`path` of a shell call). Claude Code reports its loads through
+-- the Skill tool, so a read of a SKILL.md there (to edit it, say) is no load.
 CREATE VIEW skill_loads AS
 SELECT ts, machine, agent, session, repo, skill, CASE WHEN contains(skill, ':') THEN split_part(skill, ':', 1) END AS plugin,
        split_part(skill, ':', -1) AS name, how, in_subagent, agent_type
 FROM (
   SELECT ts, machine, agent, session, repo, skill, 'tool' AS how, in_subagent, agent_type
-  FROM tool_calls WHERE tool_class = 'skill' AND skill IS NOT NULL
+  FROM tool_calls WHERE tool_class = 'skill' AND skill IS NOT NULL AND ok IS DISTINCT FROM false
   UNION ALL
   SELECT ts, machine, agent, session, repo, command, 'command', in_subagent, agent_type
   FROM prompts WHERE command IS NOT NULL
     AND (contains(command, ':') OR command IN (SELECT skill FROM plugin_skills))
   UNION ALL
-  SELECT ts, machine, agent, session, repo, CASE WHEN tool_class = 'read'
-           THEN regexp_extract(path, '/skills/([A-Za-z0-9][\w.-]*)/SKILL\.md$', 1) ELSE regexp_extract(command, {SHELL_READ}, 1) END,
+  SELECT ts, machine, agent, session, repo, regexp_extract(path, '(?:^|/)skills/([A-Za-z0-9][\w.-]*)/SKILL\.md$', 1),
          'read', in_subagent, agent_type
-  FROM tool_calls WHERE ok IS DISTINCT FROM false AND (
-    (tool_class = 'read' AND regexp_matches(path, '/skills/[A-Za-z0-9][\w.-]*/SKILL\.md$'))
-    OR (tool_class = 'shell' AND regexp_matches(command, {SHELL_READ}) AND NOT regexp_matches(command, {SED_SCRIPT})))
+  FROM tool_calls WHERE ok IS DISTINCT FROM false AND agent <> 'claude' AND tool_class IN ('read', 'shell')
+    AND regexp_matches(path, '(?:^|/)skills/[A-Za-z0-9][\w.-]*/SKILL\.md$')
 );
 
 -- One row per subagent: the launch (the agent tool's record, with what the harness reported
@@ -196,7 +190,7 @@ WITH launch AS (SELECT * FROM events_rooted WHERE event = 'tool' AND tool_class 
              FROM launch l FULL OUTER JOIN begun b
                ON b.machine = l.machine AND b.agent = l.agent AND b.root = l.root AND b.agent_id = l.sub_id)
 SELECT COALESCE(r.started, r.returned) AS ts, r.machine, r.agent, r.session, r.repo, r.agent_id, r.subagent_type,
-       r.args->>'description' AS description, CAST(r.args->>'prompt_chars' AS BIGINT) AS prompt_chars,
+       TRY_CAST(r.args->>'description_chars' AS BIGINT) AS description_chars, TRY_CAST(r.args->>'prompt_chars' AS BIGINT) AS prompt_chars,
        COALESCE(CAST(r.args->>'background' AS BOOLEAN), false) AS background, r.launched, r.started, e.ts AS stopped,
        r.ok, r.duration_ms, COALESCE(r.sub_model, e.model) AS model, r.sub_tokens AS tokens,
        r.sub_tool_calls AS reported_tool_calls, r.sub_duration_ms AS reported_ms,
@@ -221,7 +215,7 @@ FROM (SELECT *, unnest(instructions) AS item, generate_subscripts(instructions, 
 
 CREATE VIEW eval_trials AS SELECT * FROM eval_trials_all WHERE complete AND loaded;
 CREATE VIEW eval_pairs AS SELECT * FROM eval_pairs_all WHERE complete AND loaded;
-""".replace("{SHELL_READ}", "'" + SHELL_READ.replace("'", "''") + "'").replace("{SED_SCRIPT}", "'" + SED_SCRIPT.replace("'", "''") + "'")
+"""
 
 
 class Stop(Exception):

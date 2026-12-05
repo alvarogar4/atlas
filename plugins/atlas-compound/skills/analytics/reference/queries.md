@@ -31,7 +31,8 @@ DESCRIBE tool_calls;
 ```sql
 WITH latest AS (SELECT machine, agent, session FROM sessions ORDER BY started DESC LIMIT 1)
 SELECT e.ts, e.machine, e.event, e.tool, e.ok, e.duration_ms, e.in_subagent,
-       COALESCE(e.args->>'command', e.args->>'path', e.skill, e.subagent_type, e.command) AS what
+       COALESCE(e.args->>'path', array_to_string(TRY_CAST(e.args->'programs' AS VARCHAR[]), '; '), e.skill, e.subagent_type,
+                e.command) AS what
 FROM events_rooted e
 JOIN latest l ON e.machine = l.machine AND e.agent = l.agent AND e.root = l.session
 ORDER BY e.ts;
@@ -63,14 +64,14 @@ ORDER BY day DESC, agent;
 
 ### What did the sessions cost, in tokens and money?
 
-Claude Code reports tokens and cost when a session ends, Codex reports tokens, Grok reports neither. A session that never ended (a crash, a closed terminal) has none.
+Claude Code reports tokens and cost when a session ends, Codex reports tokens, Grok reports neither. A session that never ended (a crash, a closed terminal) has none. Antigravity reports the session's tokens so far at the end of each turn (`turns`) and never ends a session.
 
 ```sql
 SELECT CAST(started AS DATE) AS day, agent, model, count(*) AS sessions,
        sum(tokens_in) AS tokens_in, sum(tokens_cached) AS of_which_cached, sum(tokens_out) AS tokens_out,
        round(sum(cost_usd), 2) AS cost_usd
 FROM sessions
-WHERE closed AND started >= current_date - INTERVAL 30 DAY
+WHERE (closed OR turns > 0) AND started >= current_date - INTERVAL 30 DAY
 GROUP BY ALL
 ORDER BY day DESC, agent, model;
 ```
@@ -101,15 +102,31 @@ GROUP BY ALL
 ORDER BY failed DESC, calls DESC, agent, tool;
 ```
 
-### Which errors come back most often?
+### Which failures come back most often?
+
+The log keeps no error message, only its length: a failure is told by its tool, the programs a shell command ran or the file a call was given, and the exit status.
 
 ```sql
-SELECT agent, tool, error, count(*) AS times, max(ts) AS last_seen
+SELECT agent, tool, COALESCE(array_to_string(programs, '; '), path) AS what, "exit", count(*) AS times,
+       round(median(error_chars)) AS median_error_chars, max(ts) AS last_seen
 FROM tool_calls
 WHERE ok = false
-GROUP BY ALL
+GROUP BY agent, tool, what, "exit"
 ORDER BY times DESC, last_seen DESC
 LIMIT 20;
+```
+
+### Which programs do I run in the shell?
+
+A shell command is kept as the programs it runs, with a subcommand for the programs that have known ones (`git commit`, `uv run`, `docker compose up`), never its arguments.
+
+```sql
+SELECT program, count(*) AS runs, count(DISTINCT (machine, agent, session)) AS sessions,
+       count(*) FILTER (WHERE ok = false) AS failed, string_agg(DISTINCT agent, ', ' ORDER BY agent) AS agents
+FROM (SELECT unnest(programs) AS program, machine, agent, session, ok FROM tool_calls WHERE tool_class = 'shell')
+GROUP BY ALL
+ORDER BY runs DESC, program
+LIMIT 30;
 ```
 
 ### Which tools are slowest?
@@ -130,7 +147,7 @@ LIMIT 20;
 ### Which single calls took longest?
 
 ```sql
-SELECT ts, agent, tool, duration_ms, COALESCE(command, path, skill) AS what, session
+SELECT ts, agent, tool, duration_ms, COALESCE(array_to_string(programs, '; '), path, skill) AS what, session
 FROM tool_calls
 WHERE duration_ms IS NOT NULL AND tool_class <> 'agent'
 ORDER BY duration_ms DESC
@@ -141,7 +158,7 @@ LIMIT 20;
 
 ### Which skills were loaded each day?
 
-`how` says how the load was seen: the Skill tool, a command the user typed, or a read of the skill's `SKILL.md` (the only sign Codex and Grok give).
+`how` says how the load was seen: the Skill tool, a command the user typed, or a read of the skill's `SKILL.md` (the only sign Codex, Grok and Antigravity give).
 
 ```sql
 SELECT CAST(ts AS DATE) AS day, name AS skill, count(*) AS loads, count(DISTINCT (machine, agent, session)) AS sessions,
@@ -154,7 +171,7 @@ ORDER BY day DESC, loads DESC, skill;
 
 ### Which skills of my plugins were not loaded in the last 30 days?
 
-`plugin_skills` lists the skills of the plugins in the configured checkouts. A skill with no load here was not loaded in Claude Code. For Codex and Grok it means only that no read of its `SKILL.md` was seen.
+`plugin_skills` lists the skills of the plugins in the configured checkouts. A skill with no load here was not loaded in Claude Code. For Codex, Grok and Antigravity it means only that no read of its `SKILL.md` was seen.
 
 ```sql
 SELECT k.plugin, k.skill, max(l.ts) AS last_loaded
