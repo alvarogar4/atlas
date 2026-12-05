@@ -13,13 +13,18 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 
-AGENTS = ("claude", "codex", "grok")
-SKILLS_ONLY = ("codex", "grok")  # these load a plugin's skills, nothing else of it
+AGENTS = ("claude", "codex", "grok", "antigravity")
+# These load a plugin's skills and nothing else of it. Antigravity may also load the plugin from its
+# workspace `.agents/plugins` folder, but its stream lists no plugins: a read of SKILL.md is the evidence.
+SKILLS_ONLY = ("codex", "grok", "antigravity")
 CODEX_TALK = ("agent_message", "reasoning", "error", "todo_list")  # stream items that are no tool call
-SHELL = ("bash", "command_execution", "run_terminal_command")
+SHELL = ("bash", "command_execution", "run_terminal_command", "run_command")
+READ_TOOLS = ("read", "read_file", "view_file")
 READERS = r"(?:cat|head|tail|less|bat|nl|sed)\b"
-ALIASES = {"opus": "claude"}  # the first harness named the Claude Code agent after its model
+# The first harness named the Claude Code agent after its model; `agy` is Antigravity's CLI.
+ALIASES = {"opus": "claude", "agy": "antigravity"}
 DEFAULT_MODEL = {"claude": "opus"}
+EXIT_CODE = re.compile(r"\ACommand exited with code (-?\d+)\b")  # how Antigravity's run_command output starts
 HARNESS = "atlas-compound-evals/2"
 # The statuses a trial's marker may end with. Resume and scoring read the same list: a marker with
 # any other status is pending, never a result.
@@ -27,6 +32,8 @@ TERMINAL = ("ok", "error", "timeout", "quota", "skipped")
 # No trial, smoke check, judge or native eval sends anything to a telemetry collector: these switches
 # of Claude Code (with every OTEL_* variable, which Codex and Grok read too) never reach an agent,
 # and Claude Code's run settings set them off, since your own settings file could turn them on.
+# Antigravity is the exception: it runs on your own home and settings, and the harness only keeps
+# these variables from it. What it sends on its own is not known (reference/harness.md).
 TELEMETRY = ("CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA", "ENABLE_ENHANCED_TELEMETRY_BETA",
              "ENABLE_BETA_TRACING_DETAILED", "BETA_TRACING_ENDPOINT")
 TELEMETRY_OFF = {**{k: "0" for k in TELEMETRY[:-1]}, "BETA_TRACING_ENDPOINT": "",
@@ -96,6 +103,11 @@ def command(agent, prompt, cwd, plugin_dir=None, workspace=None, model=None, set
     if agent == "grok":
         return ["grok", "-p", prompt, "--output-format", "streaming-json", "--always-approve", "--no-memory",
                 *(["-m", model] if model else []), "--cwd", str(cwd)]
+    if agent == "antigravity":
+        # `--mode auto` is not open to every account; in request-review mode, with stdin closed, simple
+        # commands run without asking. The workspace is the working folder (workspace_links).
+        return ["agy", "-p", prompt, "--output-format", "stream-json", *(["--model", model] if model else []),
+                "--mode", "request-review"]
     raise ValueError(f"Unknown agent {agent}")
 
 
@@ -124,6 +136,7 @@ def parse(agent, jsonl_path, times_path):
                   plugins=None)
     by_id = {}
     results = {}
+    state = {}
 
     def start(key, tool, args, t):
         if key in by_id:
@@ -218,12 +231,67 @@ def parse(agent, jsonl_path, times_path):
                             record["usage"][name] = record["usage"].get(name, 0) + value
                 if kind == "end":
                     record["session_ok"] = event.get("stopReason") == "end_turn"
+            elif agent == "antigravity":
+                antigravity_event(event, t, state, record, start, results)
             else:
                 raise ValueError(f"Unknown agent {agent}")
     for key, result in results.items():
         if key in by_id:
             by_id[key].update(result)
     return record
+
+
+def antigravity_event(event, t, state, record, start, results):
+    """One line of `agy --output-format stream-json`: `init` names the conversation and the model,
+    each `step_update` is a step of the agent's turn (a tool call, or text in `text_delta`) and
+    `result` ends the session. A step is keyed by its conversation and index, so a subagent's steps
+    never merge with the main ones; only the main conversation's text is the answer."""
+    kind = event.get("event")
+    if kind == "init":
+        init = event.get("init") if isinstance(event.get("init"), dict) else {}
+        state["root"] = event.get("conversation_id")
+        if isinstance(init.get("model"), str):
+            record["model"] = init["model"]
+        return
+    if kind == "result":
+        result = event.get("result") if isinstance(event.get("result"), dict) else {}
+        if isinstance(result.get("response"), str):
+            record["answer"] = result["response"]
+        if isinstance(result.get("usage"), dict):
+            record["usage"] = result["usage"]  # the session's total: the sum of its steps' usage
+        record["session_ok"] = result.get("status") == "SUCCESS"
+        return
+    step = event.get("step_update")
+    if kind != "step_update" or not isinstance(step, dict):
+        return
+    main = step.get("conversation_id") in (None, state.get("root"))
+    if step.get("state") == "DONE" and isinstance(step.get("usage"), dict):
+        for name, value in step["usage"].items():
+            if isinstance(value, (int, float)):
+                record["usage"][name] = record["usage"].get(name, 0) + value
+    if step.get("step_type") == "agent_response" and main and isinstance(step.get("text_delta"), str):
+        record["answer"] += step["text_delta"]
+    if step.get("step_type") != "tool":
+        return
+    if main:
+        record["answer"] = ""  # only the text after the last tool call is the answer
+    info = step.get("tool_info") if isinstance(step.get("tool_info"), dict) else {}
+    tool = str(step.get("tool_name") or info.get("name") or "")
+    args = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
+    if tool.lower() in SHELL and isinstance(args.get("CommandLine"), str):
+        args = {"command": args["CommandLine"]}
+    key = (step.get("conversation_id"), step.get("step_index"))
+    start(key, tool, args, t)
+    if step.get("state") not in ("DONE", "ERROR") or results.get(key, {}).get("done"):
+        return
+    error = info.get("error") if isinstance(info.get("error"), dict) else None
+    output = content(info.get("output")) or (str(error.get("message") or "") if error else "")
+    results[key] = dict(output=output[:20000], error=step["state"] == "ERROR" or error is not None, t_end=t, done=True)
+    if tool.lower() in SHELL:
+        # Kept like Codex's: 1 is no error, but no read either.
+        code = EXIT_CODE.match(output)
+        results[key]["exit_code"] = int(code[1]) if code else None
+        results[key]["error"] |= code is not None and int(code[1]) not in (0, 1)
 
 
 def evidence(base):
@@ -243,7 +311,8 @@ def classify(call):
     tool, cmd = call["tool"].lower(), call["input"]
     if tool == "skill" or re.search(r'(?:\bSKILL\.md\b|(?:^|\b)skills/[^"\s]+\.md\b)', cmd):
         return "skill"
-    native = {"grep": "grep", "glob": "grep", "read": "read", "read_file": "read", "list_dir": "list"}
+    native = {"grep": "grep", "glob": "grep", "grep_search": "grep", "find_by_name": "grep", "list_dir": "list",
+              **{name: "read" for name in READ_TOOLS}}
     if tool in native:
         return native[tool]
     if tool not in SHELL:
@@ -270,7 +339,7 @@ def skill_paths(call, skill):
     command that prints a file (cat, head, sed...). A listing or a search of the path reads nothing."""
     tool = call["tool"].lower()
     target = r"""(?:^|(?<=[\s"'=(<>]))((?:[^\s"'=;&|()<>]*/)?""" + re.escape(skill) + r"""/SKILL\.md)(?=$|[\s"';&|)])"""
-    if tool in ("read", "read_file"):
+    if tool in READ_TOOLS:
         return re.findall(target, call["input"])
     if tool not in SHELL:
         return []

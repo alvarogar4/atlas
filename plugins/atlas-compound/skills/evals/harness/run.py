@@ -2,7 +2,7 @@
 to the user's folders on exit.
 
     uv run --no-project --quiet python -I run.py --plugin NAME --versions base=ref:origin/main new=path:FOLDER \\
-        --cases CASES.json [--workspace FOLDER] [--agents claude,codex,grok]
+        --cases CASES.json [--workspace FOLDER] [--agents claude,codex,grok,antigravity]
 
 Results go to the plugin's `.local/evals/<machine>/<run-id>/` (or --out). The agents work in a
 private work area outside every checkout, removed when the run ends. Standard library only.
@@ -583,6 +583,20 @@ def prepare_version(work, name, version, agents, codex_source, grok_source, off,
     return home
 
 
+def workspace_links(cwd, folder, plugin):
+    """Antigravity's workspace is its working folder, and the only thing the harness can point at the
+    version under test: no home of its own (it signs in from your home), no plugin switch. The
+    version's skills are linked in `.agents/skills` and the version itself in `.agents/plugins/<plugin>`.
+    The trial's file listing skips both: a linked folder is never walked (snapshot)."""
+    skills, plugins = cwd / ".agents/skills", cwd / ".agents/plugins"
+    skills.mkdir(parents=True)
+    plugins.mkdir()
+    if folder:
+        for skill, path in vs.skills(folder).items():
+            (skills / skill).symlink_to(path)
+        (plugins / plugin).symlink_to(folder)
+
+
 def grok_names(plugin, off):
     """Grok switches plugins off by name: the plugin's own, whatever is installed elsewhere, and
     the names of the other ids to switch off."""
@@ -718,6 +732,8 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
             home = fresh_home(run.work / f"grokhome-{name}")
             env["GROK_HOME"] = str(home)
             grok_env(env)  # after the suite's own variables
+        if agent == "antigravity":
+            workspace_links(cwd, version["folder"], run.plugin)
         argv = command(agent, prompt, cwd, version["folder"], run.workspace, run.models.get(agent), run.settings)
         LOG.info("Starting %s", base.name)
         meta = dict(agent=agent, version=name, case=case, rep=rep, started=now(), machine=run.machine)
@@ -885,7 +901,7 @@ def mark_stopped(out, status, **fields):
 def cli_version(agent, scratch=None):
     """The CLI's version line. Codex writes into its home even for `--version`: it gets `scratch`
     (an empty folder of the work area) as its home, never yours."""
-    binary = {"claude": "claude", "codex": "codex", "grok": "grok"}[agent]
+    binary = {"claude": "claude", "codex": "codex", "grok": "grok", "antigravity": "agy"}[agent]
     env = dict(os.environ, CODEX_HOME=str(scratch)) if agent == "codex" and scratch else None
     try:
         text = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=30,
@@ -1122,7 +1138,7 @@ def execute(run, journal, stop):
     found = {name: vs.skills(v["folder"]) for name, v in run.versions.items() if v["folder"]}
     bare = sorted(name for name, skills in found.items() if not skills)
     if bare and set(run.agents) & set(SKILLS_ONLY):
-        raise ValueError(f"{run.plugin} has no skill in version {', '.join(bare)}. Codex and Grok load a plugin's skills "
+        raise ValueError(f"{run.plugin} has no skill in version {', '.join(bare)}. Codex, Grok and Antigravity load a plugin's skills "
                          "and nothing else of it, so they cannot measure this plugin: run it with --agents claude")
     if not run.skip_smoke:
         if not run.smoke_skill:
@@ -1135,7 +1151,8 @@ def execute(run, journal, stop):
     # A copy of one of the plugin's skills in a user-scope skill folder loads in every arm, whatever
     # this run switches off.
     copies = vs.user_copies({skill for skills in found.values() for skill in skills},
-                            vs.grok_roots(run.grok_text) if "grok" in run.agents else ())
+                            [*(vs.grok_roots(run.grok_text) if "grok" in run.agents else ()),
+                             *(vs.antigravity_roots() if "antigravity" in run.agents else ())])
     for copy in copies:
         LOG.warning("%s holds a copy of %s: it loads in every arm, so the isolation gate will fail. Move it away for "
                     "the run.", copy["folder"], ", ".join(copy["skills"]))

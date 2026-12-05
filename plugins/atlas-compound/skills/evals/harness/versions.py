@@ -180,6 +180,14 @@ def grok_roots(config_text):
             *((str(p), Path(str(p)).expanduser()) for p in (paths if isinstance(paths, list) else [paths]))]
 
 
+def antigravity_roots():
+    """(label, folder) of the user-level skill folders Antigravity reads (~/.agents/skills is in
+    USER_SKILLS). It runs on your own home, so they are checked, never hidden; ~/.gemini/config/plugins
+    is walked whole, for each installed plugin's skills."""
+    return [("~/" + rel, Path.home() / rel) for rel in (".gemini/config/skills", ".gemini/skills",
+                                                        ".gemini/antigravity-cli/skills", ".gemini/config/plugins")]
+
+
 def held_below(root, names):
     """The names among these that a folder holds as a skill (a folder of that name with a SKILL.md), at any depth."""
     if root.name == "SKILL.md":

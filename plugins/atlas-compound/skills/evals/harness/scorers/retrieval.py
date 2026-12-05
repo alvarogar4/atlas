@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import shlex
 
-from agents import classify
+from agents import READ_TOOLS, classify
 from scorers import med, pct
 
 SEARCH = {"qmd_query", "qmd_search", "grep", "obsidian"}
@@ -29,9 +29,10 @@ def opened_notes(call, workspace):
     """Inspect read arguments, including quoted paths and a shell's explicit cd."""
     cmd = call["input"]
     cwd = Path(workspace)
-    if call["tool"].lower() in ("read", "read_file"):
+    if call["tool"].lower() in READ_TOOLS:
         args = json.loads(cmd)
-        words = [args.get("file_path") or args.get("target_file") or ""]
+        # Claude Code, Grok and Antigravity name the file in these arguments.
+        words = [args.get("file_path") or args.get("target_file") or args.get("Path") or ""]
     else:
         try:
             words = shlex.split(cmd)

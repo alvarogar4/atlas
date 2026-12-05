@@ -291,8 +291,10 @@ def classification():
         for cmd in cmds:
             check(agents.classify(dict(tool="Bash", input=cmd)), kind, cmd)
     for tool, kind in [("Skill","skill"), ("Read","read"), ("Glob","grep"), ("Grep","grep"),
-                       ("read_file","read"), ("list_dir","list"), ("grep","grep"), ("Task","other")]:
+                       ("read_file","read"), ("list_dir","list"), ("grep","grep"), ("Task","other"),
+                       ("view_file","read"), ("grep_search","grep"), ("find_by_name","grep"), ("invoke_subagent","other")]:
         check(agents.classify(dict(tool=tool, input="{}")), kind, tool)
+    check(agents.classify(dict(tool="run_command", input="rg -n quay /notes")), "grep", "Antigravity's shell is a shell")
     check(agents.unwrap('/bin/bash -lc "cat a.md"'), "cat a.md", "double quote wrapper")
     # Codex also wraps a command as `<shell> -c '...'`.
     for shell in ("/bin/zsh", "/bin/bash", "sh"):
@@ -314,6 +316,10 @@ def classification():
             ("Bash", "ls -l /w/.agents/skills/tally/SKILL.md", "tally", False), ("Bash", "test -f tally/SKILL.md && echo yes", "tally", False),
             ("command_execution", "/bin/zsh -lc 'cd /w && sed -n 1,80p .agents/skills/tally/SKILL.md'", "tally", True),
             ("read_file", '{"target_file":"/w/.grok/skills/tally/SKILL.md"}', "tally", True),
+            ("read_file", '{"Path":"/w/.agents/skills/tally/SKILL.md"}', "tally", True),
+            ("view_file", '{"Path":"/w/.agents/skills/tally/SKILL.md"}', "tally", True),
+            ("run_command", "cat /w/.agents/skills/tally/SKILL.md", "tally", True),
+            ("grep_search", '{"SearchPath":"/w/.agents/skills/tally/SKILL.md"}', "tally", False),
             ("Grep", '{"pattern":"x","path":"/p/skills/tally/SKILL.md"}', "tally", False)]:
         check(agents.loads_skill(dict(tool=tool, input=text), skill), loaded, f"loads_skill {tool} {text}")
     check((agents.canonical("opus"), agents.canonical("codex")), ("claude", "codex"), "the first harness's agent name still works")
@@ -329,6 +335,10 @@ def classification():
     check(agents.command("codex", "q", Path("/t"), Path("/v"), Path("/w"), "m1")[-3:], ["-m", "m1", "q"], "codex model")
     argv = agents.command("grok", "q", Path("/t"), Path("/v"), Path("/w"))
     check((argv[-2:], "--no-memory" in argv, "-m" in argv), (["--cwd", "/t"], True, False), "grok command line")
+    check(agents.command("agy", "q", Path("/t"), Path("/v"), Path("/w"), "gemini-4-hydrogen-low"),
+          ["agy", "-p", "q", "--output-format", "stream-json", "--model", "gemini-4-hydrogen-low", "--mode", "request-review"],
+          "antigravity command line, under its CLI's name too")
+    check("--model" in agents.command("antigravity", "q", Path("/t")), False, "antigravity with its default model")
     raises(ValueError, lambda: agents.command("other", "q", Path("/t")), "unknown agent")
 
 
@@ -709,6 +719,14 @@ def version_checks(tmp):
     check(vs.user_copies({"tally", "knot", "berth-log"}), [], "and none of them when no Grok runs")
     for rel in (".cursor", "team", "one"):
         shutil.rmtree(tmp / "home" / rel)
+    # Antigravity runs on your own home: its user-level skill folders, and each installed plugin's skills, are checked.
+    for rel in (".gemini/config/skills/tally", ".gemini/antigravity-cli/skills/knot", ".gemini/config/plugins/pier-notes/skills/berth-log"):
+        (tmp / "home" / rel).mkdir(parents=True)
+        (tmp / "home" / rel / "SKILL.md").write_text("# a copy\n")
+    check(vs.user_copies({"tally", "knot", "berth-log"}, vs.antigravity_roots()),
+          [dict(folder="~/.gemini/config/skills", skills=["tally"]), dict(folder="~/.gemini/antigravity-cli/skills", skills=["knot"]),
+           dict(folder="~/.gemini/config/plugins", skills=["berth-log"])], "the skill folders Antigravity reads, an installed plugin's included")
+    shutil.rmtree(tmp / "home/.gemini")
     raises(ValueError, lambda: vs.resolve(dict(kind="path", path=str(tmp / "nowhere")), PLUGIN, None, work), "missing folder", "No plugin folder")
     raises(ValueError, lambda: vs.resolve(dict(kind="path", path=str(single)), PLUGIN, None, work / "named"), "a folder of another plugin", "holds the plugin one-knot")
     # Nothing that resolves into the plugin's .local or into the results or hidden folders is copied, whatever link leads there.
@@ -1303,7 +1321,10 @@ def capture_checks(tmp):
             ("codex", '{"type":"item.completed","item":{"id":"m","type":"agent_message","text":"51"}}\n{"type":"turn.completed","usage":{}}', True),
             ("codex", '{"type":"item.completed","item":{"id":"m","type":"agent_message","text":"51"}}', False),
             ("grok", '{"type":"text","data":"51"}\n{"type":"end","stopReason":"end_turn"}', True), ("grok", '{"type":"text","data":"51"}', False),
-            ("grok", '{"type":"text","data":"51"}\n{"type":"end","stopReason":"cancelled"}', False), ("claude", "", False), ("codex", "not json", False)]:
+            ("grok", '{"type":"text","data":"51"}\n{"type":"end","stopReason":"cancelled"}', False), ("claude", "", False), ("codex", "not json", False),
+            ("antigravity", '{"event":"result","result":{"status":"SUCCESS","response":"51"}}', True),
+            ("antigravity", '{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"51"}}', False),
+            ("antigravity", '{"event":"result","result":{"status":"ERROR","response":""}}', False)]:
         (tmp / "stream.jsonl").write_text(stream)
         check(agents.parse(agent, tmp / "stream.jsonl", tmp / "none.times")["session_ok"], ok, f"{agent} session end: {stream[-40:]!r}")
     # Codex's other tools are calls too: a grader that looks at tool use or counts calls must see them.
@@ -1353,6 +1374,7 @@ def capture_checks(tmp):
         check((late.get("exit_code"), late["error"]), expected[:2], f"an update after the final one changes nothing: {final}")
         check(content.score(dict(answer="", calls=[shell], cost_usd=None, usage={}), dict(secs=1), dict(id="x", expect=dict(skill_loaded="tally")), dict(files=[]))["graders"],
               dict(skill_loaded=expected[2]), f"and it loads the skill only with exit code 0: {final}")
+    antigravity_stream(tmp, skill_md)
     base = tmp / "proof"
     check(agents.evidence(base), None, "no record and no listing: no evidence")
     agents.write_json(agents.artifact(base, ".record.json"), dict(answer="51", calls=[], session_ok=True))
@@ -1363,6 +1385,61 @@ def capture_checks(tmp):
     check(agents.evidence(base), None, "a record of a session that never ended is no evidence")
     agents.artifact(base, ".record.json").write_text("{half")
     check(agents.evidence(base), None, "a corrupt record is no evidence")
+
+
+def antigravity_stream(tmp, skill_md):
+    """An invented `agy --output-format stream-json` session, in the shape agy 1.5.25 writes: the
+    steps of the main conversation and of a subagent, calls that end DONE or ERROR, and a result."""
+    main, sub = "conv-main", "conv-sub"
+
+    def step(index, state, step_type, conversation=main, **more):
+        return dict(event="step_update", step_update=dict(conversation_id=conversation, step_index=index, state=state, step_type=step_type, **more))
+
+    def tool(index, state, name, parameters, conversation=main, **info):
+        return step(index, state, "tool", conversation, tool_name=name, tool_info=dict(name=name, parameters=parameters, **info))
+
+    usage = lambda i, o: dict(input_tokens=i, output_tokens=o, thinking_tokens=1, cache_read_tokens=10, total_tokens=i + o)
+    events = [
+        dict(event="init", conversation_id=main, init=dict(model="gemini-4-hydrogen-low", cwd="/t", tools=["run_command"], permission_mode="request-review")),
+        step(0, "DONE", "user_input"),
+        step(1, "DONE", "agent_response", duration_seconds=1.5, usage=usage(100, 5)),
+        tool(2, "ACTIVE", "run_command", dict(CommandLine=f"cat {skill_md}")),
+        tool(2, "DONE", "run_command", dict(CommandLine=f"cat {skill_md}"), output="Command exited with code 0.\n\nCommand output:\n# tally\r\n"),
+        step(3, "ACTIVE", "agent_response", text_delta="Thinking out loud"),
+        tool(4, "ACTIVE", "run_command", dict(CommandLine="ls /gone")),
+        tool(4, "ERROR", "run_command", dict(CommandLine="ls /gone"), error=dict(type="TOOL_ERROR", message="tool call denied by pre-tool hook:")),
+        tool(5, "DONE", "run_command", dict(CommandLine="grep -r quay /notes"), output="Command exited with code 1.\n"),
+        tool(6, "DONE", "run_command", dict(CommandLine="make"), output="Command exited with code 2.\n\nCommand output:\nno rule\r\n"),
+        tool(2, "ACTIVE", "read_file", dict(Path="/notes/quay.md"), conversation=sub),
+        tool(2, "DONE", "read_file", dict(Path="/notes/quay.md"), conversation=sub, output="8 lines, 239 bytes"),
+        step(3, "DONE", "agent_response", conversation=sub, text_delta="the subagent's own words", usage=usage(20, 2)),
+        tool(6, "DONE", "run_command", dict(CommandLine="make"), output="Command exited with code 0.\n"),
+        step(7, "ACTIVE", "agent_response", text_delta="Both screens "),
+        step(7, "DONE", "agent_response", text_delta="run v2.1.4.", duration_seconds=2.0, usage=usage(200, 9))]
+    stream = tmp / "agy.jsonl"
+    stream.write_text("\n".join(json.dumps(e) for e in events))
+    record = agents.parse("antigravity", stream, tmp / "none.times")
+    check((record["model"], record["answer"], record["session_ok"]), ("gemini-4-hydrogen-low", "Both screens run v2.1.4.", False),
+          "Antigravity: the model of init, the main conversation's text after the last call, and no session end without a result")
+    check(record["usage"], dict(input_tokens=320, output_tokens=16, thinking_tokens=3, cache_read_tokens=30, total_tokens=336),
+          "Antigravity usage: the sum over the steps that are done, the subagent's too")
+    check([(c["tool"], c["input"], c["error"], c.get("exit_code"), c["done"], agents.succeeded(c)) for c in record["calls"]],
+          [("run_command", f"cat {skill_md}", False, 0, True, True),
+           ("run_command", "ls /gone", True, None, True, False),
+           ("run_command", "grep -r quay /notes", False, 1, True, False),
+           ("run_command", "make", True, 2, True, False),
+           ("read_file", '{"Path":"/notes/quay.md"}', False, None, True, True)],
+          "Antigravity calls: one per conversation and step, an ERROR step or exit code above 1 is an error, nothing after the end changes a call")
+    check((record["calls"][1]["output"], [agents.loads_skill(c, "tally") for c in record["calls"]]),
+          ("tool call denied by pre-tool hook:", [True, False, False, False, False]), "the error's message is the output; the cat loads the skill")
+    check(list(retrieval.opened_notes(record["calls"][4], Path("/notes"))), ["quay.md"], "a read_file of a note opens it")
+    with stream.open("a") as f:
+        f.write("\n" + json.dumps(dict(event="result", result=dict(conversation_id=main, status="SUCCESS", response="Both screens run v2.1.4.",
+                                                                    num_turns=1, usage=dict(input_tokens=320, output_tokens=16)))))
+    record = agents.parse("agy", stream, tmp / "none.times")
+    check((record["agent"], record["answer"], record["session_ok"], record["usage"]),
+          ("antigravity", "Both screens run v2.1.4.", True, dict(input_tokens=320, output_tokens=16)),
+          "the result ends the session; its answer and its total usage are kept, never added to the steps'")
 
 
 EMITTER = r'''import json, os, sys, time
@@ -1407,6 +1484,17 @@ if agent == "codex":
     import tomllib
     assert "otel" not in tomllib.loads((codex / "config.toml").read_text()), "no exporter in the Codex config copy"
     (codex / "sessions").mkdir()
+if agent == "antigravity":
+    # No home of its own: the version is linked into the working folder, its workspace.
+    assert "CODEX_HOME" not in os.environ and "GROK_HOME" not in os.environ
+    links = Path(".agents")
+    want = [] if plugin_dir == "None" else [plugin]
+    assert [p.name for p in (links / "plugins").iterdir()] == want, "the version under test, and only it, as a workspace plugin"
+    assert all((links / "plugins" / p).resolve() == Path(plugin_dir).resolve() for p in want)
+    skills = sorted(p.name for p in (links / "skills").iterdir())
+    assert skills == ([] if plugin_dir == "None" else ["berth-log", "tally"]), skills
+    assert all((links / "skills" / s / "SKILL.md").resolve().is_relative_to(Path(plugin_dir).resolve()) for s in skills)
+here = lambda: [n for n in os.listdir(".") if not (agent == "antigravity" and n == ".agents")]
 if (gate / "hang").exists():
     Path("ready").write_text(str(os.getpid()))
     time.sleep(60)
@@ -1414,9 +1502,9 @@ loaded = [] if plugin_dir == "None" else [dict(name=plugin, path=plugin_dir, sou
 calls = []  # (tool, input, output) in Claude Code's terms; shell commands for the other two
 answer = "Both screens run v2.1.4. areas/log/2030-03-11.md"
 if prompt.startswith("Load the skill"):
-    assert os.listdir(".") == [], "a fresh working folder"
+    assert here() == [], "a fresh working folder"
     skill = prompt.split('"')[1]
-    path = str(Path.cwd().parent / ".agents/skills" / skill / "SKILL.md")
+    path = str((Path.cwd() if agent == "antigravity" else Path.cwd().parent) / ".agents/skills" / skill / "SKILL.md")
     answer = "NONE" if plugin_dir == "None" else path
     if plugin_dir != "None" and agent != "claude" and not (gate / "unread").exists():
         calls.append(("Bash", "cat " + path, "# skill"))
@@ -1429,7 +1517,7 @@ elif prompt.startswith("Reply with the single word READY"):
 elif (gate / "quota").exists() and "weekly skiff" in prompt:
     sys.exit("usage limit")
 elif "berth log" in prompt:
-    assert os.listdir(".") == ["berths.md"], "only this case's own files"
+    assert here() == ["berths.md"], "only this case's own files"
     answer = "I could not find a berth log format."
     if plugin_dir != "None":
         calls.append(("Skill", dict(skill=plugin + ":berth-log"), "Loaded"))
@@ -1437,7 +1525,7 @@ elif "berth log" in prompt:
         Path("log/2030-03-14.md").write_text("06:10 Heron left berth 4\n")
         answer = "Logged: Heron left berth 4 at 06:10."
 elif "17 times" in prompt:
-    assert os.listdir(".") == [], "no file of another trial"
+    assert here() == [], "no file of another trial"
     answer = "51"
     if (gate / "leak").exists() and version == "new":
         loaded = [dict(name=plugin, path="/elsewhere/" + plugin, source=plugin + "@side-market")]
@@ -1456,6 +1544,15 @@ elif agent == "codex":
         events.append(dict(type="item.completed", item=dict(id=f"i{i}", type="command_execution", command=args, aggregated_output=output, exit_code=0)))
     events.append(dict(type="item.completed", item=dict(id="m", type="agent_message", text=answer)))
     events.append(dict(type="turn.completed", usage={}))
+elif agent == "antigravity":
+    events.append(dict(event="init", conversation_id="c", init=dict(model="gemini-fixture", cwd=os.getcwd(), tools=[], permission_mode="request-review")))
+    for i, (tool, args, output) in enumerate(calls):
+        name, parameters = ("run_command", dict(CommandLine=args)) if isinstance(args, str) else (tool, args)
+        events.append(dict(event="step_update", step_update=dict(conversation_id="c", step_index=i, state="DONE", step_type="tool", tool_name=name,
+                                                                 tool_info=dict(name=name, parameters=parameters, output="Command exited with code 0.\n" + output))))
+    events.append(dict(event="step_update", step_update=dict(conversation_id="c", step_index=len(calls), state="DONE", step_type="agent_response",
+                                                             text_delta=answer, usage=dict(input_tokens=103, output_tokens=24))))
+    events.append(dict(event="result", result=dict(conversation_id="c", status="SUCCESS", response=answer, usage=dict(input_tokens=103, output_tokens=24))))
 else:
     for i, (tool, args, output) in enumerate(calls):
         events.append(dict(type="tool_call", toolCallId=f"c{i}", toolName="run_terminal_command", rawInput=dict(command=args)))
@@ -1757,6 +1854,18 @@ def runner_cli(tmp, repo):
     manifest = agents.load_json(homes / "manifest.json")
     check((result.returncode, manifest["counts"], manifest["smoke"]), (0, dict(ok=8), {f"{a}/{v}": "ok" for a in ("grok", "codex") for v in ("none", "new")}),
           f"smoke checks and repeats each run on a fresh home: {result.stderr[-400:]}")
+    # Antigravity: the version linked into each trial's working folder, the links gone with it, the trial's files without them.
+    (gate / "argv.jsonl").unlink(missing_ok=True)
+    agy = tmp / "agy-out"
+    result = subprocess.run(base + [*small[:-1], "1", "--versions", "none", "new=ref:HEAD", "--agents", "agy", "--smoke-skill", "tally",
+                                    "--parallel", "1", "--out", agy], cwd=tmp, env=env, capture_output=True, text=True)
+    manifest = agents.load_json(agy / "manifest.json")
+    check((result.returncode, manifest["counts"], manifest["smoke"], manifest["agents"]["antigravity"]["model_id"]),
+          (0, dict(ok=2), {"antigravity/none": "ok", "antigravity/new": "ok"}, "gemini-fixture"),
+          f"an Antigravity run: smoke checks and trials pass on the links: {result.stderr[-400:]}")
+    started = [json.loads(line) for line in (gate / "argv.jsonl").read_text().splitlines()]
+    check({tuple(a[:1] + a[-2:]) for a in started}, {("agy", "--mode", "request-review")}, "every trial starts agy, in request-review mode")
+    check([agents.load_json(p) for p in sorted((agy / "raw/runs").glob("*.files.json"))], [[], []], "the links are no file of the trial")
     (gate / "serial").unlink()
     (tmp / "home/.grok/auth.json").unlink()
     # A Grok record saved before shell calls kept their exit code is parsed again from its stream.
