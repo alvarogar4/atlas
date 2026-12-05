@@ -12,8 +12,9 @@ another machine's files are copied in. Once the tables are loaded DuckDB is lock
 cannot read or write a file, load an extension, run a shell command or reach the network. The
 SQL goes to DuckDB on its standard input, never as an argument. What a query writes is a private
 work folder in the temp folder (the tables' rows, DuckDB's own home and temp files), removed when
-it ends, and by the next query if a killed one left it. Nothing leaves this computer. The tables
-and views are described in ../reference/schema.md.
+it ends, and by the next query if a killed one left it: only a folder that holds the mark a query
+writes in its own folder first. Nothing leaves this computer. The tables and views are described
+in ../reference/schema.md.
 """
 import sys
 
@@ -41,8 +42,9 @@ MONTH = re.compile(r"\d{4}-\d{2}\Z")
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?)?\Z")
 READ_MAX = 8 * 1024 * 1024  # bytes read of a manifest or of one derived file; a larger one is skipped, and said so
 ENTRY_MAX = 256 * 1024      # bytes read of a feedback entry
-LOG_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.jsonl\Z")  # the names the hook gives a session's file
+LOG_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.jsonl\Z")  # the names the hook gives a session's file (log_record.STEM)
 WORK = "atlas-analytics-"   # the prefix of a query's work folder, followed by the pid that made it
+MARK = ".atlas-analytics-work"  # the file a query writes first in its work folder: a stale folder is removed only with it
 SKIPPED = {}                # input files left out of this query: reason → [count, one of them], said on stderr
 INSTALL = "DuckDB is not installed. Install it: `brew install duckdb` on macOS, the installer from https://duckdb.org elsewhere."
 
@@ -66,19 +68,29 @@ EVENTS = (
 # new manifest field): each extra key becomes a column of its own, so it never breaks a query.
 RUNS = (("run_id", "VARCHAR"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"), ("suite", "VARCHAR"), ("scorer", "VARCHAR"),
         ("status", "VARCHAR"), ("complete", "BOOLEAN"), ("started", "TIMESTAMPTZ"), ("ended", "TIMESTAMPTZ"),
-        ("versions", "JSON"), ("agents", "JSON"), ("place", "VARCHAR"), ("folder", "VARCHAR"))
+        ("loaded", "BOOLEAN"), ("versions", "JSON"), ("agents", "JSON"), ("place", "VARCHAR"), ("folder", "VARCHAR"))
 TRIALS = (("run_id", "VARCHAR"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"), ("suite", "VARCHAR"), ("agent", "VARCHAR"),
           ("model", "VARCHAR"), ("version", "VARCHAR"), ("case_id", "VARCHAR"), ("kind", "VARCHAR"), ("split", "VARCHAR"),
           ("rep", "BIGINT"), ("status", "VARCHAR"), ("secs", "DOUBLE"), ("passed", "BOOLEAN"), ("complete", "BOOLEAN"),
-          ("folder", "VARCHAR"))
+          ("loaded", "BOOLEAN"), ("folder", "VARCHAR"))
 PAIRS = (("run_id", "VARCHAR"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"), ("suite", "VARCHAR"), ("level", "VARCHAR"),
          ("agent", "VARCHAR"), ("case_id", "VARCHAR"), ("rep", "BIGINT"), ("a", "VARCHAR"), ("b", "VARCHAR"),
-         ("winner", "VARCHAR"), ("complete", "BOOLEAN"), ("folder", "VARCHAR"))
-FEEDBACK = (("id", "VARCHAR"), ("date", "DATE"), ("created", "TIMESTAMPTZ"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"),
-            ("repo", "VARCHAR"), ("category", "VARCHAR"), ("status", "VARCHAR"), ("title", "VARCHAR"), ("issue", "BIGINT"),
+         ("winner", "VARCHAR"), ("complete", "BOOLEAN"), ("loaded", "BOOLEAN"), ("folder", "VARCHAR"))
+FEEDBACK = (("id", "VARCHAR"), ("date", "DATE"), ("created", "TIMESTAMPTZ"), ("machine", "VARCHAR"), ("agent", "VARCHAR"),
+            ("plugin", "VARCHAR"), ("repo", "VARCHAR"), ("category", "VARCHAR"), ("status", "VARCHAR"), ("title", "VARCHAR"), ("issue", "BIGINT"),
             ("issue_url", "VARCHAR"), ("pr", "VARCHAR"), ("applied", "TIMESTAMPTZ"), ("dismissed", "TIMESTAMPTZ"),
             ("reason", "VARCHAR"), ("session", "VARCHAR"), ("filename", "VARCHAR"))
 SKILLS = (("plugin", "VARCHAR"), ("skill", "VARCHAR"))
+
+# A shell command that prints a skill's SKILL.md: a reader, after an optional `cd <folder> &&`,
+# with the file as one whole word of its own (quoted or not). A word is a quoted string or a run
+# of characters that ends at a space, a quote, `;`, `&`, `|`, `<` or `>`, so a path inside a quoted
+# `sed` script or after a pipe is never one. The skill's name is the first group.
+WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'";&|<>])+"""
+SKILL_FILE = r"""['"]?(?:[^\s'";&|<>=-][^\s'";&|<>=]*/)?skills/([A-Za-z0-9][\w.-]*)/SKILL\.md['"]?(?:\s|[|;&<>]|$)"""
+SHELL_READ = (r"^\s*(?:cd\s+" + WORD + r"\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)(?:\s+" + WORD + r")*?\s+"
+              + SKILL_FILE)
+SED_SCRIPT = r"^\s*(?:cd\s+" + WORD + r"\s*&&\s*)?sed\s(?:.*\s)?(?:-[ef]|--file|--expression)(?:\s+|=)" + SKILL_FILE  # the file is sed's script, not its input
 
 VIEWS = r"""
 -- Events with `root`: the session an event belongs to. Grok gives a subagent a session of its
@@ -139,7 +151,9 @@ GROUP BY machine, agent, root;
 -- A skill load, however the harness did it: the Skill tool (Claude Code), a command the user
 -- typed that names a plugin's skill, or a read of a skill's SKILL.md that did not fail (how Codex
 -- and Grok load one): the read tool on it, or a shell command that prints it (`cat`, `sed`,
--- `head`...). A command that only names the file (`ls`, `grep`, `echo`) is no load.
+-- `head`...) with the file as one of its own words, after a `cd <folder> &&` too. A command that
+-- only names the file (`ls`, `grep`, `echo`), a word inside a quoted `sed` script, a `sed -f`
+-- script and a word after a pipe or a `;` are no load.
 CREATE VIEW skill_loads AS
 SELECT ts, machine, agent, session, repo, skill, CASE WHEN contains(skill, ':') THEN split_part(skill, ':', 1) END AS plugin,
        split_part(skill, ':', -1) AS name, how, in_subagent, agent_type
@@ -151,12 +165,12 @@ FROM (
   FROM prompts WHERE command IS NOT NULL
     AND (contains(command, ':') OR command IN (SELECT skill FROM plugin_skills))
   UNION ALL
-  SELECT ts, machine, agent, session, repo, regexp_extract(COALESCE(path, command), '/skills/([A-Za-z0-9][\w.-]*)/SKILL\.md', 1),
+  SELECT ts, machine, agent, session, repo, CASE WHEN tool_class = 'read'
+           THEN regexp_extract(path, '/skills/([A-Za-z0-9][\w.-]*)/SKILL\.md$', 1) ELSE regexp_extract(command, {SHELL_READ}, 1) END,
          'read', in_subagent, agent_type
   FROM tool_calls WHERE ok IS DISTINCT FROM false AND (
     (tool_class = 'read' AND regexp_matches(path, '/skills/[A-Za-z0-9][\w.-]*/SKILL\.md$'))
-    OR (tool_class = 'shell' AND regexp_matches(command,
-        '^\s*(cat|bat|head|tail|nl|less|more|sed)\s[^|;&<>]*/skills/[A-Za-z0-9][\w.-]*/SKILL\.md([\s''"]|$)')))
+    OR (tool_class = 'shell' AND regexp_matches(command, {SHELL_READ}) AND NOT regexp_matches(command, {SED_SCRIPT})))
 );
 
 -- One row per subagent: the launch (the agent tool's record, with what the harness reported
@@ -192,9 +206,9 @@ SELECT ts, machine, agent, session, repo, tool AS via, tool_use_id, in_subagent,
        item.kind AS kind, item.tool AS tool, item.query AS query, item.paths AS paths, item.hits AS hits, item."exit" AS "exit"
 FROM (SELECT *, unnest(lookup) AS item, generate_subscripts(lookup, 1) AS n FROM tool_calls WHERE lookup IS NOT NULL);
 
-CREATE VIEW eval_trials AS SELECT * FROM eval_trials_all WHERE complete;
-CREATE VIEW eval_pairs AS SELECT * FROM eval_pairs_all WHERE complete;
-"""
+CREATE VIEW eval_trials AS SELECT * FROM eval_trials_all WHERE complete AND loaded;
+CREATE VIEW eval_pairs AS SELECT * FROM eval_pairs_all WHERE complete AND loaded;
+""".replace("{SHELL_READ}", "'" + SHELL_READ.replace("'", "''") + "'").replace("{SED_SCRIPT}", "'" + SED_SCRIPT.replace("'", "''") + "'")
 
 
 class Stop(Exception):
@@ -257,16 +271,18 @@ def sources() -> dict:
         data = cc.data_dir(create=False)
         plugins = cc.plugins()
         repos = cc.repos()
-        machine = cc.machine()
+        machine = cc.machine(env=False)  # as the log hook reads it: an ATLAS_MACHINE exported in a shell is not this machine's tag
     except cc.ConfigError as exc:
         raise Stop(f"The Atlas config cannot be used: {exc}") from exc
     evals = [dict(plugin=plugin, place="plugin", folder=cc.local_dir(source, "evals", create=False), depth=2)
              for plugin, (source, _) in sorted(plugins.items())]
     evals.append(dict(plugin=None, place="data", folder=data / "evals", depth=3))  # runs of a plugin with no configured source
     # Entries about a checkout as a whole sit at its root, entries about a plugin beside its
-    # source. A checkout that is one plugin is both: its folder is listed once, under the plugin.
+    # source, in every checkout that lists it (the feedback tool may write to any of them). A
+    # checkout that is one plugin is both: its folder is listed once, under the plugin.
     owners = {cc.local_dir(root, "feedback", create=False): None for root in repos}
-    owners.update({cc.local_dir(source, "feedback", create=False): plugin for plugin, (source, _) in sorted(plugins.items())})
+    for root in repos:
+        owners.update({cc.local_dir(source, "feedback", create=False): plugin for plugin, source in sorted(cc.catalog(root).items())})
     feedback = [dict(plugin=plugin, folder=folder) for folder, plugin in owners.items()]
     return dict(config=cc.config_path(), machine=machine, data=data, logs=data / "logs", evals=evals, feedback=feedback,
                 plugins={plugin: source for plugin, (source, _) in sorted(plugins.items())})
@@ -284,10 +300,11 @@ def read_text(path: Path, root: Path, limit: int, what: str):
     except OSError:
         skip(path, f"{what}: a link, or cannot be read")
         return None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):  # a folder or a pipe with the name of an input: checked before it is read
+        os.close(fd)
+        skip(path, f"{what}: not a regular file")
+        return None
     with os.fdopen(fd, "rb") as f:
-        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-            skip(path, f"{what}: not a regular file")
-            return None
         try:
             raw = f.read(limit + 1)
         except OSError:
@@ -299,27 +316,56 @@ def read_text(path: Path, root: Path, limit: int, what: str):
     return raw.decode("utf-8", "replace")
 
 
-def json_lines(path: Path, root: Path) -> list:
-    """The objects of a JSON Lines file; a line that is not a JSON object is skipped. No file: no rows."""
+def sound(value) -> bool:
+    """Whether a parsed value can be written out again as UTF-8 JSON: JSON can carry a lone
+    surrogate (`"\\ud800"`), which no UTF-8 file can hold."""
+    try:
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except (UnicodeEncodeError, RecursionError, ValueError):
+        return False
+    return True
+
+
+UNSOUND = "text that cannot be written as UTF-8 (a lone surrogate)"
+PARTIAL = "the run is left out of eval_trials and eval_pairs"
+
+
+def json_lines(path: Path, root: Path, needed: bool) -> tuple:
+    """(the objects of a JSON Lines file, whether all of it was read). A file that is missing,
+    cannot be read or has a line that is not a JSON object is not whole, and said so (a missing
+    one only when `needed`: a run still going has none yet). A blank line is no row."""
     if not os.path.lexists(path):
-        return []
-    rows = []
-    for line in (read_text(path, root, READ_MAX, "derived file of an eval run") or "").splitlines():
+        if needed:
+            skip(path, f"derived file of an eval run marked complete: missing, so {PARTIAL}")
+        return [], False
+    text = read_text(path, root, READ_MAX, "derived file of an eval run")
+    if text is None:
+        return [], False
+    rows, bad = [], 0
+    for line in text.splitlines():
+        if not line.strip():
+            continue
         try:
             row = json.loads(line)
         except (ValueError, RecursionError):
-            continue
-        if isinstance(row, dict):
+            row = None
+        if isinstance(row, dict) and sound(row):
             rows.append(row)
-    return rows
+        else:
+            bad += 1
+    if bad:
+        skip(path, f"derived file of an eval run: a line that is not a JSON object, or {UNSOUND}, so {PARTIAL}")
+    return rows, not bad
 
 
 def eval_rows(places: list):
     """(runs, trials, pairs) as rows, and per place what was found. A run is a folder with a
-    manifest.json that parses; its trials and pairs carry the run's `complete` flag."""
+    manifest.json that parses; its trials and pairs carry the run's `complete` flag, and `loaded`:
+    whether both derived files were there and read whole. Whose run it is (its machine and run
+    id) comes from its folder, whatever a file says."""
     runs, trials, pairs = [], [], []
     for place in places:
-        place.update(runs=0, complete=0, unreadable=0)
+        place.update(runs=0, complete=0, unreadable=0, not_loaded=0)
         if not place["folder"].is_dir():
             continue
         for path in sorted(place["folder"].glob("/".join(["*"] * place["depth"]) + "/manifest.json")):
@@ -328,6 +374,9 @@ def eval_rows(places: list):
                 manifest = json.loads(text) if text is not None else None
             except (ValueError, RecursionError):
                 manifest = []
+            if isinstance(manifest, dict) and not sound(manifest):
+                skip(path, f"eval manifest: {UNSOUND}")
+                manifest = None
             if not isinstance(manifest, dict):
                 if manifest is not None:
                     skip(path, "eval manifest: not a JSON object")
@@ -335,19 +384,21 @@ def eval_rows(places: list):
                 continue
             folder = path.parent
             complete = manifest.get("complete") is True
-            manifest.update(complete=complete, place=place["place"], folder=str(folder))
-            manifest.setdefault("run_id", folder.name)
-            manifest.setdefault("machine", folder.parent.name)
+            derived = {file: json_lines(folder / "derived" / file, place["folder"], complete) for file in ("trials.jsonl", "pairs.jsonl")}
+            loaded = all(whole for _, whole in derived.values())
+            owner = dict(run_id=folder.name, machine=folder.parent.name)
+            manifest.update(owner, complete=complete, loaded=loaded, place=place["place"], folder=str(folder))
             manifest.setdefault("plugin", place["plugin"] or folder.parent.parent.name)
             runs.append(manifest)
             place["runs"] += 1
             place["complete"] += complete
+            place["not_loaded"] += not loaded
             models = manifest.get("agents") if isinstance(manifest.get("agents"), dict) else {}
             for rows, file in ((trials, "trials.jsonl"), (pairs, "pairs.jsonl")):
-                for row in json_lines(folder / "derived" / file, place["folder"]):
-                    for key in ("run_id", "machine", "plugin", "suite"):
+                for row in derived[file][0]:
+                    for key in ("plugin", "suite"):
                         row.setdefault(key, manifest.get(key))
-                    row.update(complete=complete, folder=str(folder))
+                    row.update(owner, complete=complete, loaded=loaded, folder=str(folder))
                     row.setdefault("case_id", row.get("case"))  # `case` is a word of SQL: the same value under a name that needs no quotes
                     if file == "trials.jsonl" and row.get("model") is None:  # the model the agent's CLI reported for the run
                         agent = models.get(row.get("agent")) if isinstance(row.get("agent"), str) else None
@@ -380,7 +431,27 @@ def front_matter(text: str) -> dict:
 # The session line of an entry's private part, as the feedback tool reads it; the issue text
 # that follows the marker is not the entry's own record.
 SESSION = re.compile(r"(?im)^[\s>*-]*session id[*\s]*:[*\s]*`?([A-Za-z0-9][\w.:-]{5,127})`?\s*$")
+AGENT = re.compile(r"(?im)^[\s>*-]*agent[*\s]*:[*\s]*(.+?)\s*$")  # `- Agent: Claude Code`: the harness, as the log names it
 ISSUE_PART = "<!-- issue-body:begin -->"
+RENAMED = {"wrong-approach": "wrong-pattern", "skipped-step": "missing-check"}  # older category names, as the feedback tool maps them
+
+
+def harness(line) -> str:
+    """claude, codex or grok from an entry's `Agent:` line, when it names one of them only."""
+    named = [agent for agent in ("claude", "codex", "grok") if line and agent in line.lower()]
+    return named[0] if len(named) == 1 else None
+
+
+def issue_number(meta: dict):
+    """The issue's number: `issue_number`, else the `/issues/<n>` part of an older entry's `issue`
+    address, or an `issue` that is a number."""
+    if meta.get("issue_number"):
+        found = re.search(r"\d{1,18}", meta["issue_number"])
+    elif "://" in (meta.get("issue") or ""):
+        found = re.search(r"/issues/(\d{1,18})(?![\d])", meta["issue"])
+    else:
+        found = re.fullmatch(r"\s*#?(\d{1,18})\s*", meta.get("issue") or "")
+    return int(found.group(found.lastindex or 0)) if found else None
 
 
 def feedback_rows(places: list) -> list:
@@ -396,20 +467,26 @@ def feedback_rows(places: list) -> list:
             if text is None:
                 continue
             meta = front_matter(text)
-            stem = re.sub(r"-[0-9a-f]{8}\Z", "", path.stem)  # <date>-<words of the title>-<id>: the id is not part of the title
+            ident = meta.get("id") or ""
+            # <date>-<words of the title>-<id>: the id is not part of the title, when it is this entry's id
+            stem = path.stem[:-len(ident) - 1] if ident and path.stem.endswith("-" + ident) else path.stem
             day = next((m.group(0) for m in (re.match(r"\d{4}-\d{2}-\d{2}", v or "") for v in (
                 meta.get("date"), meta.get("created"), path.name)) if m), None)
-            number = re.search(r"\d{1,18}", meta.get("issue_number") or meta.get("issue") or "")
-            session = SESSION.search(text.split(ISSUE_PART, 1)[0])
+            private = text.split(ISSUE_PART, 1)[0]
+            session, agent = SESSION.search(private), AGENT.search(private)
             session = session.group(1) if session and session.group(1).lower() not in ("not known", "unknown") else None
-            rows.append(dict(
-                id=meta.get("id") or None, date=day, created=meta.get("created") or None,
-                machine=path.parent.name, plugin=meta.get("plugin") or place["plugin"], repo=meta.get("repo") or None,
-                category=meta.get("category") or None, status=meta.get("status") or None, title=meta.get("title") or stem,
-                issue=int(number.group(0)) if number else None,
+            row = dict(
+                id=ident or None, date=day, created=meta.get("created") or None, machine=path.parent.name,
+                agent=harness(agent.group(1) if agent else None), plugin=meta.get("plugin") or place["plugin"],
+                repo=meta.get("repo") or None, category=RENAMED.get(meta.get("category"), meta.get("category") or None), status=meta.get("status") or None,
+                title=meta.get("title") or stem, issue=issue_number(meta),
                 issue_url=meta.get("issue_url") or (meta.get("issue") if "://" in (meta.get("issue") or "") else None),
                 pr=meta.get("pr") or None, applied=meta.get("applied") or None, dismissed=meta.get("dismissed") or None,
-                reason=meta.get("reason") or None, session=session, filename=str(path)))
+                reason=meta.get("reason") or None, session=session, filename=str(path))
+            if not sound(row):
+                skip(path, f"feedback entry: {UNSOUND}")
+                continue
+            rows.append(row)
             place["entries"] += 1
     return rows
 
@@ -563,14 +640,26 @@ def quiet(stderr: str) -> str:
     return "\n".join(line for line in lines if line.strip() and not line.startswith(("-- Loading resources from", "hint: ")))
 
 
+def make_work(temp: Path) -> Path:
+    """A query's private work folder in the temp folder, with its mark written first."""
+    work = Path(tempfile.mkdtemp(prefix=f"{WORK}{os.getpid()}-", dir=temp))
+    os.close(os.open(work / MARK, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+    return work
+
+
 def sweep(temp: Path) -> None:
     """Remove the work folders that earlier queries left behind when they were killed: this
-    user's, named after a process that is no longer running."""
+    user's, in the temp folder, named after a process that is no longer running, and holding the
+    mark a query writes in its own folder (a regular file of this user's). A folder that only has
+    the name is never removed."""
     for folder in temp.glob(WORK + "*"):
         pid = re.match(re.escape(WORK) + r"(\d+)-", folder.name)
         try:
             info = os.lstat(folder)
             if not pid or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or int(pid.group(1)) == os.getpid():
+                continue
+            mark = os.lstat(folder / MARK)
+            if not stat.S_ISREG(mark.st_mode) or mark.st_uid != os.getuid():
                 continue
             os.kill(int(pid.group(1)), 0)
         except ProcessLookupError:
@@ -591,7 +680,7 @@ def run(sql: str, output: str, since) -> int:
     sweep(temp)
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, ended)
-    work = Path(tempfile.mkdtemp(prefix=f"{WORK}{os.getpid()}-", dir=temp))
+    work = make_work(temp)
     try:
         if re.search(r"[*?\[]", str(work)):
             raise Stop(f"The temp folder {work} has a `*`, a `?` or a `[` in its path: set TMPDIR to another folder.")
@@ -635,7 +724,7 @@ def paths() -> dict:
         log=dict(folder=str(found["logs"]), files=sum(m["files"] for m in machines.values()),
                  bytes=sum(m["bytes"] for m in machines.values()), machines=machines),
         evals=[dict(plugin=p["plugin"], place=p["place"], folder=str(p["folder"]), runs=p["runs"], complete=p["complete"],
-                    unreadable=p["unreadable"]) for p in found["evals"]],
+                    not_loaded=p["not_loaded"], unreadable=p["unreadable"]) for p in found["evals"]],
         feedback=[dict(plugin=p["plugin"], folder=str(p["folder"]), entries=p["entries"]) for p in found["feedback"]],
         plugins={plugin: str(source) for plugin, source in found["plugins"].items()},
         skipped=[dict(reason=reason, count=count, example=example) for reason, (count, example) in sorted(SKIPPED.items())])

@@ -16,7 +16,8 @@ below is invented; the real config, the real home and the network are never touc
                                     codex.jsonl, grok.jsonl) through the hook and run every
                                     cookbook query on what it logged
 
-The checks that need DuckDB are skipped, and counted as skipped, when `duckdb` is not installed.
+The checks that need DuckDB are skipped, and counted as skipped, when `duckdb` is not installed;
+those of pull.py, when `rsync` is not. Every other check runs without either.
 """
 import sys
 
@@ -167,7 +168,7 @@ class Log:
         record = log_record.build(event, self.machine, brain=lambda: self.brain, now=when)
         folder = self.data / "logs" / self.machine / record["ts"][:7]
         folder.mkdir(parents=True, exist_ok=True)
-        with open(folder / f"{cc.safe_name(record['session'])}.jsonl", "ab") as f:
+        with open(folder / f"{log_record.stem(record['session'])}.jsonl", "ab") as f:
             f.write(log_record.encode(record))
 
 
@@ -293,7 +294,13 @@ def generate(world: World, tmp: Path, now: float) -> Path:
     # laptop also has (the latest session of all is one of them), and a record whose `machine`
     # says another machine than the folder it sits in.
     other = tmp / "server-data"
-    far = Log(other, "server")
+    far = Log(other, "server", brain)
+    t = now - 3 * DAY  # at the laptop's S1 moments: the same day
+    far.add(t + 1, claude(S1, "UserPromptSubmit", "/srv/work", prompt="/demo-plugin:demo here too"))
+    far.add(t + 4, claude(S1, "PostToolUse", "/srv/work", tool_name="Skill", tool_use_id="t5-1", duration_ms=5,
+                          tool_input={"skill": "demo-plugin:demo"}, tool_response={"success": True}))
+    far.add(t + 9, claude(S1, "PostToolUse", "/srv/work", tool_name="Read", tool_use_id="t5-2", duration_ms=4,
+                          tool_input={"file_path": str(brain / "inbox" / "a.md")}, tool_response={"file": {"numLines": 1}}))
     t = now - DAY + 3600
     far.add(t, claude(S4, "SessionStart", "/srv/work", source="startup"))
     far.add(t + 1, claude(S4, "UserPromptSubmit", "/srv/work", prompt="/clear"))
@@ -349,7 +356,8 @@ def generate_evals(world: World, source: Path):
         trials=[dict(run_id=loose, machine="laptop", plugin="loose-plugin", suite="loose", agent="codex", version="v1", case="k1",
                      rep=1, status="ok", secs=3.5, passed=True, score=0.75, failed=[]),
                 dict(run_id=loose, agent="codex", version="v1", case="k2", rep="two", status="ok", secs="slow", passed="yes",
-                     score=1)])
+                     score=1)],
+        pairs=[dict(run_id=loose, level="case", agent="codex", case="k1", a="v1", b="v1", winner="tie")])
     (world.data / "evals" / "loose-plugin" / "laptop" / loose / "derived" / "trials.jsonl").open("a").write("not JSON\n[1]\n")
     real_evals(world)
 
@@ -382,14 +390,15 @@ def real_evals(world: World):
         os.environ["ATLAS_CONFIG"] = config
 
 
-def entry(folder: Path, session: str, issue_session: str = None, **meta):
+def entry(folder: Path, session: str, issue_session: str = None, agent: str = "Claude Code", **meta):
     """An entry written by the feedback tool's own functions (the name `save` gives it, the text
     `save` and `mark` write), from the tool's entry template: the private part names `session`,
     and the issue text, which is not the entry's own record, may name another."""
     folder.mkdir(parents=True, exist_ok=True)
-    meta = {"machine": "laptop", "repo": "example/tool-shed", "category": "skipped-step", **meta}
+    meta = {"machine": "laptop", "repo": "example/tool-shed", "category": "skipped-step", **meta}  # an older category name
     private = (PLUGIN / "skills" / "feedback" / "templates" / "entry.md").read_text(encoding="utf-8")
-    private = private.replace("{Title}", meta["title"]).replace("{the id, or not known}", session)
+    private = private.replace("{Title}", meta["title"]).replace("{the id, or not known}", session).replace(
+        "{Claude Code, Codex, Grok or another}", agent)
     issue = "## What happened\n\nThe skill skipped a step.\n" + (f"\n- Session id: {issue_session}\n" if issue_session else "")
     path = folder / fb.entry_name(meta, meta["title"])
     path.write_text(fb.render_entry(meta, private, issue), encoding="utf-8")
@@ -435,9 +444,21 @@ def test_units(tmp: Path):
           "no frontmatter, and Windows line ends")
     entries = tmp / "units" / "feedback" / "box-a"
     entries.mkdir(parents=True)
-    (entries / "2030-01-08-the-words-of-a-title-0123abcd.md").write_text("---\nstatus: draft\nmachine: elsewhere\n---\n", encoding="utf-8")
+    (entries / "2030-01-08-the-words-of-a-title-0123abcd.md").write_text("---\nid: 0123abcd\nstatus: draft\nmachine: elsewhere\n---\n",
+                                                                         encoding="utf-8")
+    (entries / "2030-01-09-ends-like-an-id-deadbeef.md").write_text("---\nstatus: draft\n---\n", encoding="utf-8")
     check([(r["title"], r["machine"]) for r in query.feedback_rows([dict(plugin=None, folder=entries.parent)])],
-          [("2030-01-08-the-words-of-a-title", "box-a")], "an entry without a title: the file name without its id; the machine is its folder's")
+          [("2030-01-08-the-words-of-a-title", "box-a"), ("2030-01-09-ends-like-an-id-deadbeef", "box-a")],
+          "an entry without a title: the file name, less the entry's own id only; the machine is its folder's")
+    check([query.issue_number(m) for m in ({"issue": "https://github.com/team2/demo/issues/17"}, {"issue": "#12"}, {"issue": "see 3"},
+                                           {"issue_number": "40", "issue": "https://github.com/team2/demo/issues/17"},
+                                           {"issue": "https://github.com/team2/demo/pull/5"})],
+          [17, 12, None, 40, None], "an issue number: issue_number, else the /issues/<n> part of the address, never another number in it")
+    check([query.harness(v) for v in ("Claude Code", "codex", "Grok 4", "{Claude Code, Codex, Grok or another}", "another", None)],
+          ["claude", "codex", "grok", None, None, None], "an entry's agent: the one harness its Agent line names")
+    names = [log_record.stem(s) + ".jsonl" for s in ("_session", "a" * 100, "x:y", "-dash", "11111111-aaaa")]
+    check([bool(query.LOG_FILE.match(n)) for n in names], [True] * 5, "every file name the hook writes is read: " + ", ".join(n[:20] for n in names))
+    check(bool(query.LOG_FILE.match(".hidden.jsonl")), False, "a name the hook never writes is not read")
     # pull.py: what it accepts and what it refuses, before any rsync runs. It writes only into a
     # folder analytics reads, by its real path, and never into a tag folder that is a link.
     logs = tmp / "pull" / "logs"
@@ -446,11 +467,35 @@ def test_units(tmp: Path):
     (tmp / "pull" / "elsewhere").mkdir()
     (tmp / "pull" / "via-link").symlink_to(logs)
     (logs / "box-b").symlink_to(tmp / "pull" / "elsewhere")
-    allowed = {logs}
-    check(pull.plan(["host:state/logs/server/", str(logs)], "laptop", allowed), ("host:state/logs/server/", logs / "server", False), "a pull plan")
-    check(pull.plan(["-n", "host:state/logs/server", str(logs)], "laptop", allowed)[2], True, "a dry run")
-    check(pull.plan(["host:state/logs/server", str(tmp / "pull" / "via-link")], "laptop", allowed)[1], logs / "server",
+    allowed = {logs: None}
+    own = ("laptop",)
+    check(pull.plan(["host:state/logs/server/", str(logs)], own, allowed), ("host:state/logs/server/", logs / "server", False), "a pull plan")
+    check(pull.plan(["-n", "host:state/logs/server", str(logs)], own, allowed)[2], True, "a dry run")
+    check(pull.plan(["host:state/logs/server", str(tmp / "pull" / "via-link")], own, allowed)[1], logs / "server",
           "a local folder given through a link: rsync gets its real path")
+    # A link from the data folder (or a plugin's source) down to the folder written into: refused,
+    # even when the link leads to a folder with the right name.
+    data = tmp / "pull3" / "data"
+    source = tmp / "pull3" / "tool-shed" / "plugins" / "demo"
+    for folder in (data, tmp / "pull3" / "outside" / "logs", tmp / "pull3" / "outside" / ".local" / "feedback", source):
+        folder.mkdir(parents=True)
+    (data / "logs").symlink_to(tmp / "pull3" / "outside" / "logs")
+    (source / ".local").symlink_to(tmp / "pull3" / "outside" / ".local")
+    found = dict(data=data, logs=data / "logs", evals=[], feedback=[dict(plugin="demo", folder=source / ".local" / "feedback")])
+    linked, root = pull.folders(found)
+    for label, local in (("a log folder that is a link", data / "logs"), ("a .local folder that is a link", source / ".local" / "feedback")):
+        try:
+            pull.plan([f"host:x/{local.name}/server", str(local)], own, linked, root)
+        except ValueError as exc:
+            refused = "is a link" in str(exc)
+        else:
+            refused = False
+        check(refused, True, f"pull refuses {label} below the data folder or the source")
+    real = tmp / "pull" / "src-real" / "logs"
+    (real / "server").mkdir(parents=True)
+    (real / "box-c").symlink_to(tmp / "pull" / "elsewhere")
+    (tmp / "pull" / "src-alias").symlink_to(tmp / "pull" / "src-real")
+    check(pull.plan([str(real / "server"), str(logs)], own, allowed)[0], str(real / "server") + "/", "a local source by its real path")
     for label, argv in (("an rsync option", ["--delete", "host:logs/server", str(logs)]),
                         ("another option", ["-avz", "host:logs/server", str(logs)]),
                         ("this machine's own tag", ["host:logs/laptop", str(logs)]),
@@ -463,14 +508,114 @@ def test_units(tmp: Path):
                         ("rsync's daemon syntax", ["host::logs/server", str(logs)]),
                         ("an rsync:// address", ["rsync://host/logs/server", str(logs)]),
                         ("a tag folder that is a link", ["host:logs/box-b", str(logs)]),
+                        ("a local source through a link", [str(tmp / "pull" / "src-alias" / "logs" / "server"), str(logs)]),
+                        ("a local source whose tag folder is a link", [str(real / "box-c"), str(logs)]),
                         ("one argument", ["host:logs/server"]), ("three arguments", ["a:logs/server", str(logs), "x"])):
         try:
-            pull.plan(argv, "laptop", allowed)
+            pull.plan(argv, own, allowed)
         except ValueError:
             refused = True
         else:
             refused = False
         check(refused, True, f"pull refuses {label}")
+    try:
+        pull.plan(["host:logs/ci", str(logs)], ("laptop", "ci"), allowed)
+    except ValueError:
+        refused = True
+    else:
+        refused = False
+    check(refused, True, "pull refuses a source named after either tag of this machine (the file's or the exported one)")
+
+
+def test_loaders(tmp: Path):
+    """What query.py makes of the files before DuckDB starts: no DuckDB needed."""
+    # Eval runs: a run is loaded when both derived files were there and read whole; whose run it
+    # is comes from its folder. A folder or a pipe named like an input, and text no UTF-8 file can
+    # hold, are left out and counted, and nothing stops the others.
+    place = tmp / "loaders" / "evals"
+    claimed = dict(run_id="claimed", machine="claimed", complete=True)  # what a copied manifest may say
+    eval_run(place / "laptop" / "sound", claimed, trials=[dict(agent="claude", case="a", machine="box-z", run_id="other")],
+             pairs=[dict(level="case", case="a")])
+    (place / "laptop" / "sound" / "derived" / "trials.jsonl").open("a").write("\n  \n")
+    eval_run(place / "laptop" / "no-pairs", claimed, trials=[dict(agent="claude", case="a")])
+    (place / "laptop" / "no-pairs" / "derived" / "pairs.jsonl").unlink()
+    eval_run(place / "laptop" / "cut-short", claimed, trials=[dict(agent="claude", case="a")])
+    (place / "laptop" / "cut-short" / "derived" / "trials.jsonl").open("a").write('{"agent": "claude", "ca\n')
+    eval_run(place / "laptop" / "odd-text", claimed, trials=[dict(agent="claude", case="a")])
+    (place / "laptop" / "odd-text" / "derived" / "trials.jsonl").open("a").write('{"agent": "claude", "case": "\\ud800"}\n')
+    (place / "laptop" / "running").mkdir(parents=True)
+    (place / "laptop" / "running" / "manifest.json").write_text(json.dumps(dict(claimed, complete=False, status="running")), encoding="utf-8")
+    (place / "laptop" / "folder-named" / "manifest.json").mkdir(parents=True)
+    (place / "laptop" / "surrogate").mkdir(parents=True)
+    (place / "laptop" / "surrogate" / "manifest.json").write_text('{"complete": true, "suite": "\\udc80"}', encoding="utf-8")
+    query.SKIPPED.clear()
+    where = dict(plugin="demo-plugin", place="plugin", folder=place, depth=2)
+    runs, trials, pairs = query.eval_rows([where])
+    check([(r["run_id"], r["machine"], r["complete"], r["loaded"]) for r in runs],
+          [("cut-short", "laptop", True, False), ("no-pairs", "laptop", True, False), ("odd-text", "laptop", True, False),
+           ("running", "laptop", False, False), ("sound", "laptop", True, True)],
+          "eval runs: loaded only with both derived files whole; machine and run id from the folder, whatever the manifest says")
+    check([(r.get("run_id"), r.get("machine"), r["loaded"]) for r in trials if "sound" in r["folder"]] +
+          [(r.get("run_id"), r["loaded"]) for r in pairs],
+          [("sound", "laptop", True), ("sound", True)], "a derived row's machine and run id are its folder's too")
+    check((where["runs"], where["complete"], where["not_loaded"], where["unreadable"]), (5, 4, 4, 2), "eval runs counted per place")
+    check(sorted((reason, count) for reason, (count, _) in query.SKIPPED.items()), sorted([
+        (f"derived file of an eval run marked complete: missing, so {query.PARTIAL}", 1),
+        (f"derived file of an eval run: a line that is not a JSON object, or {query.UNSOUND}, so {query.PARTIAL}", 2),
+        ("eval manifest: not a regular file", 1), (f"eval manifest: {query.UNSOUND}", 1)]),
+          "each input left out is said, with why; a run still going is not missing anything")
+    # Feedback: a folder named like an entry and text no UTF-8 file can hold are left out.
+    entries = tmp / "loaders" / "feedback" / "laptop"
+    (entries / "2030-01-01-a-folder.md").mkdir(parents=True)
+    (entries / "2030-01-02-odd-0000cccc.md").write_text('---\nid: 0000cccc\ntitle: "\\ud800"\n---\n', encoding="utf-8")
+    (entries / "2030-01-03-sound-0000dddd.md").write_text("---\nid: 0000dddd\ncategory: wrong-approach\n---\n\n- Agent: Codex\n", encoding="utf-8")
+    query.SKIPPED.clear()
+    check([(r["id"], r["agent"], r["category"]) for r in query.feedback_rows([dict(plugin=None, folder=entries.parent)])],
+          [("0000dddd", "codex", "wrong-pattern")],
+          "feedback: a folder named like an entry and an entry with a lone surrogate are left out; the agent from its Agent line; "
+          "an older category name read as the feedback tool reads it")
+    check(sorted(query.SKIPPED), ["feedback entry: not a regular file", f"feedback entry: {query.UNSOUND}"], "and said so")
+    query.SKIPPED.clear()
+
+    # Two checkouts that both list a plugin: the feedback beside each of them is read.
+    world = World(tmp, "two-checkouts")
+    first = world.marketplace(skills=("demo",))
+    second_repo = world.root / "fork"
+    shutil.copytree(world.repo, second_repo, ignore=shutil.ignore_patterns(".git"))
+    subprocess.run(["git", "-C", str(second_repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
+    world.lines.append(f"ATLAS_COMPOUND_REPO={second_repo}")
+    world.write()
+    config = os.environ["ATLAS_CONFIG"]
+    os.environ["ATLAS_CONFIG"] = str(world.cfg)
+    try:
+        found = query.sources()
+    finally:
+        os.environ["ATLAS_CONFIG"] = config
+    second = second_repo / "plugins" / "demo-plugin"
+    check([(f["plugin"], f["folder"]) for f in found["feedback"]],
+          [(None, world.repo / ".local" / "feedback"), (None, second_repo / ".local" / "feedback"),
+           ("demo-plugin", first / ".local" / "feedback"), ("demo-plugin", second / ".local" / "feedback")],
+          "feedback is read beside the plugin in every checkout that lists it, each folder once")
+
+    # The sweep: a stale work folder is removed only when it holds the mark its query wrote.
+    temp = tmp / "sweep"
+    temp.mkdir()
+    made = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import query; from pathlib import Path; "
+                           "w = query.make_work(Path(sys.argv[2])); (w / 'rows.jsonl').write_text('x')", str(HERE), str(temp)],
+                          capture_output=True, text=True, timeout=60)
+    check(made.returncode, 0, "a work folder made by a process that ended")
+    gone = subprocess.Popen([sys.executable, "-I", "-c", "pass"])
+    gone.wait()
+    hand, linked, live, other = (temp / f"{query.WORK}{gone.pid}-x1", temp / f"{query.WORK}{gone.pid}-x2",
+                                 temp / f"{query.WORK}{os.getpid()}-x3", temp / f"{query.WORK}old-x4")
+    for folder in (hand, linked, live, other):
+        folder.mkdir()
+    (hand / "kept.txt").write_text("a copy someone keeps\n", encoding="utf-8")
+    (linked / query.MARK).symlink_to(hand / "kept.txt")
+    (live / query.MARK).write_text("")
+    query.sweep(temp)
+    check(sorted(p.name for p in temp.iterdir()), sorted(p.name for p in (hand, linked, live, other)),
+          "the sweep removes a killed query's own work folder; a folder with only the name, a mark that is a link, a running query's: never")
 
 
 def test_no_duckdb(tmp: Path):
@@ -495,6 +640,17 @@ def test_refusals(tmp: Path):
     check(world.run("--console").returncode, 2, "there is no interactive console")
     done = world.run("--json", "-", stdin="SELECT 1;\0")
     check((done.returncode, done.stdout), (2, ""), "refused: a NUL byte in the SQL")
+    world.lines.append("ATLAS_MACHINE=Not A Tag")
+    world.write()
+    done = world.run("SELECT 1")
+    check((done.returncode, "ATLAS_MACHINE" in done.stderr, "Traceback" in done.stderr), (2, True, False),
+          "a config that cannot be used is one clear line")
+
+
+def test_locked_duckdb(tmp: Path):
+    """What DuckDB itself refuses: the checks above stop SQL before DuckDB, these after."""
+    world = World(tmp, "refusals-duckdb")
+    marker = world.root / "ran"
     # The SQL reaches DuckDB on stdin, never as an argument: SQL that looks like an option is SQL.
     done = world.run("--json", "-", stdin="-help")
     check((done.returncode, "-init" in done.stdout + done.stderr), (1, False), "SQL that looks like an option of DuckDB is not one")
@@ -503,11 +659,6 @@ def test_refusals(tmp: Path):
                            f"sys.exit(query.run('.shell touch {marker}\\nSELECT 1;\\n', 'json', None))", str(HERE)],
                           env=world.env(), capture_output=True, text=True, timeout=120, cwd=world.root)
     check((marker.exists(), "safe" in done.stderr), (False, True), "safe mode: a shell command given to DuckDB is not run")
-    world.lines.append("ATLAS_MACHINE=Not A Tag")
-    world.write()
-    done = world.run("SELECT 1")
-    check((done.returncode, "ATLAS_MACHINE" in done.stderr, "Traceback" in done.stderr), (2, True, False),
-          "a config that cannot be used is one clear line")
 
 
 def test_empty(tmp: Path, queries: list):
@@ -612,7 +763,8 @@ def test_generated(tmp: Path, queries: list, now: float):
     old = "WHERE plugin IN ('demo-plugin', 'loose-plugin')"
     check(world.rows(f"SELECT (SELECT count(*) FROM eval_trials {old}) AS complete, (SELECT count(*) FROM eval_trials_all {old}) AS every, "
                      f"(SELECT count(*) FROM eval_pairs {old}) AS pairs, (SELECT count(*) FROM eval_pairs_all {old}) AS every_pair"),
-          [{"complete": 6, "every": 7, "pairs": 2, "every_pair": 3}], "eval_trials and eval_pairs hold complete runs only")
+          [{"complete": 4, "every": 7, "pairs": 2, "every_pair": 4}],
+          "eval_trials and eval_pairs hold complete runs only, and only those whose derived files were read whole")
 
     # The runs the harness wrote: what the analytics tables make of its manifest and derived rows.
     check([tuple(r.values()) for r in world.rows("SELECT run_id, machine, suite, scorer, status, typeof(ended) AS t FROM eval_runs "
@@ -648,9 +800,9 @@ def test_generated(tmp: Path, queries: list, now: float):
             None, None, "TIMESTAMP WITH TIME ZONE", None),
            ("ef56ab12", "2030-01-02", "laptop", "demo-plugin", "example/tool-shed", "other", "dismissed", "Not a problem", None, None, None,
             None, "not a problem after all", "TIMESTAMP WITH TIME ZONE", 3600.0),
-           ("cd34ef56", "2030-01-03", "laptop", "demo-plugin", "example/tool-shed", "skipped-step", "applied", "Sorting drops nested items", 10,
+           ("cd34ef56", "2030-01-03", "laptop", "demo-plugin", "example/tool-shed", "missing-check", "applied", "Sorting drops nested items", 10,
             url + "issues/10", url + "pull/11", None, None, "TIMESTAMP WITH TIME ZONE", 86400.0),
-           ("ab12cd34", "2030-01-05", "laptop", "demo-plugin", "example/tool-shed", "skipped-step", "pending", "The skill missed a step: twice", 12,
+           ("ab12cd34", "2030-01-05", "laptop", "demo-plugin", "example/tool-shed", "missing-check", "pending", "The skill missed a step: twice", 12,
             url + "issues/12", None, S1, None, "TIMESTAMP WITH TIME ZONE", None),
            (None, "2030-01-06", "server", None, None, None, "fixed", "2030-01-06-odd-entry", 7, url + "issues/7", "9", None, None,
             "TIMESTAMP WITH TIME ZONE", None),
@@ -662,13 +814,16 @@ def test_generated(tmp: Path, queries: list, now: float):
     found = json.loads(world.run("--paths").stdout)
     check((found["log"]["files"], list(found["log"]["machines"]), found["plugins"]),
           (5, ["laptop"], {"demo-plugin": str(source)}), "--paths: the log and the configured plugins")
-    check([(e["plugin"], e["place"], e["folder"], e["runs"], e["complete"], e["unreadable"]) for e in found["evals"]],
-          [("demo-plugin", "plugin", str(source / ".local" / "evals"), 2, 1, 1), (None, "data", str(world.data / "evals"), 3, 3, 0)],
+    check([(e["plugin"], e["place"], e["folder"], e["runs"], e["complete"], e["not_loaded"], e["unreadable"]) for e in found["evals"]],
+          [("demo-plugin", "plugin", str(source / ".local" / "evals"), 2, 1, 0, 1), (None, "data", str(world.data / "evals"), 3, 3, 1, 0)],
           "--paths: both places eval runs live in")
     check([(f["plugin"], f["folder"], f["entries"]) for f in found["feedback"]],
           [(None, str(world.repo / ".local" / "feedback"), 3), ("demo-plugin", str(source / ".local" / "feedback"), 3)], "--paths: feedback")
+    loose = world.data / "evals" / "loose-plugin" / "laptop" / "2030-01-04-0900-loose" / "derived" / "trials.jsonl"
+    partial = f"derived file of an eval run: a line that is not a JSON object, or {query.UNSOUND}, so {query.PARTIAL}"
     check([(e["reason"], e["count"], e["example"]) for e in found["skipped"]],
-          [("eval manifest: not a JSON object", 1, str(source / ".local" / "evals" / "laptop" / "2030-01-05-0900-demo" / "manifest.json"))],
+          [(partial, 1, str(loose)),
+           ("eval manifest: not a JSON object", 1, str(source / ".local" / "evals" / "laptop" / "2030-01-05-0900-demo" / "manifest.json"))],
           "--paths: the input files left out, and why")
 
     # Every cookbook query runs, and the ones the brief names give the right answer.
@@ -724,9 +879,10 @@ def test_generated(tmp: Path, queries: list, now: float):
     check(json.loads(world.run("--json", "-", stdin="SELECT 7 AS n").stdout), [{"n": 7}], "SQL from stdin")
     done = world.run("--json", "SELECT 8 AS n")
     check((json.loads(done.stdout), done.stderr.splitlines()), ([{"n": 8}], [
+        f"{NOTE}1 file(s), {partial}. One of them: {loose}",
         f"{NOTE}1 file(s), eval manifest: not a JSON object. One of them: "
         f"{source / '.local' / 'evals' / 'laptop' / '2030-01-05-0900-demo' / 'manifest.json'}"]),
-          "the rows, and one line on stderr about the input file left out")
+          "the rows, and one line on stderr per kind of input file left out")
     odd = "\u2026 \u2192 \u00e9"  # text in and out is UTF-8, also under a locale that cannot write it
     done = subprocess.run([sys.executable, "-I", str(HERE / "query.py"), "--json", "-"], input=f"SELECT '{odd}' AS x".encode("utf-8"),
                           env=dict(world.env(), LC_ALL="en_US.ISO8859-1", LANG="en_US.ISO8859-1"), capture_output=True, timeout=120,
@@ -767,6 +923,49 @@ def test_generated(tmp: Path, queries: list, now: float):
     return world, other
 
 
+def test_pull(tmp: Path) -> int:
+    """pull.py from end to end, with rsync and without DuckDB: the tags it trusts, and git."""
+    if not shutil.which("rsync"):
+        return 1
+    world = World(tmp, "pull-run")
+    source = world.marketplace(skills=("demo",))
+    far = tmp / "pull-run-server" / "feedback" / "server"
+    far.mkdir(parents=True)
+    name = "2030-01-01-from-the-server-0000eeee.md"
+    (far / name).write_text("---\nid: 0000eeee\nstatus: draft\n---\n", encoding="utf-8")
+    mine = source / ".local" / "feedback"
+    mine.mkdir(parents=True)
+    pulled = lambda **more: world.run(str(far), str(mine), tool="pull.py", **more)
+    # A shell that exports another tag than the config file's: the feedback and eval tools of that
+    # shell write under the exported tag, which a pull of a machine with that tag would overwrite.
+    done = pulled(ATLAS_MACHINE="server")
+    check((done.returncode, "ATLAS_MACHINE is server" in done.stderr, (mine / "server").exists()), (2, True, False),
+          "pull refuses a shell whose exported ATLAS_MACHINE is not the config file's")
+    check(json.loads(world.run("--paths", ATLAS_MACHINE="server").stdout)["machine"], "laptop",
+          "--paths shows this machine's tag from the config file, not an exported one")
+    # Inside a git checkout: a tracked file under the tag folder, on the disk or deleted from it, and
+    # a tag folder git does not ignore, are refused.
+    git = lambda *args: subprocess.run(["git", "-C", str(world.repo), *args], check=True, capture_output=True, env=cc.git_env())
+    (mine / "server").mkdir()
+    (mine / "server" / name).write_text("tracked\n", encoding="utf-8")
+    git("add", "-f", "--", str(mine / "server" / name))
+    done = pulled()
+    check((done.returncode, (mine / "server" / name).read_text(encoding="utf-8")), (2, "tracked\n"),
+          "pull refuses a tag folder that holds a file git tracks")
+    shutil.rmtree(mine / "server")
+    done = pulled()
+    check((done.returncode, (mine / "server").exists()), (2, False), "pull refuses a tag folder whose tracked file was deleted from the disk")
+    git("rm", "-q", "-r", "--cached", "--", str(mine / "server"))
+    (world.repo / ".gitignore").write_text("", encoding="utf-8")
+    done = pulled()
+    check((done.returncode, "ignore" in done.stderr, (mine / "server").exists()), (2, True, False), "pull refuses a folder git does not ignore")
+    (world.repo / ".gitignore").write_text(".local/\n", encoding="utf-8")
+    done = pulled()
+    check((done.returncode, (mine / "server" / name).read_text(encoding="utf-8")), (0, (far / name).read_text(encoding="utf-8")),
+          "pull into an ignored folder with no tracked file: the other machine's entry arrives")
+    return 0
+
+
 def test_merge(world: World, other: Path, queries: list):
     """A second machine's files, copied in with pull.py: nothing of this machine is overwritten,
     and the views return both machines, each session under its own machine."""
@@ -779,8 +978,10 @@ def test_merge(world: World, other: Path, queries: list):
     (month / "link.jsonl").symlink_to(world.cfg)
     done = world.run("--dry-run", str(other / "logs" / "server"), str(logs), tool="pull.py")
     check((done.returncode, (logs / "server").exists(), "would arrive" in done.stdout), (0, False, True), "pull --dry-run copies nothing")
-    own = world.run(str(other / "logs" / "laptop"), str(logs), tool="pull.py", ATLAS_MACHINE="ci")
-    check((own.returncode, "own tag" in own.stderr), (2, True), "pull: this machine's tag comes from the config file, not the environment")
+    own = world.run(str(other / "logs" / "laptop"), str(logs), tool="pull.py")
+    check((own.returncode, "own tag" in own.stderr), (2, True), "pull: never a source named after this machine's own tag")
+    (logs / "server").mkdir()
+    (logs / "server" / "only-here.txt").write_text("a file the other machine does not have\n", encoding="utf-8")
     done = world.run(str(other / "logs" / "server"), str(logs), tool="pull.py")
     check((done.returncode, done.stdout.splitlines()[-1]), (0, f"3 file(s) arrived in {logs / 'server'}"), "pull: the other machine's files arrive")
     check(sorted(p.name for p in (logs / "server" / month.name).iterdir()), sorted(f"{s}.jsonl" for s in (S1, S3, S4)),
@@ -788,6 +989,8 @@ def test_merge(world: World, other: Path, queries: list):
     (month / "pipe.jsonl").unlink()
     (month / "link.jsonl").unlink()
     check(changed(mine, tree(logs / "laptop")), [], "pull: no file of this machine is touched")
+    check((logs / "server" / "only-here.txt").exists(), True, "pull never deletes: a file only this side has stays")
+    (logs / "server" / "only-here.txt").unlink()
     check(changed(tree(other / "logs" / "server"), tree(logs / "server")), [], "pull: the other machine's files are whole")
     check(world.run(str(other / "logs" / "server"), str(logs), tool="pull.py").stdout.splitlines()[-1], f"0 file(s) arrived in {logs / 'server'}",
           "pull again: nothing new")
@@ -799,10 +1002,11 @@ def test_merge(world: World, other: Path, queries: list):
     check([tuple(r.values()) for r in world.rows("SELECT machine, count(*) AS sessions FROM sessions GROUP BY ALL ORDER BY ALL")],
           [("laptop", 4), ("server", 3)], "merged: the views return both machines")
     check([tuple(r.values()) for r in world.rows(f"SELECT machine, prompts, tool_calls FROM sessions WHERE session = '{S1}' ORDER BY machine")],
-          [("laptop", 2, 9), ("server", 1, 0)], "merged: the same session id on two machines stays two sessions")
+          [("laptop", 2, 9), ("server", 2, 2)], "merged: the same session id on two machines stays two sessions")
     check([tuple(r.values()) for r in world.rows(f"SELECT machine, count(*) AS n FROM events WHERE session = '{S4}' GROUP BY ALL")],
           [("server", 6)], "merged: a record is its folder's machine's, whatever its `machine` field says")
-    check([r["command"] for r in world.rows("SELECT command FROM prompts WHERE machine = 'server' AND command IS NOT NULL")], ["clear"],
+    check([r["command"] for r in world.rows("SELECT command FROM prompts WHERE machine = 'server' AND command IS NOT NULL ORDER BY command")],
+          ["clear", "demo-plugin:demo"],
           "merged: the other machine's records are queryable")
     check(world.rows("SELECT count(*) AS n FROM skill_loads WHERE name = 'clear'"), [{"n": 0}], "a built-in command is not a skill load")
     check(json.loads(world.run("--paths").stdout)["log"]["machines"].keys() == {"laptop", "server"}, True, "--paths lists both machines")
@@ -816,13 +1020,24 @@ def test_merge(world: World, other: Path, queries: list):
           [("The skill missed a step: twice", "claude", 9)], "merged: feedback joins its session on its own machine only")
     check(len(answers["What happened in the latest session, call by call?"]), 1,
           "merged: the latest session is the other machine's, not the laptop's session with the same id")
+    # The same command, skill and note in session S1 on both machines: two sessions each.
+    check([(r["times"], r["sessions"]) for r in answers["Which commands do I type?"] if r["command"] == "demo-plugin:demo"], [(2, 2)],
+          "merged: a command typed in the same session id on two machines is two sessions")
+    check(sum(r["sessions"] for r in answers["Which skills were loaded each day?"] if r["skill"] == "demo" and r["agents"] == "claude"), 2,
+          "merged: a skill loaded in the same session id on two machines is two sessions")
+    check([(r["reads"], r["sessions"]) for r in answers["Which notes are read most?"] if r["note"] == "inbox/a.md"], [(3, 3)],
+          "merged: a note read in the same session id on two machines is two sessions (and one of Codex)")
     return 0
 
 
-def test_edges(tmp: Path):
-    """What the views make of nested subagents and of a SKILL.md that is only named."""
+def test_edges(tmp: Path, queries: list):
+    """What the views make of nested subagents, of a SKILL.md that is only named, and of two
+    agents that logged the same session id on one machine."""
     world = World(tmp, "edges")
-    log, now = Log(world.data, "laptop"), time.time() - DAY
+    brain = world.root / "brain"
+    (brain / "inbox").mkdir(parents=True)
+    (brain / "inbox" / "b.md").write_text("note\n", encoding="utf-8")
+    log, now = Log(world.data, "laptop", brain), time.time() - DAY
     top, child, grand = "55555555-aaaa-7bbb-8ccc-000000000005", "55555555-aaaa-7bbb-8ccc-0000000000c1", "55555555-aaaa-7bbb-8ccc-0000000000c2"
     kid = dict(subagentType="general-purpose")
     shell = {"type": "Bash", "exit_code": 0, "output": [104], "timed_out": False}
@@ -843,12 +1058,50 @@ def test_edges(tmp: Path):
              ("PostToolUse", "Bash", {"command": "grep -n step /x/skills/grepped/SKILL.md"}, {"stdout": ""}),
              ("PostToolUse", "Bash", {"command": "echo /x/skills/echoed/SKILL.md"}, {"stdout": ""}),
              ("PostToolUse", "Bash", {"command": "sed -n 1,200p '/x/skills/printed/SKILL.md'"}, {"stdout": ""}),
-             ("PostToolUseFailure", "Bash", {"command": "cat /x/skills/cat-failed/SKILL.md"}, None)]
+             ("PostToolUseFailure", "Bash", {"command": "cat /x/skills/cat-failed/SKILL.md"}, None),
+             ("PostToolUse", "Bash", {"command": "cd /x && cat skills/after-cd/SKILL.md"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "cat /x/notes.txt /x/skills/second-file/SKILL.md | head -5"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "sed 's|.*| /x/skills/replacement/SKILL.md |' /x/other.txt"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "sed s#a#/x/skills/in-script/SKILL.md# /x/other.txt"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "sed -f /x/skills/sed-script/SKILL.md /x/other.txt"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "cat /x/other.txt; echo /x/skills/later-word/SKILL.md"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "cat /x/other.txt > /x/skills/written/SKILL.md"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "cat --label=/x/skills/option-value/SKILL.md /x/other.txt"}, {"stdout": ""})]
     for n, (event, tool, args, response) in enumerate(calls):
         more = dict(tool_response=response) if response is not None else dict(error="Exit code 1")
         log.add(now + 10 + n, claude(s5, event, "/w", tool_name=tool, tool_use_id=f"k-{n}", duration_ms=1, tool_input=args, **more))
-    check([r["name"] for r in world.rows("SELECT name FROM skill_loads WHERE how = 'read' ORDER BY name")], ["printed", "read-ok"],
-          "a skill load is a read of SKILL.md that did not fail; naming the file is not one")
+    check([r["name"] for r in world.rows("SELECT name FROM skill_loads WHERE how = 'read' ORDER BY name")],
+          ["after-cd", "printed", "read-ok", "second-file"],
+          "a skill load is a read of SKILL.md that did not fail, the file a word of the reader's own; naming the file is not one")
+
+    # Claude Code and Codex logged the same session id on this machine: two sessions. Each typed
+    # the same command, read the same note and loaded the same skill; a feedback entry written in
+    # the Codex one is about that one only.
+    twin = "99999999-aaaa-4bbb-8ccc-000000000009"
+    source = world.marketplace(skills=("demo",))
+    skill = source / "skills" / "demo" / "SKILL.md"
+    for n, (make, read, load) in enumerate((
+            (claude, dict(tool_name="Read", tool_input={"file_path": str(brain / "inbox" / "b.md")}, tool_response={"file": {"numLines": 1}}),
+             dict(tool_name="Read", tool_input={"file_path": str(skill)}, tool_response={"file": {"numLines": 3}})),
+            (codex, dict(tool_name="Bash", tool_input={"command": f"cat {brain / 'inbox' / 'b.md'}"}, tool_response="note\n"),
+             dict(tool_name="Bash", tool_input={"command": f"cat {skill}"}, tool_response="text\n")))):
+        log.add(now + 30 + n, make(twin, "UserPromptSubmit", "/w", prompt="/twin-check go"))
+        log.add(now + 32 + n, make(twin, "PostToolUse", "/w", tool_use_id=f"tw-{n}", **read))
+        log.add(now + 34 + n, make(twin, "PostToolUse", "/w", tool_use_id=f"tl-{n}", **load))
+    entry(cc.local_dir(source, "feedback", "laptop", create=False), twin, agent="Codex", id="0000ffff", status="draft",
+          created="2030-01-05T10:00:00Z", plugin="demo-plugin", title="Seen in the Codex session")
+    asked = dict(queries)
+    loads = world.rows(asked["Which skills were loaded each day?"])
+    check([(r["sessions"], r["agents"]) for r in loads if r["skill"] == "demo"], [(2, "claude, codex")],
+          "the same session id in two agents on one machine is two sessions (a skill load)")
+    check([(r["title"], r["agent"]) for r in world.rows(asked["What happened in the sessions that led to feedback?"])],
+          [("Seen in the Codex session", "codex")], "a feedback entry joins the session of its own agent only")
+    commands = world.rows(asked["Which commands do I type?"])
+    check([(r["times"], r["sessions"]) for r in commands if r["command"] == "twin-check"], [(2, 2)],
+          "the same session id in two agents on one machine is two sessions (a command)")
+    notes = world.rows(asked["Which notes are read most?"])
+    check([(r["reads"], r["sessions"]) for r in notes if r["note"] == "inbox/b.md"], [(2, 2)],
+          "the same session id in two agents on one machine is two sessions (a note)")
 
 
 def test_broken(tmp: Path):
@@ -865,8 +1118,12 @@ def test_broken(tmp: Path):
     (month / "link.jsonl").symlink_to(next(outside.rglob("*.jsonl")))
     (world.data / "logs" / "box-z").symlink_to(outside / "logs" / "laptop")  # a machine folder that is a link: not read
     runs = cc.local_dir(source, "evals", "laptop", create=False)
-    for run_id in ("deep", "pipe", "linked", "odd-values", "large"):
+    for run_id in ("deep", "pipe", "linked", "odd-values", "large", "surrogate"):
         (runs / run_id / "derived").mkdir(parents=True)
+    for run_id in ("odd-values", "large"):
+        (runs / run_id / "derived" / "pairs.jsonl").write_text("", encoding="utf-8")
+    (runs / "folder" / "manifest.json").mkdir(parents=True)  # a folder named like a manifest
+    (runs / "surrogate" / "manifest.json").write_text('{"run_id": "surrogate", "complete": true, "suite": "\\ud800"}', encoding="utf-8")
     (runs / "deep" / "manifest.json").write_text("[" * 100000, encoding="utf-8")
     os.mkfifo(runs / "pipe" / "manifest.json")
     (outside / "manifest.json").write_text(json.dumps(dict(run_id="linked", complete=True)), encoding="utf-8")
@@ -882,6 +1139,7 @@ def test_broken(tmp: Path):
     entries = cc.local_dir(source, "feedback", "laptop", create=False)
     entries.mkdir(parents=True)
     os.mkfifo(entries / "2030-01-01-pipe-0000aaaa.md")
+    (entries / "2030-01-02-folder-0000cccc.md").mkdir()
     (outside / "entry.md").write_text("---\nid: 0000bbbb\nstatus: pending\n---\n", encoding="utf-8")
     (entries / "2030-01-01-linked-0000bbbb.md").symlink_to(outside / "entry.md")
 
@@ -897,30 +1155,44 @@ def test_broken(tmp: Path):
                      for line in done.stderr.splitlines())
     size = f"{query.READ_MAX:,}"
     check(reasons, sorted([("derived file of an eval run: over the size limit of %s bytes" % size, "1"),
-                           ("eval manifest: not a JSON object", "1"), ("eval manifest: not a regular file", "1"),
-                           ("eval manifest: outside its folder (through a link)", "1"),
-                           ("feedback entry: not a regular file", "1"), ("feedback entry: outside its folder (through a link)", "1"),
+                           ("eval manifest: not a JSON object", "1"), ("eval manifest: not a regular file", "2"),
+                           (f"eval manifest: {query.UNSOUND}", "1"), ("eval manifest: outside its folder (through a link)", "1"),
+                           ("feedback entry: not a regular file", "2"), ("feedback entry: outside its folder (through a link)", "1"),
                            ("log file: a link, not a regular file, or not named the way the hook names one", "2")]),
           "every input left out is said on stderr, with why")
+    check([tuple(r.values()) for r in world.rows("SELECT run_id, complete, loaded FROM eval_runs ORDER BY run_id")],
+          [("large", True, False), ("odd-values", True, True)], "a run whose derived file was left out is not loaded, and not in eval_trials")
     found = json.loads(world.run("--paths").stdout)
-    check(sum(e["count"] for e in found["skipped"]), 8, "--paths counts them too")
+    check(sum(e["count"] for e in found["skipped"]), 11, "--paths counts them too")
+
+
+def test_eval_machines(tmp: Path, queries: list):
+    """Two machines' runs with the same run id: each is its own run in every per-run answer."""
+    world = World(tmp, "eval-machines")
+    for machine, passed in (("laptop", True), ("server", False)):
+        folder = world.data / "evals" / "pier-notes" / machine / "2030-02-01-0900-pier"
+        head = dict(run_id="2030-02-01-0900-pier", machine="laptop", plugin="pier-notes", suite="pier")  # what a copied file may say
+        eval_run(folder, dict(head, complete=True, status="complete"),
+                 trials=[dict(head, agent="claude", version="v", case="c1", rep=1, status="ok", passed=passed)],
+                 pairs=[dict(head, level="case", agent="claude", case="c1", a="v", b="w", winner="v" if passed else "w")])
+    asked = dict(queries)
+    check([(r["machine"], r["passed_pct"]) for r in world.rows(asked["How did each version do, per run and agent?"])],
+          [("laptop", 100.0), ("server", 0.0)], "eval runs: per run and machine, never two machines' runs pooled")
+    check([(r["machine"], r["a_wins"], r["b_wins"]) for r in world.rows(asked["Which version won the matched comparisons?"])],
+          [("laptop", 1, 0), ("server", 0, 1)], "matched comparisons: per run and machine")
 
 
 def test_work(tmp: Path):
     """A query's own files: a private work folder in the temp folder, removed whatever ends it,
-    and removed by the next query when a killed one left it."""
+    and removed by the next query when a killed one left it (the sweep is checked in test_loaders)."""
     world = World(tmp, "work")
-    gone = subprocess.Popen([sys.executable, "-I", "-c", "pass"])
-    gone.wait()
-    stale, live, other = (world.temp / f"{query.WORK}{gone.pid}-x1", world.temp / f"{query.WORK}{os.getpid()}-x2",
-                          world.temp / f"{query.WORK}old-x3")
-    for folder in (stale, live, other):
-        folder.mkdir()
+    made = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import query; from pathlib import Path; "
+                           "query.make_work(Path(sys.argv[2]))", str(HERE), str(world.temp)], capture_output=True, text=True, timeout=60)
+    check((made.returncode, len(list(world.temp.iterdir()))), (0, 1), "a work folder a killed query left")
     where = world.rows("SELECT current_setting('temp_directory') AS t")[0]["t"]
     check((where.startswith(str(world.temp / query.WORK)), where.endswith("/tmp"), Path(where).exists()), (True, True, False),
           "DuckDB's temp files go to the query's work folder, removed at the end")
-    check(sorted(p.name for p in world.temp.iterdir()), sorted(p.name for p in (live, other)),
-          "a work folder a killed query left is removed; a running query's is not")
+    check(list(world.temp.iterdir()), [], "a query removes the work folder a killed query left, and its own")
     slow = subprocess.Popen([sys.executable, "-I", str(HERE / "query.py"), "SELECT sum(hash(i)) FROM range(1000000000000) t(i)"],
                             env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=world.root)
     until = time.monotonic() + 60
@@ -970,14 +1242,18 @@ def main(argv: list):
         queries = cookbook()
         check(len(queries) >= 20, True, "the cookbook has its queries")
         test_units(tmp)
+        test_loaders(tmp)
         test_no_duckdb(tmp)
         test_refusals(tmp)
+        skipped += test_pull(tmp)
         if shutil.which("duckdb"):
+            test_locked_duckdb(tmp)
             test_empty(tmp, queries)
             world, other = test_generated(tmp, queries, time.time())
             skipped += test_merge(world, other, queries)
-            test_edges(tmp)
+            test_edges(tmp, queries)
             test_broken(tmp)
+            test_eval_machines(tmp, queries)
             test_work(tmp)
             if argv[:1] == ["--captures"] and len(argv) == 2:
                 replayed = replay_captures(Path(argv[1]).resolve(), tmp, queries)

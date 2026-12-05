@@ -11,10 +11,13 @@ It runs rsync from the source into <local folder>/<tag>/ and prints what arrived
 the source names a host, as a local copy otherwise. Every record and every path carries its
 machine's tag, so the copy only ever adds to or updates that machine's own files. It takes no
 rsync option (so never `--delete`), copies regular files and folders only (no link, no device,
-no named pipe), refuses rsync's daemon syntax, refuses to write into this machine's own folder
-(this machine's tag is read from the config file, as the log hook reads it), and writes only into
-a folder that analytics reads, by its real path, never through a link. The data moves between
-two machines of the user and nowhere else.
+no named pipe), refuses rsync's daemon syntax and a local source with a link in its path, and
+refuses to write into this machine's own folder: this machine's tag is read from the config file,
+as the log hook reads it, and a shell that exports another ATLAS_MACHINE is refused, because the
+feedback and eval tools run from it write under that tag. It writes only into a folder that
+analytics reads, by its real path, with no link from the data folder, the plugin's source or the
+checkout down to it, and, inside a git checkout, only where git ignores what arrives and tracks
+no file. The data moves between two machines of the user and nowhere else.
 """
 import sys
 
@@ -37,17 +40,34 @@ USAGE = "Usage: pull.sh [--dry-run] <rsync source> <local folder>"
 TREES = ("logs", "evals", "feedback")  # folders that hold one folder per machine: never a machine's tag
 
 
+def first_link(root: Path, folder: Path):
+    """The first link on the way from `root` (trusted as it is) down to `folder`, or None."""
+    step = root
+    for part in folder.relative_to(root).parts:
+        step = step / part
+        if os.path.islink(step):
+            return step
+    return None
+
+
 def folders(found: dict) -> tuple:
-    """(the folders a pull may write into, the folder whose subfolders may be written into too):
-    the log's folder, every folder of eval runs and of feedback that analytics reads, and the data
-    folder's evals/<plugin>/ for a plugin no configured checkout holds."""
-    allowed = {found["logs"]} | {p["folder"] for p in found["evals"] if p["place"] == "plugin"} | {
-        p["folder"] for p in found["feedback"]}
-    return {Path(os.path.realpath(p)) for p in allowed}, Path(os.path.realpath(found["data"] / "evals"))
+    """({real path: the first link below its root, or None} of the folders a pull may write into,
+    the real path of the folder whose subfolders may be written into too): the log's folder, every
+    folder of eval runs and of feedback that analytics reads, and the data folder's evals/<plugin>/
+    for a plugin no configured checkout holds. Each is checked from its root down (the data folder,
+    a plugin's source, a checkout), before any link in it is followed: a folder reached through a
+    link could be anywhere."""
+    places = [(found["data"], found["logs"]), (found["data"], found["data"] / "evals")] + [
+        (p["folder"].parents[1], p["folder"]) for p in found["evals"] + found["feedback"] if p.get("place", "plugin") == "plugin"]
+    allowed = {}
+    for root, folder in places:
+        allowed.setdefault(Path(os.path.realpath(folder)), first_link(root, folder))
+    return allowed, Path(os.path.realpath(found["data"] / "evals"))
 
 
-def plan(argv: list, own: str, allowed: set, evals_root: Path = None):
-    """(source, destination, dry run) for the arguments, or a ValueError that says what is wrong."""
+def plan(argv: list, own: tuple, allowed: dict, evals_root: Path = None):
+    """(source, destination, dry run) for the arguments, or a ValueError that says what is wrong.
+    `own` holds this machine's tags: a source named after one is refused."""
     dry = [a for a in argv if a in ("--dry-run", "-n")]
     rest = [a for a in argv if a not in ("--dry-run", "-n")]
     if any(a.startswith("-") for a in rest):
@@ -61,18 +81,29 @@ def plan(argv: list, own: str, allowed: set, evals_root: Path = None):
     tag, kind = parts[-1], parts[-2] if len(parts) > 1 else ""
     if not cc.MACHINE.match(tag) or tag in TREES:
         raise ValueError(f"The source must end in the other machine's tag (logs/<tag>): {tag!r} is not one")
-    if tag == own:
+    if tag in own:
         raise ValueError(f"{tag} is this machine's own tag: a pull never writes into this machine's folder")
+    head, colon, _ = source.partition(":")
+    if not (colon and head and "/" not in head):  # a local source, as rsync reads it: its own path, no link in it
+        real = os.path.realpath(source)
+        if real != os.path.abspath(source) or not query.real_dir(Path(real)):
+            raise ValueError(f"{source} is not a folder, or has a link in its path: give its real path ({real})")
     try:
         local = Path(rest[1]).expanduser().resolve(strict=True)  # the real path: no link in it from here on
     except (OSError, RuntimeError):
         raise ValueError(f"{rest[1]} is not a folder on this machine") from None
     if not query.real_dir(local):
         raise ValueError(f"{rest[1]} is not a folder on this machine")
-    if local.name in (tag, own):
+    if local.name == tag or local.name in own:
         raise ValueError(f"{local} is one machine's folder: give the folder that holds it")
-    if local not in allowed and local.parent != evals_root:
+    if local in allowed:
+        link = allowed[local]
+    elif local.parent == evals_root and evals_root in allowed:
+        link = allowed[evals_root]
+    else:
         raise ValueError(f"{local} is not a folder analytics reads: give one that `query.sh --paths` lists")
+    if link is not None:
+        raise ValueError(f"{link} is a link: a pull never writes through one")
     if local.name != kind:
         raise ValueError(f"The two sides are not the same folder: the source is {kind}/{tag}, so the local folder "
                          f"must be the one named {kind}, not {local.name}")
@@ -84,10 +115,29 @@ def plan(argv: list, own: str, allowed: set, evals_root: Path = None):
     return source + "/", target, bool(dry)
 
 
+def untracked(target: Path) -> None:
+    """Inside a git checkout, what arrives must stay out of every commit: git ignores the tag
+    folder and tracks no file under it (also one deleted from the disk, which the copy would
+    bring back). Raises ConfigError or ValueError otherwise."""
+    cc.ensure_ignored(target)
+    if cc.inside_checkout(target):
+        done = subprocess.run(["git", "--no-optional-locks", "-C", str(target.parent), "ls-files", "--", str(target)],
+                              capture_output=True, text=True, timeout=20, env=cc.git_env())
+        if done.returncode or done.stdout.strip():
+            raise ValueError(f"{target} holds files that git tracks, or git did not answer: nothing is copied into it")
+
+
 def main(argv: list) -> int:
     try:
+        own, exported = cc.machine(env=False), cc.machine()
+        if exported != own:
+            raise ValueError(f"ATLAS_MACHINE is {exported} in this shell's environment, but this machine's tag in the Atlas "
+                             f"config file is {own}: the feedback and eval tools run from this shell write this machine's "
+                             f"records under {exported}, so a pull could overwrite them. Unset it, or set the same tag in "
+                             "the config file, then pull")
         allowed, evals_root = folders(query.sources())
-        source, target, dry = plan(argv, cc.machine(env=False), allowed, evals_root)
+        source, target, dry = plan(argv, (own, exported), allowed, evals_root)
+        untracked(target)
     except (ValueError, cc.ConfigError, query.Stop) as exc:
         print(exc, file=sys.stderr)
         return 2

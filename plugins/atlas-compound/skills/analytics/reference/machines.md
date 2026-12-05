@@ -37,9 +37,12 @@ It refuses:
 
 - any `rsync` option, so there is never a `--delete`;
 - a source in `rsync`'s daemon syntax (`host::path`, `rsync://`);
-- a source whose last folder is this machine's own tag, or is not a tag at all. This machine's tag is the one in the Atlas config file (or made from the host name), as the log hook reads it: an `ATLAS_MACHINE` set in the shell does not change it;
-- a local folder that analytics does not read, or that is itself one machine's folder;
+- a source whose last folder is this machine's own tag, or is not a tag at all. This machine's tag is the one in the Atlas config file (or made from the host name), as the log hook reads it;
+- a shell that exports an `ATLAS_MACHINE` other than the config file's: the feedback and eval tools run from that shell write this machine's records under the exported tag. Unset it, or set the same tag in the config file;
+- a local source with a link anywhere in its path: give its real path;
+- a local folder that analytics does not read, that is itself one machine's folder, or that is reached through a link below the data folder, the plugin's source or the checkout;
 - a tag folder here that is a link, or that is not yours;
+- inside a git checkout, a tag folder that git does not ignore or that holds a file git tracks (also one deleted from the disk, which the copy would bring back);
 - two sides that are not the same kind of folder (a source under `logs/` into a local `evals/`).
 
 ## The same by hand
