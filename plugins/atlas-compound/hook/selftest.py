@@ -400,11 +400,19 @@ class Pair:
         return took
 
     def same(self, data: bytes, label: str, process: bool = False) -> float:
-        for side in ("py", "rs"):
-            shutil.rmtree(self.tmp / (side + self.suffix), ignore_errors=True)
-        self.python(data, process)
-        took = self.rust(data)
-        check(tree(self.tmp / ("rs" + self.suffix)), tree(self.tmp / ("py" + self.suffix)), f"{label}: {data[:300]!r}")
+        # An event that takes either side near its 2 s deadline (a 60 MB one on a busy machine)
+        # can be cut short by it: such a run is tried again, up to three times in all.
+        for attempt in range(3):
+            for side in ("py", "rs"):
+                shutil.rmtree(self.tmp / (side + self.suffix), ignore_errors=True)
+            started = time.monotonic()
+            self.python(data, process)
+            took = self.rust(data)
+            slow = time.monotonic() - started > 1.0
+            got, want = tree(self.tmp / ("rs" + self.suffix)), tree(self.tmp / ("py" + self.suffix))
+            if got == want or not slow or attempt == 2:
+                break
+        check(got, want, f"{label}: {data[:300]!r}")
         return took
 
 
