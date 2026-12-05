@@ -44,7 +44,7 @@ folder that is not private or has a link where a folder or the manifest should b
 
 Exit code 0 when every file was saved, kept, recorded, compared or given its command; 1 when one
 was not, or the folder or the config cannot be used; 2 for a wrong command line. Standard library
-only, Python 3.11 or later. Never touches the network.
+only, Python 3.13, through the launcher (`../../setup/tools/python.sh`). Never touches the network.
 """
 import contextlib
 import difflib

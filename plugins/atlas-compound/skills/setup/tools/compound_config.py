@@ -23,7 +23,7 @@ Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_SCRUB  a private file of words that must never reach an issue or a PR
     ATLAS_COMPOUND_PYTHON the Python 3.13 the tools and the log hook run (setup records it)
 
-Nothing here talks to the network. Standard library only, Python 3.11 or later.
+Nothing here talks to the network. Standard library only, Python 3.13, through the launcher (`python.sh` beside this file).
 """
 import fcntl
 import hashlib

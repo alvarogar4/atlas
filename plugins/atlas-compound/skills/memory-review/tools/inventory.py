@@ -41,7 +41,7 @@ section write the home folder as ~.
 
 Never read: session transcripts, settings files and .env files (also when --file names one), anything
 a file merely mentions (for a path under the home folder or next to the file, only whether it exists
-is checked). Nothing is written, anywhere. Standard library only, Python 3.11 or later. `~/.claude`
+is checked). Nothing is written, anywhere. Standard library only, Python 3.13, through the launcher (`../../setup/tools/python.sh`). `~/.claude`
 is `CLAUDE_CONFIG_DIR` when that is set.
 """
 import argparse

@@ -26,6 +26,8 @@ sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py" che
 
 A line that starts `CONFIG NOT READABLE`: report it and stop.
 
+A line that starts `atlas-compound needs Python 3.13` (exit status 3) comes from the launcher, before any tool runs: this machine has no Python 3.13 that uv can find. Say so, and offer `uv python install 3.13`, which puts uv's own build of CPython in uv's folder for this user, or the install of uv itself when the line asks for it. **Stop and wait.** After the install, run this step again; step 5 records the interpreter.
+
 `{CHECK}` exits non-zero when a configured line cannot be used: `NOT A CHECKOUT` (git sees no repository in that folder) or `MISSING` (the folder does not exist). Report the line, and offer to fix or remove that `ATLAS_COMPOUND_REPO` line in step 2.
 
 Tell the user what is set and what is missing, in a few lines. When everything is set, say so, and ask whether they want to change anything.
