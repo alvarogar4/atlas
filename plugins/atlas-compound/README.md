@@ -35,7 +35,7 @@ The plugin carries its own Antigravity manifest, `.antigravity-plugin/plugin.jso
 
 | Needs | For |
 | --- | --- |
-| [uv](https://docs.astral.sh/uv/) and Git | Every tool of the plugin (`evals` needs Python 3.11 or later, which uv can install for you) |
+| [uv](https://docs.astral.sh/uv/) and Git | Every tool of the plugin. The tools and the log hook run on Python 3.13, which `uv python install 3.13` gets you; setup records its path |
 | A clone of the plugin's source repository, and push rights to it | `feedback` needs the clone; `improve` pushes its branch there |
 | The GitHub CLI, `gh`, logged in | `feedback`, `improve`, `status` |
 | The [DuckDB](https://duckdb.org) command line (`brew install duckdb` on macOS) | `analytics` |
@@ -46,7 +46,7 @@ The plugin carries its own Antigravity manifest, `.antigravity-plugin/plugin.jso
 
 Three things, and only when you run the skill that makes them, all to the GitHub repository of the plugin they are about: the issue that `feedback` creates through `gh`; the branch that `improve` pushes with git, whose commits carry the author and committer name and email your git configuration gives them, like any commit you push; and the pull request that `improve` then opens through `gh`. A push also runs the repository's own pre-push hook, as any push you make does, and a Git LFS hook can upload files of its own; the `feedback` skill's `reference/privacy.md` lists what the check does not cover. `setup`, `status`, `feedback` and `improve` also read from GitHub (your login, the repository's visibility, its issues and pull requests) and `improve` fetches the repository, before anything is written.
 
-Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok, Antigravity), which talk to their own services as they do in any session, with OpenTelemetry export to any collector switched off (a run stops when a managed settings file turns it on; a device-management policy is not read; Antigravity runs on your own settings, and only the `OTEL_*` variables are kept from it), and `--judge` sends each task, its expected answer, both answers and excerpts of the tool calls to the judge models. `memory-review` can promote an item into your notes, which the notes skill may commit and push to your own remote; it says so before you approve. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
+Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok, Antigravity), which talk to their own services as they do in any session, with OpenTelemetry export to any collector switched off (a run stops when a managed settings file turns it on; a device-management policy is not read; Antigravity runs on your own settings, and only the `OTEL_*` variables are kept from it), and `--judge` sends each task, its expected answer, both answers and excerpts of the tool calls to the judge models' providers (Anthropic and OpenAI), so it runs only on cases whose file says `private: false`. `memory-review` can promote an item into your notes, which the notes skill may commit and push to your own remote; it says so before you approve. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
 
 The issue, the commits and the pull request carry nothing private. A tool checks every text exactly as it is sent (the issue, each commit's message, the lines it adds and its file names, the branch name, the pull request) and blocks on home folders, email addresses, tokens and credential fields, ids, addresses and the words of your own private list; a file it cannot read as text stops the push. Then the agent checks the text against a written list. When the repository is not private, what would go out is shown to you first, and nothing is sent until you say yes to exactly that.
 
@@ -62,6 +62,7 @@ Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `
 | `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it when it turns the log on, after checking that Git would not commit it; the log hook never starts Git. Unset: `~/.local/state/atlas/compound` |
 | `ATLAS_COMPOUND_CASES` | Optional. A folder of private eval case files |
 | `ATLAS_COMPOUND_SCRUB` | Optional. A private file of words that must never reach an issue or a pull request, one per line |
+| `ATLAS_COMPOUND_PYTHON` | The Python 3.13 interpreter the tools and the log hook run with, as an absolute path. Setup finds it with uv and records it. Unset, the tools ask uv for its own Python 3.13 each time, and the log hook writes only through its native build |
 
 With two marketplaces checked out, the routing is two lines:
 
@@ -82,6 +83,7 @@ Feedback about a plugin of the first goes to the first checkout and its GitHub r
   evals/results/<run-id>.json                the summary of an eval run, no personal data; you commit it with the change
 <checkout root>/.compound/
   .gitignore                                 one line, `.local/`: committed, setup writes it
+  .local/.gitignore                          one line, `*`: Git ignores the private folder even where the line above is missing
   .local/<plugin>/                           per plugin, private, never committed
     feedback/<machine>/<date>-<title>-<id>.md  the private half of one feedback item (the id keeps two entries apart)
     evals/<machine>/<run-id>/                manifest.json (with `complete`), raw/, derived/, report.md
@@ -105,13 +107,15 @@ Every record carries the machine's tag and every path has it as a folder, so the
 
 Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_LOG=1`, and `log off` removes it. On, a hook appends one line per event to a file per session.
 
-The hook is Python. When `cargo` is there, `log on` also offers to build its native twin from the plugin's `hook/` folder (`scripts/build-hook.sh`), which writes the same lines in about a tenth of the time Python takes on every tool call. It is installed in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/<plugin version>/`, never in the plugin, and runs only while it was built from the plugin folder's own sources: after an update the events go to Python until setup builds it again. `hook/selftest.py` checks that both write the same bytes.
+The hook is Python, run with the interpreter setup recorded (`ATLAS_COMPOUND_PYTHON`), never with a `uv` or a `python` found on the agent's `PATH`. When `cargo` is there, `log on` also offers to build its native twin from the plugin's `hook/` folder (`scripts/build-hook.sh`), which writes the same lines in about a tenth of the time Python takes on every tool call. It is installed in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/<plugin version>/`, never in the plugin, and runs only while it was built from the plugin folder's own sources: after an update the events go to Python until setup builds it again. `hook/selftest.py` checks that both write the same bytes. After `log on`, setup sends one test event through the hook and checks that a line arrived.
+
+The log keeps no free text: no argument of a command, no message, no pattern, no query, no description. The one exception is a search of your notes folder, whose phrase is kept, redacted and capped, because the retrieval evals measure it.
 
 | Recorded | Never recorded |
 | --- | --- |
-| Session start and end, the agent, the model when the agent names it, the working folder and its repository | What you typed: a prompt is its length and the command it starts with |
-| Each tool call: its name, whether it worked, how long it took, and a summary of its arguments chosen per tool (a file's path and size, a command line with secrets replaced and nothing kept from its first heredoc or here-string on, an address without its query) | Tool output, file content, the text an edit removed or added, the prompt given to a subagent, the error message of any tool but a shell command (of a shell command, only the first line of its error is kept). A command line is kept, with secrets replaced, so text written inline in it (an `echo` into a file, a `sed` expression, a commit message) is kept too |
-| Skill loads and subagent runs, with their type and totals | Environment variables. Values the redaction rules recognize (assignments, passwords, tokens, keys, header values, request bodies, an address's user part and query values) are replaced before a line is written; a secret passed as a plain word is not recognized |
+| Session start and end, the agent, the model when the agent names it, the working folder and its repository. A path inside a checkout or your notes is written from its root, one under your home as `~/...`, and another user's home loses its name | What you typed: a prompt is its length and the command it starts with |
+| Each tool call: its name, whether it worked, its exit status, how long it took, and a summary per tool: a file's path and size; for a shell command, the programs it runs with their subcommand from a fixed list (`git commit`, `docker compose up`), its word count and its length; for a web fetch, the host | Tool output, file content, the text of an edit or a patch, the arguments of a shell command and any text written in it, a search pattern, a web search, the path and query of a fetched address, a subagent's prompt and description, and the message of any error: each of those is its length at most |
+| Skill loads and subagent runs, with their type and totals. A name (a tool, a skill, a model, a program) is kept when it reads as a name and no secret rule matches it, else as its length | Environment variables. The search phrase of a notes search goes through the redaction rules first; a secret passed as a plain word is not recognized there |
 | Searches and reads in your notes folder, when you have one configured: the search phrase, redacted and capped at 300 characters, and the paths of notes inside that folder | The transcript |
 
 `skills/analytics/reference/schema.md` lists every field. The log is plain JSON lines that DuckDB reads in place, so there is no database to keep and nothing to load. A query keeps its working files in a private temporary folder and removes them.
