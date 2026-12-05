@@ -542,20 +542,20 @@ def main():
         (fake / "py313").write_text("#!/bin/sh\necho 3.14\n")
         check(json.loads(run("show").stdout)["python_problem"] is not None, True, "show says when the recorded one is no longer 3.13")
         cc.remove_key("ATLAS_COMPOUND_PYTHON")
-        # `python find` asks uv from /, with no environment of the shell: a fake uv records how it was asked.
+        # `find-python` asks uv from /, with no environment of the shell: a fake uv records how it was asked.
         asked = tmp / "asked.txt"
         (fake / "uv").write_text(f"#!/bin/sh\n{{ pwd; echo \"$*\"; echo \"venv=$VIRTUAL_ENV uvpy=$UV_PYTHON dl=$UV_PYTHON_DOWNLOADS\"; }} > {asked}\n"
                                  f"echo {fake / 'py313'}\n")
         (fake / "uv").chmod(0o755)
         (fake / "py313").write_text("#!/bin/sh\necho 3.13\n")
-        done = run("python", "find", PATH=f"{fake}:/usr/bin:/bin", VIRTUAL_ENV=str(tmp / "venv"), UV_PYTHON="3.9")
+        done = run("find-python", PATH=f"{fake}:/usr/bin:/bin", VIRTUAL_ENV=str(tmp / "venv"), UV_PYTHON="3.9")
         check((done.returncode, done.stdout.strip(), asked.read_text().splitlines()),
               (0, str(fake / "py313"), ["/", "python find --no-config --managed-python 3.13", "venv= uvpy= dl=never"]),
-              "python find: from /, no config, managed only, no virtual environment or interpreter the shell names, no download")
+              "find-python: from /, no config, managed only, no virtual environment or interpreter the shell names, no download")
         (fake / "uv").write_text("#!/bin/sh\nexit 2\n")
-        done = run("python", "find", PATH=f"{fake}:/usr/bin:/bin")
+        done = run("find-python", PATH=f"{fake}:/usr/bin:/bin")
         check((done.returncode, "uv python install 3.13" in done.stderr), (1, True), "none found: say how to install it")
-        done = run("python", "find", PATH=str(tmp / "empty-path"))
+        done = run("find-python", PATH=str(tmp / "empty-path"))
         check((done.returncode, "NO UV" in done.stderr), (1, True), "no uv: say so")
 
         # The status line: one key of Claude Code's settings, set and removed on request, never another one's.

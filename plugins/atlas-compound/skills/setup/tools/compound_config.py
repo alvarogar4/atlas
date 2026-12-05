@@ -11,7 +11,7 @@ the plugin source checkouts and what they hold, and the folders the loop writes 
                                                      Claude Code's status line, or Antigravity's
     uv run --no-project --quiet python -I compound_config.py copies
                                                      the enabled copies of this plugin, per agent, when one has two
-    uv run --no-project --quiet python -I compound_config.py python find
+    uv run --no-project --quiet python -I compound_config.py find-python
                                                      the uv-managed Python 3.13, for ATLAS_COMPOUND_PYTHON
 
 Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
@@ -730,7 +730,7 @@ def python_problem(value: str):
 
 
 def find_python() -> str:
-    """The uv-managed Python 3.13, as `uv python find` names it, asked from / with no config, no
+    """The uv-managed Python 3.13, as uv's own finder names it, asked from / with no config, no
     environment and no preference of the shell: what setup records as ATLAS_COMPOUND_PYTHON."""
     uv = shutil.which("uv")
     if not uv:
@@ -755,12 +755,12 @@ def show() -> dict:
     """What the config file says, never what a shell exports: setup confirms its writes with it."""
     cfg = config_path()
     data, data_from = data_source(env=False)
-    python = read_key("ATLAS_COMPOUND_PYTHON", env=False)
+    interpreter = read_key("ATLAS_COMPOUND_PYTHON", env=False)
     info = {"config": str(cfg), "config_exists": cfg.is_file(), "machine": machine(env=False),
             "machine_from": "ATLAS_MACHINE" if read_key("ATLAS_MACHINE", env=False) else "host name",
             "log": read_key("ATLAS_COMPOUND_LOG", env=False) == "1",
             "data": str(data), "data_from": data_from,
-            "python": python, "python_problem": python_problem(python) if python else None,
+            "python": interpreter, "python_problem": python_problem(interpreter) if interpreter else None,
             "cases": read_key("ATLAS_COMPOUND_CASES", env=False), "scrub": read_key("ATLAS_COMPOUND_SCRUB", env=False),
             "repos": [], "missing_repos": []}
     for value in read_keys("ATLAS_COMPOUND_REPO", env=False):
@@ -868,7 +868,7 @@ def main(argv: list) -> int:
             current = _assigned(name, None) if KEY.match(name) else []
             check_change(name, [v for v in current if value is not None and v != _value(value)])
             print(remove_key(name, value))
-        elif argv == ["python", "find"]:
+        elif argv == ["find-python"]:
             print(find_python())
         else:
             print(__doc__.strip().split("\n\n")[1], file=sys.stderr)

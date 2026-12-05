@@ -22,7 +22,7 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py
 {CHECK}
 ```
 
-`show` prints, as JSON, the config file's path, the machine tag and where it comes from (`machine_from`), whether the log is on (`log`, read from the file alone), the data folder and where it comes from (`data`, `data_from`), the optional keys, and each configured checkout with its plugins. `{CHECK}` adds whether `gh` is logged in to github.com, each checkout's GitHub repository and visibility, the private folder its feedback entries and eval runs go to, whether each of its plugins has a `.compound/` folder yet, and a warning for a plugin that two configured checkouts list or for two checkouts with the same folder name. Both only read.
+`show` prints, as JSON, the config file's path, the machine tag and where it comes from (`machine_from`), whether the log is on (`log`, read from the file alone), the data folder and where it comes from (`data`, `data_from`), the Python the tools run (`python`, and `python_problem` when it no longer runs as 3.13), the optional keys, and each configured checkout with its plugins. `{CHECK}` adds whether `gh` is logged in to github.com, each checkout's GitHub repository and visibility, the private folder its feedback entries and eval runs go to, whether each of its plugins has a `.compound/` folder yet, and a warning for a plugin that two configured checkouts list or for two checkouts with the same folder name. Both only read.
 
 A line that starts `CONFIG NOT READABLE`: report it and stop.
 
@@ -32,7 +32,7 @@ Tell the user what is set and what is missing, in a few lines. When everything i
 
 ### 2. Plugin source checkouts
 
-Feedback, improvements and eval results for a plugin belong to the checkout of its source repository, so each one needs a line. The private part (feedback entries, eval runs) goes to `<checkout>/.compound/.local/<plugin>/`, which the checkout's committed `.compound/.gitignore` (one line, `.local/`, step 5) keeps out of Git. Two cases use `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/` instead: a repository that is one plugin, whose root an install copies whole, and a checkout that has no line here. Candidates come from three places, and never from a scan of the home folder:
+Feedback, improvements and eval results for a plugin belong to the checkout of its source repository, so each one needs a line. The private part (feedback entries, eval runs) goes to `<checkout>/.compound/.local/<plugin>/`, which its own `.gitignore` (one line, `*`, written with the folder) keeps out of Git: nothing to commit, and no stash or branch switch can let Git see it. Two cases use `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/` instead: a repository that is one plugin, whose root an install copies whole, and a checkout that has no line here. Candidates come from three places, and never from a scan of the home folder:
 
 - the local-folder marketplaces the user's agent already knows (in Claude Code, the directory entries of its known marketplaces);
 - the repository this session is in, when it holds a plugin catalog;
@@ -46,7 +46,9 @@ Show each candidate with the plugins its catalog lists, its GitHub repository an
 {CONFIG} set ATLAS_COMPOUND_REPO <absolute path> --add
 ```
 
-Keep the list of the checkouts the user confirmed in this run: step 5 asks about those, and no others.
+Always with `--add`: `set` without it is refused for this key, because it would replace every other checkout's line.
+
+Keep the list of the checkouts the user confirmed in this run: step 6 asks about those, and no others.
 
 - A candidate that `{CHECK}` calls a linked worktree: add the main checkout it names, never the worktree.
 - A candidate inside an agent's plugin store: never add it. Ask where the checkout of its source is; with none, say that `feedback` needs a clone of the plugin's source repository and `improve` needs push rights to it.
@@ -70,7 +72,7 @@ The session log and other data that belongs to no single plugin (eval runs of a 
 
 `show` says where the folder comes from in `data_from`: `ATLAS_COMPOUND_DATA` when it is pinned, otherwise `state folder`, which is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`, the folder the log hook writes to when nothing is pinned. When it is not pinned, propose that folder: it sits outside every checkout, so git never sees it.
 
-The user may name another absolute path. Say what a yes writes: the key and the folder itself. A folder inside a checkout is used only when git already ignores it: the tools never write an ignore rule. **Stop and wait.** Then:
+The user may name another absolute path. Say what a yes writes: the key and the folder itself. A folder inside a checkout is used only when git already ignores it: the tools never write an ignore rule. A folder inside a plugin folder is refused, ignored or not, because installing that plugin copies it. Every check is made on the folder as it really is, every link on the way followed. **Stop and wait.** Then:
 
 ```bash
 {CONFIG} set ATLAS_COMPOUND_DATA <absolute path>
@@ -79,7 +81,27 @@ The user may name another absolute path. Say what a yes writes: the key and the 
 
 The first command refuses a folder that git could commit, for example one inside a checkout with no ignore rule for it. The second creates the folder and prints `ready` on its line. On an error from either, report it as it is and ask for another folder.
 
-### 5. Prepare the checkouts
+With the log on, `{CONFIG} unset ATLAS_COMPOUND_DATA` is checked the same way: it is refused when the log would then fall back to a folder git could commit (a state folder inside a checkout). Turn the log off first, or pin another folder.
+
+### 5. The interpreter of the tools and the log hook
+
+Every tool of this plugin, and the log hook, runs on Python 3.13, the version they are tested on. Setup records which interpreter, so that no folder the agent works in (a `.venv`, a `.python-version`, a uv config file) picks another one, and the log hook needs no `uv` from the agent's `PATH`. Until it is recorded, the commands of these skills find the same interpreter by themselves.
+
+When `show` has no `python`, or has a `python_problem`:
+
+```bash
+{CONFIG} find-python
+```
+
+It asks uv for its own Python 3.13, from `/`, with no config file and none of the shell's interpreter settings, and prints the path. Propose to record that path. **Stop and wait.** Then:
+
+```bash
+{CONFIG} set ATLAS_COMPOUND_PYTHON <the path it printed>
+```
+
+`set` refuses a path that is not absolute or does not run as Python 3.13. A line `NO PYTHON 3.13`: offer to install it with `uv python install 3.13`, which puts uv's own build of CPython in uv's folder for this user. **Stop and wait.** After the install, run `find-python` again. A line `NO UV`: say that every tool needs [uv](https://docs.astral.sh/uv/) and how to install it, and go on to the next step.
+
+### 6. Prepare the checkouts
 
 Run `{CHECK}` again. Each plugin of a configured checkout gets a `.compound/` folder in its source, which is committed with the plugin and holds nothing private:
 
@@ -87,13 +109,13 @@ Run `{CHECK}` again. Each plugin of a configured checkout gets a `.compound/` fo
 - `views/*.sql`: the plugin's own analytics views, which the `analytics` skill loads;
 - `evals/<case>/`: the plugin's eval suites and the cases `claude plugin eval` runs (the `evals` skill's `reference/plugin-eval.md`).
 
-Setup writes only the README: `views/` and `evals/` come when there is something to put in them. For each configured checkout with a line `<plugin>: no .compound/ yet`, tell the user that preparing it writes `.compound/README.md` in each of its plugins, for them to review and commit; setup never commits. For each with a line `.compound/.gitignore: missing`, tell the user that preparing it also writes `<checkout>/.compound/.gitignore` with the one line `.local/`, to commit too: until Git ignores `.compound/.local/`, feedback and evals refuse to save there. A line `.compound/.gitignore: there, but git would still offer .local/` needs the user to fix that file; setup never changes a file that is there. Ask which checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
+Setup writes only the README: `views/` and `evals/` come when there is something to put in them. For each configured checkout with a line `<plugin>: no .compound/ yet`, tell the user that preparing it writes `.compound/README.md` in each of its plugins, for them to review and commit; setup never commits. Preparing also makes the checkout's private folder, `.compound/.local/`, with its own `.gitignore` (one line, `*`), which needs no commit; feedback and evals make it too, on their first save. A `.compound/.local/.gitignore` the user changed is kept as it is, and when Git would then see the folder, feedback and evals refuse to save there until the user fixes that file. Ask which checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
 
 ```bash
 {CHECK} --prepare <checkout> [<checkout> ...]
 ```
 
-`--prepare` touches only the paths it is given, and keeps a README that is there. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. `private data: NOT PREPARED` means Git would commit the private folder (a `.compound/.gitignore` without `.local/`, a file Git tracks below `.local/`, or a state folder placed in a checkout): nothing is written for that checkout until it is ignored. After a prepare, list the new `.compound/README.md` and `.compound/.gitignore` files and remind the user to commit them on a branch of that repository. A checkout that is left unprepared still works: feedback and evals do not need the README.
+`--prepare` touches only the paths it is given, and keeps a README that is there. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. `private data: NOT PREPARED` means Git would commit the private folder (a `.compound/.local/.gitignore` changed to let files through, a file Git tracks below `.local/`, or a state folder placed in a checkout): nothing is written for that checkout until it is ignored. After a prepare, list the new `.compound/README.md` files and remind the user to commit them on a branch of that repository. A checkout that is left unprepared still works: feedback and evals do not need the README.
 
 Your own views, for every plugin, go to `~/.config/atlas/compound/views/*.sql`: the `analytics` skill loads them too. They are yours alone and never committed anywhere.
 
@@ -103,13 +125,13 @@ Report, for each checkout:
 - its visibility. For a repository that is not private, say that feedback shows the issue text and waits for an OK before it posts there;
 - anything that stops feedback: no GitHub remote, `gh` not installed, `gh` not logged in (`gh auth login`).
 
-### 6. Session log
+### 7. Session log
 
 Follow `workflows/log.md`: explain it in two lines, then ask on or off.
 
-When the log goes on, its step 4 offers the native build of the hook, which needs `cargo`; without it the log runs on Python.
+When the log goes on, its step 4 offers the native build of the hook, which needs `cargo`; without it the log runs on the Python recorded in step 5, and with neither nothing is logged.
 
-### 7. Status line
+### 8. Status line
 
 Only in Claude Code and Antigravity. Offer it once: a status line with how full the context window is and the session's short id, the id the log files are named by. It reads what the agent sends it and nothing else, and talks to no server. Say what a yes writes: one key, `statusLine`, in Claude Code's user settings, or in Antigravity's `~/.gemini/antigravity-cli/settings.json` (with `enabled` set). **Stop and wait.** On a yes, in Claude Code:
 
@@ -125,7 +147,7 @@ In Antigravity:
 
 It refuses to replace a status line the user already has: report that line as it is, and leave it. `{CONFIG} statusline off` (with `antigravity` in Antigravity) removes this one, and only this one. The line points at the installed copy of the plugin: after an update, run `statusline on` again. If it does not show, start a new session.
 
-### 8. DuckDB
+### 9. DuckDB
 
 The `analytics` skill reads the log with the DuckDB command line tool. Check it:
 
@@ -135,7 +157,7 @@ duckdb --version
 
 When it is missing, say that analytics needs it and how to install it: `brew install duckdb` on macOS, the installer from [duckdb.org](https://duckdb.org) elsewhere. Do not install it without the user's OK.
 
-### 9. Optional keys
+### 10. Optional keys
 
 Offer each one once, and skip it on a no:
 
@@ -149,10 +171,10 @@ Offer each one once, and skip it on a no:
 
 The user fills it in. Add words yourself only when the user dictates them, and never print the list back.
 
-### 10. An older feedback plugin
+### 11. An older feedback plugin
 
 When this agent also has an older feedback plugin with its own `feedback`, `improve`, `status` and `setup` commands, say that both can stay enabled: the names differ, so `/atlas-compound:feedback` and the older plugin's command do not clash. Switching over means disabling the older one in the agent's plugin settings, which is the user's step. Do not disable or uninstall anything.
 
-### 11. Sum up
+### 12. Sum up
 
 Run `{CONFIG} show` once more and tell the user what changed, what was left as it was, and what is still missing. Then the next commands: `/atlas-compound:feedback <observation>` to save the first one, `/atlas-compound:status` to see what is open.

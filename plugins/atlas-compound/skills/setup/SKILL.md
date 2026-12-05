@@ -11,10 +11,10 @@ Everything atlas-compound needs to know sits in the Atlas config file, as a hand
 
 ## What it writes and reads
 
-It writes four things, each only after the user's OK to that thing, and nothing else:
+It writes these things, each only after the user's OK to that thing, and nothing else:
 
 - keys in the Atlas config file;
-- `<plugin>/.compound/README.md` in each plugin of a checkout the user confirmed, for the user to commit: the folder where a plugin keeps what it shares with the loop (its analytics views, its eval cases). Setup never commits it, and an existing README is kept;
+- `<plugin>/.compound/README.md` in each plugin of a checkout the user confirmed, for the user to commit: the folder where a plugin keeps what it shares with the loop (its analytics views, its eval cases). Setup never commits it, and an existing README is kept. Preparing a checkout also makes its private folder, `<checkout>/.compound/.local/`, with a `.gitignore` of one line, `*`, that keeps it out of Git and needs no commit;
 - the data folder the user confirmed;
 - in Claude Code or Antigravity, when the user asks for the status line, the one key `statusLine` in that agent's user settings, through `compound_config.py statusline on` (`statusline on antigravity` for Antigravity's `~/.gemini/antigravity-cli/settings.json`; `off` removes it).
 - when the user says yes to the native log hook, its build in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/`, through the plugin's `scripts/build-hook.sh`.
@@ -45,10 +45,11 @@ If a command still starts with a `${...}` placeholder (agents other than Claude 
 
 | Key | What it holds |
 | --- | --- |
-| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository. One line per checkout. Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it; their private part is kept in the checkout's `.compound/.local/`, which Git ignores |
+| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository. One line per checkout, each added with `set ... --add`. Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it; their private part is kept in the checkout's `.compound/.local/`, which Git ignores |
 | `ATLAS_MACHINE` | The tag of this machine in every record and path. Default: made from the host name |
 | `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin are kept |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on |
+| `ATLAS_COMPOUND_PYTHON` | The Python 3.13 interpreter the tools and the log hook run, as `compound_config.py find-python` names it |
 | `ATLAS_COMPOUND_CASES` | Optional. A folder of private eval case files |
 | `ATLAS_COMPOUND_SCRUB` | Optional. A private file of words that must never reach an issue or a pull request, one per line |
 
