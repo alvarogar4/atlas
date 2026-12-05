@@ -102,7 +102,17 @@ Report, for each checkout:
 
 Follow `workflows/log.md`: explain it in two lines, then ask on or off.
 
-### 7. DuckDB
+### 7. Status line
+
+Only in Claude Code. Offer it once: a status line with how full the context window is and the session's short id, the id the log files are named by. It reads what Claude Code sends it and nothing else, and talks to no server. Say what a yes writes: one key, `statusLine`, in Claude Code's user settings. **Stop and wait.** On a yes:
+
+```bash
+{CONFIG} statusline on
+```
+
+It refuses to replace a status line the user already has: report that line as it is, and leave it. `{CONFIG} statusline off` removes this one, and only this one. The line points at the installed copy of the plugin: after an update, run `statusline on` again. If it does not show, start a new session.
+
+### 8. DuckDB
 
 The `analytics` skill reads the log with the DuckDB command line tool. Check it:
 
@@ -112,7 +122,7 @@ duckdb --version
 
 When it is missing, say that analytics needs it and how to install it: `brew install duckdb` on macOS, the installer from [duckdb.org](https://duckdb.org) elsewhere. Do not install it without the user's OK.
 
-### 8. Optional keys
+### 9. Optional keys
 
 Offer each one once, and skip it on a no:
 
@@ -126,10 +136,10 @@ Offer each one once, and skip it on a no:
 
 The user fills it in. Add words yourself only when the user dictates them, and never print the list back.
 
-### 9. An older feedback plugin
+### 10. An older feedback plugin
 
 When this agent also has an older feedback plugin with its own `feedback`, `improve`, `status` and `setup` commands, say that both can stay enabled: the names differ, so `/atlas-compound:feedback` and the older plugin's command do not clash. Switching over means disabling the older one in the agent's plugin settings, which is the user's step. Do not disable or uninstall anything.
 
-### 10. Sum up
+### 11. Sum up
 
 Run `{CONFIG} show` once more and tell the user what changed, what was left as it was, and what is still missing. Then the next commands: `/atlas-compound:feedback <observation>` to save the first one, `/atlas-compound:status` to see what is open.

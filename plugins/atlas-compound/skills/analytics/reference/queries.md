@@ -254,6 +254,10 @@ ORDER BY times DESC, last_seen DESC
 LIMIT 20;
 ```
 
+### Did a session miss a newer note?
+
+SQL cannot tell: it takes rerunning the search. Run `tools/newer.py` (see `SKILL.md`), which reruns this machine's searches through QMD and lists a newer note on the same topic that the session never read.
+
 ### Which notes are read most?
 
 ```sql

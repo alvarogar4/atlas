@@ -1434,6 +1434,24 @@ SOURCES = {
 }
 
 
+def test_statusline(tmp: Path):
+    """The status line: the context share and the short session id, from what Claude Code sends."""
+    line = HERE / "statusline.sh"
+    show = lambda data, cwd=tmp: subprocess.run([str(line)], input=data if isinstance(data, str) else json.dumps(data), capture_output=True,
+                                                text=True, cwd=cwd, timeout=60, env=dict(os.environ, UV_PYTHON="/nowhere/python")).stdout
+    window = lambda used: {"context_window_size": 200000, "current_usage": {"input_tokens": used, "cache_read_input_tokens": 1000,
+                                                                            "cache_creation_input_tokens": None}}
+    check(os.access(line, os.X_OK), True, "statusline.sh can be run as it is")
+    check([show({"session_id": "1a2b3c4d-0000", "context_window": window(19000)}), show({"session_id": "x", "context_window": window(89000)}),
+           show({"context_window": window(149000)}), show({"session_id": "ab\x1b[31mcd", "context_window": None}),
+           show("not json"), show("")],
+          ["10% context | session 1a2b3c4d", "\033[38;5;208m45% context\033[0m | session x", "\033[31m75% context\033[0m",
+           "session ab31mc", "", ""], "status line: share of the window, colored from 40% and 70%, a short id; nothing on bad input")
+    (tmp / "sl-cwd").mkdir()
+    (tmp / "sl-cwd" / "json.py").write_text("raise SystemExit('planted')\n")
+    check(show({"session_id": "ab"}, tmp / "sl-cwd"), "session ab", "status line: nothing from the working folder is run")
+
+
 def leaves(value, path=""):
     """(field path, string) for every string in a decoded record or event, dict keys included as `<path>{}`."""
     if isinstance(value, str):
@@ -1569,6 +1587,7 @@ def main(argv: list):
         test_malformed(tmp)
         test_concurrency(tmp)
         test_machines(tmp)
+        test_statusline(tmp)
         replayed = None
         if argv[:1] == ["--captures"] and len(argv) == 2:
             replayed = replay_captures(Path(argv[1]).resolve(), tmp)

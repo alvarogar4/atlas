@@ -33,6 +33,7 @@ If the command still starts with a `${...}` placeholder (agents other than Claud
 | `query.sh "<SQL>"` | Runs the SQL and prints a Markdown table. `--json` prints the rows as JSON, `--csv` as CSV. `-` in place of the SQL reads it from standard input |
 | `query.sh --since 2030-01 "<SQL>"` | Reads the log from that month on. Use it when a large log makes queries slow |
 | `query.sh --paths` | Prints what is read, as JSON: the config, this machine's tag, the log's folder with its machines and months, every folder of eval runs and of feedback, the input files left out and why, and whether DuckDB is installed |
+| `uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/tools/newer.py" [--days 7]` | Missed newer notes: reruns this machine's logged brain searches through QMD (read-only, at most `--max-queries`, default 20, `--delay` seconds apart) and lists each newer note on the same topic that the session never read. Needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH` in the Atlas config |
 
 ## How to answer a question
 
@@ -50,7 +51,7 @@ Give the number, the period it covers and the count behind it ("3 of 41 Bash cal
 
 ## Rules
 
-- **Nothing leaves this computer.** The tool reads local files and prints rows. The one exception is a pull the user asks for (`reference/machines.md`): it copies another machine's files here with `rsync`, over the user's own `ssh`. Do not paste rows into an issue, a pull request or a message unless the user asks for that, and never put a machine's tag in any of them.
+- **Nothing leaves this computer.** The tool reads local files and prints rows. The one exception is a pull the user asks for (`reference/machines.md`): it copies another machine's files here with `rsync`, over the user's own `ssh`. `newer.py` hands the logged search phrases to QMD again, which answers them as it does for the agent. Do not paste rows into an issue, a pull request or a message unless the user asks for that, and never put a machine's tag in any of them.
 - **Read-only.** The tool changes no file of the data. Once the tables are loaded, DuckDB is locked: the SQL cannot read or write a file, load an extension, run a shell command or reach the network. What a query writes is a private work folder in the temp folder, removed when it ends. To keep a result, print it with `--csv` or `--json` and let the user decide where it goes.
 - **The log holds what happened, never what was said.** There is no prompt text, no tool output and no file content to search: a prompt is a length and the command it starts with, a tool call is its name, its outcome and a short summary of its arguments. Say that when the user asks for something the log cannot know.
 - **Say what a number cannot say.** An empty `ok` means the agent did not report how the call ended (every Codex shell command, Grok tools other than its shell): leave those out of a failure rate and say how many there were. Codex reports no durations, Grok no model, and tokens and cost exist only for sessions that ended. Only Claude Code reports a skill load as such: in Codex and Grok a load shows when the agent read the skill's `SKILL.md` and the read did not fail, so say "never loaded" about Claude Code sessions only, and "no read seen" about the others. `reference/schema.md` has the list per agent.

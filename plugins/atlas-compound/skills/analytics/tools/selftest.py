@@ -980,6 +980,36 @@ def test_pull(tmp: Path) -> int:
     return 0
 
 
+def test_newer(world: World, tmp: Path):
+    """newer.py over the generated log: a stand-in QMD ranks a newer note beside the one each session read."""
+    brain = tmp / "brain"
+    (brain / "inbox" / "b.md").write_text("---\nupdated: 2999-01-01\n---\nnewer\n", encoding="utf-8")
+    os.utime(brain / "inbox" / "a.md", (946684800, 946684800))  # 2000-01-01
+    calls = world.root / "qmd-calls.txt"
+    qmd = world.root / "qmd"
+    qmd.write_text(f"""#!/bin/sh
+printf '%s\\n' "$*" >> '{calls}'
+case "$1" in
+  collection) echo "  Path: {brain}" ;;
+  query|search) echo "qmd://notes/inbox/b.md"; echo "qmd://notes/inbox/a.md"; echo "qmd://other/x.md" ;;
+esac
+""", encoding="utf-8")
+    qmd.chmod(0o755)
+    newer = lambda *a: world.run(*a, tool="newer.py")
+    done = newer("--days", "60", "--delay", "0")
+    check((done.returncode, "ATLAS_QMD_CMD" in done.stderr), (1, True), "newer.py: no QMD configured, a clear line")
+    world.lines += [f"ATLAS_QMD_CMD={qmd}", f"ATLAS_BRAIN_PATH={brain}"]
+    world.write()
+    done = newer("--days", "60", "--delay", "0")
+    rows = [line for line in done.stdout.splitlines() if line.startswith("| 2")]
+    check((done.returncode, done.stdout.splitlines()[0], len(rows), {r.split(" | ")[1] for r in rows}, all("| inbox/b.md | 2999-01-01 |" in r for r in rows)),
+          (0, "## Missed newer notes (3 in 3 queries rechecked)", 3, {"claude", "codex"}, True),
+          "newer.py: each search followed by a read of the older note flags the newer one beside it")
+    check(sorted({line.split()[0] for line in calls.read_text().splitlines()}), ["collection", "query", "search"], "newer.py: only QMD's read-only commands")
+    check(newer("--days", "60", "--delay", "0", "--max-queries", "1").stdout.splitlines()[0],
+          "## Missed newer notes (1 in 1 queries rechecked)", "newer.py: --max-queries caps the reruns")
+
+
 def test_merge(world: World, other: Path, queries: list):
     """A second machine's files, copied in with pull.py: nothing of this machine is overwritten,
     and the views return both machines, each session under its own machine."""
@@ -1264,6 +1294,7 @@ def main(argv: list):
             test_locked_duckdb(tmp)
             test_empty(tmp, queries)
             world, other = test_generated(tmp, queries, time.time())
+            test_newer(world, tmp)
             skipped += test_merge(world, other, queries)
             test_edges(tmp, queries)
             test_broken(tmp)

@@ -42,7 +42,7 @@ def git(folder, *args):
 
 def main():
     for name in ("ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG",
-                 "ATLAS_COMPOUND_CASES", "ATLAS_COMPOUND_SCRUB"):
+                 "ATLAS_COMPOUND_CASES", "ATLAS_COMPOUND_SCRUB", "CLAUDE_CONFIG_DIR"):
         os.environ.pop(name, None)
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder).resolve()
@@ -347,6 +347,27 @@ def main():
         check((shown["machine"], shown["data"] != str(tmp / "exported")), ("box-e", True), "show reads the file, not what a shell exports")
         del env["ATLAS_MACHINE"], env["ATLAS_COMPOUND_DATA"]
         check(run("nonsense").returncode, 2, "cli usage")
+
+        # The status line: one key of Claude Code's settings, set and removed on request, never another one's.
+        claude_dir = tmp / "claude-config"
+        env["CLAUDE_CONFIG_DIR"] = str(claude_dir)
+        settings = claude_dir / "settings.json"
+        script = Path(cc.__file__).resolve().parents[3] / "scripts" / "statusline.sh"
+        check((run("statusline", "on").returncode, json.loads(settings.read_text()), oct(settings.stat().st_mode & 0o777)),
+              (0, {"statusLine": {"type": "command", "command": f'"{script}"'}}, "0o600"), "statusline on: a new settings file, private")
+        settings.write_text(json.dumps({"model": "x", "statusLine": {"type": "command", "command": '"/old/cache/atlas-compound/0.9.0/scripts/statusline.sh"'}}))
+        check((run("statusline", "on").returncode, json.loads(settings.read_text())),
+              (0, {"model": "x", "statusLine": {"type": "command", "command": f'"{script}"'}}), "statusline on: an older copy of ours is replaced, other keys kept")
+        check(run("statusline", "on").stdout.startswith("unchanged"), True, "statusline on twice: unchanged")
+        check((run("statusline", "off").returncode, json.loads(settings.read_text())), (0, {"model": "x"}), "statusline off: only ours goes")
+        foreign = json.dumps({"statusLine": {"type": "command", "command": "~/bin/my-line.sh"}})
+        settings.write_text(foreign)
+        check((run("statusline", "on").returncode, run("statusline", "off").returncode, settings.read_text()), (1, 1, foreign),
+              "another status line is never replaced or removed")
+        settings.write_text("{not json")
+        check((run("statusline", "on").returncode, settings.read_text()), (1, "{not json"), "settings that are not JSON are left alone")
+        check([p.name for p in claude_dir.iterdir()], ["settings.json"], "no temporary file left")
+        del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 
 

@@ -7,6 +7,7 @@ the plugin source checkouts and what they hold, and the folders the loop writes 
     uv run --no-project --quiet python -I compound_config.py get KEY   one key (every line of a repeated key)
     uv run --no-project --quiet python -I compound_config.py set KEY VALUE [--add]
     uv run --no-project --quiet python -I compound_config.py unset KEY [VALUE]
+    uv run --no-project --quiet python -I compound_config.py statusline on|off   Claude Code's status line
 
 Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_REPO   a plugin source checkout; repeat the line, one per checkout
@@ -496,6 +497,48 @@ def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
     return folder
 
 
+OUR_STATUS_LINE = re.compile(r'"[^"]*/atlas-compound/(?:[^"/]+/)?scripts/statusline\.sh"')
+
+
+def status_line(on: bool) -> str:
+    """Set or remove `statusLine` in Claude Code's user settings (${CLAUDE_CONFIG_DIR:-~/.claude}/
+    settings.json), and nothing else in that file. Another status line is never replaced or
+    removed: only one of this plugin's, from any installed copy. Returns what was done."""
+    settings = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
+    if settings.is_symlink():
+        settings = settings.resolve(strict=True)
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{settings} cannot be read as JSON ({exc}); not changing it")
+    if not isinstance(data, dict):
+        raise ConfigError(f"{settings} does not hold a JSON object; not changing it")
+    current = data.get("statusLine")
+    ours = isinstance(current, dict) and isinstance(current.get("command"), str) and OUR_STATUS_LINE.fullmatch(current["command"])
+    if current is not None and not ours:
+        raise ConfigError(f"{settings} already has another status line; not replacing it. Remove it there first if you want this one")
+    script = Path(__file__).resolve().parents[3] / "scripts" / "statusline.sh"
+    wanted = {"type": "command", "command": f'"{script}"'} if on else None
+    if current == wanted or (not on and current is None):
+        return f"unchanged: {settings}"
+    if on:
+        data["statusLine"] = wanted
+    else:
+        del data["statusLine"]
+    settings.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    mode = stat.S_IMODE(os.stat(settings).st_mode) if settings.exists() else 0o600
+    fd, tmp = tempfile.mkstemp(dir=settings.parent, prefix=".settings.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        os.chmod(tmp, mode)
+        os.replace(tmp, settings)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return f"{'set' if on else 'removed'}: {settings}"
+
+
 def safe_name(text: str, limit: int = 64) -> str:
     """A string made safe as one file name."""
     return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-.")[:limit] or "x"
@@ -539,6 +582,8 @@ def main(argv: list) -> int:
                 # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/
                 ensure_ignored(Path(argv[2]).expanduser() / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
             print(write_key(argv[1], argv[2], add=bool(argv[3:])))
+        elif argv[:1] == ["statusline"] and argv[1:] in (["on"], ["off"]):
+            print(status_line(argv[1] == "on"))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
             print(remove_key(argv[1], argv[2] if len(argv) == 3 else None))
         else:

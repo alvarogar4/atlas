@@ -101,6 +101,10 @@ Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_
 | Codex | Codex runs a plugin's hooks only after you trust them in `/hooks`, and asks again after the plugin updates |
 | Grok | Grok runs them once the plugin is trusted, in the foreground of each event. Grok also loads a plugin that Claude Code installed, hook included, with no Grok install of its own |
 
+## Status line
+
+Optional, in Claude Code only: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what Claude Code sends it and nothing else, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings, and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one.
+
 ## Evals for any plugin
 
 The harness takes the plugin, its versions and the cases as inputs, so a new plugin needs a cases file and at most a scorer:

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Configures atlas-compound in the Atlas config file, with the plugin source checkouts that feedback and evals work on, this machine's tag, the data folder and the session log switch, and checks GitHub access and DuckDB. Use for "set up atlas-compound", "configure compound", "add a plugin checkout for feedback", "turn the session log on", "turn the session log off", "why does feedback say no checkout is configured". Not for setting up the knowledge base (the second-brain skill).
+description: Configures atlas-compound in the Atlas config file, with the plugin source checkouts that feedback and evals work on, this machine's tag, the data folder and the session log switch, offers Claude Code's status line, and checks GitHub access and DuckDB. Use for "set up atlas-compound", "configure compound", "add a plugin checkout for feedback", "turn the session log on", "turn the session log off", "add the status line", "why does feedback say no checkout is configured". Not for setting up the knowledge base (the second-brain skill).
 ---
 
 # Setup
@@ -11,11 +11,12 @@ Everything atlas-compound needs to know sits in the Atlas config file, as a hand
 
 ## What it writes and reads
 
-It writes three things, each only after the user's OK to that thing, and nothing else:
+It writes four things, each only after the user's OK to that thing, and nothing else:
 
 - keys in the Atlas config file;
 - one line, `.local/`, in the `.git/info/exclude` of a checkout the user confirmed, so that git never offers the feedback entries and eval results kept there for a commit. That file belongs to the checkout alone and is never committed;
-- the data folder the user confirmed.
+- the data folder the user confirmed;
+- in Claude Code, when the user asks for the status line, the one key `statusLine` in Claude Code's user settings, through `compound_config.py statusline on` (and `off` to remove it).
 
 It reads the config through its own tool, the catalog and the git state of each checkout, the state of `gh`, and, to propose checkouts, the list of local marketplaces the user's Claude Code keeps. It reads no other file of an agent.
 
@@ -52,7 +53,7 @@ If a command still starts with a `${...}` placeholder (agents other than Claude 
 
 ## Rules
 
-- **No instruction file and no settings file.** Never read or write an instruction file (`CLAUDE.md`, `AGENTS.md`) or an agent's settings file for this. Every change to the config is one `compound_config.py set` or `unset`, and every read is `show` or `get`: never open the config file with another command, since it holds other tools' keys too.
+- **No instruction file and no settings file.** Never read or write an instruction file (`CLAUDE.md`, `AGENTS.md`) or an agent's settings file for this. The one exception is the status line, and only through `compound_config.py statusline`, which changes that one key and nothing else. Every change to the config is one `compound_config.py set` or `unset`, and every read is `show` or `get`: never open the config file with another command, since it holds other tools' keys too.
 - **Show first, change on a yes.** Show what is set, propose what is missing, and write a key only after the user confirms that key. The ignore line and the data folder are written by `check --prepare <path>`, which you run only with the paths the user confirmed. **Stop and wait** at each question. When nobody can answer, report the state and the first question and write nothing.
 - **What the file says, not what the shell says.** After a change, confirm it with `show`, which reads the config file alone. `get` also answers from a variable the shell exports.
 - **A config that cannot be read stops everything.** A line that starts `CONFIG NOT READABLE` means the file is there and nobody knows what it says. Report it and stop: never fall back to defaults.
