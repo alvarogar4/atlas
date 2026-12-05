@@ -241,6 +241,7 @@ def main():
         private = cc.private_dir(market, "alpha", "feedback", "box-a")
         check((private, private.is_dir(), (repos_root / "market/alpha").stat().st_mode & 0o777, repos_root.stat().st_mode & 0o777),
               (repos_root / "market/alpha/feedback/box-a", True, 0o700, 0o700), "private dir")
+        check(repos_root.parent.stat().st_mode & 0o777, 0o700, "the state folder it makes is private too")
         check((market / "plugins/alpha/.local").exists() or (market / ".local").exists(), False, "nothing private is made in the checkout")
         check(cc.private_dir(market, None, "feedback", create=False), repos_root / "market/_repo/feedback",
               "data about a whole checkout has a folder no plugin name can take")

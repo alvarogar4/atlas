@@ -453,6 +453,7 @@ def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
     folder = base.joinpath(*steps)
     if create:
         ensure_ignored(base)  # the state folder may itself sit in a checkout
+        base.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         step = base
         for part in [None, *steps]:  # a link on the way could lead anywhere: refuse before anything is made
             step = step / part if part else step
