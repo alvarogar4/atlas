@@ -206,6 +206,10 @@ Nothing in the data folders. Each query makes a private work folder in the temp 
 - A config or plugin manifest swapped for a named pipe between the hook's check and its read stalls a foreground hook until the agent's own timeout.
 - Codex and Antigravity copies all log: two enabled copies log each event twice.
 - The native hook carries a lone surrogate of an event (`\ud800` in its JSON) as a code point that no text of the event or the config holds; an event that holds every one of the 786,000 unassigned and private-use code points it could use is not logged by it.
+- The native hook decodes an event's JSON into code points before it reads it: an event of 64 MiB, the most it accepts, takes about 256 MiB of memory for that moment.
+- A `<<` in a shell command ends what the hook reads of it, also when it is an arithmetic shift (`$((1 << 4))`): the programs after it are not listed. Nothing more is kept for it, only less.
+- A user's name in a path outside a home folder (`/media/<name>/...`, `/mnt/c/Users/<name>/...`) is kept as written.
+- A Codex command sent as `bash -lc '<script>'` gives its programs, but no brain lookup.
 - The hook asks git nothing. Setup's `set ATLAS_COMPOUND_DATA` checks once that git would not commit the data folder or its `logs/` folder; a folder pinned by hand without it, or an ignore rule changed after it, is not checked again, and git could then commit the log.
 - A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one: no config key names the brain's collections.
 - Once `curl` stands in a line, the word after any later `-E` or `-U` is replaced, a later program's too (`curl … | grep -E 'a:b'` loses its pattern).
