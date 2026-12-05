@@ -511,7 +511,7 @@ def build(event: dict, machine: str, brain=None, now=None):
         if isinstance(prompt, str):  # how long, and the command when it is one: never the text
             command = COMMAND.match(prompt)
             command = command.group(1) if command else None
-            fields.update(prompt_chars=len(prompt), command=f"[{len(command)} chars]" if command and red.secret(command) else command)
+            fields.update(prompt_chars=len(prompt), command=f"[{len(command)} chars]" if command and red.token(command) else command)
         fields["model"] = label(event.get("model"))
     elif kind == "tool":
         failed = name.replace("_", "").lower() == "posttoolusefailure"

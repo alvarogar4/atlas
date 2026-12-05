@@ -105,7 +105,7 @@ class Box:
         self.marker = self.root / "python-started"
         fake = self.root / "bin" / "uv"  # stands in for uv: leaves a mark that the Python half was started, and how
         fake.write_text(f"#!/bin/sh\necho \"started downloads=$UV_PYTHON_DOWNLOADS cwd=$(pwd) venv=${{VIRTUAL_ENV-}} "
-                        f"conda=${{CONDA_PREFIX-}} args=uv $*\" >> '{self.marker}'\necho 'noise on stderr' >&2\n", encoding="utf-8")
+                        f"conda=${{CONDA_PREFIX-}} uv: $(env | grep '^UV_' | sort | tr '\\n' ' ')args=uv $*\" >> '{self.marker}'\necho 'noise on stderr' >&2\n", encoding="utf-8")
         fake.chmod(0o755)
 
     def env(self, fake_uv=False, **more) -> dict:
@@ -113,8 +113,8 @@ class Box:
         env = {"PATH": f"{self.root / 'bin'}:/usr/bin:/bin" if fake_uv else path,
                "HOME": str(self.root / "home"), "XDG_STATE_HOME": str(self.root / "state"),
                "XDG_CACHE_HOME": str(self.root / "cache"), "ATLAS_CONFIG": str(self.cfg),
-               # uv, when it is the real one, runs the interpreter this test runs on and fetches nothing
-               "UV_PYTHON": sys.executable, "UV_PYTHON_DOWNLOADS": "never",
+               # uv, when it is the real one, fetches nothing (the hook drops any UV_PYTHON: uv picks the interpreter)
+               "UV_PYTHON_DOWNLOADS": "never",
                # what a harness leaves in a hook's environment: none of it may reach the log
                "CLAUDE_CODE_MESSAGING_TOKEN": NEVER["env"], "ATLAS_SECRET_PROBE": NEVER["env"]}
         env.update(more)
@@ -327,6 +327,7 @@ REDACTION = {
     "header value": (("curl -H 'X-Custom: a b c' https://example.com", "a b c"), "grep -H needle file.txt"),
     "data argument": (("curl --data-raw '{\"pin\": \"1234\"}' https://example.com", "1234"), "tool --data-dir /srv/data --format json"),
     "-d or -F of curl": (("curl -d '{\"pin\": \"1234\"}' https://example.com", "1234"), "cut -d , -f 1 file.csv && docker run -d img"),
+    "secret key in a code literal": (("node -e \"login({user: 'bob', password: 'a b'})\"", "a b"), "jq '{name: .user, id: .id}' f.json"),
     "assignment": (("env NAME=plainword ./run.sh", "plainword"), "git log --format=%H && test \"$a\" == \"$b\""),
     "assignment after env": (("env FORMULA==plainword tool", "plainword"), "tool add pkg==1.2 && test \"$a\" == \"$b\""),
     "-p password": (("mysql -uroot -phunter2 db", "hunter2"), "psql -p 5432 db && mkdir -p a/b"),
@@ -338,12 +339,16 @@ REDACTION = {
     "authorization or cookie header": (("printf 'Authorization: Basic YWxhZGRpbg' > h.txt", "YWxhZGRpbg"), "grep -rn Authorization src/"),
     "bearer value": (("say bearer abcdef123456 now", "abcdef123456"), "the bearer of news"),
     "-u user:password": (("curl -u alice:s3cret https://example.com", "s3cret"), "sort -u names.txt && curl -u alice https://example.com"),
+    "proxy user or certificate of curl": (("curl -E client.pem:s3cret https://example.com", "s3cret"), "grep -E 'a:b' f.txt && sed -E 's/a:b/c/' f"),
     "flag with a secret name": (("db --password hunter2 --host db1", "hunter2"), "db --verbose value --host db1"),
     "value with a secret name": (("echo API_KEY: abc123", "abc123"), "grep -rn API_KEY src/ && echo password-reset"),
     "GitHub token": (("echo ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ghp_abcdefghij"), "echo ghp_short"),
     "GitHub fine-grained token": (("echo github_pat_11ABCDEFG0abcdefghij_klmnopqrstuv", "github_pat_11"), "echo github_pat_x"),
     "sk- key": (("echo sk-test-abcdefghijklmnop", "sk-test-abc"), "echo sk-learn"),
     "Slack token": (("echo xoxb-1234567890-abcdefghij", "xoxb-1234"), "echo xoxo-hugs"),
+    "Slack webhook": (("curl -d @m.json 'https://hooks.slack.com/services/T0A1/B0B2/zz9ab'", "B0B2/zz9ab"),
+                      "open https://hooks.slack.com/ && echo api.slack.com/services"),
+    "Telegram bot token": (("curl https://api.telegram.org/bot123456:AAE-x_9abcdefghijklmnopqrstuvwxyz01/getMe", "AAE-x_9abc"), "curl https://api.telegram.org/bot/help"),
     "AWS access key id": (("echo AKIAABCDEFGHIJKLMNOP", "AKIAABCDEFGH"), "echo AKIA123"),
     "GitLab token": (("echo glpat-abcdefghij0123456789", "glpat-abcdefghij"), "echo glpat-short"),
     "Google API key": (("echo AIzaAbCdEfGhIjKlMnOpQrStUvWxYz012345678", "AIzaAbCdEfGh"), "echo AIzaShort"),
@@ -389,12 +394,30 @@ COMMAND_SECRETS = (
     ("curl -u :plainword https://example.com", "plainword"), ("gh secret set NAME -b plainword", "plainword"),
     ("gh secret set NAME --body=plainword", "plainword"), ("gh secret set NAME --body 'two words'", "two words"),
     ("doctl auth init -t dop_v1_0123456789abcdef0123456789abcdef", "0123456789abcdef0123"),
+    # A secret in a code one-liner, after a `NAME=` that opens a literal; pw and pwd; curl's other user and certificate flags.
+    ('python -c "import requests; requests.get(u, headers={\'X-Api-Key\': \'plainword\'})"', "plainword"),
+    ('node -e "const o={password: \'plainword\'}; login(o)"', "plainword"), ("python -c 'd=[{\"token\": \"plainword\"}]'", "plainword"),
+    ("python -c 'h={\"Authorization\": \"Basic plainword\"}'", "plainword"), ("tool --db-pw plainword", "plainword"),
+    ('node -e "connect({pwd: \'plain word\'})"', "plain word"), ("echo PW: plainword", "plainword"),
+    ("curl -U bob:plainword https://example.com", "plainword"), ("curl --proxy-user bob:plainword https://example.com", "plainword"),
+    ("curl --cert client.pem:plainword https://example.com", "plainword"), ("curl -sE client.pem:plainword https://example.com", "plainword"),
+    # What the review of that round found still kept.
+    ("export 'DB_LOGIN=[\"plainword\",\"amber\"]'", "plainword"), ("env 'API_PASSWORD=[\"plainword\"]' tool", "plainword"),
+    ('node -e "const auth={password:\'plainword\'}"', "plainword"), ('python -c "o={\'password\':r\'plainword\'}"', "plainword"),
+    ('node -e "const x={dbPwd:\'plainword\'}"', "plainword"), ('node -e "f({token: `plain word`})"', "plain word"),
+    ("curl -U bob:amber -E client.pem:plainword https://example.com", "plainword"),
+    ("curl 'https://example.com/?a=1&b=2' -E client.pem:plainword", "plainword"),
+    ("curl --cert 'Team Files/client.pem:plain word' https://example.com", "plain word"), ("curl -U 'amy:plain word' https://e.com", "plain word"),
+    ("curl https://hooks.slack-gov.com/services/T0/B0/plainword", "plainword"), ("curl HTTPS://HOOKS.SLACK.COM/services/T/B/plainword", "plainword"),
+    ("echo 123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11", "ABC-DEF1234"),
 )
 # What those rules must leave alone: a port, a folder flag, a flag of another program, a URL
 # with no user part and no query, a plain command line.
 COMMAND_PLAIN = ("psql -p 5432 -h db1 db", "mkdir -p a/b", "docker ps -p", "docker run -d img", "cut -d , -f 1 file.csv",
                  "grep -H needle file.txt", "git clone https://example.com/o/r.git", "git log --format=%H", "ls -la src",
-                 "echo x | docker login -u bob --password-stdin", "aws configure list", "test \"$a\" == \"$b\"")
+                 "echo x | docker login -u bob --password-stdin", "aws configure list", "test \"$a\" == \"$b\"",
+                 "pytest --stepwise tests", "tool --upward 3", "cd \"$(pwd)/sub\"", "grep -rnE 'id:[0-9]+' src", "psql -U postgres db",
+                 "docker run -v \"$PWD:/work\" image", "kubectl cp default/bot1:logs/output .")
 
 
 def test_redaction():
@@ -446,7 +469,8 @@ def test_redaction():
     # 4,096-character command goes through keep() and the lookup parser well under 100 ms.
     started = time.monotonic()
     for nasty in ("a." * 2048, "a-" * 2048, "--" + "a" * 4000, "x" * 4096, "=" * 4096, "a=b " * 1000, "://" * 1300,
-                  "-----BEGIN PRIVATE KEY-----" * 150, '"' * 4096, "key" * 1300):
+                  "-----BEGIN PRIVATE KEY-----" * 150, '"' * 4096, "key" * 1300, "curl " * 820, "curl -E" * 586, "/bot1" * 820,
+                  "{" + "a" * 4095, "{token:" * 585, ",pw" * 1365, "123456:" * 585):
         red.keep(nasty, 500)
     check(time.monotonic() - started < 2.0, True, "the rules stay fast on hostile input")
     brain = log_lookup.Brain(tempfile.gettempdir(), "", "")
@@ -460,7 +484,7 @@ def test_redaction():
         return min(times)
 
     for crafted in ("A=1 " * 1024, "curl " + "-d a " * 818, "mysql " + "-p a " * 818, "a=$(" * 1024, "x=" + "(" * 4094,
-                    "&a=" * 1365, "-H 'a:" * 682, "cat " + "a.md " * 818, "qmd query '" + "a " * 2040 + "'", "cd a; " * 682):
+                    "&a=" * 1365, "-H 'a:" * 682, "curl " * 819, "curl -E a" * 455, "cat " + "a.md " * 818, "qmd query '" + "a " * 2040 + "'", "cd a; " * 682):
         crafted = crafted[:4096]
         took = best(lambda: (red.keep(crafted, rec.COMMAND_MAX), log_lookup.shell_events(crafted, "/", brain)))
         check(took < 0.1, True, f"a crafted 4,096-character command is fast: {crafted[:12]!r}")
@@ -520,6 +544,9 @@ def test_units(tmp: Path):
     check((prompt("/atlas-compound:status now").get("command"), prompt("/clear").get("command"), prompt("/work/x is broken").get("command"),
            prompt("hello /status").get("command"), prompt("/atlas-compound:status now")["prompt_chars"]),
           ("atlas-compound:status", "clear", None, None, 26), "the command a prompt starts with")
+    # A secret word in a command's name is no secret (the skill load would vanish); a token's shape is.
+    check([prompt(f"/{text} x").get("command") for text in ("hotkeys:list", "session-tools:recap", "auth-check", "ghp_" + "a1" * 18, "0f" * 16, "bot123456:" + "blue-" * 7)],
+          ["hotkeys:list", "session-tools:recap", "auth-check", "[40 chars]", "[32 chars]", "[45 chars]"], "a command name is checked for token shapes only")
     # Events the log does not keep, and input that is not an event.
     for name in ("PreToolUse", "Stop", "Notification", "PreCompact", None, 5):
         check(rec.build({"hook_event_name": name, "session_id": "s"}, "box-a"), None, f"no record for {name}")
@@ -748,10 +775,15 @@ def test_off(tmp: Path):
             check((box.marker.exists(), cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1"), (want, want),
                   f"the gate ({shell}) and compound_config read the line the same way: {form!r}")
     box = Box(tmp, "no-fetch")
-    box.sh(event, fake_uv=True, cwd=tmp, UV_PYTHON_DOWNLOADS="automatic", VIRTUAL_ENV=str(tmp / "venv"), CONDA_PREFIX=str(tmp / "conda"))
+    box.sh(event, fake_uv=True, cwd=tmp, UV_PYTHON_DOWNLOADS="automatic", VIRTUAL_ENV=str(tmp / "venv"), CONDA_PREFIX=str(tmp / "conda"),
+           **{name: str(tmp / "uv-setting") for name in ("UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_PYTHON_INSTALL_DIR", "UV_PYTHON_SEARCH_PATH",
+                                                          "UV_MANAGED_PYTHON", "UV_NO_MANAGED_PYTHON", "UV_CONFIG_FILE", "UV_ENV_FILE",
+                                                          "UV_WORKING_DIR", "UV_WORKING_DIRECTORY")})
     check(box.marker.read_text(encoding="utf-8"),
-          f"started downloads=never cwd=/ venv= conda= args=uv run --offline --no-project --quiet python -I -S {HERE}/log_hook.py {box.cfg}\n",
-          "uv is started once: from /, with no environment named, offline, Python with -I -S; and what it prints is not seen")
+          "started downloads=never cwd=/ venv= conda= uv: UV_PYTHON_DOWNLOADS=never "
+          f"args=uv run --offline --no-project --no-config --quiet python -I -S {HERE}/log_hook.py {box.cfg}\n",
+          "uv is started once: from /, with no environment, interpreter or uv config named, offline, Python with -I -S; "
+          "and what it prints is not seen")
     box = Box(tmp, "form-bom", log=None)
     box.cfg.write_bytes(b"\xef\xbb\xbfATLAS_COMPOUND_LOG=1\r\nATLAS_BRAIN_PATH=/b\r\n")
     box.sh(event, fake_uv=True)
@@ -793,58 +825,36 @@ def test_where(tmp: Path):
         (repo / ".gitignore").write_text(".local/\n", encoding="utf-8")
         subprocess.run([git, "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
     box = Box(tmp, "where-repo", machine="box-b")
-    box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-b\nATLAS_COMPOUND_REPO={other}\nATLAS_COMPOUND_REPO={market}\n", encoding="utf-8")
+    cfg_repos = f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-b\nATLAS_COMPOUND_REPO={other}\nATLAS_COMPOUND_REPO={market}\n"
+    box.cfg.write_text(cfg_repos, encoding="utf-8")
+    before = files_under(market)
     box.py(event)
-    check(sorted(files_under(market / "plugins" / "atlas-compound")), [f".local/logs/box-b/{month}/{odd}.jsonl"],
-          "unpinned: the log lives in .local/ of atlas-compound's own checkout")
-    status = subprocess.run([git, "-C", str(market), "status", "--porcelain", "--", "plugins"], capture_output=True, text=True,
-                            env=cc.git_env()).stdout
-    check(".local" in status, False, "and git does not offer it for a commit")
-    # A data folder inside a checkout: git is asked whether it could commit the data folder and
-    # the month's folder when the session's file is made, and on every event whether it could
-    # commit that very file (two calls, nothing else).
+    check((files_under(market) - before, sorted(files_under(box.root / "state" / "atlas" / "compound"))),
+          (set(), [f"logs/box-b/{month}/{odd}.jsonl"]),
+          "unpinned: the state folder, never a configured checkout (setup pins the folder when it turns the log on)")
+    # The hook never starts git, on any event: a git first on the PATH counts its calls, through
+    # the whole path (sh, uv, Python), unpinned with configured checkouts, pinned inside a
+    # checkout, and pinned outside one, over several events of two sessions run in a checkout.
     asked = tmp / "where-git-calls"
     spy = tmp / "where-spy"
     spy.mkdir()
     (spy / "git").write_text(f"#!/bin/sh\necho \"$*\" >> '{asked}'\nexec '{git}' \"$@\"\n", encoding="utf-8")
     (spy / "git").chmod(0o755)
-    calls = lambda: len(asked.read_text(encoding="utf-8").splitlines()) if asked.exists() else 0
     spied = f"{spy}:{os.environ.get('PATH', '')}"
-    step = lambda session: {"hook_event_name": "UserPromptSubmit", "session_id": session, "cwd": str(tmp), "prompt": "hi"}
+    step = lambda session: {"hook_event_name": "UserPromptSubmit", "session_id": session, "cwd": str(market), "prompt": "hi"}
     inside = tmp / "where-inside"
     inside.mkdir()
     (inside / ".gitignore").write_text("kept-out/\n", encoding="utf-8")
     subprocess.run([git, "-C", str(inside), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
-    box = Box(tmp, "where-checked")
-    box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={inside / 'kept-out'}\n", encoding="utf-8")
-    box.py(step("one"), PATH=spied)
-    first = calls()
-    check((first > 0, len(records(inside / "kept-out"))), (True, 1), "a data folder in a checkout that git ignores: asked, then logged")
-    box.py(step("one"), PATH=spied)
-    box.py(step("one"), PATH=spied)
-    later = asked.read_text(encoding="utf-8").splitlines()[first:]
-    check((sorted(line.split(" -- ")[0].split()[3] for line in later), {line.rsplit(" -- ", 1)[1] for line in later},
-           len(records(inside / "kept-out"))),
-          (["check-ignore", "check-ignore", "ls-files", "ls-files"], {str(next((inside / "kept-out").rglob("one.jsonl")))}, 3),
-          "later events of the session ask git about the session's file alone")
-    first = calls()
-    box.py(step("two"), PATH=spied)
-    check((calls() > first, len(records(inside / "kept-out"))), (True, 4), "the first event of another session asks again")
-    for label, made in (("that does not exist yet", False), ("that exists", True)):
-        box = Box(tmp, f"where-open-{made}")
-        open_data = inside / f"open-{made}"
-        if made:
-            open_data.mkdir()
-        box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={open_data}\n", encoding="utf-8")
-        before = files_under(inside)
-        box.py(step("one"), PATH=spied)
-        check((files_under(inside) - before, open_data.is_dir()), (set(), made),
-              f"a data folder {label}, in a checkout, that git could commit: nothing is logged, nothing is made")
-    before = calls()
-    box = Box(tmp, "where-outside")
-    box.py(step("one"), PATH=spied)
-    box.py(step("one"), PATH=spied)
-    check((calls(), len(records(box.data))), (before, 2), "a pinned data folder outside any checkout: git is never started")
+    unpinned, pinned, outside = Box(tmp, "where-spy-unpinned"), Box(tmp, "where-spy-inside"), Box(tmp, "where-spy-outside")
+    unpinned.cfg.write_text(cfg_repos, encoding="utf-8")
+    pinned.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={inside / 'kept-out'}\n", encoding="utf-8")
+    for label, box, folder in (("unpinned, with configured checkouts", unpinned, unpinned.root / "state"),
+                               ("pinned inside a checkout", pinned, inside / "kept-out"), ("pinned outside a checkout", outside, outside.data)):
+        for session in ("one", "one", "two", "two"):
+            box.sh(step(session), PATH=spied)
+        check((asked.read_text(encoding="utf-8") if asked.exists() else "", len(records(folder))), ("", 4),
+              f"{label}: four events logged, git never started")
     box = Box(tmp, "where-state", machine=None)
     box.cfg.write_text("ATLAS_COMPOUND_LOG=1\n", encoding="utf-8")
     box.py(event)
@@ -1117,15 +1127,15 @@ def test_launch(tmp: Path):
         before = len(records(box.data))
         box.sh(event(len(label)), cwd=cwd, UV_PYTHON=None, **more)
         check((mark.exists(), len(records(box.data)) - before), (False, 1), f"{label}: the hook logs, and runs nothing of it")
-    # Whatever interpreter uv finds, its site is not run: here uv is pointed at the environment's
-    # own interpreter (as a user's UV_PYTHON or PATH may do), and its .pth still does not run.
+    # A UV_PYTHON the agent inherits is dropped, and whatever interpreter uv finds, its site is not
+    # run: here UV_PYTHON names the environment's own interpreter, and its .pth still does not run.
     subprocess.run([uv, "run", "--no-project", "--quiet", "python", "-I", "-c", "pass"], cwd=box.root,
                    env=dict(plain, UV_PYTHON=str(venv / "bin" / "python")), capture_output=True, timeout=60)
     check(mark.exists(), True, "an interpreter whose site runs a .pth (the probe works)")
     mark.unlink()
     before = len(records(box.data))
     box.sh(event(99), UV_PYTHON=str(venv / "bin" / "python"))
-    check((mark.exists(), len(records(box.data)) - before), (False, 1), "the hook logs with that interpreter, and its site does not run")
+    check((mark.exists(), len(records(box.data)) - before), (False, 1), "an inherited UV_PYTHON: the hook logs, and that site does not run")
     # The hook's own modules need nothing from site: imported under -I -S, every one of them loads.
     done = subprocess.run([sys.executable, "-I", "-S", "-c", "import sys; sys.dont_write_bytecode = True; "
                            f"sys.path[:0] = [{str(HERE)!r}]; import log_hook, log_record, log_redact, log_lookup; "
@@ -1238,7 +1248,7 @@ def test_fields(tmp: Path):
 
 def test_files(tmp: Path):
     """Where a line may go: folders opened one by one, never through a link; the file a regular
-    file of the user's with one name; the month's folder asked about in git; a cut line never
+    file of the user's with one name; a linked data folder followed; a cut line never
     swallows the next one; a stalled input never holds the hook past its deadline."""
     month = time.strftime("%Y-%m", time.gmtime())
     event = {"hook_event_name": "UserPromptSubmit", "session_id": "files", "cwd": "/w", "prompt": "hi"}
@@ -1308,62 +1318,18 @@ def test_files(tmp: Path):
         done = subprocess.run(["sh", str(query), "--json", "SELECT count(*) AS n FROM events WHERE session = 'files'"],
                               capture_output=True, timeout=120, env=box.env(), cwd=box.root)
         check((done.returncode, json.loads(done.stdout or b"[]")), (0, [{"n": 2}]), "analytics reads both records and skips the cut line")
-    # The month's folder is asked about too: an ignore rule with an exception for logs/ is caught.
-    git = shutil.which("git")
-    repo = tmp / "files-repo"
-    repo.mkdir()
-    (repo / ".gitignore").write_text("data/*\n!data/logs/\n", encoding="utf-8")
-    subprocess.run([git, "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
-    box = Box(tmp, "files-exception")
-    box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={repo / 'data'}\n", encoding="utf-8")
-    probe = subprocess.run([git, "-C", str(repo), "check-ignore", "-q", "--", str(repo / "data" / "x")], env=cc.git_env())
-    check(probe.returncode, 0, "the data folder itself is ignored (the old check passed here)")
-    box.py(event)
-    check(list((repo / "data").rglob("*.jsonl")), [], "a log folder git could commit, under an ignored data folder: nothing logged")
-    (repo / ".gitignore").write_text("data/*\n!data/logs/\n*.jsonl\n", encoding="utf-8")
-    box.py(event)
-    check(list((repo / "data").rglob("*.jsonl")), [], "and when the session's file is ignored but its folder is not: nothing logged")
-    # The file itself is asked about: rules that ignore every other name in the folders but let
-    # `*.jsonl` through, and a session file that git already tracks, get no line.
-    repo = tmp / "files-exact"
-    repo.mkdir()
-    (repo / ".gitignore").write_text("data/**/*\n!data/**/\n!data/**/*.jsonl\n", encoding="utf-8")
-    subprocess.run([git, "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
-    box = Box(tmp, "files-exact")
-    box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={repo / 'data'}\n", encoding="utf-8")
-    folder = repo / "data" / "logs" / "box-a" / month
-    ignored = lambda name: subprocess.run([git, "-C", str(repo), "check-ignore", "-q", "--", str(folder / name)], env=cc.git_env()).returncode
-    check((ignored("0123abcd"), ignored("files.jsonl")), (0, 1), "the folders' probe is ignored, the session's file is not")
-    box.py(event)
-    check(list(repo.rglob("*.jsonl")), [], "a session file git could commit while its folders are ignored: nothing logged")
-    (repo / ".gitignore").write_text("data/\n", encoding="utf-8")
-    folder.mkdir(parents=True)
-    tracked = folder / "files.jsonl"
-    tracked.write_bytes(b"")
-    tracked.chmod(0o600)
-    subprocess.run([git, "-C", str(repo), "add", "-f", "--", str(tracked)], check=True, capture_output=True, env=cc.git_env())
-    box.py(event)
-    check(tracked.read_bytes(), b"", "a session file that git tracks: never appended to")
-    # The data folder the config names is a link: the folder it leads to is the one checked. A
-    # link from outside any checkout into a checkout that would commit it: nothing logged, and
-    # the modes of the folders already there are left as they are.
-    repo = tmp / "files-linked"
-    folder = repo / "data" / "logs" / "box-a" / month
+    # The data folder the config names is a link: the folder it leads to gets the line, made private.
+    target = tmp / "files-link-target"
+    folder = target / "logs" / "box-a" / month
     folder.mkdir(parents=True)
     folder.chmod(0o755)
-    subprocess.run([git, "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
     link = tmp / "files-link-to-data"
-    link.symlink_to(repo / "data")
-    check(cc.inside_checkout(link), False, "the configured path itself is outside any checkout")
+    link.symlink_to(target)
     box = Box(tmp, "files-linked")
     box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={link}\n", encoding="utf-8")
     box.py(event)
-    check((list(repo.rglob("*.jsonl")), stat.S_IMODE(folder.stat().st_mode)), ([], 0o755),
-          "a linked data folder that git could commit: nothing logged, no mode changed")
-    (repo / ".gitignore").write_text("data/\n", encoding="utf-8")
-    box.py(event)
-    check((len(list(repo.rglob("*.jsonl"))), stat.S_IMODE(folder.stat().st_mode)), (1, 0o700),
-          "once git ignores it: logged, and the folders made private")
+    check((len(list(target.rglob("*.jsonl"))), stat.S_IMODE(folder.stat().st_mode)), (1, 0o700),
+          "a linked data folder: logged where it leads, and the folders made private")
     # One deadline: an input that never ends does not hold the hook.
     box = Box(tmp, "files-deadline")
     started = time.monotonic()

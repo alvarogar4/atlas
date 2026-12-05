@@ -433,6 +433,12 @@ def test_units(tmp: Path):
     check((query.lit("it's"), query.name('a"b')), ("'it''s'", '"a""b"'), "SQL literals and identifiers are escaped")
     check([query.extra_kind(v) for v in ([], ["a"], [True, False], [1, 2], [1, 2.5], [1, "a"], [[1]], [{"a": 1}], [2 ** 70])],
           ["VARCHAR", "VARCHAR", "BOOLEAN", "BIGINT", "DOUBLE", "JSON", "JSON", "JSON", "DOUBLE"], "the type of an extra column")
+    # One odd key in a result file must not break every query: DuckDB folds the case of a column's
+    # name, so a key that clashes with a column already taken is skipped, and so is an empty or
+    # unprintable one.
+    sql = query.table("t", (("status", "VARCHAR"),), [{"status": "a", "Status": 1, "": 2, "a\nb": 3, "Extra": 4, "extra": 5, "ok": 6}], tmp)
+    check(sql[sql.index("columns="):], "columns={'status': 'VARCHAR', 'Extra': 'BIGINT', 'ok': 'BIGINT'});\n",
+          "an extra key that is empty, unprintable or a case variant of a column taken is no column")
     check([query.fits(v, kind) for v, kind in ((1, "BIGINT"), (True, "BIGINT"), ("1", "BIGINT"), (1.5, "DOUBLE"), (float("nan"), "DOUBLE"),
                                              ("yes", "BOOLEAN"), (False, "BOOLEAN"), ("2030-01-02", "DATE"), ("soon", "DATE"),
                                              ("2030-01-02T03:04:05.123Z", "TIMESTAMPTZ"), ("not a time", "TIMESTAMPTZ"), (5, "VARCHAR"),
@@ -482,7 +488,7 @@ def test_units(tmp: Path):
         folder.mkdir(parents=True)
     (data / "logs").symlink_to(tmp / "pull3" / "outside" / "logs")
     (source / ".local").symlink_to(tmp / "pull3" / "outside" / ".local")
-    found = dict(data=data, logs=data / "logs", evals=[], feedback=[dict(plugin="demo", folder=source / ".local" / "feedback")])
+    found = dict(data=data, log_root=data, logs=data / "logs", evals=[], feedback=[dict(plugin="demo", folder=source / ".local" / "feedback")])
     linked, root = pull.folders(found)
     for label, local in (("a log folder that is a link", data / "logs"), ("a .local folder that is a link", source / ".local" / "feedback")):
         try:

@@ -57,7 +57,7 @@ def folders(found: dict) -> tuple:
     for a plugin no configured checkout holds. Each is checked from its root down (the data folder,
     a plugin's source, a checkout), before any link in it is followed: a folder reached through a
     link could be anywhere."""
-    places = [(found["data"], found["logs"]), (found["data"], found["data"] / "evals")] + [
+    places = [(found["log_root"], found["logs"]), (found["data"], found["data"] / "evals")] + [
         (p["folder"].parents[1], p["folder"]) for p in found["evals"] + found["feedback"] if p.get("place", "plugin") == "plugin"]
     allowed = {}
     for root, folder in places:

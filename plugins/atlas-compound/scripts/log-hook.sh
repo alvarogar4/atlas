@@ -49,9 +49,12 @@ done < "$cfg"
 # named, so it never picks the checkout's .venv; Python starts with -I (no folder, no user
 # setting) and -S (no site, so no .pth file of whatever interpreter uv found; log_hook.py needs the
 # standard library only). uv may not fetch an interpreter or anything else for this (--offline):
-# on a machine with no Python that uv can find, nothing is logged.
+# on a machine with no Python that uv can find, nothing is logged. No interpreter or uv config the
+# agent's environment names either (--no-config, and the UV_* settings that pick the interpreter):
+# that interpreter would get the whole event, prompt text included.
 uv=$(command -v uv) || exit 0
 cd / || exit 0
-unset VIRTUAL_ENV CONDA_PREFIX
-UV_PYTHON_DOWNLOADS=never "$uv" run --offline --no-project --quiet python -I -S "$here/log_hook.py" "$cfg" >/dev/null
+unset VIRTUAL_ENV CONDA_PREFIX UV_PYTHON UV_PYTHON_PREFERENCE UV_PYTHON_INSTALL_DIR UV_PYTHON_SEARCH_PATH UV_MANAGED_PYTHON \
+  UV_NO_MANAGED_PYTHON UV_CONFIG_FILE UV_ENV_FILE UV_WORKING_DIR UV_WORKING_DIRECTORY
+UV_PYTHON_DOWNLOADS=never "$uv" run --offline --no-project --no-config --quiet python -I -S "$here/log_hook.py" "$cfg" >/dev/null
 exit 0

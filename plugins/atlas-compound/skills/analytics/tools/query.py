@@ -268,7 +268,8 @@ def log_files(logs: Path, since=None) -> list:
 def sources() -> dict:
     """Every folder the tables are built from, whether it exists yet or not."""
     try:
-        data = cc.data_dir(env=False, create=False)  # where the log hook writes: it reads the file only
+        data = cc.data_dir(env=False, create=False)
+        logs = cc.log_root(env=False)  # where the log hook writes: it reads the file only, and never a checkout's folder
         runs = cc.data_dir(create=False)  # where the eval writer puts runs of an unconfigured plugin: an exported value counts
         plugins = cc.plugins()
         repos = cc.repos()
@@ -285,7 +286,7 @@ def sources() -> dict:
     for root in repos:
         owners.update({cc.local_dir(source, "feedback", create=False): plugin for plugin, source in sorted(cc.catalog(root).items())})
     feedback = [dict(plugin=plugin, folder=folder) for folder, plugin in owners.items()]
-    return dict(config=cc.config_path(), machine=machine, data=data, logs=data / "logs", evals=evals, feedback=feedback,
+    return dict(config=cc.config_path(), machine=machine, data=data, log_root=logs, logs=logs / "logs", evals=evals, feedback=feedback,
                 plugins={plugin: source for plugin, (source, _) in sorted(plugins.items())})
 
 
@@ -566,8 +567,13 @@ def table(title: str, fixed: tuple, rows: list, work: Path, extras: bool = True)
     per other key. No rows: the fixed columns, empty."""
     columns = dict(fixed)
     if extras:
-        for key in sorted({key for row in rows for key in row if isinstance(key, str) and key not in columns and len(key) <= 64}):
-            columns[key] = extra_kind([row[key] for row in rows if row.get(key) is not None])
+        # DuckDB folds the case of a column's name: a key whose folded name is taken is skipped, and
+        # so is an empty or unprintable one. One odd key in a result file would break every query.
+        taken = {c.casefold() for c in columns}
+        for key in sorted({key for row in rows for key in row if isinstance(key, str) and 0 < len(key) <= 64 and key.isprintable()}):
+            if key.casefold() not in taken:
+                taken.add(key.casefold())
+                columns[key] = extra_kind([row[key] for row in rows if row.get(key) is not None])
     if not rows:
         return f"CREATE TABLE {title} ({', '.join(f'{name(c)} {kind}' for c, kind in columns.items())});\n"
     path = work / f"{title}.jsonl"

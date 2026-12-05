@@ -460,14 +460,23 @@ def state_dir() -> Path:
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "atlas" / "compound"
 
 
+def log_root(env: bool = True, path: Path = None) -> Path:
+    """Where the log hook writes: ATLAS_COMPOUND_DATA when set, else the state folder. It never looks
+    for a checkout, so the hook starts no git: setup pins the key when it turns the log on, and
+    checks then that git would not commit the folder. The hook trusts the config."""
+    configured = read_key("ATLAS_COMPOUND_DATA", env, path)
+    if not configured:
+        return state_dir()
+    folder = Path(configured).expanduser()
+    if not folder.is_absolute():
+        raise ConfigError(f"ATLAS_COMPOUND_DATA={configured!r}: use an absolute path")
+    return folder
+
+
 def data_source(env: bool = True, path: Path = None) -> tuple:
     """(folder, where it comes from) for the data that belongs to no single plugin."""
-    configured = read_key("ATLAS_COMPOUND_DATA", env, path)
-    if configured:
-        folder = Path(configured).expanduser()
-        if not folder.is_absolute():
-            raise ConfigError(f"ATLAS_COMPOUND_DATA={configured!r}: use an absolute path")
-        return folder, "ATLAS_COMPOUND_DATA"
+    if read_key("ATLAS_COMPOUND_DATA", env, path):
+        return log_root(env, path), "ATLAS_COMPOUND_DATA"
     own = plugin_source("atlas-compound", env, path)
     if own:
         return own[0] / LOCAL, "atlas-compound's source"

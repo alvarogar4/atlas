@@ -34,6 +34,8 @@ Explain the log in these two lines, then ask:
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off: the key is removed
 ```
 
+Before you turn it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request to turn the log on is the yes for that folder; say which folder you pinned. If `set` refuses it (git could commit it), stop and report, and leave the log off. The hook never starts git and never looks for a checkout: it writes to the pinned folder, or to the state folder when nothing is pinned, and trusts the config. `set` is where git is asked, once, whether it could commit the folder.
+
 Then confirm with `{CONFIG} show`: `"log": true` for on, `"log": false` for off. `show` reads the config file alone, which is what the hook reads. Do not confirm with `get`: it also answers from a variable the shell exports, and would say on after the key is gone.
 
 ### 3. Say what the agent needs
@@ -46,4 +48,4 @@ The switch is read by a hook of this plugin at every event, so it takes effect a
 | Codex | It runs a plugin's hooks only after the user trusts them in `/hooks`, and asks again after a plugin update |
 | Grok | It runs them once the plugin is trusted, in the foreground |
 
-When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. When that folder is not pinned yet, offer step 4 of `workflows/setup.md`. The `analytics` skill reads the log.
+When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. The `analytics` skill reads the log.

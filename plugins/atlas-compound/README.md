@@ -49,7 +49,7 @@ Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `
 | `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout. Feedback, improvements and eval results for a plugin go to the checkout whose catalog lists it, and its issues to that checkout's GitHub remote |
 | `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: made from the host name. It never appears in an issue or a pull request |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on. Anything else, or no line, is off |
-| `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it. Unset: the `.local/` folder of atlas-compound's own source when one of your checkouts holds it, else `~/.local/state/atlas/compound` |
+| `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it when it turns the log on, after checking that Git would not commit it; the log hook never starts Git. Unset: the log goes to `~/.local/state/atlas/compound`, other data to the `.local/` folder of atlas-compound's own source when one of your checkouts holds it, else to that state folder |
 | `ATLAS_COMPOUND_CASES` | Optional. A folder of private eval case files |
 | `ATLAS_COMPOUND_SCRUB` | Optional. A private file of words that must never reach an issue or a pull request, one per line |
 
@@ -78,7 +78,7 @@ ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
 ${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/   the work area of a running eval, with the copied sign-ins; emptied when it ends
 ```
 
-The tools make sure Git ignores `.local/` before they write there (through the checkout's own `.git/info/exclude` when no rule covers it), and refuse a folder Git could commit.
+The tools make sure Git ignores `.local/` before they write there (through the checkout's own `.git/info/exclude` when no rule covers it), and refuse a folder Git could commit. The log hook never starts Git: it writes to the data folder setup pinned and checked, or to the state folder when none is pinned.
 
 Every record carries the machine's tag and every path has it as a folder, so the data of two machines can be copied into one place without one file replacing another. `skills/analytics/reference/machines.md` has the commands.
 
