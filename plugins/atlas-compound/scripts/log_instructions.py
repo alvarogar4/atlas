@@ -11,7 +11,8 @@ recorded with its size and no hash.
 What each agent loads, from its docs (checked 2026-12-05):
 - Claude Code (code.claude.com/docs/en/memory): the managed CLAUDE.md, ~/.claude/CLAUDE.md, the
   rules in ~/.claude/rules/, then CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md in every folder
-  from / down to the session's folder (AGENTS.md instead when there is none of those), the rules in
+  from / down to the session's folder (AGENTS.md and .claude/AGENTS.md instead when there is none
+  of those, the user's own not counted), the rules in
   the project's .claude/rules/ (folders below included; a rule with `paths:` in its front matter
   loads later, when a matching file is read, so it is not listed), and the project's auto memory,
   ~/.claude/projects/<the main checkout's path with every other character than a letter or a
@@ -108,8 +109,9 @@ def claude(cwd: str, home: str) -> list:
     folders = walk(cwd, None)[::-1]
     names = (("project", "CLAUDE.md"), ("project", os.path.join(".claude", "CLAUDE.md")), ("project-local", "CLAUDE.local.md"))
     tree = [(kind, os.path.join(folder, name)) for folder in folders for kind, name in names]
-    if not any(os.path.isfile(path) for _, path in tree):
-        tree = [("project", os.path.join(folder, "AGENTS.md")) for folder in folders]
+    user = os.path.join(home, ".claude", "CLAUDE.md")  # the walk may pass it: it does not count
+    if not any(os.path.isfile(path) for _, path in tree if path != user):
+        tree = [("project", os.path.join(folder, name)) for folder in folders for name in ("AGENTS.md", os.path.join(".claude", "AGENTS.md"))]
     found += tree
     found += [("rule", path) for path in rules(os.path.join(root or os.path.normpath(cwd), ".claude", "rules"), DEPTH)]
     found.append(("memory", os.path.join(home, ".claude", "projects", SLUG.sub("-", main or os.path.normpath(cwd)), "memory", "MEMORY.md")))

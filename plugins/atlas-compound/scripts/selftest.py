@@ -1719,6 +1719,13 @@ def test_instructions(tmp: Path):
         (repo / "CLAUDE.md").unlink()
         (sub / "CLAUDE.local.md").unlink()
         check([p for k, p in listed("claude", sub) if k == "project"], ["AGENTS.md", "sub/AGENTS.md"], "claude: AGENTS.md when no CLAUDE.md is there")
+        inner = home / "proj"  # a checkout in the home folder: the walk passes ~/.claude/CLAUDE.md, which does not count
+        (inner / ".claude").mkdir(parents=True)
+        (inner / ".git").mkdir()
+        (inner / "AGENTS.md").write_text("inner agents", encoding="utf-8")
+        (inner / ".claude" / "AGENTS.md").write_text("inner claude agents", encoding="utf-8")
+        check([(k, p) for k, p in listed("claude", inner) if k in ("user", "project")], [("user", "~/.claude/CLAUDE.md"), ("project", "AGENTS.md"),
+              ("project", ".claude/AGENTS.md")], "claude: the user's CLAUDE.md does not stop the AGENTS.md fallback, and .claude/AGENTS.md is read too")
         os.mkfifo(repo / "CLAUDE.md")
         started = time.monotonic()
         check(("CLAUDE.md" in [p for _, p in listed("claude", sub)], time.monotonic() - started < 2), (False, True), "a named pipe is skipped, without a wait")

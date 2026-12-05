@@ -83,7 +83,7 @@ An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `
 
 Which files, from each agent's docs (checked 2026-12-05):
 
-- Claude Code: the managed `CLAUDE.md`, `~/.claude/CLAUDE.md` and the rules in `~/.claude/rules/`; `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` in each folder from `/` down to the session's folder (`AGENTS.md` instead when there is none); the rules in the project's `.claude/rules/`, less a rule with `paths:` in its front matter, which loads later; and the project's `MEMORY.md`.
+- Claude Code: the managed `CLAUDE.md`, `~/.claude/CLAUDE.md` and the rules in `~/.claude/rules/`; `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` in each folder from `/` down to the session's folder (`AGENTS.md` and `.claude/AGENTS.md` instead when there is none; `~/.claude/CLAUDE.md` does not count); the rules in the project's `.claude/rules/`, less a rule with `paths:` in its front matter, which loads later; and the project's `MEMORY.md`.
 - Codex: `AGENTS.override.md`, else `AGENTS.md`, in `${CODEX_HOME:-~/.codex}`, then in each folder from the checkout's root down to the session's folder.
 - Grok: `AGENTS.md`, `Agents.md`, `AGENT.md`, `CLAUDE.md`, `Claude.md`, `CLAUDE.local.md` and `.grok/rules/` in each folder from the checkout's root down, and the root's `.claude/rules/` and `.cursor/rules/`. Its global rules are not listed: the docs do not name the files.
 - Antigravity: `AGENTS.md` and `GEMINI.md` in `~/.gemini/` and `~/.gemini/config/`, the rules in `~/.gemini/config/rules/`, then `AGENTS.md`, `GEMINI.md`, `.agents/AGENTS.md`, `.agents/GEMINI.md`, `.agents/rules/` and `.agent/rules/` in each folder from the session's folder up to the checkout's root.

@@ -930,6 +930,11 @@ def test_instructions(native: Path, tmp: Path):
     (home / ".gemini" / "config" / "AGENTS.md").symlink_to(home / "missing.md")
     for i in range(20):
         (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
+    inner = home / "proj"  # a checkout in the home folder, with only AGENTS.md files
+    (inner / ".claude").mkdir(parents=True)
+    (inner / ".git").mkdir()
+    (inner / "AGENTS.md").write_text("a", encoding="utf-8")
+    (inner / ".claude" / "AGENTS.md").write_text("b", encoding="utf-8")
     side = tmp / "instr-side"
     side.mkdir()
     (side / ".git").write_text(f"gitdir: {repo}/.git/worktrees/side\n", encoding="utf-8")
@@ -937,7 +942,7 @@ def test_instructions(native: Path, tmp: Path):
     pair.env["HOME"] = str(home)
     events = [("claude", {}), ("codex", {"turn_id": "t"}), ("grok", {"hookEventName": "session_start"}),
               ("antigravity", {"conversationId": "c", "hookEventName": "SessionStart"})]
-    for cwd in (sub, repo, side, tmp, Path("/")):
+    for cwd in (sub, repo, side, inner, tmp, Path("/")):
         for agent, more in events:
             event = dict({"hook_event_name": "SessionStart", "session_id": f"instr-{agent}", "cwd": str(cwd)}, **more)
             pair.same(json.dumps(event).encode(), f"{agent}: the instruction files of a session in {cwd.name or '/'}")

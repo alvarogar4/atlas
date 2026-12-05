@@ -80,7 +80,11 @@ fn claude(cwd: &str, home: &str) -> Result<Found, Abort> {
     folders.reverse();
     let names = [("project", "CLAUDE.md"), ("project", ".claude/CLAUDE.md"), ("project-local", "CLAUDE.local.md")];
     let mut tree: Found = folders.iter().flat_map(|f| names.iter().map(move |(k, n)| (*k, join(f, n)))).collect();
-    if !tree.iter().any(|(_, p)| isfile(p)) { tree = folders.iter().map(|f| ("project", join(f, "AGENTS.md"))).collect() }
+    // the walk may pass the user's own CLAUDE.md: it does not count
+    let user = join(&join(home, ".claude"), "CLAUDE.md");
+    if !tree.iter().any(|(_, p)| *p != user && isfile(p)) {
+        tree = folders.iter().flat_map(|f| [("project", join(f, "AGENTS.md")), ("project", join(f, ".claude/AGENTS.md"))]).collect();
+    }
     found.extend(tree);
     let top = root.unwrap_or_else(|| normpath(cwd));
     found.extend(tagged("rule", rules(&join(&join(&top, ".claude"), "rules"), INSTR_DEPTH)));
