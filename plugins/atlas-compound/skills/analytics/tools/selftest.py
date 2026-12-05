@@ -147,8 +147,9 @@ def cookbook() -> list:
 
 
 def private(state: Path, repo: Path, plugin, *parts) -> Path:
-    """cc.private_dir(repo, plugin, *parts) for a tool that runs with XDG_STATE_HOME=state."""
-    return state.joinpath("atlas", "compound", "repos", repo.name, plugin or cc.WHOLE_CHECKOUT, *parts)
+    """cc.private_dir(repo, plugin, *parts) for a configured marketplace checkout: its .compound/.local/
+    (`state`, the tool's XDG_STATE_HOME, plays no part there)."""
+    return repo.joinpath(".compound", ".local", plugin or cc.WHOLE_CHECKOUT, *parts)
 
 
 class World:
@@ -668,8 +669,9 @@ def test_loaders(tmp: Path):
           "feedback is read from the private folder of the plugin in every checkout that lists it, each folder once")
     check([(f["plugin"], f["folder"]) for f in found["evals"] if f["place"] == "plugin"],
           [("demo-plugin", private(state, world.repo, "demo-plugin", "evals"))], "eval runs of a plugin: from its private folder")
-    check([f["folder"] for f in found["evals"] + found["feedback"] if f["folder"].is_relative_to(world.repo)], [],
-          "nothing is read from inside a checkout")
+    check([f["folder"] for f in found["evals"] + found["feedback"]
+           if f["folder"].is_relative_to(world.repo) and not f["folder"].is_relative_to(world.repo / ".compound" / ".local")], [],
+          "nothing is read from inside a checkout but its private .compound/.local/")
 
     # The sweep: a stale work folder is removed only when it holds the mark its query wrote.
     temp = tmp / "sweep"
@@ -1193,12 +1195,11 @@ def test_pull(tmp: Path) -> int:
           "pull refuses a shell whose exported ATLAS_MACHINE is not the config file's")
     check(json.loads(world.run("--paths", ATLAS_MACHINE="server").stdout)["machine"], "laptop",
           "--paths shows this machine's tag from the config file, not an exported one")
-    # A state folder that sits in a git checkout: a tracked file under the tag folder, on the disk or
-    # deleted from it, and a tag folder git does not ignore, are refused.
-    holder = world.root / "state"
+    # The private folder sits in the checkout (.compound/.local/): a tracked file under the tag folder, on
+    # the disk or deleted from it, and a tag folder git does not ignore, are refused.
+    holder = world.repo
     git = lambda *args: subprocess.run(["git", "-C", str(holder), *args], check=True, capture_output=True, env=cc.git_env())
-    git("init", "-q", "-b", "main")
-    (holder / ".gitignore").write_text("atlas/\n", encoding="utf-8")
+    (holder / ".gitignore").write_text(".local/\n", encoding="utf-8")
     (mine / "server").mkdir()
     (mine / "server" / name).write_text("tracked\n", encoding="utf-8")
     git("add", "-f", "--", str(mine / "server" / name))
@@ -1212,7 +1213,7 @@ def test_pull(tmp: Path) -> int:
     (holder / ".gitignore").write_text("", encoding="utf-8")
     done = pulled()
     check((done.returncode, "ignore" in done.stderr, (mine / "server").exists()), (2, True, False), "pull refuses a folder git does not ignore")
-    (holder / ".gitignore").write_text("atlas/\n", encoding="utf-8")
+    (holder / ".gitignore").write_text(".local/\n", encoding="utf-8")
     done = pulled()
     check((done.returncode, (mine / "server" / name).read_text(encoding="utf-8")), (0, (far / name).read_text(encoding="utf-8")),
           "pull into an ignored folder with no tracked file: the other machine's entry arrives")

@@ -23,6 +23,7 @@ Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
 Nothing here talks to the network. Standard library only, Python 3.11 or later.
 """
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -442,31 +443,79 @@ def state_dir() -> Path:
 
 
 WHOLE_CHECKOUT = "_repo"  # the plugin folder of data about a whole checkout: no plugin name starts with `_`
+LOCAL_IGNORE = ".local/\n"  # the one line of <checkout root>/.compound/.gitignore
+
+
+def private_base(repo: Path, env: bool = True, path: Path = None) -> Path:
+    """The folder that holds the private data of a checkout's plugins (feedback entries, eval runs):
+    <checkout root>/.compound/.local/, which the checkout's committed .compound/.gitignore keeps out
+    of git. It lives with the code and outlives a plugin update, and is never copied: an install
+    copies a plugin folder, never the checkout root. The state folder instead,
+    <state folder>/repos/<folder name>-<8 hex digits of its path>/, when the checkout root is itself
+    a plugin folder (a repository that is one plugin: an install would copy .compound/.local/ with
+    it), or when no ATLAS_COMPOUND_REPO line names the checkout. `repo` is the main checkout."""
+    root = Path(os.path.abspath(repo))
+    configured = root.resolve() in {r.resolve() for r in repos(env, path)}
+    if configured and root.resolve() not in {f.resolve() for f in catalog(root).values()}:
+        return root / ".compound" / ".local"
+    tag = hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:8]
+    return state_dir() / "repos" / f"{_segment(root.name)}-{tag}"
 
 
 def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
-    """<state folder>/repos/<repo>/<plugin>/<parts...>: the one folder that holds what the loop
-    produces for a plugin (feedback entries, eval runs), outside every checkout, so an install
-    that copies a plugin folder never takes it along. `repo` is the plugin's main checkout, named
-    by its folder name, so its worktrees share the folder; `plugin` is the plugin's name, or None
-    for data about the whole checkout. Private (mode 700) at every level, never through a link.
-    Each part is one folder name."""
+    """<private base>/<plugin>/<parts...>: the one folder that holds what the loop produces for a
+    plugin (feedback entries, eval runs), private_base() above. `plugin` is the plugin's name, or
+    None for data about the whole checkout. Private (mode 700) from .local (or the state folder)
+    down, never through a link, and refused when git could commit it. Each part is one folder name."""
     if plugin is not None and not (isinstance(plugin, str) and PLUGIN.match(plugin)):
         raise ValueError(f"not a plugin name: {plugin!r}")
-    base = state_dir() / "repos"
-    steps = [_segment(repo.name), plugin or WHOLE_CHECKOUT, *(_segment(p) for p in parts)]
+    base = private_base(repo)
+    steps = [plugin or WHOLE_CHECKOUT, *(_segment(p) for p in parts)]
     folder = base.joinpath(*steps)
     if create:
-        ensure_ignored(base)  # the state folder may itself sit in a checkout
-        base.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        in_checkout = base.name == ".local" and base.parent.name == ".compound"
+        top = base.parent if in_checkout else base.parent.parent  # .compound/, or the state folder
+        for step in (top, base) if in_checkout else (top,):
+            if step.is_symlink():
+                raise ConfigError(f"{step} is a link; not writing through it")
+        try:
+            ensure_ignored(base)
+        except ConfigError as exc:
+            hint = (f" Setup writes {base.parent / '.gitignore'} (one line, `.local/`) for you to commit."
+                    if in_checkout else "")
+            raise ConfigError(f"{exc}.{hint}") from None
+        if in_checkout:
+            top.mkdir(exist_ok=True)
+        else:
+            top.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if top.joinpath("repos").is_symlink():
+                raise ConfigError(f"{top / 'repos'} is a link; not writing through it")
+            top.joinpath("repos").mkdir(mode=0o700, exist_ok=True)
         step = base
         for part in [None, *steps]:  # a link on the way could lead anywhere: refuse before anything is made
             step = step / part if part else step
             if step.is_symlink():
                 raise ConfigError(f"{step} is a link; not writing through it")
             if not step.is_dir():
-                step.mkdir(mode=0o700, parents=step == base)
+                step.mkdir(mode=0o700)
     return folder
+
+
+def prepare_local(repo: Path) -> str:
+    """Make <checkout root>/.compound/.gitignore with its one line, `.local/`, for the user to
+    commit: it keeps the private folder out of git. An existing file is kept as it is (private_dir
+    refuses a .local/ that git would commit). Returns "created" or "present"."""
+    folder = Path(repo) / ".compound"
+    ignore = folder / ".gitignore"
+    for step in (folder, ignore):
+        if step.is_symlink():
+            raise ConfigError(f"{step} is a link; not writing through it")
+    if ignore.exists():
+        return "present"
+    folder.mkdir(exist_ok=True)
+    with ignore.open("x", encoding="utf-8") as out:
+        out.write(LOCAL_IGNORE)
+    return "created"
 
 
 def prepare_compound(source: Path) -> str:
@@ -637,13 +686,17 @@ def main(argv: list) -> int:
         elif argv[:1] == ["set"] and len(argv) in (3, 4) and argv[3:] in ([], ["--add"]):
             if argv[1] == "ATLAS_MACHINE" and not MACHINE.match(argv[2]):
                 raise ConfigError("ATLAS_MACHINE: use lower-case letters, digits, - or _, at most 32")
-            if argv[1] == "ATLAS_COMPOUND_DATA":
-                if not Path(argv[2]).expanduser().is_absolute():
-                    raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
-                ensure_ignored(Path(argv[2]).expanduser())  # refused here, before the log ever writes there: the hook starts no git
-                ensure_ignored(Path(argv[2]).expanduser() / "logs")  # a rule may ignore the folder and let its logs/ through
+            if argv[1] == "ATLAS_COMPOUND_DATA" and not Path(argv[2]).expanduser().is_absolute():
+                raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
+            # Refused here, before the log ever writes there: the hook starts no git. The folder pinned, or
+            # the state folder the log falls back to when the log is turned on with nothing pinned.
+            folder = (Path(argv[2]).expanduser() if argv[1] == "ATLAS_COMPOUND_DATA" else
+                      log_root(env=False) if argv[1:3] == ["ATLAS_COMPOUND_LOG", "1"] else None)
+            if folder:
+                ensure_ignored(folder)
+                ensure_ignored(folder / "logs")  # a rule may ignore the folder and let its logs/ through
                 # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/
-                ensure_ignored(Path(argv[2]).expanduser() / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
+                ensure_ignored(folder / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
             print(write_key(argv[1], argv[2], add=bool(argv[3:])))
         elif argv[:1] == ["statusline"] and argv[1:2] in (["on"], ["off"]) and argv[2:] in ([], ["antigravity"]):
             print(status_line(argv[1] == "on", "antigravity" if argv[2:] else "claude"))

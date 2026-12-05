@@ -56,7 +56,7 @@ Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `
 
 | Key | What it holds |
 | --- | --- |
-| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout. Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it: its issues go to that checkout's GitHub remote, its private entries and eval runs to the state folder (see below), never into the checkout |
+| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout. Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it: its issues go to that checkout's GitHub remote, its private entries and eval runs to the checkout's `.compound/.local/`, which Git ignores (see below) |
 | `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: made from the host name. It never appears in an issue or a pull request |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on. Anything else, or no line, is off |
 | `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it when it turns the log on, after checking that Git would not commit it; the log hook never starts Git. Unset: `~/.local/state/atlas/compound` |
@@ -79,11 +79,15 @@ Feedback about a plugin of the first goes to the first checkout and its GitHub r
   README.md                                  what the folder is, for anyone who reads the repository
   views/*.sql                                the plugin's own analytics views, loaded by `analytics`
   evals/<case>/                              the plugin's eval suites and cases, for `claude plugin eval`
-${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
-  repos/<checkout>/<plugin>/                 per plugin, private, outside every checkout
+  evals/results/<run-id>.json                the summary of an eval run, no personal data; you commit it with the change
+<checkout root>/.compound/
+  .gitignore                                 one line, `.local/`: committed, setup writes it
+  .local/<plugin>/                           per plugin, private, never committed
     feedback/<machine>/<date>-<title>-<id>.md  the private half of one feedback item (the id keeps two entries apart)
     evals/<machine>/<run-id>/                manifest.json (with `complete`), raw/, derived/, report.md
-  repos/<checkout>/_repo/feedback/<machine>/ entries about a whole checkout rather than one plugin
+  .local/_repo/feedback/<machine>/           entries about a whole checkout rather than one plugin
+${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
+  repos/<checkout>-<hash>/                   the same as .compound/.local/, for a checkout that is one plugin or that is not configured
   memory-review/<machine>/                   the copies memory-review takes before a change
   eval-runs/                                 the register of eval runs in progress, for cleanup after a crash
 <data folder>/                               ATLAS_COMPOUND_DATA, else the state folder above
@@ -93,7 +97,7 @@ ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
 ${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/   the work area of a running eval, with the copied sign-ins; emptied when it ends
 ```
 
-`<checkout>` is the folder name of the plugin's main checkout, so its worktrees share the folder; two configured checkouts with the same folder name would share it too, and `setup` warns about them. Private data never sits in the plugin folder: installing a plugin from a local-folder marketplace copies its untracked and Git-ignored files into the plugin cache (`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`, checked with Claude Code 2.1.337), so anything kept there would travel with every install. The tools still refuse a folder Git could commit, for a state or data folder you placed inside a checkout. The log hook never starts Git: it writes to the data folder setup pinned and checked, or to the state folder when none is pinned.
+The private folder is the one of the plugin's main checkout, so its worktrees share it, and two checkouts never share one. It sits at the checkout root, never in a plugin folder: installing a plugin from a local-folder marketplace copies its untracked and Git-ignored files into the plugin cache (`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`, checked with Claude Code 2.1.337), so anything kept there would travel with every install. Two cases use the state folder instead, `repos/<checkout folder name>-<8 hex digits of its path>/`: a repository that is one plugin (its root is the plugin folder an install copies), and a checkout no `ATLAS_COMPOUND_REPO` line names. Setup writes `.compound/.gitignore` for a configured checkout that lacks it, for you to commit, and the tools refuse to write into a `.compound/.local/` that Git could commit, or a state or data folder you placed inside a checkout. The log hook never starts Git: it writes to the data folder setup pinned and checked, or to the state folder when none is pinned.
 
 Every record carries the machine's tag and every path has it as a folder, so the data of two machines can be copied into one place without one file replacing another. `skills/analytics/reference/machines.md` has the commands.
 
@@ -133,7 +137,7 @@ uv run --no-project --quiet python -I skills/evals/harness/run.py \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
 
-A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place (in Antigravity the installed copy is only checked, not switched off); the plugin's repository is never written to: the results go to the plugin's private folder in the state folder. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag, how each agent is isolated and where that stops.
+A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place (in Antigravity the installed copy is only checked, not switched off); the plugin's repository is never changed: the results go to the plugin's private folder, `.compound/.local/`, which Git ignores. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag, how each agent is isolated and where that stops.
 
 ## In other agents
 

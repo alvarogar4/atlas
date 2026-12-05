@@ -4,9 +4,11 @@ to the user's folders on exit.
     uv run --no-project --quiet python -I run.py --plugin NAME --versions base=ref:origin/main new=path:FOLDER \\
         --cases CASES.json [--workspace FOLDER] [--agents claude,codex,grok,antigravity]
 
-Results go to the plugin's private folder, `<state folder>/repos/<checkout>/<plugin>/evals/<machine>/<run-id>/`
-(or --out). The agents work in a private work area outside every checkout, removed when the run
-ends. Standard library only.
+Results go to the plugin's private folder, `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`
+(git ignores it; see compound_config.private_base for when it is the state folder instead), or --out.
+The agents work in a private work area outside every checkout, removed when the run ends. A summary
+with no personal data goes to `<plugin folder>/.compound/evals/results/<run-id>.json`, for the user
+to commit with the change. Standard library only.
 """
 import argparse
 import atexit
@@ -931,10 +933,10 @@ def cli_version(agent, scratch=None):
 
 
 def results_root(plugin, create):
-    """<state folder>/repos/<checkout>/<plugin>/evals/<machine> when a configured checkout holds the
-    plugin (its main checkout names the folder, so a worktree shares it); otherwise compound's own
-    data folder. The machine tag is in the path, so results from several machines merge without
-    one overwriting another."""
+    """<checkout>/.compound/.local/<plugin>/evals/<machine> when a configured checkout holds the
+    plugin (its main checkout's, so a worktree shares it; the state folder for a checkout whose root
+    is the plugin: compound_config.private_base); otherwise compound's own data folder. The machine
+    tag is in the path, so results from several machines merge without one overwriting another."""
     source = cc.plugin_source(plugin)
     if source:
         return cc.private_dir(source[1], plugin, "evals", cc.machine(), create=create)
@@ -1089,7 +1091,7 @@ def plan_run(run):
             if run.workspace.is_relative_to(top) or any(overlaps((run.workspace / h).resolve(), top) for h in run.hide):
                 raise ValueError(f"The workspace, or a path to hide, lies inside the checkout of the plugin under test "
                                  f"or its installed copy ({top}). Use a copy of that folder as the workspace")
-        for private in {cc.state_dir() / "repos", cc.data_dir(create=False)}:
+        for private in {cc.state_dir() / "repos", cc.data_dir(create=False), *(cc.private_base(r) for r in cc.repos())}:
             private = private.resolve()
             if private.is_dir() and private.is_relative_to(run.workspace):
                 rel = private.relative_to(run.workspace)

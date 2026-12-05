@@ -32,7 +32,7 @@ Tell the user what is set and what is missing, in a few lines. When everything i
 
 ### 2. Plugin source checkouts
 
-Feedback, improvements and eval results for a plugin belong to the checkout of its source repository, so each one needs a line. The private part (feedback entries, eval runs) goes to `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<checkout folder name>/<plugin>/`, outside the checkout; only `<plugin>/.compound/` (step 5) sits in it. Candidates come from three places, and never from a scan of the home folder:
+Feedback, improvements and eval results for a plugin belong to the checkout of its source repository, so each one needs a line. The private part (feedback entries, eval runs) goes to `<checkout>/.compound/.local/<plugin>/`, which the checkout's committed `.compound/.gitignore` (one line, `.local/`, step 5) keeps out of Git. Two cases use `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/` instead: a repository that is one plugin, whose root an install copies whole, and a checkout that has no line here. Candidates come from three places, and never from a scan of the home folder:
 
 - the local-folder marketplaces the user's agent already knows (in Claude Code, the directory entries of its known marketplaces);
 - the repository this session is in, when it holds a plugin catalog;
@@ -87,13 +87,13 @@ Run `{CHECK}` again. Each plugin of a configured checkout gets a `.compound/` fo
 - `views/*.sql`: the plugin's own analytics views, which the `analytics` skill loads;
 - `evals/<case>/`: the plugin's eval suites and the cases `claude plugin eval` runs (the `evals` skill's `reference/plugin-eval.md`).
 
-Setup writes only the README: `views/` and `evals/` come when there is something to put in them. For each configured checkout with a line `<plugin>: no .compound/ yet`, tell the user that preparing it writes `.compound/README.md` in each of its plugins, for them to review and commit; setup never commits. Ask which checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
+Setup writes only the README: `views/` and `evals/` come when there is something to put in them. For each configured checkout with a line `<plugin>: no .compound/ yet`, tell the user that preparing it writes `.compound/README.md` in each of its plugins, for them to review and commit; setup never commits. For each with a line `.compound/.gitignore: missing`, tell the user that preparing it also writes `<checkout>/.compound/.gitignore` with the one line `.local/`, to commit too: until Git ignores `.compound/.local/`, feedback and evals refuse to save there. A line `.compound/.gitignore: there, but git would still offer .local/` needs the user to fix that file; setup never changes a file that is there. Ask which checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
 
 ```bash
 {CHECK} --prepare <checkout> [<checkout> ...]
 ```
 
-`--prepare` touches only the paths it is given, and keeps a README that is there. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. `private data: NOT PREPARED` means the state folder sits in a checkout that git does not ignore: nothing is written for that checkout until it is moved out or ignored. After a prepare, list the new `.compound/README.md` files and remind the user to commit them on a branch of that repository. A checkout that is left unprepared still works: feedback and evals do not need the README.
+`--prepare` touches only the paths it is given, and keeps a README that is there. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. `private data: NOT PREPARED` means Git would commit the private folder (a `.compound/.gitignore` without `.local/`, a file Git tracks below `.local/`, or a state folder placed in a checkout): nothing is written for that checkout until it is ignored. After a prepare, list the new `.compound/README.md` and `.compound/.gitignore` files and remind the user to commit them on a branch of that repository. A checkout that is left unprepared still works: feedback and evals do not need the README.
 
 Your own views, for every plugin, go to `~/.config/atlas/compound/views/*.sql`: the `analytics` skill loads them too. They are yours alone and never committed anywhere.
 

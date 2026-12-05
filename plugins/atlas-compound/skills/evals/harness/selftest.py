@@ -591,6 +591,8 @@ def seed_repo(folder, mark=""):
     plugin(folder / "plugins/pier-notes", mark + "nested")
     (folder / "plugins/other-kit/skills/rope").mkdir(parents=True)
     (folder / "plugins/other-kit/skills/rope/SKILL.md").write_text("# rope\n")
+    (folder / ".compound").mkdir()
+    (folder / ".compound/.gitignore").write_text(".local/\n")  # what setup writes, committed: it keeps .compound/.local/ out of git
     nested = commit("A marketplace of two plugins", flat, 1000000001)
     return flat, nested
 
@@ -2156,10 +2158,13 @@ def results_paths(tmp, repo, base, env):
     config = Path(os.environ["ATLAS_CONFIG"])
     config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\n")
     out = run.default_out(PLUGIN, "pier")
-    root = tmp / "state/atlas/compound/repos/repo/pier-notes/evals/box-a"
+    root = repo / ".compound/.local/pier-notes/evals/box-a"
     check((out.parent, re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}-pier-[0-9a-f]{4}", out.name) is not None, out.is_dir()), (root, True, True),
           "main checkout, not the worktree; machine in the path; the second and a random suffix in the name")
-    check((out.is_relative_to(repo), out.is_relative_to(side)), (False, False), "results are outside every checkout")
+    check((out.is_relative_to(repo / "plugins"), out.is_relative_to(side)), (False, False), "results are in no plugin folder and in no worktree")
+    ignored = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=all", "--ignored=no"],
+                             capture_output=True, text=True, env=cc.git_env()).stdout
+    check(".local" in ignored, False, "git offers nothing of the results folder for a commit")
     with patch.object(run.secrets, "token_hex", side_effect=["aaaa", "aaaa", "bbbb"]), patch.object(run.time, "strftime", return_value="2030-03-14-090000"):
         pair = [run.default_out(PLUGIN, "pier").name, run.default_out(PLUGIN, "pier").name]
     check(pair, ["2030-03-14-090000-pier-aaaa", "2030-03-14-090000-pier-bbbb"], "two runs that start in the same second never share a results folder")
@@ -2193,7 +2198,7 @@ def results_paths(tmp, repo, base, env):
     gone = subprocess.run(cmd + ["--resume", "2030-01-01-0000-gone"], cwd=tmp, env=env, capture_output=True, text=True)
     check((gone.returncode != 0, "No run 2030-01-01-0000-gone" in gone.stderr), (True, True), "--resume of an unknown run id stops")
     # The configured source itself as a path version: the
-    # version is a copy, and the results the run writes, outside the checkout, never change what it tests.
+    # version is a copy, and the results the run writes, in the ignored .compound/.local/, never change what it tests.
     source = repo / "plugins/pier-notes"
     cmd[cmd.index("new=ref:HEAD")] = f"new=path:{source}"
     before = set(root.iterdir())
@@ -2397,7 +2402,7 @@ exit "${FAKE_EXIT:-0}"
     mine = json.loads(json.dumps(result))
     mine["suite"]["plugins"][0]["name"] = PLUGIN
     agents.write_json(tmp / "pier-result.json", mine)
-    root, state = tmp / "state/atlas/compound/repos/repo/pier-notes/evals/box-a", git_state(repo)
+    root, state = repo / ".compound/.local/pier-notes/evals/box-a", git_state(repo)
     before = set(root.iterdir())
     done = subprocess.run([sys.executable, "-I", HERE / "plugin_eval.py", "--plugin", PLUGIN], cwd=tmp, env=dict(env, FIXTURE=str(tmp / "pier-result.json")),
                           capture_output=True, text=True)

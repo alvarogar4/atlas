@@ -1,6 +1,6 @@
 # What may leave the computer
 
-An issue and a pull request can be read by anyone when the repository is public, and by a whole team when it is private. The entry is read by the user alone: it is kept in the state folder (`${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/`), outside every checkout, so neither a commit nor an install of the plugin can take it. So the issue describes the pattern, and the entry keeps the case.
+An issue and a pull request can be read by anyone when the repository is public, and by a whole team when it is private. The entry is read by the user alone: it is kept in the checkout's `.compound/.local/`, which the committed `.compound/.gitignore` keeps out of Git and which sits in no plugin folder, so neither a commit nor an install of the plugin can take it (for a repository that is one plugin, in the state folder, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/`). So the issue describes the pattern, and the entry keeps the case.
 
 Two checks run before any text is posted, and they are two layers. The tool's check finds shapes: it is a set of patterns, and a private thing in a shape it does not know passes it. Yours finds meaning. Neither replaces the other.
 

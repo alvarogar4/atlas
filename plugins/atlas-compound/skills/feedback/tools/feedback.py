@@ -14,7 +14,7 @@
     uv run --no-project --quiet python -I feedback.py check [PATH]... [--candidates] [--prepare]
 
 save    Both halves or nothing counts as saved: the private entry in the target's
-        feedback/<machine>/ folder (<state folder>/repos/<checkout>/<plugin>/, outside the checkout)
+        feedback/<machine>/ folder (<checkout>/.compound/.local/<plugin>/, ignored by git; see private_base)
         and the issue in its GitHub repository. Anything else ends in a
         line that starts `NOT SAVED:` and a non-zero exit code (1 failed or blocked, 2 could not
         run, 3 waiting for the user's OK because the repository is not private). The OK is the
@@ -343,33 +343,26 @@ def resolve_target(plugin, repo) -> Target:
 
 
 def entry_target(entry: Path) -> Target:
-    """The target an existing entry belongs to, from where it sits:
-    <state folder>/repos/<checkout>/<plugin>/feedback/<machine>/<file>. The checkout is the
-    configured one, or the one the tool runs in, whose folder has that name; two of them with one
-    name are told apart by the repository the entry was written for, or not at all."""
+    """The target an existing entry belongs to, from where it sits: <private folder>/<plugin>/
+    feedback/<machine>/<file>, the private folder being <checkout>/.compound/.local/, or the state
+    folder's for a checkout whose root is a plugin or that no config line names (private_base).
+    The checkout is the configured one, or the one the tool runs in, whose private folder holds it."""
     parts = entry.parts
-    base = Path(os.path.realpath(cc.state_dir() / "repos"))
-    if len(parts) < 6 or parts[-3] != "feedback" or Path(*parts[:-5]) != base:
+    if len(parts) < 5 or parts[-3] != "feedback":
         legacy = " (a legacy entry is read-only: it has no issue)" if parts[-4:-1] == LEGACY else ""
-        raise Stop(f"{entry} is not a feedback entry{legacy}: entries live in {base}/<checkout>/<plugin>/feedback/<machine>/", 2)
-    name, plugin = parts[-5], parts[-4]
-    plugin = None if plugin == cc.WHOLE_CHECKOUT else plugin
+        raise Stop(f"{entry} is not a feedback entry{legacy}: entries live in <checkout>/.compound/.local/<plugin>/feedback/<machine>/", 2)
+    owner = Path(os.path.realpath(entry.parents[3]))
+    name = parts[-4]
+    plugin = None if name == cc.WHOLE_CHECKOUT else name
     found = []
     for root, _ in scope():
         listed = cc.catalog(root)
-        if root.name == name and (plugin is None or plugin in listed):
+        if (plugin is None or plugin in listed) and Path(os.path.realpath(cc.private_base(root))) == owner:
             found.append(Target(listed[plugin] if plugin else root, root, plugin))
-    if len(found) > 1:
-        recorded = str(parse_entry(entry)[0].get("repo") or "").lower()
-        found = [t for t in found if recorded and (t.slug or "").lower() == recorded]
-        if len(found) != 1:
-            raise Stop(f"{entry} could belong to more than one checkout named `{name}`, and the repository it was written "
-                       "for does not tell them apart: run the tool from the checkout it belongs to, with only that one "
-                       "configured", 2)
     if not found:
-        what = f" that lists the plugin `{plugin}`" if plugin else ""
-        raise Stop(f"{entry} belongs to a checkout named `{name}`{what}, and neither a configured checkout nor the one "
-                   "you are in is that checkout: add it to the Atlas config as an ATLAS_COMPOUND_REPO line", 2)
+        raise Stop(f"{entry} is not a feedback entry of a checkout here: neither a configured checkout nor the one you are in "
+                   f"keeps its private data in {owner}. Entries live in <checkout>/.compound/.local/<plugin>/feedback/<machine>/; "
+                   "for another checkout, add it to the Atlas config as an ATLAS_COMPOUND_REPO line", 2)
     refuse_installed(found[0].source)
     return found[0]
 
@@ -444,7 +437,7 @@ def must_be_ignored(path: Path) -> None:
         raise OSError(f"git tracks {path}, so nothing private is written there")
     if ignored.returncode != 0:
         raise OSError(f"git does not ignore {path}, so a commit could take it: a rule of the checkout lets it through. "
-                      "Make git ignore the whole state folder, or move it out of the checkout, then try again")
+                      "Make git ignore the whole private folder (setup's .compound/.gitignore, or the state folder), then try again")
 
 
 def _beside(path: Path, text: str) -> str:
@@ -1799,16 +1792,32 @@ def describe(folder: Path, prepare: bool) -> tuple:
     if git(root, "rev-parse", "--show-toplevel") is None:
         lines.append("  NOT A CHECKOUT: git sees no repository here, so feedback can neither be saved nor checked for it")
         return lines, False
-    private = cc.private_dir(root, None, create=False).parent
-    if prepare:  # the private folder must be one git never offers, should the state folder sit in a checkout
+    private = cc.private_base(root)
+    in_checkout = private.parent == root / ".compound"
+    where = ("in the checkout, kept out of git by .compound/.gitignore" if in_checkout else
+             "the state folder: " + ("the checkout's root is a plugin folder" if any(f == root.resolve() for f in cc.catalog(root).values())
+                                     else "no ATLAS_COMPOUND_REPO line names the checkout"))
+    if prepare:  # the private folder must be one git never offers
         try:
-            cc.ensure_ignored(private.parent)
-            lines.append(f"  private data: {private}/ (outside the checkout)")
+            if in_checkout:
+                done = cc.prepare_local(root)
+                if done == "created":
+                    lines.append("  .compound/.gitignore written (one line, `.local/`): commit it (setup never commits)")
+            cc.ensure_ignored(private)
+            lines.append(f"  private data: {private}/ ({where})")
         except (cc.ConfigError, OSError, subprocess.SubprocessError) as exc:
             lines.append(f"  private data: NOT PREPARED: {exc}")
             fine = False
     else:
-        lines.append(f"  private data: {private}/ (outside the checkout)")
+        lines.append(f"  private data: {private}/ ({where})")
+        if in_checkout:
+            ignore = root / ".compound" / ".gitignore"
+            try:
+                cc.ensure_ignored(private)
+            except (cc.ConfigError, OSError, subprocess.SubprocessError):
+                lines.append("  .compound/.gitignore: " + ("there, but git would still offer .local/ for a commit: it needs the line `.local/`"
+                             if ignore.is_file() else "missing (with your OK, setup writes it, one line `.local/`, for you to commit); "
+                             "feedback and evals refuse to save here until git ignores .compound/.local/"))
     for name, source in sorted(cc.catalog(root).items()):
         if prepare and fine and not installed_copy(root):  # nothing is written for a checkout that already failed
             try:
@@ -1865,11 +1874,6 @@ def cmd_check(a) -> int:
         print(f"warning: {listed[name]} configured checkouts list the plugin `{name}` "
               f"({'; '.join(str(r) for _, r in cc.plugin_matches(name))}): feedback for it must say which one, with "
               f"--plugin {name} --repo <checkout>")
-    folders = collections.Counter(root.name for root in configured)
-    for name in sorted(n for n, times in folders.items() if times > 1):
-        print(f"warning: {folders[name]} configured checkouts are folders named `{name}` "
-              f"({'; '.join(str(r) for r in configured if r.name == name)}): they share one private folder, "
-              f"{cc.state_dir() / 'repos' / name}/. Rename one of them to keep their feedback and eval runs apart")
     if a.prepare:
         for path in chosen:
             print(f"- {path}\n  NOT PREPARED: neither a configured checkout nor the data folder")

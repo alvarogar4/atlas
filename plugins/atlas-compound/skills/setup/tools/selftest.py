@@ -5,6 +5,7 @@ checkouts and the network are never touched.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -235,32 +236,74 @@ def main():
         check(cc.git_env().get("GIT_NO_REPLACE_OBJECTS"), "1", "git calls read the objects a push sends, never their replacements")
         del os.environ["GIT_DIR"], os.environ["GIT_INDEX_FILE"]
 
-        # The private folder of a plugin: in the state folder, keyed by the main checkout's folder name and
-        # the plugin name, private at every level, never inside the checkout.
+        # The private folder of a plugin: <checkout root>/.compound/.local/<plugin>/, which the checkout's committed
+        # .compound/.gitignore keeps out of git; private from .local down, never inside a plugin folder.
+        local = market / ".compound/.local"
         repos_root = tmp / "state/atlas/compound/repos"
+        (market / ".gitignore").write_text("")  # only .compound/.gitignore keeps .local out of git from here on
+        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-a"), "no .compound/.gitignore yet: refused")
+        check(local.exists(), False, "and nothing was made")
+        check(cc.prepare_local(market), "created", "setup writes the checkout's .compound/.gitignore")
+        check(((market / ".compound/.gitignore").read_text(), cc.prepare_local(market)), (".local/\n", "present"), "one line, and kept once there")
         private = cc.private_dir(market, "alpha", "feedback", "box-a")
-        check((private, private.is_dir(), (repos_root / "market/alpha").stat().st_mode & 0o777, repos_root.stat().st_mode & 0o777),
-              (repos_root / "market/alpha/feedback/box-a", True, 0o700, 0o700), "private dir")
-        check(repos_root.parent.stat().st_mode & 0o777, 0o700, "the state folder it makes is private too")
-        check((market / "plugins/alpha/.local").exists() or (market / ".local").exists(), False, "nothing private is made in the checkout")
-        check(cc.private_dir(market, None, "feedback", create=False), repos_root / "market/_repo/feedback",
+        check((private, private.is_dir(), (local / "alpha").stat().st_mode & 0o777, local.stat().st_mode & 0o777),
+              (local / "alpha/feedback/box-a", True, 0o700, 0o700), "private dir in the checkout's .compound/.local/")
+        seen = subprocess.run(["git", "-C", str(market), "status", "--porcelain", "--untracked-files=all", "--", ".compound"],
+                              capture_output=True, text=True, env=cc.git_env()).stdout.splitlines()
+        check(seen, ["?? .compound/.gitignore"], "git sees the .gitignore and nothing below .local")
+        check((market / "plugins/alpha/.local").exists() or (market / "plugins/alpha/.compound").exists(), False,
+              "nothing private is made in a plugin folder, which an install copies")
+        check(cc.private_dir(market, None, "feedback", create=False), local / "_repo/feedback",
               "data about a whole checkout has a folder no plugin name can take")
-        check(cc.private_dir(market, "alpha", create=False), repos_root / "market/alpha", "the plugin's own folder")
-        check((cc.private_dir(single, "gamma", "evals"), (repos_root / "single/gamma/evals").is_dir()),
-              (repos_root / "single/gamma/evals", True), "a repository that is one plugin")
+        check(cc.private_dir(market, "alpha", create=False), local / "alpha", "the plugin's own folder")
+        (local / "alpha/feedback/box-a/kept.md").write_text("x\n")
+        git(market, "add", "-f", "--", str(local / "alpha/feedback/box-a/kept.md"))
+        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-c"), "a .compound/.local that holds a file git tracks is refused")
+        git(market, "rm", "-q", "--cached", "--", str(local / "alpha/feedback/box-a/kept.md"))
+        (market / ".compound/.gitignore").write_text("# nothing\n")
+        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-b"), "a .compound/.local git would commit is refused")
+        check((local / "alpha/feedback/box-b").exists(), False, "and nothing was made")
+        (market / ".compound/.gitignore").write_text(".local/\n")
+        (market / ".gitignore").write_text(".local/\n")
+        # The state folder instead: a checkout whose root is a plugin folder, and a checkout no ATLAS_COMPOUND_REPO line names.
+        fallback = cc.private_dir(single, "gamma", "evals")
+        base = fallback.parent.parent
+        check((base.parent, re.fullmatch(r"single-[0-9a-f]{8}", base.name) is not None, fallback.is_dir(), (single / ".compound").exists()),
+              (repos_root, True, True, False), "a repository that is one plugin: the state folder, named by the folder and its path")
+        twin = tmp / "twin/single"
+        (twin / ".claude-plugin").mkdir(parents=True)
+        (twin / ".claude-plugin/plugin.json").write_text('{"name": "gamma"}')
+        git(twin, "init", "-q", "-b", "main")
+        check(cc.private_dir(twin, "gamma", create=False).parent != base, True, "two checkouts with one folder name keep apart")
+        loose = tmp / "loose"
+        (loose / ".claude-plugin").mkdir(parents=True)
+        (loose / ".claude-plugin/marketplace.json").write_text('{"plugins": [{"name": "delta", "source": "./delta"}]}')
+        (loose / "delta").mkdir()
+        git(loose, "init", "-q", "-b", "main")
+        check(cc.private_dir(loose, "delta", create=False).parent.parent, repos_root, "a checkout that is not configured: the state folder")
         for bad in ("../up", "a/b", "..", "", "/abs"):
             raises(ValueError, lambda: cc.private_dir(single, "gamma", "evals", bad), f"a part that is not one folder name: {bad!r}")
         for bad in ("../up", "_repo", ".hidden", "a/b", ""):
             raises(ValueError, lambda: cc.private_dir(single, bad, "evals"), f"a plugin that is not a plugin name: {bad!r}")
-        check((repos_root / "up").exists() or (repos_root / "single/up").exists(), False, "nothing was made outside the plugin's folder")
-        (repos_root / "single/gamma/escape").symlink_to(tmp)
+        check((base / "up").exists() or (base.parent / "up").exists(), False, "nothing was made outside the plugin's folder")
+        (base / "gamma/escape").symlink_to(tmp)
         raises(cc.ConfigError, lambda: cc.private_dir(single, "gamma", "escape", "x"), "a link below the plugin's folder is refused")
         check((tmp / "x").exists(), False, "and nothing was made behind it")
-        (repos_root / "single/gamma/escape").unlink()
-        (repos_root / "linked-repo").symlink_to(tmp)
-        raises(cc.ConfigError, lambda: cc.private_dir(tmp / "linked-repo", "gamma", "x"), "a link for the checkout's folder is refused")
+        (base / "gamma/escape").unlink()
+        shutil.rmtree(base)
+        base.symlink_to(tmp)
+        raises(cc.ConfigError, lambda: cc.private_dir(single, "gamma", "x"), "a link for the checkout's folder is refused")
         check((tmp / "gamma").exists(), False, "and nothing was made behind it either")
-        (repos_root / "linked-repo").unlink()
+        base.unlink()
+        (local / "alpha/escape").symlink_to(tmp)
+        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "escape", "y"), "a link below .compound/.local is refused")
+        (local / "alpha/escape").unlink()
+        shutil.rmtree(market / ".compound")
+        (market / ".compound").symlink_to(tmp)
+        raises(cc.ConfigError, lambda: cc.prepare_local(market), "a .compound that is a link is refused")
+        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "z"), "and private_dir does not go through it")
+        check(((tmp / ".gitignore").exists(), (tmp / ".local").exists()), (False, False), "nothing was written behind it")
+        (market / ".compound").unlink()
         # The committed part: .compound/ with its README, made once, never overwritten, never through a link.
         readme = market / "plugins/alpha/.compound/README.md"
         template = (Path(cc.__file__).resolve().parents[1] / "templates/compound-readme.md").read_text(encoding="utf-8")
@@ -281,7 +324,7 @@ def main():
         shutil.rmtree(market / "plugins/alpha/.compound")
         # A state folder that sits in a checkout is checked like any folder there.
         os.environ["XDG_STATE_HOME"] = str(single / "state")
-        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback"), "a state folder git would commit is refused")
+        raises(cc.ConfigError, lambda: cc.private_dir(single, "gamma", "feedback"), "a state folder git would commit is refused")
         check((single / "state").exists(), False, "and nothing was created")
         os.environ["XDG_STATE_HOME"] = "state"  # relative: the XDG spec says to ignore it, else it would follow the working folder
         check((cc.state_dir(), cc.log_root(env=False, path=tmp / "none.env")), (Path.home() / ".local/state/atlas/compound",) * 2,
@@ -355,7 +398,7 @@ def main():
         # The command line.
         tool = str(Path(cc.__file__))
         env = dict(os.environ)
-        run = lambda *a: subprocess.run([sys.executable, "-I", tool, *a], env=env, capture_output=True, text=True)
+        run = lambda *a, **more: subprocess.run([sys.executable, "-I", tool, *a], env=dict(env, **more), capture_output=True, text=True)
         check(run("set", "ATLAS_MACHINE", "box-e").returncode, 0, "cli set")
         check(run("get", "ATLAS_MACHINE").stdout, "box-e\n", "cli get")
         check(run("set", "ATLAS_MACHINE", "Not Valid").returncode, 1, "cli refuses a bad machine tag")
@@ -370,6 +413,13 @@ def main():
         (single / "deeplogs" / ".gitignore").write_text("data/**\n!data/**/\n!data/logs/*/*/*.jsonl\n", encoding="utf-8")
         check((run("set", "ATLAS_COMPOUND_DATA", str(single / "deeplogs" / "data")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
               (1, "\n"), "cli refuses a data folder whose session files git would commit, below logs/<machine>/<month>/")
+        # The log's default folder, the state folder, is one git never offers either: turning the log on asks git once.
+        (single / "loose-state").mkdir()
+        check((run("set", "ATLAS_COMPOUND_LOG", "1", XDG_STATE_HOME=str(single / "loose-state")).returncode, json.loads(run("show").stdout)["log"]),
+              (1, False), "cli refuses to turn the log on over a state folder git would commit, and writes nothing")
+        check((run("set", "ATLAS_COMPOUND_LOG", "1").returncode, json.loads(run("show").stdout)["log"]), (0, True),
+              "cli turns the log on over a state folder outside every checkout")
+        check(run("unset", "ATLAS_COMPOUND_LOG").returncode, 0, "and off")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]

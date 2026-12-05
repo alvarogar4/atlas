@@ -13,11 +13,11 @@ Each of these folders holds one folder per machine. Copy the other machine's fol
 | What | Folder on each machine |
 | --- | --- |
 | The session log | `<data dir>/logs/<tag>/` |
-| A plugin's eval runs | `<state dir>/repos/<checkout>/<plugin>/evals/<tag>/` |
+| A plugin's eval runs | `<checkout>/.compound/.local/<plugin>/evals/<tag>/` |
 | Eval runs of a plugin with no configured source | `<data dir>/evals/<plugin>/<tag>/` |
-| Feedback entries | `<state dir>/repos/<checkout>/<plugin>/feedback/<tag>/`, and `<state dir>/repos/<checkout>/_repo/feedback/<tag>/` |
+| Feedback entries | `<checkout>/.compound/.local/<plugin>/feedback/<tag>/`, and `<checkout>/.compound/.local/_repo/feedback/<tag>/` |
 
-`<state dir>` is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`, and `<checkout>` is the folder name of the plugin's main checkout on that machine. When the two machines name the checkout differently, copy into the folder this machine uses.
+`<checkout>` is the plugin's main checkout on that machine. For a repository that is one plugin, or a checkout the config does not name, `<checkout>/.compound/.local/` is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/` instead. When the two machines keep the checkout in different places, copy into the folder this machine uses.
 
 To get the real paths, run this on each machine. It prints the data folder, the log's machines and every folder of eval runs and feedback:
 
@@ -30,7 +30,7 @@ To get the real paths, run this on each machine. It prints the data folder, the 
 ```bash
 "{SKILL_DIR}/tools/pull.sh" --dry-run server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
 "{SKILL_DIR}/tools/pull.sh" server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
-"{SKILL_DIR}/tools/pull.sh" server:.local/state/atlas/compound/repos/tool-shed/demo-plugin/evals/server ~/.local/state/atlas/compound/repos/tool-shed/demo-plugin/evals
+"{SKILL_DIR}/tools/pull.sh" server:Code/tool-shed/.compound/.local/demo-plugin/evals/server ~/Code/tool-shed/.compound/.local/demo-plugin/evals
 ```
 
 The first argument is the other machine's folder, the one named after its tag: `host:path` copies over `ssh`, a plain path copies from this computer. The second is the folder on this machine that holds one folder per machine, one of the folders `--paths` lists. The tool runs `rsync -a --no-links --no-devices --no-specials` from the first into `<second>/<tag>/`, by the real path of that folder, and prints the files that arrived. Only regular files and folders are copied: a link, a device or a named pipe on the other side stays there. `--dry-run` shows what would arrive and copies nothing. Run it again later: only what is new or has grown is copied.
@@ -44,7 +44,7 @@ It refuses:
 - a local source with a link anywhere in its path: give its real path;
 - a local folder that analytics does not read, that is itself one machine's folder, or that is reached through a link below the data folder or a checkout's private folder;
 - a tag folder here that is a link, or that is not yours;
-- inside a git checkout (a data or state folder placed in one), a tag folder that git does not ignore or that holds a file git tracks (also one deleted from the disk, which the copy would bring back);
+- inside a git checkout (a checkout's `.compound/.local/`, or a data or state folder placed in one), a tag folder that git does not ignore or that holds a file git tracks (also one deleted from the disk, which the copy would bring back);
 - two sides that are not the same kind of folder (a source under `logs/` into a local `evals/`).
 
 ## The same by hand
@@ -53,7 +53,7 @@ One `rsync` per folder, regular files only, with no `--delete`, and the tag at t
 
 ```bash
 rsync -a --no-links --no-devices --no-specials server:.local/state/atlas/compound/logs/server/ ~/.local/state/atlas/compound/logs/server/
-rsync -a --no-links --no-devices --no-specials server:.local/state/atlas/compound/repos/tool-shed/demo-plugin/evals/server/ ~/.local/state/atlas/compound/repos/tool-shed/demo-plugin/evals/server/
+rsync -a --no-links --no-devices --no-specials server:Code/tool-shed/.compound/.local/demo-plugin/evals/server/ ~/Code/tool-shed/.compound/.local/demo-plugin/evals/server/
 ```
 
 ## Rules

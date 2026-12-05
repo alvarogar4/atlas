@@ -122,7 +122,7 @@ The agents must not find the answer key or earlier results.
 - `--hide` moves further paths inside the workspace out for the run. Tracked files get Git's skip-worktree bit meanwhile, so the workspace's repository shows no deletion.
 - A results folder inside the workspace is refused: pass `--out` somewhere else.
 - A workspace, or a path to hide, inside the checkout of the plugin under test or inside its installed copy (an `installed` version) is refused: hiding moves files and marks them in that checkout's index. Use a copy of the folder as the workspace.
-- The state folder or the data folder inside the workspace (earlier results, feedback) is reported with a warning, not moved: other tools write there while a run is on. Use another workspace, or name it with `--hide` when nothing else is writing to it.
+- The state folder, the data folder or a configured checkout's `.compound/.local/` inside the workspace (earlier results, feedback) is reported with a warning, not moved: other tools write there while a run is on. Use another workspace, or name it with `--hide` when nothing else is writing to it.
 
 Hidden paths wait in `<results>/hidden/` until the run ends. The run says so at its start, and `--cleanup` lists what an interrupted run still holds there. The folders are checked before anything is made: a command that is refused leaves nothing behind.
 
@@ -142,7 +142,7 @@ Hiding lowers the chance that an agent stumbles on the key. It is not a sandbox:
   judge/                 only with --judge
 ```
 
-The default results folder is the plugin's private folder, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<checkout>/<plugin>/evals/<machine>/<run-id>/`, for a plugin whose checkout is in the Atlas config: `<checkout>` is the folder name of its main checkout, so a worktree shares it, and nothing is written in the checkout. For any other plugin it is `<data folder>/evals/<plugin>/<machine>/<run-id>/`. `--out` overrides both; inside a git checkout it is used only where git ignores it. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`: every new run gets a folder of its own, also when two start in the same second. The folder is private (mode 700): transcripts hold whatever the agents read.
+The default results folder is the plugin's private folder, `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`, for a plugin whose checkout is in the Atlas config: `<checkout>` is its main checkout, so a worktree shares it, and the checkout's committed `.compound/.gitignore` keeps the folder out of Git (the run refuses a `.compound/.local/` Git could commit). For a repository that is one plugin it is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/evals/<machine>/<run-id>/`, since an install copies the plugin folder whole. For any other plugin it is `<data folder>/evals/<plugin>/<machine>/<run-id>/`. `--out` overrides both; inside a git checkout it is used only where git ignores it. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`: every new run gets a folder of its own, also when two start in the same second. The folder is private (mode 700): transcripts hold whatever the agents read.
 
 `manifest.json` is rewritten whole as trials finish. Its main keys:
 
