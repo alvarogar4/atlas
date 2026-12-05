@@ -90,7 +90,7 @@ impl Config {
         match self.read_key("ATLAS_COMPOUND_DATA")? {
             Some(v) => { if !isabs(&v) { return Err(Abort) } Ok(realpath(&v)?) }
             None => {
-                let state = match std::env::var_os("XDG_STATE_HOME").filter(|x| !x.is_empty()) {
+                let state = match std::env::var_os("XDG_STATE_HOME").filter(|x| std::os::unix::ffi::OsStrExt::as_bytes(x.as_os_str()).starts_with(b"/")) {
                     Some(x) => decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(x.as_os_str()), true),
                     None => format!("{}/.local/state", path_home().ok_or(Abort)?),
                 };

@@ -954,6 +954,23 @@ def test_instructions(native: Path, tmp: Path):
             pair.same(json.dumps(event).encode(), f"{agent}: the instruction files of a session in {cwd.name or '/'}")
 
 
+def test_relative_state(native: Path, tmp: Path):
+    """A relative XDG_STATE_HOME is ignored natively as in Python: the log goes to ~/.local/state,
+    never into the folder the agent works in."""
+    for side in ("py", "rs"):
+        root = tmp / f"state-{side}"
+        (root / "work").mkdir(parents=True)
+        cfg = root / "atlas.env"
+        cfg.write_text("ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\n", encoding="utf-8")
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(root / "home"), "XDG_STATE_HOME": "rel", "LANG": "C.UTF-8"}
+        argv = [sys.executable, "-I", "-S", str(SCRIPTS / "log_hook.py"), str(cfg)] if side == "py" else [str(native), str(cfg), str(PLUGIN)]
+        event = {"hook_event_name": "UserPromptSubmit", "session_id": "rel", "cwd": str(root / "work"), "prompt": "hi"}
+        subprocess.run(argv, input=json.dumps(event).encode(), env=env, capture_output=True, timeout=30, cwd=root / "work")
+        logs = root / "home" / ".local" / "state" / "atlas" / "compound" / "logs" / "box-a"
+        check(((root / "work" / "rel").exists(), len(list(logs.rglob("*.jsonl")))), (False, 1),
+              f"{side}: a relative XDG_STATE_HOME is ignored, the log goes to ~/.local/state")
+
+
 def test_copies(native: Path, tmp: Path):
     """Two enabled copies of one version, natively: exactly one writes, the one Python picks; a record
     that names a newer copy makes this one step aside, natively as in Python."""
@@ -1042,6 +1059,7 @@ def main(argv: list):
         test_config_swap(native, tmp)
         test_concurrency(native, tmp)
         test_copies(native, tmp)
+        test_relative_state(native, tmp)
         test_instructions(native, tmp)
     if failures:
         print("\n".join(f"FAILED: {f}" for f in failures), file=sys.stderr)

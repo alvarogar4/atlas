@@ -435,7 +435,10 @@ def _segment(part: str) -> str:
 
 
 def state_dir() -> Path:
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "atlas" / "compound"
+    """${XDG_STATE_HOME:-~/.local/state}/atlas/compound; a relative XDG_STATE_HOME is ignored, as the
+    XDG spec says (it would follow whatever folder a tool or the hook runs in)."""
+    state = os.environ.get("XDG_STATE_HOME")
+    return Path(state if state and state.startswith("/") else Path.home() / ".local" / "state") / "atlas" / "compound"
 
 
 WHOLE_CHECKOUT = "_repo"  # the plugin folder of data about a whole checkout: no plugin name starts with `_`

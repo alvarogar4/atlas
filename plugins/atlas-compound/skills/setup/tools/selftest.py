@@ -283,6 +283,9 @@ def main():
         os.environ["XDG_STATE_HOME"] = str(single / "state")
         raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback"), "a state folder git would commit is refused")
         check((single / "state").exists(), False, "and nothing was created")
+        os.environ["XDG_STATE_HOME"] = "state"  # relative: the XDG spec says to ignore it, else it would follow the working folder
+        check((cc.state_dir(), cc.log_root(env=False, path=tmp / "none.env")), (Path.home() / ".local/state/atlas/compound",) * 2,
+              "a relative XDG_STATE_HOME is ignored, for the private folders and the log alike")
         os.environ["XDG_STATE_HOME"] = str(tmp / "state")
         # The guard: a folder inside a checkout is used only when git already ignores it. It never
         # writes an ignore rule itself, not even for a folder named .local.
