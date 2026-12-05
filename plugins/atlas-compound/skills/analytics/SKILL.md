@@ -7,7 +7,7 @@ description: Answers questions about how the agents work on this computer by run
 
 The session log, the eval runs and the feedback entries are plain files on this computer. This skill asks them questions in SQL. Every query starts DuckDB in memory, reads the files that are there at that moment and throws the database away: there is no database file to keep. So nothing is locked when two sessions ask at once, nothing has to be rebuilt, and another machine's files show up in the next query without a load step.
 
-**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. It reads the folders the Atlas config names and writes nowhere.
+**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. It reads the folders the Atlas config names and writes only temporary files, in a private folder that it removes.
 
 **`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
@@ -32,14 +32,13 @@ If the command still starts with a `${...}` placeholder (agents other than Claud
 | --- | --- |
 | `query.sh "<SQL>"` | Runs the SQL and prints a Markdown table. `--json` prints the rows as JSON, `--csv` as CSV. `-` in place of the SQL reads it from standard input |
 | `query.sh --since 2030-01 "<SQL>"` | Reads the log from that month on. Use it when a large log makes queries slow |
-| `query.sh --paths` | Prints what is read, as JSON: the config, this machine's tag, the log's folder with its machines and months, every folder of eval runs and of feedback, and whether DuckDB is installed |
-| `query.sh --console` | Opens an interactive DuckDB with the same tables, for the user to type in. Do not start it for yourself: it waits for a keyboard |
+| `query.sh --paths` | Prints what is read, as JSON: the config, this machine's tag, the log's folder with its machines and months, every folder of eval runs and of feedback, the input files left out and why, and whether DuckDB is installed |
 
 ## How to answer a question
 
 ### 1. See what there is
 
-Run `--paths`. No log files: the log is off, or nothing has been logged since it was turned on. Say so and stop: the log is opt-in (`ATLAS_COMPOUND_LOG=1` in the Atlas config, which `/atlas-compound:setup` writes when the user asks), and only sessions that start after that are in it. No eval runs or no feedback: those tables are empty, and the queries still run.
+Run `--paths` and check the data the question needs. A question about eval runs needs runs, one about feedback needs entries: neither needs the log. A question about sessions, tools, skills, subagents or note searches needs log files. None: the log is off, or nothing has been logged since it was turned on. Say so and stop there: the log is opt-in (`ATLAS_COMPOUND_LOG=1` in the Atlas config, which `/atlas-compound:setup` writes when the user asks). The hook reads that switch on every event, so a session that was already running is logged from its next event on. When `--paths` lists files under `skipped`, tell the user they were left out and why.
 
 ### 2. Start from the cookbook
 
@@ -51,10 +50,10 @@ Give the number, the period it covers and the count behind it ("3 of 41 Bash cal
 
 ## Rules
 
-- **Nothing leaves this computer.** The tool reads local files and prints rows. Do not paste rows into an issue, a pull request or a message unless the user asks for that, and never put a machine's tag in any of them.
-- **Read-only.** The tool changes no file. Once the tables are loaded, DuckDB is locked: the SQL cannot read or write a file, load an extension or reach the network. To keep a result, print it with `--csv` or `--json` and let the user decide where it goes.
+- **Nothing leaves this computer.** The tool reads local files and prints rows. The one exception is a pull the user asks for (`reference/machines.md`): it copies another machine's files here with `rsync`, over the user's own `ssh`. Do not paste rows into an issue, a pull request or a message unless the user asks for that, and never put a machine's tag in any of them.
+- **Read-only.** The tool changes no file of the data. Once the tables are loaded, DuckDB is locked: the SQL cannot read or write a file, load an extension, run a shell command or reach the network. What a query writes is a private work folder in the temp folder, removed when it ends. To keep a result, print it with `--csv` or `--json` and let the user decide where it goes.
 - **The log holds what happened, never what was said.** There is no prompt text, no tool output and no file content to search: a prompt is a length and the command it starts with, a tool call is its name, its outcome and a short summary of its arguments. Say that when the user asks for something the log cannot know.
-- **Say what a number cannot say.** An empty `ok` means the agent did not report how the call ended (most Codex shell commands, Grok tools other than its shell): leave those out of a failure rate and say how many there were. Codex reports no durations, Grok no model, and tokens and cost exist only for sessions that ended. Only Claude Code reports a skill load as such: in Codex and Grok a load shows when the agent read the skill's `SKILL.md`, so say "never loaded" about Claude Code sessions only, and "no read seen" about the others. `reference/schema.md` has the list per agent.
+- **Say what a number cannot say.** An empty `ok` means the agent did not report how the call ended (most Codex shell commands, Grok tools other than its shell): leave those out of a failure rate and say how many there were. Codex reports no durations, Grok no model, and tokens and cost exist only for sessions that ended. Only Claude Code reports a skill load as such: in Codex and Grok a load shows when the agent read the skill's `SKILL.md` and the read did not fail, so say "never loaded" about Claude Code sessions only, and "no read seen" about the others. `reference/schema.md` has the list per agent.
 - **Never start the DuckDB UI** (`duckdb -ui`): it downloads its web pages from a server when it starts.
 - **The tool reads the config.** Never open the Atlas config file yourself: `--paths` tells you what it resolved.
 

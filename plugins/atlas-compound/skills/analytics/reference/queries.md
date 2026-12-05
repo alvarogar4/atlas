@@ -8,6 +8,8 @@
 
 Start from the closest query and change it. The tables and their columns are in `schema.md`. Times are shown in this computer's time zone. Where a query looks back a number of days (`INTERVAL 14 DAY`), change the number.
 
+A session is a machine and a session id together: two machines can log the same id. Join and count on both.
+
 With `--json`, DuckDB writes a `sum()` of whole numbers as text. When a program reads the result, cast it: `CAST(sum(tool_calls) AS BIGINT)`.
 
 ## Find your way
@@ -27,11 +29,12 @@ DESCRIBE tool_calls;
 ### What happened in the latest session, call by call?
 
 ```sql
-SELECT ts, event, tool, ok, duration_ms, in_subagent,
-       COALESCE(args->>'command', args->>'path', skill, subagent_type, command) AS what
-FROM events_rooted
-WHERE root = (SELECT session FROM sessions ORDER BY started DESC LIMIT 1)
-ORDER BY ts;
+WITH latest AS (SELECT machine, agent, session FROM sessions ORDER BY started DESC LIMIT 1)
+SELECT e.ts, e.machine, e.event, e.tool, e.ok, e.duration_ms, e.in_subagent,
+       COALESCE(e.args->>'command', e.args->>'path', e.skill, e.subagent_type, e.command) AS what
+FROM events_rooted e
+JOIN latest l ON e.machine = l.machine AND e.agent = l.agent AND e.root = l.session
+ORDER BY e.ts;
 ```
 
 ## Sessions
@@ -75,7 +78,7 @@ ORDER BY day DESC, agent, model;
 ### Which commands do I type?
 
 ```sql
-SELECT command, count(*) AS times, count(DISTINCT session) AS sessions, max(ts) AS last_typed
+SELECT command, count(*) AS times, count(DISTINCT (machine, session)) AS sessions, max(ts) AS last_typed
 FROM prompts
 WHERE command IS NOT NULL AND NOT in_subagent
 GROUP BY ALL
@@ -141,7 +144,7 @@ LIMIT 20;
 `how` says how the load was seen: the Skill tool, a command the user typed, or a read of the skill's `SKILL.md` (the only sign Codex and Grok give).
 
 ```sql
-SELECT CAST(ts AS DATE) AS day, name AS skill, count(*) AS loads, count(DISTINCT session) AS sessions,
+SELECT CAST(ts AS DATE) AS day, name AS skill, count(*) AS loads, count(DISTINCT (machine, session)) AS sessions,
        string_agg(DISTINCT agent, ', ' ORDER BY agent) AS agents, string_agg(DISTINCT how, ', ' ORDER BY how) AS how
 FROM skill_loads
 WHERE ts >= current_date - INTERVAL 14 DAY
@@ -254,8 +257,8 @@ LIMIT 20;
 ### Which notes are read most?
 
 ```sql
-SELECT note, count(*) AS reads, count(DISTINCT session) AS sessions, max(ts) AS last_read
-FROM (SELECT unnest(paths) AS note, session, ts FROM lookups WHERE kind = 'read')
+SELECT note, count(*) AS reads, count(DISTINCT (machine, session)) AS sessions, max(ts) AS last_read
+FROM (SELECT unnest(paths) AS note, machine, session, ts FROM lookups WHERE kind = 'read')
 GROUP BY ALL
 ORDER BY reads DESC, note
 LIMIT 20;
@@ -324,13 +327,13 @@ ORDER BY entries DESC, plugin, category, status;
 
 ### What happened in the sessions that led to feedback?
 
-An entry names its session when the agent knew it. The join finds the ones whose session is in the log.
+An entry names its session when the agent knew it, and the machine it was written on is the machine of that session. The join finds the ones whose session is in the log.
 
 ```sql
-SELECT f.date, f.plugin, f.title, s.agent, s.model, s.tool_calls, s.failed_calls, s.subagents,
+SELECT f.date, f.plugin, f.title, f.status, s.machine, s.agent, s.model, s.tool_calls, s.failed_calls, s.subagents,
        (SELECT string_agg(DISTINCT l.name, ', ' ORDER BY l.name) FROM skill_loads l
-        WHERE l.session = s.session AND l.machine = s.machine) AS skills
+        WHERE l.session = s.session AND l.machine = s.machine AND l.agent = s.agent) AS skills
 FROM feedback f
-JOIN sessions s ON s.session = f.session
+JOIN sessions s ON s.machine = f.machine AND s.session = f.session
 ORDER BY f.date DESC, f.title;
 ```

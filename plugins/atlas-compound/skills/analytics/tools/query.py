@@ -5,13 +5,15 @@
     query.sh -                          the SQL comes from stdin
     query.sh --since 2030-01 "..."      read the log from that month on (a large log loads faster)
     query.sh --paths                    what is read: folders, files, machines (JSON)
-    query.sh --console                  an interactive DuckDB with the same tables
 
 Every call starts DuckDB in memory, loads the files that are there at that moment and throws the
 database away: there is no database file to keep, so nothing to lock and nothing to rebuild when
 another machine's files are copied in. Once the tables are loaded DuckDB is locked: the SQL
-cannot read or write a file, load an extension or reach the network. Nothing leaves this
-computer. The tables and views are described in ../reference/schema.md.
+cannot read or write a file, load an extension, run a shell command or reach the network. The
+SQL goes to DuckDB on its standard input, never as an argument. What a query writes is a private
+work folder in the temp folder (the tables' rows, DuckDB's own home and temp files), removed when
+it ends, and by the next query if a killed one left it. Nothing leaves this computer. The tables
+and views are described in ../reference/schema.md.
 """
 import sys
 
@@ -23,8 +25,11 @@ import math
 import os
 import re
 import shutil
+import signal
+import stat
 import subprocess
 import tempfile
+from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -34,8 +39,11 @@ import compound_config as cc
 
 MONTH = re.compile(r"\d{4}-\d{2}\Z")
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?)?\Z")
-READ_MAX = 8 * 1024 * 1024  # bytes read of a manifest or of one derived file; a larger one is skipped
+READ_MAX = 8 * 1024 * 1024  # bytes read of a manifest or of one derived file; a larger one is skipped, and said so
 ENTRY_MAX = 256 * 1024      # bytes read of a feedback entry
+LOG_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.jsonl\Z")  # the names the hook gives a session's file
+WORK = "atlas-analytics-"   # the prefix of a query's work folder, followed by the pid that made it
+SKIPPED = {}                # input files left out of this query: reason → [count, one of them], said on stderr
 INSTALL = "DuckDB is not installed. Install it: `brew install duckdb` on macOS, the installer from https://duckdb.org elsewhere."
 
 # One log record, field by field (../reference/schema.md). The same list makes the empty table
@@ -60,26 +68,39 @@ RUNS = (("run_id", "VARCHAR"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"), ("
         ("status", "VARCHAR"), ("complete", "BOOLEAN"), ("started", "TIMESTAMPTZ"), ("ended", "TIMESTAMPTZ"),
         ("versions", "JSON"), ("agents", "JSON"), ("place", "VARCHAR"), ("folder", "VARCHAR"))
 TRIALS = (("run_id", "VARCHAR"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"), ("suite", "VARCHAR"), ("agent", "VARCHAR"),
-          ("version", "VARCHAR"), ("case_id", "VARCHAR"), ("kind", "VARCHAR"), ("split", "VARCHAR"), ("rep", "BIGINT"),
-          ("status", "VARCHAR"), ("secs", "DOUBLE"), ("passed", "BOOLEAN"), ("complete", "BOOLEAN"), ("folder", "VARCHAR"))
+          ("model", "VARCHAR"), ("version", "VARCHAR"), ("case_id", "VARCHAR"), ("kind", "VARCHAR"), ("split", "VARCHAR"),
+          ("rep", "BIGINT"), ("status", "VARCHAR"), ("secs", "DOUBLE"), ("passed", "BOOLEAN"), ("complete", "BOOLEAN"),
+          ("folder", "VARCHAR"))
 PAIRS = (("run_id", "VARCHAR"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"), ("suite", "VARCHAR"), ("level", "VARCHAR"),
          ("agent", "VARCHAR"), ("case_id", "VARCHAR"), ("rep", "BIGINT"), ("a", "VARCHAR"), ("b", "VARCHAR"),
          ("winner", "VARCHAR"), ("complete", "BOOLEAN"), ("folder", "VARCHAR"))
-FEEDBACK = (("id", "VARCHAR"), ("date", "DATE"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"), ("category", "VARCHAR"),
-            ("status", "VARCHAR"), ("title", "VARCHAR"), ("issue", "BIGINT"), ("issue_url", "VARCHAR"), ("pr", "VARCHAR"),
-            ("session", "VARCHAR"), ("filename", "VARCHAR"))
+FEEDBACK = (("id", "VARCHAR"), ("date", "DATE"), ("created", "TIMESTAMPTZ"), ("machine", "VARCHAR"), ("plugin", "VARCHAR"),
+            ("repo", "VARCHAR"), ("category", "VARCHAR"), ("status", "VARCHAR"), ("title", "VARCHAR"), ("issue", "BIGINT"),
+            ("issue_url", "VARCHAR"), ("pr", "VARCHAR"), ("applied", "TIMESTAMPTZ"), ("dismissed", "TIMESTAMPTZ"),
+            ("reason", "VARCHAR"), ("session", "VARCHAR"), ("filename", "VARCHAR"))
 SKILLS = (("plugin", "VARCHAR"), ("skill", "VARCHAR"))
 
 VIEWS = r"""
 -- Events with `root`: the session an event belongs to. Grok gives a subagent a session of its
--- own (its id is the subagent's id): its events are folded into the session that started it.
+-- own (its id is the subagent's id): its events are folded into the session that started it,
+-- and a subagent's subagent into that session's root, up to 16 levels.
 CREATE VIEW events_rooted AS
-SELECT e.*, COALESCE(p.parent, e.session) AS root
+WITH RECURSIVE parent AS (
+  SELECT machine, agent, agent_id AS child, min(session) AS parent FROM events
+  WHERE event = 'subagent_start' AND agent_id IS NOT NULL AND agent_id <> session
+  GROUP BY machine, agent, agent_id
+), walk(machine, agent, child, up, depth) AS (
+  SELECT machine, agent, child, parent, 1 FROM parent
+  UNION ALL
+  SELECT w.machine, w.agent, w.child, p.parent, w.depth + 1
+  FROM walk w JOIN parent p ON p.machine = w.machine AND p.agent = w.agent AND p.child = w.up
+  WHERE w.depth < 16
+), top AS (
+  SELECT machine, agent, child, arg_max(up, depth) AS root FROM walk GROUP BY machine, agent, child
+)
+SELECT e.*, COALESCE(t.root, e.session) AS root
 FROM events e
-LEFT JOIN (SELECT machine, agent, agent_id AS child, min(session) AS parent FROM events
-           WHERE event = 'subagent_start' AND agent_id IS NOT NULL AND agent_id <> session
-           GROUP BY machine, agent, agent_id) p
-  ON p.machine = e.machine AND p.agent = e.agent AND p.child = e.session;
+LEFT JOIN top t ON t.machine = e.machine AND t.agent = e.agent AND t.child = e.session;
 
 CREATE VIEW tool_calls AS
 SELECT ts, machine, agent, root AS session, repo, cwd, tool, tool_class, tool_use_id, ok, "exit", error,
@@ -116,7 +137,9 @@ FROM (SELECT *, COALESCE(in_subagent, false) AS sub FROM events_rooted)
 GROUP BY machine, agent, root;
 
 -- A skill load, however the harness did it: the Skill tool (Claude Code), a command the user
--- typed that names a plugin's skill, or a read of a skill's SKILL.md (how Codex and Grok load one).
+-- typed that names a plugin's skill, or a read of a skill's SKILL.md that did not fail (how Codex
+-- and Grok load one): the read tool on it, or a shell command that prints it (`cat`, `sed`,
+-- `head`...). A command that only names the file (`ls`, `grep`, `echo`) is no load.
 CREATE VIEW skill_loads AS
 SELECT ts, machine, agent, session, repo, skill, CASE WHEN contains(skill, ':') THEN split_part(skill, ':', 1) END AS plugin,
        split_part(skill, ':', -1) AS name, how, in_subagent, agent_type
@@ -130,8 +153,10 @@ FROM (
   UNION ALL
   SELECT ts, machine, agent, session, repo, regexp_extract(COALESCE(path, command), '/skills/([A-Za-z0-9][\w.-]*)/SKILL\.md', 1),
          'read', in_subagent, agent_type
-  FROM tool_calls WHERE tool_class IN ('read', 'shell')
-    AND regexp_matches(COALESCE(path, command), '/skills/[A-Za-z0-9][\w.-]*/SKILL\.md')
+  FROM tool_calls WHERE ok IS DISTINCT FROM false AND (
+    (tool_class = 'read' AND regexp_matches(path, '/skills/[A-Za-z0-9][\w.-]*/SKILL\.md$'))
+    OR (tool_class = 'shell' AND regexp_matches(command,
+        '^\s*(cat|bat|head|tail|nl|less|more|sed)\s[^|;&<>]*/skills/[A-Za-z0-9][\w.-]*/SKILL\.md([\s''"]|$)')))
 );
 
 -- One row per subagent: the launch (the agent tool's record, with what the harness reported
@@ -192,16 +217,37 @@ def name(text) -> str:
 
 # --- what there is to read -----------------------------------------------------------------
 
-def log_months(logs: Path, since=None) -> list:
-    """(machine, month, files, bytes) for every month folder of the log that has records."""
+def skip(path, reason: str) -> None:
+    """Leave one input file out of this query, and say so at the end (one bad file never stops a query)."""
+    SKIPPED.setdefault(reason, [0, str(path)])[0] += 1
+
+
+def real_dir(path: Path) -> bool:
+    """A folder that is not a link (a link could lead the query out of the tree it reads)."""
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def log_files(logs: Path, since=None) -> list:
+    """(machine, month, file name, bytes) for every session file of the log: regular files only,
+    in machine and month folders that are not links, with the names the hook gives them."""
     found = []
-    if not logs.is_dir():
+    if not real_dir(logs):
         return found
-    for machine in sorted(p for p in logs.iterdir() if p.is_dir() and cc.MACHINE.match(p.name)):
-        for month in sorted(p for p in machine.iterdir() if p.is_dir() and MONTH.match(p.name)):
-            files = [f for f in month.glob("*.jsonl") if f.is_file()]
-            if files and (since is None or month.name >= since):
-                found.append((machine.name, month.name, len(files), sum(f.stat().st_size for f in files)))
+    for machine in sorted(p for p in logs.iterdir() if cc.MACHINE.match(p.name) and real_dir(p)):
+        for month in sorted(p for p in machine.iterdir() if MONTH.match(p.name) and real_dir(p)):
+            if since is not None and month.name < since:
+                continue
+            for path in sorted(month.iterdir()):
+                if not path.name.endswith(".jsonl"):
+                    continue
+                info = os.lstat(path)
+                if not stat.S_ISREG(info.st_mode) or not LOG_FILE.match(path.name):
+                    skip(path, "log file: a link, not a regular file, or not named the way the hook names one")
+                    continue
+                found.append((machine.name, month.name, path.name, info.st_size))
     return found
 
 
@@ -226,23 +272,42 @@ def sources() -> dict:
                 plugins={plugin: source for plugin, (source, _) in sorted(plugins.items())})
 
 
-def read_text(path: Path, limit: int):
-    """The text of a small file, or None when it cannot be read or is larger than `limit`."""
+def read_text(path: Path, root: Path, limit: int, what: str):
+    """The text of a small input file, or None. Only a regular file that resolves inside `root`
+    is opened, without following a link and without waiting on a named pipe; a file that is not
+    one, cannot be read or is larger than `limit` is left out and counted."""
     try:
-        with open(path, "rb") as f:
-            raw = f.read(limit + 1)
+        if not os.path.realpath(path).startswith(os.path.realpath(root) + os.sep):
+            skip(path, f"{what}: outside its folder (through a link)")
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
     except OSError:
+        skip(path, f"{what}: a link, or cannot be read")
         return None
-    return raw.decode("utf-8", "replace") if len(raw) <= limit else None
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            skip(path, f"{what}: not a regular file")
+            return None
+        try:
+            raw = f.read(limit + 1)
+        except OSError:
+            skip(path, f"{what}: cannot be read")
+            return None
+    if len(raw) > limit:
+        skip(path, f"{what}: over the size limit of {limit:,} bytes")
+        return None
+    return raw.decode("utf-8", "replace")
 
 
-def json_lines(path: Path) -> list:
-    """The objects of a JSON Lines file; a line that is not a JSON object is skipped."""
+def json_lines(path: Path, root: Path) -> list:
+    """The objects of a JSON Lines file; a line that is not a JSON object is skipped. No file: no rows."""
+    if not os.path.lexists(path):
+        return []
     rows = []
-    for line in (read_text(path, READ_MAX) or "").splitlines():
+    for line in (read_text(path, root, READ_MAX, "derived file of an eval run") or "").splitlines():
         try:
             row = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(row, dict):
             rows.append(row)
@@ -258,12 +323,14 @@ def eval_rows(places: list):
         if not place["folder"].is_dir():
             continue
         for path in sorted(place["folder"].glob("/".join(["*"] * place["depth"]) + "/manifest.json")):
-            text = read_text(path, READ_MAX)
+            text = read_text(path, place["folder"], READ_MAX, "eval manifest")
             try:
                 manifest = json.loads(text) if text is not None else None
-            except ValueError:
-                manifest = None
+            except (ValueError, RecursionError):
+                manifest = []
             if not isinstance(manifest, dict):
+                if manifest is not None:
+                    skip(path, "eval manifest: not a JSON object")
                 place["unreadable"] += 1
                 continue
             folder = path.parent
@@ -275,12 +342,16 @@ def eval_rows(places: list):
             runs.append(manifest)
             place["runs"] += 1
             place["complete"] += complete
+            models = manifest.get("agents") if isinstance(manifest.get("agents"), dict) else {}
             for rows, file in ((trials, "trials.jsonl"), (pairs, "pairs.jsonl")):
-                for row in json_lines(folder / "derived" / file):
+                for row in json_lines(folder / "derived" / file, place["folder"]):
                     for key in ("run_id", "machine", "plugin", "suite"):
                         row.setdefault(key, manifest.get(key))
                     row.update(complete=complete, folder=str(folder))
                     row.setdefault("case_id", row.get("case"))  # `case` is a word of SQL: the same value under a name that needs no quotes
+                    if file == "trials.jsonl" and row.get("model") is None:  # the model the agent's CLI reported for the run
+                        agent = models.get(row.get("agent")) if isinstance(row.get("agent"), str) else None
+                        row["model"] = (agent.get("model_id") or agent.get("model")) if isinstance(agent, dict) else None
                     rows.append(row)
     return runs, trials, pairs
 
@@ -306,6 +377,12 @@ def front_matter(text: str) -> dict:
     return meta
 
 
+# The session line of an entry's private part, as the feedback tool reads it; the issue text
+# that follows the marker is not the entry's own record.
+SESSION = re.compile(r"(?im)^[\s>*-]*session id[*\s]*:[*\s]*`?([A-Za-z0-9][\w.:-]{5,127})`?\s*$")
+ISSUE_PART = "<!-- issue-body:begin -->"
+
+
 def feedback_rows(places: list) -> list:
     """One row per feedback entry: <source>/.local/feedback/<machine>/<file>.md, read from its
     frontmatter. The fields this depends on are listed in ../reference/schema.md."""
@@ -315,22 +392,24 @@ def feedback_rows(places: list) -> list:
         if not place["folder"].is_dir():
             continue
         for path in sorted(place["folder"].glob("*/*.md")):
-            text = read_text(path, ENTRY_MAX)
+            text = read_text(path, place["folder"], ENTRY_MAX, "feedback entry")
             if text is None:
                 continue
             meta = front_matter(text)
+            stem = re.sub(r"-[0-9a-f]{8}\Z", "", path.stem)  # <date>-<words of the title>-<id>: the id is not part of the title
             day = next((m.group(0) for m in (re.match(r"\d{4}-\d{2}-\d{2}", v or "") for v in (
                 meta.get("date"), meta.get("created"), path.name)) if m), None)
-            number = re.search(r"\d+", meta.get("issue_number") or meta.get("issue") or "")
-            session = re.search(r"(?mi)^[-*] *Session id: *`?([A-Za-z0-9][\w.-]{7,})", text)
+            number = re.search(r"\d{1,18}", meta.get("issue_number") or meta.get("issue") or "")
+            session = SESSION.search(text.split(ISSUE_PART, 1)[0])
+            session = session.group(1) if session and session.group(1).lower() not in ("not known", "unknown") else None
             rows.append(dict(
-                id=meta.get("id") or None, date=day, machine=meta.get("machine") or path.parent.name,
-                plugin=meta.get("plugin") or place["plugin"], category=meta.get("category") or None,
-                status=meta.get("status") or None, title=meta.get("title") or path.stem,
+                id=meta.get("id") or None, date=day, created=meta.get("created") or None,
+                machine=path.parent.name, plugin=meta.get("plugin") or place["plugin"], repo=meta.get("repo") or None,
+                category=meta.get("category") or None, status=meta.get("status") or None, title=meta.get("title") or stem,
                 issue=int(number.group(0)) if number else None,
                 issue_url=meta.get("issue_url") or (meta.get("issue") if "://" in (meta.get("issue") or "") else None),
-                pr=meta.get("pr") or None,
-                session=session.group(1) if session and re.search(r"\d", session.group(1)) else None, filename=str(path)))
+                pr=meta.get("pr") or None, applied=meta.get("applied") or None, dismissed=meta.get("dismissed") or None,
+                reason=meta.get("reason") or None, session=session, filename=str(path)))
             place["entries"] += 1
     return rows
 
@@ -342,6 +421,29 @@ def skill_rows(plugins: dict) -> list:
 
 # --- rows to tables ------------------------------------------------------------------------
 
+def number(value) -> bool:
+    """A finite number that fits a double (a bool is not one; a 400-digit integer is not either)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
+def moment(value) -> bool:
+    """A date, or a date and a time, that exists on the calendar (no 30 February, no hour 25)."""
+    m = STAMP.match(value) if isinstance(value, str) else None
+    if not m:
+        return False
+    try:
+        date.fromisoformat(value[:10])
+    except ValueError:
+        return False
+    clock = re.match(r".{11}(\d{2}):(\d{2})(?::(\d{2}))?", value)
+    return not clock or (int(clock.group(1)) < 24 and int(clock.group(2)) < 60 and int(clock.group(3) or 0) < 60)
+
+
 def fits(value, kind: str):
     """`value` when DuckDB can read it as `kind`, else None (one odd value must not stop a load)."""
     if kind == "JSON":
@@ -351,9 +453,9 @@ def fits(value, kind: str):
     if kind == "BIGINT":
         return value if isinstance(value, int) and not isinstance(value, bool) and abs(value) < 2 ** 63 else None
     if kind == "DOUBLE":
-        return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+        return value if number(value) else None
     if kind in ("TIMESTAMPTZ", "DATE"):
-        return value if isinstance(value, str) and STAMP.match(value) else None
+        return value if moment(value) else None
     return value if isinstance(value, str) else None
 
 
@@ -365,7 +467,7 @@ def extra_kind(values: list) -> str:
         return "BOOLEAN"
     if all(isinstance(v, int) and not isinstance(v, bool) and abs(v) < 2 ** 63 for v in values):
         return "BIGINT"
-    if all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values):
+    if all(number(v) for v in values):
         return "DOUBLE"
     return "JSON"  # lists, maps, and values that disagree
 
@@ -400,28 +502,32 @@ def table(title: str, fixed: tuple, rows: list, work: Path, extras: bool = True)
 
 
 def events_table(found: dict, since, work: Path) -> str:
-    """The SQL that loads the log. DuckDB reads the files itself, through a link in the work
-    folder: a pattern is a glob to DuckDB, and the data folder's own path may hold a `[` or a `*`."""
+    """The SQL that loads the log. DuckDB reads the files itself, each one named, through a link in
+    the work folder: a name is a glob to DuckDB, and the data folder's own path may hold a `[` or
+    a `*`. A record's machine is the folder it sits in, whatever its `machine` field says."""
     sql = f"CREATE TABLE events ({', '.join(f'{name(c)} {kind}' for c, kind in EVENTS)}, filename VARCHAR);\n"
-    months = log_months(found["logs"], since)
-    if not months:
+    files = log_files(found["logs"], since)
+    if not files:
         return sql
     link = work / "log"
     link.symlink_to(found["logs"], target_is_directory=True)
-    patterns = ", ".join(lit(f"{link}/{machine}/{month}/*.jsonl") for machine, month, _, _ in months)
+    names = ", ".join(lit(f"{link}/{machine}/{month}/{file}") for machine, month, file, _ in files)
     spec = ", ".join(f"{lit(c)}: {lit(kind)}" for c, kind in EVENTS)
     real = f"{lit(found['logs'])} || substr(filename, {len(str(link)) + 1})"
-    return sql + (f"INSERT INTO events BY NAME SELECT * EXCLUDE (filename), {real} AS filename FROM read_json([{patterns}], "
+    return sql + (f"INSERT INTO events BY NAME SELECT * EXCLUDE (filename, machine), split_part(filename, '/', -3) AS machine, "
+                  f"{real} AS filename FROM read_json([{names}], "
                   f"format='newline_delimited', columns={{{spec}}}, ignore_errors=true, filename=true) "
                   f"WHERE v IS NOT NULL AND ts IS NOT NULL AND event IS NOT NULL;\n")
 
 
 def init_sql(found: dict, since, work: Path) -> str:
     """Everything DuckDB runs before the user's SQL: load the tables, define the views, then
-    close the doors (no file, no extension, no network, and no way to change that back)."""
+    close the doors (no file, no extension, no network, no shell command, and no way to change
+    that back: `.safe_mode` also locks the configuration)."""
     runs, trials, pairs = eval_rows(found["evals"])
     return "".join([
         "SET autoinstall_known_extensions=false;\nSET autoload_known_extensions=false;\n",
+        f"SET temp_directory={lit(work / 'tmp')};\n",
         events_table(found, since, work),
         table("eval_runs", RUNS, runs, work),
         table("eval_trials_all", TRIALS, trials, work),
@@ -429,7 +535,7 @@ def init_sql(found: dict, since, work: Path) -> str:
         table("feedback", FEEDBACK, feedback_rows(found["feedback"]), work, extras=False),
         table("plugin_skills", SKILLS, skill_rows(found["plugins"]), work, extras=False),
         VIEWS,
-        "SET enable_external_access=false;\nSET lock_configuration=true;\n",
+        "SET enable_external_access=false;\n.safe_mode\n",
     ])
 
 
@@ -442,11 +548,12 @@ def duckdb_path() -> str:
     return found
 
 
-def child_env() -> dict:
+def child_env(work: Path) -> dict:
     """What DuckDB gets of the environment: enough to find its way and to show times in the
-    user's zone, nothing else."""
-    keep = ("PATH", "HOME", "TZ", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TMPDIR")
-    return {key: os.environ[key] for key in keep if key in os.environ}
+    user's zone. Its home and its temp folder are the query's own work folder, so whatever DuckDB
+    keeps for itself goes where the query cleans up."""
+    keep = ("PATH", "TZ", "LANG", "LC_ALL", "LC_CTYPE", "TERM")
+    return dict({key: os.environ[key] for key in keep if key in os.environ}, HOME=str(work), TMPDIR=str(work / "tmp"))
 
 
 def quiet(stderr: str) -> str:
@@ -456,20 +563,44 @@ def quiet(stderr: str) -> str:
     return "\n".join(line for line in lines if line.strip() and not line.startswith(("-- Loading resources from", "hint: ")))
 
 
-def run(sql, output: str, since, console: bool = False) -> int:
+def sweep(temp: Path) -> None:
+    """Remove the work folders that earlier queries left behind when they were killed: this
+    user's, named after a process that is no longer running."""
+    for folder in temp.glob(WORK + "*"):
+        pid = re.match(re.escape(WORK) + r"(\d+)-", folder.name)
+        try:
+            info = os.lstat(folder)
+            if not pid or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or int(pid.group(1)) == os.getpid():
+                continue
+            os.kill(int(pid.group(1)), 0)
+        except ProcessLookupError:
+            shutil.rmtree(folder, ignore_errors=True)
+        except (OSError, ValueError):
+            continue
+
+
+def ended(signum, frame):
+    """A signal that ends the query ends it through the cleanup."""
+    raise SystemExit(128 + signum)
+
+
+def run(sql: str, output: str, since) -> int:
     found = sources()
     binary = duckdb_path()
-    work = Path(tempfile.mkdtemp(prefix="atlas-analytics-"))
+    temp = Path(tempfile.gettempdir())
+    sweep(temp)
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, ended)
+    work = Path(tempfile.mkdtemp(prefix=f"{WORK}{os.getpid()}-", dir=temp))
     try:
         if re.search(r"[*?\[]", str(work)):
             raise Stop(f"The temp folder {work} has a `*`, a `?` or a `[` in its path: set TMPDIR to another folder.")
+        (work / "tmp").mkdir(mode=0o700)
         init = work / "init.sql"
         init.write_text(init_sql(found, since, work), encoding="utf-8")
-        command = [binary, "-init", str(init), f"-{output}", ":memory:"]
-        if console:
-            return subprocess.run(command, env=child_env()).returncode
-        done = subprocess.run(command + [sql], env=child_env(), capture_output=True, encoding="utf-8", errors="replace",
-                              stdin=subprocess.DEVNULL)
+        # The SQL goes on stdin: as an argument, SQL that looks like an option would be read as one.
+        done = subprocess.run([binary, "-init", str(init), f"-{output}", "-bail", ":memory:"], input=sql, env=child_env(work),
+                              cwd=work, capture_output=True, encoding="utf-8", errors="replace")
         sys.stdout.write(done.stdout)
         errors = quiet(done.stderr)
         if errors:
@@ -477,19 +608,27 @@ def run(sql, output: str, since, console: bool = False) -> int:
         return done.returncode
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        report_skipped()
+
+
+def report_skipped() -> None:
+    """One line on stderr per kind of input file this query left out, with one of them."""
+    for reason, (count, example) in sorted(SKIPPED.items()):
+        print(f"query.sh: left out {count} file(s), {reason}. One of them: {example}", file=sys.stderr)
 
 
 def paths() -> dict:
     """What a query would read, for the user to check: nothing is loaded."""
     found = sources()
-    months = log_months(found["logs"])
-    runs, _, _ = eval_rows(found["evals"])
+    files = log_files(found["logs"])
+    eval_rows(found["evals"])
     feedback_rows(found["feedback"])
     machines = {}
-    for machine, month, files, size in months:
+    for machine, month, _, size in files:
         entry = machines.setdefault(machine, dict(months=[], files=0, bytes=0))
-        entry["months"].append(month)
-        entry["files"] += files
+        if month not in entry["months"]:
+            entry["months"].append(month)
+        entry["files"] += 1
         entry["bytes"] += size
     return dict(
         config=str(found["config"]), machine=found["machine"], duckdb=shutil.which("duckdb"), data_dir=str(found["data"]),
@@ -498,7 +637,8 @@ def paths() -> dict:
         evals=[dict(plugin=p["plugin"], place=p["place"], folder=str(p["folder"]), runs=p["runs"], complete=p["complete"],
                     unreadable=p["unreadable"]) for p in found["evals"]],
         feedback=[dict(plugin=p["plugin"], folder=str(p["folder"]), entries=p["entries"]) for p in found["feedback"]],
-        plugins={plugin: str(source) for plugin, source in found["plugins"].items()})
+        plugins={plugin: str(source) for plugin, source in found["plugins"].items()},
+        skipped=[dict(reason=reason, count=count, example=example) for reason, (count, example) in sorted(SKIPPED.items())])
 
 
 def main(argv: list) -> int:
@@ -510,23 +650,18 @@ def main(argv: list) -> int:
     shape.add_argument("--csv", dest="output", action="store_const", const="csv", help="the rows as CSV")
     p.add_argument("--since", metavar="YYYY-MM", help="read the log from this month on")
     p.add_argument("--paths", action="store_true", help="print what is read, as JSON, and stop")
-    p.add_argument("--console", action="store_true", help="an interactive DuckDB with the same tables")
     args = p.parse_args(argv)
     if args.since and not MONTH.match(args.since):
         raise Stop("--since takes a month: YYYY-MM")
     if args.paths:
         print(json.dumps(paths(), indent=2))
         return 0
-    if args.console:
-        if args.sql:
-            raise Stop("--console takes no SQL: type it at the prompt")
-        return run(None, args.output or "markdown", args.since, console=True)
     sql = sys.stdin.read() if args.sql == "-" else args.sql
     if not sql or not sql.strip():
         raise Stop("No SQL given. Example: query.sh \"SELECT agent, count(*) AS sessions FROM sessions GROUP BY ALL\"")
     # A line that starts with a dot is a command of the DuckDB shell, not SQL: `.sh` runs a
-    # program, `.output` writes a file. Only SQL goes through.
-    if re.search(r"(?m)^\s*\.", sql):
+    # program, `.output` writes a file. Only SQL goes through. (DuckDB is in safe mode as well.)
+    if re.search(r"(?m)^\s*\.", sql) or "\0" in sql:
         raise Stop("A line of the SQL starts with a dot: DuckDB shell commands are not run here, only SQL.")
     return run(sql, args.output or "markdown", args.since)
 
