@@ -87,7 +87,7 @@ When `ATLAS_BRAIN_PATH` points at a folder that does not exist, or the config fi
 
 In Claude Code, and in Codex once you trust the hook in `/hooks`, `atlas-core` refreshes QMD's index after an agent writes a note (it needs [uv](https://docs.astral.sh/uv/)). Elsewhere, `second-brain` refreshes it before the first search of a session.
 
-`atlas-compound` writes to GitHub only when you run its `feedback` or `improve` skill (an issue, a pull request), and sends nothing anywhere else. Its session and tool-call log is off until `ATLAS_COMPOUND_LOG=1` and stays on your disk; [its README](plugins/atlas-compound/README.md) says what is recorded and what never is. The `analytics` skill needs [DuckDB](https://duckdb.org).
+`atlas-compound` writes to GitHub only when you run its `feedback` or `improve` skill (an issue; a branch and a pull request), and sends nothing anywhere else. Its session and tool-call log is off until `ATLAS_COMPOUND_LOG=1` and stays on your disk; [its README](plugins/atlas-compound/README.md) says what is recorded and what never is. The `analytics` skill needs [DuckDB](https://duckdb.org).
 
 ## Repo layout
 
