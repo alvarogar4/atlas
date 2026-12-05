@@ -38,7 +38,6 @@ sys.dont_write_bytecode = True
 KEY = re.compile(r"[A-Z][A-Z0-9_]*\Z")
 MACHINE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}\Z")
 PLUGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")  # a plugin name is used as a folder name
-LOCAL = ".local"
 
 
 class ConfigError(Exception):
@@ -393,10 +392,10 @@ def inside_checkout(folder: Path) -> bool:
 
 
 def ensure_ignored(folder: Path) -> None:
-    """Make sure git never offers `folder` for a commit. Inside a git checkout a folder that no
-    ignore rule covers gets a line in that checkout's own .git/info/exclude (never in a tracked
-    file); if git still would not ignore it, holds tracked files under it, or does not answer,
-    refuse to use it."""
+    """Make sure git never offers `folder` for a commit. Outside a checkout there is nothing to
+    check. Inside one, refuse the folder when no ignore rule (a .gitignore, the checkout's own
+    .git/info/exclude, the user's global rules) covers it, when git tracks files under it, or
+    when git does not answer. It never writes a rule itself."""
     if not inside_checkout(folder):
         return
     start = folder
@@ -417,17 +416,8 @@ def ensure_ignored(folder: Path) -> None:
         return probe.returncode == 0 and len(set(probe.stdout.splitlines())) == len(probes)
 
     if not ignored():
-        common = _git(Path(top), "rev-parse", "--path-format=absolute", "--git-common-dir")
-        exclude = Path(common) / "info" / "exclude" if common else None
-        if exclude and not exclude.is_symlink() and folder.name == LOCAL:
-            exclude.parent.mkdir(parents=True, exist_ok=True)
-            text = exclude.read_text(encoding="utf-8", errors="replace") if exclude.exists() else ""
-            if f"{LOCAL}/" not in text.splitlines():
-                with exclude.open("a", encoding="utf-8") as f:
-                    f.write(("" if text.endswith("\n") or not text else "\n") + f"{LOCAL}/\n")
-        if not ignored():
-            raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; "
-                              "add a rule for it to that checkout's .gitignore")
+        raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; add a rule for it to "
+                          "that checkout's .gitignore or .git/info/exclude, or use a folder outside the checkout")
     if folder.is_dir():
         tracked = _git(Path(top), "ls-files", "--", str(folder))
         if tracked is None:
@@ -442,25 +432,52 @@ def _segment(part: str) -> str:
     return part
 
 
-def local_dir(source: Path, *parts: str, create: bool = True) -> Path:
-    """<plugin source>/.local/<parts...>: the one folder that holds what the loop produces for a
-    plugin. Private (mode 700) and never committed. Each part is one folder name."""
-    root = source / LOCAL
-    folder = root.joinpath(*(_segment(p) for p in parts))
+def state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "atlas" / "compound"
+
+
+WHOLE_CHECKOUT = "_repo"  # the plugin folder of data about a whole checkout: no plugin name starts with `_`
+
+
+def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
+    """<state folder>/repos/<repo>/<plugin>/<parts...>: the one folder that holds what the loop
+    produces for a plugin (feedback entries, eval runs), outside every checkout, so an install
+    that copies a plugin folder never takes it along. `repo` is the plugin's main checkout, named
+    by its folder name, so its worktrees share the folder; `plugin` is the plugin's name, or None
+    for data about the whole checkout. Private (mode 700) at every level, never through a link.
+    Each part is one folder name."""
+    if plugin is not None and not (isinstance(plugin, str) and PLUGIN.match(plugin)):
+        raise ValueError(f"not a plugin name: {plugin!r}")
+    base = state_dir() / "repos"
+    steps = [_segment(repo.name), plugin or WHOLE_CHECKOUT, *(_segment(p) for p in parts)]
+    folder = base.joinpath(*steps)
     if create:
-        ensure_ignored(root)
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        step = root
-        for part in parts:  # a link below .local could lead anywhere: refuse before anything is made
-            step = step / part
+        ensure_ignored(base)  # the state folder may itself sit in a checkout
+        step = base
+        for part in [None, *steps]:  # a link on the way could lead anywhere: refuse before anything is made
+            step = step / part if part else step
             if step.is_symlink():
                 raise ConfigError(f"{step} is a link; not writing through it")
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not step.is_dir():
+                step.mkdir(mode=0o700, parents=step == base)
     return folder
 
 
-def state_dir() -> Path:
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "atlas" / "compound"
+def prepare_compound(source: Path) -> str:
+    """Make <plugin source>/.compound/ with its README, the committed part of a plugin in the loop,
+    for the user to commit. An existing README is kept. Returns "created" or "present"."""
+    folder = source / ".compound"
+    readme = folder / "README.md"
+    for path in (folder, readme):
+        if path.is_symlink():
+            raise ConfigError(f"{path} is a link; not writing through it")
+    if readme.exists():
+        return "present"
+    template = Path(__file__).resolve().parents[1] / "templates" / "compound-readme.md"
+    folder.mkdir(exist_ok=True)
+    with readme.open("x", encoding="utf-8") as out:
+        out.write(template.read_text(encoding="utf-8"))
+    return "created"
 
 
 def log_root(env: bool = True, path: Path = None) -> Path:
@@ -480,16 +497,13 @@ def data_source(env: bool = True, path: Path = None) -> tuple:
     """(folder, where it comes from) for the data that belongs to no single plugin."""
     if read_key("ATLAS_COMPOUND_DATA", env, path):
         return log_root(env, path), "ATLAS_COMPOUND_DATA"
-    own = plugin_source("atlas-compound", env, path)
-    if own:
-        return own[0] / LOCAL, "atlas-compound's source"
     return state_dir(), "state folder"
 
 
 def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
-    """Where compound keeps the data that belongs to no single plugin (the session log).
-    ATLAS_COMPOUND_DATA when set; else .local/ of atlas-compound's own source folder when a
-    configured checkout holds it; else ${XDG_STATE_HOME:-~/.local/state}/atlas/compound.
+    """Where compound keeps the data that belongs to no single plugin (the session log, eval runs
+    of a plugin no configured checkout lists): ATLAS_COMPOUND_DATA when set, else
+    ${XDG_STATE_HOME:-~/.local/state}/atlas/compound, where the log hook writes too.
     With create, the folder is made, and git must not be able to commit it."""
     folder, _ = data_source(env, path)
     if create:

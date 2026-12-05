@@ -235,36 +235,75 @@ def main():
         check(cc.git_env().get("GIT_NO_REPLACE_OBJECTS"), "1", "git calls read the objects a push sends, never their replacements")
         del os.environ["GIT_DIR"], os.environ["GIT_INDEX_FILE"]
 
-        # .local: created private, already ignored by the repository's own rule.
-        local = cc.local_dir(market / "plugins/alpha", "feedback", "box-a")
-        check((local, local.is_dir(), (market / "plugins/alpha/.local").stat().st_mode & 0o777),
-              (market / "plugins/alpha/.local/feedback/box-a", True, 0o700), "local dir")
-        # A checkout with no ignore rule gets one in .git/info/exclude, never in a tracked file.
-        (cc.local_dir(single, "evals") / "run.json").write_text("{}")
-        check(".local/" in (single / ".git/info/exclude").read_text().splitlines(), True, "exclude line added")
-        status = subprocess.run(["git", "-C", str(single), "status", "--porcelain", "--untracked-files=all"],
-                                capture_output=True, text=True, env=cc.git_env()).stdout
-        check((".claude-plugin/plugin.json" in status, ".local" in status), (True, False), "git offers the plugin's files for a commit, never .local")
+        # The private folder of a plugin: in the state folder, keyed by the main checkout's folder name and
+        # the plugin name, private at every level, never inside the checkout.
+        repos_root = tmp / "state/atlas/compound/repos"
+        private = cc.private_dir(market, "alpha", "feedback", "box-a")
+        check((private, private.is_dir(), (repos_root / "market/alpha").stat().st_mode & 0o777, repos_root.stat().st_mode & 0o777),
+              (repos_root / "market/alpha/feedback/box-a", True, 0o700, 0o700), "private dir")
+        check((market / "plugins/alpha/.local").exists() or (market / ".local").exists(), False, "nothing private is made in the checkout")
+        check(cc.private_dir(market, None, "feedback", create=False), repos_root / "market/_repo/feedback",
+              "data about a whole checkout has a folder no plugin name can take")
+        check(cc.private_dir(market, "alpha", create=False), repos_root / "market/alpha", "the plugin's own folder")
+        check((cc.private_dir(single, "gamma", "evals"), (repos_root / "single/gamma/evals").is_dir()),
+              (repos_root / "single/gamma/evals", True), "a repository that is one plugin")
         for bad in ("../up", "a/b", "..", "", "/abs"):
-            raises(ValueError, lambda: cc.local_dir(single, "evals", bad), f"a part that is not one folder name: {bad!r}")
-        check((single / "up").exists(), False, "nothing was made outside .local")
-        (single / ".local" / "escape").symlink_to(tmp)
-        raises(cc.ConfigError, lambda: cc.local_dir(single, "escape", "x"), "a link below .local is refused")
+            raises(ValueError, lambda: cc.private_dir(single, "gamma", "evals", bad), f"a part that is not one folder name: {bad!r}")
+        for bad in ("../up", "_repo", ".hidden", "a/b", ""):
+            raises(ValueError, lambda: cc.private_dir(single, bad, "evals"), f"a plugin that is not a plugin name: {bad!r}")
+        check((repos_root / "up").exists() or (repos_root / "single/up").exists(), False, "nothing was made outside the plugin's folder")
+        (repos_root / "single/gamma/escape").symlink_to(tmp)
+        raises(cc.ConfigError, lambda: cc.private_dir(single, "gamma", "escape", "x"), "a link below the plugin's folder is refused")
         check((tmp / "x").exists(), False, "and nothing was made behind it")
-        (single / ".local" / "escape").unlink()
-        # Files git already tracks under the folder: refused, the ignore rule would not hide them.
+        (repos_root / "single/gamma/escape").unlink()
+        (repos_root / "linked-repo").symlink_to(tmp)
+        raises(cc.ConfigError, lambda: cc.private_dir(tmp / "linked-repo", "gamma", "x"), "a link for the checkout's folder is refused")
+        check((tmp / "gamma").exists(), False, "and nothing was made behind it either")
+        (repos_root / "linked-repo").unlink()
+        # The committed part: .compound/ with its README, made once, never overwritten, never through a link.
+        readme = market / "plugins/alpha/.compound/README.md"
+        template = (Path(cc.__file__).resolve().parents[1] / "templates/compound-readme.md").read_text(encoding="utf-8")
+        check((cc.prepare_compound(market / "plugins/alpha"), readme.read_text(encoding="utf-8")), ("created", template),
+              "the README comes from the setup template")
+        check(sorted(p.name for p in readme.parent.iterdir()), ["README.md"], "no empty views/ or evals/, no .gitignore, nothing private")
+        readme.write_text("# Ours\n")
+        check((cc.prepare_compound(market / "plugins/alpha"), readme.read_text()), ("present", "# Ours\n"), "an existing README is kept")
+        (market / "beta-plugin/.compound").symlink_to(tmp)
+        raises(cc.ConfigError, lambda: cc.prepare_compound(market / "beta-plugin"), "a .compound that is a link is refused")
+        check((tmp / "README.md").exists(), False, "and nothing was written behind it")
+        (market / "beta-plugin/.compound").unlink()
+        (market / "beta-plugin/.compound").mkdir()
+        (market / "beta-plugin/.compound/README.md").symlink_to(tmp / "elsewhere.md")
+        raises(cc.ConfigError, lambda: cc.prepare_compound(market / "beta-plugin"), "a README that is a link is refused")
+        check((tmp / "elsewhere.md").exists(), False, "and nothing was written through it")
+        shutil.rmtree(market / "beta-plugin/.compound")
+        shutil.rmtree(market / "plugins/alpha/.compound")
+        # A state folder that sits in a checkout is checked like any folder there.
+        os.environ["XDG_STATE_HOME"] = str(single / "state")
+        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback"), "a state folder git would commit is refused")
+        check((single / "state").exists(), False, "and nothing was created")
+        os.environ["XDG_STATE_HOME"] = str(tmp / "state")
+        # The guard: a folder inside a checkout is used only when git already ignores it. It never
+        # writes an ignore rule itself, not even for a folder named .local.
+        exclude = single / ".git/info/exclude"
+        exclude_before = exclude.read_text() if exclude.exists() else None
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(single / ".local"), "a folder no rule covers is refused")
+        check(exclude.read_text() if exclude.exists() else None, exclude_before, "and no line was added to .git/info/exclude")
+        cc.ensure_ignored(market / ".local" / "data")  # the repository's own rule covers it
+        # Files git already tracks under an ignored folder: refused, the ignore rule would not hide them.
         tracked = tmp / "tracked"
         (tracked / ".local").mkdir(parents=True)
         (tracked / ".local" / "old.md").write_text("x")
         git(tracked, "init", "-q", "-b", "main")
         git(tracked, "add", "-A")
         git(tracked, "commit", "-q", "-m", "init")
-        raises(cc.ConfigError, lambda: cc.local_dir(tracked, "feedback"), "tracked files under .local")
+        (tracked / ".gitignore").write_text(".local/\n")
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(tracked / ".local"), "tracked files under an ignored folder")
         # git failing to list the tracked files is not "no tracked files".
         real = cc._git
         cc._git = lambda folder, *args: None if args[:1] == ("ls-files",) else real(folder, *args)
         try:
-            raises(cc.ConfigError, lambda: cc.local_dir(tracked, "feedback"), "git failing to list tracked files stops the write")
+            raises(cc.ConfigError, lambda: cc.ensure_ignored(tracked / ".local"), "git failing to list tracked files stops the write")
         finally:
             cc._git = real
         # A rule that happens to match one file name does not make the folder safe.
@@ -283,26 +322,15 @@ def main():
         (reinclude / ".gitignore").write_text("*\n!*/\n!*.jsonl\n")
         cc.write_key("ATLAS_COMPOUND_DATA", str(reinclude / "data"))
         raises(cc.ConfigError, cc.data_dir, "a folder whose rules let a .jsonl file through is refused")
-        raises(cc.ConfigError, lambda: cc.local_dir(reinclude, "evals"), "and so is a .local/ under such rules")
         cc.remove_key("ATLAS_COMPOUND_DATA")
-        # A checkout whose exclude file is a link: never appended to.
-        linked = tmp / "linked"
-        linked.mkdir()
-        git(linked, "init", "-q", "-b", "main")
-        (linked / ".git/info").mkdir(exist_ok=True)
-        (linked / ".git/info/exclude").unlink(missing_ok=True)
-        (linked / ".git/info/exclude").symlink_to(tmp / "elsewhere-exclude")
-        raises(cc.ConfigError, lambda: cc.local_dir(linked, "feedback"), "an exclude file that is a link is not written through")
-        check(((tmp / "elsewhere-exclude").exists(), (linked / ".local").exists()), (False, False), "and nothing was written")
         # Git not answering inside a checkout: refuse, do not guess.
         real_git, cc._git = cc._git, lambda *a: None
-        raises(cc.ConfigError, lambda: cc.local_dir(market / "beta-plugin", "feedback"), "no answer from git inside a checkout")
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / ".local"), "no answer from git inside a checkout")
         cc._git = real_git
-        cc.local_dir(single, "evals")
-        check((single / ".git/info/exclude").read_text().count(".local/"), 1, "exclude line added once")
 
-        # Data folder: compound's own source when a checkout holds it, an override, the state folder.
-        check(cc.data_dir(create=False), market / "plugins/atlas-compound/.local", "data lives with atlas-compound's source")
+        # Data folder: an override, else the state folder, also when a checkout holds atlas-compound.
+        check((cc.data_dir(create=False), cc.data_source()[1]), (tmp / "state/atlas/compound", "state folder"),
+              "data lives in the state folder, never with atlas-compound's source")
         cc.write_key("ATLAS_COMPOUND_DATA", str(tmp / "elsewhere"))
         check(cc.data_dir(), tmp / "elsewhere", "override")
         (single / "loose").mkdir()
@@ -312,8 +340,8 @@ def main():
         cc.write_key("ATLAS_COMPOUND_DATA", str(single / "deep/new/logs"))
         raises(cc.ConfigError, cc.data_dir, "a data folder inside a checkout that git would offer for a commit is refused")
         check((single / "deep").exists(), False, "and nothing was created")
-        cc.write_key("ATLAS_COMPOUND_DATA", str(single / ".local/deep/new"))
-        check(cc.data_dir(), single / ".local/deep/new", "an ignored folder inside a checkout is fine")
+        cc.write_key("ATLAS_COMPOUND_DATA", str(market / ".local/deep/new"))
+        check(cc.data_dir(), market / ".local/deep/new", "an ignored folder inside a checkout is fine")
         cc.write_key("ATLAS_COMPOUND_DATA", "relative/path")
         raises(cc.ConfigError, cc.data_dir, "the override is an absolute path")
         cfg.write_text("")

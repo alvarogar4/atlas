@@ -236,7 +236,8 @@ def main():
                            f"## Session\n\n- Agent: Claude Code\n- Working folder: {tmp}/clients/zenith\n- Git SHA: abc1234\n"
                            "- Session id: not known\n\n## Analysis\n\nThe step says sort and says nothing about nesting.\n")
         base = ("save", "--plugin", "alpha", "--body-file", str(issue), "--entry-file", str(private))
-        feedback_dir = market / "plugins/alpha/.local/feedback"
+        private_root = tmp / "state/atlas/compound/repos"
+        feedback_dir = private_root / "market/alpha/feedback"
 
         def named(call):
             """A gh call says where it goes: the repository, or the host for the two that have none."""
@@ -462,7 +463,7 @@ def main():
         bad = tmp / "bad.md"
         bad.write_text(issue.read_text() + f"\nSeen in {home_path}/list.md\n")
         out = run("save", "--plugin", "beta", "--title", "Second problem", "--body-file", str(bad), "--entry-file", str(private))
-        check((out.returncode, "NOT SAVED:" in out.stdout, (market / "plugins/beta/.local").exists(), calls()),
+        check((out.returncode, "NOT SAVED:" in out.stdout, (private_root / "market/beta").exists(), calls()),
               (1, True, False, []), "a blocked save: no entry, no issue, gh never called")
         # A word to review does not block, and is shown.
         soft = tmp / "soft.md"
@@ -749,12 +750,12 @@ def main():
         # The local half fails: gh is never called.
         if os.geteuid() != 0:
             gh_state(reset=True)
-            locked = market / "plugins/beta"
-            shutil.rmtree(locked / ".local")
+            locked = private_root / "market"
+            shutil.rmtree(locked / "beta")
             locked.chmod(0o555)
             out = run("save", "--plugin", "beta", "--title", "No room", "--body-file", str(issue), "--entry-file", str(private))
-            locked.chmod(0o755)
-            check((out.returncode, "NOT SAVED:" in out.stdout, "Nothing is left behind" in out.stdout, (locked / ".local").exists(), calls()),
+            locked.chmod(0o700)
+            check((out.returncode, "NOT SAVED:" in out.stdout, "Nothing is left behind" in out.stdout, (locked / "beta").exists(), calls()),
                   (1, True, True, False, []), "the entry cannot be written: NOT SAVED, what is left is said, gh was never called")
         # An entry is written whole or not at all, and never over another.
         spot = tmp / "spot"
@@ -815,25 +816,32 @@ def main():
         check((out.returncode, "CONFIG NOT READABLE" in out.stdout), (2, True), "a config that cannot be read stops the save")
         check((files() == before, calls()), (True, []), "none of those wrote a file or called gh")
         out = run("save", "--repo", str(plain), "--title", "No remote here", "--body-file", str(issue), "--entry-file", str(private))
-        draft = entry_of("No remote here", plain / ".local/feedback/box-a7")
+        draft = entry_of("No remote here", private_root / "plain/_repo/feedback/box-a7")
         check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"], calls()), (1, True, "draft", []),
               "no GitHub remote: NOT SAVED, draft kept, gh never called")
-        check(".local/" in (plain / ".git/info/exclude").read_text().splitlines(), True, "and git never offers the draft for a commit")
+        check(sorted(p.name for p in plain.iterdir()), [".git"], "and nothing was written in the checkout")
         out = run("save", "--repo", str(market / "plugins"), "--title", "About the repository", "--body-file", str(issue),
                   "--entry-file", str(private))
-        own = entry_of("About the repository", market / ".local/feedback/box-a7")
+        own = entry_of("About the repository", private_root / "market/_repo/feedback/box-a7")
         check((out.returncode, fb.parse_entry(own)[0].get("plugin"), fb.parse_entry(own)[0]["status"]), (0, None, "pending"),
-              "feedback about no plugin goes to the repository's root")
-        # A checkout whose rules ignore .local/ but let .local/feedback/ through: nothing private is written there.
+              "feedback about no plugin goes to the repository's own folder")
+        check((fb.entry_target(own).plugin, fb.entry_target(own).root, fb.entry_target(entry_of("Sorting drops nested items")).source),
+              (None, market, market / "plugins/alpha"), "an entry's target comes from where it sits")
+        # A state folder inside a checkout whose rules ignore the folder but let feedback entries through: nothing private is written there.
         leaky = tmp / "leaky"
         leaky.mkdir()
         git(leaky, "init", "-q", "-b", "main")
         git(leaky, "remote", "add", "origin", "git@github.com:example-owner/leaky.git")
-        (leaky / ".gitignore").write_text(".local/*\n!.local/feedback/\n.local/feedback/*/*\n!.local/feedback/*/*.md\n")  # the lock and the temp file stay ignored
+        (leaky / ".gitignore").write_text("state/**\n!state/**/\n!state/**/feedback/*/*.md\n")  # the lock and the temp file stay ignored
         gh_state(reset=True)
-        out = run("save", "--repo", str(leaky), "--title", "Leaky", "--body-file", str(issue), "--entry-file", str(private))
-        check((out.returncode, "NOT SAVED:" in out.stdout, "git does not ignore" in out.stdout, list((leaky / ".local").rglob("*.md")), calls()),
+        out = run("save", "--repo", str(leaky), "--title", "Leaky", "--body-file", str(issue), "--entry-file", str(private),
+                  XDG_STATE_HOME=str(leaky / "state"))
+        check((out.returncode, "NOT SAVED:" in out.stdout, "git does not ignore" in out.stdout, list((leaky / "state").rglob("*.md")), calls()),
               (1, True, True, [], []), "an entry path git would offer for a commit: NOT SAVED, nothing written, gh never called")
+        out = run("save", "--repo", str(leaky), "--title", "Leaky", "--body-file", str(issue), "--entry-file", str(private),
+                  XDG_STATE_HOME=str(leaky / "open"))
+        check((out.returncode, "NOT SAVED:" in out.stdout, "git does not ignore" in out.stdout, (leaky / "open").exists(), calls()),
+              (1, True, True, False, []), "a state folder git would commit whole: NOT SAVED, nothing made, gh never called")
         # A plugin that two configured checkouts list: the tool asks which one.
         fork = tmp / "fork"
         shutil.copytree(market, fork, ignore=shutil.ignore_patterns(".local"))
@@ -893,24 +901,38 @@ def main():
         out = run("mark", str(legacy / "2025-01-01-old.md"), "--dismissed", "--reason", "x")
         check((out.returncode, "read-only" in out.stderr, (legacy / "2025-01-01-old.md").read_text() == old), (2, True, True),
               "mark: a legacy entry is read-only")
-        # An entry inside an agent's plugin store is neither finished nor marked.
-        inside = store_copy / ".local/feedback/box-a7"
+        # An entry of a checkout inside an agent's plugin store is neither finished nor marked.
+        inside = private_root / "zeta/zeta/feedback/box-a7"
         inside.mkdir(parents=True)
         shutil.copy(applied, inside / applied.name)
+        config("box-a7", f"ATLAS_COMPOUND_REPO={store_copy}")
         for args in (("save", "--resume", str(inside / applied.name)), ("mark", str(inside / applied.name), "--dismissed", "--reason", "x")):
             out = run(*args, CODEX_HOME=str(tmp / "agentstore"))
             check((out.returncode, "installed copy" in out.stdout + out.stderr), (2, True), f"{args[0]}: an entry in an agent's plugin store is refused")
-        shutil.rmtree(store_copy / ".local")
+        config()
+        for args in (("save", "--resume", str(inside / applied.name)), ("mark", str(inside / applied.name), "--dismissed", "--reason", "x")):
+            out = run(*args)
+            check((out.returncode, "no configured checkout" in out.stdout + out.stderr or "neither a configured checkout" in out.stdout + out.stderr),
+                  (2, True), f"{args[0]}: an entry of a checkout that is not configured is refused")
+        shutil.rmtree(private_root / "zeta")
+        stray = tmp / "stray/feedback/box-a7"
+        stray.mkdir(parents=True)
+        shutil.copy(applied, stray / applied.name)
+        out = run("mark", str(stray / applied.name), "--dismissed", "--reason", "x")
+        check((out.returncode, "is not a feedback entry" in out.stderr), (2, True), "mark: a file outside the private folder is no entry")
+        shutil.rmtree(tmp / "stray")
 
         # --- two machines: one tree copied over the other -------------------------------------
         other = tmp / "elsewhere" / "market"
         shutil.copytree(market, other, ignore=shutil.ignore_patterns(".local"))
         gh_state(reset=True)
+        other_state = tmp / "elsewhere" / "state"
         for tag in ("tin-can-9", "box-a7"):  # another machine, and one that picked the same tag as this one
             cfg.write_text(f"ATLAS_MACHINE={tag}\nATLAS_COMPOUND_REPO={other}\n")
-            check(run(*base, "--title", "Sorting drops nested items").returncode, 0, f"the same problem, the same day, on a machine tagged {tag}")
+            check(run(*base, "--title", "Sorting drops nested items", XDG_STATE_HOME=str(other_state)).returncode, 0,
+                  f"the same problem, the same day, on a machine tagged {tag}")
         config()
-        theirs, mine = other / "plugins/alpha/.local", market / "plugins/alpha/.local"
+        theirs, mine = other_state / "atlas/compound/repos/market/alpha", private_root / "market/alpha"
         arriving = {p.relative_to(theirs) for p in theirs.rglob("*.md")}
         check((len(arriving), [p for p in arriving if (mine / p).exists()]), (2, []), "no entry of the other machines collides, same tag or not")
         before = tree(mine)
@@ -1088,7 +1110,12 @@ def main():
         check((out.returncode, "not that issue" in out.stdout, sent(), wrong_mark.returncode, "not that issue" in wrong_mark.stderr), (1, True, [], 1, True),
               "push and mark: an entry whose link is not the issue it names is refused")
         # Several entries: one repository, and each one's private context counts.
-        elsewhere = next((other / "plugins/alpha/.local/feedback/box-a7").glob("*.md"))
+        twin = tmp / "elsewhere" / "twin"  # a second checkout of the same repository, configured too
+        shutil.copytree(other, twin, symlinks=True)
+        (private_root / "twin/alpha/feedback/box-a7").mkdir(parents=True)
+        elsewhere = private_root / "twin/alpha/feedback/box-a7" / next((theirs / "feedback/box-a7").glob("*.md")).name
+        shutil.copy(next((theirs / "feedback/box-a7").glob("*.md")), elsewhere)
+        config("box-a7", f"ATLAS_COMPOUND_REPO={twin}")
         out = push("--entry", str(pending), "--entry", str(elsewhere))
         check((out.returncode, "one text goes to one repository" in out.stdout, sent()), (2, True, []), "push: entries of two checkouts are refused")
         sample = tmp / "sample.md"
@@ -1096,6 +1123,7 @@ def main():
         check((run("scrub", str(sample), "--entry", str(pending)).returncode, run("scrub", str(sample), "--entry", str(foreign), "--entry", str(pending)).returncode,
                run("scrub", str(sample), "--entry", str(pending), "--entry", str(elsewhere)).returncode), (0, 1, 2),
               "scrub: every --entry counts, and they belong to one repository")
+        config()
         # Every commit is checked, not the difference of the last one to the base.
         skill.write_text(f"Sort the list.\n\nExample: {home_path}/list.md\n")
         git(wt, "commit", "-q", "-am", "tidy: add an example")
@@ -1357,14 +1385,16 @@ def main():
         git(lonely, "init", "-q", "-b", "main")
         out = run("list", "--json", cwd=lonely)
         last = json.loads(out.stdout)["repos"][-1]
-        check((last["path"], last["configured"], (lonely / ".local").exists(), (lonely / ".git/info/exclude").read_text().count(".local")),
-              (str(lonely), False, False, 0), "list: the current repository too, and it writes nothing there")
+        check((last["path"], last["configured"], sorted(p.name for p in lonely.iterdir())),
+              (str(lonely), False, [".git"]), "list: the current repository too, and it writes nothing there")
         skip = ("gh-state.json", "gh-state.json.lock")
         after = tree(tmp)
         check({k: v for k, v in after.items() if k not in skip and not k.startswith("lonely")}
               == {k: v for k, v in before.items() if k not in skip}, True, "list is read-only: no file, no folder, no lock")
 
         # --- check: what setup reads ----------------------------------------------------------
+        (lonely / ".claude-plugin").mkdir()
+        (lonely / ".claude-plugin/plugin.json").write_text('{"name": "lonely-one"}')
         (home / ".claude/plugins").mkdir(parents=True, exist_ok=True)
         (home / ".claude/plugins/known_marketplaces.json").write_text(json.dumps({
             "local-one": {"source": {"source": "directory", "path": str(lonely)}, "installLocation": str(home / "x")},
@@ -1386,23 +1416,34 @@ def main():
         text = out.stdout
         for part in ("gh: installed and logged in to github.com", "machine: box-a7 (ATLAS_MACHINE)", f"- {market}\n  plugins: alpha, beta",
                      f"GitHub: {slug}, public (feedback shows the text and waits", f"- {lonely} (a local marketplace your Claude Code knows)",
-                     f"a linked worktree of {market}", "not ignored yet", "not pinned: the state folder"):
+                     f"a linked worktree of {market}", "lonely-one: no .compound/ yet", "not pinned: the state folder",
+                     f"private data: {private_root / 'market'}/ (outside the checkout)"):
             check(part in text, True, f"check prints: {part[:48]}")
-        check((out.returncode, str(home / "y") in text, (lonely / ".git/info/exclude").read_text().count(".local")), (0, False, 0),
+        check((out.returncode, str(home / "y") in text, (lonely / ".compound").exists()), (0, False, False),
               "check: read-only, and a marketplace that is not a folder is no candidate")
         # --prepare touches what it is given and nothing else.
         data = tmp / "data"
         config("box-a7", f"ATLAS_COMPOUND_REPO={lonely}", f"ATLAS_COMPOUND_DATA={data}")
         out = run("check", "--prepare", cwd=tmp)
-        check((out.returncode, data.exists(), (lonely / ".git/info/exclude").read_text().count(".local")), (2, False, 0),
+        check((out.returncode, data.exists(), (lonely / ".compound").exists()), (2, False, False),
               "check --prepare without a path: refused, nothing touched")
         out = run("check", "--prepare", str(data), cwd=tmp)
         check((out.returncode, f"data folder: {data} (pinned by ATLAS_COMPOUND_DATA, ready)" in out.stdout, data.is_dir(),
-               (lonely / ".git/info/exclude").read_text().count(".local")), (0, True, True, 0),
+               (lonely / ".compound").exists()), (0, True, True, False),
               "check --prepare with the data folder: made, and no checkout is touched")
+        out = run("check", "--prepare", str(lonely), cwd=lonely, XDG_STATE_HOME=str(lonely / "state"))
+        check((out.returncode, "private data: NOT PREPARED" in out.stdout, (lonely / "state").exists(), (lonely / ".compound").exists()),
+              (1, True, False, False), "check --prepare: a state folder git would commit is refused, and nothing is written")
         out = run("check", "--prepare", str(lonely), cwd=tmp)
-        check((out.returncode, ".local/: now ignored" in out.stdout, ".local/" in (lonely / ".git/info/exclude").read_text().splitlines()),
-              (0, True, True), "check --prepare with a checkout: its ignore line is made")
+        template = (Path(cc.__file__).resolve().parents[1] / "templates/compound-readme.md").read_text(encoding="utf-8")
+        check((out.returncode, "lonely-one: .compound/README.md written: commit it" in out.stdout,
+               (lonely / ".compound/README.md").read_text(encoding="utf-8") == template, sorted(p.name for p in (lonely / ".compound").iterdir()),
+               "?? .compound/" in subprocess.run(["git", "-C", str(lonely), "status", "--porcelain"], capture_output=True, text=True,
+                                                env=cc.git_env()).stdout),
+              (0, True, True, ["README.md"], True), "check --prepare with a checkout: its plugin's .compound/README.md is written, never committed")
+        out = run("check", "--prepare", str(lonely), cwd=tmp)
+        check((out.returncode, "lonely-one: .compound/README.md there" in out.stdout), (0, True), "check --prepare again: the README is kept")
+        check("lonely-one: .compound/README.md there" in run("check", cwd=tmp).stdout, True, "check: a .compound/ that is there")
         out = run("check", "--prepare", str(tmp / "clients"), cwd=tmp)
         check((out.returncode, "NOT PREPARED: neither a configured checkout nor the data folder" in out.stdout), (1, True),
               "check --prepare with a path that is neither: said, and not a pass")
@@ -1414,10 +1455,13 @@ def main():
             out = run("check", "--prepare", str(inside), cwd=tmp)
             check((out.returncode, "NOT PREPARED" in out.stdout, "git does not ignore it" in out.stdout, "ready" in out.stdout), (1, True, True, False),
                   f"check --prepare: a data folder that git would offer for a commit is refused ({name})")
+        config("box-a7", f"ATLAS_COMPOUND_REPO={other}")
+        check(f"configured checkouts are folders named `market`" in run("check", cwd=tmp).stdout, True,
+              "check warns about two checkouts that would share one private folder")
         config()
         gh_state(reset=True, auth=False)
         check("installed, not logged in" in run("check", cwd=tmp).stdout, True, "check: gh logged out")
-        # A configured folder that is no checkout, or a checkout with a tracked file under .local/: not a pass.
+        # A configured folder that is no checkout, or a checkout whose .compound/ is a link: not a pass.
         (tmp / "no-checkout").mkdir()
         config("box-a7", f"ATLAS_COMPOUND_REPO={tmp / 'no-checkout'}")
         out = run("check", cwd=tmp)
@@ -1426,21 +1470,15 @@ def main():
         out = run("check", "--prepare", str(lonely), cwd=tmp)
         check((out.returncode, "NOT A CHECKOUT" in out.stdout, "MISSING" in out.stdout), (0, True, True),
               "check --prepare answers for the paths it was given: another broken line is shown, and is not its failure")
-        tracked = tmp / "tracked"
-        (tracked / ".local").mkdir(parents=True)
-        git(tracked, "init", "-q", "-b", "main")
-        (tracked / ".gitignore").write_text(".local/\n")
-        (tracked / ".local/old.md").write_text("x\n")
-        git(tracked, "add", "-f", ".gitignore", ".local/old.md")
-        git(tracked, "commit", "-q", "-m", "init")
-        config("box-a7", f"ATLAS_COMPOUND_REPO={tracked}")
-        out = run("check", "--prepare", str(tracked), cwd=tmp)
-        check((out.returncode, "NOT PREPARED" in out.stdout, "tracks" in out.stdout), (1, True, True),
-              "check --prepare: a checkout whose .local/ is ignored and holds a tracked file is not prepared")
-        out = run("check", cwd=tmp)
-        section = out.stdout.split(f"- {tracked}\n")[-1].split("\n- ")[0]
-        check((out.returncode, ".local/: TRACKED: git tracks 1 file(s)" in section, "ignored by git" in section), (1, True, False),
-              "check: a checkout whose .local/ is ignored and holds a tracked file fails, and says why")
+        pointing = tmp / "pointing"
+        (pointing / ".claude-plugin").mkdir(parents=True)
+        (pointing / ".claude-plugin/plugin.json").write_text('{"name": "pointing"}')
+        git(pointing, "init", "-q", "-b", "main")
+        (pointing / ".compound").symlink_to(tmp / "data")
+        config("box-a7", f"ATLAS_COMPOUND_REPO={pointing}")
+        out = run("check", "--prepare", str(pointing), cwd=tmp)
+        check((out.returncode, "pointing: .compound/: NOT PREPARED" in out.stdout, (tmp / "data/README.md").exists()), (1, True, False),
+              "check --prepare: a .compound/ that is a link is not written through")
         config()
         check("gh: not installed" in run("check", cwd=tmp, ATLAS_COMPOUND_GH=str(tmp / "no-such-gh")).stdout, True, "check: gh missing")
         os.chdir(tmp)

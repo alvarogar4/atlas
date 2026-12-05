@@ -14,7 +14,8 @@
     uv run --no-project --quiet python -I feedback.py check [PATH]... [--candidates] [--prepare]
 
 save    Both halves or nothing counts as saved: the private entry in the target's
-        .local/feedback/<machine>/ and the issue in its GitHub repository. Anything else ends in a
+        feedback/<machine>/ folder (<state folder>/repos/<checkout>/<plugin>/, outside the checkout)
+        and the issue in its GitHub repository. Anything else ends in a
         line that starts `NOT SAVED:` and a non-zero exit code (1 failed or blocked, 2 could not
         run, 3 waiting for the user's OK because the repository is not private). The OK is the
         code that exit 3 prints: it stands for one repository, one title and one body.
@@ -342,16 +343,35 @@ def resolve_target(plugin, repo) -> Target:
 
 
 def entry_target(entry: Path) -> Target:
-    """The target an existing entry belongs to, from where it sits: <source>/.local/feedback/<machine>/<file>."""
+    """The target an existing entry belongs to, from where it sits:
+    <state folder>/repos/<checkout>/<plugin>/feedback/<machine>/<file>. The checkout is the
+    configured one, or the one the tool runs in, whose folder has that name; two of them with one
+    name are told apart by the repository the entry was written for, or not at all."""
     parts = entry.parts
-    if len(parts) < 5 or parts[-4:-2] != (cc.LOCAL, "feedback"):
+    base = Path(os.path.realpath(cc.state_dir() / "repos"))
+    if len(parts) < 6 or parts[-3] != "feedback" or Path(*parts[:-5]) != base:
         legacy = " (a legacy entry is read-only: it has no issue)" if parts[-4:-1] == LEGACY else ""
-        raise Stop(f"{entry} is not a feedback entry{legacy}: entries live in <source>/{cc.LOCAL}/feedback/<machine>/", 2)
-    source = entry.parents[3]
-    refuse_installed(source)
-    root = cc.main_checkout(source)
-    plugin = next((name for name, folder in cc.catalog(root).items() if folder == source), None)
-    return Target(source, root, plugin)
+        raise Stop(f"{entry} is not a feedback entry{legacy}: entries live in {base}/<checkout>/<plugin>/feedback/<machine>/", 2)
+    name, plugin = parts[-5], parts[-4]
+    plugin = None if plugin == cc.WHOLE_CHECKOUT else plugin
+    found = []
+    for root, _ in scope():
+        listed = cc.catalog(root)
+        if root.name == name and (plugin is None or plugin in listed):
+            found.append(Target(listed[plugin] if plugin else root, root, plugin))
+    if len(found) > 1:
+        recorded = str(parse_entry(entry)[0].get("repo") or "").lower()
+        found = [t for t in found if recorded and (t.slug or "").lower() == recorded]
+        if len(found) != 1:
+            raise Stop(f"{entry} could belong to more than one checkout named `{name}`, and the repository it was written "
+                       "for does not tell them apart: run the tool from the checkout it belongs to, with only that one "
+                       "configured", 2)
+    if not found:
+        what = f" that lists the plugin `{plugin}`" if plugin else ""
+        raise Stop(f"{entry} belongs to a checkout named `{name}`{what}, and neither a configured checkout nor the one "
+                   "you are in is that checkout: add it to the Atlas config as an ATLAS_COMPOUND_REPO line", 2)
+    refuse_installed(found[0].source)
+    return found[0]
 
 
 def own_entry(entry: Path, verb: str) -> None:
@@ -411,9 +431,9 @@ def parse_entry(path: Path):
 
 
 def must_be_ignored(path: Path) -> None:
-    """Refuse a file under .local/ that git could commit: tracked, or covered by no ignore rule.
-    The folder may be ignored while a rule lets this very path through (`!.local/feedback/`), so
-    git is asked about the path itself."""
+    """Refuse a private file that git could commit, when its folder sits in a checkout (a state
+    folder placed in one): tracked, or covered by no ignore rule. The folder may be ignored while
+    a rule lets this very path through (`!state/**/feedback/`), so git is asked about the path itself."""
     if not cc.inside_checkout(path):
         return
     ignored = git_run(path.parent, "check-ignore", "--no-index", "-q", "--", str(path))
@@ -424,7 +444,7 @@ def must_be_ignored(path: Path) -> None:
         raise OSError(f"git tracks {path}, so nothing private is written there")
     if ignored.returncode != 0:
         raise OSError(f"git does not ignore {path}, so a commit could take it: a rule of the checkout lets it through. "
-                      f"Make git ignore all of {cc.LOCAL}/, then try again")
+                      "Make git ignore the whole state folder, or move it out of the checkout, then try again")
 
 
 def _beside(path: Path, text: str) -> str:
@@ -1034,7 +1054,7 @@ def cmd_save(a) -> int:
     meta = {"id": secrets.token_hex(4), "status": "draft", "created": now(), "machine": cc.machine(),
             "plugin": target.plugin, "repo": target.slug, "category": a.category, "title": title}
     review = scrubbed(title, body, target, private, meta)
-    folder = cc.local_dir(target.source, "feedback", meta["machine"], create=False)
+    folder = cc.private_dir(target.root, target.plugin, "feedback", meta["machine"], create=False)
     entry = folder / entry_name(meta, title)
 
     if a.dry_run:
@@ -1055,7 +1075,7 @@ def cmd_save(a) -> int:
     # lock is held until the issue is linked, so a --resume of this draft waits and creates nothing.
     with contextlib.ExitStack() as held:
         try:
-            folder = cc.local_dir(target.source, "feedback", meta["machine"])
+            folder = cc.private_dir(target.root, target.plugin, "feedback", meta["machine"])
             held.enter_context(locked(folder))
             twin = same_title(folder, title, meta["created"][:10])
             if twin:
@@ -1624,13 +1644,11 @@ def scope() -> list:
 
 
 def read_repo(root: Path, configured: bool, local: bool) -> dict:
-    sources = {root: None}
-    for name, folder in sorted(cc.catalog(root).items()):
-        sources[folder] = name
+    targets = [(None, root), *sorted(cc.catalog(root).items())]
     info = {"path": str(root), "configured": configured, "github": cc.github_repo(root), "github_error": None,
             "incomplete": False, "entries": [], "issue_only": [], "legacy": []}
-    for source, plugin in sources.items():
-        for path in sorted(cc.local_dir(source, "feedback", create=False).glob("*/*.md")):
+    for plugin, source in targets:
+        for path in sorted(cc.private_dir(root, plugin, "feedback", create=False).glob("*/*.md")):
             try:
                 meta, _, _ = parse_entry(path)
             except Stop:
@@ -1642,6 +1660,7 @@ def read_repo(root: Path, configured: bool, local: bool) -> dict:
                 "id": meta.get("id"), "title": meta.get("title") or path.stem, "category": RENAMED.get(meta.get("category"), meta.get("category")),
                 "created": meta.get("created"), "issue_number": int(number) if str(number).isdigit() else None,
                 "issue_url": meta.get("issue_url"), "issue_state": None, "pr": meta.get("pr"), "unlinked_issue": None})
+    for source, plugin in {folder: plugin for plugin, folder in targets}.items():  # a plugin at the root names the root's legacy entries
         for path in sorted(source.joinpath(*LEGACY).glob("*.md")):
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
@@ -1777,30 +1796,32 @@ def describe(folder: Path, prepare: bool) -> tuple:
         seen = visibility(slug)
         note = {"private": "feedback posts without waiting"}.get(seen, "feedback shows the text and waits for your OK before it posts")
         lines.append(f"  GitHub: {slug}, {seen} ({note})")
-    local = root / cc.LOCAL
     if git(root, "rev-parse", "--show-toplevel") is None:
         lines.append("  NOT A CHECKOUT: git sees no repository here, so feedback can neither be saved nor checked for it")
         return lines, False
-    probe = git_run(root, "check-ignore", "-q", "--", str(local / secrets.token_hex(8)))
-    was = probe is not None and probe.returncode == 0
-    if prepare:  # the core's own check: ignored, and no file under it that git tracks
+    private = cc.private_dir(root, None, create=False).parent
+    if prepare:  # the private folder must be one git never offers, should the state folder sit in a checkout
         try:
-            cc.ensure_ignored(local)
-            lines.append(f"  {cc.LOCAL}/: " + ("ignored by git" if was else "now ignored (a line was added to this checkout's .git/info/exclude)"))
+            cc.ensure_ignored(private.parent)
+            lines.append(f"  private data: {private}/ (outside the checkout)")
         except (cc.ConfigError, OSError, subprocess.SubprocessError) as exc:
-            lines.append(f"  {cc.LOCAL}/: NOT PREPARED: {exc}")
+            lines.append(f"  private data: NOT PREPARED: {exc}")
             fine = False
     else:
-        tracked = git(root, "ls-files", "--", str(local)) if local.is_dir() else ""  # read-only, like the probe
-        if tracked is None or tracked:
-            lines.append(f"  {cc.LOCAL}/: TRACKED: " + ("git could not say whether it tracks files under it" if tracked is None else
-                         f"git tracks {len(tracked.splitlines())} file(s) under it, so a commit can take them. Move them out "
-                         f"or untrack them (git rm --cached), then check again"))
-            fine = False
-        elif was:
-            lines.append(f"  {cc.LOCAL}/: ignored by git")
+        lines.append(f"  private data: {private}/ (outside the checkout)")
+    for name, source in sorted(cc.catalog(root).items()):
+        if prepare and fine and not installed_copy(root):  # nothing is written for a checkout that already failed
+            try:
+                done = cc.prepare_compound(source)
+                lines.append(f"  {name}: .compound/README.md " + ("there" if done == "present" else
+                             "written: commit it (setup never commits)"))
+            except (cc.ConfigError, OSError) as exc:
+                lines.append(f"  {name}: .compound/: NOT PREPARED: {exc}")
+                fine = False
+        elif (source / ".compound" / "README.md").is_file():
+            lines.append(f"  {name}: .compound/README.md there")
         else:
-            lines.append(f"  {cc.LOCAL}/: not ignored yet (with your OK, setup adds a line to this checkout's .git/info/exclude)")
+            lines.append(f"  {name}: no .compound/ yet (with your OK, setup writes .compound/README.md for you to commit)")
     return lines, fine
 
 
@@ -1817,8 +1838,7 @@ def cmd_check(a) -> int:
     print(f"machine: {cc.machine()} ({'ATLAS_MACHINE' if cc.read_key('ATLAS_MACHINE') else 'from the host name, not set'})")
     try:
         data, origin = cc.data_source()
-        note = {"ATLAS_COMPOUND_DATA": "pinned by ATLAS_COMPOUND_DATA", "atlas-compound's source":
-                "not pinned: the .local/ of atlas-compound's own source"}.get(origin, "not pinned: the state folder")
+        note = "pinned by ATLAS_COMPOUND_DATA" if origin == "ATLAS_COMPOUND_DATA" else "not pinned: the state folder"
         if data.resolve() in chosen:
             chosen.remove(data.resolve())
             cc.data_dir()
@@ -1845,6 +1865,11 @@ def cmd_check(a) -> int:
         print(f"warning: {listed[name]} configured checkouts list the plugin `{name}` "
               f"({'; '.join(str(r) for _, r in cc.plugin_matches(name))}): feedback for it must say which one, with "
               f"--plugin {name} --repo <checkout>")
+    folders = collections.Counter(root.name for root in configured)
+    for name in sorted(n for n, times in folders.items() if times > 1):
+        print(f"warning: {folders[name]} configured checkouts are folders named `{name}` "
+              f"({'; '.join(str(r) for r in configured if r.name == name)}): they share one private folder, "
+              f"{cc.state_dir() / 'repos' / name}/. Rename one of them to keep their feedback and eval runs apart")
     if a.prepare:
         for path in chosen:
             print(f"- {path}\n  NOT PREPARED: neither a configured checkout nor the data folder")
@@ -1967,7 +1992,7 @@ def main(argv: list) -> int:
         if not said:
             raise
         print(f"{said}the tool failed ({type(exc).__name__}: {exc}). " + (" ".join(LEFT) if LEFT else
-              f"Look in the target's {cc.LOCAL}/feedback/ folder for a draft before running it again."))
+              "Look for a draft with `list --local` before running it again."))
         return 1
 
 
