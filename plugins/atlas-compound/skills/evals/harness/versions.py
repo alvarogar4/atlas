@@ -145,12 +145,17 @@ def stage(source, dest, exclude=()):
     with every link replaced by what it points at. The agents get the copy, so a trial cannot
     write into the folder it came from, and the copy's hash covers what a link leads to. Nothing
     that resolves into the plugin's `.local` or into an `exclude` folder (the results folder, the
-    hidden paths) is copied, whatever link or name leads there."""
-    roots = [Path(os.path.realpath(r)) for r in (Path(source) / cc.LOCAL, *exclude)]
+    hidden paths) is copied, whatever link or name leads there, and nothing in a `.local` folder at any
+    depth below the part of its path it shares with the source (a plugin may itself live in one)."""
+    roots = [Path(os.path.realpath(r)) for r in (Path(source) / cc.LOCAL, *exclude)]  # its own .local, even as a link
+    base = Path(os.path.realpath(source))
+
+    def private(real):
+        shared = len(Path(os.path.commonpath([real, base])).parts)
+        return cc.LOCAL in real.parts[shared:] or any(real == root or real.is_relative_to(root) for root in roots)
 
     def ignore(folder, names):
-        return {name for name in names if name in SKIP or any(
-            (real := Path(os.path.realpath(Path(folder) / name))) == root or real.is_relative_to(root) for root in roots)}
+        return {name for name in names if name in SKIP or private(Path(os.path.realpath(Path(folder) / name)))}
     try:
         shutil.copytree(source, dest, symlinks=False, ignore=ignore)
     except (shutil.Error, OSError, RecursionError) as exc:
@@ -159,18 +164,46 @@ def stage(source, dest, exclude=()):
     return dest
 
 
-# Grok runs on a home of its own for the run, so ~/.grok/skills never loads there; it reads the other two.
+# Grok runs on a home of its own for the run, so ~/.grok/skills never loads there; it reads the other
+# two, and the folders of grok_roots().
 USER_SKILLS = (".claude/skills", ".agents/skills", ".codex/skills")
 
 
-def user_copies(names):
+def grok_roots(config_text):
+    """(label, folder) of the other skill folders Grok walks, at any depth: ~/.cursor/skills, and each
+    `[skills] paths` entry of its config (a folder, or one SKILL.md)."""
+    try:
+        paths = (tomllib.loads(config_text).get("skills") or {}).get("paths") or []
+    except (tomllib.TOMLDecodeError, AttributeError) as exc:
+        raise ValueError(f"The Grok config's [skills] table cannot be read: {exc}") from exc
+    return [("~/.cursor/skills", Path.home() / ".cursor/skills"),
+            *((str(p), Path(str(p)).expanduser()) for p in (paths if isinstance(paths, list) else [paths]))]
+
+
+def held_below(root, names):
+    """The names among these that a folder holds as a skill (a folder of that name with a SKILL.md), at any depth."""
+    if root.name == "SKILL.md":
+        return {root.parent.name} & set(names) if root.is_file() else set()
+    found = {root.name} & set(names) if (root / "SKILL.md").is_file() else set()
+    for folder, dirs, _ in os.walk(root):  # a linked skill folder is listed here, never walked
+        dirs[:] = [d for d in dirs if d != ".git"]
+        found |= {d for d in dirs if d in names and (Path(folder) / d / "SKILL.md").is_file()}
+    return found
+
+
+def user_copies(names, roots=()):
     """The user-scope skill folders that hold a skill with one of these names: the copy a skills
-    installer puts there loads next to, or instead of, the version under test."""
+    installer puts there loads next to, or instead of, the version under test. `roots` are the
+    other folders an agent of the run walks (grok_roots)."""
     found = []
     for rel in USER_SKILLS:
         held = sorted(name for name in names if os.path.lexists(Path.home() / rel / name))
         if held:
             found.append(dict(folder="~/" + rel, skills=held))
+    for label, root in roots:
+        held = sorted(held_below(root, names))
+        if held:
+            found.append(dict(folder=label, skills=held))
     return found
 
 

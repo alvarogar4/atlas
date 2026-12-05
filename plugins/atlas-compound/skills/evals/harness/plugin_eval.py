@@ -47,6 +47,11 @@ def command(folder, raw, max_cost, extra=(), trust=False):
             *(["--trust-plugin"] if trust else []), *extra]
 
 
+def outcome(run):
+    """Whether one arm run says how it ended: passed or not, or the error that stopped it."""
+    return isinstance(run, dict) and (isinstance(run.get("passed"), bool) or bool(run.get("error") and isinstance(run["error"], str)))
+
+
 def declared(result):
     """How many arm runs a native result says it holds (cases x arms x repeats), or None when it
     does not have the shape of a result."""
@@ -58,7 +63,7 @@ def declared(result):
     for case in cases:
         runs = case.get("runsPerCase") if isinstance(case, dict) else None
         if not (isinstance(runs, int) and runs > 0 and isinstance(case.get("name"), str) and isinstance(case.get("arms"), dict)
-                and all(isinstance(v, list) and all(isinstance(r, dict) for r in v) for v in case["arms"].values())):
+                and all(isinstance(v, list) and all(outcome(r) for r in v) for v in case["arms"].values())):
             return None
         total += runs * arms
     return total
@@ -199,6 +204,8 @@ def arguments(argv=None):
         p.error("--import-only needs --out")
     try:
         command(Path("."), Path("."), args.max_cost_usd, args.extra)  # refuse a flag or a ceiling before anything is touched
+        if args.version and "none" in vs.parse_specs([args.version]):
+            raise ValueError("`none` is the native arm without the plugin: give the version another name")
     except ValueError as exc:
         p.error(str(exc))
     return args
@@ -246,7 +253,10 @@ def execute(args, journal):
     LOG.info("Report: %s", args.out / "report.md")
     for v in manifest["verdicts"]:
         LOG.info("Verdict: %s for %s against %s (%s)", v["label"], v["version"], v["baseline"], v["agent"])
-    # 0 passed, 1 a case below the threshold, 2 partial: the native command's own exit codes.
+    # 0 passed, 1 a case below the threshold, 2 partial: the native command's own exit codes. A live
+    # result the wrapper does not accept is a failure too, whatever the native command said.
+    if exit_code == 0 and not manifest["complete"]:
+        return 1
     return exit_code or 0
 
 
@@ -256,6 +266,8 @@ def unused(out, import_only):
     held = out / "manifest.json"
     if held.exists() and load_json(held).get("suite") != SUITE:
         raise ValueError(f"{out} holds another kind of run: use a fresh results folder")
+    if import_only and held.exists() and (load_json(held).get("native") or {}).get("exit_code") is not None:
+        raise ValueError(f"{out} holds a native run already filed with its exit code: importing again would lose it")
     if not import_only and any((out / "raw" / name).exists() for name in NATIVE):
         raise ValueError(f"{out / 'raw'} already holds a native result: every run gets a results folder of its own "
                          "(leave --out out, or name a new folder)")

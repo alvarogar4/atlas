@@ -82,21 +82,21 @@ Then it reads `<results>/raw/aggregate-result.json` and writes what a harness ru
 | Flag | Meaning |
 | --- | --- |
 | `--plugin NAME` | The plugin under test. Required |
-| `--version NAME=SPEC` | `ref:<git ref>`, `path:<folder>` or `installed`. Default: `current`, the plugin's folder in its configured checkout |
+| `--version NAME=SPEC` | `ref:<git ref>`, `path:<folder>` or `installed`. Default: `current`, the plugin's folder in its configured checkout. The name `none` is the native arm without the plugin, so it is refused |
 | `--repo FOLDER` | The source checkout for a `ref:`. A bare repository works |
 | `--out FOLDER` | The results folder. Default: the same place as a harness run, with a run id of its own (`<date>-<time>-plugin-eval-<four random characters>`). A folder that already holds a native result is refused, and so is one inside a git checkout that git does not ignore: every run gets a folder of its own |
 | `--max-cost-usd USD` | The hard ceiling handed to the native command: a positive number. Default 5. It is the wrapper's flag: a second one after `--` is refused |
 | `--trust-plugin` | Passes the native `--trust-plugin` |
-| `--import-only` | File a native result that is already in `<out>/raw`, without running anything. With no exit code to go by, the run it files is never `complete` |
+| `--import-only` | File a native result that is already in `<out>/raw`, without running anything. With no exit code to go by, the run it files is never `complete`. A folder whose run was already filed with the native exit code is refused |
 | `-- ...` | Everything after `--` goes to the native command: `--case`, `--tag`, `--runs`, `--model`, `--concurrency`, `--threshold` |
 
 **The report is never published.** Without `--no-publish`, `claude plugin eval` uploads its report to claude.ai when the account supports it. The wrapper always passes `--no-publish` and refuses `--publish-report`, `--output-dir`, `--json`, `--report` and `--max-cost-usd` after `--`. It checks the flags before it touches the results folder. If you run the native command by hand, add `--no-publish` yourself, every time.
 
 **Trust.** The native command asks before its first run in a plugin folder it does not know, and without a terminal it stops instead. `--trust-plugin` answers yes. Every version is copied into a new folder for the run, so the flag is needed on every run that has no terminal. Pass it only for a plugin whose code and eval suite you would run yourself, and ask the user first.
 
-The wrapper exits with the native command's code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential).
+The wrapper exits with the native command's code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential). When the native command exits 0 but the wrapper does not accept its result as complete, the wrapper exits 1.
 
-A run is filed as `complete` only when the native command ended with exit code 0, its result has the shape of a result, and the result holds every arm run it declares (cases × arms × repeats). Anything else is filed as `failed`, with the reason in the manifest's `error`: the rows, the report and the native result are kept, and the label is No evidence. The result also has to be for the plugin you named: one that names another plugin is refused. What the result says about itself (its plugins, its root folder, the number of runs it declares) is kept in the manifest under `native`.
+A run is filed as `complete` only when the native command ended with exit code 0, its result has the shape of a result (each arm run says whether it passed, or names the error that stopped it), and the result holds every arm run it declares (cases × arms × repeats). Anything else is filed as `failed`, with the reason in the manifest's `error`: the rows, the report and the native result are kept, and the label is No evidence. The result also has to be for the plugin you named: one that names another plugin is refused. What the result says about itself (its plugins, its root folder, the number of runs it declares) is kept in the manifest under `native`.
 
 Every version is a copy in the work area, like in the harness: a `ref:` is exported with `git archive`, a `path:` or `installed` folder is copied without `.git` and `.local/`. The native command is pointed at the copy, so it cannot write into your plugin folder, and results kept under the source's `.local/` do not change what was tested. The default command, with no `--version` and no `--out`, tests the configured source and files the results under it.
 

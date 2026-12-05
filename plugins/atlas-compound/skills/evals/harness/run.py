@@ -29,6 +29,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -40,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import suite as suites
 import versions as vs
-from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, agent_env, artifact, canonical, claude_settings, command,
+from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
                     evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
 from versions import git
 
@@ -53,6 +54,11 @@ SMOKE = ('Load the skill named "{skill}" (with your skill tool if you have one, 
 # A plugin with no skill (commands, hooks, agents): nothing to load by name, so the check is that
 # the session ends, and the evidence is the plugin list Claude Code prints.
 READY = "Reply with the single word READY and do nothing else: no tools, no files."
+# A Grok trial sends nothing to a telemetry collector: its config turns the external OpenTelemetry
+# stream and trace upload off, and these variables never reach it (OTEL_* goes too).
+GROK_TELEMETRY = "[telemetry]\notel_enabled = false\ntrace_upload = false\n"
+GROK_QUIET = ("GROK_EXTERNAL_OTEL", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_LOG_FILE")
+GROK_REQUIREMENTS = Path("/etc/grok/requirements.toml")  # the system layer whose pins hold against both
 QUOTA = re.compile(rb"\b(?:http(?:[/ ]\d+(?:\.\d+)?)?\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b", re.I)
 STAGE = ".atlas-evals-"
 LOG = logging.getLogger("evals")
@@ -114,7 +120,7 @@ def prepare_codex(source, dest, ids, bare=False):
         shutil.copyfile(auth, dest / "auth.json")
         (dest / "auth.json").chmod(0o600)
     if (source / "AGENTS.md").is_file() and not bare:
-        (dest / "AGENTS.md").symlink_to(source / "AGENTS.md")
+        shutil.copyfile(source / "AGENTS.md", dest / "AGENTS.md")  # a copy: a write through it never reaches yours
 
 
 def grok_config(text, names):
@@ -143,14 +149,56 @@ def grok_config(text, names):
     return result
 
 
+def grok_telemetry_off(text):
+    """The Grok config with its `[telemetry]` table replaced by one that turns the external
+    OpenTelemetry stream and trace upload off. Set, not dropped: a config file outranks the
+    system's managed one, which could turn them on."""
+    span = table_span(text, "telemetry")
+    if span:
+        text = text[:span[0]] + text[span[2]:]
+    if "telemetry" in tomllib.loads(text):
+        raise ValueError("The Grok config writes `telemetry` as an inline table, a dotted key or a subtable. Write it as "
+                         "a [telemetry] table of plain values for the run")
+    result = (text.rstrip("\n") + "\n\n" if text.strip() else "") + GROK_TELEMETRY
+    if tomllib.loads(result)["telemetry"] != dict(otel_enabled=False, trace_upload=False):
+        raise ValueError("Could not switch Grok's telemetry off in its config")
+    return result
+
+
+def grok_pinned(path=None):
+    """Stop the run when the system's Grok requirements pin the external telemetry stream or trace
+    upload on: a pin holds against the config copy and the environment this harness sets."""
+    path = Path(path or GROK_REQUIREMENTS)
+    if not os.path.lexists(path):
+        return
+    try:
+        table = tomllib.loads(path.read_text()).get("telemetry") or {}
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError) as exc:
+        raise ValueError(f"{path} cannot be read ({exc}): whether it pins Grok's telemetry on is not known, so Grok "
+                         "cannot run here") from exc
+    pinned = [key for key in ("otel_enabled", "trace_upload") if key in table and table[key] is not False]
+    if pinned:
+        raise ValueError(f"{path} pins Grok's {' and '.join(pinned)} on: a Grok trial would send the run to a collector. "
+                         "Run without Grok on this machine")
+
+
+def grok_env(env):
+    """A Grok trial's environment: no exporter, trace upload or log file of the user's (GROK_LOG_FILE is
+    used verbatim, so it could point into the real profile), the external stream switched off."""
+    for key in [k for k in env if k.startswith("OTEL_") or k in GROK_QUIET]:
+        del env[key]
+    env.update(GROK_EXTERNAL_OTEL="0", GROK_TELEMETRY_TRACE_UPLOAD="0")
+    return env
+
+
 def prepare_grok(source, dest, folder, names):
     """A Grok home for one version: a copy of the sign-in file (deleted first on every cleanup), the
-    user's config with the plugin names switched off, a trust file that trusts the version's test
-    folder and nothing else, and the user's instructions. The user's own Grok home is never written;
-    the sessions Grok keeps go with this one."""
+    user's config with the plugin names and the telemetry switched off, a trust file that trusts the
+    version's test folder and nothing else, and a copy of the user's instructions. The user's own
+    Grok home is never written. Each trial runs on a fresh copy of this one (fresh_home)."""
     dest.mkdir(mode=0o700)
     config = source / "config.toml"
-    (dest / "config.toml").write_text(grok_config(config.read_text() if config.is_file() else "", names))
+    (dest / "config.toml").write_text(grok_telemetry_off(grok_config(config.read_text() if config.is_file() else "", names)))
     (dest / "trusted_folders.toml").write_text(f"[folders.{json.dumps(str(folder), ensure_ascii=False)}]\n"
                                                f"trusted = true\ndecided_at = {int(time.time())}\n")
     auth = source / "auth.json"
@@ -158,7 +206,16 @@ def prepare_grok(source, dest, folder, names):
         shutil.copyfile(auth, dest / "auth.json")
         (dest / "auth.json").chmod(0o600)
     if (source / "AGENTS.md").is_file():
-        (dest / "AGENTS.md").symlink_to(source / "AGENTS.md")
+        shutil.copyfile(source / "AGENTS.md", dest / "AGENTS.md")  # a copy: a write through it never reaches yours
+
+
+def fresh_home(template):
+    """A writable home for one trial, copied from the version's prepared one (sign-in copy
+    included), next to it in the work area: no trial sees another's sessions or settings. Its name
+    matches the template's pattern, so every cleanup deletes it with the other copied credentials."""
+    home = Path(tempfile.mkdtemp(prefix=template.name + ".", dir=template.parent))
+    shutil.copytree(template, home, symlinks=False, dirs_exist_ok=True)
+    return home
 
 
 def exclusive_move(src, dst):
@@ -586,15 +643,19 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
     cwd = run.work / f"home-{name}" / (base.name if case else f"smoke-{agent}")
     erase(cwd)
     cwd.mkdir()
+    home = None
     try:
         for rel, text in (files or {}).items():
             (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
             (cwd / rel).write_text(text)
         env = agent_env(run.work / "atlas.env", run.env)
         if agent == "codex":
-            env["CODEX_HOME"] = str(run.work / f"codexhome-{name}")
+            home = fresh_home(run.work / f"codexhome-{name}")
+            env["CODEX_HOME"] = str(home)
         if agent == "grok":
-            env["GROK_HOME"] = str(run.work / f"grokhome-{name}")
+            home = fresh_home(run.work / f"grokhome-{name}")
+            env["GROK_HOME"] = str(home)
+            grok_env(env)  # after the suite's own variables
         argv = command(agent, prompt, cwd, version["folder"], run.workspace, run.models.get(agent), run.settings)
         LOG.info("Starting %s", base.name)
         meta = dict(agent=agent, version=name, case=case, rep=rep, started=now(), machine=run.machine)
@@ -619,6 +680,8 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
             meta.update(status="error", reason="smoke")
     finally:
         erase(cwd)
+        if home:
+            erase(home)
     write_json(artifact(base, ".meta.json"), meta)
     LOG.info("%s %s (%.2fs)", meta["status"].upper(), base.name, meta["secs"])
     return meta, record
@@ -630,13 +693,13 @@ def planned(run):
 
 
 def marker(path):
-    """The status a trial's marker records; None when there is none or it cannot be read (the
-    trial is then pending, and runs again)."""
+    """The status a trial's marker records; None when there is none, it cannot be read or it is not
+    a terminal status (the trial is then pending, and runs again)."""
     try:
         status = load_json(path)["status"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return status if isinstance(status, str) else None
+    return status if status in TERMINAL else None
 
 
 def counts(out, plan):
@@ -744,11 +807,14 @@ def mark_stopped(out, status, **fields):
         update(out, status=status, complete=False, ended=now(), **fields)
 
 
-def cli_version(agent):
+def cli_version(agent, scratch=None):
+    """The CLI's version line. Codex writes into its home even for `--version`: it gets `scratch`
+    (an empty folder of the work area) as its home, never yours."""
     binary = {"claude": "claude", "codex": "codex", "grok": "grok"}[agent]
+    env = dict(os.environ, CODEX_HOME=str(scratch)) if agent == "codex" and scratch else None
     try:
         text = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=30,
-                              stdin=subprocess.DEVNULL).stdout
+                              stdin=subprocess.DEVNULL, env=env).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     return text.strip().splitlines()[0] if text.strip() else None
@@ -928,9 +994,11 @@ def plan_run(run):
     if "codex" in run.agents:
         codex_config(run.codex_text, run.off)  # a config this harness cannot edit stops the run here
     run.grok_source = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok").expanduser().resolve()
+    config = run.grok_source / "config.toml"
+    run.grok_text = config.read_text() if "grok" in run.agents and config.is_file() else ""
     if "grok" in run.agents:
-        config = run.grok_source / "config.toml"
-        grok_config(config.read_text() if config.is_file() else "", grok_names(run.plugin, run.off))
+        grok_telemetry_off(grok_config(run.grok_text, grok_names(run.plugin, run.off)))
+        grok_pinned()
     run.settings = claude_settings(run.off)
     run.machine = cc.machine()
     run.effective = {a: run.models.get(a) or DEFAULT_MODEL.get(a) or (tomllib.loads(run.codex_text).get("model")
@@ -968,7 +1036,7 @@ def execute(run, journal, stop):
     journal.add("work", path=run.work)
     erase(run.work)
     run.work.mkdir(mode=0o700, parents=True)
-    private = [run.out, *([run.workspace / h for h in run.hide] if run.workspace else [])]
+    private = [run.out, run.cases_path, *([run.workspace / h for h in run.hide] if run.workspace else [])]
     run.versions = {name: vs.resolve(spec, run.plugin, run.source_repo, run.work / "versions" / name, private)
                     for name, spec in run.specs.items()}
     digests = {name: vs.tree_digest(v["folder"]) for name, v in run.versions.items()}
@@ -988,14 +1056,17 @@ def execute(run, journal, stop):
             raise ValueError("No version has a skill to check: pass --smoke-skill, or --skip-smoke")
     # A copy of one of the plugin's skills in a user-scope skill folder loads in every arm, whatever
     # this run switches off.
-    copies = vs.user_copies({skill for skills in found.values() for skill in skills})
+    copies = vs.user_copies({skill for skills in found.values() for skill in skills},
+                            vs.grok_roots(run.grok_text) if "grok" in run.agents else ())
     for copy in copies:
         LOG.warning("%s holds a copy of %s: it loads in every arm, so the isolation gate will fail. Move it away for "
                     "the run.", copy["folder"], ", ".join(copy["skills"]))
 
     path = run.out / "manifest.json"
     old = load_json(path) if path.exists() else {}
-    described = {a: dict(cli=cli_version(a), model=run.effective[a]) for a in run.agents}
+    scratch = Path(tempfile.mkdtemp(prefix="probe-", dir=run.work))
+    described = {a: dict(cli=cli_version(a, scratch), model=run.effective[a]) for a in run.agents}
+    erase(scratch)
     fixed = dict(harness=HARNESS, plugin=run.plugin, suite=run.spec["suite"], machine=run.machine,
                  workspace=str(run.workspace) if run.workspace else None, cases_sha256=run.spec["sha256"],
                  case_ids=[c["id"] for c in run.cases], split=run.split, reps=run.reps, hide=run.hide,
@@ -1011,8 +1082,9 @@ def execute(run, journal, stop):
     # reads these and nothing else.
     run.plan = [list(key) for key in planned(run)]
     # A version whose copy changed during an earlier start has no trial that counts: they all run
-    # again. The markers go before anything else, so a kill from here on leaves them pending.
-    for agent, name, case, rep in run.plan:
+    # again, those of agents this start does not resume too (the whole old plan). The markers go
+    # before anything else, so a kill from here on leaves them pending.
+    for agent, name, case, rep in [*old.get("plan", []), *run.plan]:
         if name in (old.get("versions_changed") or []):
             (run.out / "raw" / "runs" / f"{agent}-{name}-{case}-r{rep}.meta.json").unlink(missing_ok=True)
     plan = [key for key in old.get("plan", []) if key[0] not in run.agents] + run.plan

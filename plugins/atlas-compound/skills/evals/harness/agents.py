@@ -21,6 +21,9 @@ READERS = r"(?:cat|head|tail|less|bat|nl|sed)\b"
 ALIASES = {"opus": "claude"}  # the first harness named the Claude Code agent after its model
 DEFAULT_MODEL = {"claude": "opus"}
 HARNESS = "atlas-compound-evals/2"
+# The statuses a trial's marker may end with. Resume and scoring read the same list: a marker with
+# any other status is pending, never a result.
+TERMINAL = ("ok", "error", "timeout", "quota", "skipped")
 
 
 def canonical(agent):
@@ -175,6 +178,8 @@ def parse(agent, jsonl_path, times_path):
                     key = event["toolCallId"]
                     if kind == "tool_call":
                         start(key, event.get("toolName") or event.get("title", ""), event.get("rawInput", {}), t)
+                    elif results.get(key, {}).get("done"):
+                        continue  # nothing after its final status changes a call
                     else:
                         result = event.get("rawOutput")
                         raw = result.get("stdout") if isinstance(result, dict) else result
@@ -187,6 +192,11 @@ def parse(agent, jsonl_path, times_path):
                             results[key] = dict(output=(output or previous.get("output", ""))[:20000],
                                                 error=event.get("status") == "failed", t_end=t,
                                                 done=previous.get("done", False) or event.get("status") in ("completed", "failed"))
+                            if event.get("status") in ("completed", "failed") and by_id.get(key, {}).get("tool", "").lower() in SHELL:
+                                # A shell's exit code counts only with its final status (an update in progress says 0).
+                                # Kept like Codex's: 1 is no error, but no read either; none at all is an error.
+                                code = result.get("exit_code") if isinstance(result, dict) else None
+                                results[key].update(exit_code=code, error=results[key]["error"] or code not in (0, 1))
                 if kind == "text":
                     record["answer"] += event.get("data", "")
                 if kind == "usage":

@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scorers
 import suite as suites
 import versions as vs
-from agents import agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl
+from agents import SHELL, TERMINAL, agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl
 from scorers import med, pct
 
 ALPHA = 0.05
@@ -54,9 +54,12 @@ def read_runs(out, spec, workspace, plan, reparse=False):
         meta = load_json(path)
         if (meta.get("agent"), meta.get("version"), meta.get("case"), meta.get("rep")) != names[name]:
             raise ValueError(f"{path.name} holds the result of another trial")
+        if meta.get("status") not in TERMINAL:
+            continue  # pending, like a trial with no marker: never a result
         rec = artifact(base, ".record.json")
         try:
-            stale = not rec.exists() or any("t_end" not in c or "done" not in c for c in load_json(rec).get("calls", []))
+            stale = not rec.exists() or any("t_end" not in c or "done" not in c or (  # parsed before the field was kept
+                meta["agent"] == "grok" and c["done"] and c["tool"].lower() in SHELL and "exit_code" not in c) for c in load_json(rec).get("calls", []))
         except (OSError, ValueError, AttributeError, TypeError):
             stale = True
         if (reparse or stale) and artifact(base, ".jsonl").exists():

@@ -223,6 +223,15 @@ def scoring(tmp):
     check([(t["status"], t["passed"]) for t in lost if (t["agent"], t["version"], t["case"]) == ("claude", "pr", "c03")], [("error", None)],
           "and is never scored as an empty folder")
     agents.write_json(out / "raw/runs/claude-pr-c03-r1.files.json", [])
+    # A marker whose status is not a terminal one is pending: never a result, whatever else is there.
+    marked = out / "raw/runs/claude-pr-c03-r1.meta.json"
+    ended = marked.read_text()
+    agents.write_json(marked, dict(json.loads(ended), status="running"))
+    score.finish(out, **args)
+    after = agents.load_json(out / "manifest.json")
+    check((after["complete"], "running" in after["counts"], [g["detail"] for g in after["gates"]["pr"] if g["gate"] == "Every planned trial has a result"]),
+          (False, False, ["1 missing"]), "a marker with a status that is not terminal is a pending trial, not a result")
+    marked.write_text(ended)
     # One experiment has one model and one machine: trials that differ in either fail a gate.
     metas = [out / f"raw/runs/claude-{v}-c01-r1.meta.json" for v in ("main", "pr")]
     texts = [m.read_text() for m in metas]
@@ -672,6 +681,17 @@ def version_checks(tmp):
           "user-scope copies are found, with the folder that holds them")
     shutil.rmtree(tmp / "home/.agents")
     shutil.rmtree(tmp / "home/.claude")
+    # Grok also walks ~/.cursor/skills and its config's [skills] paths, at any depth.
+    for rel in (".cursor/skills/tally", "team/group/knot", "one/berth-log"):
+        (tmp / "home" / rel).mkdir(parents=True)
+        (tmp / "home" / rel / "SKILL.md").write_text("# a copy\n")
+    roots = vs.grok_roots('[skills]\npaths = ["~/team", "~/one/berth-log/SKILL.md", "~/none"]\n')
+    check(vs.user_copies({"tally", "knot", "berth-log"}, roots),
+          [dict(folder="~/.cursor/skills", skills=["tally"]), dict(folder="~/team", skills=["knot"]), dict(folder="~/one/berth-log/SKILL.md", skills=["berth-log"])],
+          "the skill folders Grok walks: ~/.cursor/skills and each [skills] paths entry, at any depth")
+    check(vs.user_copies({"tally", "knot", "berth-log"}), [], "and none of them when no Grok runs")
+    for rel in (".cursor", "team", "one"):
+        shutil.rmtree(tmp / "home" / rel)
     raises(ValueError, lambda: vs.resolve(dict(kind="path", path=str(tmp / "nowhere")), PLUGIN, None, work), "missing folder", "No plugin folder")
     raises(ValueError, lambda: vs.resolve(dict(kind="path", path=str(single)), PLUGIN, None, work / "named"), "a folder of another plugin", "holds the plugin one-knot")
     # Nothing that resolves into the plugin's .local or into the results or hidden folders is copied, whatever link leads there.
@@ -682,11 +702,35 @@ def version_checks(tmp):
     hidden = tmp / "hidden-keys"
     hidden.mkdir()
     (loose / "keys").symlink_to(hidden)
-    staged = vs.stage(loose, work / "l6", [loose / "results", hidden])
-    check(sorted(p.name for p in staged.iterdir()), [".claude-plugin", "extra", "skills"],
-          "no link into .local, the results folder or a hidden path is followed into the copy")
-    for name in ("examples", "results", "notes", "keys"):
-        (loose / name).unlink() if (loose / name).is_symlink() else shutil.rmtree(loose / name)
+    (loose / "sub/.local/answers").mkdir(parents=True)
+    (loose / "sub/.local/answers/gold.md").write_text("gold")
+    (loose / "alias").symlink_to(loose / "sub/.local/answers")
+    (loose / "cases.json").write_text("{}")
+    staged = vs.stage(loose, work / "l6", [loose / "results", hidden, loose / "cases.json"])
+    check(sorted(p.name for p in staged.iterdir()), [".claude-plugin", "extra", "skills", "sub"],
+          "no link into .local at any depth, the results folder, a hidden path or the cases file is followed into the copy")
+    check(sorted(p.name for p in (staged / "sub").iterdir()), [], "and a nested .local is left out by name too")
+    outside = tmp / "outside-notes"
+    outside.mkdir()
+    (outside / "answers.md").write_text("gold")
+    (loose / "alias").unlink()
+    (loose / "sub/.local").rename(loose / "sub/kept")
+    (loose / "sub/.local").symlink_to(outside)
+    check(sorted(p.name for p in (vs.stage(loose, work / "l6c") / "sub").iterdir()), ["kept"], "a .local that is a link elsewhere is left out by its name")
+    (loose / "sub/.local").unlink()
+    (loose / ".local").rename(tmp / "local-elsewhere")
+    (loose / ".local").symlink_to(tmp / "local-elsewhere")
+    check(("examples" in [p.name for p in vs.stage(loose, work / "l6d").iterdir()], (loose / "examples").resolve().is_relative_to(tmp / "local-elsewhere")),
+          (False, True), "the plugin's own .local as a link elsewhere: nothing reached through it is copied either")
+    (loose / ".local").unlink()
+    (tmp / "local-elsewhere").rename(loose / ".local")
+    for name in ("examples", "results", "notes", "keys", "sub", "cases.json"):
+        (loose / name).unlink() if (loose / name).is_symlink() or (loose / name).is_file() else shutil.rmtree(loose / name)
+    # A plugin that itself lives in a `.local` folder is still copied whole.
+    nested = tmp / "box/.local/plugins/pier-notes"
+    shutil.copytree(loose, nested, symlinks=True)
+    check(sorted(p.name for p in vs.stage(nested, work / "l6b").iterdir()), [".claude-plugin", "extra", "skills"],
+          "a plugin below a .local folder of its own path is copied whole")
     # A ref whose export holds a link out of the plugin's folder is refused before any agent starts.
     linked = tmp / "linked-repo"
     linked.mkdir()
@@ -788,7 +832,8 @@ def config_checks(tmp, new):
     (source / "AGENTS.md").write_text("Fixture instructions.")
     run.prepare_codex(source, dest, ids)
     check((dest / "auth.json").stat().st_mode & 0o777, 0o600, "credential mode")
-    check((dest / "AGENTS.md").resolve(), source / "AGENTS.md", "instructions link")
+    check(((dest / "AGENTS.md").is_symlink(), (dest / "AGENTS.md").read_text()), (False, "Fixture instructions."),
+          "the instructions are a copy, never a link a write could go through")
     check(tomllib.loads((dest / "config.toml").read_text())["plugins"]["send-out@harbor-market"]["enabled"], False, "the copy has them off")
     check((source / "config.toml").read_text().count("enabled = true"), 1, "the user's own Codex config is not edited")
     # The agents' config: what the suite asks for; search tools only when the user's setup is on the same folder.
@@ -823,20 +868,24 @@ def config_checks(tmp, new):
     journal.add("work", path=work)
     grok = tmp / "grok-source"
     grok.mkdir()
-    (grok / "config.toml").write_text('[ui]\nyolo = true\n')
+    (grok / "config.toml").write_text('[ui]\nyolo = true\n[telemetry]\notel_enabled = true\notel_logs_exporter = "otlp"\n'
+                                      'otel_log_user_prompts = true\n')
     (grok / "auth.json").write_text('{"sample":true}')
     (grok / "AGENTS.md").write_text("Fixture instructions.")
     mine = {p.name: p.read_bytes() for p in grok.iterdir()}
-    home = run.prepare_version(work, "new", new, ["claude", "codex", "grok"], source, grok, ids, PLUGIN)
+    with patch.object(run.time, "time", return_value=1900000000.75):  # a frozen clock: the stamp is checked, not echoed
+        home = run.prepare_version(work, "new", new, ["claude", "codex", "grok"], source, grok, ids, PLUGIN)
     for folder in (".agents/skills", ".grok/skills"):
         check((home / folder / "tally").resolve(), (new["folder"] / "skills/tally").resolve(), f"{folder} link")
     gh = work / "grokhome-new"
-    check((tomllib.loads((gh / "config.toml").read_text()), (gh / "auth.json").stat().st_mode & 0o777, (gh / "AGENTS.md").resolve(),
-           gh.stat().st_mode & 0o777, (home / ".grok/config.toml").exists()),
-          (dict(ui=dict(yolo=True), plugins=dict(disabled=["pier-notes", "send-out"])), 0o600, grok / "AGENTS.md", 0o700, False),
-          "the Grok home of the version: the user's config with the plugin names off, a private copy of the sign-in, the instructions")
-    check(tomllib.loads((gh / "trusted_folders.toml").read_text())["folders"], {str(home): dict(trusted=True, decided_at=tomllib.loads(
-        (gh / "trusted_folders.toml").read_text())["folders"][str(home)]["decided_at"])}, "it trusts the version's test folder and nothing else")
+    check((tomllib.loads((gh / "config.toml").read_text()), (gh / "auth.json").stat().st_mode & 0o777, (gh / "AGENTS.md").is_symlink(),
+           (gh / "AGENTS.md").read_text(), gh.stat().st_mode & 0o777, (home / ".grok/config.toml").exists()),
+          (dict(ui=dict(yolo=True), plugins=dict(disabled=["pier-notes", "send-out"]), telemetry=dict(otel_enabled=False, trace_upload=False)),
+           0o600, False, "Fixture instructions.", 0o700, False),
+          "the Grok home of the version: the user's config with the plugin names and the telemetry off, a private copy of the "
+          "sign-in, a copy of the instructions")
+    check(tomllib.loads((gh / "trusted_folders.toml").read_text())["folders"], {str(home): dict(trusted=True, decided_at=1900000000)},
+          "it trusts the version's test folder and nothing else, decided when the home was made")
     check(({p.name: p.read_bytes() for p in grok.iterdir()}, (work / "codexhome-new/auth.json").is_file()), (mine, True),
           "the user's own Grok home is not written; the Codex home is there too")
     bare = run.prepare_version(work, "zero", dict(kind="none", folder=None), ["claude"], source, grok, [], PLUGIN)
@@ -846,6 +895,37 @@ def config_checks(tmp, new):
     check(tomllib.loads((work / "grokhome-zero/config.toml").read_text())["plugins"], dict(disabled=["pier-notes"]),
           "Grok always gets the plugin's own name switched off, whatever is installed elsewhere")
     check(sorted(p.name for p in journal.homes()), ["codexhome-new", "grokhome-new", "grokhome-zero"], "both kinds of home hold copied credentials")
+    # Each trial gets a fresh home copied from its version's: sign-in included, private, and swept with the others.
+    one, two = run.fresh_home(gh), run.fresh_home(gh)
+    check((one != two, one.parent == work, one.name.startswith("grokhome-new."), one.stat().st_mode & 0o777, (one / "auth.json").stat().st_mode & 0o777,
+           sorted(p.name for p in one.iterdir()) == sorted(p.name for p in gh.iterdir()), (one / "config.toml").read_text() == (gh / "config.toml").read_text(),
+           sorted(journal.homes()) == sorted([*journal.homes()]) and {one, two} <= set(journal.homes())),
+          (True, True, True, 0o700, 0o600, True, True, True), "a fresh private home per trial, from the version's, among the homes every cleanup deletes")
+    run.erase(one)
+    run.erase(two)
+    # A version probe never runs Codex on your home: it writes there even for `--version`.
+    with patch.object(run.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "codex-cli 9.9\n", "")) as probe:
+        check((run.cli_version("codex", work / "probe"), probe.call_args.kwargs["env"]["CODEX_HOME"]), ("codex-cli 9.9", str(work / "probe")),
+              "the Codex version is read with a throwaway home")
+    # Grok's telemetry: set off in the copy (a subtable or an inline table cannot be copied), off in the environment.
+    for form in ('telemetry = { otel_enabled = true }\n', 'telemetry.otel_enabled = true\n', '[telemetry.extra]\na = 1\n'):
+        raises(ValueError, lambda: run.grok_telemetry_off(form), f"a telemetry table this harness cannot copy: {form!r}", "Write it as a [telemetry] table")
+    check(tomllib.loads(run.grok_telemetry_off("")), dict(telemetry=dict(otel_enabled=False, trace_upload=False)), "telemetry off in an empty config")
+    pins = tmp / "requirements.toml"
+    for text, refused in [(None, False), ('[telemetry]\notel_enabled = false\notel_endpoint = "https://collector.example.invalid"\n', False),
+                          ('[telemetry]\notel_enabled = true\n', True), ('telemetry.trace_upload = true\n', True), ("[telemetry\n", True)]:
+        pins.unlink(missing_ok=True)
+        if text is not None:
+            pins.write_text(text)
+        if refused:
+            raises(ValueError, lambda: run.grok_pinned(pins), f"Grok requirements {text!r} stop the run", str(pins))
+        else:
+            check(run.grok_pinned(pins), None, f"Grok requirements {text!r} let it run")
+    with patch.dict(os.environ, GROK_EXTERNAL_OTEL="1", OTEL_EXPORTER_OTLP_ENDPOINT="https://collector.example.invalid", GROK_LOG_FILE=str(grok / "grok.log"),
+                    GROK_TELEMETRY_TRACE_UPLOAD="1"):
+        quiet = run.grok_env(agents.agent_env(tmp / "run.env", {"OTEL_LOGS_EXPORTER": "otlp", "OTEL_LOG_USER_PROMPTS": "1"}))
+    check(([k for k in quiet if k.startswith("OTEL_") or k == "GROK_LOG_FILE"], quiet["GROK_EXTERNAL_OTEL"], quiet["GROK_TELEMETRY_TRACE_UPLOAD"]),
+          ([], "0", "0"), "a Grok trial's environment has no exporter and no log file, the suite's own included, and the stream off")
     linked = home / ".agents/skills/tally/SKILL.md"
     check(run.smoke_ok(str(linked), [], "tally", new["folder"]), True, "isolated skill")
     # Codex and Grok list no plugins: a path in the answer is not enough, a tool call must have read the version's SKILL.md.
@@ -1048,6 +1128,7 @@ def recovery(tmp):
     # Identical means the same entries: an empty folder or a mode is part of what was hidden.
     box = workspace / "box"
     (box / "pending").mkdir(parents=True)
+    (box / "pending").chmod(0o755)  # two explicit modes: the test holds under any umask
     (box / "notes.md").write_text("n")
     run.hide_paths(workspace, out, ["box"], journal)
     box.mkdir()
@@ -1159,6 +1240,23 @@ def capture_checks(tmp):
     with (tmp / "stream.jsonl").open("a") as f:
         f.write("\n" + json.dumps(dict(type="tool_call_update", toolCallId="c1", status="completed")))
     check(agents.succeeded(agents.parse("grok", tmp / "stream.jsonl", tmp / "none.times")["calls"][0]), True, "completes with its final status")
+    # A Grok shell read keeps the exit code of its final update: an update in progress says 0 whatever happens next.
+    for final, expected in [(dict(exit_code=1), (1, False, False)), (dict(exit_code=0), (0, False, True)), ({}, (None, True, False)),
+                            (dict(exit_code=2), (2, True, False))]:
+        (tmp / "stream.jsonl").write_text("\n".join(json.dumps(e) for e in [
+            dict(type="tool_call", toolCallId="c1", toolName="run_terminal_command", rawInput=dict(command=f"cat {skill_md}")),
+            dict(type="tool_call_update", toolCallId="c1", status="in_progress", rawOutput=dict(type="Bash", output=[35], exit_code=0)),
+            dict(type="tool_call_update", toolCallId="c1", status="completed", rawOutput=dict(type="Bash", output=[35], **final)),
+            dict(type="end", stopReason="end_turn")]))
+        shell = agents.parse("grok", tmp / "stream.jsonl", tmp / "none.times")["calls"][0]
+        check((shell["exit_code"], shell["error"], agents.succeeded(shell)), expected, f"a Grok shell read ending with {final}")
+        with (tmp / "stream.jsonl").open("a") as f:
+            f.write("\n" + json.dumps(dict(type="tool_call_update", toolCallId="c1", status="in_progress", rawOutput=dict(type="Bash", output=[35], exit_code=0),
+                                       content=[dict(type="content", content=dict(type="text", text="late"))])))
+        late = agents.parse("grok", tmp / "stream.jsonl", tmp / "none.times")["calls"][0]
+        check((late.get("exit_code"), late["error"]), expected[:2], f"an update after the final one changes nothing: {final}")
+        check(content.score(dict(answer="", calls=[shell], cost_usd=None, usage={}), dict(secs=1), dict(id="x", expect=dict(skill_loaded="tally")), dict(files=[]))["graders"],
+              dict(skill_loaded=expected[2]), f"and it loads the skill only with exit code 0: {final}")
     base = tmp / "proof"
     check(agents.evidence(base), None, "no record and no listing: no evidence")
     agents.write_json(agents.artifact(base, ".record.json"), dict(answer="51", calls=[], session_ok=True))
@@ -1187,16 +1285,29 @@ if plugin_dir != "None":
     plugin = json.loads((Path(plugin_dir) / ".claude-plugin/plugin.json").read_text())["name"]
     assert "eval-work" in plugin_dir and not (Path(plugin_dir) / ".git").exists() and not (Path(plugin_dir) / ".local").exists(), \
         "the agent is handed a copy in the work area, without git or local data"
+    assert not list(Path(plugin_dir).rglob("cases.json")), "the copy never holds the cases file"
 if agent == "grok":
     # A Grok home of the run's own: the sign-in copy, the test folder trusted, the plugin off. Sessions go there.
     from urllib.parse import quote
     import tomllib
     grok = Path(os.environ["GROK_HOME"])
-    assert grok.parent == Path.cwd().parent.parent and grok.name == "grokhome-" + version, "a Grok home in the work area"
+    assert grok.parent == Path.cwd().parent.parent and grok.name.startswith("grokhome-" + version + "."), "a Grok home of this trial's own"
+    assert not (grok / "sessions").exists(), "a fresh home: no session of another trial or repeat"
     assert json.loads((grok / "auth.json").read_text()) == {"sample": True}, "the sign-in copy"
     assert tomllib.loads((grok / "trusted_folders.toml").read_text())["folders"][str(Path.cwd().parent)]["trusted"]
-    assert "pier-notes" in tomllib.loads((grok / "config.toml").read_text())["plugins"]["disabled"]
-    (grok / "sessions" / quote(os.getcwd(), safe="")).mkdir(parents=True, exist_ok=True)
+    config = tomllib.loads((grok / "config.toml").read_text())
+    assert "pier-notes" in config["plugins"]["disabled"]
+    assert config["telemetry"] == dict(otel_enabled=False, trace_upload=False), "telemetry off in the config"
+    assert not [k for k in os.environ if k.startswith("OTEL_") or k == "GROK_LOG_FILE"], "no exporter and no log file of the user's"
+    assert os.environ["GROK_EXTERNAL_OTEL"] == "0" and os.environ["GROK_TELEMETRY_TRACE_UPLOAD"] == "0", "the stream off"
+    (grok / "sessions" / quote(os.getcwd(), safe="")).mkdir(parents=True)
+    if (gate / "serial").exists():
+        assert [h.name for h in grok.parent.glob("*home-*.*") if h != grok] == [], "the home of an earlier trial is gone"
+if agent == "codex":
+    codex = Path(os.environ["CODEX_HOME"])
+    assert codex.parent == Path.cwd().parent.parent and codex.name.startswith("codexhome-" + version + "."), "a Codex home of this trial's own"
+    assert not (codex / "sessions").exists(), "a fresh home: no session of another trial or repeat"
+    (codex / "sessions").mkdir()
 if (gate / "hang").exists():
     Path("ready").write_text(str(os.getpid()))
     time.sleep(60)
@@ -1249,7 +1360,7 @@ elif agent == "codex":
 else:
     for i, (tool, args, output) in enumerate(calls):
         events.append(dict(type="tool_call", toolCallId=f"c{i}", toolName="run_terminal_command", rawInput=dict(command=args)))
-        events.append(dict(type="tool_call_update", toolCallId=f"c{i}", status="completed", rawOutput=dict(stdout=output)))
+        events.append(dict(type="tool_call_update", toolCallId=f"c{i}", status="completed", rawOutput=dict(stdout=output, exit_code=0)))
     events.append(dict(type="text", data=answer))
     events.append(dict(type="end", stopReason="end_turn"))
 print("\n".join(json.dumps(e) for e in events))
@@ -1270,7 +1381,8 @@ def local(agent, prompt, cwd, plugin_dir=None, workspace=None, model=None, setti
     return [sys.executable, "-I", emitter, prompt, cwd.parent.name.removeprefix("home-"), str(workspace), gate,
             str(cwd.parent.parent / "atlas.env"), agent, str(plugin_dir)]
 run.command = local
-run.cli_version = lambda agent: Path(gate, "cli-version").read_text() if Path(gate, "cli-version").exists() else "fixture"
+run.GROK_REQUIREMENTS = Path(gate, "requirements.toml")  # never the machine's own
+run.cli_version = lambda agent, scratch=None: Path(gate, "cli-version").read_text() if Path(gate, "cli-version").exists() else "fixture"
 sys.exit(run.main())
 """
 
@@ -1297,7 +1409,8 @@ def runner_cli(tmp, repo):
         (gate / name).touch()
     emitter = tmp / "emit.py"
     emitter.write_text(EMITTER)
-    env = dict(os.environ, ATLAS_COMPOUND_LOG="1", ATLAS_BRAIN_PATH="/private/brain", ATLAS_PATH_GULL="/private/gull")
+    env = dict(os.environ, ATLAS_COMPOUND_LOG="1", ATLAS_BRAIN_PATH="/private/brain", ATLAS_PATH_GULL="/private/gull",
+               GROK_EXTERNAL_OTEL="1", OTEL_LOGS_EXPORTER="otlp", OTEL_LOG_USER_PROMPTS="1", GROK_LOG_FILE=str(tmp / "home/.grok/grok.log"))
     base = [sys.executable, "-I", "-c", SHIM, HERE, emitter, gate, "--plugin", PLUGIN, "--repo", repo]
 
     # A command that is refused leaves nothing behind: the folders are checked before one is made.
@@ -1403,6 +1516,21 @@ def runner_cli(tmp, repo):
     check((result.returncode, result.stderr.count("Starting "), after["main"] == before["main"], after["pr"] == before["pr"],
            manifest["versions_changed"], manifest["counts"]), (0, 4, True, False, [], dict(ok=4)),
           f"the changed version's trials ran again (two smoke checks, two trials): {result.stderr}")
+    # A start that resumes one agent of two: the changed version's markers of the other agent go too.
+    runs, plan, described = out / "raw/runs", manifest["plan"], manifest["agents"]
+    for v in ("main", "pr"):
+        for suffix in (".meta.json", ".record.json", ".files.json", ".jsonl", ".times", ".stderr"):
+            text = (runs / f"claude-{v}-c01-r1{suffix}").read_text()
+            (runs / f"codex-{v}-c01-r1{suffix}").write_text(text.replace('"agent": "claude"', '"agent": "codex"') if suffix == ".meta.json" else text)
+    run.update(out, plan=[*plan, ["codex", "main", "c01", 1], ["codex", "pr", "c01", 1]], versions_changed=["pr"],
+               agents=dict(described, codex=dict(cli="fixture", model="default")))
+    result = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
+    manifest = agents.load_json(out / "manifest.json")
+    check(((runs / "codex-pr-c01-r1.meta.json").exists(), (runs / "codex-main-c01-r1.meta.json").exists(), manifest["versions_changed"], manifest["complete"]),
+          (False, True, [], False), f"a partial resume clears the changed version's markers across the whole old plan: {result.stderr}")
+    for leftover in runs.glob("codex-*"):
+        leftover.unlink()
+    run.update(out, plan=plan, agents=described)
     # --skip-smoke keeps no earlier smoke evidence for the arms it resumes.
     result = subprocess.run(cmd + ["--skip-smoke"], cwd=tmp, env=env, capture_output=True, text=True)
     manifest = agents.load_json(out / "manifest.json")
@@ -1413,6 +1541,11 @@ def runner_cli(tmp, repo):
     result = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
     check((result.returncode, result.stderr.count("Starting "), agents.load_json(out / "manifest.json")["counts"]), (0, 3, dict(ok=4)),
           f"a truncated marker: that trial runs again: {result.stderr}")
+    marked = out / "raw/runs/claude-main-c02-r1.meta.json"
+    agents.write_json(marked, dict(agents.load_json(marked), status="running"))
+    result = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, result.stderr.count("Starting "), agents.load_json(marked)["status"], agents.load_json(out / "manifest.json")["counts"]),
+          (0, 3, "ok", dict(ok=4)), f"a marker with a status that is not terminal: that trial runs again: {result.stderr}")
     check(subprocess.run([sys.executable, "-I", HERE / "run.py", "--out", out, "--cleanup"],
                          cwd=tmp, env=env, capture_output=True).returncode, 0, "cleanup CLI")
 
@@ -1457,6 +1590,16 @@ def runner_cli(tmp, repo):
           ("No evidence", "new", "none", 2, 0, 1), "the plugin wins both trigger cases, ties the no-trigger case")
     check(all(g["passed"] for g in manifest["gates"]["new"]), True, "content gates")
     check("12 of 12 trials confirmed by the CLI's own plugin list" in (berth / "report.md").read_text(), True, "isolation evidence in the report")
+    # The cases file kept inside the plugin folder under test never reaches the copy the agents get.
+    keyed = tmp / "keyed-plugin"
+    shutil.copytree(folder, keyed, ignore=shutil.ignore_patterns(".local"))
+    (keyed / "tests").mkdir()
+    shutil.copyfile(FIX / "content-cases.json", keyed / "tests/cases.json")
+    keyed_cmd = [*cmd[:cmd.index("--cases") + 1], keyed / "tests/cases.json", "--versions", "none", f"new=path:{keyed}",
+                 *cmd[cmd.index("--agents"):cmd.index("--reps") + 1], "1", *cmd[cmd.index("--reps") + 2:cmd.index("--out") + 1], tmp / "keyed-out"]
+    result = subprocess.run(keyed_cmd, cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, agents.load_json(tmp / "keyed-out/manifest.json")["counts"]), (0, dict(ok=6)),
+          f"a cases file inside the plugin folder is left out of its copy: {result.stderr[-400:]}")
     check((agents.load_json(berth / "raw/runs/claude-new-t01-r2.files.json"), agents.load_json(berth / "raw/runs/claude-none-t01-r2.files.json")),
           (["berths.md", "log/2030-03-14.md"], ["berths.md"]), "each trial's own files, kept as a listing")
     # A record saved before calls carried their completion is parsed again from its stream, never read as "nothing completed".
@@ -1491,6 +1634,44 @@ def runner_cli(tmp, repo):
           (0, True, [("Plugin loaded from the version under test", said + ", which loads in every arm")], [dict(folder="~/.agents/skills", skills=["tally"])], True),
           f"a user-scope copy of a skill fails the isolation gate: {result.stderr}")
     shutil.rmtree(tmp / "home/.agents")
+    # A copy of the plugin's second skill where only Grok looks: it fails the gate of a run with Grok, and of no other.
+    cursor = tmp / "home/.cursor/skills/berth-log"
+    cursor.mkdir(parents=True)
+    (cursor / "SKILL.md").write_text("# a copy for another editor\n")
+    for agents_, expected in (("claude,grok", [dict(folder="~/.cursor/skills", skills=["berth-log"])]), ("claude", [])):
+        result = subprocess.run(base + small + ["--versions", "none", "new=ref:HEAD", "--agents", agents_, "--smoke-skill", "tally",
+                                                "--out", tmp / f"cursor-{agents_}"], cwd=tmp, env=env, capture_output=True, text=True)
+        check(agents.load_json(tmp / f"cursor-{agents_}/manifest.json")["user_skill_copies"], expected,
+              f"a copy in ~/.cursor/skills counts for Grok only ({agents_}): {result.stderr[-300:]}")
+    shutil.rmtree(tmp / "home/.cursor")
+    # Codex and Grok: every smoke check and every repeat on a fresh home of its own, gone when it ends.
+    (gate / "serial").touch()
+    (tmp / "home/.grok").mkdir(exist_ok=True)
+    (tmp / "home/.grok/auth.json").write_text('{"sample":true}')
+    homes = tmp / "homes-out"
+    result = subprocess.run(base + [*small[:-1], "2", "--versions", "none", "new=ref:HEAD", "--agents", "grok,codex", "--smoke-skill", "tally",
+                                    "--parallel", "1", "--out", homes], cwd=tmp, env=env, capture_output=True, text=True)
+    manifest = agents.load_json(homes / "manifest.json")
+    check((result.returncode, manifest["counts"], manifest["smoke"]), (0, dict(ok=8), {f"{a}/{v}": "ok" for a in ("grok", "codex") for v in ("none", "new")}),
+          f"smoke checks and repeats each run on a fresh home: {result.stderr[-400:]}")
+    (gate / "serial").unlink()
+    (tmp / "home/.grok/auth.json").unlink()
+    # A Grok record saved before shell calls kept their exit code is parsed again from its stream.
+    stream = homes / "raw/runs/grok-new-n01-r1.jsonl"
+    stream.write_text("\n".join(json.dumps(e) for e in [
+        dict(type="tool_call", toolCallId="r1", toolName="run_terminal_command", rawInput=dict(command="cat /w/skills/tally/SKILL.md")),
+        dict(type="tool_call_update", toolCallId="r1", status="completed", rawOutput=dict(type="Bash", output=[], exit_code=1))]) + "\n" + stream.read_text())
+    saved = homes / "raw/runs/grok-new-n01-r1.record.json"
+    old = agents.parse("grok", stream, homes / "none.times")
+    agents.write_json(saved, dict(old, calls=[{k: v for k, v in c.items() if k != "exit_code"} for c in old["calls"]]))
+    score.finish(homes)
+    check([c.get("exit_code") for c in agents.load_json(saved)["calls"]], [1], "a Grok record without the shell's exit code is parsed again")
+    # Requirements that pin Grok's telemetry on stop a run with Grok before anything is made.
+    (gate / "requirements.toml").write_text("[telemetry]\notel_enabled = true\n")
+    pinned = subprocess.run(base + small + ["--versions", "none", "--agents", "grok", "--out", tmp / "pinned-out"], cwd=tmp, env=env, capture_output=True, text=True)
+    check((pinned.returncode != 0, "pins Grok's otel_enabled on" in pinned.stderr, (tmp / "pinned-out").exists()), (True, True, False),
+          f"pinned Grok telemetry stops the run: {pinned.stderr[-300:]}")
+    (gate / "requirements.toml").unlink()
 
     # A plugin with commands and no skill: Claude Code's own plugin list is the evidence that it loaded.
     example = HERE.parent / "examples/tide-desk"
@@ -1565,12 +1746,15 @@ def killed_run(tmp, base, env, cases, gate):
         children = [wait_for(work / f"home-main/{agent}-main-c01-r1/ready", proc) for agent in ("codex", "grok")]
         check(({p.name: p.read_bytes() for p in (home / ".grok").iterdir()}, (work / "grokhome-main/auth.json").is_file()), (grok_before, True),
               "killed run: Grok runs on a home of its own with a copy of the sign-in; the user's Grok home is not written")
-        check((work / "codexhome-main/auth.json").is_file(), True, "killed run: credentials were copied")
+        trial_homes = sorted(work.glob("grokhome-main.*")) + sorted(work.glob("codexhome-main.*"))
+        check((len(trial_homes), all((h / "auth.json").is_file() for h in trial_homes), (work / "codexhome-main/auth.json").is_file()), (2, True, True),
+              "killed run: credentials were copied, and each running trial has a home of its own")
         check(tomllib.loads((work / "codexhome-main/config.toml").read_text())["plugins"]["pier-notes@dock-market"]["enabled"], False,
               "killed run: the Codex id of the plugin was switched off")
         check(cases.exists(), False, "killed run: cases were hidden")
-        check(sorted(p.name for p in (work / "grokhome-main/sessions").iterdir()), [quote(str(work / "home-main/grok-main-c01-r1"), safe="")],
-              "killed run: the stand-in for Grok kept a session folder in the run's Grok home")
+        check((sorted(p.name for p in (trial_homes[0] / "sessions").iterdir()), (work / "grokhome-main/sessions").exists()),
+              ([quote(str(work / "home-main/grok-main-c01-r1"), safe="")], False),
+              "killed run: the stand-in for Grok kept a session folder in its trial's home, never in the version's")
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait(timeout=15)
         check((agents.load_json(dead / "manifest.json")["status"], len(list(run.registry().glob("*.json"))), work.is_dir(), cases.exists()),
@@ -1580,7 +1764,7 @@ def killed_run(tmp, base, env, cases, gate):
         check((result.returncode, "still running" in result.stderr, all(f"{pid}" in result.stderr for pid in children),
                f"It holds {workspace / 'private'} in {dead / 'hidden/private'}" in result.stderr), (1, True, True, True),
               f"a bare --cleanup that could not undo a run says so, lists what the run holds, and exits non-zero: {result.stderr}")
-        check(((work / "codexhome-main").exists(), (work / "grokhome-main").exists(), cases.exists(), (work / "home-main").is_dir(),
+        check(((work / "codexhome-main").exists() or any(work.glob("*home-main.*")), (work / "grokhome-main").exists(), cases.exists(), (work / "home-main").is_dir(),
                len(list(run.registry().glob("*.json"))), [run.started(pid) is not None for pid in children],
                "The copied credentials were deleted; nothing else was restored." in result.stderr), (False, False, False, True, 1, [True, True], True),
               "both homes with their sign-in copies are deleted all the same; nothing else is restored, no process is stopped, and it says so")
@@ -1775,7 +1959,9 @@ def plugin_eval_checks(tmp, repo):
                         ("a case dropped from the result", fewer)]:
         check(imported(data), ("failed", False), f"{label} is never complete")
     for label, data in [("an empty object", {}), ("no case", dict(result, cases=[])), ("a list", []), ("a case without arms", dict(result, cases=[dict(name="x", runsPerCase=1)])),
-                        ("no suite", {k: v for k, v in result.items() if k != "suite"})]:
+                        ("no suite", {k: v for k, v in result.items() if k != "suite"}),
+                        ("a run with no outcome and no error", dict(result, cases=[dict(result["cases"][0], arms=dict(
+                            result["cases"][0]["arms"], without=[{}]))] + result["cases"][1:]))]:
         raises(ValueError, lambda: imported(data), f"{label} is not a result", "does not have the shape")
     raises(ValueError, lambda: imported(result, plugin=PLUGIN), "a result of another plugin is not imported under this one's name", "not for pier-notes")
     (out / "raw/aggregate-result.json").unlink()
@@ -1831,6 +2017,8 @@ exit "${FAKE_EXIT:-0}"
                               ("a flag that would publish", cmd + ["--publish-report"], "set by this wrapper"),
                               ("a second cost ceiling after --", cmd + ["--max-cost-usd", "500"], "set by this wrapper"),
                               ("a cost ceiling that is not a number", costly, "positive, finite"),
+                              ("an import over a run filed with its exit code", [*cmd[:cmd.index("--")], "--import-only", *cmd[cmd.index("--"):]],
+                               "already filed with its exit code"),
                               ("results in a checkout that does not ignore them", [*cmd[:cmd.index("--out") + 1], repo / "native-results", *cmd[cmd.index("--out") + 2:]],
                                "git does not ignore it")]:
         refused = subprocess.run(argv, cwd=tmp, env=dict(env, FAKE_EXIT="1"), capture_output=True, text=True)
@@ -1858,6 +2046,19 @@ exit "${FAKE_EXIT:-0}"
     manifest = agents.load_json(tmp / "native-low/manifest.json")
     check((low.returncode, manifest["complete"], manifest["status"], "exit code 1" in manifest["error"], manifest["verdicts"][0]["label"]),
           (1, False, "failed", True, "No evidence"), "a case below the threshold: the native exit code, and not a complete run")
+    filed = (tmp / "native-low/manifest.json").read_bytes()
+    again = subprocess.run([*fresh("native-low")[:fresh("native-low").index("--")], "--import-only"], cwd=tmp, env=env, capture_output=True, text=True)
+    check((again.returncode != 0, "already filed" in again.stderr, (tmp / "native-low/manifest.json").read_bytes() == filed), (True, True, True),
+          "a failed run filed with its exit code is not imported again either: its exit code stays")
+    agents.write_json(tmp / "short.json", short)
+    rejected = subprocess.run(fresh("native-short"), cwd=tmp, env=dict(env, FIXTURE=str(tmp / "short.json"), FAKE_EXIT="0"), capture_output=True, text=True)
+    check((rejected.returncode, agents.load_json(tmp / "native-short/manifest.json")["complete"]), (1, False),
+          "a live result the wrapper rejects exits non-zero, though the native command exited 0")
+    for spec in ("none=path:" + str(example), "none"):
+        named = subprocess.run([*fresh("native-none")[:fresh("native-none").index("--version") + 1], spec,
+                                *fresh("native-none")[fresh("native-none").index("--version") + 2:]], cwd=tmp, env=env, capture_output=True, text=True)
+        check((named.returncode != 0, "`none` is the native arm" in named.stderr, (tmp / "native-none").exists()), (True, True, False),
+              f"the label `none` is reserved, before the results folder is made: {spec}")
     absent = subprocess.run(fresh("native-absent"), cwd=tmp, env=dict(env, FIXTURE=str(tmp / "missing.json"), FAKE_EXIT="1"), capture_output=True, text=True)
     check((absent.returncode != 0, agents.load_json(tmp / "native-absent/manifest.json")["status"], run.work_dir(tmp / "native-absent").exists(),
            (tmp / "native-absent/raw" / plugin_eval.RESULT).exists()), (True, "failed", False, False), "a native run that wrote no result is a failed run, cleaned up")
