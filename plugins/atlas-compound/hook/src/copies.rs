@@ -74,12 +74,12 @@ fn claude_copies(event: &Dict, me: &str) -> R<Vec<(String, String)>> {
         let V::List(items) = items else { continue };
         if key.split('@').next() != Some(COPIES_NAME) { continue }
         for entry in items.iter().filter_map(|e| e.dict()) {
-            if let (Some(V::Str(path)), Some(V::Str(version))) = (entry.get("installPath"), entry.get("version")) {
-                if path.starts_with('/') && valid(version) { found.push((key.as_str(), entry, version.clone(), realpath(path)?)) }
+            if let Some(V::Str(path)) = entry.get("installPath") {
+                if path.starts_with('/') { found.push((key.as_str(), entry, realpath(path)?)) }
             }
         }
     }
-    if found.iter().all(|(_, _, _, path)| path == me) { return Ok(vec![]) }
+    if found.iter().all(|(_, _, path)| path == me) { return Ok(vec![]) }
     let project = match std::env::var_os("CLAUDE_PROJECT_DIR").map(|v| decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(v.as_os_str()), true)) {
         Some(p) if p.starts_with('/') => Some(p),
         _ => match event.get("cwd") { Some(V::Str(c)) if c.starts_with('/') => Some(c.clone()), _ => None },
@@ -95,19 +95,21 @@ fn claude_copies(event: &Dict, me: &str) -> R<Vec<(String, String)>> {
         }
     }
     let mut copies = Vec::new();
-    for (key, entry, version, path) in found {
+    for (key, entry, path) in found {
         if enabled.get(key) != Some(&true) { continue }
         if matches!(entry.get("scope"), Some(V::Str(s)) if s == "project" || s == "local") {
             let Some(p) = &project else { continue };
             let Some(V::Str(where_)) = entry.get("projectPath") else { continue };
             if realpath(where_)? != realpath(p)? { continue }
         }
-        copies.push((version, path));
+        // what is there, not what the record says
+        let version = if isdir(&path) { manifest_version(&path)? } else { None };
+        if let Some(version) = version { copies.push((version, path)) }
     }
     Ok(copies)
 }
 
-fn codex_copies(_event: &Dict, _me: &str) -> R<Vec<(String, String)>> {
+fn codex_copies(_event: &Dict, me: &str) -> R<Vec<(String, String)>> {
     let home = folder("CODEX_HOME", "~/.codex");
     let Some(raw) = read(&join(&home, "config.toml"))? else { return Ok(vec![]) };
     let needle = format!("\"{COPIES_NAME}@");
@@ -133,14 +135,21 @@ fn codex_copies(_event: &Dict, _me: &str) -> R<Vec<(String, String)>> {
         let (name, market) = key.split_once('@').unwrap_or((&key, ""));
         if !on || name != COPIES_NAME || market.is_empty() || market == "." || market == ".." || market.contains('/') || market.contains('\0') { continue }
         let cache = join(&join(&join(&join(&home, "plugins"), "cache"), market), COPIES_NAME);
+        // Codex runs one version of a marketplace's plugin: this one
+        if me.starts_with(&format!("{}/", realpath(&cache)?)) { continue }
         let Ok(bytes) = os(&cache) else { continue };
         let Ok(dir) = std::fs::read_dir(crate::paths::as_os(&bytes)) else { continue };
         let mut versions: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(e.file_name().as_os_str()), true)).collect();
         versions.sort();
+        let mut newest: Option<(String, String)> = None;
         for version in versions {
             let path = join(&cache, &version);
-            if valid(&version) && isdir(&path) { copies.push((version, realpath(&path)?)) }
+            if valid(&version) && isdir(&path) && newest.as_ref().is_none_or(|(v, _)| version_key(&version) > version_key(v)) {
+                newest = Some((version, path));
+            }
         }
+        // which cached version Codex runs is not in its config: the newest is taken
+        if let Some((version, path)) = newest { copies.push((version, realpath(&path)?)) }
     }
     Ok(copies)
 }

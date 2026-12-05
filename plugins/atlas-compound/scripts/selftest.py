@@ -1623,6 +1623,10 @@ def test_copies(tmp: Path):
         claude_record(home, {k: copies[k] for k in ("old",)}, {"old": True})
         check(aside("dev"), False, "a copy the record does not show, newer than the one it shows: writes")
         check(aside("old"), False, "and the one it shows writes too: it cannot know (a documented limit)")
+        claude_record(home, {"old": copies["old"], "new": ("1.2.0", tmp / "copies" / "gone")}, {"old": True, "new": True})
+        check(aside("old"), False, "claude: a record whose folder is gone is no copy: the running one writes")
+        claude_record(home, {"old": copies["old"], "new": ("0.1.0", copies["new"][1])}, {"old": True, "new": True})
+        check(aside("old"), True, "claude: a copy's version is the one its folder's manifest says, not the record's")
         (home / ".claude" / "plugins" / "installed_plugins.json").write_text("{not json")
         check(aside("old"), False, "an unreadable record: the copy writes")
         # Codex: its config's switch, and the version folders of its cache.
@@ -1636,6 +1640,12 @@ def test_copies(tmp: Path):
               "codex: the older of two enabled copies steps aside")
         (codex / "config.toml").write_text('[plugins."atlas-compound@m2"]\nenabled = false\n[plugins."atlas-compound@m1"]\nenabled = true\n')
         check(lc.steps_aside(event, "codex", cached("m1", "old")), False, "codex: a copy switched off does not count")
+        shutil.copytree(copies["new"][1], codex / "plugins" / "cache" / "m1" / "atlas-compound" / copies["new"][0])
+        check((lc.steps_aside(event, "codex", cached("m1", "old")), lc.steps_aside(event, "codex", cached("m1", "new"))), (False, False),
+              "codex: two versions of one marketplace in the cache are one copy: the one that runs writes")
+        (codex / "config.toml").write_text('[plugins."atlas-compound@m2"]\nenabled = true\n[plugins."atlas-compound@m1"]\nenabled = true\n')
+        shutil.copytree(copies["old"][1], codex / "plugins" / "cache" / "m2" / "atlas-compound" / copies["old"][0])
+        check(lc.steps_aside(event, "codex", cached("m1", "old")), True, "codex: another marketplace counts with its newest cached version")
         # Antigravity: the user's plugin folder and the workspace's.
         work = tmp / "agy-work"
         shutil.copytree(copies["new"][1], home / ".gemini" / "config" / "plugins" / "atlas-compound")

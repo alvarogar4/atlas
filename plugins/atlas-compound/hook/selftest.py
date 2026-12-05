@@ -943,7 +943,7 @@ def test_instructions(native: Path, tmp: Path):
 def test_copies(native: Path, tmp: Path):
     """Two enabled copies of one version, natively: exactly one writes, the one Python picks; a record
     that names a newer copy makes this one step aside, natively as in Python."""
-    copies = base.make_copies(tmp / "native-copies", {"left": version(), "right": version()})
+    copies = base.make_copies(tmp / "native-copies", {"left": version(), "right": version(), "newer": version() + ".1"})
     folders = [copies["left"][1], copies["right"][1]]
     event = {"hook_event_name": "PostToolUse", "session_id": "copies", "cwd": "/", "tool_name": "Bash", "tool_use_id": "t1",
              "tool_input": {"command": "echo hi"}}
@@ -957,8 +957,17 @@ def test_copies(native: Path, tmp: Path):
     base.claude_record(box.root / "home", copies, {"left": True, "right": True})
     scenarios.append((box, folders, event, "claude: one version twice", [0, 1]))
     box = base.Box(tmp, "copies-newer")
-    base.claude_record(box.root / "home", dict(copies, right=("1.0.1", copies["right"][1])), {"left": True, "right": True})
+    base.claude_record(box.root / "home", dict(left=copies["left"], right=copies["newer"]), {"left": True, "right": True})
     scenarios.append((box, folders[:1], event, "claude: the record names a newer copy", [0]))
+    box = base.Box(tmp, "copies-gone")
+    base.claude_record(box.root / "home", dict(left=copies["left"], right=(version() + ".1", tmp / "gone")), {"left": True, "right": True})
+    scenarios.append((box, folders[:1], event, "claude: the newer copy's folder is gone", [1]))
+    box = base.Box(tmp, "copies-codex-one")
+    one = box.root / "home" / ".codex" / "plugins" / "cache" / "m1" / "atlas-compound"
+    shutil.copytree(copies["left"][1], one / version())
+    shutil.copytree(copies["newer"][1], one / (version() + ".1"))
+    (box.root / "home" / ".codex" / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n')
+    scenarios.append((box, [one / version()], dict(event, turn_id="t"), "codex: two versions of one marketplace in the cache", [1]))
     box = base.Box(tmp, "copies-codex")
     codex = box.root / "home" / ".codex"
     cached = [codex / "plugins" / "cache" / market / "atlas-compound" / version() for market in ("m1", "m2")]

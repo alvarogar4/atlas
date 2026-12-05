@@ -7,13 +7,15 @@ with the highest version writes, and of two with the same version, the one whose
 path sorts first. The records are a few small files, read at every event:
 
 - Claude Code, and Grok, which runs the plugins Claude Code installed: plugins/installed_plugins.json
-  in ${CLAUDE_CONFIG_DIR:-~/.claude}, then `enabledPlugins` in that folder's settings.json and in
+  in ${CLAUDE_CONFIG_DIR:-~/.claude} (a copy's version is read from its folder's manifest, and a
+  folder that is gone is no copy), then `enabledPlugins` in that folder's settings.json and in
   the project's .claude/settings.json and .claude/settings.local.json (the project is
   CLAUDE_PROJECT_DIR, else the event's folder). The settings are read only when the record names
   a copy in another folder.
 - Codex: `enabled = true` under [plugins."atlas-compound@<marketplace>"] in
-  ${CODEX_HOME:-~/.codex}/config.toml, and each version folder of the plugin in
-  plugins/cache/<marketplace>/atlas-compound/.
+  ${CODEX_HOME:-~/.codex}/config.toml, and the newest version folder of the plugin in
+  plugins/cache/<marketplace>/atlas-compound/ (Codex runs one version of a marketplace's plugin;
+  its config does not say which, and this copy's own marketplace is never compared).
 - Antigravity: ~/.gemini/config/plugins/atlas-compound/ and .agents/plugins/atlas-compound/ of each
   workspace folder of the event. Its record of what is enabled is not read: every copy there counts.
 
@@ -94,9 +96,9 @@ def claude_copies(event: dict, me: str) -> list:
                for entry in items if isinstance(entry, dict)]
     found = []
     for key, entry in entries:
-        path, version = entry.get("installPath"), entry.get("version")
-        if isinstance(path, str) and path.startswith("/") and isinstance(version, str) and VERSION.match(version):
-            found.append((key, entry, version, os.path.realpath(path)))
+        path = entry.get("installPath")
+        if isinstance(path, str) and path.startswith("/"):
+            found.append((key, entry, os.path.realpath(path)))
     if all(path == me for *_, path in found):
         return []  # no copy in another folder: nothing to compare, no settings to read
     project = os.environ.get("CLAUDE_PROJECT_DIR")
@@ -113,14 +115,16 @@ def claude_copies(event: dict, me: str) -> list:
         if isinstance(switches, dict):
             enabled.update({key: value for key, value in switches.items() if isinstance(value, bool)})
     copies = []
-    for key, entry, version, path in found:
+    for key, entry, path in found:
         if enabled.get(key) is not True:
             continue
         if entry.get("scope") in ("project", "local"):
             where = entry.get("projectPath")
             if not (project and isinstance(where, str) and os.path.realpath(where) == os.path.realpath(project)):
                 continue
-        copies.append((version, path))
+        version = manifest_version(path) if os.path.isdir(path) else None  # what is there, not what the record says
+        if version is not None:
+            copies.append((version, path))
     return copies
 
 
@@ -146,14 +150,19 @@ def codex_copies(event: dict, me: str) -> list:
         if not on or name != NAME or market in ("", ".", "..") or "/" in market or "\0" in market:
             continue
         cache = os.path.join(home, "plugins", "cache", market, NAME)
+        if me.startswith(os.path.realpath(cache) + "/"):
+            continue  # Codex runs one version of a marketplace's plugin: this one
         try:
             versions = sorted(os.listdir(cache))
         except (OSError, ValueError):
             continue
+        newest = None
         for version in versions:
             path = os.path.join(cache, version)
-            if VERSION.match(version) and os.path.isdir(path):
-                copies.append((version, os.path.realpath(path)))
+            if VERSION.match(version) and os.path.isdir(path) and (newest is None or version_key(version) > version_key(newest[0])):
+                newest = (version, path)
+        if newest is not None:  # which cached version Codex runs is not in its config: the newest is taken
+            copies.append((newest[0], os.path.realpath(newest[1])))
     return copies
 
 
