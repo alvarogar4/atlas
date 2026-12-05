@@ -17,7 +17,7 @@ Each of these folders holds one folder per machine. Copy the other machine's fol
 | Eval runs of a plugin with no configured source | `<data dir>/evals/<plugin>/<tag>/` |
 | Feedback entries | `<checkout>/.compound/.local/<plugin>/feedback/<tag>/`, and `<checkout>/.compound/.local/_repo/feedback/<tag>/` |
 
-`<checkout>` is the plugin's main checkout on that machine. For a repository that is one plugin, or a checkout the config does not name, `<checkout>/.compound/.local/` is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/` instead. When the two machines keep the checkout in different places, copy into the folder this machine uses.
+`<checkout>` is the plugin's main checkout on that machine. For a repository that is one plugin, or a checkout the config does not name, `<checkout>/.compound/.local/` is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/` instead. When the two machines keep the checkout in different places, copy into the folder this machine uses. What a checkout saved before the config named it (or before it became one plugin) stays in the other of those two places, and analytics reads both: `--paths` lists the folder in use first. Copy into that one: a machine copied into both shows twice.
 
 To get the real paths, run this on each machine. It prints the data folder, the log's machines and every folder of eval runs and feedback:
 
