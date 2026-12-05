@@ -109,6 +109,18 @@ done
 exec "{git}" "$@"
 '''
 
+# `ssh -G -- <host>`: the configuration of a host, as a test sets it in FAKE_SSH_G ("alias=hostname[=keyalias] ...");
+# any other host is its own HostName, as with no configuration at all.
+FAKE_SSH_G = '''#!/bin/sh
+[ "$1" = "-G" ] && [ "$2" = "--" ] || exit 255
+name=$3 alias=
+for pair in $FAKE_SSH_G; do
+  case "$pair" in "$3="*) name=${pair#*=}; case "$name" in *=*) alias=${name#*=}; name=${name%%=*} ;; esac ;; esac
+done
+printf 'user git\\nhostname %s\\nport 22\\n' "$name"
+[ -z "$alias" ] || printf 'hostkeyalias %s\\n' "$alias"
+'''
+
 # An `ssh` for github.com that serves the repository it is asked for from a local folder.
 FAKE_SSH = '''
 import os, shlex, subprocess, sys
@@ -165,6 +177,8 @@ def main():
         shim.mkdir()
         (shim / "git").write_text(FAKE_GIT.format(git=shutil.which("git")))
         (shim / "git").chmod(0o755)
+        (shim / "ssh").write_text(FAKE_SSH_G)  # `ssh -G` as the tool asks it, never the real ssh configuration
+        (shim / "ssh").chmod(0o755)
         remotes = tmp / "remotes"
         (tmp / "fake_ssh.py").write_text(FAKE_SSH)
         (tmp / "ssh").write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{tmp}/fake_ssh.py" "$@"\n')
@@ -1250,7 +1264,92 @@ def main():
         config()
         check((out.returncode, bool(re.search(r"branch\s+machine\s+\(", out.stdout)), sent()), (1, True, []),
               "push: a letters-only machine tag as one part of the branch name stops it")
+        # A private phrase a commit completes: `Acme` stands at the end of a line already, the commit adds `Rockets`
+        # on the next one. The added lines alone hold no finding; the file as git sends it does.
+        config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
+        commit_file("notes.md", b"Shipped for Acme\n")
+        out = push("--entry", str(pending))
+        check((out.returncode, sent()), (0, [f"--no-optional-locks -C {wt} push --no-follow-tags --recurse-submodules=no -- "
+                                            f"git@github.com:example-owner/market.git {git(wt, 'rev-parse', 'HEAD')}:refs/heads/{branch}"]),
+              "push: one word of a private phrase alone passes")
+        pushes.unlink()
+        git(remotes / "example-owner/market.git", "update-ref", "-d", f"refs/heads/{branch}")  # as if it never went
+        commit_file("notes.md", b"Shipped for Acme\nRockets, on time.\n")
+        out = push("--entry", str(pending))
+        check((out.returncode, bool(re.search(r"file 1, line 1\s+word", out.stdout)), "rockets" in out.stdout.lower(), sent()), (1, True, False, []),
+              "push: a commit that completes a private phrase across two lines stops it, and the phrase is not printed")
+        # What the file held before is not the commit's doing: the same finding once more is.
+        label = "x file 1"
+        before = fb.scrub([(label, "by Acme Rockets\nplain\n")])[0]
+        check((fb.new_hits(before, fb.scrub([(label, "by Acme Rockets\nplain\nmore\n")])[0]),
+               len(fb.new_hits(before, fb.scrub([(label, "by Acme Rockets\nplain\nand Acme Rockets\n")])[0]))), ([], 1),
+              "push: a finding the file already had is not new; a second one is")
+        git(wt, "reset", "-q", "--hard", tip)
+        # Merges and root commits are read whatever the log settings say; a merged signed tag is refused.
+        git(market, "config", "log.showRoot", "false")
+        git(market, "config", "log.diffMerges", "first-parent")
+        git(market, "config", "diff.noprefix", "true")
+        git(wt, "checkout", "-q", "-b", "feedback/side", tip)
+        (wt / "side.md").write_text("side\n")
+        git(wt, "add", "side.md")
+        git(wt, "commit", "-q", "-m", "side")
+        git(wt, "checkout", "-q", branch)
+        git(wt, "merge", "-q", "--no-ff", "--no-commit", "feedback/side")
+        (wt / "evil.md").write_text("only in the merge: zeppelin\n")  # a change that exists in the merge commit alone
+        git(wt, "add", "evil.md")
+        git(wt, "commit", "-q", "-m", "merge the side branch")
+        out = push("--entry", str(pending))
+        check((out.returncode, bool(re.search(r"file \d+\s+word", out.stdout)), sent()), (1, True, []),
+              "push: a change made in a merge commit is read, whatever log.diffMerges says")
+        git(wt, "reset", "-q", "--hard", tip)
+        git(wt, "branch", "-q", "-D", "feedback/side")
+        git(wt, "checkout", "-q", "--orphan", "feedback/root")
+        git(wt, "rm", "-q", "-rf", ".")
+        (wt / "root.md").write_text("a fresh start for zeppelin\n")
+        git(wt, "add", "root.md")
+        git(wt, "commit", "-q", "-m", "a root commit")
+        out = run("push", "--worktree", str(wt), "--branch", "feedback/root", "--entry", str(pending), **fenv)
+        check((out.returncode, bool(re.search(r"file 1\s+word", out.stdout)), sent()), (1, True, []),
+              "push: a root commit is read, whatever log.showRoot says")
+        git(wt, "checkout", "-q", "-f", branch)
+        git(wt, "branch", "-q", "-D", "feedback/root")
+        for name in ("log.showRoot", "log.diffMerges", "diff.noprefix"):
+            git(market, "config", "--unset", name)
+        tree_sha = subprocess.run(["git", "-C", str(wt), "rev-parse", f"{tip}^{{tree}}"], capture_output=True, text=True).stdout.strip()
+        raw = (f"tree {tree_sha}\nparent {tip}\nauthor t <t@example.invalid> 1700000000 +0000\ncommitter t <t@example.invalid> 1700000000 +0000\n"
+               "mergetag object " + tip + "\n type commit\n tag v9\n tagger Kestrel Person <kp@corp-mail.io> 1700000000 +0000\n \n private release notes\n"
+               "\nmerge a signed tag\n")
+        made = subprocess.run(["git", "-C", str(wt), "hash-object", "-t", "commit", "-w", "--stdin"], input=raw, capture_output=True, text=True).stdout.strip()
+        git(wt, "reset", "-q", "--hard", made)
+        out = push("--entry", str(pending))
+        check((out.returncode, "`mergetag` header" in out.stdout, "kp@" in out.stdout, sent()), (1, True, False, []),
+              "push: a commit that carries a merged signed tag is refused, the tag's text not printed")
+        git(wt, "reset", "-q", "--hard", tip)
         config()
+        # Where the commits go: an ssh alias that leads to github.com is fine; one that leads elsewhere is refused.
+        git(market, "remote", "set-url", "origin", "git@github.com-review:example-owner/market.git")
+        out = push("--entry", str(pending), FAKE_SSH_G="github.com-review=mirror.example.invalid")
+        check((out.returncode, "another host than github.com" in out.stdout, sent()), (1, True, []), "push: an ssh alias that leads to another host is refused")
+        out = push("--entry", str(pending), FAKE_SSH_G="github.com-review=github.com=mirror.example.invalid")
+        check((out.returncode, "another host than github.com" in out.stdout, sent()), (1, True, []), "push: so is one whose host key alias is another host")
+        out = push("--entry", str(pending), FAKE_SSH_G="github.com=mirror.example.invalid")
+        git(market, "remote", "set-url", "origin", "git@github.com:example-owner/market.git")
+        check((out.returncode, sent()), (1, []), "push: so is a `Host github.com` entry that names another HostName")
+        out = push("--entry", str(pending), FAKE_SSH_G="github.com=mirror.example.invalid")
+        check((out.returncode, "another host than github.com" in out.stdout, sent()), (1, True, []), "push: the plain github.com address too")
+        git(market, "remote", "set-url", "origin", "git@github.com-review:example-owner/market.git")
+        out = push("--entry", str(pending), FAKE_SSH_G="github.com-review=github.com")
+        git(market, "remote", "set-url", "origin", "git@github.com:example-owner/market.git")
+        check((out.returncode, "reached at ssh://github.com" in out.stdout, len(sent())), (0, True, 1), "push: an ssh alias that leads to github.com pushes")
+        pushes.unlink()
+        for url in ("http://github.com/example-owner/market.git", "https://github.com:8443/example-owner/market.git"):
+            try:
+                fb.endpoint(url)
+                refused = False
+            except fb.Stop:
+                refused = True
+            check(refused, True, f"push: {url} is not GitHub's https endpoint")
+        check(fb.endpoint("https://github.com/example-owner/market.git"), "https://github.com", "push: https://github.com is")
         # A repository that is not private waits for the user's OK to exactly these commits.
         gh_state(reset=True, visibility="PUBLIC")
         out = push("--entry", str(pending))
