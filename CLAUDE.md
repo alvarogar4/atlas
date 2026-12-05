@@ -1,17 +1,18 @@
 # Atlas marketplace
 
-This repo is a Claude Code plugin marketplace with five plugins. It holds method only. The plugins also load as standard Agent Skills in other agents.
+This repo is a Claude Code plugin marketplace with six plugins. It holds method only. The plugins also load as standard Agent Skills in other agents.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `.claude-plugin/marketplace.json` | The catalog: five entries, each `./plugins/<name>` |
+| `.claude-plugin/marketplace.json` | The catalog: six entries, each `./plugins/<name>` |
 | `plugins/atlas-core` | `second-brain`, `driver`, `strategy`; agents `researcher`, `critic`, `digest`; the QMD refresh hook |
 | `plugins/atlas-writing` | `humanizer`, `translator` |
 | `plugins/atlas-marketing` | `brand`, `editorial`, `content`, `content-review`; agent `content_reviewer`. Depends on `atlas-writing` |
 | `plugins/atlas-media` | `images`, `diagrams`, `video` |
 | `plugins/atlas-customers` | `calls`, `customer-success`, `sales` |
+| `plugins/atlas-compound` | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review`; the session and tool-call log hook, in Python with a native build in `hook/` (Rust) that must write the same bytes. Works on any plugin, and its Python tools share `skills/setup/tools/compound_config.py` |
 | `scripts/` | Repo checks. Nothing here ships in a plugin |
 
 ## Rules for skills
@@ -21,7 +22,7 @@ This repo is a Claude Code plugin marketplace with five plugins. It holds method
 - The Brain and Project rules live once, in `plugins/atlas-core/skills/second-brain/SKILL.md`. Every other `SKILL.md` has a `**Brain level: ...**` line. A skill that reads or saves notes (`lookup` or `project`) also carries the pointer block, identical in every copy (the reference copy is in `driver`): it loads `second-brain` first, and without it follows the conventions of the repository it works in. A skill that never touches notes, like a writing skill, is level `none` and carries no pointer and no rules. Never copy the rules into another skill. A new skill also gets a line in the `EXPECTED` list of `scripts/check-brain-contract.sh`.
 - JavaScript runs with Bun (`bun install`, `bun run`, `bunx`), Python with uv (`uv run`). Never npm, npx, yarn, pnpm, pip or a bare `python3`. `scripts/check-style.sh` checks it.
 - The config file is read one key at a time, never whole. There is no active project: a task works out its project from the request, the folder and the files.
-- Frontmatter is `name` and `description` only, and the folder name equals `name`. Skill names are unique across the five plugins.
+- Frontmatter is `name` and `description` only, and the folder name equals `name`. Skill names are unique across the six plugins.
 - An agent exists only when a workflow step calls it by name. No `tools:` list: agents inherit every tool, and read-only ones set `disallowedTools: [Write, Edit, NotebookEdit]`. The agent file sits in its skill's `agents/` folder and is listed in the plugin's `plugin.json`.
 - A command that needs a skill's own folder is written in its `SKILL.md` with `${CLAUDE_SKILL_DIR}`. Other files of the skill write `{SKILL_DIR}` and say in their first line whose folder that is. A skill hands over to such a file of a sibling skill by naming the skill ("load the `images` skill"), never by its path.
 
@@ -48,6 +49,8 @@ scripts/check-brain-contract.sh
 scripts/check-style.sh
 plugins/atlas-writing/skills/humanizer/tools/lint.sh --self-check
 plugins/atlas-writing/skills/translator/tools/check.sh --self-check
+plugins/atlas-compound/scripts/build-hook.sh --keep-build  # the native log hook and its parity probe, for the check below
+for t in $(find plugins/atlas-compound -name selftest.py | sort); do ATLAS_COMPOUND_REQUIRE_NATIVE=1 uv run --no-project --no-config --python 3.13 --quiet python -I "$t" || echo "FAILED $t"; done
 ```
 
 Bump `version` in the `plugin.json` of every plugin you changed: an unchanged version reaches nobody. The version lives only there, never in the catalog.
@@ -56,7 +59,7 @@ Bump `version` in the `plugin.json` of every plugin you changed: an unchanged ve
 
 This repo is public. It holds the plugins, which carry method only, and anyone can read them, install them and open PRs.
 
-Nothing personal goes in it. Logs, eval runs and results, `.local/` data, feedback entries, project context and anything quoted from the brain or a real session live in the brain, agent memory or local state. If a file would expose any of that, it stays out of every commit.
+Nothing personal goes in it. Logs, eval runs and results, the private data atlas-compound keeps in the state folder, feedback entries, project context and anything quoted from the brain or a real session live in the brain, agent memory or local state. If a file would expose any of that, it stays out of every commit.
 
 Never commit or push to `main`. Work on a branch and open a PR: `main` only changes through a merged PR, and a GitHub ruleset enforces it.
 

@@ -3,7 +3,7 @@
 # Feedback entries (compound) are private: they describe real sessions.
 .claude/learnings/
 
-# Data the improvement loop produces (logs, eval runs, session notes) lives in the brain, never in this public repo.
+# Data the improvement loop produces (feedback entries, eval runs) is private. atlas-compound keeps it in .compound/.local/, which .compound/.gitignore ignores; the session log stays in the state folder.
 .local/
 
 # Dependencies and build output (JavaScript runs with Bun, Python with uv).
@@ -13,4 +13,5 @@ __pycache__/
 *.pyc
 dist/
 out/
+target/
 .DS_Store

@@ -7,7 +7,7 @@
 #   scripts/check-brain-contract.sh --print pointer print the reference pointer block
 #
 # The Brain and Project rules live once, in plugins/atlas-core/skills/second-brain/SKILL.md.
-# Rules, for every plugins/*/skills/*/SKILL.md:
+# Rules, for every plugins/*/skills/*/SKILL.md and every example plugin's plugins/*/examples/*/skills/*/SKILL.md:
 #   1. exactly one "**Brain level: project|lookup|none.**" line, with the level EXPECTED lists
 #   2. second-brain carries the Brain and Project rules, and no pointer
 #   3. every other skill at level project or lookup carries exactly one pointer block, placed
@@ -17,8 +17,8 @@
 # And for the repo: every plugin/skill in EXPECTED exists, in that plugin; no skill name is used
 # twice; nothing under plugins/ reads the whole config file (cat, source, "." or grep -v on a
 # spelling of it that this script knows); nothing names the retired ATLAS_ACTIVE_PROJECT key.
-# A new skill needs a line in EXPECTED: plugin/skill and its level. A writing skill that never
-# reads or saves notes is level none.
+# A new skill needs a line in EXPECTED: plugin/skill and its level (plugin/examples/example/skill for
+# an example plugin's skill). A writing skill that never reads or saves notes is level none.
 set -uo pipefail
 
 EXPECTED='atlas-core/second-brain lookup
@@ -35,7 +35,15 @@ atlas-media/diagrams project
 atlas-media/video project
 atlas-customers/calls lookup
 atlas-customers/customer-success lookup
-atlas-customers/sales lookup'
+atlas-customers/sales lookup
+atlas-compound/setup none
+atlas-compound/feedback none
+atlas-compound/improve none
+atlas-compound/status none
+atlas-compound/evals none
+atlas-compound/analytics none
+atlas-compound/memory-review lookup
+atlas-compound/examples/tide-desk/slack-water none'
 
 B_BEGIN='<!-- BEGIN ATLAS BRAIN CONTRACT'
 B_END='<!-- END ATLAS BRAIN CONTRACT -->'
@@ -82,10 +90,10 @@ ref_ptr="$(block "$root/$PTR_REL" "$T_BEGIN" "$T_END")"
 status=0; n=0; np=0; nl=0; nn=0; seen=' '; names=''
 fail() { echo "FAIL $1"; status=1; }
 
-for f in "$root"/plugins/*/skills/*/SKILL.md; do
+for f in "$root"/plugins/*/skills/*/SKILL.md "$root"/plugins/*/examples/*/skills/*/SKILL.md; do
   [ -f "$f" ] || continue
   n=$((n+1)); rel="${f#"$root"/}"; skill="$(basename "$(dirname "$f")")"
-  key="$(printf '%s' "$rel" | cut -d/ -f2)/$skill"; seen="$seen$key "; names="$names$skill
+  key="${rel#plugins/}"; key="${key%/SKILL.md}"; key="${key/\/skills\//\/}"; seen="$seen$key "; names="$names$skill
 "
 
   levels="$(grep -nE '^\*\*Brain level: (project|lookup|none)\.\*\*' "$f" || true)"
@@ -125,7 +133,7 @@ done
 [ "$n" -gt 0 ] || { echo "no SKILL.md found under $root/plugins/*/skills/" >&2; exit 2; }
 
 for name in $(printf '%s\n' "$EXPECTED" | awk '{print $1}'); do
-  case "$seen" in *" $name "*) ;; *) fail "\"$name\" is in EXPECTED but plugins/${name%/*}/skills/${name#*/}/SKILL.md does not exist" ;; esac
+  case "$seen" in *" $name "*) ;; *) fail "\"$name\" is in EXPECTED but plugins/${name%/*}/skills/${name##*/}/SKILL.md does not exist" ;; esac
 done
 dups="$(printf '%s\n' "$EXPECTED" | awk '{print $1}' | sort | uniq -d; printf '%s' "$names" | sort | uniq -d)"
 [ -z "$dups" ] || fail "listed or present more than once (a skill name is used once across all plugins): $(printf '%s' "$dups" | tr '\n' ' ')"

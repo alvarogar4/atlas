@@ -1,0 +1,37 @@
+{
+  "atlas-compound": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"./scripts/log-hook.sh\" antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "\"./scripts/log-hook.sh\" antigravity",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"./scripts/log-hook.sh\" antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "\"./scripts/log-hook.sh\" antigravity",
+        "timeout": 5
+      }
+    ]
+  }
+}
