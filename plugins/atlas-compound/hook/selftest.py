@@ -19,7 +19,7 @@ the same bytes. Python is right by definition: any difference is a bug of the po
    - log-hook.sh picks the native hook when it was built from this folder's sources, and Python
      otherwise, and many native hooks appending at once keep every line whole.
    Without a build, part 2 is skipped with a note, or fails with ATLAS_COMPOUND_REQUIRE_NATIVE=1
-   (a run that must check parity, like the one before a pull request).
+   (a run that must check parity, like the one before a pull request), as a missing probe does.
 
     selftest.py [--fuzz N] [--seed S] [--keep-going]
 """
@@ -325,7 +325,11 @@ SHELL_LINES = ["git -C x stash pop", "git stash list && gh pr view 3", "FOO=1 BA
                "sh -c \"sh -c 'ls'\"", "zsh -c", "bash -c 'a' extra", "/usr/bin/git commit -m x", "./run.sh | tee o", "(cd a && make) || exit 1",
                "cat <<EOF\nx\nEOF\nls", "echo \"$(cat <<'E'\nx\nE\n)\"", "git commit -m 'open", "a\\", "$'x y' z", "a;b;c;d;e;f;g;h;i;j",
                "x=1", "=1 a", "1a b", "ghp_" + "a1" * 18 + " x", "two\\ words x", "kubectl rollout restart deploy/x", "go mod tidy",
-               "claude plugin validate .", "uv tool install x", "été x", "git status", "a && b", "a\nb\rc\td"]
+               "claude plugin validate .", "uv tool install x", "été x", "git status", "a && b", "a\nb\rc\td",
+               "echo $(date) word", "echo a$(b)c d", "(cd x && make) || y", "x=$(git rev-parse HEAD) make", "echo $((a + (b * 2))) c",
+               "names=(a b) ; ls", "x+=(a)", "diff <(ls a) <(ls b)", "f() { g; }", "a)b(c", "))((", "$((", "echo $(( ", "a ( b",
+               "case x in y) z;; esac", "echo \"$(date) w\"", "echo $(a $(b) c) d", "((i++)) && j", "(cd x) > log; y", "(a) (b) c",
+               "(a) x=(b) c; d", "$(a) b"]
 
 
 def path_tasks(tmp: Path) -> list:
@@ -365,7 +369,8 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
     home = os.path.expanduser("~").rstrip("/")
     slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
     places = [home, home + "/", f"{home}/a/b.md", home + "x/y", "/home/someone/x", "/home/", "/home//x", "/Users/a", "~a", "~a/b", "~/a", "~",
-              f"/x/.claude/projects/{slug}", f"/x/.claude/projects/{slug}-a/m", f"/x/projects/{slug}x", f"/projects/{slug}/projects/{slug}-"]
+              f"/x/.claude/projects/{slug}", f"/x/.claude/projects/{slug}-a/m", f"/x/projects/{slug}x", f"/projects/{slug}/projects/{slug}-",
+              f"/tmp/claude-1000/{slug}-w/tasks/x.output", f"/tmp/a{slug}/x", f"/{slug}", f"/{slug}/{slug}"]
     compare(probe, [{"op": "place", "text": p, "limit": lim} for p in places + sample for lim in (300, 20)], "paths from ~")
     compare(probe, [{"op": "loads", "bytes": list(b)} for b in byte_inputs(rng)], "json.loads, str() and json.dumps")
     compare(probe, [{"op": "url", "text": u} for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)]], "urlsplit")
@@ -1094,6 +1099,8 @@ def main(argv: list):
         tmp = Path(folder).resolve()
         if probe.is_file():
             test_probe(probe, rng, tmp, 600)
+        elif os.environ.get("ATLAS_COMPOUND_REQUIRE_NATIVE") == "1":
+            sys.exit(f"selftest FAILED: ATLAS_COMPOUND_REQUIRE_NATIVE=1 and no probe at {probe}: run scripts/build-hook.sh first")
         else:
             print(f"note: no probe at {probe}: the part-by-part checks did not run", file=sys.stderr)
         captured, restore = capture_builds()

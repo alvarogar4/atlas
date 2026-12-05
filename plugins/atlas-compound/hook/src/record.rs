@@ -350,7 +350,8 @@ fn web_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
     args.insert("query_chars", length(data, &["query", "search_term", "q"]));
     if let Some(V::Str(u)) = data.get("url") {
-        if let Some((host, _)) = url::host_and_path(u).filter(|(h, _)| !h.is_empty()) {
+        let u: String = u.chars().take(SCAN).collect();  // only the start of an address is read
+        if let Some((host, _)) = url::host_and_path(&u).filter(|(h, _)| !h.is_empty()) {
             args.insert("host", s(keep(&host, RECORD_TEXT_MAX as usize)));
         }
     }

@@ -592,8 +592,8 @@ def test_heredocs():
                               (f"cat <<END\n  END\n{NEVER['heredoc']}\nEND", ["cat"]),
                               (f"cat <<< $'a b {NEVER['herestring']}'", ["cat"]),
                               (f'wc -c <<< "{NEVER["herestring"]}"; ls', ["wc"]),
-                              # a shift in `$((..))` reads as a heredoc: the reading stops there (a Limits line)
-                              ("echo $((1 << 3)) && ls", ["echo", "1"]),
+                              # a shift in `$((..))` reads as a heredoc: the reading stops there
+                              ("echo $((1 << 3)) && ls", ["echo"]),
                               (f"git commit -m \"$(cat <<'EOF'\n{NEVER['heredoc']}\nEOF\n)\"", ["git commit"])):
         args = shell(command)
         check((args["programs"], args["command_chars"]), (programs, len(command)), f"a heredoc: the programs before it, the full length: {command[:14]!r}")
@@ -613,9 +613,17 @@ def test_shell_words():
                               ("echo plainword | ghp_abcdefghijklmnopqrstuvwxyz0123456789", ["echo", "[40 chars]"]),
                               ("a; b; c; d; e; f; g; h; i; j", ["a", "b", "c", "d", "e", "f", "g", "h"]),
                               ("git commit -m 'unclosed plainword", ["git commit"]), ("echo plainword \\", ["echo"]),
-                              ("curl -u 'demo:blue plainword' https://plainword.example.com/x?y=plainword", ["curl"])):
+                              ("curl -u 'demo:blue plainword' https://plainword.example.com/x?y=plainword", ["curl"]),
+                              # a `(` starts a command; the words after its `)` are the outer command's; `$((..))` and `=(..)` run nothing
+                              ("echo $(date) plainword", ["echo", "date"]), ("echo a$(pwd)plainword plainword", ["echo", "pwd"]),
+                              ("echo $((plainword + (plainword * 2))) plainword", ["echo"]), ("names=(plainword plainword); ls", ["ls"]),
+                              ("(cd /x && make) > plainword.log || ls", ["cd", "make", "ls"]), ("x=$(git log plainword); echo plainword", ["git log", "echo"]),
+                              ("diff <(ls plainword) plainword", ["diff", "ls"]), ("echo \"$(plainword) plainword\"", ["echo"]),
+                              ("echo $(ghp_" + "a1" * 18 + ") plainword", ["echo", "[40 chars]"])):
         args = shell(command)
         check((args["programs"], "plainword" in json.dumps(args)), (programs, False), f"the programs of {command[:30]!r}, no other word")
+    # A program's name is kept as it is written when it reads as a name: a script named after a client shows.
+    check(shell("echo x; ./plainword.sh")["programs"], ["echo", "plainword.sh"], "a program's name is kept")
     check(rec.shell_args({"command": ["bash", "-lc", "git log --oneline | head -3"]}, None),
           {"programs": ["git log", "head"], "argc": 5, "command_chars": 38}, "codex: a shell's script stands for the shell")
     check(shell("sleep 9", run_in_background=True)["background"], True, "a command in the background")
@@ -645,7 +653,10 @@ def test_places():
                        ("~someone/x", "~*/x"), ("~someone", "~*"), ("~/a", "~/a"), ("/tmp/x", "/tmp/x"), ("/home/", "/home/"), ("rel/a", "rel/a"),
                        (f"{home}/.claude/projects/{slug}-Code-app/memory/MEMORY.md", "~/.claude/projects/~-Code-app/memory/MEMORY.md"),
                        (f"/tmp/.claude/projects/{slug}/memory/MEMORY.md", "/tmp/.claude/projects/~/memory/MEMORY.md"),
-                       (f"/tmp/projects/{slug}x/y", f"/tmp/projects/{slug}x/y")):
+                       (f"/tmp/projects/{slug}x/y", f"/tmp/projects/{slug}x/y"),
+                       # the folder of an agent's task output, named after the home folder too
+                       (f"/tmp/claude-1000/{slug}-Code-app/tasks/b1.output", "/tmp/claude-1000/~-Code-app/tasks/b1.output"),
+                       (f"/tmp/a{slug}/x", f"/tmp/a{slug}/x")):
         check(red.place(path, 300), want, f"a path from ~, no user's name: {path[-30:]}")
     check(red.place(None, 300), None, "only strings")
     (Path(home) / ".git").mkdir()
@@ -671,19 +682,22 @@ UNPLANTED = ("hook_event_name", "hookEventName", "tool_name", "toolName", "name"
 
 def planted(value, key: str, canary: str, path: str):
     """`value` with a canary in every other string: `path` where a path stands, a patch that adds
-    `path` with the canary where a patch stands, a command line that echoes the canary where a
-    command stands, the canary itself anywhere else."""
+    `path` with the canary where a patch stands, a command line with the canary in every place
+    but a program's where a command stands, the canary itself anywhere else."""
     patch = f"*** Begin Patch\n*** Add File: {path}\n+{canary}\n*** End Patch"
+    # after a `$(..)`, inside `$((..))` and `name=(..)`, after a subshell: none of it runs a program
+    command = (f"echo {canary} $(date) {canary} && echo $(({canary})) {canary} && names=({canary}) && (true) > {canary} "
+               f"&& echo a$(pwd){canary} {canary} > {path}")
     if isinstance(value, dict):
         return {k: v if k in UNPLANTED else planted(v, k, canary, path) for k, v in value.items()}
     if isinstance(value, list):
         if key in ("command", "cmd") and value and all(isinstance(v, str) for v in value):
-            return ["apply_patch", patch] if value[0] == "apply_patch" else ["bash", "-lc", f"echo {canary}"]
+            return ["apply_patch", patch] if value[0] == "apply_patch" else ["bash", "-lc", command]
         return [planted(v, key, canary, path) for v in value]
     if not isinstance(value, str):
         return value
     if key in ("command", "cmd", "CommandLine"):
-        return patch if value.startswith("*** Begin Patch") else f"echo {canary} > out.txt"
+        return patch if value.startswith("*** Begin Patch") else command
     if any(part in key for part in ("path", "Path", "file", "File", "dir", "Dir")):
         return path
     if key == "url":  # the host is kept: the canary goes in every other part
@@ -694,8 +708,9 @@ def planted(value, key: str, canary: str, path: str):
 def test_privacy(tmp: Path):
     """Every string of every event, for each agent and each tool class, holds a canary: fuzzed
     tokens, text, the user's name, this computer's name, a path in another user's home. None of
-    it may reach the log, but a path, written from `~` and with no user's name. The user's name,
-    the computer's name and the home folder are this run's own, never written down here."""
+    it may reach the log, but a path, written from `~` and with no user's name, and the phrase of a
+    brain search, the one free text the log keeps. The user's name, the computer's name and the
+    home folder are this run's own, never written down here."""
     user, host = REAL_USER, REAL_HOST
     rng = random.Random(20261205)
     pick = lambda chars, n: "".join(rng.choice(chars) for _ in range(n))
@@ -704,12 +719,15 @@ def test_privacy(tmp: Path):
               "xoxb-" + pick("0123456789", 12) + "-" + pick(alnum, 20), "glpat-" + pick(alnum, 24), pick("0123456789abcdef", 40),
               "eyJ" + pick(alnum, 20) + "." + pick(alnum, 20) + "." + pick(alnum, 20)]
     canary = f"PRIVATE-TEXT draft for {host} by {user} at {REAL_HOME}/notes and /home/{user}/notes {' '.join(tokens)}"
-    # paths in another user's home, in the three ways one is written; the folder never exists
-    paths = [f"/home/{user}/.atlas-selftest-none/notes.md", f"/Users/{user}/.atlas-selftest-none/notes.md", f"~{user}/.atlas-selftest-none/notes.md"]
     box = Box(tmp, "privacy")
     home = box.root / "home"
     (home / "proj").mkdir()
     work = str(home / "proj")
+    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in str(home))
+    # paths in another user's home, in the three ways one is written, and a folder named after this
+    # home as an agent names its task output, each with a token as its file name; none exists
+    paths = [f"/home/{user}/.atlas-selftest-none/{{}}.md", f"/Users/{user}/.atlas-selftest-none/{{}}.md", f"~{user}/.atlas-selftest-none/{{}}.md",
+             f"/tmp/claude-1000/{slug}-proj/tasks/{{}}.output"]
     events = (claude_events(work, f"{work}/t.jsonl", f"{work}/a.jsonl") + codex_events(work, f"{work}/rollout-1.jsonl")
               + grok_events(work) + agy_events(work, f"{work}/t.jsonl"))
     events += [{"hook_event_name": "PostToolUse", "session_id": "s", "turn_id": "t", "tool_name": "shell", "cwd": work,
@@ -718,21 +736,41 @@ def test_privacy(tmp: Path):
                {"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "NotebookEdit", "tool_input": {"notebook_path": "x", "new_source": "y"}},
                {"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "tool_input": {"skill": "x"}, "error": "e"}]
     for i, event in enumerate(events):
-        box.sh(planted(event, "", canary, paths[i % 3]))
+        box.sh(planted(event, "", canary, paths[i % 4].format(tokens[i % 8])))
     text = log_text(box.data)
     check(text.count("\n"), sum(rec.build(event, "box-a") is not None for event in events), "privacy: a planted event is logged as the plain one is")
-    for token in tokens:
-        check(token in text, False, f"privacy: a token never reaches the log: {token[:6]}...")
-    for marker, what in (("PRIVATE-TEXT", "free text"), ("draft for", "free text"), (f"/home/{user}", "another home with the name"),
-                         (f"/Users/{user}", "another home with the name"), (f"~{user}", "another home with the name"),
-                         (REAL_HOME, "the user's home folder"), (str(home), "the home folder's absolute path")):
-        check(marker in text, False, f"privacy: {what} never reaches the log")
-    # a failure shows the lines with the name, the name itself masked
-    if len(user) >= 4:
-        check([line.replace(user, "<user>") for line in text.splitlines() if user in line], [], "privacy: the user's name never reaches the log")
-    if len(host) >= 4:
-        check([line.replace(host, "<host>") for line in text.splitlines() if host in line], [], "privacy: this computer's name never reaches the log")
-    for written in ('"~/proj"', "/home/*/.atlas-selftest-none/notes.md", "/Users/*/.atlas-selftest-none/notes.md", "~*/.atlas-selftest-none/notes.md"):
+    # The brain: the phrase of a search is kept (redacted, capped), in `lookup.query` alone.
+    looked = Box(tmp, "privacy-brain", extra=f"ATLAS_BRAIN_PATH={tmp / 'privacy-brain' / 'home' / 'notes'}\nATLAS_QMD_CMD=/opt/q/qmd\n")
+    brain = looked.root / "home" / "notes"
+    (brain / "inbox").mkdir(parents=True)
+    for event in (dict(hook_event_name="PostToolUse", session_id="b", cwd=str(brain), tool_name="Bash",
+                       tool_input={"command": f"cd {brain} && qmd query '{canary}' -n 5"}, tool_response={"stdout": canary}),
+                  dict(hook_event_name="PostToolUse", session_id="b", cwd=str(looked.root / "home"), tool_name="Bash",
+                       tool_input={"command": f"grep -rn '{canary}' {brain}"}, tool_response={"stdout": canary}),
+                  dict(hook_event_name="PostToolUse", session_id="b", turn_id="t", cwd=str(brain), tool_name="Bash",
+                       tool_input={"command": f"qmd search '{canary}'"}, tool_response=canary)):
+        looked.sh(event)
+    found = records(looked.data)
+    check(sum(bool(r.get("lookup")) for r in found), 3, "privacy: the brain searches were logged as lookups")
+    check(all("PRIVATE-TEXT" in item["query"] for r in found for item in r["lookup"]), True, "privacy: a brain search keeps its phrase")
+    outside = "\n".join(text for r in found for field, text in leaves(r) if not field.startswith("lookup.query"))
+    texts = {"the events": text, "the brain searches": log_text(looked.data), "a brain search but its phrase": outside}
+    for where, logged in texts.items():
+        for token in tokens:
+            check(token in logged, False, f"privacy: {where}: a token never reaches the log: {token[:6]}...")
+    for where, logged, own in (("the events", texts["the events"], home), ("a brain search but its phrase", outside, looked.root / "home")):
+        for marker, what in (("PRIVATE-TEXT", "free text"), ("draft for", "free text"), (f"/home/{user}", "another home with the name"),
+                             (f"/Users/{user}", "another home with the name"), (f"~{user}", "another home with the name"),
+                             (REAL_HOME, "the user's home folder"), (str(own), "the home folder's absolute path"),
+                             ("".join(c if c.isascii() and c.isalnum() else "-" for c in str(own)), "the home folder as a name")):
+            check(marker in logged, False, f"privacy: {where}: {what} never reaches the log")
+        # a failure shows the lines with the name, the name itself masked
+        if len(user) >= 4:
+            check([line.replace(user, "<user>") for line in logged.splitlines() if user in line], [], f"privacy: {where}: the user's name never reaches the log")
+        if len(host) >= 4:
+            check([line.replace(host, "<host>") for line in logged.splitlines() if host in line], [], f"privacy: {where}: this computer's name never reaches the log")
+    for written in ('"~/proj"', "/home/*/.atlas-selftest-none/[redacted].md", "/Users/*/.atlas-selftest-none/[redacted].md",
+                    "~*/.atlas-selftest-none/[redacted].md", "/tmp/claude-1000/~-proj/tasks/[redacted].output"):
         check(written in text, True, f"privacy: a path is written from ~ and with no user's name: {written}")
 
 
@@ -835,7 +873,7 @@ def test_units(tmp: Path):
     web = lambda url: {k: v for k, v in rec.web_args({"url": url}, None).items() if v is not None}
     check([web(u) for u in ("https://hooks.slack.com/services/T00000000/B00000000/plainword", "https://bob:pw@example.com:8443/a?b=c#d",
                             "https://" + "a" * 5000, "not a url", "https://[::1/x")],
-          [{"host": "hooks.slack.com"}, {"host": "example.com:8443"}, {"host": "…"}, {}, {}],
+          [{"host": "hooks.slack.com"}, {"host": "example.com:8443"}, {"host": "[redacted]"}, {}, {}],
           "a fetched address is its host: never its path, query, fragment or user part")
     # Events the log does not keep, and input that is not an event.
     for name in ("PreToolUse", "Stop", "Notification", "PreCompact", None, 5):

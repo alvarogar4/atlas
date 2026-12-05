@@ -484,7 +484,7 @@ def web_args(data: dict, response) -> dict:
     url = data.get("url")
     if isinstance(url, str):
         try:
-            parts = urlsplit(url)
+            parts = urlsplit(url[:red.SCAN])  # only the start of an address is read
             host = (parts.hostname or "") + (f":{parts.port}" if parts.port else "")
         except ValueError:
             host = None

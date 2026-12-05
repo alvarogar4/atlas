@@ -43,8 +43,8 @@ impl Brain {
     }
 }
 
-/// `split(command, partial)`: the simple commands of a command line; Err where Python raises.
-fn split(command: &str, partial: bool) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
+/// `lex(command, partial)`: the shell words and operators of a command line; Err where Python raises.
+fn lex(command: &str, partial: bool) -> Result<Vec<String>, shlex::Unclosed> {
     let mut c = chars(command);
     if c.len() > LOOKUP_SCAN {
         c.truncate(LOOKUP_SCAN);
@@ -53,11 +53,17 @@ fn split(command: &str, partial: bool) -> Result<Vec<Vec<String>>, shlex::Unclos
     }
     let text: String = c.into_iter().collect();
     let text: Vec<char> = text.replace("$'", "'").chars().collect();
-    let tokens = if partial { shlex::tokens_partial(&text) } else { shlex::tokens(&text)? };
+    if partial { Ok(shlex::tokens_partial(&text)) } else { shlex::tokens(&text) }
+}
+
+fn operator(token: &str) -> bool { SEPARATORS.contains(&token) || token.chars().all(|c| ";&|()\n".contains(c)) }
+
+/// `split(command)`: the simple commands of a command line; Err where Python raises.
+fn split(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
     let mut out = vec![];
     let mut current: Vec<String> = vec![];
-    for token in tokens {
-        if SEPARATORS.contains(&token.as_str()) || token.chars().all(|c| ";&|()\n".contains(c)) {
+    for token in lex(command, false)? {
+        if operator(&token) {
             if !current.is_empty() { out.push(std::mem::take(&mut current)) }
         } else {
             current.push(token);
@@ -70,13 +76,48 @@ fn split(command: &str, partial: bool) -> Result<Vec<Vec<String>>, shlex::Unclos
 /// `words(command)`: the simple commands, for the lookups; none for a heredoc or a here-string.
 fn words(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
     if command.contains("<<") { return Ok(vec![]) }
-    split(command, false)
+    split(command)
 }
 
-/// `commands(command)`: the simple commands before the first `<<`, read up to an unclosed quote.
+/// `commands(command)`: the simple commands before the first `<<`, read up to an unclosed quote,
+/// a `(` starting a command of its own; the words of `((..))` and `name=(..)` dropped.
 pub fn commands(command: &str) -> Vec<Vec<String>> {
     let head = command.find("<<").map_or(command, |i| &command[..i]);
-    split(head, true).unwrap_or_default()
+    // `current` and `outer` are indices into `found`, which keeps the commands in the order they
+    // start; `live` is false for the words after a subshell, which Python keeps out of `found`
+    let (mut found, mut live, mut current, mut outer, mut skip): (Vec<Vec<String>>, Vec<bool>, usize, Vec<usize>, i64) =
+        (vec![vec![]], vec![true], 0, vec![], 0);
+    for token in lex(head, true).unwrap_or_default() {
+        if !operator(&token) {
+            if skip == 0 { found[current].push(token) }
+            continue;
+        }
+        let t = chars(&token);
+        for (i, &c) in t.iter().enumerate() {
+            if skip > 0 {
+                skip += match c { '(' => 1, ')' => -1, _ => 0 };
+            } else if c == '(' && (t.get(i + 1) == Some(&'(') || found[current].last().is_some_and(|w| w.ends_with('='))) {
+                skip = 1;
+            } else if c == '(' {
+                outer.push(current);
+                found.push(vec![]);
+                live.push(true);
+                current = found.len() - 1;
+            } else if c == ')' && !outer.is_empty() {
+                current = outer.pop().unwrap();
+                if found[current].is_empty() {
+                    found.push(vec![]);
+                    live.push(false);
+                    current = found.len() - 1;
+                }
+            } else {
+                found.push(vec![]);
+                live.push(true);
+                current = found.len() - 1;
+            }
+        }
+    }
+    found.into_iter().zip(live).filter(|(argv, live)| *live && !argv.is_empty()).map(|(argv, _)| argv).collect()
 }
 
 const TAKES: &[&str] = &["-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type"];

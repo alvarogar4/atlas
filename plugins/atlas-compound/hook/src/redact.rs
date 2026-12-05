@@ -187,14 +187,14 @@ pub fn place(path: &str, limit: usize) -> String {
         }
     }
     if home.starts_with('/') {
-        let slug: String = format!("/projects/{}", home.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
+        let slug: String = format!("/{}", home.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
         let mut out = String::new();
         let mut i = 0;
         while let Some(k) = path[i..].find(&slug) {
             let found = i + k;
             let after = found + slug.len();
             out.push_str(&path[i..found]);
-            out.push_str(if after == path.len() || path[after..].starts_with(['-', '/']) { "/projects/~" } else { &slug });
+            out.push_str(if after == path.len() || path[after..].starts_with(['-', '/']) { "/~" } else { &slug });
             i = after;
         }
         out.push_str(&path[i..]);

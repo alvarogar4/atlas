@@ -257,8 +257,9 @@ HOMES = ("/home/", "/Users/")  # where the home folders of other users are, whos
 def place(path, limit: int):
     """A path as the log may hold it: from `~` under the home folder, with no user's name past it,
     then keep(). Another user's home folder (`/home/<name>`, `/Users/<name>`, `~<name>`) loses the
-    name to `*`, and so does the home folder written as Claude Code names a project's folder in
-    `~/.claude/projects/` (every character but a letter or a digit made `-`)."""
+    name to `*`. A folder named after the home folder as Claude Code names a project's folder
+    (every character but a letter or a digit made `-`, as in `~/.claude/projects/-home-<name>-x`)
+    starts with `~` in its place."""
     if not isinstance(path, str):
         return None
     home = os.path.expanduser("~").rstrip("/")
@@ -274,12 +275,13 @@ def place(path, limit: int):
                 path = base + "*" + (path[slash:] if slash >= 0 else "")
                 break
     if home.startswith("/"):
-        slug = "/projects/" + "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
+        # a folder named after the home folder, `/` made `-` (Claude Code's projects/, its task output)
+        slug = "/" + "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
         out, i = [], 0
         while (found := path.find(slug, i)) >= 0:
             after = found + len(slug)
             out.append(path[i:found])
-            out.append("/projects/~" if after == len(path) or path[after] in "-/" else slug)
+            out.append("/~" if after == len(path) or path[after] in "-/" else slug)
             i = after
         path = "".join(out) + path[i:]
     return keep(path, limit)

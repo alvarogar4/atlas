@@ -59,10 +59,10 @@ class Brain:
         return any(s and s in text for s in self.spellings)
 
 
-def split(command: str, partial: bool = False) -> list:
-    """The simple commands of a command line as shell words. Only the start of a long command is
+def lex(command: str, partial: bool = False) -> list:
+    """The shell words and operators of a command line. Only the start of a long command is
     read. $'..' quoting becomes '..'. An unclosed quote or a backslash at the end raises
-    ValueError; with `partial`, the reading stops there and keeps the words before it (a commit
+    ValueError; with `partial`, the reading stops there and keeps the tokens before it (a commit
     message opened with `"$(cat <<'EOF'` still gives `git commit -m`)."""
     if len(command) > SCAN:
         command = command[:SCAN]
@@ -72,18 +72,30 @@ def split(command: str, partial: bool = False) -> list:
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""
-    found, current = [], []
+    found = []
     try:
         for token in lexer:
-            if token in SEPARATORS or set(token) <= set(";&|()\n"):
-                if current:
-                    found.append(current)
-                current = []
-            else:
-                current.append(token)
+            found.append(token)
     except ValueError:
         if not partial:
             raise
+    return found
+
+
+def operator(token: str) -> bool:
+    return token in SEPARATORS or set(token) <= set(";&|()\n")
+
+
+def split(command: str) -> list:
+    """The simple commands of a command line as shell words."""
+    found, current = [], []
+    for token in lex(command):
+        if operator(token):
+            if current:
+                found.append(current)
+            current = []
+        else:
+            current.append(token)
     if current:
         found.append(current)
     return found
@@ -97,8 +109,34 @@ def words(command: str) -> list:
 
 def commands(command: str) -> list:
     """The simple commands of a command line, for the programs it runs: what stands before its
-    first `<<` (a heredoc or a here-string carries text), read up to an unclosed quote."""
-    return split(command.partition("<<")[0], partial=True)
+    first `<<` (a heredoc or a here-string carries text), read up to an unclosed quote. A `(`
+    starts a command of its own (a subshell, `$(..)`, `<(..)`) and the words after its `)` go on
+    with the command it stood in; `((..))` and `name=(..)` hold no command, and their words are
+    dropped."""
+    current, outer, skip = [], [], 0
+    found = [current]
+    for token in lex(command.partition("<<")[0], partial=True):
+        if not operator(token):
+            if not skip:
+                current.append(token)
+            continue
+        for i, c in enumerate(token):
+            if skip:
+                skip += {"(": 1, ")": -1}.get(c, 0)
+            elif c == "(" and (token.startswith("((", i) or (current and current[-1].endswith("="))):
+                skip = 1  # arithmetic or an array: words, no command
+            elif c == "(":
+                outer.append(current)
+                current = []
+                found.append(current)
+            elif c == ")" and outer:
+                current = outer.pop()
+                if not current:  # after a subshell: redirections, no command
+                    current = []
+            else:
+                current = []
+                found.append(current)
+    return [argv for argv in found if argv]
 
 
 def first_operand(args, takes_value=("-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type")):
