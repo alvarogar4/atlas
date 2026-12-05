@@ -107,6 +107,11 @@ def cookbook() -> list:
     return found
 
 
+def private(state: Path, repo: Path, plugin, *parts) -> Path:
+    """cc.private_dir(repo, plugin, *parts) for a tool that runs with XDG_STATE_HOME=state."""
+    return state.joinpath("atlas", "compound", "repos", repo.name, plugin or cc.WHOLE_CHECKOUT, *parts)
+
+
 class World:
     """A throwaway config and the folders it names; run() starts the tool in it."""
 
@@ -123,6 +128,10 @@ class World:
 
     def write(self):
         self.cfg.write_text("\n".join(self.lines) + "\n", encoding="utf-8")
+
+    def private(self, plugin, *parts) -> Path:
+        """A private folder of the world's checkout, as its tools see it."""
+        return private(self.root / "state", self.repo, plugin, *parts)
 
     def env(self, path=None, **more) -> dict:
         return {"PATH": os.environ.get("PATH", "") if path is None else path, "HOME": str(self.root / "home"),
@@ -330,13 +339,13 @@ def eval_run(folder: Path, manifest: dict, trials: list = (), pairs: list = ()):
         (folder / "derived" / name).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
 
-def generate_evals(world: World, source: Path):
-    """Runs in both places a run can live: beside the plugin's source, and in compound's own data
+def generate_evals(world: World):
+    """Runs in both places a run can live: in the plugin's private folder, and in compound's own data
     folder for a plugin that no configured checkout holds."""
     head = dict(machine="laptop", plugin="demo-plugin", suite="demo")
     row = lambda run, **f: dict(head, run_id=run, kind="lookup", split="dev", rep=1, **f)
     first = "2030-01-02-0900-demo"
-    eval_run(cc.local_dir(source, "evals", "laptop", first, create=False), dict(
+    eval_run(world.private("demo-plugin", "evals", "laptop", first), dict(
         head, run_id=first, scorer="retrieval", status="complete", complete=True, started="2030-01-02T09:00:00Z",
         ended="2030-01-02T09:30:00Z", versions={"main": {"kind": "ref"}, "pr": {"kind": "worktree"}},
         agents={"claude": {"cli": "1.0", "model": "claude-test-9"}}, baseline="main", primary="claude", reps=1, cases=2),
@@ -349,12 +358,12 @@ def generate_evals(world: World, source: Path):
                dict(head, run_id=first, level="case", agent="claude", case="c1", rep=None, a="main", b="pr", winner="pr",
                     a_share=0.0, b_share=1.0)])
     second = "2030-01-03-0900-demo"
-    eval_run(cc.local_dir(source, "evals", "laptop", second, create=False), dict(
+    eval_run(world.private("demo-plugin", "evals", "laptop", second), dict(
         head, run_id=second, scorer="retrieval", status="running", complete=False, started="2030-01-03T09:00:00Z", ended=None,
         versions={"main": {"kind": "ref"}}, agents={"claude": {"cli": "1.0", "model": "claude-test-9"}}),
         trials=[row(second, agent="claude", version="main", case="c1", status="ok", secs=9.0, passed=True, found="one")],
         pairs=[dict(head, run_id=second, level="case", agent="claude", case="c1", rep=None, a="main", b="pr", winner="main")])
-    broken = cc.local_dir(source, "evals", "laptop", "2030-01-05-0900-demo", create=False)
+    broken = world.private("demo-plugin", "evals", "laptop", "2030-01-05-0900-demo")
     broken.mkdir(parents=True)
     (broken / "manifest.json").write_text('{"run_id": "2030-01-05-0900-demo", "complete": tr', encoding="utf-8")
     loose = "2030-01-04-0900-loose"
@@ -413,9 +422,9 @@ def entry(folder: Path, session: str, issue_session: str = None, agent: str = "C
     return path
 
 
-def generate_feedback(world: World, source: Path):
+def generate_feedback(world: World):
     """Entries as the feedback tool writes them, one per status, and two it did not write."""
-    folder = cc.local_dir(source, "feedback", "laptop", create=False)
+    folder = world.private("demo-plugin", "feedback", "laptop")
     url = "https://github.com/example/tool-shed/issues/"
     entry(folder, S1, id="ab12cd34", status="pending", created="2030-01-05T10:00:00Z", plugin="demo-plugin",
           title="The skill missed a step: twice", issue_url=url + "12", issue_number=12)
@@ -424,9 +433,9 @@ def generate_feedback(world: World, source: Path):
           pr="https://github.com/example/tool-shed/pull/11", applied="2030-01-04T08:00:00Z")
     entry(folder, "not known", id="ef56ab12", status="dismissed", created="2030-01-02T08:00:00Z", plugin="demo-plugin",
           category="other", title="Not a problem", reason="not a problem after all", dismissed="2030-01-02T09:00:00Z")
-    entry(cc.local_dir(world.repo, "feedback", "laptop", create=False), "not known", id="0a1b2c3d", status="draft",
+    entry(world.private(None, "feedback", "laptop"), "not known", id="0a1b2c3d", status="draft",
           created="2030-01-01T08:00:00Z", category="missing-context", title="About the checkout")
-    other = cc.local_dir(world.repo, "feedback", "server", create=False)
+    other = world.private(None, "feedback", "server")
     other.mkdir(parents=True)
     (other / "2030-01-06-odd-entry.md").write_text(
         "---\nstatus: 'fixed'\ndate: 2030-01-06\nthis line is not a field\nissue: https://github.com/example/tool-shed/issues/7\n"
@@ -487,24 +496,24 @@ def test_units(tmp: Path):
     check(pull.plan(["-n", "host:state/logs/server", str(logs)], own, allowed)[2], True, "a dry run")
     check(pull.plan(["host:state/logs/server", str(tmp / "pull" / "via-link")], own, allowed)[1], logs / "server",
           "a local folder given through a link: rsync gets its real path")
-    # A link from the data folder (or a plugin's source) down to the folder written into: refused,
-    # even when the link leads to a folder with the right name.
+    # A link from the data folder (or a checkout's private folder) down to the folder written into:
+    # refused, even when the link leads to a folder with the right name.
     data = tmp / "pull3" / "data"
-    source = tmp / "pull3" / "tool-shed" / "plugins" / "demo"
-    for folder in (data, tmp / "pull3" / "outside" / "logs", tmp / "pull3" / "outside" / ".local" / "feedback", source):
+    shelf = private(tmp / "pull3" / "state", tmp / "tool-shed", None).parent
+    for folder in (data, tmp / "pull3" / "outside" / "logs", tmp / "pull3" / "outside" / "demo" / "feedback", shelf):
         folder.mkdir(parents=True)
     (data / "logs").symlink_to(tmp / "pull3" / "outside" / "logs")
-    (source / ".local").symlink_to(tmp / "pull3" / "outside" / ".local")
-    found = dict(data=data, log_root=data, logs=data / "logs", evals=[], feedback=[dict(plugin="demo", folder=source / ".local" / "feedback")])
+    (shelf / "demo").symlink_to(tmp / "pull3" / "outside" / "demo")
+    found = dict(data=data, log_root=data, logs=data / "logs", evals=[], feedback=[dict(plugin="demo", folder=shelf / "demo" / "feedback")])
     linked, root = pull.folders(found)
-    for label, local in (("a log folder that is a link", data / "logs"), ("a .local folder that is a link", source / ".local" / "feedback")):
+    for label, local in (("a log folder that is a link", data / "logs"), ("a plugin's private folder that is a link", shelf / "demo" / "feedback")):
         try:
             pull.plan([f"host:x/{local.name}/server", str(local)], own, linked, root)
         except ValueError as exc:
             refused = "is a link" in str(exc)
         else:
             refused = False
-        check(refused, True, f"pull refuses {label} below the data folder or the source")
+        check(refused, True, f"pull refuses {label} below the data folder or the checkout's private folder")
     real = tmp / "pull" / "src-real" / "logs"
     (real / "server").mkdir(parents=True)
     (real / "box-c").symlink_to(tmp / "pull" / "elsewhere")
@@ -593,7 +602,7 @@ def test_loaders(tmp: Path):
 
     # Two checkouts that both list a plugin: the feedback beside each of them is read.
     world = World(tmp, "two-checkouts")
-    first = world.marketplace(skills=("demo",))
+    world.marketplace(skills=("demo",))
     second_repo = world.root / "fork"
     shutil.copytree(world.repo, second_repo, ignore=shutil.ignore_patterns(".git"))
     subprocess.run(["git", "-C", str(second_repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
@@ -612,11 +621,16 @@ def test_loaders(tmp: Path):
     check(moved, found["logs"], "the log is read where the hook writes it: an exported ATLAS_COMPOUND_DATA does not move it")
     check([f["folder"] for f in exported["evals"] if f["place"] == "data"], [second_repo / "exported" / "evals"],
           "runs of an unconfigured plugin are read where the eval writer puts them: an exported ATLAS_COMPOUND_DATA moves those")
-    second = second_repo / "plugins" / "demo-plugin"
+    state = tmp / "state"  # sources() ran in this process
     check([(f["plugin"], f["folder"]) for f in found["feedback"]],
-          [(None, world.repo / ".local" / "feedback"), (None, second_repo / ".local" / "feedback"),
-           ("demo-plugin", first / ".local" / "feedback"), ("demo-plugin", second / ".local" / "feedback")],
-          "feedback is read beside the plugin in every checkout that lists it, each folder once")
+          [(None, private(state, world.repo, None, "feedback")), (None, private(state, second_repo, None, "feedback")),
+           ("demo-plugin", private(state, world.repo, "demo-plugin", "feedback")),
+           ("demo-plugin", private(state, second_repo, "demo-plugin", "feedback"))],
+          "feedback is read from the private folder of the plugin in every checkout that lists it, each folder once")
+    check([(f["plugin"], f["folder"]) for f in found["evals"] if f["place"] == "plugin"],
+          [("demo-plugin", private(state, world.repo, "demo-plugin", "evals"))], "eval runs of a plugin: from its private folder")
+    check([f["folder"] for f in found["evals"] + found["feedback"] if f["folder"].is_relative_to(world.repo)], [],
+          "nothing is read from inside a checkout")
 
     # The sweep: a stale work folder is removed only when it holds the mark its query wrote.
     temp = tmp / "sweep"
@@ -822,8 +836,8 @@ def test_generated(tmp: Path, queries: list, now: float):
     world = World(tmp, "generated", data_name="da'ta [1] *x")  # a data folder DuckDB would read as a pattern
     source = world.marketplace()
     other = generate(world, tmp, now)
-    generate_evals(world, source)
-    generate_feedback(world, source)
+    generate_evals(world)
+    generate_feedback(world)
     before = tree(world.root)
 
     # events: every record, typed; the lines that are not records are skipped.
@@ -960,15 +974,15 @@ def test_generated(tmp: Path, queries: list, now: float):
     check((found["log"]["files"], list(found["log"]["machines"]), found["plugins"]),
           (5, ["laptop"], {"demo-plugin": str(source)}), "--paths: the log and the configured plugins")
     check([(e["plugin"], e["place"], e["folder"], e["runs"], e["complete"], e["not_loaded"], e["unreadable"]) for e in found["evals"]],
-          [("demo-plugin", "plugin", str(source / ".local" / "evals"), 2, 1, 0, 1), (None, "data", str(world.data / "evals"), 3, 3, 1, 0)],
+          [("demo-plugin", "plugin", str(world.private("demo-plugin", "evals")), 2, 1, 0, 1), (None, "data", str(world.data / "evals"), 3, 3, 1, 0)],
           "--paths: both places eval runs live in")
     check([(f["plugin"], f["folder"], f["entries"]) for f in found["feedback"]],
-          [(None, str(world.repo / ".local" / "feedback"), 3), ("demo-plugin", str(source / ".local" / "feedback"), 3)], "--paths: feedback")
+          [(None, str(world.private(None, "feedback")), 3), ("demo-plugin", str(world.private("demo-plugin", "feedback")), 3)], "--paths: feedback")
     loose = world.data / "evals" / "loose-plugin" / "laptop" / "2030-01-04-0900-loose" / "derived" / "trials.jsonl"
     partial = f"derived file of an eval run: a line that is not a JSON object, or {query.UNSOUND}, so {query.PARTIAL}"
     check([(e["reason"], e["count"], e["example"]) for e in found["skipped"]],
           [(partial, 1, str(loose)),
-           ("eval manifest: not a JSON object", 1, str(source / ".local" / "evals" / "laptop" / "2030-01-05-0900-demo" / "manifest.json"))],
+           ("eval manifest: not a JSON object", 1, str(world.private("demo-plugin", "evals") / "laptop" / "2030-01-05-0900-demo" / "manifest.json"))],
           "--paths: the input files left out, and why")
 
     # Every cookbook query runs, and the ones the brief names give the right answer.
@@ -1026,7 +1040,7 @@ def test_generated(tmp: Path, queries: list, now: float):
     check((json.loads(done.stdout), done.stderr.splitlines()), ([{"n": 8}], [
         f"{NOTE}1 file(s), {partial}. One of them: {loose}",
         f"{NOTE}1 file(s), eval manifest: not a JSON object. One of them: "
-        f"{source / '.local' / 'evals' / 'laptop' / '2030-01-05-0900-demo' / 'manifest.json'}"]),
+        f"{world.private('demo-plugin', 'evals') / 'laptop' / '2030-01-05-0900-demo' / 'manifest.json'}"]),
           "the rows, and one line on stderr per kind of input file left out")
     odd = "\u2026 \u2192 \u00e9"  # text in and out is UTF-8, also under a locale that cannot write it
     done = subprocess.run([sys.executable, "-I", str(HERE / "query.py"), "--json", "-"], input=f"SELECT '{odd}' AS x".encode("utf-8"),
@@ -1073,12 +1087,12 @@ def test_pull(tmp: Path) -> int:
     if not shutil.which("rsync"):
         return 1
     world = World(tmp, "pull-run")
-    source = world.marketplace(skills=("demo",))
+    world.marketplace(skills=("demo",))
     far = tmp / "pull-run-server" / "feedback" / "server"
     far.mkdir(parents=True)
     name = "2030-01-01-from-the-server-0000eeee.md"
     (far / name).write_text("---\nid: 0000eeee\nstatus: draft\n---\n", encoding="utf-8")
-    mine = source / ".local" / "feedback"
+    mine = world.private("demo-plugin", "feedback")
     mine.mkdir(parents=True)
     pulled = lambda **more: world.run(str(far), str(mine), tool="pull.py", **more)
     # A shell that exports another tag than the config file's: the feedback and eval tools of that
@@ -1088,9 +1102,12 @@ def test_pull(tmp: Path) -> int:
           "pull refuses a shell whose exported ATLAS_MACHINE is not the config file's")
     check(json.loads(world.run("--paths", ATLAS_MACHINE="server").stdout)["machine"], "laptop",
           "--paths shows this machine's tag from the config file, not an exported one")
-    # Inside a git checkout: a tracked file under the tag folder, on the disk or deleted from it, and
-    # a tag folder git does not ignore, are refused.
-    git = lambda *args: subprocess.run(["git", "-C", str(world.repo), *args], check=True, capture_output=True, env=cc.git_env())
+    # A state folder that sits in a git checkout: a tracked file under the tag folder, on the disk or
+    # deleted from it, and a tag folder git does not ignore, are refused.
+    holder = world.root / "state"
+    git = lambda *args: subprocess.run(["git", "-C", str(holder), *args], check=True, capture_output=True, env=cc.git_env())
+    git("init", "-q", "-b", "main")
+    (holder / ".gitignore").write_text("atlas/\n", encoding="utf-8")
     (mine / "server").mkdir()
     (mine / "server" / name).write_text("tracked\n", encoding="utf-8")
     git("add", "-f", "--", str(mine / "server" / name))
@@ -1101,10 +1118,10 @@ def test_pull(tmp: Path) -> int:
     done = pulled()
     check((done.returncode, (mine / "server").exists()), (2, False), "pull refuses a tag folder whose tracked file was deleted from the disk")
     git("rm", "-q", "-r", "--cached", "--", str(mine / "server"))
-    (world.repo / ".gitignore").write_text("", encoding="utf-8")
+    (holder / ".gitignore").write_text("", encoding="utf-8")
     done = pulled()
     check((done.returncode, "ignore" in done.stderr, (mine / "server").exists()), (2, True, False), "pull refuses a folder git does not ignore")
-    (world.repo / ".gitignore").write_text(".local/\n", encoding="utf-8")
+    (holder / ".gitignore").write_text("atlas/\n", encoding="utf-8")
     done = pulled()
     check((done.returncode, (mine / "server" / name).read_text(encoding="utf-8")), (0, (far / name).read_text(encoding="utf-8")),
           "pull into an ignored folder with no tracked file: the other machine's entry arrives")
@@ -1263,7 +1280,7 @@ def test_edges(tmp: Path, queries: list):
         log.add(now + 30 + n, make(twin, "UserPromptSubmit", "/w", prompt="/twin-check go"))
         log.add(now + 32 + n, make(twin, "PostToolUse", "/w", tool_use_id=f"tw-{n}", **read))
         log.add(now + 34 + n, make(twin, "PostToolUse", "/w", tool_use_id=f"tl-{n}", **load))
-    entry(cc.local_dir(source, "feedback", "laptop", create=False), twin, agent="Codex", id="0000ffff", status="draft",
+    entry(world.private("demo-plugin", "feedback", "laptop"), twin, agent="Codex", id="0000ffff", status="draft",
           created="2030-01-05T10:00:00Z", plugin="demo-plugin", title="Seen in the Codex session")
     asked = dict(queries)
     loads = world.rows(asked["Which skills were loaded each day?"])
@@ -1282,7 +1299,7 @@ def test_edges(tmp: Path, queries: list):
 def test_broken(tmp: Path):
     """Input files that no tool writes: each is left out and said so, and the query still runs."""
     world = World(tmp, "broken")
-    source = world.marketplace()
+    world.marketplace()
     log, now = Log(world.data, "laptop"), time.time() - DAY
     healthy = "77777777-aaaa-4bbb-8ccc-000000000007"
     log.add(now, claude(healthy, "UserPromptSubmit", "/w", prompt="still here"))
@@ -1292,7 +1309,7 @@ def test_broken(tmp: Path):
     os.mkfifo(month / "pipe.jsonl")
     (month / "link.jsonl").symlink_to(next(outside.rglob("*.jsonl")))
     (world.data / "logs" / "box-z").symlink_to(outside / "logs" / "laptop")  # a machine folder that is a link: not read
-    runs = cc.local_dir(source, "evals", "laptop", create=False)
+    runs = world.private("demo-plugin", "evals", "laptop")
     for run_id in ("deep", "pipe", "linked", "odd-values", "large", "surrogate"):
         (runs / run_id / "derived").mkdir(parents=True)
     for run_id in ("odd-values", "large"):
@@ -1311,7 +1328,7 @@ def test_broken(tmp: Path):
     (runs / "large" / "manifest.json").write_text(json.dumps(dict(run_id="large", complete=True)), encoding="utf-8")
     row = json.dumps(dict(agent="claude", case="c", status="ok", passed=True)) + "\n"
     (runs / "large" / "derived" / "trials.jsonl").write_text(row * (query.READ_MAX // len(row) + 1), encoding="utf-8")
-    entries = cc.local_dir(source, "feedback", "laptop", create=False)
+    entries = world.private("demo-plugin", "feedback", "laptop")
     entries.mkdir(parents=True)
     os.mkfifo(entries / "2030-01-01-pipe-0000aaaa.md")
     (entries / "2030-01-02-folder-0000cccc.md").mkdir()

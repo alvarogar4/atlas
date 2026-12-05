@@ -286,15 +286,15 @@ def sources() -> dict:
         machine = cc.machine(env=False)  # as the log hook reads it: an ATLAS_MACHINE exported in a shell is not this machine's tag
     except cc.ConfigError as exc:
         raise Stop(f"The Atlas config cannot be used: {exc}") from exc
-    evals = [dict(plugin=plugin, place="plugin", folder=cc.local_dir(source, "evals", create=False), depth=2)
-             for plugin, (source, _) in sorted(plugins.items())]
+    evals = [dict(plugin=plugin, place="plugin", folder=cc.private_dir(repo, plugin, "evals", create=False), depth=2)
+             for plugin, (_, repo) in sorted(plugins.items())]
     evals.append(dict(plugin=None, place="data", folder=runs / "evals", depth=3))  # runs of a plugin with no configured source
-    # Entries about a checkout as a whole sit at its root, entries about a plugin beside its
-    # source, in every checkout that lists it (the feedback tool may write to any of them). A
-    # checkout that is one plugin is both: its folder is listed once, under the plugin.
-    owners = {cc.local_dir(root, "feedback", create=False): None for root in repos}
+    # Entries sit in the private folder of each checkout: about the checkout as a whole in its
+    # own folder, about a plugin in the plugin's, for every checkout that lists it (the feedback
+    # tool may write to any of them). Two checkouts with one folder name share it: listed once.
+    owners = {cc.private_dir(root, None, "feedback", create=False): None for root in repos}
     for root in repos:
-        owners.update({cc.local_dir(source, "feedback", create=False): plugin for plugin, source in sorted(cc.catalog(root).items())})
+        owners.update({cc.private_dir(root, plugin, "feedback", create=False): plugin for plugin in sorted(cc.catalog(root))})
     feedback = [dict(plugin=plugin, folder=folder) for folder, plugin in owners.items()]
     return dict(config=cc.config_path(), machine=machine, data=data, log_root=logs, logs=logs / "logs", evals=evals, feedback=feedback,
                 plugins={plugin: source for plugin, (source, _) in sorted(plugins.items())})
@@ -467,7 +467,7 @@ def issue_number(meta: dict):
 
 
 def feedback_rows(places: list) -> list:
-    """One row per feedback entry: <source>/.local/feedback/<machine>/<file>.md, read from its
+    """One row per feedback entry: <private folder>/feedback/<machine>/<file>.md, read from its
     frontmatter. The fields this depends on are listed in ../reference/schema.md."""
     rows = []
     for place in places:

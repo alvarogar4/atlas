@@ -15,8 +15,8 @@ no named pipe), refuses rsync's daemon syntax and a local source with a link in 
 refuses to write into this machine's own folder: this machine's tag is read from the config file,
 as the log hook reads it, and a shell that exports another ATLAS_MACHINE is refused, because the
 feedback and eval tools run from it write under that tag. It writes only into a folder that
-analytics reads, by its real path, with no link from the data folder, the plugin's source or the
-checkout down to it, and, inside a git checkout, only where git ignores what arrives and tracks
+analytics reads, by its real path, with no link from the data folder or the checkout's private
+folder down to it, and, inside a git checkout, only where git ignores what arrives and tracks
 no file. The data moves between two machines of the user and nowhere else.
 """
 import sys
@@ -55,7 +55,7 @@ def folders(found: dict) -> tuple:
     the real path of the folder whose subfolders may be written into too): the log's folder, every
     folder of eval runs and of feedback that analytics reads, and the data folder's evals/<plugin>/
     for a plugin no configured checkout holds. Each is checked from its root down (the data folder,
-    a plugin's source, a checkout), before any link in it is followed: a folder reached through a
+    a checkout's private folder), before any link in it is followed: a folder reached through a
     link could be anywhere."""
     places = [(found["log_root"], found["logs"]), (found["data"], found["data"] / "evals")] + [
         (p["folder"].parents[1], p["folder"]) for p in found["evals"] + found["feedback"] if p.get("place", "plugin") == "plugin"]
