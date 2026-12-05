@@ -414,6 +414,7 @@ COMMAND_SECRETS = (
     ("curl -nE client.pem:plainword https://example.com", "plainword"), ("curl -pU sam:plainword https://example.com", "plainword"),
     ("curl --proxy-user \\\n  sam:plainword https://example.com", "plainword"), ("curl -U \\\n sam:plainword https://e.com", "plainword"),
     ("python -c 'send({\"password\": \"\"\"plain word\"\"\"})'", "plain word"), ("python -c \"f({'token': '''plain word'''})\"", "plain word"),
+    ("python -c \"send({'password': \\\"\\\"\\\"plain word\\\"\\\"\\\"})\"", "plain word"),
     ("curl https://example.com/123456789:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789ab", "ABCdefGHI"),
 )
 # What those rules must leave alone: a port, a folder flag, a flag of another program, a URL

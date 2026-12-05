@@ -519,6 +519,8 @@ def status_line(on: bool) -> str:
         raise ConfigError(f"{settings} already has another status line; not replacing it. Remove it there first if you want this one")
     script = Path(__file__).resolve().parents[3] / "scripts" / "statusline.sh"
     wanted = {"type": "command", "command": f'"{script}"'} if on else None
+    if on and not (script.is_file() and OUR_STATUS_LINE.fullmatch(wanted["command"])):
+        raise ConfigError(f"No status line script at {script}: it comes with the atlas-compound plugin, not with its skills alone")
     if current == wanted or (not on and current is None):
         return f"unchanged: {settings}"
     if on:

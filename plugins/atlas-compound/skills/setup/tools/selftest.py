@@ -5,6 +5,7 @@ checkouts and the network are never touched.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -367,6 +368,13 @@ def main():
         settings.write_text("{not json")
         check((run("statusline", "on").returncode, settings.read_text()), (1, "{not json"), "settings that are not JSON are left alone")
         check([p.name for p in claude_dir.iterdir()], ["settings.json"], "no temporary file left")
+        # Skills installed alone (no plugin around them): there is no status line script to point at.
+        alone = tmp / "skills-alone" / "skills" / "setup" / "tools"
+        alone.mkdir(parents=True)
+        shutil.copy(cc.__file__, alone / "compound_config.py")
+        settings.unlink()
+        done = subprocess.run([sys.executable, "-I", str(alone / "compound_config.py"), "statusline", "on"], env=env, capture_output=True, text=True)
+        check((done.returncode, settings.exists()), (1, False), "statusline on without the plugin's script: refused, nothing written")
         del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 

@@ -18,7 +18,7 @@ It writes four things, each only after the user's OK to that thing, and nothing 
 - the data folder the user confirmed;
 - in Claude Code, when the user asks for the status line, the one key `statusLine` in Claude Code's user settings, through `compound_config.py statusline on` (and `off` to remove it).
 
-It reads the config through its own tool, the catalog and the git state of each checkout, the state of `gh`, and, to propose checkouts, the list of local marketplaces the user's Claude Code keeps. It reads no other file of an agent.
+It reads the config through its own tool, the catalog and the git state of each checkout, the state of `gh`, and, to propose checkouts, the list of local marketplaces the user's Claude Code keeps. It reads no other file of an agent, apart from Claude Code's user settings when the user asks for the status line.
 
 **`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 

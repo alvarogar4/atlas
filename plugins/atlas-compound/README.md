@@ -42,7 +42,7 @@ The issue, the commits and the pull request carry nothing private. A tool checks
 
 ## Configuration
 
-Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `ATLAS_CONFIG` path starting with `/` names; any other, a `~` path included, is refused): one `KEY=value` per line, no comment after a value. `/atlas-compound:setup` writes these keys, one at a time, and no instruction file or agent settings file is read or changed.
+Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `ATLAS_CONFIG` path starting with `/` names; any other, a `~` path included, is refused): one `KEY=value` per line, no comment after a value. `/atlas-compound:setup` writes these keys, one at a time, and no instruction file or agent settings file is read or changed, apart from the one `statusLine` key when you ask for the status line.
 
 | Key | What it holds |
 | --- | --- |
@@ -103,7 +103,7 @@ Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_
 
 ## Status line
 
-Optional, in Claude Code only: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what Claude Code sends it and nothing else, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings, and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one.
+Optional, in Claude Code only: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what Claude Code sends it and nothing else, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings, and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one. It comes with the plugin only: skills installed alone have no status line.
 
 ## Evals for any plugin
 

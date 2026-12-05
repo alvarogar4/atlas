@@ -24,7 +24,8 @@ WORDS = (r"(?:key|token|secret|password|passwd|pass|auth|credential|cookie|sessi
 # What a rule left in place of a value: no later rule, and no second pass, takes it for a value.
 MARKED = r"\[redacted\]|\[\d+ chars\]"
 # A value: a quoted string (triple-quoted too; the quote may be escaped, as inside a shell string) or one word.
-TRIPLE = r'"""[^\n]*?(?:"""|(?=\n)|\Z)|' + r"'''[^\n]*?(?:'''|(?=\n)|\Z)"  # read before '' or "" takes it for an empty string
+TRIPLE = (r'"""[^\n]*?(?:"""|(?=\n)|\Z)|' + r"'''[^\n]*?(?:'''|(?=\n)|\Z)|"  # read before '' or "" takes it for an empty string
+          + r'\\"\\"\\"[^\n]*?(?:\\"\\"\\"|(?=\n)|\Z)')  # and escaped, inside a shell string: \"\"\"...\"\"\"
 VALUE = r"(?!" + MARKED + r")(?:" + TRIPLE + r"""|\\?"(?:[^"\\\n]|\\[^"])*\\?"|\\?'[^'\n]*\\?'|[^\s"'\\,;&|)}\]]+)"""
 # A value in code: also a string with a prefix (r'...') or a template literal (`...`).
 CODE_VALUE = r"(?!" + MARKED + r")(?:[rRbBuUfF]{1,2}(?=\\?[\"'])|(?=`))?(?:`[^`\n]*`?|" + VALUE + ")"
