@@ -45,6 +45,7 @@ import argparse
 import collections
 import contextlib
 import datetime
+import difflib
 import fcntl
 import getpass
 import hashlib
@@ -378,10 +379,25 @@ def own_entry(entry: Path, verb: str) -> None:
 
 # --- entries -------------------------------------------------------------------------------
 
+LINE_BREAKS = {"\x85": "\\u0085", "\u2028": "\\u2028", "\u2029": "\\u2029"}  # what json.dumps keeps and splitlines() splits at
+
+
 def encode(value) -> str:
+    """A frontmatter value on one line: plain, or a JSON string with every character that could
+    start a new line escaped."""
     text = str(value)
     plain = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _./:#@+-]*", text) and not text.endswith(" ") and ": " not in text
-    return text if plain else json.dumps(text, ensure_ascii=False)
+    if plain:
+        return text
+    quoted = json.dumps(text, ensure_ascii=False)
+    for char, escaped in LINE_BREAKS.items():
+        quoted = quoted.replace(char, escaped)
+    return quoted
+
+
+def one_line(text: str) -> bool:
+    """Whether a text is one line, for every character Python or an editor takes for a line break."""
+    return len(text.splitlines()) <= 1 and not any(char in text for char in "\r\n")
 
 
 def render_entry(meta: dict, private: str, issue_body: str) -> str:
@@ -399,11 +415,16 @@ def parse_entry(path: Path):
         raise Stop(f"{path} cannot be read: {exc.strerror}", 2) from exc
     except UnicodeDecodeError as exc:
         raise Stop(f"{path} is not UTF-8 text: not a feedback entry", 2) from exc
+    return parse_entry_text(text, path)
+
+
+def parse_entry_text(text: str, path="the entry"):
+    """parse_entry() on an entry's text."""
     m = re.match(r"---\n(.*?)\n---\n?(.*)\Z", text, re.S)
     if not m:
         raise Stop(f"{path} has no frontmatter: not a feedback entry", 2)
     meta = {}
-    for line in m.group(1).splitlines():
+    for line in m.group(1).split("\n"):  # only a newline ends a field: never a U+2028 inside a value
         key, sep, value = line.partition(":")
         if not sep or not key.strip():
             continue
@@ -538,10 +559,10 @@ HOME = [re.compile(p, re.I) for p in (
     r"(?<![\w/.~$-])~(?:[a-z][\w.-]*)?/" + END + "*",         # ~/x and ~name/x
     r"\$(?:HOME|\{HOME\})[/\\]" + END + "*",
     r"%USERPROFILE%[/\\]" + END + "*",
-    r"\b[a-z]:\\users\\[^\s`'\"<>]+",
+    r"\b[a-z]:(?:\\{1,2}|/)users(?:\\{1,2}|/)[^\s`'\"<>]+",   # C:\Users\name, C:\\Users\\name in JSON, C:/Users/name
 )]
 OWN_PATH = re.compile(r"~/\.config/atlas(?:/|\Z)")  # the plugin's own config folder, as its documents write it
-EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
+EMAIL = re.compile(r"(?<![\w.+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}\b")  # letters of any script
 OPAQUE = r"(?:(?=[^\s'\"`]*\d)(?=[^\s'\"`]*[A-Za-z])[^\s'\"`,}]{8,}|[^\s'\"`,}]{20,})"  # letters with digits, or long
 SECRET_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|credential)\w*"
 # Rules that always block, as data: (rule, pattern, what it is). A new shape is a new line.
@@ -553,7 +574,13 @@ HARD = [
      "a token"),
     ("secret", r"\bya29\.[A-Za-z0-9._-]{20,}|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}", "a token"),
     ("secret", r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", "a signed token"),
-    ("secret", r"-----BEGIN [A-Z ]*PRIVATE KEY-----", "a private key"),
+    ("secret", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----", "a private key"),
+    ("secret", r"-----BEGIN PGP [A-Z ]+-----", "a PGP block (a key, a message or a signature names its owner)"),
+    # A password given to a flag (`--password x`, `--db-token=x`) or to curl's -u (`-u user:pass`, `-su user:pass`,
+    # `--user user:pass`): the value is the credential, whatever it looks like.
+    ("secret", r"(?i)(?<![\w-])--[\w-]*(?:password|passwd|secret|token|api-?key|credential)(?:=|[ \t]+)(?![-$<{%]|\.\.\.|…)['\"]?[^\s'\"`]+",
+     "a value given to a password or token flag"),
+    ("secret", r"(?<![\w-])(?:-[A-Za-z]*u|--(?:proxy-)?user)[ \t]*['\"]?[^\s:'\"@/]+:(?!//)[^\s'\"]+", "a user and password given to -u or --user"),
     ("secret", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}|\bauthorization\s*:\s*(?:basic|token|digest)\s+\S{8,}", "a credential"),
     ("secret", r"\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE)[A-Z0-9_]*\s*[=:]\s*['\"]?[^\s'\"`]{8,}",
      "a value after a secret-looking name"),
@@ -573,15 +600,15 @@ QUOTED = r"(\"[^\"\n]*\"|'[^'\n]*')"
 VALUE = r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s,;}\]'\"`]+)"
 # The field's name ends with the credential word (`access_token`, `secret_key`), never with a
 # plural or a longer word (`output_tokens`, `secretary`).
-FIELD_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|credential)(?:[_-]?(?:key|value|id))?(?![A-Za-z0-9])"
+FIELD_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)(?:[_-]?(?:key|value|id))?(?![A-Za-z0-9])"
 FIELD = [re.compile(p, re.I) for p in (
     r"\b" + FIELD_NAME + r"[\"']?\s*[:=]\s*" + QUOTED,                 # "password": "…", password = "…", token: '…'
-    r"\b" + FIELD_NAME + r"=" + VALUE,                                 # password=…, as a shell or an env file writes it
+    r"\b" + FIELD_NAME + r"[ \t]*=[ \t]*" + VALUE,                     # password=…, aws_secret_access_key = … (shell, env, INI, TOML)
     r"^[ \t>*-]*" + FIELD_NAME + r"\s*:[ \t]*" + VALUE + r"[ \t]*$",   # password: … alone on its line, as YAML writes it
 )]
 # Unquoted, a number, a reference, a placeholder: not a credential (`max_tokens: 1024`, `${TOKEN}`,
 # `<your key>`, `…`). A quoted value is a string someone typed, whatever it holds.
-NOT_LITERAL = re.compile(r"(?i)-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+")
+NOT_LITERAL = re.compile(r"(?i)-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+|[A-Za-z_][\w.]*\(.*")  # also a call
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 VERSION_BEFORE = re.compile(r"(?i)(?:\bv|\b(?:version|ver\.?|release)\s+)\Z")
 HEX = r"[0-9A-Fa-f]{1,4}"
@@ -640,14 +667,33 @@ workspace workspaces world worktree worktrees would write year yes yet you young
 
 
 class Hit:
+    """One finding of the scrub: where it is (`line` is a line number, or a label such as `title`
+    or `abc1234 message, line 3`), the rule, and why. `text` is what the rule found. A blocked
+    finding is printed by its place and rule alone, never with its text or anything around it:
+    that text is what must not leave, and whatever reads this output (an agent, a log) would
+    carry it on. A finding to check is printed with its text, which leaves anyway if the user
+    keeps it."""
     def __init__(self, line, rule: str, text: str, why: str):
-        self.line, self.rule, self.why = line, rule, why
-        show = text[:6] + "…" if rule in ("secret", "id") else text
-        self.text = show if len(show) <= 48 else show[:47] + "…"
+        self.line, self.rule, self.why, self.text = line, rule, why, text
+
+    @property
+    def where(self) -> str:
+        return self.line if isinstance(self.line, str) else f"line {self.line}"
 
     def __str__(self) -> str:
-        where = self.line if isinstance(self.line, str) else f"line {self.line}"
-        return f"  {where:<9} {self.rule:<10} {self.text}  ({self.why})"
+        return f"  {self.where:<9} {self.rule:<10} ({self.why})"
+
+    def shown(self) -> str:
+        text = self.text if len(self.text) <= 48 else self.text[:47] + "…"
+        return f"  {self.where:<9} {self.rule:<10} {text}  ({self.why})"
+
+
+def place(label, number: int, lines: int):
+    """Where a finding is: the line number of an unlabeled text, the label of a one-line text,
+    else the label and the line."""
+    if label is None:
+        return number
+    return f"{label}, line {number}" if lines > 1 else label
 
 
 def fold(text: str) -> tuple:
@@ -893,7 +939,8 @@ def name_hits(label, text: str, names: list, private: list, blocked: list, revie
     """Names and the private word list, on the whole text folded: a name split over two lines,
     written with or without its accents, or with an invisible character inside is still found."""
     lower, cased, lines = fold(text)
-    where = lambda m: label or lines[m.start()]
+    count = len(text.splitlines())
+    where = lambda m: place(label, lines[m.start()], count)
     for word, pattern in private:
         for m in pattern.finditer(lower):
             blocked.append(Hit(where(m), "word", cased[m.start():m.end()], "on the private word list"))
@@ -917,8 +964,9 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_met
     names, words = identity(target, entry_text, entry_meta)
     sessions = session_ids(entry_text)
     for label, text in parts:
-        for number, line in enumerate(text.splitlines(), 1):
-            line_hits(label or number, line, target, words, sessions, blocked, review)
+        lines = text.splitlines()
+        for number, line in enumerate(lines, 1):
+            line_hits(place(label, number, len(lines)), line, target, words, sessions, blocked, review)
         name_hits(label, text, names, private, blocked, review)
     if closes is not None:
         text = "\n".join(text for _, text in parts)
@@ -930,7 +978,8 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_met
             blocked.append(Hit("title", "closing", m.group(1), "a closing keyword in the title: the `Closes` line goes in the body"))
         for ref in found:
             if ref not in wanted:
-                blocked.append(Hit("closing", "closing", ref, "a closing keyword on something this text may not close: "
+                what = ref if re.fullmatch(r"#\d+", ref) else "an issue or a pull request of another repository"
+                blocked.append(Hit("closing", "closing", ref, f"a closing keyword on {what}, which this text may not close: "
                                    "write `(see #n)`"))
         for ref in sorted(wanted):
             if f"Closes {ref}" not in lines or found.count(ref) != 1:
@@ -976,14 +1025,17 @@ def unique(hits: list) -> list:
 
 
 def print_hits(blocked: list, review: list, out=sys.stdout) -> None:
+    """The findings, for the caller. A blocked one by its place, its rule and why, never by the
+    text it found: read that line of the text, find what the rule names, and rewrite it."""
     if blocked:
-        print(f"blocked ({len(blocked)}): rewrite as the generic pattern, then run again", file=out)
+        print(f"blocked ({len(blocked)}): at each place below, find what the rule names and rewrite it as the "
+              "generic pattern, then run again. The text found is not repeated here", file=out)
         for hit in blocked:
             print(hit, file=out)
     if review:
         print(f"check these ({len(review)}): not blocked. Keep each one only if it names nothing private", file=out)
         for hit in review:
-            print(hit, file=out)
+            print(hit.shown(), file=out)
 
 
 # --- save ----------------------------------------------------------------------------------
@@ -1010,7 +1062,7 @@ def sent_body(body: str, ident: str) -> str:
 
 def issue_text(title: str, body: str) -> tuple:
     title, body = (title or "").strip(), MARKER_ANY.sub("", body or "").strip()
-    if not title or "\n" in title or not body:
+    if not title or not one_line(title) or not body:
         raise Stop("the issue needs a title on one line and a body", 2)
     return title, body
 
@@ -1404,57 +1456,158 @@ def branch_name(work: Path, name: str) -> str:
     return name
 
 
-def commit_changes(work: Path, sha: str) -> tuple:
-    """(file names, added lines) of one commit against its first parent. Stop when a file it
-    adds or changes cannot be read as text: git would send its whole content unchecked."""
+# The headers of a commit object this check reads. A merged signed tag (`mergetag`) carries the
+# tag's whole message and its tagger, which no log or patch shows; any header not listed here is
+# refused rather than guessed at. A signature (`gpgsig`) is the key's id and the signature bytes,
+# published with every signed commit like the author line, so it is not read.
+COMMIT_HEADERS = {"tree", "parent", "author", "committer", "encoding", "gpgsig", "gpgsig-sha256"}
+
+
+def commit_object(work: Path, sha: str) -> tuple:
+    """(message, identity lines) of one commit, from its raw object (`git cat-file commit`): the
+    bytes git sends, whatever the log settings or the output encoding say."""
     short = sha[:7]
-    raw = git_bytes(work, "show", "--format=", "--raw", "-z", "--no-renames", "--no-abbrev", "-m", "--first-parent", sha)
+    raw = git_bytes(work, "cat-file", "commit", sha)
     if raw is None:
-        raise Stop(f"git could not show commit {short}: nothing was pushed", 1)
-    fields, names, added = raw.split(b"\0"), [], []
+        raise Stop(f"git could not read commit {short}: nothing was pushed", 1)
+    head, _, message = raw.partition(b"\n\n")
+    people = []
+    for line in head.split(b"\n"):
+        if line.startswith(b" "):
+            continue  # the next line of a header (a signature's), read with that header
+        name, _, value = line.partition(b" ")
+        word = name.decode("ascii", "replace")
+        if word not in COMMIT_HEADERS:
+            shown = f"a `{word}` header" if re.fullmatch(r"[a-z0-9-]{1,32}", word) else "a header this check does not read"
+            tag = " (a merged signed tag, with the tag's message and its tagger)" if word == "mergetag" else ""
+            raise Stop(f"commit {short} carries {shown}{tag}, which the check of what is sent does not read: nothing was "
+                       "pushed. Make the commit again without it (merge the branch, not the signed tag).", 1)
+        if word == "encoding" and value.strip().lower() not in (b"utf-8", b"utf8"):
+            raise Stop(f"commit {short} has a message in another encoding than UTF-8: nothing was pushed", 1)
+        if word in ("author", "committer"):
+            people.append(f"{word} " + value.decode("utf-8", "replace").rsplit(" ", 2)[0])
+    try:
+        return message.decode("utf-8"), people
+    except UnicodeDecodeError:
+        raise Stop(f"the message of commit {short} is not UTF-8 text: nothing was pushed", 1) from None
+
+
+def text_of(work: Path, blob: str, mode: str) -> tuple:
+    """(text, None) of a blob, or (None, why it cannot be checked as text)."""
+    if mode == "160000":
+        return None, "a submodule, whose content is in another repository"
+    content = git_bytes(work, "cat-file", "blob", blob)
+    if content is None:
+        return None, "git could not read it"
+    if b"\0" in content:
+        return None, "binary content, or a text encoding such as UTF-16"
+    try:
+        return content.decode("utf-8"), None
+    except UnicodeDecodeError:
+        return None, "it is not UTF-8 text"
+
+
+def commit_changes(work: Path, sha: str) -> tuple:
+    """(file names, [(name, text before, text after)], added lines) of one commit against its
+    first parent, or against nothing for a root commit. Read with plumbing (`git diff-tree` on
+    two trees, `git cat-file`), so no setting (`log.diffMerges`, `log.showRoot`, a gitattributes
+    rule, a diff driver) changes what is read: a merge and a root commit are read like any other.
+    Every changed file is read whole, as git will send it. Stop when one cannot be read as text."""
+    short = sha[:7]
+    parent = git(work, "rev-parse", "--verify", "-q", f"{sha}^1^{{commit}}")
+    trees = [parent, sha] if parent else ["--root", sha]
+    raw = git_bytes(work, "diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--no-commit-id", *trees)
+    if raw is None:
+        raise Stop(f"git could not list the files of commit {short}: nothing was pushed", 1)
+    fields = raw.split(b"\0")
+    if fields and fields[-1] == b"":
+        fields.pop()
+    if len(fields) % 2:
+        raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
+    names, files, added = [], [], []
     for head, path in zip(fields[0::2], fields[1::2]):
         info = head.decode("ascii", "replace").lstrip(":").split()
         if len(info) != 5:
             raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
-        _, mode, old, blob, status = info
+        old_mode, mode, old, blob, status = info
         try:
             name = path.decode("utf-8")
         except UnicodeDecodeError:
-            raise Stop(f"commit {short} touches a file whose name is not UTF-8 text ({path!r}): nothing was pushed", 1) from None
+            raise Stop(f"commit {short} touches a file whose name is not UTF-8 text: nothing was pushed", 1) from None
         names.append(name)
         if status.startswith("D"):
             continue
-        why = None
-        content = git_bytes(work, "cat-file", "blob", blob) if mode != "160000" else None
-        if mode == "160000":
-            why = "a submodule, whose content is in another repository"
-        elif content is None:
-            why = "git could not read it"
-        elif b"\0" in content:
-            why = "binary content, or a text encoding such as UTF-16"
-        else:
-            try:
-                content.decode("utf-8")
-            except UnicodeDecodeError:
-                why = "it is not UTF-8 text"
-        if why is None:
-            patch = git_bytes(work, "-c", "core.quotePath=false", "show", "--format=", "--unified=0", "--no-color",
-                              "--no-ext-diff", "--no-textconv", "-m", "--first-parent", sha, "--", f":(top,literal){name}")
-            lines = patch.decode("utf-8", "replace").split("\n") if patch is not None else None
-            start = next((n for n, line in enumerate(lines or []) if line.startswith("@@")), None)
-            if lines is None:
-                why = "git could not show its change"
-            elif start is None and any(line.startswith(("Binary files ", "GIT binary patch")) for line in lines):
-                why = "git shows it as binary (a gitattributes rule)"
-            elif start is None and old != blob and content:
-                why = "its content changed and git showed no line of the change"
-            elif start is not None:
-                added += [line[1:] for line in lines[start:] if line.startswith("+")]  # hunk lines: `+++x` adds `++x`
+        after, why = text_of(work, blob, mode)
         if why:
-            raise Stop(f"commit {short} adds or changes {name}, which cannot be checked as text ({why}). Git would send "
-                       "its whole content unchecked, so nothing was pushed. Take that file out of the commits, or ask the "
-                       "user how to ship it.", 1)
-    return names, "\n".join(added)
+            raise Stop(f"commit {short} adds or changes a file that cannot be checked as text ({why}): the file number "
+                       f"{len(names)} the commit changes against its first parent, not named here because its name may be "
+                       "private too. Git would send its whole content unchecked, so nothing was pushed. Take that file out "
+                       "of the commits, or ask the user how to ship it.", 1)
+        before = ""
+        if set(old) != {"0"}:
+            before = text_of(work, old, old_mode)[0] or ""  # a text before that cannot be read counts as none: every hit is new
+        files.append((name, before, after))
+        added += [line[1:] for line in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
+                  if line.startswith("+") and not line.startswith("+++")]
+    return names, files, "\n".join(added)
+
+
+def new_hits(before: list, after: list) -> list:
+    """The findings in a file's text after a commit that its text before did not have: a rule
+    that finds a text more often than before. A private phrase the commit completes (`blue`
+    there, `parcel` added on the next line) is new; a name the file held already, such as the
+    author in a manifest, is not."""
+    left = collections.Counter((hit.rule, hit.text) for hit in before)
+    kept = []
+    for hit in after:
+        key = (hit.rule, hit.text)
+        if left[key]:
+            left[key] -= 1
+        else:
+            kept.append(hit)
+    return kept
+
+
+def ssh_host(url: str):
+    """The host of an ssh address (`git@host:owner/name.git`, `ssh://git@host/owner/name.git`),
+    or None for any other kind of address."""
+    m = re.fullmatch(r"ssh://(?:[^/@\s]*@)?([^/:@\s]+)(?::\d+)?/.*", url) or re.fullmatch(r"(?:[^/@:\s]+@)?([^/:@\s]+):(?!/).*", url)
+    return m.group(1) if m else None
+
+
+def endpoint(url: str) -> str:
+    """Where git really connects for one push address, which must be GitHub itself: github.com
+    over https, or an ssh host whose configuration (`ssh -G`) names github.com as its HostName
+    and no other HostKeyAlias. An ssh alias (`github.com-work`) is fine when it leads there; one
+    that leads to another host, or a `Host github.com` entry that does, is refused. Returns
+    `https://github.com` or `ssh://<host>`, which the user's OK covers too."""
+    host = ssh_host(url)
+    if host is None:
+        try:
+            parts = urlsplit(url)
+            port = parts.port
+        except ValueError:
+            parts, port = None, -1
+        if parts is None or parts.scheme.lower() != "https" or (parts.hostname or "").lower() != "github.com" or port not in (None, 443):
+            raise Stop("a push address of `origin` is neither https://github.com nor an ssh address of github.com: nothing was "
+                       "pushed. Look at `git remote -v`.", 1)
+        return "https://github.com"
+    try:
+        out = subprocess.run(["ssh", "-G", "--", host], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        out = None
+    if out is None or out.returncode != 0:
+        raise Stop("`ssh -G` could not say which host the ssh address of `origin` reaches: nothing was pushed", 1)
+    seen = {}
+    for line in out.stdout.splitlines():
+        key, _, value = line.partition(" ")
+        seen.setdefault(key.lower(), value.strip().lower())
+    alias = seen.get("hostkeyalias", "none")
+    if seen.get("hostname") not in ("github.com", "ssh.github.com") or alias not in ("none", "github.com", "ssh.github.com"):
+        raise Stop("the ssh address of `origin` leads to another host than github.com (its ssh configuration names another "
+                   "HostName or HostKeyAlias), and git would send the commits there. Nothing was pushed. Look at "
+                   "`ssh -G <host>` for the host in `git remote get-url --push origin`.", 1)
+    return f"ssh://{seen['hostname']}"
 
 
 def rewrite_rules(work: Path) -> list:
@@ -1485,25 +1638,34 @@ def cmd_push(a) -> int:
     if git(work, "rev-parse", "--verify", f"origin/{base}^{{commit}}") is None or not shas:
         raise Stop(f"nothing to push: the work tree has no commit after origin/{base} (fetch first when origin/{base} is missing)", 2)
 
-    # 1. Every commit that would be sent: its message, the lines it adds and the files it names.
+    # 1. Every commit that would be sent, read from its raw object: its message, the names of the
+    # files it touches, and each file it adds or changes, whole, as git sends it. A file's finding
+    # counts when the commit brings it: one the file held before (an author in a manifest) does not.
+    # A place is a commit and a number (`abc1234 file 2, line 7`: the second file of `files` below),
+    # never a file's name, which may be what is blocked.
     messages, content, subjects, files, people, shown = [], [("branch", branch)], [], [], [], []
+    blocked, review = [], []
     for sha in shas:
         short = sha[:7]
-        message = git(work, "show", "-s", "--format=%B", sha)
-        who = git(work, "show", "-s", "--format=author %an <%ae>%ncommitter %cn <%ce>", sha)
-        if None in (message, who):
-            raise Stop(f"git could not show commit {short}: nothing was pushed", 1)
-        names, added = commit_changes(work, sha)
+        message, who = commit_object(work, sha)
+        names, changed, added = commit_changes(work, sha)
         messages.append((f"{short} message", message))
-        content += [(f"{short} files", "\n".join(names)), (f"{short} diff", added)]
+        content.append((f"{short} files", "\n".join(names)))
+        for name, before, after in changed:
+            label = f"{short} file {names.index(name) + 1}"
+            now = scrub_entries([(label, after)], target, entries, None)
+            then = scrub_entries([(label, before)], target, entries, None) if before else ([], [])
+            blocked += new_hits(then[0], now[0])
+            review += new_hits(then[1], now[1])
         subjects.append(f"{short} {message.splitlines()[0] if message else ''}")
         files += [n for n in names if n not in files]
-        people += [p for p in who.splitlines() if p not in people]
+        people += [p for p in who if p not in people]
         shown += [f"  {short} message:"] + [f"    {line}" for line in message.splitlines()] + [f"  {short} adds:"] \
             + [f"    +{line}" for line in added.splitlines()]
-    blocked, review = scrub_entries(messages, target, entries, [])
-    more = scrub_entries(content, target, entries, None)
-    blocked, review = unique(blocked + more[0] + ref_tag_hits([("branch", branch)], target, entries)), review + more[1]
+    more = scrub_entries(messages, target, entries, [])
+    rest = scrub_entries(content, target, entries, None)
+    blocked = unique(blocked + more[0] + rest[0] + ref_tag_hits([("branch", branch)], target, entries))
+    review = unique(review + more[1] + rest[1])
     print_hits(blocked, review)
     if blocked:
         raise Stop(f"the commits hold {len(blocked)} thing(s) that must not leave this computer (listed above, by "
@@ -1518,6 +1680,7 @@ def cmd_push(a) -> int:
         raise Stop(f"a url.<base>.insteadOf or pushInsteadOf rule of the git configuration rewrites the push address of "
                    f"{target.slug}, so git would send the commits to the address that rule names. Nothing was pushed. "
                    "Look at `git config --show-origin --get-regexp '^url\\.'`.", 1)
+    hosts = [endpoint(url) for url in urls]  # and each one reaches GitHub itself, not a host an ssh alias names
 
     # Git sends whatever the destination lacks, so its own base must be the one the commits above
     # were listed against: else ancestors nobody checked would go along.
@@ -1533,7 +1696,7 @@ def cmd_push(a) -> int:
                        f"what lies between unchecked. Nothing was pushed. Fetch origin, then run push again.", 1)
 
     # 3. What the user is shown, and the code that stands for their OK to exactly that.
-    print(f"repository: {target.slug} ({seen})")
+    print(f"repository: {target.slug} ({seen}), reached at {', '.join(dict.fromkeys(hosts))}")
     print(f"branch: {branch} (new commits after {base})" + (f", for {', '.join(f'issue #{n}' for n in issues)}" if issues else ""))
     print("commits:\n" + "\n".join(f"  {s}" for s in subjects))
     print("files:\n" + "\n".join(f"  {f}" for f in files))
@@ -1541,7 +1704,7 @@ def cmd_push(a) -> int:
           + "\n".join(f"  {p}" for p in people))
     if seen != "private":  # every word that leaves: exactly the text the check above read, commit by commit
         print("each commit's full message and every line it adds:\n" + "\n".join(shown))
-    code = approval(target.slug.lower(), branch, head, *shas, *urls)
+    code = approval(target.slug.lower(), branch, head, *shas, *urls, *hosts)
     if seen != "private" and a.public_ok != code:
         what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
         stale = " The code given is not the code of these commits." if a.public_ok else ""
@@ -1570,7 +1733,7 @@ def cmd_pr(a) -> int:
     work = work_tree(a.worktree, target)
     base, head = branch_name(work, a.base), branch_name(work, a.head)
     title = (a.title or "").strip()
-    if not title or "\n" in title:
+    if not title or not one_line(title):
         raise Stop("the pull request needs a title on one line", 2)
     body = read_file(a.body_file, "pull request text")
     if head == base:

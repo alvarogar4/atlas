@@ -381,6 +381,40 @@ def main():
         out = run("scrub", str(dirty))
         check((out.returncode, "line 2" in out.stdout, "line 3" in out.stdout, "home-path" in out.stdout), (1, True, True, True),
               "cli scrub: exit 1 with line and rule")
+        check((home_path in out.stdout + out.stderr, "zeppelin" in out.stdout.lower() + out.stderr.lower()), (False, False),
+              "cli scrub: a blocked finding is named by its line and rule, never by the text it found")
+        # The shapes the review found missing, each with a neighbor that must stay clean.
+        for text, rule in [("aws_secret_access_key = wJalrXUtnFEMI", "secret"), ("[default]\naws_secret_access_key=abc123", "secret"),
+                           ("run it with --password hunter2", "secret"), ("--db-token=plainword", "secret"),
+                           ("curl -u demo:blue https://api.example.com", "secret"), ("curl -su 'demo:blue marble' x", "secret"),
+                           ("curl --user demo:blue x", "secret"), ("mail jürgen@bäckerei.de", "email"), ("write to zoë@corp-mail.io", "email"),
+                           ("see C:\\Users\\jdoe\\notes", "home-path"), ('{"path": "C:\\\\Users\\\\jdoe\\\\notes"}', "home-path"),
+                           ("see C:/Users/jdoe/notes", "home-path"), ("-----BEGIN PGP PRIVATE KEY BLOCK-----", "secret"),
+                           ("-----BEGIN PGP PUBLIC KEY BLOCK-----", "secret"), ("-----BEGIN PGP MESSAGE-----", "secret")]:
+            check(rule in rules(text)[0], True, f"scrub blocks {rule}: {text[:30]!r}")
+        for text in ["docker login --password-stdin -u demo", "sort -u list.txt", "git push -u origin main", "pass --token-file to it",
+                     "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "token = get_token(name)",
+                     "see C:\\Program Files\\tool", "curl -u https://e.example.com"]:
+            check(rules(text)[0], [], f"scrub passes: {text[:36]!r}")
+        # Whatever a rule blocks, the output says where and which rule, and never the text (fuzzed).
+        secrets_ = ["https://demo:blue-marble@example.invalid/item", "ghp_" + "Zq9x" * 9, "password: Kq8vW2mZ", f"{home_path}/clients.md",
+                    "someone@corp-mail.io", "AKIA" + "QWER1234" * 2, "-----BEGIN RSA PRIVATE KEY-----", "aws_secret_access_key = Tq7Lp2Xn",
+                    "zeppelin", "Acme Rockets", f"/home/{os.environ['USER']}/x", "reached 10.20.30.40 fine"]
+        config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
+        for n, value in enumerate(secrets_):
+            leaky = tmp / f"leaky-{n}.md"
+            leaky.write_text(f"A first line.\nThe setting was {value} that day.\n")
+            out = run("scrub", str(leaky), "--title", f"tidy: about {value}")
+            core = re.sub(r"[^A-Za-z0-9]", "", value)[-6:]
+            check((out.returncode, value in out.stdout + out.stderr, bool(core) and core in out.stdout + out.stderr, "line 2" in out.stdout,
+                   "title" in out.stdout), (1, False, False, True, True), f"scrub output never repeats a blocked value ({n})")
+        config()
+        # A title is one line for every line break Python knows: none of them writes a field of the entry.
+        for brk in ("\u2028", "\u2029", "\x85", "\x0b", "\r"):
+            out = run(*base, "--title", f"Sorting{brk}status: applied", "--dry-run")
+            check((out.returncode, "on one line" in out.stdout), (2, True), f"save: a title with {brk!r} inside is refused")
+        meta = {"id": "0badc0de", "status": "pending", "title": "x\u2028status: applied\u2029pr: https://github.com/a/b/pull/1\x85reason: y"}
+        check(fb.parse_entry_text(fb.render_entry(meta, "p", "b"))[0], meta, "frontmatter: a line separator in a value stays in that value")
         config("box-a7", f"ATLAS_COMPOUND_SCRUB={tmp}/missing.txt")
         out = run("scrub", str(issue))
         check((out.returncode, "NOT RUN" in out.stderr), (2, True), "a private list that cannot be read: exit 2")
@@ -1178,13 +1212,14 @@ def main():
                 ("a UTF-16 file without a byte order mark that a gitattributes rule calls text", lambda: commit_file("notes.txt", "zeppelin notes\n".encode("utf-16-le"), "notes.txt diff\n"),
                  "cannot be checked as text"),
                 ("a file that is not UTF-8", lambda: commit_file("notes.txt", "Zürich Bank\n".encode("latin-1")), "cannot be checked as text"),
-                ("a file a gitattributes rule shows as binary", lambda: commit_file("notes.md", b"zeppelin\n", "notes.md -diff\n"), "git shows it as binary")):
+                ("a file a gitattributes rule shows as binary, read whole all the same", lambda: commit_file("notes.md", b"zeppelin\n", "notes.md -diff\n"), "word")):
             config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
             change()
             out = push("--entry", str(foreign), "--entry", str(pending))  # the entry with the other machine's tag first: both count
-            check((out.returncode, rule in out.stdout, sent()), (1, True, []), f"push: {label} stops it")
+            check((out.returncode, rule in out.stdout, "zeppelin" in out.stdout.lower(), sent()), (1, True, False, []),
+                  f"push: {label} stops it, and the output never repeats the private word")
             git(wt, "reset", "-q", "--hard", tip)
-        added_word = lambda out: bool(re.search(r"diff\s+word\s+zeppelin", out.stdout))
+        added_word = lambda out: bool(re.search(r"file \d+(?:, line \d+)?\s+word\s+\(", out.stdout)) and "zeppelin" not in out.stdout
         config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
         hidden = commit_file("notes.md", b"zeppelin\n")
         out = push("--entry", str(pending), GIT_LITERAL_PATHSPECS="1", GIT_ICASE_PATHSPECS="1")
@@ -1192,13 +1227,10 @@ def main():
         real_env = cc.git_env
         cc.git_env = lambda: dict(real_env(), GIT_LITERAL_PATHSPECS="1")  # an older core that let the variable through
         try:
-            fb.commit_changes(wt, hidden)
-            empty = None
-        except fb.Stop as exc:
-            empty = str(exc)
+            read = fb.commit_changes(wt, hidden)[1]
         finally:
             cc.git_env = real_env
-        check("git showed no line of the change" in (empty or ""), True, "push: a changed file whose patch comes back empty is refused")
+        check(read, [("notes.md", "", "zeppelin\n")], "push: a file is read whole from its blob, whatever a pathspec variable says")
         git(wt, "reset", "-q", "--hard", tip)
         clean = commit_file("notes.md", b"plain\n")
         git(wt, "reset", "-q", "--hard", hidden)
@@ -1210,13 +1242,13 @@ def main():
         git(wt, "branch", "-m", "feedback/2-zeppelin-list")
         out = run("push", "--worktree", str(wt), "--branch", "feedback/2-zeppelin-list", "--entry", str(pending), **fenv)
         git(wt, "branch", "-m", branch)
-        check((out.returncode, bool(re.search(r"branch\s+word\s+zeppelin", out.stdout)), sent()), (1, True, []), "push: a private name in the branch name stops it")
+        check((out.returncode, bool(re.search(r"branch\s+word\s+\(", out.stdout)), sent()), (1, True, []), "push: a private name in the branch name stops it")
         config("kestrel")
         git(wt, "branch", "-m", "feedback/2-kestrel-list")
         out = run("push", "--worktree", str(wt), "--branch", "feedback/2-kestrel-list", "--entry", str(pending), **fenv)
         git(wt, "branch", "-m", branch)
         config()
-        check((out.returncode, bool(re.search(r"branch\s+machine\s+kestrel", out.stdout)), sent()), (1, True, []),
+        check((out.returncode, bool(re.search(r"branch\s+machine\s+\(", out.stdout)), sent()), (1, True, []),
               "push: a letters-only machine tag as one part of the branch name stops it")
         config()
         # A repository that is not private waits for the user's OK to exactly these commits.
