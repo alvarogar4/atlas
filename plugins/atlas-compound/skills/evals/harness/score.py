@@ -399,12 +399,19 @@ def judge_vote(judge, prompt, env, settings, journal):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+def shared(spec):
+    """The cases a judge may be sent: those whose file marks them `"private": false`. A case is
+    private unless it says so."""
+    return {c["id"]: c for c in spec["cases"] if c.get("private", True) is False}
+
+
 def judges(out, manifest, cases, rows):
-    """Optional and advisory: two blind judges per matched pair. They never change a label. The
-    Codex judge signs in from a copy of the credentials in a home of its own, journaled like a
-    trial's and deleted first when the scoring ends or is found interrupted."""
+    """Optional and advisory: two blind judges per matched pair of the cases given (shared()), and
+    no other: a private case is never sent. They never change a label. The Codex judge signs in
+    from a copy of the credentials in a home of its own, journaled like a trial's and deleted first
+    when the scoring ends or is found interrupted."""
     import run as harness
-    summary = []
+    summary, private = [], set()
     journal = harness.Journal(out)
     entry = harness.register(out, journal.work)
     try:
@@ -421,6 +428,9 @@ def judges(out, manifest, cases, rows):
             votes = {name: Counter() for name in ("codex", "sonnet")}
             errors = Counter()
             for l, r in pairs(rows, x, y):
+                if l["case"] not in cases:
+                    private.add(l["case"])
+                    continue
                 pair = [l, r]
                 random.Random(f"{l['agent']}{l['case']}{l['rep']}").shuffle(pair)
                 marks = dict(A=pair[0]["version"], B=pair[1]["version"], tie="tie")
@@ -447,7 +457,8 @@ def judges(out, manifest, cases, rows):
     finally:
         if journal.undo():
             entry.unlink(missing_ok=True)
-    return ["## Blind judges", "", "Advisory only: a judge's vote never changes the verdict.", ""] + table(
+    return ["## Blind judges", "", "Advisory only: a judge's vote never changes the verdict. Only the cases marked "
+            f"`\"private\": false` were sent to the judges; {len(private)} private cases were not.", ""] + table(
         ["A", "B", "Judge", "Decision", "A wins", "B wins", "Ties", "Failed"], summary)
 
 
@@ -640,6 +651,9 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
         # Before a run is read, a row is written or a judge is asked: changed graders grade nothing.
         raise ValueError(f"{cases_path} is not the cases file this run was planned with (its hash differs): score with "
                          "that file, or start a fresh run")
+    if judge and not shared(spec):
+        raise ValueError(f"--judge sends each case's task, expected answer and facts, both answers and the text of every tool call "
+                         f"to Anthropic and OpenAI: it judges only cases marked \"private\": false, and no case in {cases_path} is")
     if judge:
         info = out.stat()
         if info.st_uid != os.getuid() or info.st_mode & 0o077:
@@ -679,7 +693,7 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     written_files = {name: (out / "derived" / name).read_bytes() for name in ("trials.jsonl", "pairs.jsonl")}
     lines = report(manifest, spec, rows, failed, smoke, comparisons)
     if judge:
-        lines += judges(out, manifest, {c["id"]: c for c in spec["cases"]}, rows)
+        lines += judges(out, manifest, shared(spec), rows)
     have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed if not m.get("synthetic")}
     # Complete means every planned trial has a result and the run itself recorded its end-of-run
     # verification. Scoring a run that was cut before that never promotes it.

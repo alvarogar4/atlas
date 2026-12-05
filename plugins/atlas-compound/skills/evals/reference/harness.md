@@ -56,7 +56,7 @@ The source checkout for a `ref:` is the one the Atlas config lists for the plugi
 | `--primary AGENT` | The agent the verdict is for. Default: the first |
 | `--cleanup` | Undo what an interrupted run left, then stop. With `--out`, that run, if the folder is a run of this harness (its manifest says so, or this machine's run registry lists it); any other folder is refused before anything is written there. Alone, every registered run: it lists what each one holds and exits non-zero when one could not be undone |
 
-`score.py` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` and `--report FILE`. It takes the results folder's lock before it writes anything: a folder that a run is using is not scored. `--report` names a new file outside the configured plugin checkouts: an existing file, or one inside a checkout or a linked worktree of one, is refused before scoring starts. `--judge` sends, for every matched pair, the case's task, its expected answer, both answers and excerpts of both trials' tool calls to both judge providers: OpenAI through Codex and Anthropic through Claude Code.
+`score.py` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` and `--report FILE`. It takes the results folder's lock before it writes anything: a folder that a run is using is not scored. `--report` names a new file outside the configured plugin checkouts: an existing file, or one inside a checkout or a linked worktree of one, is refused before scoring starts. `--judge` judges only the cases whose file marks them `"private": false` (a case is private unless it says so), and is refused before anything is read when no case does. For every matched pair of those cases, it sends the case's task, its expected answer and its `facts`, both answers and excerpts of both trials' tool calls (what each call was given and what it returned) to both judge providers: OpenAI through Codex and Anthropic through Claude Code. The report says how many private cases were not sent.
 
 ## What a trial is
 
@@ -201,7 +201,7 @@ Scoring never turns an interrupted run into a complete one. A run that was cut b
 Known and accepted, each a rare case:
 
 - A program that already has a file open when the run hides it, across two devices, can write to the original after it was copied; that write is lost.
-- An agent or judge is recorded in the journal right after it starts. A kill in that instant leaves it unrecorded, and cleanup can restore files under it.
+- An agent or judge is recorded in the journal right after it starts. A kill in that instant leaves it unrecorded, and its watcher still ends it; when the watcher was killed too, cleanup can restore files under it.
 - A CLI that never names its model in its stream records the model as `default`, so a change of that CLI's default between two starts goes unnoticed: pass `--model` for every agent of a run you plan to resume.
 - A results folder on a volume that is unplugged after a crash cannot be recovered until it is back, and a new run on the same workspace is not warned meanwhile.
 - The trials of a run killed before its end-of-run check are covered by the check of the start that resumes them, on a fresh copy with the same hash: a write into the killed run's copy is not seen.

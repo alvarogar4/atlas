@@ -66,6 +66,8 @@ def load_suite(path):
             raise ValueError("Use unique case IDs made of letters, digits, dots, dashes or underscores")
         if not isinstance(case["prompt"], str) or not case["prompt"].strip():
             raise ValueError(f"Case {case['id']} has no prompt")
+        if not isinstance(case.get("private", True), bool):
+            raise ValueError(f"Case {case['id']}: `private` is true or false (a case is private unless it says false)")
         case.setdefault("kind", "")
         case.setdefault("split", "dev")
         files = case.setdefault("files", {})

@@ -94,7 +94,7 @@ The run scores itself when it ends and writes `report.md`. Score again at any ti
 {SCORE} --out <results>
 ```
 
-`--reparse` rebuilds the records from the saved streams, `--baseline` and `--primary` ask the same data another question, and `--judge` adds two blind judges as a second opinion that never changes the verdict (it calls models and sends them the tasks, the expected answers and both answers: it belongs in the budget, and `workflows/decide.md` says what to ask the user first). Scoring a folder that a run is using is refused, and scoring never completes an interrupted run: resume it.
+`--reparse` rebuilds the records from the saved streams, `--baseline` and `--primary` ask the same data another question, and `--judge` adds two blind judges as a second opinion that never changes the verdict (it calls models and sends them the tasks, the expected answers, both answers and the tool calls' text, for the cases marked `"private": false` and no other: it belongs in the budget, and `workflows/decide.md` says what to ask the user first). Scoring a folder that a run is using is refused, and scoring never completes an interrupted run: resume it.
 
 Then read `workflows/decide.md`.
 

@@ -2734,20 +2734,35 @@ def judge_checks(tmp):
           ("", True, False, True, '{"enabledPlugins":{}}'), "the Claude judge has no tool, no MCP server and keeps no session")
     out = tmp / "judged"
     unpack(out)
+    before = (out / "manifest.json").read_bytes()
+    # A judge is sent the case, the answers and the tool text: a case is private unless its file says `"private": false`.
+    raises(ValueError, lambda: score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE, judge=True),
+           "--judge with no case marked shareable", '"private": false, and no case')
+    check(((out / "manifest.json").read_bytes() == before, run.work_dir(out).exists(), list(run.registry().glob("*.json"))), (True, False, []),
+          "and nothing is registered, copied or written")
+    raw = agents.load_json(FIX / "retrieval-cases.json")
+    bad = tmp / "private-word.json"
+    agents.write_json(bad, dict(raw, cases=[dict(raw["cases"][0], private="no")]))
+    raises(ValueError, lambda: suites.load_suite(bad), "`private` takes true or false only", "`private` is true or false")
+    shared = tmp / "shared-cases.json"
+    agents.write_json(shared, dict(raw, cases=[dict(c, private=False) if c["id"] != "c01" else c for c in raw["cases"]]))
+    sha = hashlib.sha256(shared.read_bytes()).hexdigest()
+    run.update(out, cases_path=str(shared), cases_sha256=sha, cases_sha256_end=sha)
     out.chmod(0o755)
     before = (out / "manifest.json").read_bytes()
-    raises(ValueError, lambda: score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE, judge=True),
+    raises(ValueError, lambda: score.finish(out, cases=shared, workspace=WORKSPACE, judge=True),
            "judges never run from a folder that is not private", "not a private folder of yours")
     check(((out / "manifest.json").read_bytes() == before, run.work_dir(out).exists(), list(run.registry().glob("*.json"))), (True, False, []),
           "and nothing is registered, copied or written")
     out.chmod(0o700)
+    before = (out / "manifest.json").read_bytes()
     for attr, name, text in [("CLAUDE_MANAGED", "managed-settings.json", '{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"true"}}'),
                              ("CODEX_SYSTEM", "requirements.toml", '[otel]\ntrace_exporter = "otlp-grpc"\n')]:
         pins = tmp / f"pins-{attr}"
         pins.mkdir()
         (pins / name).write_text(text)
         with patch.object(run, attr, pins):
-            raises(ValueError, lambda: score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE, judge=True),
+            raises(ValueError, lambda: score.finish(out, cases=shared, workspace=WORKSPACE, judge=True),
                    f"telemetry pinned on in {name} stops the judges", "judge would send the run")
         check(((out / "manifest.json").read_bytes() == before, run.work_dir(out).exists(), (out / "judge").exists()), (True, False, False),
               f"and no judge is asked ({name})")
@@ -2773,7 +2788,7 @@ printf '%s' '""" + json.dumps(dict(result=vote)) + """'
         (bin_dir / name).chmod(0o755)
     work = run.work_dir(out)
     with patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "JUDGE_LOG": str(log), "JUDGE_OUT": str(out)}):
-        score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE, judge=True)
+        score.finish(out, cases=shared, workspace=WORKSPACE, judge=True)
     home, mode, held, config, cwd, files = Path(f"{log}.codex").read_text().splitlines()
     check((home, mode, held.split(), config, Path(cwd).parent, files), (str(work / "codexhome-judge"), "600", ["auth.json", "config.toml"], "0", work, "0"),
           "the Codex judge signs in from a copy of the credentials in a home of its own: no config, no plugin, an empty folder")
@@ -2787,9 +2802,13 @@ printf '%s' '""" + json.dumps(dict(result=vote)) + """'
     ok = [json.loads(line) for line in (out / "derived/trials.jsonl").read_text().splitlines()]
     ok = {(r["agent"], r["case"], r["rep"], r["version"]) for r in ok if r["status"] == "ok"}
     matched = sum((a, c, r, "pr") in ok for a, c, r, v in ok if v == "main")
+    kept = sum((a, c, r, "pr") in ok for a, c, r, v in ok if v == "main" and c != "c01")
     check((work.exists(), agents.load_json(out / "journal.json"), list(run.registry().glob("*.json")), "## Blind judges" in (out / "report.md").read_text(),
-           len(list((out / "judge").rglob("*.json"))), matched), (False, [], [], True, 2 * matched, 11),
-          "the judge's home and its credentials are gone; two votes per matched pair are kept")
+           len(list((out / "judge").rglob("*.json"))), matched, kept), (False, [], [], True, 2 * kept, 11, 8),
+          "the judge's home and its credentials are gone; two votes per matched pair of a shared case are kept")
+    said = "\n".join(Path(f"{log}.claude").read_text().split("\n"))
+    check((list((out / "judge").rglob("c01")), "Which build runs on the Quay tally board?" in said, "1 private cases were not" in (out / "report.md").read_text()),
+          ([], False, True), "the private case is never sent to a judge, and the report says so")
     # A scoring killed while the judges ran is found and undone like a killed run.
     journal = run.Journal(out)
     entry = run.register(out, journal.work)
