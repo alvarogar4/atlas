@@ -221,7 +221,9 @@ def header_exit(response: str):
 
 
 def outcome(event: dict):
-    """Exit code and number of output lines, when the agent reports them. Never the output itself."""
+    """Exit code and number of output lines, when the agent reports them. Never the output itself.
+    Grok sends a command's output as a list of byte values. A result that is plain text (Codex)
+    is the command's own output: no exit code is read from it."""
     response = event.get("tool_response")
     if response is None:
         response = event.get("toolResult")
@@ -231,8 +233,8 @@ def outcome(event: dict):
         if response.get("returnCodeInterpretation") == "No matches found":
             code = 1
         out = response.get("stdout", response.get("output"))
+        if isinstance(out, list) and all(isinstance(b, int) and 0 <= b < 256 for b in out):
+            out = bytes(out).decode("utf-8", "replace")
         if isinstance(out, str):
             lines = len(out.splitlines())
-    elif isinstance(response, str):
-        code = header_exit(response)
     return code, lines

@@ -10,7 +10,7 @@ The hook (`scripts/log-hook.sh` at the plugin's root) is off unless the Atlas co
 <data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl
 ```
 
-The data folder is `ATLAS_COMPOUND_DATA` when set, else `.local/` beside atlas-compound's own source when a configured checkout holds it, else `~/.local/state/atlas/compound`. `--paths` prints the one in use. Files are private to the user (mode 600, folders 700), a line is at most 3,000 bytes with its newline, and each line is one write, so sessions that write at the same moment never mix. The folders below the data folder are opened one by one and never through a link, and a line goes only into a regular file of the user's that has one name. When the data folder is inside a git checkout, git is asked whether it could commit the data folder and the month's folder when a session's file is created, not on every event: nothing is logged when it could. When a line was cut short (a full disk), the next one starts on a line of its own, and the cut line is skipped when you query.
+The data folder is `ATLAS_COMPOUND_DATA` when set, else `.local/` beside atlas-compound's own source when a configured checkout holds it, else `~/.local/state/atlas/compound`. `--paths` prints the one in use. Files are private to the user (mode 600, folders 700), a line is at most 3,000 bytes with its newline, and each line is one write, so sessions that write at the same moment never mix. The folders below the data folder are opened one by one and never through a link, and a line goes only into a regular file of the user's that has one name. Every check is made on the folder that really gets the line, with every link on the way to the data folder followed. When that folder is inside a git checkout, git is asked whether it could commit the data folder and the month's folder when a session's file is created, and on every event whether it could commit the session's file itself (git tracks it, or no rule ignores it): nothing is logged when it could, and no folder is made or has its mode changed before the answer. Outside a checkout, git is never started. When a line was cut short (a full disk), the next one starts on a line of its own, and the cut line is skipped when you query.
 
 ### Fields every record has
 
@@ -20,7 +20,7 @@ The data folder is `ATLAS_COMPOUND_DATA` when set, else `.local/` beside atlas-c
 | `ts` | When the hook ran, in UTC with milliseconds (`2030-01-02T03:04:05.123Z`). A tool call's record is written when the call ends |
 | `machine` | This machine's tag (`ATLAS_MACHINE`, or one made from the host name). It is in the path too |
 | `agent` | `claude`, `codex` or `grok`, told from the event itself |
-| `session` | The session id the agent sent, `unknown` when it sent none. An id is letters, digits and `_ . : -`, at most 120 characters: one that is not is written as `odd-<length>-<8 hex digits of its SHA-256>`, and so are `agent_id`, `sub_id` and `tool_use_id`, so joins still hold. The file name is the id, with a short hash added when the id is longer than 64 characters or has a `:` |
+| `session` | The session id the agent sent, `unknown` when it sent none. An id is letters, digits and `_ . : -`, at most 120 characters, that no redaction rule reads as a secret (an undashed run of 32 or more hex digits counts as one): one that is not, and one the agent already spelled `odd-<n>-<hex>`, is written as `odd-<length>-<8 hex digits of its SHA-256>`, and so are `agent_id`, `sub_id` and `tool_use_id`, so joins still hold and two sessions never share a name. The file name is the id, with a short hash added when the id is longer than 64 characters or has a `:` |
 | `event` | `session_start`, `session_end`, `prompt`, `tool`, `subagent_start` or `subagent_stop` |
 | `cwd` | The folder the agent was working in, at most 300 characters |
 | `repo` | The name of the git checkout that folder is in (a worktree gets its main checkout's name), empty outside one |
@@ -30,15 +30,15 @@ The data folder is `ATLAS_COMPOUND_DATA` when set, else `.local/` beside atlas-c
 | Event | Fields |
 | --- | --- |
 | `session_start` | `source` (how it started: `startup`, `resume`, `new`...), `model` when the agent sends it |
-| `session_end` | `reason`, and from the last lines of the session's transcript: `model`, `tokens_in` (cached tokens included), `tokens_cached`, `tokens_out`, `cost_usd` |
-| `prompt` | `prompt_chars` (the length of what the user typed) and `command` (the name after the slash when the prompt starts with `/name` and the name is lower-case letters, digits and `: _ -`, at most 64). Never the text |
+| `session_end` | `reason`, and from the last lines of the session's transcript: `model`, `tokens_in` (cached tokens included), `tokens_cached`, `tokens_out`, `cost_usd`. A count the transcript gives that is not a whole number of zero or more leaves its field empty, never 0 |
+| `prompt` | `prompt_chars` (the length of what the user typed) and `command` (the name after the slash when the prompt starts with `/name` and the name is lower-case letters, digits and `: _ -`, at most 64; a name that a redaction rule reads as a secret is its length, as `[36 chars]`). Never the text |
 | `tool` | See the next table |
 | `subagent_start` | `agent_id`, `agent_type` |
 | `subagent_stop` | `agent_id`, `agent_type`, `model` when the subagent's transcript names it |
 
 An event that comes from inside a subagent also has `in_subagent` (true), `agent_id` and `agent_type`. A record that was too long loses its `lookup`, then its `args`, then its `error` and its `cwd`, and says so with `cut` (true); one still too long keeps only `v`, `ts`, `machine`, `agent`, `session`, `event` and `cut`.
 
-A name the agent made (a tool, a model, an agent type, a skill, `source`, `reason`, an argument's name) is kept when it reads as one, else it is replaced by its length, as `[42 chars]`. A number is kept when it is finite and at most 2^53, else the field is empty. Every cap below counts the `…` that shows a cut.
+A name the agent made (a tool, a model, an agent type, a skill, `source`, `reason`, an argument's name) is kept when it reads as one, else it is replaced by its length, as `[42 chars]`; so is an argument's name that a redaction rule reads as a secret. A number is kept when it is finite and at most 2^53, else the field is empty. Every cap below counts the `…` that shows a cut.
 
 ### A tool call
 
@@ -49,7 +49,7 @@ A name the agent made (a tool, a model, an agent type, a skill, `source`, `reaso
 | `tool_use_id` | The call's id |
 | `ok` | True when the call worked, false when it failed, empty when the agent does not say |
 | `exit` | A command's exit status, when the agent reports it |
-| `error` | The first line of the error, at most 200 characters, when the call failed. Only the first line: a blank first line gives none. None at all for an MCP tool or a tool not in the table below, whose message can quote what it was given: only `ok` false |
+| `error` | When a shell command failed: the first line of the error, at most 200 characters (a blank first line gives none). When any other tool failed: the error's length alone, as `[42 chars]`, because its message can quote what the tool was given (the text of an edit) |
 | `interrupted` | True when the user stopped the call |
 | `duration_ms` | How long the call took, when the agent reports it |
 | `skill` | The skill a skill call loaded (`plugin:skill`) |
@@ -79,7 +79,7 @@ An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `
 
 | | Claude Code | Codex | Grok |
 | --- | --- | --- | --- |
-| `ok` | Always | Only when Codex writes the exit status ahead of the output (patches, some commands). Empty otherwise | Shell commands, from their exit status. Empty for other tools |
+| `ok` | Always | Only for a patch, whose result Codex starts with the exit status. Empty for a shell command: its result is the command's own output, whatever it says | Shell commands, from their exit status. Empty for other tools |
 | `duration_ms` | Yes | No | Yes |
 | `model` | At session end, from the transcript | On every event but the session end | No |
 | Tokens and cost | Tokens and cost at session end | Tokens at session end | No |
@@ -90,6 +90,7 @@ An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `
 
 - The text of a prompt, of an answer or of a subagent's prompt or reply.
 - The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch.
+- The error message of a tool, but the first line of a shell command's.
 - The body of a heredoc or a here-string in a command.
 - The value of an argument of an MCP tool or of a tool the hook does not know.
 - A variable of the environment. The hook reads its settings from the config file, one key at a time.
@@ -97,10 +98,10 @@ An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `
 
 Every string that is kept (a command line, a path, a pattern, a query, an error line, a description) also goes through a list of redaction rules, in `scripts/log_redact.py`. They replace:
 
-- the value of every `NAME=value` assignment, whatever the name: before a command, after `export`, `env`, `declare` or `set`, and in `-e NAME=value` or `--env NAME=value`;
+- the value of every `NAME=value` assignment, whatever the name: before a command, after `export`, `env` (`env NAME==value` too), `declare` or `set`, and in `-e NAME=value` or `--env NAME=value`;
 - a password given to `-p` (attached or as the next word) for `mysql`, `mariadb`, `mysqldump`, `sshpass` and `docker login`, a `--password` value, and the value of `aws configure set <name> <value>`;
 - the user part of an address (`https://user:password@`, `https://token@`), and every value of its query string (the names stay);
-- the value of every `-H` or `--header` (the header's name stays), and the argument of `--data…`, `--form…` and `--json`, and of `-d` and `-F` when `curl` stands earlier in the line, replaced by its length;
+- the value of every `-H` or `--header`, `-H` at the end of a cluster of short flags such as `-sH` too (the header's name stays), and the argument of `--data…`, `--form…` and `--json`, and of `-d` and `-F` when `curl` stands earlier in the line, replaced by its length;
 - a `machine … login … password …` line, private key blocks, authorization and cookie headers, bearer values, `-u user:password`, a flag or a name that says key, token, secret, password, auth, credential, cookie or session, the token forms of well-known services, and long hex or base64 runs.
 
 What the rules do not recognize: a secret passed as a plain word, with no name, flag or shape that says what it is, such as the argument of `echo` in `echo <secret> | tool login`. It is a second layer, not a guarantee. The log stays on this computer.
@@ -139,4 +140,9 @@ Nothing in the data folders. Each query makes a private work folder in the temp 
 
 - A file that another process of yours swaps inside your own data folders between the check and DuckDB's read is read as it then is, and so is a folder the config names (the data folder, a plugin's `.local/`) that is itself a link: the checks keep odd files out of a query, not changes you make to those folders while it runs.
 - The 8 MiB limit bounds each file, not the work of loading it: a derived file whose rows carry many different metric names gets a column per name in every row, so a large one of those makes every query slow to start.
+- The hook starts the first `uv` on the `PATH` it inherits: an activated environment that puts its own `uv` first runs that one, with the event on its input. That environment is yours to trust.
+- When a full disk cuts a line short while another hook appends to the same file, the other hook's line can join the cut one, and the query skips both.
+- The 2-second deadline starts once Python runs: reading the config and starting uv and Python come first, and macOS has no `timeout` command to bound them from the shell.
+- With no `ATLAS_COMPOUND_DATA`, finding the data folder starts git for every configured checkout on every event, and when one of them holds atlas-compound the folder is inside that checkout, so each event also asks git about its file. Setup pins the folder: pinned outside a checkout, the hook starts no git.
+- A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one: no config key names the brain's collections.
 - How the other side reads the `host:path` of a pull, and which `ssh` command `rsync` starts (`RSYNC_RSH` in your environment is honored), depends on the `rsync` build: the source is your own machine, so give it a plain path.

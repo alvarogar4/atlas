@@ -89,7 +89,7 @@ ORDER BY times DESC, command;
 
 ### Which tools fail most, by tool and agent?
 
-`unknown` counts the calls whose outcome the agent does not report (most Codex shell commands, Grok tools other than its shell): they are left out of the rate.
+`unknown` counts the calls whose outcome the agent does not report (every Codex shell command, Grok tools other than its shell): they are left out of the rate.
 
 ```sql
 SELECT agent, tool, count(*) AS calls,

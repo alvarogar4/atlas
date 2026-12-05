@@ -62,6 +62,7 @@ ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,%d}\Z" % (ID_MAX - 1))
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/@\[\]-]{0,%d}\Z" % (ID_MAX - 1))
 KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,39}\Z")  # the name of an argument
 STEM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,%d}\Z" % (STEM_MAX - 1))
+ODD = re.compile(r"odd-\d+-[0-9a-f]{8}\Z")  # how ident() writes an id it replaced
 
 
 # --- small readers -------------------------------------------------------------------------
@@ -82,12 +83,14 @@ def digest(text: str) -> str:
 
 def ident(value):
     """An id a harness made (a session, a subagent, a tool call), as the log may hold it. An id is
-    letters, digits and `_ . : -`, at most ID_MAX characters. Anything else could be any text, so
-    it is written as `odd-<length>-<8 hex digits of its SHA-256>`: nothing of it is kept, and two
-    different ids still differ. One function reads every id, because the views join one to another."""
+    letters, digits and `_ . : -`, at most ID_MAX characters, that no redaction rule takes for a
+    secret. Anything else could be any text, so it is written as `odd-<length>-<8 hex digits of
+    its SHA-256>`: nothing of it is kept, and two different ids still differ. An id already spelled
+    that way is replaced too, so a literal one never meets another id's replacement. One function
+    reads every id, because the views join one to another."""
     if not isinstance(value, str) or not value:
         return None
-    return value if ID.match(value) else f"odd-{len(value)}-{digest(value)}"
+    return value if ID.match(value) and not ODD.match(value) and not red.secret(value) else f"odd-{len(value)}-{digest(value)}"
 
 
 def label(value):
@@ -116,6 +119,11 @@ def number(value):
 
 def whole(value):
     return int(value) if number(value) is not None else None
+
+
+def count(value):
+    """A count: a whole number, zero or more. None for anything else (not 0: an invalid count is unknown)."""
+    return int(value) if number(value) is not None and value >= 0 and value == int(value) else None
 
 
 def first_text(data: dict, names):
@@ -290,7 +298,7 @@ def key_args(data: dict, response) -> dict:
                 length = len(json.dumps(value, ensure_ascii=False))
             except (TypeError, ValueError):
                 length = None
-        keys[name if isinstance(name, str) and KEY.match(name) else f"[{len(str(name))} chars]"] = length
+        keys[name if isinstance(name, str) and KEY.match(name) and not red.secret(name) else f"[{len(str(name))} chars]"] = length
     return {"keys": keys}
 
 
@@ -302,20 +310,23 @@ SUMMARIES = {"shell": shell_args, "read": read_args, "write": write_args, "edit"
 # --- how a tool call ended: derived facts, never the output --------------------------------
 
 def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
-    """ok, exit, error and interrupted, as far as the harness says. Of an error only the first
-    line is kept, and only for a tool class this module knows: what follows the first line is the
-    tool's output, and the message of an MCP tool or an unknown tool can quote what it was given.
+    """ok, exit, error and interrupted, as far as the harness says. Of an error, the first line is
+    kept only for a shell command (what follows it is the command's output); of any other tool
+    only its length, because the message can quote what the tool was given (the text of an edit).
     - Claude Code sends PostToolUse for a call that worked and PostToolUseFailure, with an
       `error` text, for one that did not.
     - Grok sends PostToolUse for every call that ran and puts a shell command's `exit_code` in
       the result; for its other tools it does not say whether the call worked.
     - Codex sends PostToolUse for everything, with the output as text: the exit status is known
-      only when Codex wrote it in the header of that text."""
+      when Codex wrote it in the header of a patch's result. Any other result that is text (a
+      shell command's output) can start with anything: its status stays unknown."""
     if failed:
         facts = {"ok": False}
         error = pick(event, "error", "toolError")
-        lines = error[:red.SCAN + 1].splitlines() if isinstance(error, str) and kind not in ("mcp", "other") else []
+        lines = error[:red.SCAN + 1].splitlines() if isinstance(error, str) and kind == "shell" else []
         line = lines[0].strip() if lines else ""  # the first line as it is: a blank one gives nothing
+        if isinstance(error, str) and error and kind != "shell":
+            facts["error"] = f"[{len(error)} chars]"
         if line:
             facts["error"] = red.keep(line, TEXT_MAX)
             code = re.match(r"Exit code:? (\d{1,9})\Z", line)
@@ -332,7 +343,7 @@ def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
             facts["interrupted"] = True
         if response.get("timed_out") is True:
             facts["ok"] = False
-    elif isinstance(response, str):
+    elif isinstance(response, str) and kind == "edit":
         code = lookup.header_exit(response)
     if code is not None:
         facts["exit"] = code
@@ -394,9 +405,11 @@ def transcript_facts(path, agent: str) -> dict:
                 usage = [u for u in (entry.get("modelUsage") or {}).values() if isinstance(u, dict)] \
                     if isinstance(entry.get("modelUsage"), dict) else []
                 if entry.get("type") == "cost-state" and usage:
-                    count = lambda *keys: whole(sum(whole(u.get(key)) or 0 for u in usage for key in keys))
-                    facts.update(tokens_in=count("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"),
-                                 tokens_cached=count("cacheReadInputTokens"), tokens_out=count("outputTokens"))
+                    # A count that is not there adds 0; one that is there and invalid makes the total unknown.
+                    found = lambda *keys: [count(u[key]) for u in usage for key in keys if u.get(key) is not None]
+                    total = lambda *keys: None if None in found(*keys) else count(sum(found(*keys)))
+                    facts.update(tokens_in=total("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"),
+                                 tokens_cached=total("cacheReadInputTokens"), tokens_out=total("outputTokens"))
                     if number(entry.get("totalCostUSD")) is not None:
                         facts["cost_usd"] = round(float(entry["totalCostUSD"]), 6)
             elif b'"assistant"' in line and "model" not in facts:
@@ -411,9 +424,8 @@ def transcript_facts(path, agent: str) -> dict:
                 info = payload.get("info") if isinstance(payload, dict) and payload.get("type") == "token_count" else None
                 total = info.get("total_token_usage") if isinstance(info, dict) else None
                 if isinstance(total, dict):
-                    facts.update(tokens_in=whole(total.get("input_tokens")) or 0,
-                                 tokens_cached=whole(total.get("cached_input_tokens")) or 0,
-                                 tokens_out=whole(total.get("output_tokens")) or 0)
+                    facts.update(tokens_in=count(total.get("input_tokens")), tokens_cached=count(total.get("cached_input_tokens")),
+                                 tokens_out=count(total.get("output_tokens")))
             elif b'"turn_context"' in line and "model" not in facts:
                 entry = parsed(line)
                 payload = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
@@ -454,7 +466,7 @@ def tool_record(event: dict, agent: str, failed: bool, brain) -> dict:
     if found is not None:
         try:
             lookups = lookup.tool_events(event, found, kind)[:LOOKUPS]
-            code, lines = lookup.outcome(event)
+            code, lines = lookup.outcome(event) if len(lookups) == 1 else (None, None)
         except Exception:  # a command the parser cannot read is a command with no lookup
             lookups = []
         for item in lookups:
@@ -498,7 +510,8 @@ def build(event: dict, machine: str, brain=None, now=None):
         prompt = event.get("prompt")
         if isinstance(prompt, str):  # how long, and the command when it is one: never the text
             command = COMMAND.match(prompt)
-            fields.update(prompt_chars=len(prompt), command=command.group(1) if command else None)
+            command = command.group(1) if command else None
+            fields.update(prompt_chars=len(prompt), command=f"[{len(command)} chars]" if command and red.secret(command) else command)
         fields["model"] = label(event.get("model"))
     elif kind == "tool":
         failed = name.replace("_", "").lower() == "posttoolusefailure"
@@ -513,11 +526,11 @@ def build(event: dict, machine: str, brain=None, now=None):
     # marks the subagent's tool calls with agent_id. Grok gives a subagent a session of its own,
     # whose id is the subagent's id, and marks every event of that session with subagentType.
     if agent == "grok":
-        inside = record["session"] if event.get("subagentType") and kind != "subagent_start" else None
+        inside = record["session"] if event.get("subagentType") and kind != "subagent_start" else None  # already an id as ident() writes it
     else:
-        inside = event.get("agent_id") if kind not in ("subagent_start", "subagent_stop") else None
-    if ident(inside):
-        fields.update(in_subagent=True, agent_id=ident(inside))
+        inside = ident(event.get("agent_id")) if kind not in ("subagent_start", "subagent_stop") else None
+    if inside:
+        fields.update(in_subagent=True, agent_id=inside)
     fields.setdefault("agent_type", label(pick(event, "agent_type", "subagentType")))
     record.update({key: value for key, value in fields.items() if value is not None})
     return record

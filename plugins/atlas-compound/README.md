@@ -33,7 +33,7 @@ Inside a session, once the marketplace is added: `/plugin install atlas-compound
 
 ## What leaves your computer
 
-Three things, and only when you run the skill that makes them, all to the GitHub repository of the plugin they are about: the issue that `feedback` creates through `gh`; the branch that `improve` pushes with git, whose commits carry the author and committer name and email your git configuration gives them, like any commit you push; and the pull request that `improve` then opens through `gh`. `status` and `improve` also read that repository's issues and pull requests.
+Three things, and only when you run the skill that makes them, all to the GitHub repository of the plugin they are about: the issue that `feedback` creates through `gh`; the branch that `improve` pushes with git, whose commits carry the author and committer name and email your git configuration gives them, like any commit you push; and the pull request that `improve` then opens through `gh`. A push also runs the repository's own pre-push hook, as any push you make does, and a Git LFS hook can upload files of its own; the `feedback` skill's `reference/privacy.md` lists what the check does not cover. `status` and `improve` also read that repository's issues and pull requests.
 
 Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok), which talk to their own services as they do in any session. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
 
@@ -84,7 +84,7 @@ Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_
 | Recorded | Never recorded |
 | --- | --- |
 | Session start and end, the agent, the model when the agent names it, the working folder and its repository | What you typed: a prompt is its length and the command it starts with |
-| Each tool call: its name, whether it worked, how long it took, and a summary of its arguments chosen per tool (a file's path and size, a command line with secrets replaced and nothing kept from its first heredoc or here-string on, an address without its query) | Tool output, file content, the text an edit removed or added, the prompt given to a subagent, the error message of an MCP tool or of a tool the hook does not know |
+| Each tool call: its name, whether it worked, how long it took, and a summary of its arguments chosen per tool (a file's path and size, a command line with secrets replaced and nothing kept from its first heredoc or here-string on, an address without its query) | Tool output, file content, the text an edit removed or added, the prompt given to a subagent, the error message of any tool but a shell command (of a shell command, only the first line of its error is kept) |
 | Skill loads and subagent runs, with their type and totals | Environment variables. Values the redaction rules recognize (assignments, passwords, tokens, keys, header values, request bodies, an address's user part and query values) are replaced before a line is written; a secret passed as a plain word is not recognized |
 | Searches and reads in your notes folder, when you have one configured: the search phrase, redacted and capped at 300 characters, and the paths of notes inside that folder | The transcript |
 
@@ -92,9 +92,9 @@ Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_
 
 | Agent | What it takes |
 | --- | --- |
-| Claude Code | Nothing more: the hook runs in the background of each event, except the session end, which runs in the foreground for at most 2 seconds |
+| Claude Code | Nothing more: the hook runs in the background of each event, except the session end, which runs in the foreground; its work stops 2 seconds after Python starts |
 | Codex | Codex runs a plugin's hooks only after you trust them in `/hooks`, and asks again after the plugin updates |
-| Grok | Grok runs them once the plugin is trusted, in the foreground of each event |
+| Grok | Grok runs them once the plugin is trusted, in the foreground of each event. Grok also loads a plugin that Claude Code installed, hook included, with no Grok install of its own |
 
 ## Evals for any plugin
 

@@ -41,7 +41,7 @@ def opaque(text: str) -> bool:
 
 
 def header(m) -> str:
-    """`-H 'Name: value'` with the value replaced: the header's name stays."""
+    """`-H 'Name: value'` (or `-sH`, the flag at the end of a cluster) with the value replaced: the header's name stays."""
     quote = m.group(2) or m.group(4) or m.group(6) or ""
     return f"{m.group(1)}{quote}{m.group(3) or m.group(5) or m.group(7) or m.group(8)}{' ' if quote else ''}{MARK}{quote}"
 
@@ -51,12 +51,13 @@ def header(m) -> str:
 RULES = (
     ("private key block", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", MARK, None),
     ("user part of a URL", r"\b([A-Za-z][A-Za-z0-9+.-]{0,20}://)[^\s/?#@\"'<>]+@", r"\1" + MARK + "@", None),
-    ("header value", r"(?<![\w-])(-H[ \t]*|--header(?:=|[ \t]+))(?:(')(" + HEADER + r")[^']*'?"
+    ("header value", r"(?<![\w-])(-[A-Za-z]{0,8}H[ \t]*|--header(?:=|[ \t]+))(?:(')(" + HEADER + r")[^']*'?"
                      r'|(")(' + HEADER + r')(?:[^"\\]|\\(?:.|\Z))*"?|(\\")(' + HEADER + r')(?:[^"\\]|\\(?:[^"]|\Z))*(?:\\")?'
                      r"|(" + HEADER + r")\S*)", header, None),
     ("data argument", r"(?<![\w-])(?:--data(?:-ascii|-binary|-raw|-urlencode)?|--form(?:-string)?|--json)(?:=|[ \t]+)", SIZE, None),
     ("-d or -F of curl", r"(?<![\w-])-[dF][ \t]*", SIZE, r"\bcurl\b"),
     ("assignment", r"(?:(?<![\w./$-])|(?<=\s-e))[A-Za-z_][A-Za-z0-9_]{0,60}=(?!=)", WORD, None),
+    ("assignment after env", r"(?<![\w./$-])[A-Za-z_][A-Za-z0-9_]{0,60}=(?==)", WORD, r"\benv\b"),  # `env NAME==v` sets `=v`
     ("-p password", r"(?<![\w-])-p(?:[ \t]+(?!-))?", WORD, r"\b(?:mysql\w{0,12}|mariadb(?:-\w{1,12})?|sshpass)\b|\bdocker[ \t]+login\b"),
     ("aws configure set", r"\bconfigure[ \t]+set[ \t]+\S{1,80}[ \t]+", WORD, r"\baws\b"),
     ("query-string value", r"([?&][^\s=&?#\"'<>]{1,80}=)(?!" + MARKED + r")[^\s&#\"'<>]+", r"\1" + MARK, None),
@@ -183,6 +184,11 @@ def redact(text: str) -> str:
     for apply in COMPILED:
         text = apply(text)
     return text
+
+
+def secret(text: str) -> bool:
+    """Whether a rule finds a secret in a short string the log would keep as it is (an id, a name)."""
+    return redact(text) != text
 
 
 def keep(text, limit: int):

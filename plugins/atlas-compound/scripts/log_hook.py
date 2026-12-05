@@ -19,6 +19,7 @@ import json
 import os
 import signal
 import stat
+import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -100,30 +101,49 @@ def folder_below(data: Path, parts: tuple, create: bool):
             os.close(fd)
 
 
+def git(folder: Path, *args: str):
+    """One git question about a path, or None when git cannot be started or does not answer."""
+    try:
+        return subprocess.run(["git", "--no-optional-locks", "-C", str(folder), *args], capture_output=True, text=True,
+                              timeout=DEADLINE, env=cc.git_env(), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def committable(path: Path) -> bool:
+    """Whether git could commit this very file: it is in a checkout and git tracks it, does not
+    ignore it, or does not answer. The file is asked about, not its folder: a rule can ignore every
+    other name in a folder and let `*.jsonl` through. Outside a checkout git is never started."""
+    if not cc.inside_checkout(path):
+        return False
+    folder = path.parent
+    while not folder.is_dir() and folder != folder.parent:  # folders still to be made: ask from the first one there
+        folder = folder.parent
+    ignored = git(folder, "check-ignore", "--no-index", "-q", "--", str(path))
+    tracked = git(folder, "ls-files", "--", str(path))
+    return (ignored is None or ignored.returncode != 0 or tracked is None or tracked.returncode != 0
+            or bool(tracked.stdout.strip()))
+
+
 def log_file(config: Path, machine: str, record: dict):
-    """(a descriptor on the folder of the session's log file, the file's name). compound_config
-    asks git whether the folder could be committed and refuses it then, so nothing is logged:
-    about the data folder, and about the month's folder the file really goes in, because an
-    ignore rule can have an exception below the data folder. Those questions start git, so they
-    are asked once per session: for the event that finds no file of the session yet."""
+    """(a descriptor on the folder of the session's log file, the file's name), or None when no
+    line may go there. Everything is checked on the folder that really gets the line: the data
+    folder with every link on the way to it followed. When it is in a git checkout, compound_config
+    asks git whether the data folder and the month's folder could be committed when the session's
+    file is made (for .local/ it may add the line to the checkout's own exclude file), and every
+    event asks about the file itself. Nothing is made, and no mode changed, before that passes."""
     parts = ("logs", machine, record["ts"][:7])
     name = f"{log_record.stem(record['session'])}.jsonl"
     data, _ = cc.data_source(env=False, path=config)
-    try:
-        fd = folder_below(data, parts, create=False)
-    except FileNotFoundError:  # not even the data folder yet
-        fd = None
-    if fd is not None:
-        try:
-            if stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
-                return fd, name
-        except FileNotFoundError:
-            pass
-        os.close(fd)
-    cc.ensure_ignored(data)  # first: for .local/ it may add the line to the checkout's own exclude file
-    cc.ensure_ignored(data.joinpath(*parts))
-    cc.data_dir(env=False, path=config, check=False)  # makes the data folder, private
-    return folder_below(data, parts, create=True), name
+    root = Path(os.path.realpath(data))
+    path = root.joinpath(*parts, name)
+    if not os.path.lexists(path):
+        cc.ensure_ignored(root)
+        cc.ensure_ignored(path.parent)
+    if committable(path):
+        return None
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder_below(root, parts, create=True), name
 
 
 def main(config: Path, stream) -> None:
@@ -138,8 +158,9 @@ def main(config: Path, stream) -> None:
     machine = cc.machine(env=False, path=config)
     record = log_record.build(event, machine, brain=lambda: brain_of(config))
     line = log_record.encode(record) if record else None
-    if line:
-        fd, name = log_file(config, machine, record)
+    found = log_file(config, machine, record) if line else None
+    if found:
+        fd, name = found
         try:
             append(name, line, dir_fd=fd)
         finally:

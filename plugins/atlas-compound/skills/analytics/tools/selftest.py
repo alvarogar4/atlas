@@ -252,7 +252,8 @@ def generate(world: World, tmp: Path, now: float) -> Path:
     log.add(t + 6, cx("PostToolUse", tool_name="apply_patch", tool_use_id="t2-4",
                       tool_input={"command": "*** Begin Patch\n*** Add File: made.txt\n+text\n*** End Patch"},
                       tool_response="Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess.\n"))
-    log.add(t + 7, cx("PostToolUse", tool_name="Bash", tool_use_id="t2-5", tool_input={"command": "false"},
+    log.add(t + 7, cx("PostToolUse", tool_name="apply_patch", tool_use_id="t2-5",
+                      tool_input={"command": "*** Begin Patch\n*** Delete File: gone.txt\n*** End Patch"},
                       tool_response="Exit code: 1\nWall time: 0 seconds\nOutput:\n"))
     del_turn = cx("SessionEnd", reason="other")
     del del_turn["turn_id"], del_turn["model"]  # Codex sends neither on a session end
@@ -718,7 +719,7 @@ def test_generated(tmp: Path, queries: list, now: float):
                        "count(*) FILTER (WHERE ok IS NULL) AS unknown FROM tool_calls GROUP BY ALL ORDER BY ALL")
     check([tuple(r.values()) for r in calls],
           [("claude", "agent", 1, 0, 0), ("claude", "read", 2, 1, 0), ("claude", "shell", 5, 1, 0), ("claude", "skill", 2, 0, 0),
-           ("codex", "edit", 1, 0, 0), ("codex", "shell", 4, 1, 3), ("grok", "agent", 1, 0, 1), ("grok", "read", 1, 0, 1),
+           ("codex", "edit", 2, 1, 0), ("codex", "shell", 3, 0, 3), ("grok", "agent", 1, 0, 1), ("grok", "read", 1, 0, 1),
            ("grok", "shell", 3, 1, 0)], "tool_calls: classes and outcomes per agent")
     check(world.rows(f"SELECT session, in_subagent, agent_id FROM tool_calls WHERE tool_use_id = 't3-4'"),
           [{"session": S3, "in_subagent": True, "agent_id": S3_CHILD}], "tool_calls: a Grok subagent's call sits in the parent session")
@@ -837,7 +838,7 @@ def test_generated(tmp: Path, queries: list, now: float):
     check([(r["agent"], r["repo"], r["sessions"]) for r in answers["How many sessions per agent, machine and repository?"]],
           [("claude", "tool-shed", 2), ("codex", "(no repository)", 1), ("grok", "tool-shed", 1)], "cookbook: sessions per agent and repository")
     check([(r["tool"], r["calls"], r["failed"], r["unknown"], r["failed_pct"]) for r in row("Which tools fail most, by tool and agent?", agent="codex")],
-          [("Bash", 4, 1, 3, 100.0), ("apply_patch", 1, 0, 0, 0.0)], "cookbook: error rate, with the calls whose outcome is not known left out")
+          [("apply_patch", 2, 1, 0, 50.0), ("Bash", 3, 0, 3, None)], "cookbook: error rate, with the calls whose outcome is not known left out")
     check([(r["tool"], r["timed_calls"], r["max_ms"]) for r in row("Which tools are slowest?", agent="claude")][0], ("Agent", 1, 3100),
           "cookbook: slowest tools")
     check(row("Which tools are slowest?", agent="codex"), [], "cookbook: Codex has no durations")

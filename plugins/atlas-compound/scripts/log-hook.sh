@@ -30,7 +30,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in *ATLAS_COMPOUND_LOG*) ;; *) continue ;; esac
   case "$line" in
     [A-Za-z#[:space:]]*) ;;
-    *) mark=$(printf '\357\273\277'); line=${line#"$mark"} ;;  # the byte-order mark an editor may put first
+    *) mark=$(printf '\357\273\277')  # the byte-order marks an editor may put first: every one, as compound_config drops them
+       while case "$line" in "$mark"*) true ;; *) false ;; esac; do line=${line#"$mark"}; done ;;
   esac
   line=${line#"${line%%[![:space:]]*}"}
   case "$line" in export[[:space:]]*) line=${line#export}; line=${line#"${line%%[![:space:]]*}"} ;; esac
