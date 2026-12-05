@@ -581,6 +581,8 @@ def test_off(tmp: Path):
         box.sh(event, fake_uv=True, ATLAS_COMPOUND_LOG="1")  # the environment does not turn it on: the file only
         check((box.marker.exists(), files_under(box.root) - before), (False, set()), f"off ({label}): no Python started, nothing written")
         check(cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1", False, f"off ({label}): compound_config agrees")
+        box.py(event, ATLAS_COMPOUND_LOG="1")  # the Python half asks the file again: started on its own, it writes nothing either
+        check(files_under(box.root) - before, set(), f"off ({label}): the Python half alone writes nothing")
     box = Box(tmp, "off-missing")
     box.cfg.unlink()
     before = files_under(box.root)
