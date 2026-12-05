@@ -1,0 +1,79 @@
+# What is read and what loads
+
+Where agents keep memory and instruction files, how much of each a session starts with, and what the inventory (`tools/inventory.py`) reads and never reads.
+
+The Claude Code facts here were checked against its documentation (`code.claude.com/docs/en/memory`, plus the pages on subagents and environment variables) on 2026-12-05, with Claude Code 2.1.337. Layouts change: when a path or a limit below no longer matches the documentation, trust the documentation and tell the user.
+
+## The default scope
+
+The inventory reads these and nothing else. A path with no file is skipped without a word.
+
+| Path | Kind | When it loads |
+| --- | --- | --- |
+| `~/.claude/CLAUDE.md` | instructions | Every Claude Code session |
+| `~/.claude/rules/**/*.md` | rules | Every Claude Code session. With a `paths` field in its frontmatter, only when a matching file is read |
+| `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`, `~/.gemini/GEMINI.md` | instructions | The global instruction file of that agent, listed when it exists |
+| `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` at the repository's root | instructions | Every Claude Code session in that repository |
+| `AGENTS.md` at the repository's root | instructions | Other agents. Claude Code reads it only when it finds no `CLAUDE.md` |
+| `.claude/rules/**/*.md` in the repository | rules | As the global rules, in that repository |
+| `~/.claude/projects/<project>/memory/MEMORY.md` | memory index | The first 200 lines or 25KB, whichever comes first, in every session of that project |
+| The other `.md` files in that memory folder | memory | Never by themselves: the agent opens one when the index makes it look relevant |
+
+- `~/.claude` is the folder `CLAUDE_CONFIG_DIR` names, when that variable is set.
+- "The repository" is the git working tree that holds the current folder, or the current folder when it is in no repository.
+- A file reached through a link is listed once, under the first path found, with its real file and the other paths that reach it. `~/.codex/AGENTS.md` as a link to `~/.claude/CLAUDE.md` is one file, not two.
+- A link to a folder is reported and not followed.
+
+## Limits
+
+- **`MEMORY.md`**: the documentation says the first 200 lines or 25KB load and the rest is dropped. The inventory counts whole lines and reads 25KB as 25,000 bytes, the stricter reading, so it never calls a line loaded that is not.
+- **Instruction files**: the documentation advises under 200 lines per file, and says longer files are followed less well. A file over 4 MiB is skipped by Claude Code, and the inventory does not read one either.
+- **Subagents** do not get the main conversation's memory (a fork of the conversation does). A rule that a subagent needs does not belong in memory.
+
+## The current project's memory
+
+Claude Code keeps one memory folder per repository, shared by all its worktrees and subfolders, under a folder name it makes from the repository's path. The documentation does not state how the name is made. The inventory tries the names that the path would give with every character that is not a letter or a digit turned into a dash, for the main checkout, the working tree and the current folder, and uses the first that exists. When none exists it says which names it tried and lists the projects that have memory, by name only. Then the user picks one, and `--project NAME` reads it.
+
+## Not in the default scope
+
+Add these by path when the user wants them reviewed.
+
+| What | Where | Option |
+| --- | --- | --- |
+| Memory that was moved with the `autoMemoryDirectory` setting | The folder the setting names | `--memory DIR` |
+| A subagent's own memory | `~/.claude/agent-memory/<name>/`, or `.claude/agent-memory/<name>/` and `.claude/agent-memory-local/<name>/` in a repository | `--memory DIR` |
+| Another agent's memory store | Wherever that agent keeps it: ask the user | `--memory DIR` |
+| Instruction files in folders above the repository or in its subfolders | Next to the code they cover | `--file PATH` |
+| A file that an instruction file pulls in with an `@path` import | The path after the `@` | `--file PATH` |
+| A rules folder of the user's own, such as a brain's `.rules/` | The folder | `--file DIR` |
+| Another repository | Its folder | `--repo DIR` |
+
+An organization's managed instruction file is not reviewed: the user cannot change it.
+
+## Never read
+
+- Session transcripts. They sit in each project's folder, next to its `memory/` folder. The inventory lists project names only and enters nothing but `memory/`.
+- Settings files. A memory folder moved by a setting is found by asking the user.
+- Any file that an entry merely mentions. For a path under the home folder or next to the file, the inventory looks up whether it exists, and opens nothing.
+
+## What the inventory prints
+
+For each file: its kind, lines, bytes, when it was last changed (UTC), how it loads, and whether it is a link. For each entry: an id, its first and last line, the section it sits under, and its first line as a quote. Entries are split on headings and top-level list items, and a run of text between them is one entry.
+
+An id is a letter for the kind of file (`m` memory, `i` instructions, `r` rules) and four hex digits made from the file and the entry's own text: `m-3f2a`. The same text in the same file gives the same id on every run, and editing an entry changes its id. A second entry that would get the same id is numbered, `m-3f2a-2`: that happens to the same line twice in one file and, rarely, to two different entries whose four digits collide. When the first of such a pair changes, the second loses its number. For that reason an approved item is matched by its id and its quote together.
+
+A value shaped like a token, a private key or a written-out password is replaced in everything the inventory prints. It reports the file and the line. The check knows common shapes only: read for secrets yourself as well.
+
+| Finding | Meaning |
+| --- | --- |
+| `past-load` | `MEMORY.md` has lines past the part that loads |
+| `long` | An instruction or rules file over 200 lines |
+| `too-large` | A file over 4 MiB, not read |
+| `secret` | A line holds what looks like a secret |
+| `dead-path` | An entry names a path that does not exist |
+| `not-indexed` | A memory file that `MEMORY.md` does not link |
+| `no-index` | A memory folder without a `MEMORY.md` |
+| `duplicate` | The same words in the same order in two or more entries, whatever the case, the list marker or the punctuation |
+| `similar` | Two entries in different files that share most of their words. A hint to read both, not a verdict |
+| `dangling-link`, `not-a-file`, `unreadable`, `skipped-link` | A path that could not be read as a file, and why |
+| `stopped` | A folder with more files or entries than the inventory handles in one run |

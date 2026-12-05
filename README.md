@@ -1,6 +1,6 @@
 # Atlas
 
-Atlas is five focused plugins for Claude Code that also load as standard [Agent Skills](https://agentskills.io) in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents. Each one works on its own, with or without a knowledge base (a "brain").
+Atlas is six focused plugins for Claude Code that also load as standard [Agent Skills](https://agentskills.io) in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents. Each one works on its own, with or without a knowledge base (a "brain").
 
 ## The plugins
 
@@ -11,6 +11,7 @@ Atlas is five focused plugins for Claude Code that also load as standard [Agent 
 | `atlas-marketing` | 4.0.9 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
 | `atlas-media` | 4.0.6 | `images`, `diagrams`, `video` | | `atlas-marketing` |
 | `atlas-customers` | 2.0.5 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
+| `atlas-compound` | 1.0.0 | `feedback`, `improve`, `status`, `setup` (the feedback loop: an issue plus private context, then a pull request), `evals` (compare versions of any plugin across agents), `analytics` (an opt-in session and tool-call log, queried with DuckDB), `memory-review` (old memories and instruction files) | | Any plugin, from Atlas or not |
 
 ## Install
 
@@ -23,20 +24,21 @@ Atlas is five focused plugins for Claude Code that also load as standard [Agent 
 /plugin install atlas-marketing@atlas-marketplace    # also installs atlas-writing
 /plugin install atlas-media@atlas-marketplace
 /plugin install atlas-customers@atlas-marketplace
+/plugin install atlas-compound@atlas-marketplace
 ```
 
-Install only the ones you want. To set up a knowledge base: `/atlas-core:second-brain setup`.
+Install only the ones you want. To set up a knowledge base: `/atlas-core:second-brain setup`. To set up the improvement loop: `/atlas-compound:setup`.
 
 ### Any other agent
 
 Run these in an ordinary terminal, not from inside an agent. They need [Bun](https://bun.sh). The skills CLI replaces a skill of the same name without asking, so list both sides first:
 
 ```bash
-bunx skills add alvarogar4/atlas --list    # the 15 Atlas skills
+bunx skills add alvarogar4/atlas --list    # the 22 Atlas skills
 bunx skills list                           # what you have (add -g for your home folder)
 ```
 
-Then install all 15, naming your agent after `-a` (`codex`, `cursor`, `gemini-cli`, `github-copilot`, `opencode` and others; `-g` installs for every project):
+Then install all 22, naming your agent after `-a` (`codex`, `cursor`, `gemini-cli`, `github-copilot`, `opencode` and others; `-g` installs for every project):
 
 ```bash
 bunx skills add alvarogar4/atlas --skill '*' -a codex
@@ -51,6 +53,7 @@ To install less, take whole sets, since the skills of one set read each other's 
 | Marketing | `brand`, `editorial`, `content`, `content-review`, plus `humanizer` and `translator` |
 | Media | `images`, `diagrams`, `video` |
 | Customers | `calls`, `customer-success`, `sales` |
+| Compound | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review` (the names are short: check that you have no `setup` or `status` skill of your own first) |
 
 ## With or without a brain
 
@@ -71,12 +74,20 @@ Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. 
 | `ATLAS_QMD_CMD` | The absolute path of the [QMD](https://github.com/tobi/qmd) executable. Atlas uses QMD only when this is set |
 | `ATLAS_QMD_REFRESH` | `1` lets Atlas refresh QMD's index with `qmd update` |
 | `ATLAS_OBSIDIAN_CMD` | The Obsidian CLI, for links, tags and search through the running app. Unset, Atlas looks for `obsidian` on the `PATH` |
+| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository, for `atlas-compound`. Repeat the line for each one. Feedback, improvements and eval results for a plugin go to the checkout whose catalog lists it |
+| `ATLAS_MACHINE` | The tag of this machine in every record and path `atlas-compound` writes. Default: made from the host name |
+| `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on |
+| `ATLAS_COMPOUND_DATA` | Where `atlas-compound` keeps the session log and other data that belongs to no single plugin |
+| `ATLAS_COMPOUND_CASES` | A folder of private eval case files |
+| `ATLAS_COMPOUND_SCRUB` | A private file of words that must never reach an issue or a pull request |
 
-A skill uses an exported variable of the same name (`ATLAS_BRAIN_PATH`, an `ATLAS_PATH_<NAME>` key) before the file, and the QMD refresh hook reads the file only. `ATLAS_PATH_<NAME>` may be on several lines, one per folder you work on a project from.
+A skill uses an exported variable of the same name (`ATLAS_BRAIN_PATH`, an `ATLAS_PATH_<NAME>` key) before the file, and the hooks (the QMD refresh, the `atlas-compound` log) read the file only. `ATLAS_PATH_<NAME>` may be on several lines, one per folder you work on a project from.
 
 When `ATLAS_BRAIN_PATH` points at a folder that does not exist, or the config file is there and cannot be read, the skills stop and say so; they do not fall back to the current folder.
 
 In Claude Code, and in Codex once you trust the hook in `/hooks`, `atlas-core` refreshes QMD's index after an agent writes a note (it needs [uv](https://docs.astral.sh/uv/)). Elsewhere, `second-brain` refreshes it before the first search of a session.
+
+`atlas-compound` writes to GitHub only when you run its `feedback` or `improve` skill (an issue, a pull request), and sends nothing anywhere else. Its session and tool-call log is off until `ATLAS_COMPOUND_LOG=1` and stays on your disk; [its README](plugins/atlas-compound/README.md) says what is recorded and what never is. The `analytics` skill needs [DuckDB](https://duckdb.org).
 
 ## Repo layout
 
@@ -84,7 +95,7 @@ Each plugin is a folder under `plugins/`.
 
 ```
 .
-├── .claude-plugin/marketplace.json     # the catalog: five plugins
+├── .claude-plugin/marketplace.json     # the catalog: six plugins
 ├── plugins/
 │   └── <name>/
 │       ├── .claude-plugin/plugin.json  # the manifest: name, version, agents
