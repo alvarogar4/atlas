@@ -1227,6 +1227,25 @@ def test_pull(tmp: Path) -> int:
     done = pulled()
     check((done.returncode, (mine / "server" / name).read_text(encoding="utf-8")), (0, (far / name).read_text(encoding="utf-8")),
           "pull into an ignored folder with no tracked file: the other machine's entry arrives")
+    # A copy that is newer here than on the other machine is kept: rsync --update.
+    (mine / "server" / name).write_text("---\nid: 0000eeee\nstatus: pending\n---\n", encoding="utf-8")
+    later = time.time() + 3600
+    os.utime(mine / "server" / name, (later, later))
+    done = pulled()
+    check((done.returncode, "status: pending" in (mine / "server" / name).read_text(encoding="utf-8")), (0, True),
+          "pull never replaces a file that is newer on this side")
+    # The checkout's .compound/.local itself a link to a shared folder: refused, though the folder
+    # it leads to has the private folder's layout.
+    local = world.repo / ".compound" / ".local"
+    shared = tmp / "pull-run-shared"
+    local.rename(shared)
+    local.symlink_to(shared, target_is_directory=True)
+    try:
+        done = pulled()
+        check((done.returncode, "is a link" in done.stderr), (2, True), "pull refuses a destination reached through a .compound/.local that is a link")
+    finally:
+        local.unlink()
+        shared.rename(local)
     return 0
 
 
@@ -1256,6 +1275,8 @@ esac
           (0, "## Missed newer notes (3 in 3 queries rechecked)", 3, {"claude", "codex"}, True),
           "newer.py: each search followed by a read of the older note flags the newer one beside it")
     check(sorted({line.split()[0] for line in calls.read_text().splitlines()}), ["collection", "query", "search"], "newer.py: only QMD's read-only commands")
+    check(all(" -- " in line for line in calls.read_text().splitlines() if line.split()[0] in ("query", "search")), True,
+          "newer.py: the query comes after `--`, so one that starts with `-` is no option of QMD's")
     check(newer("--days", "60", "--delay", "0", "--max-queries", "1").stdout.splitlines()[0],
           "## Missed newer notes (1 in 1 queries rechecked)", "newer.py: --max-queries caps the reruns")
 
@@ -1661,6 +1682,23 @@ def test_view_real_init(tmp: Path):
           "a configuration the lock left open is closed before the views are made")
 
 
+def test_since_local(tmp: Path):
+    """--since is a month of this computer's time zone, and the log's month folders are named in
+    UTC: east of UTC the month's first hours sit in the folder of the month before."""
+    import calendar
+    world = World(tmp, "since-local")
+    log = Log(world.data, "laptop")
+    for sid, when in (("a1", "2030-11-30T22:30:00Z"), ("a2", "2030-11-30T23:30:00Z"), ("a3", "2030-12-01T04:00:00Z"),
+                      ("a4", "2030-12-01T09:00:00Z")):
+        log.add(calendar.timegm(time.strptime(when, "%Y-%m-%dT%H:%M:%SZ")), claude(sid, "UserPromptSubmit", "/w", prompt="x"))
+    seen = lambda tz: json.loads(world.run("--json", "--since", "2030-12", "SELECT list(session ORDER BY session) AS s FROM events",
+                                           TZ=tz).stdout)[0]["s"]
+    check(seen("Europe/Madrid"), ["a2", "a3", "a4"], "east of UTC: 00:30 on the 1st, in the folder of the month before, is read")
+    check(seen("America/Los_Angeles"), ["a4"], "west of UTC: the hours of the UTC month folder that are still the month before here are left out")
+    check(seen("UTC"), ["a3", "a4"], "in UTC the month is its folder")
+    check([world.run("--since", m, "SELECT 1").returncode for m in ("2030-13", "2030-00", "0000-01")], [2, 2, 2], "--since wants a real month")
+
+
 def test_view_deadline(tmp: Path):
     """A check of the view files that runs too long loads no view, and the query still runs."""
     world = view_world(tmp, "view-deadline", {"slow": {"a.sql": "CREATE VIEW a AS SELECT 1 AS one;\n"}})
@@ -1706,7 +1744,7 @@ def main(argv: list):
                 guarded(tmp, test_newer, world, tmp)
                 skipped += guarded(tmp, test_merge, world, other, queries)
                 guarded(tmp, test_edges, tmp, queries)
-                for test in (test_broken, test_timeout, test_sweep_duckdb):
+                for test in (test_broken, test_timeout, test_sweep_duckdb, test_since_local):
                     guarded(tmp, test, tmp)
                 guarded(tmp, test_eval_machines, tmp, queries)
                 guarded(tmp, test_work, tmp)

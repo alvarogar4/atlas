@@ -10,7 +10,8 @@
 It runs rsync from the source into <local folder>/<tag>/ and prints what arrived: over ssh when
 the source names a host, as a local copy otherwise. Every record and every path carries its
 machine's tag, so the copy only ever adds to or updates that machine's own files. It takes no
-rsync option (so never `--delete`), copies regular files and folders only (no link, no device,
+rsync option (so never `--delete`), never replaces a file that is newer on this side
+(`--update`), copies regular files and folders only (no link, no device,
 no named pipe), refuses rsync's daemon syntax and a local source with a link in its path, and
 refuses to write into this machine's own folder: this machine's tag is read from the config file,
 as the log hook reads it, and a shell that exports another ATLAS_MACHINE is refused, because the
@@ -55,10 +56,12 @@ def folders(found: dict) -> tuple:
     the real path of the folder whose subfolders may be written into too): the log's folder, every
     folder of eval runs and of feedback that analytics reads, and the data folder's evals/<plugin>/
     for a plugin no configured checkout holds. Each is checked from its root down (the data folder,
-    a checkout's private folder), before any link in it is followed: a folder reached through a
-    link could be anywhere."""
+    a checkout's root or the state folder), before any link in it is followed: a folder reached
+    through a link could be anywhere. A private folder is <base>/<plugin>/<kind>, its base the
+    checkout's .compound/.local or the state folder's repos/<checkout>, so its root is three folders
+    up: a .compound/.local that is itself a link to a shared folder is refused."""
     places = [(found["log_root"], found["logs"]), (found["data"], found["data"] / "evals")] + [
-        (p["folder"].parents[1], p["folder"]) for p in found["evals"] + found["feedback"] if p.get("place", "plugin") == "plugin"]
+        (p["folder"].parents[3], p["folder"]) for p in found["evals"] + found["feedback"] if p.get("place", "plugin") == "plugin"]
     allowed = {}
     for root, folder in places:
         allowed.setdefault(Path(os.path.realpath(folder)), first_link(root, folder))
@@ -145,7 +148,8 @@ def main(argv: list) -> int:
     if not rsync:
         print("rsync is not installed", file=sys.stderr)
         return 3
-    command = [rsync, "-a", "--no-links", "--no-devices", "--no-specials", "-i"] + (["--dry-run"] if dry else []) + [
+    # --update: a file that is newer here (this side went on with it) is never replaced by an older copy.
+    command = [rsync, "-a", "--update", "--no-links", "--no-devices", "--no-specials", "-i"] + (["--dry-run"] if dry else []) + [
         "--", source, f"{target}{os.sep}"]
     done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
     files = [line for line in done.stdout.splitlines() if line[:2] in (">f", "<f", "cf")]

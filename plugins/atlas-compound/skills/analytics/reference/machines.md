@@ -33,7 +33,7 @@ To get the real paths, run this on each machine. It prints the data folder, the 
 "{SKILL_DIR}/tools/pull.sh" server:Code/tool-shed/.compound/.local/demo-plugin/evals/server ~/Code/tool-shed/.compound/.local/demo-plugin/evals
 ```
 
-The first argument is the other machine's folder, the one named after its tag: `host:path` copies over `ssh`, a plain path copies from this computer. The second is the folder on this machine that holds one folder per machine, one of the folders `--paths` lists. The tool runs `rsync -a --no-links --no-devices --no-specials` from the first into `<second>/<tag>/`, by the real path of that folder, and prints the files that arrived. Only regular files and folders are copied: a link, a device or a named pipe on the other side stays there. `--dry-run` shows what would arrive and copies nothing. Run it again later: only what is new or has grown is copied.
+The first argument is the other machine's folder, the one named after its tag: `host:path` copies over `ssh`, a plain path copies from this computer. The second is the folder on this machine that holds one folder per machine, one of the folders `--paths` lists. The tool runs `rsync -a --update --no-links --no-devices --no-specials` from the first into `<second>/<tag>/`, by the real path of that folder, and prints the files that arrived. Only regular files and folders are copied: a link, a device or a named pipe on the other side stays there. `--dry-run` shows what would arrive and copies nothing. Run it again later: only what is new or has grown is copied, and a file that is newer here than on the other side is kept.
 
 It refuses:
 
@@ -42,7 +42,7 @@ It refuses:
 - a source whose last folder is this machine's own tag, or is not a tag at all. This machine's tag is the one in the Atlas config file (or made from the host name), as the log hook reads it;
 - a shell that exports an `ATLAS_MACHINE` other than the config file's: the feedback and eval tools run from that shell write this machine's records under the exported tag. Unset it, or set the same tag in the config file;
 - a local source with a link anywhere in its path: give its real path;
-- a local folder that analytics does not read, that is itself one machine's folder, or that is reached through a link below the data folder or a checkout's private folder;
+- a local folder that analytics does not read, that is itself one machine's folder, or that is reached through a link below the data folder, a checkout's root (a `.compound/.local` that is a link to a shared folder too) or the state folder;
 - a tag folder here that is a link, or that is not yours;
 - inside a git checkout (a checkout's `.compound/.local/`, or a data or state folder placed in one), a tag folder that git does not ignore or that holds a file git tracks (also one deleted from the disk, which the copy would bring back);
 - two sides that are not the same kind of folder (a source under `logs/` into a local `evals/`).
@@ -52,14 +52,14 @@ It refuses:
 One `rsync` per folder, regular files only, with no `--delete`, and the tag at the end of both sides:
 
 ```bash
-rsync -a --no-links --no-devices --no-specials server:.local/state/atlas/compound/logs/server/ ~/.local/state/atlas/compound/logs/server/
-rsync -a --no-links --no-devices --no-specials server:Code/tool-shed/.compound/.local/demo-plugin/evals/server/ ~/Code/tool-shed/.compound/.local/demo-plugin/evals/server/
+rsync -a --update --no-links --no-devices --no-specials server:.local/state/atlas/compound/logs/server/ ~/.local/state/atlas/compound/logs/server/
+rsync -a --update --no-links --no-devices --no-specials server:Code/tool-shed/.compound/.local/demo-plugin/evals/server/ ~/Code/tool-shed/.compound/.local/demo-plugin/evals/server/
 ```
 
 ## Rules
 
 - **No two machines with the same tag.** If `--paths` shows the same tag on both, set a different `ATLAS_MACHINE` on one of them (`/atlas-compound:setup`) before anything is copied. Records written before the change keep the old tag.
-- **Never `--delete`, and never into this machine's own folder.** A machine's folder is written by that machine only. The copy of another machine's folder here is for reading: do not edit it, the next pull overwrites the files that changed on the other side.
+- **Never `--delete`, and never into this machine's own folder.** A machine's folder is written by that machine only. The copy of another machine's folder here is for reading: do not edit it: the next pull replaces a file that changed on the other side, unless the copy here is newer.
 - **Copy from the machine that wrote the files.** To bring this machine's files to the other one, run the pull there, with this machine's tag.
 
 ## Check it

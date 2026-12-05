@@ -62,7 +62,7 @@ class Qmd:
     def top(self, kind: str, query: str) -> list:
         time.sleep(self.delay)
         sub = "query" if kind == "qmd_query" else "search"
-        args = [sub, query, "-n", "10", "--format", "files"] + (["--no-rerank"] if sub == "query" else [])
+        args = [sub, "-n", "10", "--format", "files"] + (["--no-rerank"] if sub == "query" else []) + ["--", query]  # a query that starts with `-` is no option
         found = [re.search(r"(qmd://[^,\s]+)", line) for line in self.out(args).splitlines()]
         return [rel for rel in (self.to_rel(m.group(1)) for m in found if m) if rel]
 
@@ -117,10 +117,12 @@ def missed_newer(sessions: dict, qmd: Qmd, brain: str, max_queries: int) -> tupl
 
 
 def lookups(days: int, machine: str) -> list:
-    """This machine's lookups of the last `days` days, in order, through query.py."""
-    since = (dt.date.today() - dt.timedelta(days=days - 1))
+    """This machine's lookups of the last `days` days, in order, through query.py. The days are
+    this computer's: the start is its local midnight, and query.py reads the log folders that
+    moment falls in (they are named in UTC)."""
+    since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=days - 1), dt.time()).astimezone()
     sql = (f"SELECT agent, session, CAST(ts AS VARCHAR) AS ts, kind, query, paths FROM lookups "
-           f"WHERE machine = '{machine}' AND ts >= DATE '{since}' "
+           f"WHERE machine = '{machine}' AND ts >= CAST('{since.isoformat()}' AS TIMESTAMPTZ) "
            f"ORDER BY agent, session, ts, tool_use_id, n")
     done = subprocess.run([sys.executable, "-I", str(HERE / "query.py"), "--json", "--since", since.strftime("%Y-%m"), sql],
                           capture_output=True, text=True, encoding="utf-8", timeout=600)

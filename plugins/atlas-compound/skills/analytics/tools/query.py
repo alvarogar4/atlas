@@ -35,7 +35,7 @@ import signal
 import stat
 import subprocess
 import tempfile
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -598,13 +598,23 @@ def table(title: str, fixed: tuple, rows: list, work: Path, extras: bool = True,
             f"columns={{{spec}}});\n")
 
 
+def since_bounds(since: str) -> tuple:
+    """(the first month folder of the log to read, the moment `since` starts here, as ISO 8601 with
+    its offset). The hook names a month folder after the record's time in UTC, and `since` is a
+    month of this computer's time zone: east of UTC its first hours are in the folder of the month
+    before, so that folder is read too, and the rows before the start are left out."""
+    start = datetime(int(since[:4]), int(since[5:7]), 1).astimezone()
+    return start.astimezone(timezone.utc).strftime("%Y-%m"), start.isoformat()
+
+
 def events_table(found: dict, since, work: Path, shape: bool = False) -> str:
     """The SQL that loads the log. DuckDB reads the files itself, each one named, through a link in
     the work folder: a name is a glob to DuckDB, and the data folder's own path may hold a `[` or
     a `*`. A record's machine is the folder it sits in, whatever its `machine` field says.
     `shape`: the empty table only."""
     sql = f"CREATE TABLE events ({', '.join(f'{name(c)} {kind}' for c, kind in EVENTS)}, filename VARCHAR);\n"
-    files = [] if shape else log_files(found["logs"], since)
+    first, start = since_bounds(since) if since else (None, None)
+    files = [] if shape else log_files(found["logs"], first)
     if not files:
         return sql
     link = work / "log"
@@ -615,7 +625,8 @@ def events_table(found: dict, since, work: Path, shape: bool = False) -> str:
     return sql + (f"INSERT INTO events BY NAME SELECT * EXCLUDE (filename, machine), split_part(filename, '/', -3) AS machine, "
                   f"{real} AS filename FROM read_json([{names}], "
                   f"format='newline_delimited', columns={{{spec}}}, ignore_errors=true, filename=true) "
-                  f"WHERE v IS NOT NULL AND ts IS NOT NULL AND event IS NOT NULL;\n")
+                  f"WHERE v IS NOT NULL AND ts IS NOT NULL AND event IS NOT NULL"
+                  + (f" AND ts >= CAST({lit(start)} AS TIMESTAMPTZ)" if start else "") + ";\n")
 
 
 def gather(found: dict) -> dict:
@@ -1155,7 +1166,7 @@ def main(argv: list) -> int:
     p.add_argument("--timeout", metavar="SECONDS", type=float, default=QUERY_SECONDS,
                    help=f"stop DuckDB when the query runs longer (default {QUERY_SECONDS})")
     args = p.parse_args(argv)
-    if args.since and not MONTH.match(args.since):
+    if args.since and not (MONTH.match(args.since) and 1970 <= int(args.since[:4]) <= 9998 and 1 <= int(args.since[5:]) <= 12):
         raise Stop("--since takes a month: YYYY-MM")
     if not (math.isfinite(args.timeout) and args.timeout > 0):
         raise Stop("--timeout takes a number of seconds above 0")
