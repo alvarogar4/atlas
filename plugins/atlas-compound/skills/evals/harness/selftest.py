@@ -563,6 +563,30 @@ def decide(tmp):
     check("| claude | new | 2 | 2 | 100.0% | 34.2% to 100.0% |" in report, True, "Wilson interval in the report")
     check("18 of 18 trials confirmed by the CLI's own plugin list" in (tmp / "worse/report.md").read_text(), True,
           "the CLI's own plugin list is counted in the isolation gate")
+    # Each agent's pair is labelled on its own gates: a second agent whose two versions ran on two models wins six cases
+    # and still gets no verdict, neither in the manifest nor in the summary.
+    out = tmp / "two-agents"
+    shutil.copytree(tmp / "better", out)
+    for meta in sorted((out / "raw/runs").glob("claude-*.meta.json")):
+        data = agents.load_json(meta)
+        for name in (".meta.json", ".record.json", ".files.json"):
+            shutil.copyfile(meta.with_name(meta.name.replace(".meta.json", name)), out / "raw/runs" / meta.name.replace("claude-", "codex-").replace(".meta.json", name))
+        agents.write_json(out / "raw/runs" / meta.name.replace("claude-", "codex-"), dict(data, agent="codex", model="m-" + data["version"]))
+    data = agents.load_json(out / "manifest.json")
+    data.update(agents=dict(claude=dict(cli="x", model="m"), codex=dict(cli="y", model="m")), plan=None, run_id="two-agents",
+                smoke={**data["smoke"], "codex/old": "ok", "codex/new": "ok"}, verdicts=None, gates=None)
+    agents.write_json(out / "manifest.json", data)
+    compared = []
+    with patch.object(score, "write_summary", side_effect=lambda manifest, spec, rows, failed, comparisons, checks: compared.extend(comparisons)):
+        score.finish(out, final=True)
+    manifest = agents.load_json(out / "manifest.json")
+    check([(v["agent"], v["label"]) for v in manifest["verdicts"]], [("claude", "Better")], "the primary agent's verdict, on its own gates")
+    codex = next(c for c in compared if c["agent"] == "codex")
+    check((codex["wins"], codex["losses"], codex["label"], codex["reason"], [g for g, ok, _ in codex["gates"] if not ok]),
+          (6, 0, "No evidence", "a validity gate failed", ["One model and one machine"]), "the second agent's pair fails its own model gate")
+    summary = score.summary(manifest, suites.load_suite(Path(manifest["cases_path"])), [], [], compared, {})
+    check({v["agent"]: (v["label"], v["gates"]["One model and one machine"]) for v in summary["verdicts"]},
+          dict(claude=("Better", True), codex=("No evidence", False)), "and the summary carries each agent's label with its own gates")
     # --baseline and --primary can be chosen again at scoring time.
     score.finish(tmp / "better", baseline="new")
     check(agents.load_json(tmp / "better/manifest.json")["verdicts"][0]["label"], "Worse", "the old version against the new one")

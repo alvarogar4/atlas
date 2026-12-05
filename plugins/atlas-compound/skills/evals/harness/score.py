@@ -495,7 +495,8 @@ VERSION_KEYS = ("kind", "ref", "id", "plugin_version", "dirty")  # never a path,
 
 
 def summary(manifest, spec, rows, failed, comparisons, checks):
-    """The run as a repository may keep it: names, pass rates, scores and cost. Never a transcript,
+    """The run as a repository may keep it: names, pass rates, scores and cost, and each agent's
+    verdict with the gates of that agent's own trials (`gates` is the primary agent's). Never a transcript,
     an answer, a case's text, a path, a commit or the machine (its tag comes from the host name)."""
     module = scorers.get(spec["scorer"])
     by_case, by_version = defaultdict(list), defaultdict(list)
@@ -524,7 +525,8 @@ def summary(manifest, spec, rows, failed, comparisons, checks):
                 agents={name: dict(cli=a.get("cli"), model=a.get("model")) for name, a in manifest["agents"].items()},
                 cases=json.loads(json.dumps(cases)), totals=json.loads(json.dumps(totals)),
                 verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"], wins=c["wins"],
-                               losses=c["losses"], ties=c["ties"], p=c["p"], flips=c["flips"]) for c in comparisons],
+                               losses=c["losses"], ties=c["ties"], p=c["p"], flips=c["flips"],
+                               gates={name: ok for name, ok, _ in c["gates"]}) for c in comparisons],
                 gates={v: {name: ok for name, ok, _ in rows_} for v, rows_ in checks.items()})
 
 
@@ -649,10 +651,12 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
                 continue
             shares = case_shares(rows, agent, (manifest["baseline"], version))
             cmp = compare_cases(shares, manifest["baseline"], version, regression)
-            cmp.update(agent=agent, baseline=manifest["baseline"], version=version, shares=shares)
+            # Each agent's pair is judged on its own gates: another agent's never vouch for it.
+            cmp.update(agent=agent, baseline=manifest["baseline"], version=version, shares=shares,
+                       gates=gates(manifest, rows, failed, agent, (manifest["baseline"], version), cases_sha))
             if agent == manifest["primary"]:
-                checks[version] = gates(manifest, rows, failed, agent, (manifest["baseline"], version), cases_sha)
-            cmp["label"], cmp["reason"] = label(cmp, all(ok for _, ok, _ in checks.get(version, [])))
+                checks[version] = cmp["gates"]
+            cmp["label"], cmp["reason"] = label(cmp, all(ok for _, ok, _ in cmp["gates"]))
             comparisons.append(cmp)
     if len(manifest["versions"]) == 1:
         # Nothing to compare: the one version's gates still say whether its trials can be believed.
