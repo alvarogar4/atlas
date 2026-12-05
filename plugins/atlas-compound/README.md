@@ -128,7 +128,7 @@ uv run --no-project --quiet python -I skills/evals/harness/run.py \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
 
-A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place; the plugin's repository is never written to, apart from the results under its `.local/` and, when no rule covers that folder yet, the one `.local/` line the tools add to its `.git/info/exclude`. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag, how each agent is isolated and where that stops.
+A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place (in Antigravity the installed copy is only checked, not switched off); the plugin's repository is never written to, apart from the results under its `.local/` and, when no rule covers that folder yet, the one `.local/` line the tools add to its `.git/info/exclude`. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag, how each agent is isolated and where that stops.
 
 ## In other agents
 

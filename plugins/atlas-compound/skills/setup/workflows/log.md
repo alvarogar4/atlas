@@ -47,7 +47,7 @@ The switch is read by a hook of this plugin at every event, so it takes effect a
 | Claude Code | Nothing more |
 | Codex | It runs a plugin's hooks only after the user trusts them in `/hooks`, and asks again after a plugin update |
 | Grok | It runs them once the plugin is trusted, in the foreground |
-| Antigravity | Nothing more once the plugin is installed and enabled (`agy plugin enable atlas-compound`). It runs the hooks in the foreground: each tool call waits for the hook. The plugin ships its own Antigravity manifest and hooks file |
+| Antigravity | The plugin installed and enabled, which you do in a terminal: `agy plugin install <plugin folder>` with the `atlas-compound` folder of a clone of its repository, then `agy plugin enable atlas-compound`; or `agy plugin import`, which brings over the copy Claude Code installed, skills and hooks. The plugin ships its own Antigravity manifest and hooks file. Antigravity runs the hooks in the foreground: each tool call waits for the hook. The `install` and `enable` commands come from Antigravity's documentation (checked 2026-12-05) and were not tried here |
 
 When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. The `analytics` skill reads the log.
 
