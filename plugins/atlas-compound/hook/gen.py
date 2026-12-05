@@ -154,13 +154,15 @@ def python() -> str:
     const("BREAKS", "&str", rs(log_redact.BREAKS))
     const("INNER", "&str", rs(log_redact.INNER.pattern))
     r = log_record
-    for name in ("V", "LINE_MAX", "COMMAND_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "TAIL", "LOOKUPS"):
+    for name in ("V", "LINE_MAX", "COMMAND_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "TAIL", "AGY_TRANSCRIPT", "LOOKUPS"):
         const(f"RECORD_{name}", "i64", getattr(r, name))
     lines.append("pub static EVENTS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.EVENTS.items()) + "];")
     lines.append("pub static CLASSES: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.CLASSES.items()) + "];")
+    lines.append("pub static AGY_EVENTS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.AGY_EVENTS.items()) + "];")
+    lines.append("pub static AGY_KEYS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.AGY_KEYS.items()) + "];")
     for name in ("PATH_KEYS", "OLD_KEYS", "NEW_KEYS", "PATCH_HEADERS"):
         const(name, "&[&str]", strs(getattr(r, name)))
-    for name in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD"):
+    for name in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD", "AGY_EXIT"):
         const(f"RE_{name}", "&str", rs(getattr(r, name).pattern))
     k = log_lookup
     const("QUERY_MAX", "usize", k.QUERY_MAX)

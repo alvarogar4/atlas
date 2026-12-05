@@ -1,4 +1,4 @@
-"""One log record from one hook event of Claude Code, Codex or Grok.
+"""One log record from one hook event of Claude Code, Codex, Grok or Antigravity.
 
 build() turns the event a harness sends on stdin into a flat record; encode() makes it one line
 of at most LINE_MAX bytes. The schema is in skills/analytics/reference/schema.md.
@@ -30,6 +30,7 @@ ID_MAX = 120       # an id or a name
 STEM_MAX = 64      # characters of a log file's name, before .jsonl
 BIG = 2 ** 53      # the largest number kept
 TAIL = 256 * 1024  # bytes read from the end of a transcript at session end
+AGY_TRANSCRIPT = 8 * 1024 * 1024  # an Antigravity transcript is read whole, up to this size, to add up its steps' tokens
 LOOKUPS = 8        # lookups kept per tool call, and paths per lookup
 
 # The hook events that become a record, by name with case and underscores dropped (Grok sends
@@ -38,20 +39,34 @@ EVENTS = {"sessionstart": "session_start", "sessionend": "session_end", "userpro
           "posttooluse": "tool", "posttoolusefailure": "tool", "subagentstart": "subagent_start",
           "subagentstop": "subagent_stop"}
 
-# One vocabulary for the tools of the three harnesses, by lower-cased tool name. A name with a
+# One vocabulary for the tools of the four harnesses, by lower-cased tool name. A name with a
 # server prefix is `mcp`; anything else is `other`.
 CLASSES = {
-    "bash": "shell", "run_terminal_command": "shell", "shell": "shell", "exec_command": "shell",
-    "read": "read", "read_file": "read", "hashline_read": "read",
-    "write": "write", "write_file": "write",
+    "bash": "shell", "run_terminal_command": "shell", "shell": "shell", "exec_command": "shell", "run_command": "shell",
+    "read": "read", "read_file": "read", "hashline_read": "read", "view_file": "read",
+    "write": "write", "write_file": "write", "write_to_file": "write",
     "edit": "edit", "multiedit": "edit", "notebookedit": "edit", "search_replace": "edit", "hashline_edit": "edit",
-    "apply_patch": "edit",
-    "grep": "search", "glob": "search", "hashline_grep": "search",
+    "apply_patch": "edit", "replace_file_content": "edit", "multi_replace_file_content": "edit", "notebook_edit": "edit",
+    "grep": "search", "glob": "search", "hashline_grep": "search", "grep_search": "search", "find_by_name": "search",
     "ls": "list", "list_dir": "list",
     "skill": "skill",
-    "agent": "agent", "task": "agent", "spawn_subagent": "agent",
-    "webfetch": "web", "websearch": "web", "web_fetch": "web", "web_search": "web",
+    "agent": "agent", "task": "agent", "spawn_subagent": "agent", "invoke_subagent": "agent",
+    "webfetch": "web", "websearch": "web", "web_fetch": "web", "web_search": "web", "search_web": "web", "read_url_content": "web",
+    "call_mcp_tool": "mcp",
 }
+
+# Antigravity's hook events, by name with case and underscores dropped, and the event of the
+# other harnesses each one stands for. Its Stop ends a turn: each one is a session_end whose
+# token totals cover the session so far. PreInvocation comes before every model call of a turn;
+# only the first of a turn (invocationNum 0) is the user's prompt.
+AGY_EVENTS = {"sessionstart": "SessionStart", "preinvocation": "UserPromptSubmit", "posttooluse": "PostToolUse",
+              "stop": "SessionEnd"}
+# Antigravity's argument names, in PascalCase, as the summaries above read them. run_command's
+# CommandLine and read_file's Path were seen; the others follow its tools' naming and are unverified.
+AGY_KEYS = {"CommandLine": "command", "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
+            "SearchPath": "path", "SearchDirectory": "path", "Query": "query", "Pattern": "pattern", "Url": "url",
+            "CodeContent": "content", "Description": "description", "Prompt": "prompt"}
+AGY_EXIT = re.compile(r"Command exited with code (\d{1,9})\.(\n\nCommand output:\n)?")  # how run_command's result starts
 
 PATH_KEYS = ("file_path", "path", "target_file", "notebook_path", "target_notebook", "target_directory", "dir_path")
 OLD_KEYS = ("old_string", "old_str")
@@ -143,16 +158,67 @@ def stamp(now=None) -> str:
 
 def agent_of(event: dict) -> str:
     """The harness that sent the event, told from the event alone (the environment cannot say:
-    one harness started from inside another inherits its variables). Grok sends every key in
-    camelCase beside the snake_case one. Codex puts a `turn_id` on turn events, and its
-    transcript is a `rollout-...` file, which is the one sign on its session events. Claude Code
-    has no mark of its own, so it is what is left."""
+    one harness started from inside another inherits its variables). Antigravity names the
+    session `conversationId`, which no other harness sends. Grok sends every key in camelCase
+    beside the snake_case one. Codex puts a `turn_id` on turn events, and its transcript is a
+    `rollout-...` file, which is the one sign on its session events. Claude Code has no mark of
+    its own, so it is what is left."""
+    if "conversationId" in event:
+        return "antigravity"
     if "hookEventName" in event:
         return "grok"
     transcript = event.get("transcript_path")
     if "turn_id" in event or (isinstance(transcript, str) and os.path.basename(transcript).startswith("rollout-")):
         return "codex"
     return "claude"
+
+
+def agy_args(data: dict) -> dict:
+    """An Antigravity tool's arguments under the names the summaries read: a known PascalCase
+    name is renamed, any other name is kept, in the order sent. The chunks of an edit become
+    `edits` with an old and a new text each, so only their sizes are kept."""
+    args = {}
+    for name, value in data.items():
+        if name == "ReplacementChunks" and isinstance(value, list):
+            args["edits"] = [{"old_string": c.get("TargetContent"), "new_string": c.get("ReplacementContent")}
+                             if isinstance(c, dict) else c for c in value]
+        else:
+            args[AGY_KEYS.get(name, name)] = value
+    return args
+
+
+def antigravity_event(event: dict):
+    """An Antigravity hook payload in the shape this module reads for the other harnesses, or
+    None for an event the log does not keep. `lastUserInput` (the prompt) is on every event: it
+    is taken only for the prompt record, where only its length and a typed command are kept."""
+    name = event.get("hookEventName")
+    hook = AGY_EVENTS.get(name.replace("_", "").lower()) if isinstance(name, str) else None
+    if hook is None:
+        return None
+    out = {"hook_event_name": hook, "session_id": event.get("conversationId"), "cwd": event.get("cwd"),
+           "model": event.get("modelName"), "transcript_path": event.get("transcriptPath")}
+    root = event.get("rootConversationId")
+    if isinstance(root, str) and root and root != event.get("conversationId"):
+        out["agent_id"] = event.get("conversationId")  # a subagent's conversation inside the root one
+    if hook == "UserPromptSubmit":
+        step = event.get("invocationNum")
+        if step is not None and number(step) != 0:
+            return None
+        out["prompt"] = event.get("lastUserInput")
+    elif hook == "SessionEnd":
+        out["reason"] = event.get("terminationReason")
+    elif hook == "PostToolUse":
+        call = event.get("toolCall") if isinstance(event.get("toolCall"), dict) else {}
+        out.update(tool_name=call.get("name"), tool_use_id=call.get("id"),
+                   tool_input=agy_args(call["args"]) if isinstance(call.get("args"), dict) else call.get("args"))
+        error = event.get("error")
+        if isinstance(error, str) and error:
+            out.update(hook_event_name="PostToolUseFailure", error=error)
+        result = event.get("result")
+        found = AGY_EXIT.match(result) if isinstance(result, str) else None
+        if found:  # the status line run_command's result starts with, then the command's own output
+            out["tool_response"] = {"exit_code": int(found.group(1)), "stdout": result[found.end():] if found.group(2) else None}
+    return out
 
 
 def repo_of(cwd):
@@ -322,7 +388,10 @@ def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
       the result; for its other tools it does not say whether the call worked.
     - Codex sends PostToolUse for everything, with the output as text: the exit status is known
       when Codex wrote it in the header of a patch's result. Any other result that is text (a
-      shell command's output) can start with anything: its status stays unknown."""
+      shell command's output) can start with anything: its status stays unknown.
+    - Antigravity sends PostToolUse for every call, with an `error` text that is empty when the
+      call worked (antigravity_event() makes a failure of the others), and starts run_command's
+      result with the exit status."""
     if failed:
         facts = {"ok": False}
         error = pick(event, "error", "toolError")
@@ -351,15 +420,16 @@ def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
     if code is not None:
         facts["exit"] = code
     if "ok" not in facts:
-        facts["ok"] = (code == 0) if code is not None else (True if agent == "claude" else None)
+        facts["ok"] = (code == 0) if code is not None else (True if agent in ("claude", "antigravity") else None)
     return facts
 
 
 # --- the end of a transcript: a model id and token counts, never text ----------------------
 
-def tail_lines(path):
-    """The last lines of a transcript, newest first, from at most TAIL bytes at its end. Only a
-    regular file is read, and never past the cap."""
+def tail_lines(path, limit=TAIL, entire=False):
+    """The last lines of a transcript, newest first, from at most `limit` bytes at its end. Only a
+    regular file is read, and never past the cap. With `entire`, a file longer than the cap
+    gives no line at all."""
     if not isinstance(path, str):
         return []
     path = os.path.expanduser(path)
@@ -371,10 +441,10 @@ def tail_lines(path):
         return []
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode):
+        if not stat.S_ISREG(info.st_mode) or (entire and info.st_size > limit):
             return []
-        start = max(0, info.st_size - TAIL)
-        data = os.pread(fd, TAIL, start)
+        start = max(0, info.st_size - limit)
+        data = os.pread(fd, limit, start)
     except OSError:
         return []
     finally:
@@ -396,9 +466,13 @@ def parsed(line: bytes):
 def transcript_facts(path, agent: str) -> dict:
     """What the end of a session's transcript says about the whole session: the model and the
     token totals. Claude Code closes its transcript with a `cost-state` line (totals per model);
-    Codex writes a running `token_count` after each answer and the model in `turn_context`. A
-    transcript that has neither gives nothing, and Grok's is not read."""
+    Codex writes a running `token_count` after each answer and the model in `turn_context`.
+    Antigravity writes each model call's tokens and model on its step: the whole transcript is
+    read (up to AGY_TRANSCRIPT bytes; a longer one gives no totals) and the steps added up. A
+    transcript that has none of these gives nothing, and Grok's is not read."""
     facts = {}
+    if agent == "antigravity":
+        return agy_transcript_facts(path)
     if agent not in ("claude", "codex"):
         return facts
     for line in tail_lines(path):
@@ -436,6 +510,33 @@ def transcript_facts(path, agent: str) -> dict:
                     facts["model"] = label(payload["model"])
         if "model" in facts and "tokens_out" in facts:
             break
+    return facts
+
+
+def agy_transcript_facts(path) -> dict:
+    """Antigravity's totals: every step with token counts adds to them (a count that is there and
+    invalid makes its total unknown), and the newest step that names a model gives the model.
+    tokens_in counts the cached tokens too, as it does for the other harnesses."""
+    facts, totals, seen = {}, {"tokens_in": 0, "tokens_cached": 0, "tokens_out": 0}, False
+    for line in tail_lines(path, AGY_TRANSCRIPT, entire=True):
+        if b'"input_tokens"' not in line and b'"output_tokens"' not in line and b'"model"' not in line:
+            continue
+        entry = parsed(line)
+        model = entry.get("model")
+        if "model" not in facts and isinstance(model, str) and model:
+            facts["model"] = label(model)
+        counts = {key: entry[key] for key in ("input_tokens", "cache_read_tokens", "output_tokens") if entry.get(key) is not None}
+        if not counts:
+            continue
+        seen = True
+        for total, keys in (("tokens_in", ("input_tokens", "cache_read_tokens")), ("tokens_cached", ("cache_read_tokens",)),
+                            ("tokens_out", ("output_tokens",))):
+            for key in keys:
+                if key in counts and totals[total] is not None:
+                    value = count(counts[key])
+                    totals[total] = None if value is None else count(totals[total] + value)
+    if seen:
+        facts.update(totals)
     return facts
 
 
@@ -493,11 +594,15 @@ def build(event: dict, machine: str, brain=None, now=None):
     """The record for one hook event, or None for an event the log does not keep. `brain` is a
     function that returns the user's notes folder as a log_lookup.Brain (or None): it is called
     only for a tool that can search or read."""
+    agent = agent_of(event)
+    if agent == "antigravity":
+        event = antigravity_event(event)
+        if event is None:
+            return None
     name = pick(event, "hook_event_name", "hookEventName")
     kind = EVENTS.get(name.replace("_", "").lower()) if isinstance(name, str) else None
     if kind is None:
         return None
-    agent = agent_of(event)
     cwd = event.get("cwd")
     record = {"v": V, "ts": stamp(now), "machine": machine, "agent": agent,
               "session": ident(pick(event, "session_id", "sessionId")) or "unknown", "event": kind,

@@ -470,6 +470,15 @@ def transcripts(tmp: Path) -> list:
                                           "input_tokens": 10, "cached_input_tokens": 2.5, "output_tokens": 3}}}})]),
         "rollout-2.jsonl": json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": None}}),
     }
+    step = lambda **more: json.dumps(dict({"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE"}, **more))
+    bodies.update({
+        "a1-transcript_full.jsonl": "\n".join([json.dumps({"type": "USER_INPUT", "content": "x"}), step(model="gemini-a", input_tokens=10,
+                                               cache_read_tokens=4, output_tokens=3), step(model="gemini-b", input_tokens=2, output_tokens=1)]),
+        "a2-transcript_full.jsonl": "\n".join([step(input_tokens=2 ** 52, cache_read_tokens=2 ** 52, output_tokens=1.0), step(model="two words",
+                                               input_tokens=-1, output_tokens=2.5), step(model=5, cache_read_tokens=None, output_tokens="3")]),
+        "a3-transcript_full.jsonl": "\n".join(['{"model": "deep", "x": ' + "[" * 9998 + "]" * 9998 + "}", step(input_tokens=1)]),
+        "a4-transcript_full.jsonl": "y" * 300_000 + "\n" + step(model="m-long", input_tokens=7, output_tokens=8) + "\n\xff junk",
+    })
     for name, body in bodies.items():
         (folder / name).write_bytes(body.encode("utf-8", "surrogateescape"))
         made.append(str(folder / name))
@@ -518,8 +527,50 @@ def tool_input(rng, kind, brain: Path, texts) -> object:
     return random_value(rng, 3) if rng.random() < 0.2 else {k: random_value(rng, 3) for k in [text()[:20] for _ in range(rng.randint(0, 25))]}
 
 
+AGY_TOOLS = ["run_command", "read_file", "view_file", "list_dir", "grep_search", "find_by_name", "write_to_file", "replace_file_content",
+             "multi_replace_file_content", "search_web", "read_url_content", "invoke_subagent", "call_mcp_tool", "browser_click_element", "", 5]
+AGY_RESULTS = ["Command exited with code 0.\n\nCommand output:\na\r\nb\n", "Command exited with code 3.", "Command exited with code \u0663.\n\nCommand output:\n",
+               "Command exited with code 1234567890.", "Command exited with code 2.\n\nCommand output:", "command exited with code 1.", "x" * 300, "", 5, None]
+
+
+def agy_event(rng, brain: Path, texts, made_transcripts) -> dict:
+    """An Antigravity payload: its own names, PascalCase arguments, the prompt on every event."""
+    text = lambda: rng.choice(texts)[:rng.choice((40, 400))]
+    conv = rng.choice(["940a0000-1111-4222-8333-444444444444", "a b", "", 7, None, "x" * 130])
+    event = {"conversationId": conv, "rootConversationId": rng.choice([conv, "940a0000-9999-4222-8333-444444444444", "", 5, None]),
+             "hookEventName": rng.choice(["SessionStart", "PreInvocation", "PostInvocation", "PreToolUse", "PostToolUse", "Stop", "stop",
+                                          "post_tool_use", "PRE_INVOCATION", "SessionEnd", "UserPromptSubmit", 5, None]),
+             "cwd": rng.choice([str(brain), str(brain.parent / "repo" / "src"), "/", "rel", None, 5]),
+             "lastUserInput": rng.choice(["/demo:x now", "/clear", "hello", "", 5, text()]),
+             "modelName": rng.choice(["gemini-4-hydrogen-high", "two words", "", None, 3])}
+    if rng.random() < 0.7:
+        event["transcriptPath"] = rng.choice(made_transcripts)
+    if rng.random() < 0.7:
+        event["invocationNum"] = rng.choice([0, 0.0, -0.0, 1, 2, "0", None, True, False, 2 ** 60, 1e300, float("nan")])
+    if rng.random() < 0.5:
+        event["terminationReason"] = rng.choice(["NO_TOOL_CALL", "a b", 5])
+    keys = ["CommandLine", "Path", "AbsolutePath", "TargetFile", "DirectoryPath", "SearchPath", "Query", "Pattern", "Url", "CodeContent",
+            "Description", "Prompt", "WaitMsBeforeAsync", "toolSummary", "command", "path", "ReplacementChunks", text()[:12]]
+    args = {}
+    for key in rng.sample(keys, rng.randint(0, 5)):
+        if key == "ReplacementChunks":
+            args[key] = rng.choice([[{"TargetContent": text(), "ReplacementContent": text()}, {"TargetContent": 5}, "x", None], [], "chunks"])
+        else:
+            args[key] = rng.choice([text(), f"cat {brain}/inbox/a.md", str(brain / "inbox/a.md"), "qmd query 'acme'", 5000, None, ["x"]])
+    call = {"name": rng.choice(AGY_TOOLS), "id": rng.choice(["call_1", "a b", 5]), "args": args if rng.random() < 0.9 else rng.choice([[], "x", None])}
+    if rng.random() < 0.9:
+        event["toolCall"] = call if rng.random() < 0.95 else rng.choice(["x", None, []])
+    if rng.random() < 0.8:
+        event["error"] = rng.choice(["", "", "boom\nmore", "  ", 5, None, mutate(rng, "token=abc fail")])
+    if rng.random() < 0.8:
+        event["result"] = rng.choice(AGY_RESULTS)
+    return event
+
+
 def fuzz_event(rng, brain: Path, texts, made_transcripts) -> object:
-    harness = rng.choice(["claude", "codex", "grok"])
+    harness = rng.choice(["claude", "codex", "grok", "antigravity"])
+    if harness == "antigravity":
+        return agy_event(rng, brain, texts, made_transcripts)
     name = rng.choice(["SessionStart", "SessionEnd", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop",
                        "PreToolUse", "Stop", "post_tool_use", "POSTTOOLUSE", "session_end", 5, None])
     session = rng.choice(["11111111-2222-4333-8444-555555555555", "a b", "odd-3-abcdef12", "x" * 130, "ghp_" + "a" * 36, "ns:run.1", "",

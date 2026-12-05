@@ -266,6 +266,55 @@ def grok_events(work: str) -> list:
     ]
 
 
+AGY_PARENT, AGY_CHILD = "0ccccccc-1111-4222-8333-444444444444", "0ccccccc-5555-4666-8777-888888888888"
+
+
+def agy_events(work: str, transcript: str) -> list:
+    """An Antigravity session in the shape agy 1.5.25 sends (synthetic: names and texts made up)."""
+    base = {"conversationId": AGY_PARENT, "rootConversationId": AGY_PARENT, "cwd": work, "workspacePaths": [work],
+            "modelName": "gemini-test-high", "transcriptPath": transcript, "artifactDirectoryPath": f"{work}/.artifacts",
+            "lastUserInput": NEVER["prompt"]}
+    kid = dict(base, conversationId=AGY_CHILD)
+    call = lambda name, args, ident, **more: dict(base, hookEventName="PostToolUse", stepIdx=2,
+                                                  toolCall={"args": args, "id": ident, "name": name}, **more)
+    return [
+        dict(base, hookEventName="SessionStart"),
+        dict(base, hookEventName="PreInvocation", invocationNum=0, initialNumSteps=1),
+        dict(base, hookEventName="PreToolUse", stepIdx=2, toolCall={"args": {"CommandLine": "echo hi"}, "id": "call_01", "name": "run_command"}),
+        call("run_command", {"CommandLine": "echo hi", "WaitMsBeforeAsync": 5000, "toolSummary": NEVER["description"]}, "call_01", error="",
+             result=f"Command exited with code 0.\n\nCommand output:\n{NEVER['output']}\r\n"),
+        dict(base, hookEventName="PostInvocation", invocationNum=0, initialNumSteps=1),
+        dict(base, hookEventName="PreInvocation", invocationNum=1, initialNumSteps=3),
+        call("run_command", {"CommandLine": "ls /nowhere-zzz"}, "call_02", error="",
+             result=f"Command exited with code 2.\n\nCommand output:\n{NEVER['output']}"),
+        call("read_file", {"Path": f"{work}/note.txt"}, "call_03", error="", result=NEVER["file"]),
+        call("replace_file_content", {"TargetFile": f"{work}/note.txt", "Instruction": NEVER["description"],
+                                      "ReplacementChunks": [{"TargetContent": NEVER["old"], "ReplacementContent": NEVER["file"]}]},
+             "call_04", error="", result=NEVER["output"]),
+        call("grep_search", {"SearchPath": work, "Query": "def main"}, "call_05", error=f"grep failed\n{NEVER['output']}", result=""),
+        call("call_mcp_tool", {"ServerName": "notes", "ToolName": "create_page", "Arguments": {"title": NEVER["mcp"]}}, "call_06",
+             error="", result=NEVER["output"]),
+        dict(kid, hookEventName="PostToolUse", toolCall={"args": {"CommandLine": "echo sub"}, "id": "call_07", "name": "run_command"},
+             error="", result="Command exited with code 0.\n\nCommand output:\nsub\n"),
+        dict(base, hookEventName="Stop", terminationReason="NO_TOOL_CALL", fullyIdle=True, continuationActive=False, error="",
+             executionNum=0),
+    ]
+
+
+def agy_transcript(path: Path) -> None:
+    """transcript_full.jsonl as agy writes it: one step a line, a model call's tokens on its step."""
+    step = lambda i, kind, **more: json.dumps(dict({"step_index": i, "source": "MODEL", "type": kind, "status": "DONE",
+                                                    "created_at": "2030-01-02T03:04:05Z"}, **more))
+    path.write_text("\n".join([
+        json.dumps({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "content": NEVER["prompt"]}),
+        step(1, "PLANNER_RESPONSE", model="gemini-test-low", input_tokens=14000, cache_read_tokens=0, output_tokens=200,
+             thinking=NEVER["transcript"], tool_calls=[{"name": "run_command", "args": {"CommandLine": "echo hi"}}]),
+        step(2, "GENERIC", status="ERROR", error=NEVER["output"]),
+        step(3, "PLANNER_RESPONSE", model="gemini-test-high", input_tokens=2300, cache_read_tokens=11900, output_tokens=40,
+             thinking=NEVER["transcript"]),
+    ]) + "\n", encoding="utf-8")
+
+
 def brief(record: dict) -> tuple:
     """The fields the expectations below compare."""
     return tuple(record.get(key) for key in ("agent", "event", "tool", "tool_class", "ok", "exit", "duration_ms"))
@@ -316,6 +365,19 @@ GROK_WANT = [
     ("grok", "session_end", None, None, None, None, None),
     ("grok", "tool", "spawn_subagent", "agent", None, None, 4473),
     ("grok", "session_end", None, None, None, None, None),
+]
+
+AGY_WANT = [
+    ("antigravity", "session_start", None, None, None, None, None),
+    ("antigravity", "prompt", None, None, None, None, None),       # the first model call of the turn only
+    ("antigravity", "tool", "run_command", "shell", True, 0, None),
+    ("antigravity", "tool", "run_command", "shell", False, 2, None),
+    ("antigravity", "tool", "read_file", "read", True, None, None),  # an empty error: it worked
+    ("antigravity", "tool", "replace_file_content", "edit", True, None, None),
+    ("antigravity", "tool", "grep_search", "search", False, None, None),
+    ("antigravity", "tool", "call_mcp_tool", "mcp", True, None, None),
+    ("antigravity", "tool", "run_command", "shell", True, 0, None),
+    ("antigravity", "session_end", None, None, None, None, None),
 ]
 
 # One positive and one negative case per redaction rule, by rule name: (text, what must be gone)
@@ -517,8 +579,34 @@ def test_units(tmp: Path):
     work = str(tmp / "work")
     for name, events in (("claude", claude_events(work, "/t/sessions/demo/1.jsonl", "/t/a.jsonl")),
                          ("codex", codex_events(work, "/t/sessions/2030/01/02/rollout-2030-01-02T03-04-05-0aaa.jsonl")),
-                         ("grok", grok_events(work))):
+                         ("grok", grok_events(work)), ("antigravity", agy_events(work, "/t/transcript_full.jsonl"))):
         check({rec.agent_of(event) for event in events}, {name}, f"every {name} event is told as {name}")
+    # Antigravity: only its own event names count, and only the first model call of a turn is a prompt.
+    agy = lambda name, **more: rec.build(dict({"conversationId": "c1", "hookEventName": name, "cwd": "/w",
+                                               "lastUserInput": NEVER["prompt"]}, **more), "box-a", now=0)
+    check([agy(name) for name in ("PreToolUse", "PostInvocation", "UserPromptSubmit", "SessionEnd", "SubagentStop")], [None] * 5,
+          "antigravity: an event it does not log, or another harness's name for one, gives no record")
+    check([(agy("PreInvocation", invocationNum=n) or {}).get("prompt_chars") for n in (0, 0.0, None, 1, "0", False)],
+          [len(NEVER["prompt"])] * 3 + [None] * 3, "antigravity: a prompt at the first model call of a turn (or with no count) only")
+    check([agy(name)["event"] for name in ("SessionStart", "Stop", "post_tool_use", "STOP")], ["session_start", "session_end", "tool", "session_end"],
+          "antigravity: its names, with case and underscores dropped")
+    big = tmp / "agy-big.jsonl"
+    agy_transcript(big)
+    small = rec.AGY_TRANSCRIPT
+    try:
+        rec.AGY_TRANSCRIPT = big.stat().st_size - 1
+        check({k for k in agy("Stop", transcriptPath=str(big)) if k.startswith("tokens")}, set(),
+              "antigravity: a transcript longer than the cap gives no totals (a part would undercount them)")
+    finally:
+        rec.AGY_TRANSCRIPT = small
+    check({k: v for k, v in agy("Stop", transcriptPath=str(big)).items() if k.startswith("tokens") or k == "model"},
+          {"model": "gemini-test-high", "tokens_in": 14000 + 2300 + 11900, "tokens_cached": 11900, "tokens_out": 240},
+          "antigravity: the steps' tokens added up, the newest step's model")
+    odd = tmp / "agy-odd.jsonl"
+    odd.write_text(json.dumps({"input_tokens": 5, "output_tokens": -1}) + "\n" + json.dumps({"input_tokens": 2, "cache_read_tokens": 1.5}) + "\n")
+    check({k: v for k, v in agy("Stop", transcriptPath=str(odd)).items() if k.startswith("tokens")},
+          {}, "antigravity: an invalid count makes its total unknown (an unknown total is left out)")
+    check(rec.agent_of({"hookEventName": "PostToolUse", "sessionId": "s"}), "grok", "no conversationId: not Antigravity")
     check(rec.agent_of({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": None}), "claude", "no mark at all: Claude Code")
     # Tool classes: one vocabulary.
     for tool, agent, want in (("Bash", "claude", "shell"), ("run_terminal_command", "grok", "shell"), ("Read", "claude", "read"),
@@ -600,9 +688,14 @@ def test_records(tmp: Path):
         count(117564), json.dumps({"type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": NEVER["last"]}}),
     ]) + "\n", encoding="utf-8")
 
+    agy_file = tmp / "agy" / "transcript_full.jsonl"
+    agy_file.parent.mkdir()
+    agy_transcript(agy_file)
+
     box = Box(tmp, "records")
     sets = (("claude", claude_events(str(work), str(transcript), str(agent_transcript)), CLAUDE_WANT),
-            ("codex", codex_events(str(work), str(rollout)), CODEX_WANT), ("grok", grok_events(str(work)), GROK_WANT))
+            ("codex", codex_events(str(work), str(rollout)), CODEX_WANT), ("grok", grok_events(str(work)), GROK_WANT),
+            ("antigravity", agy_events(str(work), str(agy_file)), AGY_WANT))
     for name, events, want in sets:
         before = records(box.data)
         for event in events:
@@ -615,7 +708,7 @@ def test_records(tmp: Path):
     check(sorted(str(p.relative_to(box.data)) for p in box.data.rglob("*.jsonl")), sorted(
         f"logs/box-a/{time.strftime('%Y-%m', time.gmtime())}/{session}.jsonl" for session in (
             "11111111-2222-4333-8444-555555555555", "0aaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
-            "0bbbbbbb-1111-7222-8333-444444444444", "0bbbbbbb-5555-7666-8777-888888888888")),
+            "0bbbbbbb-1111-7222-8333-444444444444", "0bbbbbbb-5555-7666-8777-888888888888", AGY_PARENT, AGY_CHILD)),
         "one file per session, under the machine and the month")
     for path in box.data.rglob("*"):
         check(stat.S_IMODE(path.stat().st_mode), 0o700 if path.is_dir() else 0o600, f"private: {path.name}")
@@ -691,6 +784,25 @@ def test_records(tmp: Path):
           {"subagent_type": "general-purpose", "sub_id": "0bbbbbbb-5555-7666-8777-888888888888", "sub_tool_calls": 1,
            "sub_duration_ms": 4008, "sub_model": None}, "grok: an agent launch")
     check({r.get("model") for r in by("grok")}, {None}, "grok: no model id")
+    # Antigravity
+    check(({r.get("model") for r in by("antigravity")}, len(by("antigravity", event="prompt")), only("antigravity", event="prompt").get("prompt_chars")),
+          ({"gemini-test-high"}, 1, len(NEVER["prompt"])), "antigravity: the model on every event, one prompt a turn, its length only")
+    check(only("antigravity", tool_use_id="call_01")["args"], {"command": "echo hi", "command_chars": 7}, "antigravity: shell arguments")
+    check(only("antigravity", tool_use_id="call_03")["args"], {"path": f"{work}/note.txt"}, "antigravity: a read is its path")
+    check(only("antigravity", tool_use_id="call_04")["args"], {"path": f"{work}/note.txt", "old_bytes": len(NEVER["old"]),
+                                                              "new_bytes": len(NEVER["file"]), "edits": 1}, "antigravity: an edit is a path and sizes")
+    failed = only("antigravity", tool_use_id="call_05")
+    check((failed["args"], failed.get("error")), ({"pattern": "def main", "path": str(work)}, f"[{len('grep failed') + 1 + len(NEVER['output'])} chars]"),
+          "antigravity: a failed search keeps its arguments and the length of its error")
+    check(only("antigravity", tool_use_id="call_06")["args"], {"keys": {"ServerName": 5, "ToolName": 11, "Arguments": len(json.dumps({"title": NEVER["mcp"]}))}},
+          "antigravity: an MCP call is key names and sizes")
+    inside = only("antigravity", tool_use_id="call_07")
+    check((inside["session"], inside.get("in_subagent"), inside.get("agent_id")), (AGY_CHILD, True, AGY_CHILD),
+          "antigravity: a subagent's conversation is its own session, marked")
+    end = only("antigravity", event="session_end")
+    check({k: end.get(k) for k in ("reason", "model", "tokens_in", "tokens_cached", "tokens_out")},
+          {"reason": "NO_TOOL_CALL", "model": "gemini-test-high", "tokens_in": 28200, "tokens_cached": 11900, "tokens_out": 240},
+          "antigravity: Stop is a session end, with the steps' totals from the transcript")
     return box
 
 
@@ -808,11 +920,27 @@ def test_off(tmp: Path):
     box.sh(event, fake_uv=True)
     check(files_under(box.root) - before, set(), "on, but no uv on the PATH: nothing written, no error")
     check(os.access(HOOK, os.X_OK) and HOOK.read_text(encoding="utf-8").startswith("#!/bin/sh\n"), True, "log-hook.sh can be run as it is")
+    # Antigravity's manifest and hooks file: the same version, every command a path from the plugin's folder that is there, and
+    # no PreToolUse hook (agy takes a PreToolUse hook's output, even `{}`, as a decision on the call).
+    plugin = HERE.parent
+    agy = json.loads((plugin / "hooks.json").read_text(encoding="utf-8"))["atlas-compound"]
+    commands = [h["command"] for entries in agy.values() for e in entries for h in (e.get("hooks") or [e])]
+    check((sorted(agy), {c.strip('"') for c in commands}, all((plugin / c.strip('"')).is_file() for c in commands)),
+          (["PostToolUse", "PreInvocation", "SessionStart", "Stop"], {"./scripts/log-hook.sh"}, True),
+          "antigravity: hooks.json runs log-hook.sh by its path in the plugin, on the four logged events, never on PreToolUse")
+    versions = [json.loads((plugin / m / "plugin.json").read_text(encoding="utf-8"))["version"] for m in (".claude-plugin", ".antigravity-plugin")]
+    check(versions[0] == versions[1], True, "antigravity: its manifest has the plugin's version")
     box = Box(tmp, "direct")
     done = subprocess.run([str(HOOK)], input=json.dumps(event).encode(), env=box.env(), capture_output=True, timeout=30, cwd="/")
     check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"", b"", 1), "run by its own path, from another folder")
     done = subprocess.run(["sh", HOOK.name], input=json.dumps(event).encode(), env=box.env(), capture_output=True, timeout=30, cwd=HERE)
-    check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"", b"", 1), "run by a relative path: does nothing")
+    check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"", b"", 1), "run by a bare name: does nothing")
+    # Antigravity runs a plugin's hook from the folder that holds its hooks.json, by the path
+    # written there (`./scripts/log-hook.sh`), with no variable that names the plugin.
+    done = subprocess.run(["sh", "./scripts/log-hook.sh"], input=json.dumps(event).encode(), env=box.env(), capture_output=True,
+                          timeout=30, cwd=HERE.parent)
+    check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"", b"", 2),
+          "run by a path relative to the plugin's folder, from that folder (Antigravity): logged")
 
 
 def test_where(tmp: Path):

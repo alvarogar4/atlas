@@ -1,6 +1,7 @@
 #!/bin/sh
 # The session and tool-call log hook, for SessionStart, SessionEnd, UserPromptSubmit, PostToolUse,
-# PostToolUseFailure, SubagentStart and SubagentStop, in Claude Code, Codex and Grok.
+# PostToolUseFailure, SubagentStart and SubagentStop, in Claude Code, Codex and Grok, and for
+# SessionStart, PreInvocation, PostToolUse and Stop in Antigravity.
 #
 # Off unless the Atlas config has ATLAS_COMPOUND_LOG=1. Off means this script ends right here:
 # Python never starts and nothing is written. On, the event goes to log_hook.py, which appends
@@ -17,7 +18,10 @@
 exec 2>/dev/null
 cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"
 case "$cfg" in /*) ;; *) exit 0 ;; esac
-case "$0" in /*) here=${0%/*} ;; *) exit 0 ;; esac
+# Antigravity runs a plugin's hook by the relative path in its hooks.json (./scripts/log-hook.sh),
+# from the folder that holds that file, and sets no variable that names the plugin: a path with a
+# slash is taken from the folder the hook starts in. A bare name says nothing about where it is.
+case "$0" in /*) here=${0%/*} ;; */*) here=$PWD/${0%/*} ;; *) exit 0 ;; esac
 [ -f "$cfg" ] && [ -r "$cfg" ] || exit 0
 
 # The value of ATLAS_COMPOUND_LOG as compound_config.py reads it: `export` and spaces around the
