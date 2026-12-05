@@ -65,7 +65,7 @@ The brain is a folder of notes in the PARA layout (`inbox/`, `projects/`, `areas
 
 ## Configuration
 
-Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. Set `ATLAS_CONFIG` to keep the file somewhere else. [`.env.example`](.env.example) has the keys with their comments:
+Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. Set `ATLAS_CONFIG` to an absolute path to keep the file somewhere else. [`.env.example`](.env.example) has the keys with their comments:
 
 | Key | What it sets |
 | --- | --- |
