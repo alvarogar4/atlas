@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -27,6 +28,11 @@ import feedback as fb
 from feedback import cc
 
 TOOL = str(Path(fb.__file__))
+# Who and where this test really runs, read before main() swaps in an invented user: the privacy
+# checks put these in every text that leaves and assert that none of it is printed back.
+RUN_USER = os.environ.get("USER") or os.environ.get("LOGNAME") or Path.home().name
+RUN_HOST = socket.gethostname().split(".")[0]
+RUN_HOME = str(Path.home())
 checks = 0
 
 FAKE_GH = r'''
@@ -1396,6 +1402,49 @@ def main():
                 refused = True
             check(refused, True, f"push: {url} is not GitHub's https endpoint")
         check(fb.endpoint("https://github.com/example-owner/market.git"), "https://github.com", "push: https://github.com is")
+        # Privacy, fuzzed: this machine's real login, host name and home folder, a token, and file content that holds a
+        # credential, in each place a push sends (a commit message, a file's name, a file's content, the branch name)
+        # and a save sends (the title, the body). Each is blocked, nothing is sent, and no output line repeats it.
+        token = "ghp_" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789") for _ in range(36))
+        password = "Kq8" + secrets.token_hex(6)
+        cases = [("token", token, f"token {token} here", None), ("file content", password, f"password: {password}", None),
+                 ("home folder", RUN_HOME, f"read {RUN_HOME}/notes.md first", None)]
+        if len(RUN_USER) >= 3 and RUN_USER.lower() not in fb.COMMON and not RUN_USER.isdigit():
+            cases.append(("login", RUN_USER, f"as {RUN_USER} said", f"docs/{RUN_USER}/notes.md"))
+        if RUN_HOST.lower() not in fb.COMMON and RUN_HOST.lower() not in fb.public_names(target) and len(RUN_HOST) >= 2:
+            cases.append(("host name", RUN_HOST, f"ssh {RUN_HOST} first", f"docs/{RUN_HOST}/notes.md"))
+        real = dict(USER=RUN_USER, LOGNAME=RUN_USER)
+        leaked = lambda out, value: value.lower() in (out.stdout + out.stderr).lower()
+        for kind, value, phrase, path in cases:
+            git(wt, "reset", "-q", "--hard", tip)
+            git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: a note", "-m", phrase)
+            out = push("--entry", str(pending), **real)
+            check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in a commit message is blocked, not printed")
+            git(wt, "reset", "-q", "--hard", tip)
+            commit_file("notes.md", f"db:\n  {phrase}\n".encode())
+            out = push("--entry", str(pending), **real)
+            check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in a file's content is blocked, not printed")
+            if path:
+                git(wt, "reset", "-q", "--hard", tip)
+                (wt / path).parent.mkdir(parents=True, exist_ok=True)
+                commit_file(path, b"plain\n")
+                out = push("--entry", str(pending), **real)
+                check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in a file name is blocked, not printed")
+                git(wt, "reset", "-q", "--hard", tip)
+                name = f"feedback/2-{value.lower()}-list"
+                if fb.git(wt, "check-ref-format", "--branch", name):
+                    git(wt, "branch", "-m", name)
+                    out = run("push", "--worktree", str(wt), "--branch", name, "--entry", str(pending), **dict(fenv, **real))
+                    git(wt, "branch", "-m", branch)
+                    check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in the branch name is blocked, not printed")
+            title_out = run(*base, "--title", f"tidy: {phrase}", "--dry-run", **real)
+            body = tmp / "fuzz-issue.md"
+            body.write_text(issue.read_text() + "\n" + phrase + "\n")
+            body_out = run("save", "--plugin", "alpha", "--body-file", str(body), "--entry-file", str(private), "--title", "Fuzz body",
+                           "--dry-run", **real)
+            check((title_out.returncode, leaked(title_out, value), body_out.returncode, leaked(body_out, value), calls("issue create")),
+                  (1, False, 1, False, []), f"privacy: the {kind} in an issue's title or body is blocked, not printed")
+        git(wt, "reset", "-q", "--hard", tip)
         # A repository that is not private waits for the user's OK to exactly these commits.
         gh_state(reset=True, visibility="PUBLIC")
         out = push("--entry", str(pending))
