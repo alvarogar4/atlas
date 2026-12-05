@@ -195,8 +195,11 @@ def found(agent: str, cwd) -> list:
     for kind, path in lister(cwd, home):
         if len(files) >= FILES:
             break
+        # The file a link leads to is found first, then opened without following a link: what is
+        # read is the file whose name was checked, even when the link changes in between.
+        real = os.path.realpath(path)
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+            fd = os.open(real, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
         except OSError:
             continue
         try:
@@ -211,8 +214,8 @@ def found(agent: str, cwd) -> list:
         if kind in ("rule", "user-rule") and agent == "claude" and conditional(data[:4096]):
             continue
         seen.add((info.st_dev, info.st_ino))
-        entry = {"kind": kind, "path": red.keep(shown(os.path.normpath(path), root, home), PATH_MAX)}
-        if not os.path.realpath(path).endswith(".md"):
+        entry = {"kind": kind, "path": red.place(shown(os.path.normpath(path), root, home), PATH_MAX)}
+        if not real.endswith(".md"):
             files.append(entry)  # a link to some other file (a key named CLAUDE.md): nothing of what it leads to
             continue
         entry["bytes"] = info.st_size

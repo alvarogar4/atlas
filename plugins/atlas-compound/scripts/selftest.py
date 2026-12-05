@@ -15,12 +15,16 @@ sys.dont_write_bytecode = True
 import json
 import re
 import os
+import pwd
+import random
 import shutil
+import socket
 import stat
 import subprocess
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "setup" / "tools")]
@@ -33,6 +37,11 @@ import log_redact as red
 
 HOOK = HERE / "log-hook.sh"
 checks = 0
+
+# Who runs the checks, read at run time: the privacy test makes sure none of it reaches the log.
+REAL_USER = pwd.getpwuid(os.getuid()).pw_name
+REAL_HOME = pwd.getpwuid(os.getuid()).pw_dir.rstrip("/") or "/"
+REAL_HOST = socket.gethostname().split(".")[0]
 
 # Text that stands for what the log must never hold. Each marker sits in a place the hook is
 # given and must not copy: a prompt, a tool's output, a file's content, and so on.
@@ -381,7 +390,7 @@ AGY_WANT = [
     ("antigravity", "tool", "grep_search", "search", False, None, None),
     ("antigravity", "tool", "call_mcp_tool", "mcp", True, None, None),
     ("antigravity", "tool", "run_command", "shell", True, 0, None),
-    ("antigravity", "session_end", None, None, None, None, None),
+    ("antigravity", "turn_end", None, None, None, None, None),
 ]
 
 # One positive and one negative case per redaction rule, by rule name: (text, what must be gone)
@@ -458,7 +467,8 @@ COMMAND_SECRETS = (
     ("env FORMULA==plainword tool", "=plainword"), ("env -i FORMULA==plainword tool", "plainword"),
     # A user and password after a cluster of short flags, or with no user; a gh secret's value; hex after `_`.
     ("curl -su alice:plainword https://example.com", "plainword"), ("curl -fsSLu me:plainword https://example.com", "plainword"),
-    ("curl -u :plainword https://example.com", "plainword"), ("gh secret set NAME -b plainword", "plainword"),
+    ("curl -u :plainword https://example.com", "plainword"), ("curl -u 'demo:blue marble' https://example.com", "marble"),
+    ('curl -u "demo:blue marble" https://example.com', "blue"), ("gh secret set NAME -b plainword", "plainword"),
     ("gh secret set NAME --body=plainword", "plainword"), ("gh secret set NAME --body 'two words'", "two words"),
     ("doctl auth init -t dop_v1_0123456789abcdef0123456789abcdef", "0123456789abcdef0123"),
     # A secret in a code one-liner, after a `NAME=` that opens a literal; pw and pwd; curl's other user and certificate flags.
@@ -566,25 +576,173 @@ def test_redaction():
         return min(times)
 
     for crafted in ("A=1 " * 1024, "curl " + "-d a " * 818, "mysql " + "-p a " * 818, "a=$(" * 1024, "x=" + "(" * 4094,
-                    "&a=" * 1365, "-H 'a:" * 682, "curl " * 819, "curl -E a" * 455, "cat " + "a.md " * 818, "qmd query '" + "a " * 2040 + "'", "cd a; " * 682):
+                    "&a=" * 1365, "-H 'a:" * 682, "curl " * 819, "curl -E a" * 455, "cat " + "a.md " * 818, "qmd query '" + "a " * 2040 + "'", "cd a; " * 682,
+                    "cat " + "'a' " * 1023, "sed " + "skills/" * 584, "cd " + "a" * 990 + " && cat x", "bash -lc '" + "git status; " * 340,
+                    "sed -e " + "x " * 2044):
         crafted = crafted[:4096]
-        took = best(lambda: (red.keep(crafted, rec.COMMAND_MAX), log_lookup.shell_events(crafted, "/", brain)))
+        took = best(lambda: (rec.shell_args({"command": crafted}, None), log_lookup.shell_events(crafted, "/", brain)))
         check(took < 0.1, True, f"a crafted 4,096-character command is fast: {crafted[:12]!r}")
     took = best(lambda: log_lookup.shell_events("A=1 " * 100_000 + "cat x.md", "/", brain))
     check(took < 0.1, True, "the lookup parser reads only the start of a long command")
 
 
 def test_heredocs():
-    cut = red.before_heredoc
-    check(cut(f"cat > note.md <<'EOF'\n{NEVER['heredoc']}\nEOF\necho done"), "cat > note.md <<…", "a heredoc: only what stands before it")
-    check(cut(f"cat <<END\n  END\n{NEVER['heredoc']}\nEND"), "cat <<…", "an indented line that looks like the end is still body")
-    check(cut(f"cat <<< $'a b {NEVER['herestring']}'"), "cat <<…", "a here-string, ANSI-C quoted")
-    check(cut(f'wc -c <<< "{NEVER["herestring"]}"; ls'), "wc -c <<…", "a here-string, and what follows it")
-    check(cut("echo $((1 << 3))"), "echo $((1 <<…", "a shift is cut too: the rule has no exceptions")
-    check(cut("ls -la"), "ls -la", "no heredoc: the whole line")
-    command = f"cat > n.md <<'EOF'\n{NEVER['heredoc']}\nEOF"
-    args = rec.shell_args({"command": command}, None)
-    check(args, {"command": "cat > n.md <<…", "command_chars": len(command)}, "through the record: the line before it and the full length")
+    shell = lambda command: rec.shell_args({"command": command}, None)
+    for command, programs in ((f"cat > note.md <<'EOF'\n{NEVER['heredoc']}\nEOF\necho done", ["cat"]),
+                              (f"cat <<END\n  END\n{NEVER['heredoc']}\nEND", ["cat"]),
+                              (f"cat <<< $'a b {NEVER['herestring']}'", ["cat"]),
+                              (f'wc -c <<< "{NEVER["herestring"]}"; ls', ["wc"]),
+                              # a shift in `$((..))` reads as a heredoc: the reading stops there (a Limits line)
+                              ("echo $((1 << 3)) && ls", ["echo", "1"]),
+                              (f"git commit -m \"$(cat <<'EOF'\n{NEVER['heredoc']}\nEOF\n)\"", ["git commit"])):
+        args = shell(command)
+        check((args["programs"], args["command_chars"]), (programs, len(command)), f"a heredoc: the programs before it, the full length: {command[:14]!r}")
+        check((NEVER["heredoc"] in json.dumps(args), NEVER["herestring"] in json.dumps(args)), (False, False), "no word of a heredoc")
+
+
+def test_shell_words():
+    """A shell command is the programs it runs and its counts: no other word of it."""
+    shell = lambda command, **more: rec.shell_args(dict({"command": command}, **more), None)
+    check(shell("ls -la"), {"programs": ["ls"], "argc": 2, "command_chars": 6}, "a plain command")
+    for command, programs in (("cd /x && git status && echo plainword > note.txt", ["cd", "git status", "echo"]),
+                              ("FOO=plainword ./scripts/run.sh --flag plainword", ["run.sh"]),
+                              ("docker compose up -d && gh pr create --title plainword", ["docker compose up", "gh pr create"]),
+                              ("git checkout plainword", ["git checkout"]), ("git plainword", ["git"]), ("git stash pop plainword", ["git stash pop"]),
+                              ("uv run --no-project python -I x.py", ["uv run"]), ("bash -lc 'cd x && uv run pytest -q'", ["cd", "uv run"]),
+                              ("sh -c 'bash -c \"git push\"'", ["bash"]), ("$VAR plainword", ["[4 chars]"]), ("'two words' x", ["[9 chars]"]),
+                              ("echo plainword | ghp_abcdefghijklmnopqrstuvwxyz0123456789", ["echo", "[40 chars]"]),
+                              ("a; b; c; d; e; f; g; h; i; j", ["a", "b", "c", "d", "e", "f", "g", "h"]),
+                              ("git commit -m 'unclosed plainword", ["git commit"]), ("echo plainword \\", ["echo"]),
+                              ("curl -u 'demo:blue plainword' https://plainword.example.com/x?y=plainword", ["curl"])):
+        args = shell(command)
+        check((args["programs"], "plainword" in json.dumps(args)), (programs, False), f"the programs of {command[:30]!r}, no other word")
+    check(rec.shell_args({"command": ["bash", "-lc", "git log --oneline | head -3"]}, None),
+          {"programs": ["git log", "head"], "argc": 5, "command_chars": 38}, "codex: a shell's script stands for the shell")
+    check(shell("sleep 9", run_in_background=True)["background"], True, "a command in the background")
+    # A skill's SKILL.md printed by a reader is the one path a shell command keeps, as the read tool's path.
+    for command, path in (("cat ~/.codex/skills/demo/SKILL.md", "~/.codex/skills/demo/SKILL.md"),
+                          ("cd /w && sed -n 1,80p 'plugins/demo/skills/evals/SKILL.md'", "plugins/demo/skills/evals/SKILL.md"),
+                          ("head -40 skills/x/SKILL.md | tail -3", "skills/x/SKILL.md"),
+                          ("ls skills/x/SKILL.md", None), ("grep -n a skills/x/SKILL.md", None), ("echo hi | cat skills/x/SKILL.md", None),
+                          ("sed -f skills/x/SKILL.md in.txt", None), ("sed 's/skills\\/x\\/SKILL.md/y/' f", None),
+                          ("cat skills/x/SKILL.md.bak", None), ("cat skills/x/README.md", None)):
+        check(shell(command).get("path"), path, f"a printed SKILL.md: {command}")
+    home = os.path.expanduser("~")
+    check(shell(f"cat {home}/.claude/skills/a/SKILL.md")["path"], "~/.claude/skills/a/SKILL.md", "a SKILL.md path from ~")
+    # A Codex patch sent as a shell command is an edit, by its headers.
+    patch = f"*** Begin Patch\n*** Update File: a.py\n@@\n-x\n+{NEVER['patch']}\n*** End Patch"
+    record = rec.build({"hook_event_name": "PostToolUse", "session_id": "s", "turn_id": "t", "tool_name": "shell",
+                        "tool_input": {"command": ["apply_patch", patch]}, "tool_response": "Exit code: 0\nWall time: 1\nOutput:\nok"}, "box-a")
+    check((record["tool_class"], record["args"], record.get("exit"), NEVER["patch"] in json.dumps(record)),
+          ("edit", {"paths": ["a.py"], "files": 1, "bytes": len(patch)}, 0, False), "codex: apply_patch under a shell tool is an edit")
+
+
+def test_places():
+    """A path keeps no user's name past `~`."""
+    home = os.path.expanduser("~").rstrip("/")
+    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
+    for path, want in ((f"{home}/x/y.md", "~/x/y.md"), (home, "~"), ("/home/someone/a/b", "/home/*/a/b"), ("/Users/someone", "/Users/*"),
+                       ("~someone/x", "~*/x"), ("~someone", "~*"), ("~/a", "~/a"), ("/tmp/x", "/tmp/x"), ("/home/", "/home/"), ("rel/a", "rel/a"),
+                       (f"{home}/.claude/projects/{slug}-Code-app/memory/MEMORY.md", "~/.claude/projects/~-Code-app/memory/MEMORY.md"),
+                       (f"/tmp/.claude/projects/{slug}/memory/MEMORY.md", "/tmp/.claude/projects/~/memory/MEMORY.md"),
+                       (f"/tmp/projects/{slug}x/y", f"/tmp/projects/{slug}x/y")):
+        check(red.place(path, 300), want, f"a path from ~, no user's name: {path[-30:]}")
+    check(red.place(None, 300), None, "only strings")
+    # Names: a secret's shape in a tool, a skill or a model name makes it its length; a secret word does not.
+    for name in ("ghp_" + "a1" * 18, "x-" + "0f" * 16, "https://tok@example.com"):
+        check(rec.label(name), f"[{len(name)} chars]", f"a name that holds a token is its length: {name[:10]}")
+    for name in ("session-tools:recap", "mcp__auth__get_token", "claude-opus-4-5"):
+        check(rec.label(name), name, f"a secret word in a name is no secret: {name}")
+    failed = rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "error": "Unknown skill",
+                        "tool_input": {"skill": "ghp_" + "a1" * 18}}, "box-a")
+    check((failed["skill"], "a1a1a1" in json.dumps(failed)), ("[40 chars]", False), "a failed Skill call with a token for a name")
+
+
+# Keys whose value says what the event is, or names a file the hook reads (a transcript, the
+# session's folder): the privacy test leaves them as the fixture has them, in the throwaway home.
+UNPLANTED = ("hook_event_name", "hookEventName", "tool_name", "toolName", "name", "cwd", "transcript_path", "transcriptPath",
+             "agent_transcript_path")
+
+
+def planted(value, key: str, canary: str, path: str):
+    """`value` with a canary in every other string: `path` where a path stands, a patch that adds
+    `path` with the canary where a patch stands, a command line that echoes the canary where a
+    command stands, the canary itself anywhere else."""
+    patch = f"*** Begin Patch\n*** Add File: {path}\n+{canary}\n*** End Patch"
+    if isinstance(value, dict):
+        return {k: v if k in UNPLANTED else planted(v, k, canary, path) for k, v in value.items()}
+    if isinstance(value, list):
+        if key in ("command", "cmd") and value and all(isinstance(v, str) for v in value):
+            return ["apply_patch", patch] if value[0] == "apply_patch" else ["bash", "-lc", f"echo {canary}"]
+        return [planted(v, key, canary, path) for v in value]
+    if not isinstance(value, str):
+        return value
+    if key in ("command", "cmd", "CommandLine"):
+        return patch if value.startswith("*** Begin Patch") else f"echo {canary} > out.txt"
+    if any(part in key for part in ("path", "Path", "file", "File", "dir", "Dir")):
+        return path
+    if key == "url":  # the host is kept: the canary goes in every other part
+        return f"https://{quote(canary, safe='')}@example.com/{quote(canary)}?q={quote(canary, safe='')}#{quote(canary)}"
+    return canary
+
+
+def test_privacy(tmp: Path):
+    """Every string of every event, for each agent and each tool class, holds a canary: fuzzed
+    tokens, text, the user's name, this computer's name, a path in another user's home. None of
+    it may reach the log, but a path, written from `~` and with no user's name. The user's name,
+    the computer's name and the home folder are this run's own, never written down here."""
+    user, host = REAL_USER, REAL_HOST
+    rng = random.Random(20261205)
+    pick = lambda chars, n: "".join(rng.choice(chars) for _ in range(n))
+    alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    tokens = ["ghp_" + pick(alnum, 36), "github_pat_" + pick(alnum, 30), "sk-" + pick(alnum, 30), "AKIA" + pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 16),
+              "xoxb-" + pick("0123456789", 12) + "-" + pick(alnum, 20), "glpat-" + pick(alnum, 24), pick("0123456789abcdef", 40),
+              "eyJ" + pick(alnum, 20) + "." + pick(alnum, 20) + "." + pick(alnum, 20)]
+    canary = f"PRIVATE-TEXT draft for {host} by {user} at {REAL_HOME}/notes and /home/{user}/notes {' '.join(tokens)}"
+    # paths in another user's home, in the three ways one is written; the folder never exists
+    paths = [f"/home/{user}/.atlas-selftest-none/notes.md", f"/Users/{user}/.atlas-selftest-none/notes.md", f"~{user}/.atlas-selftest-none/notes.md"]
+    box = Box(tmp, "privacy")
+    home = box.root / "home"
+    (home / "proj").mkdir()
+    work = str(home / "proj")
+    events = (claude_events(work, f"{work}/t.jsonl", f"{work}/a.jsonl") + codex_events(work, f"{work}/rollout-1.jsonl")
+              + grok_events(work) + agy_events(work, f"{work}/t.jsonl"))
+    events += [{"hook_event_name": "PostToolUse", "session_id": "s", "turn_id": "t", "tool_name": "shell", "cwd": work,
+                "tool_input": {"command": ["apply_patch", "*** Begin Patch\n*** End Patch"]}},
+               {"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "LS", "tool_input": {"path": "x"}},
+               {"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "NotebookEdit", "tool_input": {"notebook_path": "x", "new_source": "y"}},
+               {"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "tool_input": {"skill": "x"}, "error": "e"}]
+    for i, event in enumerate(events):
+        box.sh(planted(event, "", canary, paths[i % 3]))
+    text = log_text(box.data)
+    check(text.count("\n"), sum(rec.build(event, "box-a") is not None for event in events), "privacy: a planted event is logged as the plain one is")
+    for token in tokens:
+        check(token in text, False, f"privacy: a token never reaches the log: {token[:6]}...")
+    for marker, what in (("PRIVATE-TEXT", "free text"), ("draft for", "free text"), (f"/home/{user}", "another home with the name"),
+                         (f"/Users/{user}", "another home with the name"), (f"~{user}", "another home with the name"),
+                         (REAL_HOME, "the user's home folder"), (str(home), "the home folder's absolute path")):
+        check(marker in text, False, f"privacy: {what} never reaches the log")
+    # a failure shows the lines with the name, the name itself masked
+    if len(user) >= 4:
+        check([line.replace(user, "<user>") for line in text.splitlines() if user in line], [], "privacy: the user's name never reaches the log")
+    if len(host) >= 4:
+        check([line.replace(host, "<host>") for line in text.splitlines() if host in line], [], "privacy: this computer's name never reaches the log")
+    for written in ('"~/proj"', "/home/*/.atlas-selftest-none/notes.md", "/Users/*/.atlas-selftest-none/notes.md", "~*/.atlas-selftest-none/notes.md"):
+        check(written in text, True, f"privacy: a path is written from ~ and with no user's name: {written}")
+
+
+def test_antigravity_turns():
+    """Antigravity: a Stop ends a turn, a child conversation is the root's session, a prompt only from invocationNum 0."""
+    agy = lambda name, **more: rec.build(dict({"conversationId": "child", "hookEventName": name, "cwd": "/w"}, **more), "box-a", now=0)
+    stop = agy("Stop", rootConversationId="root")
+    check((stop["event"], stop["session"], stop.get("in_subagent"), stop.get("agent_id")), ("turn_end", "root", True, "child"),
+          "a child conversation's turn end: the root's session, marked")
+    root = agy("Stop", conversationId="root", rootConversationId="root")
+    check((root["event"], root["session"], root.get("in_subagent")), ("turn_end", "root", None), "the root's own turn end")
+    call = agy("PostToolUse", rootConversationId="root", toolCall={"name": "view_file", "id": "c1", "args": {"AbsolutePath": "/w/a"}})
+    check((call["session"], call.get("agent_id"), call.get("in_subagent")), ("root", "child", True), "a child's tool call is in the root's session")
+    check([agy("PreInvocation", lastUserInput="x", **more) for more in ({}, {"invocationNum": None}, {"invocationNum": "0"})], [None] * 3,
+          "no prompt without invocationNum 0")
 
 
 def test_units(tmp: Path):
@@ -600,9 +758,9 @@ def test_units(tmp: Path):
     check([agy(name) for name in ("PreToolUse", "PostInvocation", "UserPromptSubmit", "SessionEnd", "SubagentStop")], [None] * 5,
           "antigravity: an event it does not log, or another harness's name for one, gives no record")
     check([(agy("PreInvocation", invocationNum=n) or {}).get("prompt_chars") for n in (0, 0.0, None, 1, "0", False)],
-          [len(NEVER["prompt"])] * 3 + [None] * 3, "antigravity: a prompt at the first model call of a turn (or with no count) only")
-    check([agy(name)["event"] for name in ("SessionStart", "Stop", "post_tool_use", "STOP")], ["session_start", "session_end", "tool", "session_end"],
-          "antigravity: its names, with case and underscores dropped")
+          [len(NEVER["prompt"])] * 2 + [None] * 4, "antigravity: a prompt at the first model call of a turn only, when it says so")
+    check([agy(name)["event"] for name in ("SessionStart", "Stop", "post_tool_use", "STOP")], ["session_start", "turn_end", "tool", "turn_end"],
+          "antigravity: its names, with case and underscores dropped; a Stop ends a turn")
     big = tmp / "agy-big.jsonl"
     agy_transcript(big)
     small = rec.AGY_TRANSCRIPT
@@ -669,10 +827,11 @@ def test_units(tmp: Path):
     check([prompt(f"/{text} x").get("command") for text in ("hotkeys:list", "session-tools:recap", "auth-check", "ghp_" + "a1" * 18, "0f" * 16, "bot123456:" + "blue-" * 7)],
           ["hotkeys:list", "session-tools:recap", "auth-check", "[40 chars]", "[32 chars]", "[45 chars]"], "a command name is checked for token shapes only")
     check(prompt("/demo:token:plainword x").get("command"), None, "a command name is `name` or `plugin:skill`, nothing longer")
-    web = lambda url: rec.web_args({"url": url}, None)["path"]
-    check([web(u) for u in ("https://hooks.slack.com/services/T00000000/B00000000/plainword",
-                            "https://example.com/123456789:ABCdef-GHIjklMNOpqrSTUvwxYZ0123456789ab/x", "https://example.com/docs/a-b")],
-          ["/services/[redacted]", "/[redacted]/x", "/docs/a-b"], "a fetched URL's path is redacted as if its host stood before it")
+    web = lambda url: {k: v for k, v in rec.web_args({"url": url}, None).items() if v is not None}
+    check([web(u) for u in ("https://hooks.slack.com/services/T00000000/B00000000/plainword", "https://bob:pw@example.com:8443/a?b=c#d",
+                            "https://" + "a" * 5000, "not a url", "https://[::1/x")],
+          [{"host": "hooks.slack.com"}, {"host": "example.com:8443"}, {"host": "…"}, {}, {}],
+          "a fetched address is its host: never its path, query, fragment or user part")
     # Events the log does not keep, and input that is not an event.
     for name in ("PreToolUse", "Stop", "Notification", "PreCompact", None, 5):
         check(rec.build({"hook_event_name": name, "session_id": "s"}, "box-a"), None, f"no record for {name}")
@@ -734,8 +893,8 @@ def test_records(tmp: Path):
     check(sorted(str(p.relative_to(box.data)) for p in box.data.rglob("*.jsonl")), sorted(
         f"logs/box-a/{time.strftime('%Y-%m', time.gmtime())}/{session}.jsonl" for session in (
             "11111111-2222-4333-8444-555555555555", "0aaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee",
-            "0bbbbbbb-1111-7222-8333-444444444444", "0bbbbbbb-5555-7666-8777-888888888888", AGY_PARENT, AGY_CHILD)),
-        "one file per session, under the machine and the month")
+            "0bbbbbbb-1111-7222-8333-444444444444", "0bbbbbbb-5555-7666-8777-888888888888", AGY_PARENT)),
+        "one file per session, under the machine and the month (an Antigravity subagent's calls in its root's)")
     for path in box.data.rglob("*"):
         check(stat.S_IMODE(path.stat().st_mode), 0o700 if path.is_dir() else 0o600, f"private: {path.name}")
     text = log_text(box.data)
@@ -750,9 +909,9 @@ def test_records(tmp: Path):
     # Claude Code
     check(only("claude", event="session_start").get("source"), "startup", "claude: session start")
     check(only("claude", event="prompt").get("prompt_chars"), len(NEVER["prompt"]), "claude: a prompt is a length")
-    check(only("claude", tool_use_id="toolu_01")["args"], {"command": "echo hi", "command_chars": 7}, "claude: shell arguments")
-    check((only("claude", tool_use_id="toolu_02").get("error"), only("claude", tool_use_id="toolu_02").get("exit")), ("Exit code 1", 1),
-          "claude: the first line of an error, and its exit code")
+    check(only("claude", tool_use_id="toolu_01")["args"], {"programs": ["echo"], "argc": 2, "command_chars": 7}, "claude: shell arguments")
+    check((only("claude", tool_use_id="toolu_02").get("error_chars"), only("claude", tool_use_id="toolu_02").get("exit")),
+          (len(f"Exit code 1\nls: /nowhere-zzz: {NEVER['output']}"), 1), "claude: the length of an error, and its exit code")
     check(only("claude", tool_use_id="toolu_03")["args"], {"path": f"{work}/note.txt", "lines": 2}, "claude: a read is a path and a line count")
     check(only("claude", tool_use_id="toolu_04")["args"], {"path": f"{work}/new.txt", "bytes": len(NEVER["file"]) + 10, "lines": 2},
           "claude: a write is a path and sizes")
@@ -770,12 +929,13 @@ def test_records(tmp: Path):
     launch = only("claude", tool_use_id="toolu_08")
     check({k: launch.get(k) for k in ("subagent_type", "sub_id", "sub_model", "sub_tokens", "sub_tool_calls", "sub_duration_ms", "args")},
           {"subagent_type": "general-purpose", "sub_id": "a1b2c3d4e5f6a7b8c", "sub_model": "claude-test-1", "sub_tokens": 34694,
-           "sub_tool_calls": 1, "sub_duration_ms": 1568, "args": {"description": "Check the parser", "prompt_chars": len(NEVER["agent_prompt"])}},
-          "claude: an agent launch has its type, description and totals")
-    check(only("claude", tool_use_id="toolu_09")["args"], {"pattern": "def main", "path": f"{work}/src", "glob": "*.txt"}, "claude: a search")
-    check(only("claude", tool_use_id="toolu_11")["args"], {"host": "docs.example.com:8443", "path": "/guide/start"},
-          "claude: a fetch is a host and a path")
-    check(only("claude", tool_use_id="toolu_12")["args"], {"query": "posix append atomic"}, "claude: a web search is its query")
+           "sub_tool_calls": 1, "sub_duration_ms": 1568, "args": {"description_chars": len("Check the parser"),
+                                                                  "prompt_chars": len(NEVER["agent_prompt"])}},
+          "claude: an agent launch has its type, the length of its description and totals")
+    check(only("claude", tool_use_id="toolu_09")["args"], {"pattern_chars": len("def main"), "path": f"{work}/src", "glob_chars": 5},
+          "claude: a search is its path and the lengths of its pattern and glob")
+    check(only("claude", tool_use_id="toolu_11")["args"], {"host": "docs.example.com:8443"}, "claude: a fetch is a host")
+    check(only("claude", tool_use_id="toolu_12")["args"], {"query_chars": len("posix append atomic")}, "claude: a web search is its length")
     check(only("claude", tool_use_id="toolu_13")["args"], {"keys": {"title": len(NEVER["mcp"]), "body": 3 * len(NEVER["mcp"]), "tags": 10, "draft": 4}},
           "claude: an MCP tool is key names and sizes")
     check(list(only("claude", tool_use_id="toolu_14")["args"]["keys"]), ["items"], "claude: an unknown tool is key names and sizes")
@@ -796,7 +956,7 @@ def test_records(tmp: Path):
     check(only("grok", event="session_start").get("source"), "new", "grok: session start")
     check(only("grok", tool_use_id="call-03")["args"], {"path": "./note.txt", "lines": 1}, "grok: a read")
     check(only("grok", tool_use_id="call-04")["args"], {"keys": {"title": len(NEVER["mcp"])}}, "grok: an MCP tool")
-    check(only("grok", tool_use_id="call-05").get("error"), f"[{len('Tool `grep` failed to start') + 1 + len(NEVER['output'])} chars]",
+    check(only("grok", tool_use_id="call-05").get("error_chars"), len('Tool `grep` failed to start') + 1 + len(NEVER['output']),
           "grok: a failed search keeps the length of its error, never the text")
     child = by("grok", session="0bbbbbbb-5555-7666-8777-888888888888")
     check(([r["event"] for r in child], {r.get("in_subagent") for r in child}, {r.get("agent_id") for r in child}, {r.get("agent_type") for r in child}),
@@ -813,22 +973,22 @@ def test_records(tmp: Path):
     # Antigravity
     check(({r.get("model") for r in by("antigravity")}, len(by("antigravity", event="prompt")), only("antigravity", event="prompt").get("prompt_chars")),
           ({"gemini-test-high"}, 1, len(NEVER["prompt"])), "antigravity: the model on every event, one prompt a turn, its length only")
-    check(only("antigravity", tool_use_id="call_01")["args"], {"command": "echo hi", "command_chars": 7}, "antigravity: shell arguments")
+    check(only("antigravity", tool_use_id="call_01")["args"], {"programs": ["echo"], "argc": 2, "command_chars": 7}, "antigravity: shell arguments")
     check(only("antigravity", tool_use_id="call_03")["args"], {"path": f"{work}/note.txt"}, "antigravity: a read is its path")
     check(only("antigravity", tool_use_id="call_04")["args"], {"path": f"{work}/note.txt", "old_bytes": len(NEVER["old"]),
                                                               "new_bytes": len(NEVER["file"]), "edits": 1}, "antigravity: an edit is a path and sizes")
     failed = only("antigravity", tool_use_id="call_05")
-    check((failed["args"], failed.get("error")), ({"pattern": "def main", "path": str(work)}, f"[{len('grep failed') + 1 + len(NEVER['output'])} chars]"),
+    check((failed["args"], failed.get("error_chars")), ({"pattern_chars": len("def main"), "path": str(work)}, len('grep failed') + 1 + len(NEVER['output'])),
           "antigravity: a failed search keeps its arguments and the length of its error")
     check(only("antigravity", tool_use_id="call_06")["args"], {"keys": {"ServerName": 5, "ToolName": 11, "Arguments": len(json.dumps({"title": NEVER["mcp"]}))}},
           "antigravity: an MCP call is key names and sizes")
     inside = only("antigravity", tool_use_id="call_07")
-    check((inside["session"], inside.get("in_subagent"), inside.get("agent_id")), (AGY_CHILD, True, AGY_CHILD),
-          "antigravity: a subagent's conversation is its own session, marked")
-    end = only("antigravity", event="session_end")
+    check((inside["session"], inside.get("in_subagent"), inside.get("agent_id")), (AGY_PARENT, True, AGY_CHILD),
+          "antigravity: a subagent's conversation goes to its root's session, marked with its own id")
+    end = only("antigravity", event="turn_end")
     check({k: end.get(k) for k in ("reason", "model", "tokens_in", "tokens_cached", "tokens_out")},
           {"reason": "NO_TOOL_CALL", "model": "gemini-test-high", "tokens_in": 28200, "tokens_cached": 11900, "tokens_out": 240},
-          "antigravity: Stop is a session end, with the steps' totals from the transcript")
+          "antigravity: Stop ends a turn, with the steps' totals from the transcript")
     return box
 
 
@@ -1214,18 +1374,19 @@ def test_caps(tmp: Path):
     logged = [json.loads(line) for line in lines]
     by_tool = {r.get("tool", r["event"])[:5]: r for r in logged}
     shell = [r for r in logged if r.get("tool") == "Bash"]
-    check((len(shell[0]["args"]["command"]), shell[0]["args"]["command_chars"] > 300_000, len(shell[0]["cwd"]), shell[0]["tool_use_id"]),
-          (rec.COMMAND_MAX, True, rec.PATH_MAX, rec.ident("t" * 5000)), "a command and a folder are cut, the mark within the cap; a long id is replaced")
-    check(len(shell[1]["args"]["command"].encode()) > rec.COMMAND_MAX, True, "an emoji command is cut by characters, and still fits the line")
+    check((shell[0]["args"]["programs"], shell[0]["args"]["command_chars"] > 300_000, len(shell[0]["cwd"]), shell[0]["tool_use_id"]),
+          (["echo"], True, rec.PATH_MAX, rec.ident("t" * 5000)), "a command is its programs and length, a folder is cut; a long id is replaced")
+    check((shell[1]["args"]["programs"], shell[1]["args"]["argc"] < 1500, shell[1]["args"]["command_chars"]), (["echo"], True, len(emoji)),
+          "an emoji command: only its first 4,096 characters are read")
     check(len(by_tool["Write"]["args"]["path"]), rec.PATH_MAX, "a path is cut")
     check(by_tool["Write"]["args"]["bytes"], 200_000, "a size is a number")
     check((len(shell[2]["lookup"]) <= rec.LOOKUPS, max(len(item["paths"]) for item in shell[2]["lookup"]) <= rec.LOOKUPS), (True, True),
           "lookups and their paths are bounded")
     failure = [r for r in logged if r["event"] == "tool" and r.get("ok") is False][0]
-    check((failure["tool"], failure.get("error"), set(failure["args"]["keys"])), ("[900 chars]", "[9000 chars]", {"[95 chars]", "[96 chars]"}),
-          "a tool name and key names that do not read as names are their length; an unknown tool's error is its length")
+    check((failure["tool"], failure.get("error_chars"), set(failure["args"]["keys"])), ("[900 chars]", 9000, {"[95 chars]", "[96 chars]"}),
+          "a tool name and key names that do not read as names are their length; an error is its length")
     check((len(by_tool["apply"]["args"]["paths"]), by_tool["apply"]["args"]["files"]), (rec.LOOKUPS, 80), "a patch lists a few paths and counts them all")
-    check((len(by_tool["Agent"]["args"]["description"]), by_tool["Agent"]["subagent_type"]), (rec.TEXT_MAX, "[3000 chars]"), "an agent launch is cut")
+    check((by_tool["Agent"]["args"]["description_chars"], by_tool["Agent"]["subagent_type"]), (5000, "[3000 chars]"), "an agent launch is its lengths")
     check((by_tool["promp"]["session"], "command" in by_tool["promp"], by_tool["promp"]["prompt_chars"]), (rec.ident("s" * 5000), False, 5001),
           "a session id too long to be one is replaced; a command name too long to be one is not kept")
     # The line cap is the literal 3,000 bytes of the serialized line, its newline included.
@@ -1236,11 +1397,11 @@ def test_caps(tmp: Path):
     check(json.loads(rec.encode(dict(edge))), {"v": 1, "session": "s", "cut": True}, "one byte more: the record is cut")
     # encode() drops parts in order when a record is still too long, and says so.
     fat = {"v": 1, "ts": "2030-01-02T03:04:05.000Z", "machine": "box-a", "agent": "claude", "session": "s", "event": "tool",
-           "cwd": "c" * 100, "error": "e" * 100, "args": {"command": "a" * 2500}, "lookup": [{"query": "q" * 2500}]}
+           "cwd": "c" * 100, "error_chars": 100, "args": {"path": "a" * 2500}, "lookup": [{"query": "q" * 2500}]}
     line = json.loads(rec.encode(dict(fat)))
-    check((sorted(line), line["cut"]), (sorted(["args", "cut", "cwd", "error", "session", "v", "ts", "machine", "agent", "event"]), True),
+    check((sorted(line), line["cut"]), (sorted(["args", "cut", "cwd", "error_chars", "session", "v", "ts", "machine", "agent", "event"]), True),
           "too long: the lookups go first")
-    fat["args"] = {"command": "a" * 3500}
+    fat["args"] = {"path": "a" * 3500}
     check("args" in json.loads(rec.encode(dict(fat))), False, "then the arguments")
     fat["tool"] = "x" * 3500
     check(json.loads(rec.encode(dict(fat))), {"v": 1, "ts": fat["ts"], "machine": "box-a", "agent": "claude", "session": "s",
@@ -1372,22 +1533,23 @@ def test_fields(tmp: Path):
     check([command(text) for text in ("/atlas-compound:status now", "/clear", "/Secret-Word x", "/" + "z" * 64, "/" + "z" * 65, "/a.b",
                                       "/work/x is broken", " /clear", "/clear\nPROMPT", f"/{token} x")],
           ["atlas-compound:status", "clear", None, "z" * 64, None, None, None, None, "clear", "[36 chars]"], "the command a prompt starts with")
-    # Errors: of a shell command the first line only, strictly; of any other tool only the length.
+    # Errors: their length only, of every tool; a shell command's exit status from a first line that is only that.
     fail = lambda tool, error: rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": tool, "error": error},
                                          "box-a")
-    check(fail("Bash", "String not found\nPROMPT-TEXT the rest").get("error"), "String not found", "the first line of an error")
-    check(fail("Bash", "\nPROMPT-TEXT on the second line").get("error"), None, "a blank first line gives nothing")
-    check(fail("Bash", "  \t\nPROMPT-TEXT").get("error"), None, "a first line of spaces gives nothing")
-    check(fail("Bash", "Failed\rPROMPT-TEXT after a carriage return").get("error"), "Failed", "a carriage return ends the line")
+    for error in ("String not found\nPROMPT-TEXT the rest", "\nPROMPT-TEXT on the second line", "Failed\rPROMPT-TEXT", "token=abc123 was refused"):
+        record = fail("Bash", error)
+        check((record.get("error_chars"), "error" in record, "PROMPT" in json.dumps(record), "abc123" in json.dumps(record)),
+              (len(error), False, False, False), f"a shell error is its length: {error[:12]!r}")
+    check(fail("Bash", "").get("error_chars"), None, "an empty error has no length")
     check(fail("Bash", "Exit code 2\nout").get("exit"), 2, "an exit code in the first line")
+    check(fail("Bash", "Exit code 2 PROMPT\nout").get("exit"), None, "only a first line that is the exit code alone")
     framed = "Exit code: 3\nWall time: 0 seconds\nOutput:\n"
     for tool in ("mcp__notes__get", "update_plan", "Bash"):
         record = build(turn_id="t", tool_name=tool, tool_input={}, tool_response=framed)
         check((record.get("exit"), record.get("ok")), (None, None), f"codex: a text result of {tool} gives no exit status")
-    check(fail("Bash", "token=abc123 was refused").get("error"), "token=[redacted] was refused", "the line goes through the rules")
     for tool in ("Edit", "Read", "Write", "Grep", "WebFetch", "Agent", "mcp__notes__create_page", "NoteBoard"):
         record = fail(tool, f"Could not find: {NEVER['mcp']}\nmore")
-        check((record["ok"], record.get("error"), NEVER["mcp"] in json.dumps(record)), (False, f"[{len(NEVER['mcp']) + 21} chars]", False),
+        check((record["ok"], record.get("error_chars"), NEVER["mcp"] in json.dumps(record)), (False, len(NEVER['mcp']) + 21, False),
               f"{tool}: ok false and the error's length, never its text")
     # Numbers: finite and bounded, or nothing; a record is still written.
     for value in (float("inf"), float("-inf"), float("nan"), 10 ** 3200, 2 ** 53 + 1, True, "5", None):
@@ -1947,12 +2109,11 @@ SOURCES = {
     "tool_use_id": ("tool_use_id",), "tool": ("tool_name",), "source": ("source",), "reason": ("reason",), "model": ("model",),
     "skill": ("tool_input.skill",), "sub_id": ("tool_response.agentId", "tool_response.subagent_id"),
     "subagent_type": ("tool_input.subagent_type", "tool_response.subagent_type", "tool_response.agentType"),
-    "sub_model": ("tool_response.resolvedModel",), "error": ("error:shell",), "command": ("prompt:word",),
-    "args.command": ("tool_input.command", "tool_input.cmd"), "args.description": ("tool_input.description",),
-    "args.path": ("tool_input.file_path", "tool_input.path", "tool_input.target_file", "tool_input.notebook_path", "tool_input.url"),
-    "args.paths": ("tool_input.command:headers",), "args.pattern": ("tool_input.pattern", "tool_input.query", "tool_input.regex"),
-    "args.glob": ("tool_input.glob", "tool_input.include"), "args.query": ("tool_input.query", "tool_input.search_term"),
-    "args.host": ("tool_input.url",), "args.keys{}": ("tool_input:keys",),
+    "sub_model": ("tool_response.resolvedModel",), "command": ("prompt:word",),
+    "args.programs": ("tool_input.command", "tool_input.cmd"),
+    "args.path": ("tool_input.file_path", "tool_input.path", "tool_input.target_file", "tool_input.notebook_path", "tool_input.command",
+                  "tool_input.cmd"),
+    "args.paths": ("tool_input.command:headers",), "args.host": ("tool_input.url",), "args.keys{}": ("tool_input:keys",),
     "lookup.tool": ("tool_name", "tool_input.command", "tool_input.cmd"),
     "lookup.query": ("tool_input.command", "tool_input.cmd", "tool_input.pattern"),
     "lookup.paths": ("tool_input.command", "tool_input.cmd", "tool_input.file_path", "tool_input.target_file", "tool_input.path"),
@@ -2004,9 +2165,7 @@ def source_text(event: dict, field: str) -> str:
             found += [str(key) for key in value] if isinstance(value, dict) else []
         elif isinstance(value, str):
             lines = value.split("\n")
-            shell = rec.CLASSES.get(str(event.get("tool_name")).lower()) == "shell"
-            found += {"shell": lines[:1] if shell else [], "word": value.split()[:1],
-                      "headers": [line for line in lines if line.startswith("*** ")]}.get(how, [value])
+            found += {"word": value.split()[:1], "headers": [line for line in lines if line.startswith("*** ")]}.get(how, [value])
     return "\n".join(found)
 
 
@@ -2100,6 +2259,9 @@ def main(argv: list):
         (tmp / "home").mkdir()
         test_redaction()
         test_heredocs()
+        test_shell_words()
+        test_places()
+        test_antigravity_turns()
         test_units(tmp)
         test_records(tmp)
         test_off(tmp)
@@ -2116,6 +2278,7 @@ def main(argv: list):
         test_instructions(tmp)
         test_machines(tmp)
         test_statusline(tmp)
+        test_privacy(tmp)
         replayed = None
         if argv[:1] == ["--captures"] and len(argv) == 2:
             replayed = replay_captures(Path(argv[1]).resolve(), tmp)

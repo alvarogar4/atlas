@@ -59,11 +59,11 @@ class Brain:
         return any(s and s in text for s in self.spellings)
 
 
-def words(command: str):
-    """Shell words of a command, split into simple commands; nothing for a command with a heredoc
-    or a here-string. Only the start of a long command is read. $'..' quoting becomes '..'."""
-    if "<<" in command:
-        return  # it carries text (often a note being written): log nothing from it
+def split(command: str, partial: bool = False) -> list:
+    """The simple commands of a command line as shell words. Only the start of a long command is
+    read. $'..' quoting becomes '..'. An unclosed quote or a backslash at the end raises
+    ValueError; with `partial`, the reading stops there and keeps the words before it (a commit
+    message opened with `"$(cat <<'EOF'` still gives `git commit -m`)."""
     if len(command) > SCAN:
         command = command[:SCAN]
         command = command[:command.rfind(" ") + 1]  # without the word the cut falls in
@@ -72,16 +72,33 @@ def words(command: str):
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""
-    current = []
-    for token in lexer:
-        if token in SEPARATORS or set(token) <= set(";&|()\n"):
-            if current:
-                yield current
-            current = []
-        else:
-            current.append(token)
+    found, current = [], []
+    try:
+        for token in lexer:
+            if token in SEPARATORS or set(token) <= set(";&|()\n"):
+                if current:
+                    found.append(current)
+                current = []
+            else:
+                current.append(token)
+    except ValueError:
+        if not partial:
+            raise
     if current:
-        yield current
+        found.append(current)
+    return found
+
+
+def words(command: str) -> list:
+    """Shell words of a command, split into simple commands, for its lookups; nothing for a
+    command with a heredoc or a here-string: it carries text (often a note being written)."""
+    return [] if "<<" in command else split(command)
+
+
+def commands(command: str) -> list:
+    """The simple commands of a command line, for the programs it runs: what stands before its
+    first `<<` (a heredoc or a here-string carries text), read up to an unclosed quote."""
+    return split(command.partition("<<")[0], partial=True)
 
 
 def first_operand(args, takes_value=("-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type")):

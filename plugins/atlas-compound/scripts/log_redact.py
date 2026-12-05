@@ -1,8 +1,9 @@
 """What the session log may keep of a string: secrets replaced by [redacted], then a cap.
 
 This is the second layer. The first one is in log_record.py: a tool's arguments are summarized by
-an allowlist per tool, so prompts, file content and tool output never get here. Every string that
-is kept (a command line, a pattern, a path, an error, a description, a query) goes through keep().
+an allowlist per tool, so prompts, file content, tool output, command lines, error messages and
+search patterns never get here. Every string that is kept (a path, a brain lookup's search phrase,
+a host) goes through keep(), a path through place() first.
 
 RULES is data: one rule per line, tried in order. A rule is (name, pattern, replacement, check).
 - `replacement` is text or a function: what the pattern matched is replaced by it. `check`, when
@@ -12,6 +13,7 @@ RULES is data: one rule per line, tried in order. A rule is (name, pattern, repl
   `check`, when given, is a pattern that must stand earlier in the string (the program whose flag
   it is: `-p` is a password for some programs and a port for others).
 """
+import os
 import re
 
 MARK = "[redacted]"
@@ -80,7 +82,9 @@ RULES = (
     ("authorization or cookie header", r"(?i)\b((?:proxy-)?authorization|(?:set-)?cookie)(\\?[\"']?\s*[:=]\s*\\?[\"']?)[^\"'\n]+",
      r"\1\2" + MARK, None),
     ("bearer value", r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}", r"\1" + MARK, None),
-    ("-u user:password", r"(?<!\S)(-[A-Za-z]{0,8}u\s*|--user(?:=|\s+))([^\s:=-][^\s:]*)?:(\S+)", r"\1\2:" + MARK, None),
+    # A quoted argument runs to its closing quote, spaces and all: `-u 'amy:two words'`.
+    ("-u user:password", r"(?<!\S)(-[A-Za-z]{0,8}u\s*|--user(?:=|\s+))(?:(['\"])([^'\"\n:]*):[^'\"\n]*['\"]?|([^\s:=-][^\s:]*)?:(\S+))",
+     r"\1\2\3\4:" + MARK + r"\2", None),
     # A cluster holds only curl's flags that take no value: `-XPUT` is a method.
     ("proxy user or certificate of curl", r"(?<![\w-])(?:-[fsSLkvIiNORGgjJlqZnpaBMV0-46#]{0,8}[UE](?:[ \t]|\\\n)*|--(?:proxy-user|cert)(?:=|(?:[ \t]|\\\n)+))", WORD, r"\bcurl\b"),
     ("flag with a secret name", r"(?i)(?<![\w-])(--?[\w-]{0,40}" + WORDS + r"[\w-]{0,40}\s+)(?!-)" + VALUE, r"\1" + MARK, None),
@@ -209,12 +213,14 @@ def redact(text: str) -> str:
 
 
 TOKENS = [rule[0] for rule in RULES].index("GitHub token")  # the rules from here on know a token by its shape
+USER_PART = [rule[0] for rule in RULES].index("user part of a URL")
 
 
 def token(text: str) -> bool:
-    """Whether a rule finds a token by its shape in a name (a typed command): a secret word in a name
-    (`/hotkeys:list`) is no secret."""
-    out = text
+    """Whether a name (a typed command, a tool, a skill, a model, a program) holds a secret: a rule
+    finds a token by its shape in it, or the user part of an address. A secret word in a name
+    (`/hotkeys:list`, `session-tools:recap`) is no secret."""
+    out = COMPILED[USER_PART](text)
     for apply in COMPILED[TOKENS:]:
         out = apply(out)
     return out != text
@@ -245,9 +251,35 @@ def size(value) -> int:
     return len(value.encode("utf-8", "replace"))
 
 
-def before_heredoc(command: str) -> str:
-    """A command line up to its first `<<`. A heredoc or a here-string carries text, often a whole
-    document, and where that text ends cannot be told without running a shell: nothing from the
-    `<<` on is kept."""
-    head, found, _ = command.partition("<<")
-    return head + "<<…" if found else command
+HOMES = ("/home/", "/Users/")  # where the home folders of other users are, whose names the log does not keep
+
+
+def place(path, limit: int):
+    """A path as the log may hold it: from `~` under the home folder, with no user's name past it,
+    then keep(). Another user's home folder (`/home/<name>`, `/Users/<name>`, `~<name>`) loses the
+    name to `*`, and so does the home folder written as Claude Code names a project's folder in
+    `~/.claude/projects/` (every character but a letter or a digit made `-`)."""
+    if not isinstance(path, str):
+        return None
+    home = os.path.expanduser("~").rstrip("/")
+    if home.startswith("/") and (path == home or path.startswith(home + "/")):
+        path = "~" + path[len(home):]
+    elif path.startswith("~") and path != "~" and not path.startswith("~/"):
+        slash = path.find("/")
+        path = "~*" + (path[slash:] if slash >= 0 else "")
+    else:
+        for base in HOMES:
+            if path.startswith(base) and len(path) > len(base) and path[len(base)] != "/":
+                slash = path.find("/", len(base))
+                path = base + "*" + (path[slash:] if slash >= 0 else "")
+                break
+    if home.startswith("/"):
+        slug = "/projects/" + "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
+        out, i = [], 0
+        while (found := path.find(slug, i)) >= 0:
+            after = found + len(slug)
+            out.append(path[i:found])
+            out.append("/projects/~" if after == len(path) or path[after] in "-/" else slug)
+            i = after
+        path = "".join(out) + path[i:]
+    return keep(path, limit)

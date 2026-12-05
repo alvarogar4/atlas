@@ -4,11 +4,14 @@ build() turns the event a harness sends on stdin into a flat record; encode() ma
 of at most LINE_MAX bytes. The schema is in skills/analytics/reference/schema.md.
 
 A record holds what happened, never what was said: no prompt text, no tool output, no file
-content, no environment value, nothing from a transcript but a model id and token counts. A
-tool's arguments are summarized by an allowlist per tool class (SUMMARIES); a tool this module
-does not know gets the names of its input keys and the size of each value. Every free string
-that is kept goes through log_redact.keep(); an id or a name a harness made is kept only when it
-reads as one (ident, label); a number only when it is finite and of a sane size (number).
+content, no command line, no error message, no search pattern, no environment value, nothing from
+a transcript but a model id and token counts. A tool's arguments are summarized by an allowlist
+per tool class (SUMMARIES): paths, counts and lengths; of a shell command, the programs it runs
+with their subcommands from a fixed list (SUBCOMMANDS). A tool this module does not know gets the
+names of its input keys and the size of each value. The one free text kept is the search phrase of
+a brain lookup (log_lookup), redacted and capped. A path goes through log_redact.place(); an id
+or a name a harness made is kept only when it reads as one (ident, label); a number only when it
+is finite and of a sane size (number).
 """
 import json
 import os
@@ -24,9 +27,9 @@ import log_redact as red
 
 V = 1
 LINE_MAX = 3000    # bytes of one record: one write on an O_APPEND file, far under 4 KiB
-COMMAND_MAX = 500  # characters kept of a command line; every cap counts the mark of a cut
-PATH_MAX = 300
-TEXT_MAX = 200     # a pattern, a query, an error, a description
+PATH_MAX = 300     # every cap counts the mark of a cut
+TEXT_MAX = 200     # a host
+PROGRAMS = 8       # programs kept of one command line
 ID_MAX = 120       # an id or a name
 STEM_MAX = 64      # characters of a log file's name, before .jsonl
 BIG = 2 ** 53      # the largest number kept
@@ -38,7 +41,7 @@ LOOKUPS = 8        # lookups kept per tool call, and paths per lookup
 # `post_tool_use` in hookEventName and `PostToolUse` in hook_event_name).
 EVENTS = {"sessionstart": "session_start", "sessionend": "session_end", "userpromptsubmit": "prompt",
           "posttooluse": "tool", "posttoolusefailure": "tool", "subagentstart": "subagent_start",
-          "subagentstop": "subagent_stop"}
+          "subagentstop": "subagent_stop", "turnend": "turn_end"}
 
 # One vocabulary for the tools of the four harnesses, by lower-cased tool name. A name with a
 # server prefix is `mcp`; anything else is `other`.
@@ -57,11 +60,11 @@ CLASSES = {
 }
 
 # Antigravity's hook events, by name with case and underscores dropped, and the event of the
-# other harnesses each one stands for. Its Stop ends a turn: each one is a session_end whose
-# token totals cover the session so far. PreInvocation comes before every model call of a turn;
-# only the first of a turn (invocationNum 0) is the user's prompt.
+# other harnesses each one stands for. Its Stop ends a turn, not the session: a turn_end (a name
+# no other harness sends) whose token totals cover the session so far. PreInvocation comes before
+# every model call of a turn; only the first of a turn (invocationNum 0) is the user's prompt.
 AGY_EVENTS = {"sessionstart": "SessionStart", "preinvocation": "UserPromptSubmit", "posttooluse": "PostToolUse",
-              "stop": "SessionEnd"}
+              "stop": "TurnEnd"}
 # Antigravity's argument names, in PascalCase, as the summaries above read them. run_command's
 # CommandLine and read_file's Path were seen; the others follow its tools' naming and are unverified.
 AGY_KEYS = {"CommandLine": "command", "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
@@ -79,6 +82,84 @@ NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/@\[\]-]{0,%d}\Z" % (ID_MAX - 1))
 KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,39}\Z")  # the name of an argument
 STEM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,%d}\Z" % (STEM_MAX - 1))
 ODD = re.compile(r"odd-\d+-[0-9a-f]{8}\Z")  # how ident() writes an id it replaced
+PROGRAM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}\Z")  # the name of a program, as the log may hold it
+ASSIGNED = re.compile(r"\w+=")  # a `NAME=value` word before a program
+SHELLS = ("bash", "sh", "zsh")  # `bash -lc '<script>'`, as Codex sends a command: the script's programs count
+INLINE = re.compile(r"-[A-Za-z]*c\Z")  # the shell flag whose next word is a script
+# The subcommands kept after a program's name: only these words, never any other word of a
+# command line (a branch, a file, a message). A key with a space is a subcommand that takes one
+# of its own (`docker compose up`).
+SUBCOMMANDS = {key: tuple(words.split()) for key, words in {
+    "git": "add am apply archive bisect blame branch checkout cherry-pick clean clone commit config describe diff fetch "
+           "format-patch gc grep init lfs log ls-files ls-remote merge merge-base mv notes pull push range-diff rebase "
+           "reflog remote reset restore revert rev-list rev-parse rm shortlog show show-ref sparse-checkout stash status "
+           "submodule switch tag worktree",
+    "git stash": "apply branch clear drop list pop push save show",
+    "git remote": "add get-url prune remove rename set-url show",
+    "git worktree": "add list lock move prune remove repair unlock",
+    "git submodule": "add deinit foreach init status sync update",
+    "gh": "api auth browse cache codespace extension gist issue label pr project release repo ruleset run search secret "
+          "status variable workflow",
+    "gh auth": "login logout refresh setup-git status switch token",
+    "gh issue": "close comment create delete develop edit list lock pin reopen status transfer unlock unpin view",
+    "gh pr": "checkout checks close comment create diff edit list merge ready reopen review status update-branch view",
+    "gh release": "create delete download edit list upload view",
+    "gh repo": "archive clone create delete edit fork list rename set-default sync view",
+    "gh run": "cancel delete download list rerun view watch",
+    "gh workflow": "disable enable list run view",
+    "uv": "add build cache export init lock pip publish python remove run self sync tool tree venv version",
+    "uv pip": "check compile freeze install list show sync tree uninstall",
+    "uv python": "dir find install list pin uninstall",
+    "uv tool": "dir install list run uninstall upgrade",
+    "bun": "add build create init install link outdated pm publish remove run test update upgrade x",
+    "npm": "audit cache ci exec init install link list ls outdated pack publish run start test uninstall update version view",
+    "pnpm": "add audit dlx exec install list outdated publish remove run start test update",
+    "yarn": "add install remove run test upgrade why",
+    "cargo": "add bench build check clean clippy doc fetch fmt init install metadata new publish remove run search test "
+             "tree uninstall update",
+    "docker": "build buildx compose container cp exec image images info inspect kill login logout logs network ps pull "
+              "push restart rm rmi run start stats stop system tag top version volume",
+    "docker compose": "build config down exec logs ls ps pull push restart rm run start stop up version",
+    "docker container": "exec inspect logs ls prune rm start stop",
+    "docker image": "build inspect ls prune pull push rm tag",
+    "docker network": "connect create disconnect inspect ls prune rm",
+    "docker volume": "create inspect ls prune rm",
+    "docker system": "df info prune",
+    "kubectl": "annotate api-resources apply auth cluster-info config cp create delete describe diff edit exec explain "
+               "expose get label logs patch port-forward rollout run scale top version wait",
+    "kubectl rollout": "history pause restart resume status undo",
+    "brew": "cleanup doctor info install list outdated reinstall search services tap uninstall untap update upgrade",
+    "apt": "autoremove install list purge remove search show update upgrade",
+    "apt-get": "autoremove install purge remove update upgrade",
+    "systemctl": "cat daemon-reload disable edit enable is-active is-enabled list-timers list-units mask reload restart "
+                 "show start status stop unmask",
+    "pip": "download freeze install list show uninstall",
+    "pip3": "download freeze install list show uninstall",
+    "go": "build env fmt generate get install mod run test version vet work",
+    "go mod": "download edit graph init tidy vendor verify why",
+    "terraform": "apply destroy fmt import init output plan providers show state validate workspace",
+    "claude": "config doctor install mcp plugin update",
+    "claude plugin": "disable enable eval install list marketplace uninstall update validate",
+    "claude mcp": "add get list remove serve",
+    "codex": "apply exec login logout mcp resume",
+    "agy": "plugin",
+    "agy plugin": "disable enable import install list uninstall validate",
+    "qmd": "collection embed get query search status update vsearch",
+    "rustup": "component default install show target toolchain update",
+    "helm": "install lint list repo template uninstall upgrade",
+}.items()}
+# A shell command that prints a skill's SKILL.md (how Codex, Grok and Antigravity load a skill):
+# a reader, after an optional `cd <folder> &&`, with the file as one whole word of its own, quoted
+# or not. A word is a quoted string or a run of characters that ends at a space, a quote, `;`, `&`,
+# `|`, `<` or `>`, so a path inside a quoted `sed` script or after a pipe is never one. The file is
+# the first group. Only the first SKILL_SCAN characters of a command line are read for it.
+WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'";&|<>])+"""
+SKILL_FILE = r"""['"]?((?:[^\s'";&|<>=-][^\s'";&|<>=]*/)?skills/[A-Za-z0-9][\w.-]*/SKILL\.md)['"]?(?:\s|[|;&<>]|\Z)"""
+SHELL_READ = re.compile(r"\s*(?:cd\s+" + WORD + r"\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)(?:\s+" + WORD + r")*?\s+"
+                        + SKILL_FILE)
+SED_SCRIPT = re.compile(r"\s*(?:cd\s+" + WORD + r"\s*&&\s*)?sed\s(?:.*\s)?(?:-[ef]|--file|--expression)(?:\s+|=)"
+                        + SKILL_FILE)  # the file is sed's script, not its input
+SKILL_SCAN = 1000
 
 
 # --- small readers -------------------------------------------------------------------------
@@ -111,10 +192,10 @@ def ident(value):
 
 def label(value):
     """A name a harness made (a tool, a model, an agent type, a skill): kept when it reads as a
-    name, else replaced by its length."""
+    name and holds no token (log_redact.token), else replaced by its length."""
     if not isinstance(value, str) or not value:
         return None
-    return value if NAME.match(value) else f"[{len(value)} chars]"
+    return value if NAME.match(value) and not red.token(value) else f"[{len(value)} chars]"
 
 
 def stem(session: str) -> str:
@@ -200,13 +281,14 @@ def antigravity_event(event: dict):
            "model": event.get("modelName"), "transcript_path": event.get("transcriptPath")}
     root = event.get("rootConversationId")
     if isinstance(root, str) and root and root != event.get("conversationId"):
-        out["agent_id"] = event.get("conversationId")  # a subagent's conversation inside the root one
+        # A subagent's conversation inside the root one: its events belong to the root's session.
+        out.update(session_id=root, agent_id=event.get("conversationId"))
     if hook == "UserPromptSubmit":
         step = event.get("invocationNum")
-        if step is not None and number(step) != 0:
+        if step is None or number(step) != 0:  # the user's prompt only on the turn's first model call, when it says so
             return None
         out["prompt"] = event.get("lastUserInput")
-    elif hook == "SessionEnd":
+    elif hook == "TurnEnd":
         out["reason"] = event.get("terminationReason")
     elif hook == "PostToolUse":
         call = event.get("toolCall") if isinstance(event.get("toolCall"), dict) else {}
@@ -263,20 +345,71 @@ def tool_class(tool: str, agent: str) -> str:
     return "other"
 
 
+def program(argv: list) -> str:
+    """The program a simple command runs, as the log holds it: the name of its file, then the
+    subcommands SUBCOMMANDS lists for it, at most two. A name that does not read as one, or holds a
+    token, is its length."""
+    name = os.path.basename(argv[0])
+    if not PROGRAM.match(name) or red.token(name):
+        return f"[{len(name)} chars]"
+    for word in argv[1:3]:
+        if word not in SUBCOMMANDS.get(name, ()):
+            break
+        name += " " + word
+    return name
+
+
+def programs(command: str, inline: bool = True):
+    """(the programs of a command line's simple commands, at most PROGRAMS of them; their number of
+    words). `NAME=value` words before a program are skipped. A shell started with a script (`bash
+    -lc '<script>'`) stands for the script's programs and words, once."""
+    found, count = [], 0
+    for argv in lookup.commands(command):
+        while argv and ASSIGNED.match(argv[0]):
+            argv = argv[1:]
+        if not argv:
+            continue
+        if inline and len(argv) >= 3 and os.path.basename(argv[0]) in SHELLS and INLINE.match(argv[1]):
+            inner, words = programs(argv[2], False)
+            found += inner
+            count += words
+            continue
+        found.append(program(argv))
+        count += len(argv)
+    return found[:PROGRAMS], count
+
+
 def shell_args(data: dict, response) -> dict:
+    """What a shell command was: the programs it runs, how many words and characters it has, and
+    the SKILL.md it prints, if any. No other word of it: an `echo` into a file, a commit message,
+    a `sed` script, an address stay out."""
     command = pick(data, "command", "cmd")
     if isinstance(command, list):
         command = shlex.join(str(part) for part in command)
     if not isinstance(command, str):
         return {}
-    args = {"command": red.keep(red.before_heredoc(command), COMMAND_MAX), "command_chars": len(command)}
+    found, count = programs(command)
+    args = {"programs": found, "argc": count, "command_chars": len(command)}
+    head = command.partition("<<")[0][:SKILL_SCAN]
+    read = SHELL_READ.match(head)
+    if read and not SED_SCRIPT.match(head):
+        args["path"] = red.place(read.group(1), PATH_MAX)
     if pick(data, "run_in_background", "background") is True:
         args["background"] = True
     return args
 
 
+def patch_of(data: dict):
+    """The patch of a Codex `apply_patch` sent as a shell command (`["apply_patch", "<patch>"]`),
+    else None: it is an edit, recorded by its headers."""
+    command = pick(data, "command", "cmd")
+    if isinstance(command, list) and len(command) == 2 and command[0] == "apply_patch" and isinstance(command[1], str):
+        return command[1]
+    return None
+
+
 def read_args(data: dict, response) -> dict:
-    args = {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+    args = {"path": red.place(first_text(data, PATH_KEYS), PATH_MAX)}
     if isinstance(response, dict):  # how much came back, never what
         shape = response.get("file") if isinstance(response.get("file"), dict) else response.get("FileContent")
         if isinstance(shape, dict):
@@ -286,7 +419,7 @@ def read_args(data: dict, response) -> dict:
 
 def write_args(data: dict, response) -> dict:
     content = first_text(data, NEW_KEYS)
-    args = {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+    args = {"path": red.place(first_text(data, PATH_KEYS), PATH_MAX)}
     if content is not None:
         args.update(bytes=red.size(content), lines=len(content.splitlines()))
     return args
@@ -297,14 +430,14 @@ def patch_args(patch: str) -> dict:
     the lines of a file's content start with a space, + or -, so no content is ever read."""
     paths = [line[len(header):].strip() for line in patch.split("\n") for header in PATCH_HEADERS
              if line.startswith(header)]
-    return {"paths": [red.keep(path, PATH_MAX) for path in paths[:LOOKUPS]], "files": len(paths), "bytes": red.size(patch)}
+    return {"paths": [red.place(path, PATH_MAX) for path in paths[:LOOKUPS]], "files": len(paths), "bytes": red.size(patch)}
 
 
 def edit_args(data: dict, response) -> dict:
     patch = data.get("command")
     if isinstance(patch, str) and not first_text(data, PATH_KEYS):
         return patch_args(patch)
-    args = {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+    args = {"path": red.place(first_text(data, PATH_KEYS), PATH_MAX)}
     edits = data.get("edits") if isinstance(data.get("edits"), list) else None
     parts = [e for e in edits if isinstance(e, dict)] if edits is not None else [data]
     args.update(old_bytes=sum(sizes(part, OLD_KEYS) for part in parts), new_bytes=sum(sizes(part, NEW_KEYS) for part in parts))
@@ -315,14 +448,19 @@ def edit_args(data: dict, response) -> dict:
     return args
 
 
+def length(data: dict, names):
+    """The length of the first of `names` that is a string, or None: a pattern, a query, a description."""
+    text = first_text(data, names)
+    return len(text) if text is not None else None
+
+
 def search_args(data: dict, response) -> dict:
-    return {"pattern": red.keep(first_text(data, ("pattern", "query", "regex")), TEXT_MAX),
-            "path": red.keep(first_text(data, PATH_KEYS), PATH_MAX),
-            "glob": red.keep(first_text(data, ("glob", "include")), TEXT_MAX)}
+    return {"pattern_chars": length(data, ("pattern", "query", "regex")), "path": red.place(first_text(data, PATH_KEYS), PATH_MAX),
+            "glob_chars": length(data, ("glob", "include"))}
 
 
 def list_args(data: dict, response) -> dict:
-    return {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+    return {"path": red.place(first_text(data, PATH_KEYS), PATH_MAX)}
 
 
 def skill_args(data: dict, response) -> dict:
@@ -330,7 +468,7 @@ def skill_args(data: dict, response) -> dict:
 
 
 def agent_args(data: dict, response) -> dict:
-    args = {"description": red.keep(data.get("description"), TEXT_MAX)}
+    args = {"description_chars": length(data, ("description",))}
     if isinstance(data.get("prompt"), str):
         args["prompt_chars"] = len(data["prompt"])
     if pick(data, "run_in_background", "background") is True:
@@ -339,19 +477,18 @@ def agent_args(data: dict, response) -> dict:
 
 
 def web_args(data: dict, response) -> dict:
-    args = {"query": red.keep(first_text(data, ("query", "search_term", "q")), TEXT_MAX)}
+    """The length of a search, and the host of an address: never its path, its query string, its
+    fragment or its user part."""
+    args = {"query_chars": length(data, ("query", "search_term", "q"))}
     url = data.get("url")
     if isinstance(url, str):
         try:
             parts = urlsplit(url)
             host = (parts.hostname or "") + (f":{parts.port}" if parts.port else "")
         except ValueError:
-            parts, host = None, None
-        if host:  # where, never the query string, the fragment or the user part
-            # The path is redacted with its host before it: a Slack webhook's secret is in the path.
-            joined = red.redact(host + parts.path)
-            path = joined[len(host):] if joined.startswith(host) else red.MARK
-            args.update(host=red.keep(host, TEXT_MAX), path=red.keep(path, PATH_MAX))
+            host = None
+        if host:
+            args["host"] = red.keep(host, TEXT_MAX)
     return args
 
 
@@ -380,9 +517,10 @@ SUMMARIES = {"shell": shell_args, "read": read_args, "write": write_args, "edit"
 # --- how a tool call ended: derived facts, never the output --------------------------------
 
 def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
-    """ok, exit, error and interrupted, as far as the harness says. Of an error, the first line is
-    kept only for a shell command (what follows it is the command's output); of any other tool
-    only its length, because the message can quote what the tool was given (the text of an edit).
+    """ok, exit, error_chars and interrupted, as far as the harness says. Of an error, its length
+    only: the message can quote what the tool was given (the text of an edit) or what a command
+    printed. A shell command's exit status is read from an error whose first line is only that
+    (`Exit code 1`).
     - Claude Code sends PostToolUse for a call that worked and PostToolUseFailure, with an
       `error` text, for one that did not.
     - Grok sends PostToolUse for every call that ran and puts a shell command's `exit_code` in
@@ -396,15 +534,12 @@ def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
     if failed:
         facts = {"ok": False}
         error = pick(event, "error", "toolError")
+        if isinstance(error, str) and error:
+            facts["error_chars"] = len(error)
         lines = error[:red.SCAN + 1].splitlines() if isinstance(error, str) and kind == "shell" else []
-        line = lines[0].strip() if lines else ""  # the first line as it is: a blank one gives nothing
-        if isinstance(error, str) and error and kind != "shell":
-            facts["error"] = f"[{len(error)} chars]"
-        if line:
-            facts["error"] = red.keep(line, TEXT_MAX)
-            code = re.match(r"Exit code:? (\d{1,9})\Z", line)
-            if code:
-                facts["exit"] = int(code.group(1))
+        code = re.match(r"Exit code:? (\d{1,9})\Z", lines[0].strip()) if lines else None
+        if code:
+            facts["exit"] = int(code.group(1))
         if pick(event, "is_interrupt", "isInterrupt") is True:
             facts["interrupted"] = True
         return facts
@@ -552,6 +687,9 @@ def tool_record(event: dict, agent: str, failed: bool, brain) -> dict:
     data = data if isinstance(data, dict) else {}
     response = pick(event, "tool_response", "toolResult")
     kind = tool_class(tool, agent)  # from the name as sent; what is written is the name as label() takes it
+    patch = patch_of(data) if kind == "shell" else None
+    if patch is not None:
+        kind, data = "edit", {"command": patch}
     fields = {"tool": label(tool), "tool_class": kind, "tool_use_id": ident(pick(event, "tool_use_id", "toolUseId"))}
     fields.update(outcome(event, agent, failed, kind))
     fields["duration_ms"] = whole(pick(event, "duration_ms", "durationMs"))
@@ -582,7 +720,7 @@ def tool_record(event: dict, agent: str, failed: bool, brain) -> dict:
             if "query" in item:
                 item["query"] = red.keep(item["query"], lookup.QUERY_MAX)
             if "paths" in item:
-                item["paths"] = [red.keep(str(path), PATH_MAX) for path in item["paths"][:LOOKUPS]]
+                item["paths"] = [red.place(str(path), PATH_MAX) for path in item["paths"][:LOOKUPS]]
             if len(lookups) == 1:  # the agent reports one exit code and one output for the whole command
                 if whole(code) is not None:
                     item["exit"] = whole(code)
@@ -609,12 +747,12 @@ def build(event: dict, machine: str, brain=None, now=None):
     cwd = event.get("cwd")
     record = {"v": V, "ts": stamp(now), "machine": machine, "agent": agent,
               "session": ident(pick(event, "session_id", "sessionId")) or "unknown", "event": kind,
-              "cwd": red.keep(cwd, PATH_MAX), "repo": repo_of(cwd)}
+              "cwd": red.place(cwd, PATH_MAX), "repo": repo_of(cwd)}
     fields = {}
     if kind == "session_start":
         fields.update(source=label(event.get("source")), model=label(event.get("model")))
         fields["instructions"] = log_instructions.found(agent, cwd) or None
-    elif kind == "session_end":
+    elif kind in ("session_end", "turn_end"):
         fields.update(reason=label(event.get("reason")), model=label(event.get("model")))
         facts = transcript_facts(pick(event, "transcript_path", "transcriptPath"), agent)
         fields.update({key: value for key, value in facts.items() if fields.get(key) is None})
@@ -661,9 +799,9 @@ def line_of(record: dict):
 def encode(record: dict):
     """The record as one line of at most LINE_MAX bytes, newline included, or None. A record that
     is too long loses its lookups, then its argument summary, then its list of instruction files,
-    then its error and its folder, and says so with `cut`. One that is still too long is written as the event alone: when, where,
-    which agent, which session, which event."""
-    for drop in (None, "lookup", "args", "instructions", "error", "cwd"):
+    then its folder, and says so with `cut`. One that is still too long is written as the event
+    alone: when, where, which agent, which session, which event."""
+    for drop in (None, "lookup", "args", "instructions", "cwd"):
         if drop is not None:
             if drop not in record:
                 continue
