@@ -1035,8 +1035,8 @@ def sweep(temp: Path) -> None:
     """Remove the work folders that earlier queries left behind when they were killed: this
     user's, in the temp folder, named after a process that is no longer running, and holding the
     mark a query writes in its own folder (a regular file of this user's). A folder that only has
-    the name is never removed. A DuckDB still running from one of them is stopped first."""
-    stale = []
+    the name is never removed. No process is looked for or signalled here: each DuckDB has a
+    watcher that kills its process group when the query that started it ends, however it ends."""
     for folder in temp.glob(WORK + "*"):
         pid = re.match(re.escape(WORK) + r"(\d+)-", folder.name)
         try:
@@ -1048,34 +1048,9 @@ def sweep(temp: Path) -> None:
                 continue
             os.kill(int(pid.group(1)), 0)
         except ProcessLookupError:
-            stale.append(folder)
+            shutil.rmtree(folder, ignore_errors=True)
         except (OSError, ValueError):
             continue
-    if stale:
-        stop_leftovers(stale)
-    for folder in stale:
-        shutil.rmtree(folder, ignore_errors=True)
-
-
-def stop_leftovers(folders: list) -> None:
-    """Kill the processes of this user's whose `-init` file is inside one of `folders`: a DuckDB
-    (and its watcher) that a killed query left running. That file is how a query starts DuckDB,
-    and each folder is a marked work folder of a query that has ended, so they are this tool's."""
-    try:
-        listed = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,uid=,args="], capture_output=True, text=True, errors="replace",
-                                timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        return
-    starts = tuple(f" -init {folder}{os.sep}" for folder in folders)
-    for line in listed.splitlines():
-        fields = line.split(None, 2)
-        if len(fields) < 3 or not fields[0].isdigit() or fields[1] != str(os.getuid()) or int(fields[0]) == os.getpid():
-            continue
-        if any(start in " " + fields[2] for start in starts):
-            try:
-                os.kill(int(fields[0]), signal.SIGKILL)
-            except OSError:
-                pass
 
 
 def ended(signum, frame):

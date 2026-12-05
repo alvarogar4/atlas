@@ -1518,29 +1518,26 @@ def test_timeout(tmp: Path):
 
 
 def test_sweep_duckdb(tmp: Path):
-    """A DuckDB that a killed query left running is stopped by the next query's sweep, only when its
-    -init file is in a marked work folder of a query that has ended."""
+    """The next query's sweep removes a stale marked work folder and signals no process: a process
+    whose command line names that folder's init file (a DuckDB a killed query left, or any other
+    program, such as a pager showing the file) keeps running. Each DuckDB has its own watcher."""
     world = World(tmp, "sweep-duckdb")
     gone = subprocess.Popen([sys.executable, "-I", "-c", "pass"])
     gone.wait()
-    marked, unmarked = world.temp / f"{query.WORK}{gone.pid}-x1", world.temp / f"{query.WORK}{gone.pid}-x2"
-    elsewhere = world.root / "elsewhere"
-    for folder in (marked, unmarked, elsewhere):
-        folder.mkdir()
-        (folder / "init.sql").write_text("", encoding="utf-8")
+    marked = world.temp / f"{query.WORK}{gone.pid}-x1"
+    marked.mkdir()
+    (marked / "init.sql").write_text("", encoding="utf-8")
     (marked / query.MARK).write_text("")
-    left = {folder: subprocess.Popen([shutil.which("duckdb"), "-init", str(folder / "init.sql"), ":memory:"], stdin=subprocess.PIPE,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for folder in (marked, unmarked, elsewhere)}
+    bystander = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)", "-init", str(marked / "init.sql")],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        time.sleep(0.5)  # each waits for SQL on its input
+        time.sleep(0.3)
         world.rows("SELECT 1")
-        check([left[f].wait(timeout=10) if f == marked else left[f].poll() for f in (marked, unmarked, elsewhere)],
-              [-signal.SIGKILL, None, None], "the sweep kills a DuckDB running from a stale marked work folder, and no other")
-        check(sorted(p.name for p in world.temp.iterdir()), [unmarked.name], "and removes that folder")
+        check((bystander.poll(), list(world.temp.iterdir())), (None, []),
+              "the sweep removes a stale marked work folder and leaves a process that names its init file running")
     finally:
-        for proc in left.values():
-            proc.kill()
-            proc.wait()
+        bystander.kill()
+        bystander.wait()
 
 
 def replay_captures(folder: Path, tmp: Path, queries: list):
