@@ -18,7 +18,7 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --plugin pier
 | Spec | What it is | How the harness reads it |
 | --- | --- | --- |
 | `ref:<git ref>` | The plugin at a commit of its source checkout | `git archive` of that commit, unpacked in the work area. Nothing is written to the repository: no worktree, no checkout. A link in it that points outside the plugin's folder stops the run before any agent starts, with the link named |
-| `path:<folder>` | A plugin folder, as it stands when the run starts | Copied into the work area without `.git` and `.local/`; a link is copied as the content it points at, except a link into `.local/`, the results folder or a hidden path, which is left out. The commit it stands on and whether it has uncommitted changes are recorded. A folder whose `plugin.json` names another plugin is refused |
+| `path:<folder>` | A plugin folder, as it stands when the run starts | Copied into the work area without `.git` and `.local/`; a link is copied as the content it points at, except a link into `.local/`, the results folder or a hidden path, which is left out. A link that leads out of the plugin folder stops the run, as in a `ref:`: the agents would get whatever it points at. The commit it stands on and whether it has uncommitted changes are recorded. A folder whose `plugin.json` names another plugin is refused |
 | `installed` or `installed:<name>@<marketplace>` | The copy Claude Code has installed | Copied the same way from the install path in Claude Code's list of installed plugins. A record with no absolute install path is refused |
 | `none` | No plugin at all | The baseline that shows what the plugin is worth |
 | `<git ref>` | Same as `ref:` | The spelling of the first harness |

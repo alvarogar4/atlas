@@ -714,17 +714,25 @@ def version_checks(tmp):
     (loose / "skills/tally/SKILL.md").write_text("# tally\n")
     plain = vs.resolve(dict(kind="path", path=str(loose)), PLUGIN, None, work / "l1")
     check((plain["commit"], plain["dirty"]), (None, None), "a folder outside git has no commit")
-    # The copy leaves out git and the plugin's local data, and holds what a link points at.
-    shared = tmp / "shared-skill"
-    shared.mkdir()
+    # The copy leaves out git and the plugin's local data, and holds what a link inside the plugin points at.
+    # A link out of the plugin folder is refused: the agents would get whatever it leads to.
+    outside = tmp / "outside-skill"
+    outside.mkdir()
+    (outside / "SKILL.md").write_text("# knot: private\n")
+    (loose / "skills/knot").symlink_to(outside)
+    raises(ValueError, lambda: vs.stage(loose, work / "l-out"), "a link out of the plugin folder stops the copy", "outside the plugin's folder")
+    check((work / "l-out").exists(), False, "before anything is copied")
+    (loose / "skills/knot").unlink()
+    shared = loose / "lib/shared-skill"
+    shared.mkdir(parents=True)
     (shared / "SKILL.md").write_text("# knot: one\n")
-    (loose / "skills/knot").symlink_to(shared)
+    (loose / "skills/knot").symlink_to("../lib/shared-skill")
     (loose / ".local/evals/box-a/run/hidden").mkdir(parents=True)
     (loose / ".local/evals/box-a/run/hidden/cases.json").write_text("{}")
     (loose / ".git").mkdir()
     (loose / ".git/config").write_text("x")
     first = vs.resolve(dict(kind="path", path=str(loose)), PLUGIN, None, work / "l2")["folder"]
-    check(sorted(p.name for p in first.iterdir()), ["skills"], "no .git and no .local in the copy")
+    check(sorted(p.name for p in first.iterdir()), ["lib", "skills"], "no .git and no .local in the copy")
     (loose / "skills/tally/.local").mkdir()
     (loose / "skills/tally/.local/notes.md").write_text("x")
     check((vs.stage(loose, work / "l2b") / "skills/tally/.local").exists(), False, "nor a .local folder deeper in")
@@ -743,7 +751,7 @@ def version_checks(tmp):
     (first / "skills/tally/written-by-a-trial.md").write_text("x")
     check(((loose / "skills/tally/written-by-a-trial.md").exists(), vs.tree_digest(first) == digest), (False, False),
           "a write into the copy never reaches the folder it came from, and shows in the copy's hash")
-    (loose / "skills/gone").symlink_to(tmp / "no-such-target")
+    (loose / "skills/gone").symlink_to(loose / "no-such-target")
     raises(ValueError, lambda: vs.stage(loose, work / "l5"), "a broken link stops the copy", "Could not copy")
     (loose / "skills/gone").unlink()
     # Skills are found where plugin.json says, next to the default folder.
@@ -803,9 +811,11 @@ def version_checks(tmp):
     (loose / "alias").symlink_to(loose / "sub/.local/answers")
     (loose / "cases.json").write_text("{}")
     staged = vs.stage(loose, work / "l6", [loose / "results", hidden, loose / "cases.json"])
-    check(sorted(p.name for p in staged.iterdir()), [".claude-plugin", "extra", "skills", "sub"],
+    check(sorted(p.name for p in staged.iterdir()), [".claude-plugin", "extra", "lib", "skills", "sub"],
           "no link into .local at any depth, the results folder, a hidden path or the cases file is followed into the copy")
     check(sorted(p.name for p in (staged / "sub").iterdir()), [], "and a nested .local is left out by name too")
+    raises(ValueError, lambda: vs.stage(loose, work / "l6-out"), "the same link out, when it leads to no hidden path, stops the copy", "keys is a link")
+    (loose / "keys").unlink()
     outside = tmp / "outside-notes"
     outside.mkdir()
     (outside / "answers.md").write_text("gold")
@@ -820,12 +830,12 @@ def version_checks(tmp):
           (False, True), "the plugin's own .local as a link elsewhere: nothing reached through it is copied either")
     (loose / ".local").unlink()
     (tmp / "local-elsewhere").rename(loose / ".local")
-    for name in ("examples", "results", "notes", "keys", "sub", "cases.json"):
+    for name in ("examples", "results", "notes", "sub", "cases.json"):
         (loose / name).unlink() if (loose / name).is_symlink() or (loose / name).is_file() else shutil.rmtree(loose / name)
     # A plugin that itself lives in a `.local` folder is still copied whole.
     nested = tmp / "box/.local/plugins/pier-notes"
     shutil.copytree(loose, nested, symlinks=True)
-    check(sorted(p.name for p in vs.stage(nested, work / "l6b").iterdir()), [".claude-plugin", "extra", "skills"],
+    check(sorted(p.name for p in vs.stage(nested, work / "l6b").iterdir()), [".claude-plugin", "extra", "lib", "skills"],
           "a plugin below a .local folder of its own path is copied whole")
     # A ref whose export holds a link out of the plugin's folder is refused before any agent starts.
     linked = tmp / "linked-repo"
