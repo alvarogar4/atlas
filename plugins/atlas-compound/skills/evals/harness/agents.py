@@ -24,6 +24,15 @@ HARNESS = "atlas-compound-evals/2"
 # The statuses a trial's marker may end with. Resume and scoring read the same list: a marker with
 # any other status is pending, never a result.
 TERMINAL = ("ok", "error", "timeout", "quota", "skipped")
+# No trial, smoke check, judge or native eval sends anything to a telemetry collector: these switches
+# of Claude Code (with every OTEL_* variable, which Codex and Grok read too) never reach an agent,
+# and Claude Code's run settings set them off, since your own settings file could turn them on.
+TELEMETRY = ("CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA", "ENABLE_ENHANCED_TELEMETRY_BETA",
+             "ENABLE_BETA_TRACING_DETAILED", "BETA_TRACING_ENDPOINT")
+TELEMETRY_OFF = {**{k: "0" for k in TELEMETRY[:-1]}, "BETA_TRACING_ENDPOINT": "",
+                 **{f"OTEL_{s}_EXPORTER": "none" for s in ("METRICS", "LOGS", "TRACES")},
+                 **{f"OTEL_LOG_{s}": "0" for s in ("USER_PROMPTS", "ASSISTANT_RESPONSES", "TOOL_DETAILS", "TOOL_CONTENT",
+                                                  "RAW_API_BODIES")}}
 
 
 def canonical(agent):
@@ -37,17 +46,21 @@ def now():
 def agent_env(config, extra=None):
     """What an agent under test inherits: your environment without any Atlas key (they would name
     your folders or log the run) and without the variables that point git at another repository,
-    plus the run's own config file and the variables the suite states."""
+    plus the run's own config file and the variables the suite states, less any telemetry switch."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("ATLAS_") and k not in cc.GIT_PLACE}
     env["ATLAS_CONFIG"] = str(config)
     env.update(extra or {})
+    for key in [k for k in env if k.startswith(("OTEL_", "ANT_OTEL_")) or k in TELEMETRY]:
+        del env[key]  # the suite's own variables included
     return env
 
 
 def claude_settings(ids):
     """Settings for one Claude run: every installed id of the plugin under test, and any other
-    plugin the run must not load, switched off; no memory carried from one trial to the next."""
-    return json.dumps({"enabledPlugins": {i: False for i in ids}, "autoMemoryEnabled": False}, separators=(",", ":"))
+    plugin the run must not load, switched off; no memory carried from one trial to the next; telemetry
+    off (these settings outrank your own settings file, not managed settings: run.claude_pinned)."""
+    return json.dumps({"enabledPlugins": {i: False for i in ids}, "autoMemoryEnabled": False, "env": TELEMETRY_OFF},
+                      separators=(",", ":"))
 
 
 def isolation(agent, record, plugin, folder, off):

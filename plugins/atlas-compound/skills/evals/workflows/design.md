@@ -86,7 +86,7 @@ Repeats (`--reps`) do not add cases. They make each case's result steadier: two 
 
 ### 8. Pilot before the full run
 
-Run one trigger case and one no-trigger case, one repeat, on one agent, baseline and candidate. Read both transcripts. You are checking the cases, not the plugin:
+A pilot calls models like any run: tell the user its trials, cost and the model of each agent, as step 1 of `workflows/run.md` says, and get their yes first. **Stop and wait.** Then run one trigger case and one no-trigger case, one repeat, on one agent, baseline and candidate. Read both transcripts. You are checking the cases, not the plugin:
 
 - Did the baseline fail for the reason you wrote the case for?
 - Did a grader pass or fail on a technicality (a regular expression that matches the question echoed back, a path that any answer would contain)?

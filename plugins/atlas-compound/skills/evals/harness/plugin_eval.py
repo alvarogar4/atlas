@@ -278,6 +278,8 @@ def main(argv=None):
     os.umask(0o077)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     harness.recover_others()
+    if not args.import_only:
+        harness.claude_pinned(user=True)  # the native command takes no run settings: yours must not turn telemetry on
     if args.out:
         out = args.out.expanduser().resolve()
         unused(out, args.import_only)

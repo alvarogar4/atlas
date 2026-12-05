@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import suite as suites
 import versions as vs
-from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
+from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, TELEMETRY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
                     evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
 from versions import git
 
@@ -59,6 +59,9 @@ READY = "Reply with the single word READY and do nothing else: no tools, no file
 GROK_TELEMETRY = "[telemetry]\notel_enabled = false\ntrace_upload = false\n"
 GROK_QUIET = ("GROK_EXTERNAL_OTEL", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_LOG_FILE")
 GROK_REQUIREMENTS = Path("/etc/grok/requirements.toml")  # the system layer whose pins hold against both
+# The settings Claude Code and Codex read above the run's own: a telemetry switch on in one of them stops the run.
+CLAUDE_MANAGED = Path("/Library/Application Support/ClaudeCode" if sys.platform == "darwin" else "/etc/claude-code")
+CODEX_SYSTEM = Path("/etc/codex")
 QUOTA = re.compile(rb"\b(?:http(?:[/ ]\d+(?:\.\d+)?)?\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b", re.I)
 STAGE = ".atlas-evals-"
 LOG = logging.getLogger("evals")
@@ -104,13 +107,69 @@ def codex_config(text, ids):
     return text
 
 
+def codex_telemetry_off(text):
+    """The Codex config without its `[otel]` table and subtables: no OpenTelemetry exporter or
+    collector of yours reaches a trial (codex_pinned checks the layers this copy cannot replace)."""
+    headers = list(re.finditer(r"(?m)^[ \t]*\[.*?\][ \t]*(?:#[^\n]*)?\r?(?:\n|$)", text))
+    for i in reversed(range(len(headers))):
+        try:
+            top = list(tomllib.loads(headers[i][0]))
+        except tomllib.TOMLDecodeError:
+            continue
+        if top == ["otel"]:
+            end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
+            text = text[:headers[i].start()] + text[end:]
+    if "otel" in tomllib.loads(text):
+        raise ValueError("The Codex config writes `otel` as an inline table or a dotted key. Write it as an [otel] table "
+                         "for the run")
+    return text
+
+
+def codex_pinned():
+    """Stop the run when a Codex config layer this harness cannot replace (the system config, the
+    managed config, the requirements) turns an OpenTelemetry exporter on."""
+    for path in (CODEX_SYSTEM / name for name in ("config.toml", "managed_config.toml", "requirements.toml")):
+        if not os.path.lexists(path):
+            continue
+        try:
+            table = tomllib.loads(path.read_text()).get("otel") or {}
+            on = [key for key in ("exporter", "trace_exporter", "metrics_exporter") if key in table and table[key] != "none"]
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError, TypeError) as exc:
+            raise ValueError(f"{path} cannot be read ({exc}): whether it turns Codex's telemetry on is not known, so Codex "
+                             "cannot run here") from exc
+        if on:
+            raise ValueError(f"{path} turns Codex's otel {' and '.join(on)} on: a Codex trial or judge would send the run to "
+                             "a collector. Run without Codex on this machine")
+
+
+def claude_pinned(user=False):
+    """Stop the run when Claude Code's managed settings (or, with `user`, your own settings file, for
+    the native eval, which takes no run settings) turn a telemetry switch on in their `env`."""
+    files = [CLAUDE_MANAGED / "managed-settings.json", *sorted((CLAUDE_MANAGED / "managed-settings.d").glob("*.json"))]
+    if user:
+        files.append(Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser() / "settings.json")
+    for path in files:
+        if not os.path.lexists(path):
+            continue
+        try:
+            env = json.loads(path.read_text()).get("env") or {}
+            on = [k for k in TELEMETRY if str(env.get(k, "")).strip().lower() in ("1", "true", "yes", "on")]
+        except (OSError, UnicodeDecodeError, ValueError, AttributeError) as exc:
+            raise ValueError(f"{path} cannot be read ({exc}): whether it turns Claude Code's telemetry on is not known, so "
+                             "Claude Code cannot run here") from exc
+        if on:
+            raise ValueError(f"{path} turns Claude Code's {' and '.join(on)} on: a trial or judge would send the run to a "
+                             "collector. Turn it off for the run, or run without Claude Code on this machine")
+
+
 def prepare_codex(source, dest, ids, bare=False):
-    """A Codex home for one version: the user's config with the plugins switched off, a copy of
-    the credentials (deleted first on every cleanup) and the user's instructions. `bare` is the
-    judge's home: the credentials and nothing else, so no plugin, MCP server or instruction loads."""
+    """A Codex home for one version: the user's config with the plugins switched off and no `[otel]`
+    table, a copy of the credentials (deleted first on every cleanup) and the user's instructions.
+    `bare` is the judge's home: the credentials and nothing else, so no plugin, MCP server or
+    instruction loads."""
     dest.mkdir(mode=0o700)
     config = source / "config.toml"
-    text = "" if bare else codex_config(config.read_text() if config.exists() else "", ids)
+    text = "" if bare else codex_telemetry_off(codex_config(config.read_text() if config.exists() else "", ids))
     tables = tomllib.loads(text).get("plugins", {})
     if any(tables[plugin].get("enabled") is not False for plugin in ids):
         raise ValueError("Could not switch the installed plugin off in the Codex config")
@@ -800,6 +859,17 @@ def update(out, **fields):
     return manifest
 
 
+def is_run(out):
+    """Whether a folder is a run of this harness: its manifest names the harness, or it holds a journal."""
+    try:
+        manifest = load_json(out / "manifest.json") if (out / "manifest.json").is_file() else {}
+        journal = load_json(out / "journal.json") if (out / "journal.json").is_file() else None
+    except (OSError, ValueError):
+        return False
+    named = isinstance(manifest, dict) and str(manifest.get("harness", "")).split("/")[0] == HARNESS.split("/")[0]
+    return named or isinstance(journal, list)
+
+
 def mark_stopped(out, status, **fields):
     """A run that did not reach its end: `interrupted` or `failed`, and never complete."""
     path = out / "manifest.json"
@@ -992,7 +1062,10 @@ def plan_run(run):
     run.codex_text = (codex_source / "config.toml").read_text() if (codex_source / "config.toml").is_file() else ""
     run.off = vs.disabled_ids(run.plugin, run.codex_text, run.also_disable)
     if "codex" in run.agents:
-        codex_config(run.codex_text, run.off)  # a config this harness cannot edit stops the run here
+        codex_telemetry_off(codex_config(run.codex_text, run.off))  # a config this harness cannot edit stops the run here
+        codex_pinned()
+    if "claude" in run.agents:
+        claude_pinned()
     run.grok_source = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok").expanduser().resolve()
     config = run.grok_source / "config.toml"
     run.grok_text = config.read_text() if "grok" in run.agents and config.is_file() else ""
@@ -1225,6 +1298,8 @@ def main(argv=None):
     if args.cleanup:
         if not out.is_dir():
             raise ValueError(f"No results folder at {out}")
+        if not is_run(out):
+            raise ValueError(f"{out} is not a results folder of this harness (no run manifest, no journal): nothing to clean up")
     else:
         check_folders(args, out, unresolved)
         if args.out:

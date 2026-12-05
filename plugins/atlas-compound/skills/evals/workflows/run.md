@@ -24,7 +24,7 @@ trials = agents × versions × cases × repeats
 smoke checks = agents × versions
 ```
 
-A planning figure per trial, from short lookups in a small folder: about $0.25 to $0.45 on Claude Code with its largest model and 15 to 90 seconds on any of the three. Codex and Grok draw on their own plans. Long tasks cost more: run the pilot from `workflows/design.md` and use its numbers.
+A planning figure per trial, from short lookups in a small folder: about $0.25 to $0.45 on Claude Code with its largest model and 15 to 90 seconds on any of the three. Codex and Grok draw on their own plans. Long tasks cost more: run the pilot from `workflows/design.md`, after the user's yes on its own budget, and use its numbers.
 
 Tell the user, in one message: the number of trials, the expected cost and time, the ceiling you will stop at, and the model each agent runs on. **Stop and wait** for a yes. Nothing that calls a model runs before it.
 

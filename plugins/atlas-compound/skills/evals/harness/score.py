@@ -25,6 +25,7 @@ import scorers
 import suite as suites
 import versions as vs
 from agents import SHELL, TERMINAL, agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl
+from versions import cc
 from scorers import med, pct
 
 ALPHA = 0.05
@@ -497,6 +498,15 @@ def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline
     process has the folder to itself: the run that scores at its own end (`final`) holds the lock
     already, any other caller takes it or stops."""
     out = Path(out)
+    if extra_report:
+        extra_report = Path(extra_report).absolute()
+        real = extra_report.parent.resolve() / extra_report.name
+        tops = {top for value in cc.read_keys("ATLAS_COMPOUND_REPO") for top in (
+            Path(value).expanduser().resolve(), cc.main_checkout(Path(value).expanduser().resolve()))}
+        near = next(folder for folder in real.parents if folder.is_dir())  # a linked worktree of one counts too
+        if os.path.lexists(extra_report) or any(real.is_relative_to(top) for top in tops) or cc.main_checkout(near) in tops:
+            raise ValueError(f"--report {extra_report}: name a new file outside the configured plugin checkouts (a file "
+                             "there could be overwritten or committed)")
     with (out / ".lock").open("a") as lock:
         if not final:
             try:
@@ -523,6 +533,9 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
         if info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise ValueError(f"{out} is not a private folder of yours (mode 700): the judges copy credentials next to it. "
                              "Make it private, then score again")
+        import run as harness
+        harness.claude_pinned()  # a judge sends the cases and the answers: never to a telemetry collector
+        harness.codex_pinned()
     workspace = Path(workspace).absolute() if workspace else (Path(manifest["workspace"]) if manifest.get("workspace") else None)
     manifest["baseline"] = baseline or manifest.get("baseline") or next(iter(manifest["versions"]))
     manifest["primary"] = primary or manifest.get("primary") or next(iter(manifest["agents"]))
@@ -549,8 +562,10 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
         lines += judges(out, manifest, {c["id"]: c for c in spec["cases"]}, rows)
     lines += closing(manifest, comparisons, checks)
     markdown = "\n".join(lines)
-    for path in {out / "report.md", extra_report} - {None}:
-        Path(path).write_text(markdown)
+    (out / "report.md").write_text(markdown)
+    if extra_report:
+        with Path(extra_report).open("x") as extra:  # never an existing file, even one made meanwhile
+            extra.write(markdown)
     have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed if not m.get("synthetic")}
     # Complete means every planned trial has a result and the run itself recorded its end-of-run
     # verification. Scoring a run that was cut before that never promotes it.
@@ -600,5 +615,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         sys.exit("Scoring stopped: interrupted")
-    except (ValueError, OSError, KeyError, RuntimeError) as exc:
+    except (ValueError, OSError, KeyError, RuntimeError, cc.ConfigError) as exc:
         sys.exit(f"Scoring stopped: {type(exc).__name__}: {exc}")
