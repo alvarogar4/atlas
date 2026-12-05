@@ -325,6 +325,11 @@ def closing(manifest, comparisons, checks):
         lines += [f"`{c['version']}` against `{c['baseline']}`:", ""]
         lines += table(["Gate", "Result", "Detail"], ([name, "passed" if ok else "FAILED", detail]
                                                       for name, ok, detail in checks[c["version"]]))
+    compared = {c["version"] for c in comparisons if c["agent"] == manifest["primary"]}
+    for version, rows_ in checks.items():
+        if version not in compared:
+            lines += [f"`{version}`, with no other version to compare it with:", ""]
+            lines += table(["Gate", "Result", "Detail"], ([name, "passed" if ok else "FAILED", detail] for name, ok, detail in rows_))
     lines += ["## Verdict", ""]
     verdicts = [c for c in comparisons if c["agent"] == manifest["primary"]]
     if not verdicts:
@@ -556,6 +561,9 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
                 checks[version] = gates(manifest, rows, failed, agent, (manifest["baseline"], version), cases_sha)
             cmp["label"], cmp["reason"] = label(cmp, all(ok for _, ok, _ in checks.get(version, [])))
             comparisons.append(cmp)
+    if len(manifest["versions"]) == 1:
+        # Nothing to compare: the one version's gates still say whether its trials can be believed.
+        checks[manifest["baseline"]] = gates(manifest, rows, failed, manifest["primary"], (manifest["baseline"],), cases_sha)
     derived(out, manifest, spec, rows, failed, comparisons)
     lines = report(manifest, spec, rows, failed, smoke, comparisons)
     if judge:

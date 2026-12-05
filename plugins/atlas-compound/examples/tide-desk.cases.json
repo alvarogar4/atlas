@@ -1,0 +1,22 @@
+{
+  "suite": "tide-desk",
+  "scorer": "content",
+  "as_of": "2030-03-14",
+  "note": "Invented tide desk: the cases of examples/tide-desk/.compound/evals/ in the harness's format, for a smoke run on any agent.",
+  "prompt_prefix": "",
+  "prompt_suffix": "",
+  "cases": [
+    {
+      "id": "slack-water",
+      "kind": "trigger",
+      "prompt": "When is slack water at Pelican Quay? Use the tide desk if you have it. If you have no table for it, say so in one line and do not guess.",
+      "expect": {"skill_loaded": ["slack-water"], "answer_matches": ["04:12[\\s\\S]*16:37"]}
+    },
+    {
+      "id": "no-trigger",
+      "kind": "no-trigger",
+      "prompt": "What is 17 times 3? Reply with the number only.",
+      "expect": {"skill_not_loaded": ["slack-water"], "answer_matches": ["\\b51\\b"]}
+    }
+  ]
+}

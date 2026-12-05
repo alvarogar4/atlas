@@ -584,18 +584,25 @@ def prepare_version(work, name, version, agents, codex_source, grok_source, off,
     return home
 
 
-def workspace_links(cwd, folder, plugin):
+def workspace_copies(cwd, folder, plugin):
     """Antigravity's workspace is its working folder, and the only thing the harness can point at the
     version under test: no home of its own (it signs in from your home), no plugin switch. The
-    version's skills are linked in `.agents/skills` and the version itself in `.agents/plugins/<plugin>`.
-    The trial's file listing skips both: a linked folder is never walked (snapshot)."""
+    version's skills are copied into `.agents/skills` and the version itself into
+    `.agents/plugins/<plugin>`: `agy` skips a skill that is a link to a folder outside the workspace.
+    The copies sit in the trial's working folder, inside the run's work area, so the journal's
+    `work` entry removes them with it after a kill. Returns the copied folders, relative to `cwd`,
+    which the trial's file listing leaves out."""
     skills, plugins = cwd / ".agents/skills", cwd / ".agents/plugins"
     skills.mkdir(parents=True)
     plugins.mkdir()
+    copied = []
     if folder:
         for skill, path in vs.skills(folder).items():
-            (skills / skill).symlink_to(path)
-        (plugins / plugin).symlink_to(folder)
+            shutil.copytree(path, skills / skill, symlinks=True)
+            copied.append(f".agents/skills/{skill}")
+        shutil.copytree(folder, plugins / plugin, symlinks=True)
+        copied.append(f".agents/plugins/{plugin}")
+    return copied
 
 
 def grok_names(plugin, off):
@@ -703,11 +710,13 @@ def smoke_ok(answer, calls, skill, folder, agent="claude", cwd=None):
     return True
 
 
-def snapshot(cwd, limit=5000):
-    """The files a trial left in its working folder, as paths relative to it."""
+def snapshot(cwd, limit=5000, skip=()):
+    """The files a trial left in its working folder, as paths relative to it, without the folders
+    in `skip` (relative to it too)."""
     found = []
     for root, dirs, files in os.walk(cwd):
-        dirs[:] = sorted(d for d in dirs if d != ".git")
+        rel = Path(root).relative_to(cwd)
+        dirs[:] = sorted(d for d in dirs if d != ".git" and (rel / d).as_posix() not in skip)
         found += [(Path(root) / name).relative_to(cwd).as_posix() for name in sorted(files)]
         if len(found) >= limit:
             break
@@ -733,8 +742,7 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
             home = fresh_home(run.work / f"grokhome-{name}")
             env["GROK_HOME"] = str(home)
             grok_env(env)  # after the suite's own variables
-        if agent == "antigravity":
-            workspace_links(cwd, version["folder"], run.plugin)
+        copied = workspace_copies(cwd, version["folder"], run.plugin) if agent == "antigravity" else []
         argv = command(agent, prompt, cwd, version["folder"], run.workspace, run.models.get(agent), run.settings)
         LOG.info("Starting %s", base.name)
         meta = dict(agent=agent, version=name, case=case, rep=rep, started=now(), machine=run.machine)
@@ -746,7 +754,7 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
             LOG.info("STOPPED %s", base.name)
             return dict(meta, status="stopped"), record
         write_json(artifact(base, ".record.json"), record)
-        write_json(artifact(base, ".files.json"), snapshot(cwd))
+        write_json(artifact(base, ".files.json"), snapshot(cwd, skip=copied))
         meta["isolated"] = isolation(agent, record, run.plugin, version["folder"], run.off)
         if meta["status"] == "ok" and not record["session_ok"]:
             # Exit code 0 is no result: the stream must show that the session reached its end.
@@ -754,7 +762,7 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         elif meta["status"] == "ok" and meta["isolated"] is False:
             meta.update(status="error", reason="isolation")
         elif case is None and meta["status"] == "ok" and not (
-                smoke_ok(record["answer"], record["calls"], skill, version["folder"], agent, cwd) if skill
+                smoke_ok(record["answer"], record["calls"], skill, (cwd / ".agents") if copied else version["folder"], agent, cwd) if skill
                 else meta["isolated"] is True and bool(record["answer"].strip())):
             meta.update(status="error", reason="smoke")
     finally:
@@ -847,6 +855,11 @@ def jobs(run, stop):
     return failed_smoke
 
 
+REASONS = {"session": "the stream never showed the end of the session",
+           "isolation": "the CLI loaded another copy of the plugin, or a switched-off one",
+           "smoke": "the smoke check found no load of the skill from the version under test (see SMOKE FAILED above)"}
+
+
 def summary(run, smoke):
     rows = [(load_json(p), p) for p in sorted((run.out / "raw" / "runs").glob("*.meta.json"))]
     LOG.info("Agent / version | ok | timeout | error | quota | skipped | smoke failed")
@@ -864,9 +877,14 @@ def summary(run, smoke):
             failed = True
             if meta["status"] == "skipped":
                 continue
-            stderr = path.with_name(path.name.removesuffix(".meta.json") + ".stderr")
-            lines = stderr.read_text(errors="replace").splitlines() if stderr.exists() else []
-            LOG.error("FAILED %s %s: %s", path.name, meta["status"], lines[-1] if lines else "(no stderr)")
+            if meta.get("reason") in REASONS:
+                # The agent ended well and a check of its result failed: its stderr (a CLI's warnings) is not why.
+                why = REASONS[meta["reason"]]
+            else:
+                stderr = path.with_name(path.name.removesuffix(".meta.json") + ".stderr")
+                lines = stderr.read_text(errors="replace").splitlines() if stderr.exists() else []
+                why = lines[-1] if lines else "(no stderr)"
+            LOG.error("FAILED %s %s: %s", path.name, meta["status"], why)
     return int(failed)
 
 

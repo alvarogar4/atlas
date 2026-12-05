@@ -1,5 +1,5 @@
 ---
-description: A request the plugin has nothing to say about. The command stays unused.
+description: A request the plugin has nothing to say about. The skill stays unused.
 runs: 1
 max_turns: 4
 timeout_seconds: 120

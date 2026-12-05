@@ -104,10 +104,10 @@ def command(agent, prompt, cwd, plugin_dir=None, workspace=None, model=None, set
         return ["grok", "-p", prompt, "--output-format", "streaming-json", "--always-approve", "--no-memory",
                 *(["-m", model] if model else []), "--cwd", str(cwd)]
     if agent == "antigravity":
-        # `--mode auto` is not open to every account; in request-review mode, with stdin closed, simple
-        # commands run without asking. The workspace is the working folder (workspace_links).
-        return ["agy", "-p", prompt, "--output-format", "stream-json", *(["--model", model] if model else []),
-                "--mode", "request-review"]
+        # Its default mode, request-review: `--mode auto` is not open to every account, and `--mode`
+        # takes no `request-review`. With stdin closed, simple commands run without asking. The
+        # workspace is the working folder (workspace_copies).
+        return ["agy", "-p", prompt, "--output-format", "stream-json", *(["--model", model] if model else [])]
     raise ValueError(f"Unknown agent {agent}")
 
 

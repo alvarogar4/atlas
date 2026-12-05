@@ -104,11 +104,19 @@ Every version is a copy in the work area, like in the harness: a `ref:` is expor
 
 ## The example
 
-`{SKILL_DIR}/examples/tide-desk/` is an invented plugin with one command and a suite of two cases in its `.compound/evals/`: a tide question that only the plugin's table can answer, and a sum that must leave the command alone. Both use code graders and one run each, on a small model, so a full run costs about a cent.
+`examples/tide-desk/` at the plugin's root (two folders above `{SKILL_DIR}`) is an invented plugin with one skill and a suite of two cases in its `.compound/evals/`: a tide question that only the plugin's table can answer, and a sum that must leave the skill alone. Both use code graders and one run each, on a small model, so a full run costs about a cent. It sits outside `skills/` on purpose: Codex and Grok look for skills at any depth below a plugin's `skills/` folder, and would load the example's as a skill of atlas-compound. With the `evals` skill installed alone, without the plugin, there is no example.
 
 ```bash
 uv run --no-project --quiet python -I "{SKILL_DIR}/harness/plugin_eval.py" --plugin tide-desk \
-  --version example=path:"{SKILL_DIR}/examples/tide-desk" --max-cost-usd 1 --trust-plugin
+  --version example=path:"{SKILL_DIR}/../../examples/tide-desk" --max-cost-usd 1 --trust-plugin
+```
+
+The same cases in the harness's format are in `examples/tide-desk.cases.json`, beside the example, for a smoke run on any agent, Antigravity included (one version: one smoke check and two trials):
+
+```bash
+uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --plugin tide-desk \
+  --cases "{SKILL_DIR}/../../examples/tide-desk.cases.json" \
+  --versions example=path:"{SKILL_DIR}/../../examples/tide-desk" --agents antigravity --reps 1
 ```
 
 Copy its shape for a suite of your own, in your plugin's `.compound/evals/` folder. Note that `claude plugin eval` reads cases from every `evals/` folder below a plugin (checked with Claude Code 2.1.337), so a run on atlas-compound itself also finds this example's cases, and takes the `evals` skill's own folder for one.

@@ -336,7 +336,7 @@ def classification():
     argv = agents.command("grok", "q", Path("/t"), Path("/v"), Path("/w"))
     check((argv[-2:], "--no-memory" in argv, "-m" in argv), (["--cwd", "/t"], True, False), "grok command line")
     check(agents.command("agy", "q", Path("/t"), Path("/v"), Path("/w"), "gemini-4-hydrogen-low"),
-          ["agy", "-p", "q", "--output-format", "stream-json", "--model", "gemini-4-hydrogen-low", "--mode", "request-review"],
+          ["agy", "-p", "q", "--output-format", "stream-json", "--model", "gemini-4-hydrogen-low"],
           "antigravity command line, under its CLI's name too")
     check("--model" in agents.command("antigravity", "q", Path("/t")), False, "antigravity with its default model")
     raises(ValueError, lambda: agents.command("other", "q", Path("/t")), "unknown agent")
@@ -603,6 +603,20 @@ def git_state(repo):
             for p in sorted(root.rglob("*"))}
 
 
+EXAMPLES = HERE.parents[2] / "examples"  # at the plugin's root: outside skills/, where Codex and Grok look for skills at any depth
+
+
+def commands_fixture(tmp):
+    """The tide-desk example with its skill turned back into a command: a plugin with no skill."""
+    folder = tmp / "tide-commands"
+    if not folder.exists():
+        shutil.copytree(EXAMPLES / "tide-desk", folder, ignore=shutil.ignore_patterns("skills"))
+        (folder / "commands").mkdir()
+        text = (EXAMPLES / "tide-desk/skills/slack-water/SKILL.md").read_text()
+        (folder / "commands/slack-water.md").write_text(re.sub(r"(?m)^name: .*\n", "", text, count=1))
+    return folder
+
+
 def version_checks(tmp):
     """Version specs, where a plugin lives at a commit, and the export that never writes to the repository."""
     check(vs.parse_specs(["base=ref:origin/main,new=path:/p/plugin", "live=installed", "pinned=installed:a@b", "none", "old=v1.2"]), dict(
@@ -704,7 +718,9 @@ def version_checks(tmp):
     (single / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name="one-knot")))
     (single / "SKILL.md").write_text("# one\n")
     check(vs.skills(single), {"one-knot": single}, "a plugin that is one skill")
-    check(vs.skills(HERE.parent / "examples/tide-desk"), {}, "a plugin with commands only has no skill")
+    commands_only = commands_fixture(tmp)
+    check(vs.skills(commands_only), {}, "a plugin with commands only has no skill")
+    check(list(vs.skills(EXAMPLES / "tide-desk")), ["slack-water"], "the example has one skill, for every agent")
     # A copy of a skill in a user-scope skill folder loads in every arm.
     check(vs.user_copies({"tally", "knot"}), [], "no user-scope copy")
     for rel in (".agents/skills/tally", ".claude/skills/knot"):
@@ -1490,15 +1506,22 @@ if agent == "codex":
     assert "otel" not in tomllib.loads((codex / "config.toml").read_text()), "no exporter in the Codex config copy"
     (codex / "sessions").mkdir()
 if agent == "antigravity":
-    # No home of its own: the version is linked into the working folder, its workspace.
+    # No home of its own: the version is copied into the working folder, its workspace. agy skips a
+    # skill linked in from outside the workspace, so a link here would load nothing.
     assert "CODEX_HOME" not in os.environ and "GROK_HOME" not in os.environ
-    links = Path(".agents")
+    staged = Path(".agents")
+    def tree(root):
+        return {p.relative_to(root).as_posix(): (p.is_symlink(), p.read_bytes() if p.is_file() and not p.is_symlink() else None)
+                for p in root.rglob("*")}
     want = [] if plugin_dir == "None" else [plugin]
-    assert [p.name for p in (links / "plugins").iterdir()] == want, "the version under test, and only it, as a workspace plugin"
-    assert all((links / "plugins" / p).resolve() == Path(plugin_dir).resolve() for p in want)
-    skills = sorted(p.name for p in (links / "skills").iterdir())
-    assert skills == ([] if plugin_dir == "None" else ["berth-log", "tally"]), skills
-    assert all((links / "skills" / s / "SKILL.md").resolve().is_relative_to(Path(plugin_dir).resolve()) for s in skills)
+    assert [p.name for p in (staged / "plugins").iterdir()] == want, "the version under test, and only it, as a workspace plugin"
+    assert all(not (staged / "plugins" / p).is_symlink() and tree(staged / "plugins" / p) == tree(Path(plugin_dir)) for p in want), \
+        "the plugin is a copy of the version, not a link to it"
+    skills = sorted(p.name for p in (staged / "skills").iterdir())
+    assert skills == ([] if plugin_dir == "None" else sorted(p.name for p in (Path(plugin_dir) / "skills").iterdir())), skills
+    assert all(not (staged / "skills" / s).is_symlink() and tree(staged / "skills" / s) == tree(Path(plugin_dir) / "skills" / s)
+               for s in skills), "each skill is a copy, inside the workspace"
+    print("Warning: a stderr line agy prints on every run", file=sys.stderr)
 here = lambda: [n for n in os.listdir(".") if not (agent == "antigravity" and n == ".agents")]
 if (gate / "hang").exists():
     Path("ready").write_text(str(os.getpid()))
@@ -1869,8 +1892,58 @@ def runner_cli(tmp, repo):
           (0, dict(ok=2), {"antigravity/none": "ok", "antigravity/new": "ok"}, "gemini-fixture"),
           f"an Antigravity run: smoke checks and trials pass on the links: {result.stderr[-400:]}")
     started = [json.loads(line) for line in (gate / "argv.jsonl").read_text().splitlines()]
-    check({tuple(a[:1] + a[-2:]) for a in started}, {("agy", "--mode", "request-review")}, "every trial starts agy, in request-review mode")
-    check([agents.load_json(p) for p in sorted((agy / "raw/runs").glob("*.files.json"))], [[], []], "the links are no file of the trial")
+    check(({a[0] for a in started}, any("--mode" in a for a in started)), ({"agy"}, False),
+          "every trial starts agy in its default mode (request-review): agy has no `--mode request-review`")
+    check([agents.load_json(p) for p in sorted((agy / "raw/runs").glob("*.files.json"))], [[], []], "the copies are no file of the trial")
+    # A failed smoke check gives its own reason, never the last line agy printed on stderr.
+    (gate / "smoke").touch()
+    result = subprocess.run(base + [*small[:-1], "1", "--versions", "pr=ref:HEAD", "--agents", "agy", "--smoke-skill", "tally",
+                                    "--parallel", "1", "--out", tmp / "agy-smoke"], cwd=tmp, env=env, capture_output=True, text=True)
+    (gate / "smoke").unlink()
+    said = [line for line in result.stderr.splitlines() if "FAILED antigravity-pr.meta.json" in line]
+    check((result.returncode, len(said), "smoke check" in "".join(said), "stderr line" in "".join(said)), (1, 1, True, False),
+          f"a failed Antigravity smoke check names the check as its reason: {said}")
+    # One version and nothing to compare it with: the report still shows its validity gates.
+    report = (tmp / "agy-smoke/report.md").read_text()
+    gates_ = {g["gate"]: g["passed"] for g in agents.load_json(tmp / "agy-smoke/manifest.json")["gates"]["pr"]}
+    check(("## Validity gates" in report, "| Smoke checks | FAILED |" in report, gates_["Smoke checks"], gates_["Every planned trial has a result"]),
+          (True, True, False, True), "a single-version run prints and records its gates")
+    # The shipped example, with its own cases file, runs on Antigravity out of the box.
+    example = EXAMPLES / "tide-desk"
+    result = subprocess.run([*base[:-4], "--plugin", "tide-desk", "--cases", EXAMPLES / "tide-desk.cases.json", "--reps", "1",
+                             "--versions", f"example=path:{example}", "--agents", "agy", "--parallel", "1", "--out", tmp / "agy-tide"],
+                            cwd=tmp, env=env, capture_output=True, text=True)
+    manifest = agents.load_json(tmp / "agy-tide/manifest.json")
+    check((result.returncode, manifest["smoke"], manifest["counts"]), (0, {"antigravity/example": "ok"}, dict(ok=2)),
+          f"the tide-desk example passes the smoke check on Antigravity and runs its two cases: {result.stderr[-400:]}")
+    # A run killed outright leaves its copies in the work area; --cleanup removes them with it.
+    (gate / "hang").touch()
+    dead = tmp / "agy-killed"
+    work = run.work_dir(dead)
+    proc = subprocess.Popen(base + [*small[:-1], "1", "--versions", "new=ref:HEAD", "--agents", "agy", "--skip-smoke", "--parallel", "1",
+                                    "--out", dead], cwd=tmp, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    child = None
+    try:
+        child = wait_for(work / "home-new/antigravity-new-n01-r1/ready", proc)
+        copy = work / "home-new/antigravity-new-n01-r1/.agents/skills/tally"
+        check((copy.is_dir(), copy.is_symlink()), (True, False), "killed Antigravity run: the skills are copied into the trial's folder")
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait(timeout=15)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stderr.close()
+        if child:
+            try:
+                os.kill(child, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    until = time.monotonic() + 10
+    while child and run.started(child) and time.monotonic() < until:
+        time.sleep(.05)
+    (gate / "hang").unlink()
+    result = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup"], cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, work.exists()), (0, False), f"--cleanup removes a killed Antigravity run's copies with its work area: {result.stderr}")
     (gate / "serial").unlink()
     (tmp / "home/.grok/auth.json").unlink()
     # A Grok record saved before shell calls kept their exit code is parsed again from its stream.
@@ -1902,7 +1975,7 @@ def runner_cli(tmp, repo):
         shutil.rmtree(gate / folder)
 
     # A plugin with commands and no skill: Claude Code's own plugin list is the evidence that it loaded.
-    example = HERE.parent / "examples/tide-desk"
+    example = commands_fixture(tmp)
     tide = [*base[:-4], "--plugin", "tide-desk", *small, "--versions", "none", f"new=path:{example}"]
     (gate / "unlisted").touch()
     for rc, smoke, tally in [(1, "error", dict(skipped=2)), (0, "ok", dict(ok=2))]:
@@ -2236,7 +2309,7 @@ cp "$FIXTURE" "$out/aggregate-result.json"
 exit "${FAKE_EXIT:-0}"
 """)
     (bin_dir / "claude").chmod(0o755)
-    example = HERE.parent / "examples/tide-desk"
+    example = EXAMPLES / "tide-desk"
     env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(recorded), ATLAS_COMPOUND_LOG="1",
                CLAUDE_CODE_ENABLE_TELEMETRY="1", OTEL_LOGS_EXPORTER="otlp")
     cli = tmp / "native-cli"
@@ -2339,7 +2412,9 @@ exit "${FAKE_EXIT:-0}"
     check(((example / ".claude-plugin/plugin.json").is_file(), sorted(p.name for p in (example / ".compound/evals").iterdir()),
            (example / ".compound/README.md").read_text(encoding="utf-8") == template, (example / "evals").exists()),
           (True, ["no-trigger", "slack-water"], True, False), "the shipped example suite, in the example's .compound/evals/ with setup's README")
-    check(list(HERE.parent.rglob("examples/**/SKILL.md")), [], "the example ships no SKILL.md that an agent could pick up as a skill")
+    skills_root = HERE.parents[1]
+    check([p for p in skills_root.rglob("SKILL.md") if p.parent.parent != skills_root], [],
+          "no SKILL.md below the plugin's skills/ folder but its own skills': Codex and Grok would load the example's as a skill of this plugin")
 
 
 def judge_checks(tmp):

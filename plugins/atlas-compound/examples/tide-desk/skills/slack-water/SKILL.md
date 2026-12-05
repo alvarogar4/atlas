@@ -1,4 +1,5 @@
 ---
+name: slack-water
 description: Gives the slack-water times at Pelican Quay from the tide desk's own table. Use for "when is slack water", "slack-water times" or any tide question about Pelican Quay.
 ---
 
