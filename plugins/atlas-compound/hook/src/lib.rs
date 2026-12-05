@@ -4,6 +4,7 @@
 pub mod config;
 pub mod copies;
 pub mod hook;
+pub mod instructions;
 pub mod lookup;
 pub mod paths;
 pub mod pyjson;

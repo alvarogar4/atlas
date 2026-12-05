@@ -86,5 +86,14 @@ pub const COPIES_MANIFESTS: &[&str] = &[".claude-plugin/plugin.json", ".antigrav
 pub const RE_COPIES_VERSION: &str = "[0-9A-Za-z.+-]{1,64}\\Z";
 pub const RE_COPIES_TABLE: &str = "\\s*\\[\\s*plugins\\s*\\.\\s*\\\"([^\\\"]*)\\\"\\s*\\]\\s*(?:#.*)?\\Z";
 pub const RE_COPIES_ENABLED: &str = "\\s*enabled\\s*=\\s*(true|false)\\s*(?:#.*)?\\Z";
+pub const INSTR_FILES: usize = 16;
+pub const INSTR_READ_MAX: usize = 1048576;
+pub const INSTR_LEVELS: usize = 64;
+pub const INSTR_LISTED: usize = 64;
+pub const INSTR_DEPTH: usize = 3;
+pub const INSTR_PATH_MAX: usize = 300;
+pub const INSTR_MANAGED: &[&str] = &["/etc/claude-code/CLAUDE.md", "/Library/Application Support/ClaudeCode/CLAUDE.md"];
+pub const RE_INSTR_POINTER: &str = "gitdir:\\s*(.+?)[/\\\\]\\.git[/\\\\]worktrees[/\\\\]";
+pub const RE_INSTR_SLUG: &str = "[^A-Za-z0-9]";
 pub const INPUT_MAX: usize = 67108864;
 pub const DEADLINE: u64 = 2;

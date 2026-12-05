@@ -172,7 +172,7 @@ fn antigravity_event(event: &Dict) -> Option<Dict> {
 }
 
 /// `open(path, encoding="utf-8", errors="replace").read(4096)`, or "" on OSError.
-fn read_text_head(bytes: &[u8]) -> String {
+pub(crate) fn read_text_head(bytes: &[u8]) -> String {
     use std::io::Read;
     let mut data = Vec::new();
     let Ok(f) = std::fs::File::open(crate::paths::as_os(bytes)) else { return String::new() };
@@ -557,7 +557,12 @@ pub fn build(event: &Dict, machine: &str, brain: &mut dyn FnMut() -> Result<Opti
     record.insert("repo", opt(repo_of(cwd)?));
     let mut fields = Dict::new();
     match kind {
-        "session_start" => { fields.insert("source", opt(label(event.get("source")))); fields.insert("model", opt(label(event.get("model")))) }
+        "session_start" => {
+            fields.insert("source", opt(label(event.get("source"))));
+            fields.insert("model", opt(label(event.get("model"))));
+            let files = crate::instructions::found(agent, cwd)?;
+            fields.insert("instructions", if files.is_empty() { V::Null } else { V::List(files) });
+        }
         "session_end" => {
             fields.insert("reason", opt(label(event.get("reason"))));
             fields.insert("model", opt(label(event.get("model"))));
@@ -611,7 +616,7 @@ fn line_of(record: &Dict) -> Option<Vec<u8>> {
 
 pub fn encode(record: &Dict) -> Option<Vec<u8>> {
     let mut record = record.clone();
-    for drop in [None, Some("lookup"), Some("args"), Some("error"), Some("cwd")] {
+    for drop in [None, Some("lookup"), Some("args"), Some("instructions"), Some("error"), Some("cwd")] {
         if let Some(d) = drop {
             if !record.contains(d) { continue }
             record.remove(d);

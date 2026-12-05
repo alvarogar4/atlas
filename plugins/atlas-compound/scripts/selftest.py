@@ -13,6 +13,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import json
+import re
 import os
 import shutil
 import stat
@@ -1644,6 +1645,81 @@ def test_copies(tmp: Path):
         check(len(records(box.data)), want, f"two enabled copies ({' and '.join(pair)}) on one event: exactly one line")
 
 
+def test_instructions(tmp: Path):
+    """The instruction files each agent loads at a session's start: kind, path, size and hash, never a word of them."""
+    import hashlib
+    import log_instructions as li
+    home, repo = tmp / "instr-home", tmp / "instr" / "repo"
+    sub = repo / "sub"
+    files = {home / ".claude" / "CLAUDE.md": "user rules " + NEVER["file"], home / ".claude" / "rules" / "a.md": "rule a",
+             home / ".claude" / "rules" / "deep" / "b.md": "rule b", home / ".claude" / "rules" / "later.md": "---\npaths: src/**\n---\nlater",
+             repo / "CLAUDE.md": "project " + NEVER["file"], sub / "CLAUDE.local.md": "local", repo / ".claude" / "rules" / "r.md": "---\nname: r\n---\nr",
+             repo / "AGENTS.md": "agents root", sub / "AGENTS.md": "agents sub", sub / "AGENTS.override.md": "override sub",
+             home / ".codex" / "AGENTS.override.md": "codex user override", home / ".codex" / "AGENTS.md": "codex user",
+             home / ".gemini" / "config" / "rules" / "g.md": "gemini rule", repo / ".agents" / "rules" / "y.md": "agy rule",
+             repo / ".grok" / "rules" / "k.md": "grok rule", repo / ".cursor" / "rules" / "c.md": "cursor rule"}
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    (repo / ".git").mkdir()
+    (home / ".gemini" / "GEMINI.md").symlink_to(home / ".claude" / "CLAUDE.md")
+    memory = home / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(repo)) / "memory" / "MEMORY.md"
+    memory.parent.mkdir(parents=True)
+    memory.write_text("- [x](x.md) one memory", encoding="utf-8")
+    side = tmp / "instr" / "side"
+    side.mkdir()
+    (side / ".git").write_text(f"gitdir: {repo}/.git/worktrees/side\n", encoding="utf-8")
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    old_home = os.environ.get("HOME")
+    os.environ["HOME"] = str(home)
+    try:
+        listed = lambda agent, cwd: [(e["kind"], e["path"]) for e in li.found(agent, str(cwd)) if e["kind"] != "managed"]
+        check(listed("claude", sub), [("user", "~/.claude/CLAUDE.md"), ("user-rule", "~/.claude/rules/a.md"), ("user-rule", "~/.claude/rules/deep/b.md"),
+                                      ("project", "CLAUDE.md"), ("project-local", "sub/CLAUDE.local.md"), ("rule", ".claude/rules/r.md"),
+                                      ("memory", f"~/.claude/projects/{memory.parent.parent.name}/memory/MEMORY.md")],
+              "claude: user file and rules, the tree's CLAUDE.md files, project rules, the auto memory; a rule with paths: is not loaded at start")
+        check(listed("claude", side)[-1:], [("memory", f"~/.claude/projects/{memory.parent.parent.name}/memory/MEMORY.md")],
+              "claude: a linked worktree shares its main checkout's auto memory")
+        entry = next(e for e in li.found("claude", str(sub)) if e["path"] == "CLAUDE.md")
+        check(entry, {"kind": "project", "path": "CLAUDE.md", "bytes": (repo / "CLAUDE.md").stat().st_size, "sha": sha(repo / "CLAUDE.md")},
+              "an entry is its kind, path, size and the start of its SHA-256")
+        check(listed("codex", sub), [("user", "~/.codex/AGENTS.override.md"), ("project", "AGENTS.md"), ("project", "sub/AGENTS.override.md")],
+              "codex: the user's override, then one file per folder from the root down, the override first")
+        check(listed("grok", sub), [("project", "AGENTS.md"), ("project", "CLAUDE.md"), ("rule", ".grok/rules/k.md"), ("project", "sub/AGENTS.md"),
+                                    ("project-local", "sub/CLAUDE.local.md"), ("rule", ".claude/rules/r.md"), ("rule", ".cursor/rules/c.md")],
+              "grok: its names in each folder from the root down, and the root's rules folders")
+        gemini = [e for e in li.found("antigravity", str(sub))]
+        check([(e["kind"], e["path"]) for e in gemini], [("user", "~/.gemini/GEMINI.md"), ("user-rule", "~/.gemini/config/rules/g.md"),
+                                                          ("project", "sub/AGENTS.md"), ("project", "AGENTS.md"), ("rule", ".agents/rules/y.md")],
+              "antigravity: the user's files and rules, then the workspace's from its folder up to the root")
+        check(gemini[0]["sha"], sha(home / ".claude" / "CLAUDE.md"), "a link is followed: the bytes hashed are the ones it leads to")
+        (repo / "CLAUDE.md").unlink()
+        (sub / "CLAUDE.local.md").unlink()
+        check([p for k, p in listed("claude", sub) if k == "project"], ["AGENTS.md", "sub/AGENTS.md"], "claude: AGENTS.md when no CLAUDE.md is there")
+        os.mkfifo(repo / "CLAUDE.md")
+        started = time.monotonic()
+        check(("CLAUDE.md" in [p for _, p in listed("claude", sub)], time.monotonic() - started < 2), (False, True), "a named pipe is skipped, without a wait")
+        for i in range(30):
+            (repo / ".claude" / "rules" / f"n{i:02}.md").write_text(str(i), encoding="utf-8")
+        check(len(li.found("claude", str(sub))), li.FILES, f"at most {li.FILES} files")
+        check((li.found("claude", "relative"), li.found("nobody", str(sub)), li.found("claude", None)), ([], [], []), "no folder or no agent: nothing")
+        box = Box(tmp, "instr-hook")
+        box.sh({"hook_event_name": "SessionStart", "session_id": "instr", "cwd": str(sub), "source": "startup"}, HOME=str(home))
+        record = records(box.data)[0]
+        check((len(record.get("instructions", [])), NEVER["file"] in json.dumps(record), "user rules" in json.dumps(record)), (li.FILES, False, False),
+              "through the hook: the session start holds the list, never the text")
+        long = repo / ".claude" / "rules" / ("a" + "x" * 199)  # sorts before the others
+        long.mkdir()
+        for i in range(16):
+            (long / f"{'y' * 60}{i:02}.md").write_text("z", encoding="utf-8")
+        record = rec.build({"hook_event_name": "SessionStart", "session_id": "s", "cwd": str(sub)}, "box-a", now=0)
+        line = rec.encode(record)
+        check((len(line) <= rec.LINE_MAX, "instructions" in json.loads(line), json.loads(line).get("cut")), (True, False, True),
+              "a list too long for one line is dropped, and the record says it was cut")
+    finally:
+        os.environ["HOME"] = old_home
+
+
 def test_machines(tmp: Path):
     """The machine tag is in the path and in every record, so two machines' trees never collide."""
     trees = {}
@@ -1832,6 +1908,7 @@ def main(argv: list):
         test_malformed(tmp)
         test_concurrency(tmp)
         test_copies(tmp)
+        test_instructions(tmp)
         test_machines(tmp)
         test_statusline(tmp)
         replayed = None

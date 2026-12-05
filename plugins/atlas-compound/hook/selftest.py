@@ -905,6 +905,40 @@ def test_concurrency(native: Path, tmp: Path):
     check((raw.split(b"\n")[:-1].count(b""), raw.count(b"\n")), (0, 192), "native and Python hooks at once on one file: 192 lines, none empty")
 
 
+def test_instructions(native: Path, tmp: Path):
+    """The instruction files of a session start, for each agent, natively as in Python."""
+    home, repo = tmp / "instr-home", tmp / "instr-repo"
+    sub = repo / "a b" / "sub"
+    files = {".claude/CLAUDE.md": "u", ".claude/rules/a.md": "a", ".claude/rules/d/e/f/g.md": "deep", ".claude/rules/c.md": "---\r\n paths : x\n---\n",
+             ".codex/AGENTS.md": "c", ".gemini/config/GEMINI.md": "g", ".gemini/config/rules/r.md": "r", ".claude/rules/z\u00e9.md": "accent"}
+    tree = {"CLAUDE.md": "p" * 5000, "a b/CLAUDE.local.md": "l", ".claude/rules/one.md": "---\nname: x\n---\n", ".claude/rules/two.md": "---\npaths:\n---",
+            "AGENTS.md": "x", "a b/sub/AGENTS.override.md": "o", ".agents/rules/y.md": "y", ".grok/rules/k.md": "k", ".cursor/rules/c.md": "c",
+            "GEMINI.md": "", ".agents/AGENTS.md": "big" * 400_000}
+    for base_dir, entries in ((home, files), (repo, tree)):
+        for name, text in entries.items():
+            path = base_dir / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    sub.mkdir(parents=True, exist_ok=True)
+    (repo / ".git").mkdir()
+    (home / ".gemini" / "GEMINI.md").symlink_to(home / ".claude" / "CLAUDE.md")
+    os.mkfifo(home / ".gemini" / "AGENTS.md")
+    (home / ".gemini" / "config" / "AGENTS.md").symlink_to(home / "missing.md")
+    for i in range(20):
+        (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
+    side = tmp / "instr-side"
+    side.mkdir()
+    (side / ".git").write_text(f"gitdir: {repo}/.git/worktrees/side\n", encoding="utf-8")
+    pair = Pair(tmp / "instr-pair", native)
+    pair.env["HOME"] = str(home)
+    events = [("claude", {}), ("codex", {"turn_id": "t"}), ("grok", {"hookEventName": "session_start"}),
+              ("antigravity", {"conversationId": "c", "hookEventName": "SessionStart"})]
+    for cwd in (sub, repo, side, tmp, Path("/")):
+        for agent, more in events:
+            event = dict({"hook_event_name": "SessionStart", "session_id": f"instr-{agent}", "cwd": str(cwd)}, **more)
+            pair.same(json.dumps(event).encode(), f"{agent}: the instruction files of a session in {cwd.name or '/'}")
+
+
 def test_copies(native: Path, tmp: Path):
     """Two enabled copies of one version, natively: exactly one writes, the one Python picks; a record
     that names a newer copy makes this one step aside, natively as in Python."""
@@ -984,6 +1018,7 @@ def main(argv: list):
         test_config_swap(native, tmp)
         test_concurrency(native, tmp)
         test_copies(native, tmp)
+        test_instructions(native, tmp)
     if failures:
         print("\n".join(f"FAILED: {f}" for f in failures), file=sys.stderr)
         sys.exit(f"selftest FAILED ({len(failures)} checks failed, {checks} passed)")

@@ -18,6 +18,7 @@ import stat
 import time
 from urllib.parse import urlsplit
 
+import log_instructions
 import log_lookup as lookup
 import log_redact as red
 
@@ -610,6 +611,7 @@ def build(event: dict, machine: str, brain=None, now=None):
     fields = {}
     if kind == "session_start":
         fields.update(source=label(event.get("source")), model=label(event.get("model")))
+        fields["instructions"] = log_instructions.found(agent, cwd) or None
     elif kind == "session_end":
         fields.update(reason=label(event.get("reason")), model=label(event.get("model")))
         facts = transcript_facts(pick(event, "transcript_path", "transcriptPath"), agent)
@@ -656,10 +658,10 @@ def line_of(record: dict):
 
 def encode(record: dict):
     """The record as one line of at most LINE_MAX bytes, newline included, or None. A record that
-    is too long loses its lookups, then its argument summary, then its error and its folder, and
-    says so with `cut`. One that is still too long is written as the event alone: when, where,
+    is too long loses its lookups, then its argument summary, then its list of instruction files,
+    then its error and its folder, and says so with `cut`. One that is still too long is written as the event alone: when, where,
     which agent, which session, which event."""
-    for drop in (None, "lookup", "args", "error", "cwd"):
+    for drop in (None, "lookup", "args", "instructions", "error", "cwd"):
         if drop is not None:
             if drop not in record:
                 continue
