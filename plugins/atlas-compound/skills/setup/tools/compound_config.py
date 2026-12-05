@@ -43,23 +43,37 @@ class ConfigError(Exception):
 
 
 def config_path() -> Path:
-    return Path(os.environ.get("ATLAS_CONFIG") or Path.home() / ".config" / "atlas" / ".env").expanduser()
+    """The config file. A relative ATLAS_CONFIG is refused: it would name another file in every
+    folder, and the log hook ignores it."""
+    path = Path(os.environ.get("ATLAS_CONFIG") or Path.home() / ".config" / "atlas" / ".env").expanduser()
+    if not path.is_absolute():
+        raise ConfigError(f"ATLAS_CONFIG={os.environ.get('ATLAS_CONFIG')!r}: use an absolute path")
+    return path
 
 
-def _raw(path: Path) -> list:
-    """The file's lines as bytes, without their line feed, or [] when there is no file. A file
-    that exists and cannot be read is an error: nobody knows what it says, so nothing may fall
-    back to a default. Only a regular file counts (a link to one is followed)."""
+def _exists(path: Path) -> bool:
+    """Whether there is a config file, which must then be readable: a file that exists and cannot
+    be read is an error, because nobody knows what it says, so nothing may fall back to a default
+    or to an exported variable. Only a regular file counts (a link to one is followed)."""
     try:
         info = os.stat(path)
     except FileNotFoundError:
         if path.is_symlink():
             raise ConfigError(f"CONFIG NOT READABLE: {path} is a link to a file that does not exist") from None
-        return []
+        return False
     except OSError as exc:
         raise ConfigError(f"CONFIG NOT READABLE: {path}: {exc.strerror}") from exc
     if not stat.S_ISREG(info.st_mode):
         raise ConfigError(f"CONFIG NOT READABLE: {path} is not a regular file")
+    if not os.access(path, os.R_OK):
+        raise ConfigError(f"CONFIG NOT READABLE: {path}: Permission denied")
+    return True
+
+
+def _raw(path: Path) -> list:
+    """The file's lines as bytes, without their line feed, or [] when there is no file."""
+    if not _exists(path):
+        return []
     try:
         data = path.read_bytes()
     except OSError as exc:
@@ -100,9 +114,11 @@ def _assigned(name: str, path: Path) -> list:
 
 def read_keys(name: str, env: bool = True, path: Path = None) -> list:
     """Every value of one key, in file order. An exported variable of the same name replaces
-    every line of the file (hooks pass env=False: they read the file only)."""
+    every line of the file (hooks pass env=False: they read the file only), once the file is
+    known to be readable."""
     _pattern(name)
     if env and os.environ.get(name):
+        _exists(path or config_path())
         return [_value(os.environ[name])]
     return [v for v in _assigned(name, path) if v]
 
@@ -111,6 +127,7 @@ def read_key(name: str, env: bool = True, path: Path = None):
     """The value of one key, or None. The last line wins, so a later empty line switches the key off."""
     _pattern(name)
     if env and os.environ.get(name):
+        _exists(path or config_path())
         return _value(os.environ[name])
     values = _assigned(name, path)
     return (values[-1] or None) if values else None
@@ -356,8 +373,10 @@ def github_slug(url: str):
 
 
 def github_repo(repo: Path, remote: str = "origin"):
-    """owner/name of a checkout's GitHub remote, or None."""
-    return github_slug(_git(repo, "remote", "get-url", remote) or "")
+    """owner/name of a checkout's GitHub remote, or None. It comes from the url the remote's
+    configuration names, as written: no url rewrite rule (insteadOf) applied. A tool that sends
+    something checks that git's effective addresses name the same repository."""
+    return github_slug(_git(repo, "config", "--get", f"remote.{remote}.url") or "")
 
 
 # --- folders the loop writes to ------------------------------------------------------------
@@ -384,11 +403,14 @@ def ensure_ignored(folder: Path) -> None:
         raise ConfigError(f"{folder} is inside a git checkout and git did not answer for it; not writing there")
 
     name = uuid.uuid4().hex  # a file name no rule was written for: only a rule that covers the folder matches it
+    # The bare name, and one with each extension the tools write: a rule that ignores everything
+    # but re-includes `*.jsonl`, say, would let those files be committed.
+    probes = [str(folder / (name + ext)) for ext in ("", ".md", ".json", ".jsonl", ".log")]
 
     def ignored() -> bool:
-        probe = subprocess.run(["git", "--no-optional-locks", "-C", top, "check-ignore", "-q", "--", str(folder / name)],
-                               capture_output=True, timeout=20, env=git_env())
-        return probe.returncode == 0
+        probe = subprocess.run(["git", "--no-optional-locks", "-C", top, "check-ignore", "--", *probes],
+                               capture_output=True, text=True, timeout=20, env=git_env())
+        return probe.returncode == 0 and len(set(probe.stdout.splitlines())) == len(probes)
 
     if not ignored():
         common = _git(Path(top), "rev-parse", "--path-format=absolute", "--git-common-dir")

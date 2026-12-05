@@ -62,7 +62,7 @@ git -C <checkout> worktree list
 ```
 
 - An open pull request that closes the issue (it is in `closedByPullRequestsReferences`, or its body has the line `Closes #<number>`): the change exists. Do not make it again. Tell the user, and when this machine has the entry, record it with `{TOOL} mark <entry> --applied --pr <link>`.
-- A branch for the issue, here or on the remote, and no pull request: go on from that branch in step 5 instead of starting a new one. The worktree list shows whether an earlier run's worktree still has it checked out.
+- A branch for the issue, here or on the remote, and no pull request: find out whose it is. It is an earlier run's only when a worktree of improve's own has it checked out: one at `<folder>/change`, where `<folder>` is a temporary folder `mktemp -d` made (under `${TMPDIR:-/tmp}`), with nothing staged (`git -C <worktree> diff --cached --quiet` exits 0). Go on from that one in step 5 instead of starting a new one. Any other branch or worktree that matches, a branch no worktree has or one only on the remote included, is the user's, or a colleague's: show it (branch, worktree path, `git -C <worktree> status --short`) and ask whether to go on from it. **Stop and wait.** Without a yes, leave it alone and say so in the report.
 
 ### 3. Read the repository's rules
 
@@ -94,7 +94,7 @@ When the right fix belongs in another repository than the one that holds the iss
 Never switch branches in the user's checkout, and never touch its uncommitted work. Make the change in a temporary worktree that starts from the remote's default branch:
 
 ```bash
-git -C <checkout> fetch origin
+git -C <checkout> fetch --no-recurse-submodules origin
 base=$(GH_HOST=github.com gh repo view <owner/name> --json defaultBranchRef -q .defaultBranchRef.name)
 tmp=$(mktemp -d)
 work="$tmp/change"
@@ -105,9 +105,9 @@ git -C <checkout> worktree add -b <branch> "$work" "origin/$base"
 
 Name the branch as the repository's history does. Without a convention there, use `feedback/<issue number>-<a few words of the issue title>`, for example `feedback/12-keep-nested-bullets`. The name comes from the issue's public text, never from the entry.
 
-When step 2 found a branch an earlier run left, use it instead of a new one. Make `$tmp` with `mktemp -d` all the same, for the pull request text, then:
+When step 2 found a branch an earlier run left, or the user said yes to going on from theirs, use it instead of a new one. Make `$tmp` with `mktemp -d` all the same, for the pull request text, then:
 
-- a worktree of that run still has the branch checked out: work there. Set `$work` to its path. Never set `$tmp` to the folder above it: that folder was not made by this run and may hold other work;
+- a worktree has the branch checked out: work there. Set `$work` to its path. Never set `$tmp` to the folder above it: that folder was not made by this run and may hold other work;
 - the branch is local and no worktree has it: `git -C <checkout> worktree add "$work" <branch>`, with `work="$tmp/change"`;
 - the branch is only on the remote: `git -C <checkout> worktree add -b <branch> "$work" "origin/<branch>"`, with `work="$tmp/change"`.
 
@@ -122,7 +122,7 @@ Work only inside the worktree.
 3. **Fix it everywhere.** Search the repository for the same instruction or pattern in other skills, commands, agents and reference files (`grep -rn "<pattern>" "$work"`), and apply the same fix to every copy. List the files you changed for this reason in the pull request.
 4. **Keep the private half out.** No quote, name, path or example from the entry goes into the change. Invent a neutral example when one is needed.
 5. **Bump the version.** Raise the patch version (`1.4.2` → `1.4.3`) of each plugin the change touches, once per pull request however many items it holds: an installed plugin updates only when its version changes. The version usually lives in the plugin's `.claude-plugin/plugin.json`. When the repository's rules say where else it lives, or that a change is not bumped, follow them.
-6. **Follow the repository's rules.** Run the checks the rules name. A check that fails is fixed before anything is pushed, or the item stops here and is reported as failed.
+6. **Follow the repository's rules.** Run the checks the rules name that stay on this computer. A check that fails is fixed before anything is pushed, or the item stops here and is reported as failed. A check that would upload or publish anything (results sent to a service, a release, a deploy, a package published) is not run: list it for the user, with the command, in the report.
 
 ### 7. Check the texts, push and open the pull request
 
@@ -151,17 +151,17 @@ Then hand the branch and the pull request to the tool. It is the only way either
 {TOOL} pr --worktree "$work" --base "$base" --head <branch> --title "<pull request title>" --body-file "$tmp/pr.md" --entry <entry>
 ```
 
-Repeat `--entry` for every entry the pull request fixes. For an item without an entry on this machine, add `--issue <n>`, and when no item of the pull request has an entry here, pass `--repo <checkout>` in place of `--entry`. `push` runs its check on every commit after `origin/$base` (the message, the lines it adds, the names of the files it touches) and on the branch name, refuses a file it cannot read as text, requires every push address of `origin` to be the repository the change is for, with no url rewrite rule in between, requires that repository's own `$base` to be the commit `origin/$base` names here, refuses the default branch, and pushes that one commit to that one branch: no force, no tag, no submodule. `pr` checks the title and the body (one `Closes #<n>` line per issue, no other closing keyword), and opens the pull request in that repository with exactly that text. Run `pr` after `push` has said `pushed:`.
+Repeat `--entry` for every entry the pull request fixes. For an item without an entry on this machine, add `--issue <n>`, and when no item of the pull request has an entry here, pass `--repo <checkout>` in place of `--entry`. `push` runs its check on every commit after `origin/$base` (the message, the lines it adds, the names of the files it touches) and on the branch name, refuses a file it cannot read as text, requires the fetch address and every push address of `origin` to be the repository its url names as written, with no url rewrite rule in between, requires that repository's own `$base` to be the commit `origin/$base` names here, refuses the default branch, and pushes that one commit to that one branch: no force, no tag, no submodule. `pr` checks the title, the body (one `Closes #<n>` line per issue, no other closing keyword) and the two branch names, and opens the pull request in that repository with exactly that text. Run `pr` after `push` has said `pushed:`.
 
 | The tool says | Do |
 | --- | --- |
 | `pushed:` | Run `pr` |
 | `opened:` with the link | Step 8 |
 | `NOT PUSHED:` or `NOT OPENED:` with a list under `blocked` | Rewrite the commits in the worktree (`git commit --amend`, or a new branch from `origin/$base` with the clean change), or the title and the body, and run the command again. Every commit is sent, so a later commit that takes the text out does not help. No flag lets an item through: when one is a false alarm that the change needs as it is, show the user the line and ask how to word it. **Stop and wait.** |
-| `NOT PUSHED: waiting for the user's OK` | The repository is not private, or its visibility could not be read. Run the same `pr` command with `--preview` added: it runs every check on the title and the body, prints them with their code and opens nothing, whatever the visibility (it does not need the branch on GitHub). Show the user what both printed: the repository, the branch, the commits, the files, the identity the commits carry, and the title and body of the pull request. **Stop and wait.** After their OK to all of it, run `push` with `--public-ok <code>`, the code `push` printed, and then `pr` without `--preview` and with `--public-ok <code>`, the code the preview printed. Each code stands for exactly what was shown: after any change the tool prints a new one, and you show the user again |
+| `NOT PUSHED: waiting for the user's OK` | The repository is not private, or its visibility could not be read. Run the same `pr` command with `--preview` added: it runs every check on the title and the body, prints them with their code and opens nothing, whatever the visibility (it does not need the branch on GitHub). Show the user what both printed: the repository, the branch, the commits with each one's full message and every line it adds, the files, the identity the commits carry, and the title and body of the pull request. **Stop and wait.** After their OK to all of it, run `push` with `--public-ok <code>`, the code `push` printed, and then `pr` without `--preview` and with `--public-ok <code>`, the code the preview printed. Each code stands for exactly what was shown: after any change the tool prints a new one, and you show the user again |
 | `NOT OPENED: waiting for the user's OK` alone | The commits are pushed and the pull request text waits. Show the user the title and the body. **Stop and wait.** Then run `pr` with the code it printed |
 | `NOT OPENED:` saying that the pull request may exist (`gh` did not answer in time, did not answer with a link, or the run was interrupted) | It may have been opened. Before anything else, look for it by its branch: `GH_HOST=github.com gh pr list -R <owner/name> --head <branch> --state all --json number,url,state`. One there: that is the pull request, go to step 8 with its link. None: run `pr` again |
-| `NOT PUSHED:` saying that GitHub has `$base` at another commit | The default branch moved since the last fetch, so the commits were listed against a base GitHub no longer has. Run `git -C <checkout> fetch origin`, read the change again against the new `origin/$base`, and run `push` again |
+| `NOT PUSHED:` saying that GitHub has `$base` at another commit | The default branch moved since the last fetch, so the commits were listed against a base GitHub no longer has. Run `git -C <checkout> fetch --no-recurse-submodules origin`, read the change again against the new `origin/$base`, and run `push` again |
 | Any other `NOT PUSHED:` or `NOT OPENED:` | Nothing was sent by that command. Report the reason the tool gave and keep the worktree (step 8) |
 
 The pull request goes against the default branch, and nobody merges it but the user.
@@ -178,7 +178,7 @@ An entry that came from another machine is not changed here: the tool refuses, a
 
 The tool reads the pull request on GitHub first, and refuses one that is in another repository or for which GitHub lists no closing reference to the entry's issue (the `Closes #<n>` line makes one). Then the entry stays pending, and the tool says why.
 
-Remove the worktree, the local branch, which now lives on the remote, and the folder this run made, in this order, each only when the one before worked:
+Remove the worktree, the local branch, which now lives on the remote, and the folder this run made, in this order, each only when the one before worked. Only what improve created goes: a worktree and a branch that were the user's before this run (step 2) stay as they are, and you say so in the report.
 
 ```bash
 git -C <checkout> worktree remove "$work" &&
@@ -202,7 +202,7 @@ Under the table: the items you skipped and why, the version bumps, the checks yo
 
 ## A run that was interrupted
 
-A run that stopped halfway leaves a worktree in a temporary folder and a branch in the checkout. `git -C <checkout> worktree list` shows the first, `git -C <checkout> branch --list "feedback/*"` the second. Step 2 finds the branch and step 5 goes on from it. To clear them instead:
+A run that stopped halfway leaves a worktree in a temporary folder and a branch in the checkout. `git -C <checkout> worktree list` shows the first, `git -C <checkout> branch --list "feedback/*"` the second. Step 2 finds the branch and step 5 goes on from it. Only a worktree of improve's own (at `<folder>/change` in a folder `mktemp -d` made) and its branch may be cleared, and only when the user asks; a worktree or branch improve did not create is never removed. To clear them:
 
 ```bash
 git -C <checkout> worktree remove <path of the worktree> &&

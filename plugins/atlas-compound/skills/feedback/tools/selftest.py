@@ -55,7 +55,10 @@ if command == "auth status":
 if command == "api user":
     done(0, state.get("login", "tester-gh") + "\n")
 if command == "repo view":
-    done(0, json.dumps({"visibility": state["visibility"], "defaultBranchRef": {"name": "main"}}))
+    answer = json.dumps({"visibility": state["visibility"], "defaultBranchRef": {"name": "main"}})
+    if os.environ.get("CLICOLOR_FORCE") or os.environ.get("GH_FORCE_TTY"):  # as gh does: color despite NO_COLOR
+        answer = "\x1b[1;38m" + answer + "\x1b[m"
+    done(0, answer)
 slug = opt("-R") or "example-owner/market"  # like gh: without -R, the repository of the folder it runs in
 if command == "issue create":
     number = len(state["issues"]) + 1
@@ -308,6 +311,10 @@ def main():
                      "read https://docs.github.com/en/issues?page=2"]:
             check(rules(text), ([], ["link"]), f"a link to look at twice is a review item: {text[:34]}")
 
+        # A machine tag of digits only is a tag: configured, or recorded in the entry.
+        config("48127")
+        check(rules("recorded on host 48127")[0], ["machine"], "a configured tag of digits only blocks")
+        check(rules("recorded on host 90210", entry_meta={"machine": "90210"})[0], ["machine"], "so does one the entry records")
         # The lead's case: an honest sentence, a short machine tag, a working path with ordinary names.
         config("mac")
         sentence = "the setup skill fails on macOS when the agents folder is missing"
@@ -985,7 +992,7 @@ def main():
         git(market, "config", "--add", "remote.origin.pushurl", "git@github.com:example-owner/market.git")
         git(market, "config", "--add", "remote.origin.pushurl", "git@github.com:someone-else/fork.git")
         out = push("--entry", str(pending))
-        check((out.returncode, "a push address of `origin` is not" in out.stdout, sent(), refs("example-owner/market"), refs("someone-else/fork")), (1, True, [], [], []),
+        check((out.returncode, "address of `origin` is not" in out.stdout, sent(), refs("example-owner/market"), refs("someone-else/fork")), (1, True, [], [], []),
               "push: a second push address that is another repository stops it, the right first one too: zero pushes")
         git(market, "config", "--unset-all", "remote.origin.pushurl")
         git(market, "config", "remote.origin.pushurl", "git@github.com:example-owner/market.git")  # an explicit pushurl, which pushInsteadOf leaves alone
@@ -999,6 +1006,26 @@ def main():
         check((out.returncode, "NOT PUSHED:" in out.stdout, sent(), refs("elsewhere/mirror")), (1, True, [], []), "push: so does an insteadOf rule")
         git(market, "config", "--remove-section", f"url.{remotes}/elsewhere/mirror.git")
         git(market, "config", "--unset", "remote.origin.pushurl")
+        # An insteadOf rule that maps the repository origin names to a fork on GitHub: nothing goes to the fork.
+        git(market, "push", "-q", "--no-follow-tags", str(remotes / "someone-else/fork.git"), "main:refs/heads/main")
+        git(market, "config", "url.git@github.com:someone-else/fork.git.insteadOf", "git@github.com:example-owner/market.git")
+        out = push("--repo", str(market), "--issue", "44")
+        forked = refs("someone-else/fork")
+        gh_state(reset=True)
+        saved_out = run(*base, "--title", "Rewritten origin")
+        asked = (calls("issue create"), calls("repo view"))
+        git(market, "config", "remote.origin.pushurl", "https://github.com/example-owner/market.git")  # the rule leaves it alone
+        fetch_out = run("save", "--resume", str(entry_of("Rewritten origin")))
+        git(market, "config", "--unset", "remote.origin.pushurl")
+        git(market, "config", "--remove-section", "url.git@github.com:someone-else/fork.git")
+        git(remotes / "someone-else/fork.git", "update-ref", "-d", "refs/heads/main")
+        check((out.returncode, "a url rewrite rule" in out.stdout, sent(), [r for r in forked if "feedback" in r]), (1, True, [], []),
+              "push: an insteadOf rule that sends origin to a fork stops it, nothing sent")
+        check((saved_out.returncode, "a url rewrite rule" in saved_out.stdout, *asked), (1, True, [], []),
+              "save: so does it before the issue is created, and before GitHub is asked")
+        check((fetch_out.returncode, "a url rewrite rule" in fetch_out.stdout, calls("issue create")), (1, True, []),
+              "save: a fetch address the rule sends to the fork stops it, even with the push address right")
+        entry_of("Rewritten origin").unlink()
         # The destination's own base is the one the commits were listed against: else git sends what lies between, unchecked.
         out = push("--entry", str(pending))
         check((out.returncode, "Fetch origin" in out.stdout, sent(), refs("example-owner/market")), (1, True, [], []),
@@ -1036,7 +1063,7 @@ def main():
         git(market, "config", "remote.origin.pushurl", "https://someone:s3cr3t@github.com/someone-else/fork.git")
         out = push("--entry", str(pending))
         git(market, "config", "--unset", "remote.origin.pushurl")
-        check((out.returncode, "a push address of `origin` is not" in out.stdout, "s3cr3t" in out.stdout + out.stderr, sent()), (1, True, False, []),
+        check((out.returncode, "address of `origin` is not" in out.stdout, "s3cr3t" in out.stdout + out.stderr, sent()), (1, True, False, []),
               "push: a push address that is another repository stops it, and the address is not printed")
         gh_state(fail=["repo view"])
         check((push("--entry", str(pending)).returncode, sent()), (1, []), "push: no default branch from GitHub, no push")
@@ -1140,11 +1167,13 @@ def main():
         check((out.returncode, "NOT PUSHED: waiting" in out.stdout, "committer t <t@example.invalid>" in out.stdout,
                "plugins/alpha/skills/tidy/SKILL.md" in out.stdout, bool(first), sent()), (3, True, True, True, True, []),
               "push to a public repository: waits, and shows the commits, the files and the identity")
+        check("    +Sort the list and keep nested items under their parent." in out.stdout, True, "push to a public repository: shows every line a commit adds")
         check((push("--entry", str(pending), "--public-ok", "0000beef").returncode, sent()), (3, []), "push: a wrong code still waits")
         skill.write_text("Sort the list, keep nested items under their parent, and keep the order of equal items.\n")
-        later = git(wt, "commit", "-q", "-am", "tidy: keep the order of equal items")
+        later = git(wt, "commit", "-q", "-am", "tidy: keep the order of equal items", "-m", "Equal items stay in the order they came in.")
         out = push("--entry", str(pending), "--public-ok", first)
         check((out.returncode, sent(), code_of(out) not in (None, first)), (3, [], True), "push: the OK for some commits does not send others")
+        check("    Equal items stay in the order they came in." in out.stdout, True, "push to a public repository: shows each commit's full message")
         out = push("--entry", str(pending), "--public-ok", code_of(out))
         check((out.returncode, [line.split()[-1] for line in sent()], refs("example-owner/market")), (0, [f"{later}:refs/heads/{branch}"], [f"refs/heads/{branch} {later}", f"refs/heads/main {base_sha}"]),
               "push: the code of what was shown sends it")
@@ -1170,6 +1199,16 @@ def main():
                gh_state()["prs"][-1]["body"], made[0][made[0].index("--body-file") + 1] != str(body)),
               ("main", branch, "tidy: keep nested items", body.read_text(), True), "pr: that base, head, title and body, sent from the tool's own copy")
         check([c for c in calls() if not named(c)], [], "pr: every gh call names the repository")
+        gh_state(reset=True)
+        for ref in ("--head", "--base"):
+            out = run("pr", "--worktree", str(wt), "--base", "main", "--head", branch, ref, "feedback/1-box-a7-notes", "--entry", str(pending),
+                      "--title", "tidy: keep nested items", "--body-file", str(body))
+            check((out.returncode, "NOT OPENED:" in out.stdout, "machine" in out.stdout, calls()), (1, True, True, []),
+                  f"pr: the machine tag in {ref} is refused before gh is called")
+        git(market, "config", "url.git@github.com:someone-else/fork.git.insteadOf", "git@github.com:example-owner/market.git")
+        out = open_pr("--entry", str(pending), "--title", "tidy: keep nested items", "--body-file", str(body))
+        git(market, "config", "--remove-section", "url.git@github.com:someone-else/fork.git")
+        check((out.returncode, "a url rewrite rule" in out.stdout, opened()), (1, True, []), "pr: an insteadOf rule that sends origin to a fork stops it")
         gh_state(reset=True)
         (tmp / "pr-two.md").write_text("Sorting keeps nested items.\n\nCloses #1\nCloses #44\n")
         out = open_pr("--entry", str(pending), "--issue", "44", "--title", "tidy: keep nested items", "--body-file", str(tmp / "pr-two.md"))
@@ -1323,6 +1362,10 @@ def main():
         check(("candidates" in bare, str(lonely) in bare, f"- {market}\n  plugins: alpha, beta" in bare), (False, False, True),
               "check without --candidates: the configured checkouts and nothing else")
         check(calls("auth status"), [["auth", "status", "-h", "github.com"]], "check asks about github.com alone")
+        gh_state(visibility="PRIVATE")
+        for name in ("CLICOLOR_FORCE", "GH_FORCE_TTY"):
+            check(f"GitHub: {slug}, private" in run("check", cwd=lonely, **{name: "1"}).stdout, True, f"check: {name} in the shell does not color gh's JSON")
+        gh_state(visibility="PUBLIC")
         check(run("check", cwd=lonely, GH_HOST="ghe.example.com").stdout.splitlines()[0], "gh: installed and logged in to github.com",
               "a GH_HOST of the caller's shell is not followed")
         out = run("check", "--candidates", str(side), cwd=tmp)

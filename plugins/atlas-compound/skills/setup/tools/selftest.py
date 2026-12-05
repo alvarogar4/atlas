@@ -92,7 +92,14 @@ def main():
             locked.write_text("ATLAS_MACHINE=x\n")
             locked.chmod(0)
             raises(cc.ConfigError, lambda: cc.read_key("ATLAS_MACHINE", path=locked), "unreadable file is an error")
+            os.environ["ATLAS_MACHINE"] = "from-env"
+            raises(cc.ConfigError, lambda: cc.read_key("ATLAS_MACHINE", path=locked), "an unreadable file is an error before an exported value")
+            raises(cc.ConfigError, lambda: cc.read_keys("ATLAS_MACHINE", path=locked), "for a repeated key too")
+            del os.environ["ATLAS_MACHINE"]
             locked.chmod(0o600)
+        os.environ["ATLAS_CONFIG"] = "atlas.env"
+        raises(cc.ConfigError, lambda: cc.read_key("ATLAS_MACHINE"), "a relative ATLAS_CONFIG is refused, as the hook ignores it")
+        os.environ["ATLAS_CONFIG"] = str(cfg)
 
         # Writing: one line changes, the rest stays; --add appends once.
         cfg.chmod(0o640)
@@ -202,6 +209,9 @@ def main():
         check(sorted(cc.catalog(alias)), ["alpha", "atlas-compound", "beta"], "a checkout reached through a link lists the same plugins")
         check((cc.github_repo(market), cc.github_repo(single), cc.github_repo(tmp)),
               ("example-owner/market", "example-owner/gamma", None), "GitHub remote")
+        git(market, "config", "url.git@github.com:someone-else/fork.git.insteadOf", "git@github.com:example-owner/market.git")
+        check(cc.github_repo(market), "example-owner/market", "the slug is the url origin names, not where an insteadOf rule sends it")
+        git(market, "config", "--remove-section", "url.git@github.com:someone-else/fork.git")
         for url, want in (("git@github.com:o/r.git", "o/r"), ("https://github.com/o/r", "o/r"), ("https://github.com/o/r.git/", "o/r"),
                           ("ssh://git@github.com:22/o/r.git", "o/r"), ("ssh://git@ssh.github.com:443/o/r", "o/r"),
                           ("https://user:invented-pass@github.com/o/r.git", "o/r"), ("https://GitHub.com/o/r.name", "o/r.name"),
@@ -262,6 +272,15 @@ def main():
         (narrow / "data").mkdir()
         cc.write_key("ATLAS_COMPOUND_DATA", str(narrow / "data"))
         raises(cc.ConfigError, cc.data_dir, "an ignore rule for some file names does not cover the folder")
+        cc.remove_key("ATLAS_COMPOUND_DATA")
+        # Rules that ignore every file but re-include `*.jsonl`: the bare probe is ignored, a log file would not be.
+        reinclude = tmp / "reinclude"
+        (reinclude / "data").mkdir(parents=True)
+        git(reinclude, "init", "-q", "-b", "main")
+        (reinclude / ".gitignore").write_text("*\n!*/\n!*.jsonl\n")
+        cc.write_key("ATLAS_COMPOUND_DATA", str(reinclude / "data"))
+        raises(cc.ConfigError, cc.data_dir, "a folder whose rules let a .jsonl file through is refused")
+        raises(cc.ConfigError, lambda: cc.local_dir(reinclude, "evals"), "and so is a .local/ under such rules")
         cc.remove_key("ATLAS_COMPOUND_DATA")
         # A checkout whose exclude file is a link: never appended to.
         linked = tmp / "linked"

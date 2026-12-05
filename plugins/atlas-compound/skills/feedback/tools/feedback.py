@@ -135,7 +135,7 @@ def gh(*args: str) -> str:
     """Run the GitHub CLI and return its output. Every call names its repository, so the folder
     the tool runs in never decides where something goes, and the host is always github.com."""
     binary = os.environ.get("ATLAS_COMPOUND_GH") or "gh"
-    env = {k: v for k, v in os.environ.items() if k != "GH_REPO"}
+    env = {k: v for k, v in os.environ.items() if k not in ("GH_REPO", "CLICOLOR_FORCE", "GH_FORCE_TTY")}  # these color JSON despite NO_COLOR
     env.update(GH_PROMPT_DISABLED="1", NO_COLOR="1", GH_HOST="github.com")
     try:
         out = subprocess.run([binary, *args], capture_output=True, text=True, timeout=90, env=env,
@@ -274,6 +274,19 @@ class Target:
     @property
     def label(self) -> str:
         return f"plugin {self.plugin}" if self.plugin else "repository"
+
+
+def origin_addresses(folder: Path, target: Target, nothing: str) -> list:
+    """The push addresses of origin, as git will use them. target.slug comes from the url origin
+    names as written; git applies url rewrite rules (insteadOf, pushInsteadOf) and a pushurl on top
+    of it. Stop unless the fetch address and every push address still name that repository."""
+    fetch = git(folder, "remote", "get-url", "origin")
+    urls = [u for u in (git(folder, "remote", "get-url", "--push", "--all", "origin") or "").splitlines() if u]
+    if not fetch or not urls or any((cc.github_slug(u) or "").lower() != target.slug.lower() for u in [fetch, *urls]):
+        raise Stop(f"a fetch or push address of `origin` is not {target.slug}, the repository its url names: a url "
+                   f"rewrite rule (insteadOf, pushInsteadOf) or a pushurl points elsewhere. {nothing} Look at `git remote -v` "
+                   "and at `git config --show-origin --get-regexp '^(url|remote)\\.'`.", 1)
+    return list(dict.fromkeys(urls))
 
 
 def installed_copy(path: Path) -> bool:
@@ -740,7 +753,7 @@ def identity(target, entry_text: str, entry_meta) -> tuple:
                 name(part, "a part of the git user name" + (", and an ordinary word" if plain else ""), "review" if plain else "block")
 
     tags = {cc.machine(), cc.machine_from_hostname(), socket.gethostname().split(".")[0], (entry_meta or {}).get("machine")}
-    for tag in sorted(t for t in tags if t and t.lower() not in public and not t.isdigit()):
+    for tag in sorted(t for t in tags if t and t.lower() not in public):  # a tag of digits only is a tag too
         if re.search(r"[\d_-]", tag):   # an identifier: wherever it stands, also inside a longer name
             words.append((word_pattern(tag, strict=False), "machine", "the name of a machine", "block", False))
         else:
@@ -1100,6 +1113,7 @@ def create(a, meta: dict, title: str, body: str, private: str, entry: Path, targ
     if not target.slug:
         raise Stop(f"{target.root} has no GitHub remote named origin, so no issue can be created. {kept} "
                    f"Add the remote, then: {again}", 1)
+    origin_addresses(target.root, target, f"No issue was created. {kept}")
     seen = visibility(target.slug)
     if seen.startswith("unknown"):
         state = gh_state()
@@ -1445,7 +1459,7 @@ def cmd_push(a) -> int:
         raise Stop(f"nothing to push: the work tree has no commit after origin/{base} (fetch first when origin/{base} is missing)", 2)
 
     # 1. Every commit that would be sent: its message, the lines it adds and the files it names.
-    messages, content, subjects, files, people = [], [("branch", branch)], [], [], []
+    messages, content, subjects, files, people, shown = [], [("branch", branch)], [], [], [], []
     for sha in shas:
         short = sha[:7]
         message = git(work, "show", "-s", "--format=%B", sha)
@@ -1458,6 +1472,8 @@ def cmd_push(a) -> int:
         subjects.append(f"{short} {message.splitlines()[0] if message else ''}")
         files += [n for n in names if n not in files]
         people += [p for p in who.splitlines() if p not in people]
+        shown += [f"  {short} message:"] + [f"    {line}" for line in message.splitlines()] + [f"  {short} adds:"] \
+            + [f"    +{line}" for line in added.splitlines()]
     blocked, review = scrub_entries(messages, target, entries, [])
     more = scrub_entries(content, target, entries, None)
     blocked, review = blocked + more[0], review + more[1]
@@ -1469,11 +1485,7 @@ def cmd_push(a) -> int:
 
     # 2. Where it would go: every push address of origin is the target repository, and no rule
     # of the git configuration turns the address handed to git push into another one.
-    urls = [u for u in (git(work, "remote", "get-url", "--push", "--all", "origin") or "").splitlines() if u]
-    if not urls or any((cc.github_slug(u) or "").lower() != target.slug.lower() for u in urls):
-        raise Stop(f"a push address of `origin` is not {target.slug}: nothing was pushed. Look at `git remote -v` and "
-                   "at pushurl and pushInsteadOf in the git configuration.", 1)
-    urls = list(dict.fromkeys(urls))
+    urls = origin_addresses(work, target, "Nothing was pushed.")
     prefixes = rewrite_rules(work)
     if any(url.startswith(p) for url in urls for p in prefixes):
         raise Stop(f"a url.<base>.insteadOf or pushInsteadOf rule of the git configuration rewrites the push address of "
@@ -1500,6 +1512,8 @@ def cmd_push(a) -> int:
     print("files:\n" + "\n".join(f"  {f}" for f in files))
     print("identity the commits carry, as git is configured (sent with them, like any commit you push):\n"
           + "\n".join(f"  {p}" for p in people))
+    if seen != "private":  # every word that leaves: exactly the text the check above read, commit by commit
+        print("each commit's full message and every line it adds:\n" + "\n".join(shown))
     code = approval(target.slug.lower(), branch, head, *shas, *urls)
     if seen != "private" and a.public_ok != code:
         what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
@@ -1537,10 +1551,13 @@ def cmd_pr(a) -> int:
 
     # The title and the body exactly as they are sent: each issue closed once, nothing else closed.
     blocked, review = scrub_entries([("title", title), (None, body)], target, entries, issues)
+    refs = scrub_entries([("head", head), ("base", base)], target, entries, None)  # both are sent to gh too
+    blocked, review = blocked + refs[0], review + refs[1]
     print_hits(blocked, review)
     if blocked:
         raise Stop(f"the pull request text holds {len(blocked)} thing(s) that must not leave this computer or "
                    "must change (listed above). Nothing was opened: rewrite them, then run pr again.", 1)
+    origin_addresses(work, target, "Nothing was opened.")
     seen, default = repo_info(target.slug)
     if not default:
         raise Stop(f"GitHub did not name the default branch of {target.slug} ({seen}): nothing was opened", 1)
