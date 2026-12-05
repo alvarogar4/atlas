@@ -1767,6 +1767,8 @@ def test_view_real_init(tmp: Path):
     done = run("SELECT no_such_column FROM events")
     check((done.returncode, done.stdout), (1, ""), "the user's own SQL error is still an error")
     world2 = view_world(tmp, "view-open-lock", {"demo": {"a.sql": "CREATE VIEW fine AS SELECT 1 AS one;\n"}})
+    check(world2.rows("SELECT one, current_setting('lock_configuration') AS locked FROM demo.fine"), [{"one": 1, "locked": True}],
+          "with views loaded, the configuration is locked (by .safe_mode on DuckDB 2.0, by the line added on 1.3.2)")
     done = world2.run("--json", "SELECT no_such_column FROM demo.fine")
     check((done.returncode, done.stdout, view_lines(done)), (1, "", []), "with views that load, a SQL error is the user's: no line about the views")
     opened = ("import sys; sys.path.insert(0, sys.argv[1]); import query\n"
