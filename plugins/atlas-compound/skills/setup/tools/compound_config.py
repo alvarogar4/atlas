@@ -9,6 +9,8 @@ the plugin source checkouts and what they hold, and the folders the loop writes 
     uv run --no-project --quiet python -I compound_config.py unset KEY [VALUE]
     uv run --no-project --quiet python -I compound_config.py statusline on|off [antigravity]
                                                      Claude Code's status line, or Antigravity's
+    uv run --no-project --quiet python -I compound_config.py copies
+                                                     the enabled copies of this plugin, per agent, when one has two
 
 Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_REPO   a plugin source checkout; repeat the line, one per checkout
@@ -590,6 +592,39 @@ def show() -> dict:
     return info
 
 
+def copies() -> dict:
+    """The agents that run two or more enabled copies of atlas-compound, each copy with its
+    version, its folder and whether it is the one that logs (the hook's own rule, in
+    scripts/log_copies.py: the highest version, then the folder whose real path sorts first).
+    Grok runs the copies Claude Code installed, so the `claude` list stands for both. Skills
+    installed alone have no hook, and nothing to compare."""
+    plugin = Path(__file__).resolve().parents[3]
+    if not (plugin / "scripts" / "log_copies.py").is_file():
+        return {"copies": {}, "warning": None}
+    sys.path.insert(0, str(plugin / "scripts"))
+    import log_copies as lc
+    me, found = os.path.realpath(plugin), {}
+    for agent in ("claude", "codex", "antigravity"):
+        try:
+            listed = list(dict.fromkeys(lc.READERS[agent]({"cwd": os.getcwd()}, me)))
+        except Exception:  # what the hook cannot read counts as no copy there too
+            listed = []
+        if len(listed) < 2:
+            continue
+        best = listed[0]
+        for version, path in listed[1:]:
+            key, top = lc.version_key(version), lc.version_key(best[0])
+            if key > top or (key == top and path < best[1]):
+                best = (version, path)
+        found[agent] = [{"version": version, "path": path, "logs": (version, path) == best} for version, path in listed]
+    warning = None
+    if found:
+        warning = (f"{' and '.join(sorted(found))} run{'s' if len(found) == 1 else ''} more than one enabled copy of atlas-compound: "
+                   "each event is logged once, by the copy marked `logs`, and the others step aside. "
+                   "Switch off or uninstall the copies you do not use")
+    return {"copies": found, "warning": warning}
+
+
 def main(argv: list) -> int:
     try:
         if argv[:1] == ["show"] and len(argv) == 1:
@@ -609,6 +644,8 @@ def main(argv: list) -> int:
             print(write_key(argv[1], argv[2], add=bool(argv[3:])))
         elif argv[:1] == ["statusline"] and argv[1:2] in (["on"], ["off"]) and argv[2:] in ([], ["antigravity"]):
             print(status_line(argv[1] == "on", "antigravity" if argv[2:] else "claude"))
+        elif argv == ["copies"]:
+            print(json.dumps(copies(), indent=2))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
             print(remove_key(argv[1], argv[2] if len(argv) == 3 else None))
         else:

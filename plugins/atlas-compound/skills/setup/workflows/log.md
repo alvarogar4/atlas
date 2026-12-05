@@ -49,6 +49,8 @@ The switch is read by a hook of this plugin at every event, so it takes effect a
 | Grok | It runs them once the plugin is trusted, in the foreground |
 | Antigravity | The plugin installed and enabled, which you do in a terminal: `agy plugin install <plugin folder>` with the `atlas-compound` folder of a clone of its repository, then `agy plugin enable atlas-compound`; or `agy plugin import`, which brings over the copy Claude Code installed, skills and hooks. The plugin ships its own Antigravity manifest and hooks file. Antigravity runs the hooks in the foreground: each tool call waits for the hook. The `install` and `enable` commands come from Antigravity's documentation (checked 2026-12-05) and were not tried here |
 
+When the log was turned on, run `{CONFIG} copies`. It lists, per agent, the enabled copies of this plugin when an agent runs two or more (two marketplaces, a user and a project install, an old version next to a new one), and which copy logs: each event is logged once, by the newest copy, and the others step aside. When it prints a `warning`, say it to the user with the copies it lists, and suggest switching off or uninstalling the ones they do not use. Do not switch one off yourself. A copy loaded with `--plugin-dir` is not in any agent's records, so it is not listed.
+
 When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. The `analytics` skill reads the log.
 
 ### 4. Offer the native hook

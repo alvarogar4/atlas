@@ -420,6 +420,27 @@ def main():
               "another Antigravity status line is never replaced or removed")
         check((run("statusline", "on", "codex").returncode, run("statusline", "on", "antigravity", "x").returncode), (2, 2), "no other target")
         check(sorted(p.name for p in agy.parent.iterdir()), ["settings.json"], "no temporary file left")
+
+        # Two enabled copies of the plugin in one agent: `copies` lists them and says which one logs.
+        me = Path(cc.__file__).resolve().parents[3]
+        mine = json.loads((me / ".claude-plugin" / "plugin.json").read_text())["version"]
+        newer = tmp / "copies" / "newer"
+        (newer / ".claude-plugin").mkdir(parents=True)
+        (newer / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "atlas-compound", "version": "99.0.0"}))
+        (claude_dir / "plugins").mkdir(parents=True, exist_ok=True)
+        record = lambda *copies: (claude_dir / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+            f"atlas-compound@m{i}": [{"scope": "user", "installPath": str(path), "version": version}] for i, (path, version) in enumerate(copies)}}))
+        (claude_dir / "settings.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@m0": True, "atlas-compound@m1": True}}))
+        record((me, mine))
+        check(json.loads(run("copies").stdout), {"copies": {}, "warning": None}, "copies: one copy, nothing to say")
+        record((me, mine), (newer, "99.0.0"))
+        shown = json.loads(run("copies").stdout)
+        check((sorted((c["path"], c["version"], c["logs"]) for c in shown["copies"]["claude"]), shown["copies"].keys() == {"claude"}, shown["warning"] is not None),
+              (sorted([(str(me), mine, False), (str(newer), "99.0.0", True)]), True, True), "copies: two enabled copies, the newer one logs, a warning")
+        (claude_dir / "settings.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@m0": True, "atlas-compound@m1": False}}))
+        check(json.loads(run("copies").stdout), {"copies": {}, "warning": None}, "copies: a copy switched off does not count")
+        done = subprocess.run([sys.executable, "-I", str(alone / "compound_config.py"), "copies"], env=env, capture_output=True, text=True)
+        check((done.returncode, json.loads(done.stdout)), (0, {"copies": {}, "warning": None}), "copies: skills alone have no hook to compare")
         del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 
