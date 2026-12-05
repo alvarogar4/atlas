@@ -639,7 +639,7 @@ def init_sql(found: dict, rows: dict, since, work: Path, views: list = (), shape
         table("feedback", FEEDBACK, rows["feedback"], work, extras=False, shape=shape),
         table("plugin_skills", SKILLS, rows["skills"], work, extras=False, shape=shape),
         VIEWS,
-        LOCK,
+        lock(),
         views_sql(views),
     ])
 
@@ -653,6 +653,13 @@ def init_sql(found: dict, rows: dict, since, work: Path, views: list = (), shape
 # throwaway DuckDB runs first, so one that fails is skipped and never stops the query.
 
 LOCK = "SET enable_external_access=false;\n.safe_mode\n"
+# DuckDB 2.0's .safe_mode locks the configuration; an older one (1.3.2) leaves it open. The first
+# check run reads the lock after LOCK, and when it is open, this line closes it for the other runs.
+CLOSE = []
+
+
+def lock() -> str:
+    return LOCK + "".join(CLOSE)
 RESERVED = {"main", "personal", "temp", "system", "information_schema", "pg_catalog", "memory"}  # DuckDB's schemas and catalogs, and yours
 # The names of the built-in tables (init_sql) and views (VIEWS). A view of that name in a plugin's
 # schema would change what every other view of that schema reads by the bare name: DuckDB looks
@@ -906,9 +913,12 @@ def checked_views(binary: str, work: Path, found: dict, rows: dict, since, views
     token = "atlas-views-" + secrets.token_hex(8)
     values = ", ".join(f"({k}, {lit(view['body'])})" for k, view in enumerate(views))
     out, err = check_run(binary, work, LOCK, (
+        f"SELECT {lit('lock-' + token + ' ')} || CAST(current_setting('lock_configuration') AS VARCHAR);\n"
         f"SELECT {lit(token)} || COALESCE(CAST(to_json(list(k ORDER BY k) FILTER (WHERE ok)) AS VARCHAR), '[]') FROM ("
         f"SELECT k, (j->>'error') = 'false' AND json_array_length(j->'statements') = 1 AS ok FROM ("
         f"SELECT k, json_serialize_sql(b) AS j FROM (VALUES {values}) t(k, b)));\n"))
+    if f"lock-{token} false" in out.splitlines() and not CLOSE:
+        CLOSE.append("SET lock_configuration=true;\n")
     parsed = tagged(out, token)
     if not isinstance(parsed, list):
         note(f"DuckDB could not check the view files, so none is loaded: {first_line(err)}")
@@ -1075,8 +1085,16 @@ def run(sql: str, output: str, since, views: bool = True, seconds: float = QUERY
         loaded = checked_views(binary, work, found, rows, since, view_candidates(view_places(found))) if views else []
         init.write_text(init_sql(found, rows, since, work, loaded), encoding="utf-8")
         # The SQL goes on stdin: as an argument, SQL that looks like an option would be read as one.
+        argv = [binary, "-init", str(init), f"-{output}", "-bail", ":memory:"]
         try:
-            status, out, err = duckdb([binary, "-init", str(init), f"-{output}", "-bail", ":memory:"], sql, work, seconds)
+            status, out, err = duckdb(argv, sql, work, seconds)
+            # DuckDB stops at an error in its init file. When the query failed, the init is run
+            # alone: if it fails too, a view the checks passed could not be made over the loaded
+            # rows, and the query runs again without the views rather than fail every time.
+            if status and loaded and duckdb(argv, "", work, seconds)[0]:
+                note(f"the views could not be made over the loaded rows, so this query ran without them: {first_line(err)}")
+                init.write_text(init_sql(found, rows, since, work), encoding="utf-8")
+                status, out, err = duckdb(argv, sql, work, seconds)
         except subprocess.TimeoutExpired:
             raise Stop(f"The query ran past {seconds:g} seconds and DuckDB was stopped. Read less of the log (--since), "
                        "or give it more time (--timeout).", 124) from None

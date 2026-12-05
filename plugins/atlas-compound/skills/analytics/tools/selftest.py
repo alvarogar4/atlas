@@ -487,6 +487,16 @@ def generate_feedback(world: World):
 
 def test_units(tmp: Path):
     check((query.lit("it's"), query.name('a"b')), ("'it''s'", '"a""b"'), "SQL literals and identifiers are escaped")
+    # DuckDB 2.0 changes how it talks when AI_AGENT is set, and analytics runs inside an agent:
+    # DuckDB gets only the variables it needs, never that one or the config's.
+    saved = {k: os.environ.get(k) for k in ("AI_AGENT", "ATLAS_CONFIG")}
+    os.environ.update(AI_AGENT="claude-code", ATLAS_CONFIG=str(tmp / "x.env"))
+    try:
+        check(sorted(k for k in query.child_env(tmp) if k not in ("TZ", "LANG", "LC_ALL", "LC_CTYPE", "TERM")), ["HOME", "PATH", "TMPDIR"],
+              "DuckDB's environment: its own home and temp folder and PATH, no AI_AGENT, no config")
+    finally:
+        for k, v in saved.items():
+            os.environ.pop(k, None) if v is None else os.environ.update({k: v})
     check([query.extra_kind(v) for v in ([], ["a"], [True, False], [1, 2], [1, 2.5], [1, "a"], [[1]], [{"a": 1}], [2 ** 70])],
           ["VARCHAR", "VARCHAR", "BOOLEAN", "BIGINT", "DOUBLE", "JSON", "JSON", "JSON", "DOUBLE"], "the type of an extra column")
     # One odd key in a result file must not break every query: DuckDB folds the case of a column's
@@ -1617,6 +1627,40 @@ def test_view_owner(tmp: Path):
     check([line for line in errors(done).splitlines() if not line.startswith("query.sh: views: ")], [], "nothing else on stderr")
 
 
+def test_view_real_init(tmp: Path):
+    """A view the checks passed but that DuckDB cannot make in the query's own run (here one that
+    skips the checks) does not end the query: it runs again without the views, and says so. And a
+    DuckDB whose .safe_mode leaves the configuration open (DuckDB 1.3.2; here a lock without it)
+    gets it closed before any view is made."""
+    world = view_world(tmp, "view-real-init", {"demo": {"a.sql": "CREATE VIEW fine AS SELECT 1 AS one;\n"}})
+    patch = ("import sys; sys.path.insert(0, sys.argv[1]); import query\n"
+             "real = query.checked_views\n"
+             "query.checked_views = lambda *a: real(*a) + [dict(schema='demo', name='broken', body='SELECT no_such_column FROM events', where='x')]\n"
+             "try:\n    sys.exit(query.main(['--json', sys.argv[2]]))\n"
+             "except query.Stop as exc:\n    sys.exit(print(exc, file=sys.stderr) or exc.status)")
+    run = lambda sql: subprocess.run([sys.executable, "-I", "-c", patch, str(HERE), sql], env=world.env(), capture_output=True,
+                                     text=True, timeout=120, cwd=world.root)
+    done = run("SELECT count(*) AS n FROM events")
+    check((done.returncode, json.loads(done.stdout or "null")), (0, [{"n": 0}]), "a view that fails in the real init: the query still answers")
+    lines = view_lines(done)
+    check((len(lines), lines[0].startswith("query.sh: views: the views could not be made over the loaded rows, so this query ran without them"),
+           "no_such_column" in lines[0]), (1, True, True), "one line says the views were left out, with DuckDB's reason")
+    done = run("SELECT no_such_column FROM events")
+    check((done.returncode, done.stdout), (1, ""), "the user's own SQL error is still an error")
+    world2 = view_world(tmp, "view-open-lock", {"demo": {"a.sql": "CREATE VIEW fine AS SELECT 1 AS one;\n"}})
+    done = world2.run("--json", "SELECT no_such_column FROM demo.fine")
+    check((done.returncode, done.stdout, view_lines(done)), (1, "", []), "with views that load, a SQL error is the user's: no line about the views")
+    opened = ("import sys; sys.path.insert(0, sys.argv[1]); import query\n"
+              "query.LOCK = 'SET enable_external_access=false;\\n'\n"
+              "try:\n    sys.exit(query.main(['--json', sys.argv[2]]))\n"
+              "except query.Stop as exc:\n    sys.exit(print(exc, file=sys.stderr) or exc.status)")
+    done = subprocess.run([sys.executable, "-I", "-c", opened, str(HERE),
+                           "SELECT one, current_setting('lock_configuration') AS locked FROM demo.fine"],
+                          env=world2.env(), capture_output=True, text=True, timeout=120, cwd=world2.root)
+    check((done.returncode, json.loads(done.stdout or "null")), (0, [{"one": 1, "locked": True}]),
+          "a configuration the lock left open is closed before the views are made")
+
+
 def test_view_deadline(tmp: Path):
     """A check of the view files that runs too long loads no view, and the query still runs."""
     world = view_world(tmp, "view-deadline", {"slow": {"a.sql": "CREATE VIEW a AS SELECT 1 AS one;\n"}})
@@ -1655,7 +1699,7 @@ def main(argv: list):
         skipped += test_pull(tmp)
         if shutil.which("duckdb"):
             try:  # every test that starts DuckDB is followed by a check that none of it is left
-                for test in (test_locked_duckdb, test_views, test_view_names, test_view_owner, test_view_deadline):
+                for test in (test_locked_duckdb, test_views, test_view_names, test_view_owner, test_view_real_init, test_view_deadline):
                     guarded(tmp, test, tmp)
                 guarded(tmp, test_empty, tmp, queries)
                 world, other = guarded(tmp, test_generated, tmp, queries, time.time())
