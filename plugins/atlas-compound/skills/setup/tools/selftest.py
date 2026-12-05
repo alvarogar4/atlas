@@ -214,6 +214,7 @@ def main():
         # The variables a git hook sets do not send these calls to another repository.
         os.environ.update(GIT_DIR=str(single / ".git"), GIT_INDEX_FILE=str(tmp / "other-index"))
         check((cc.main_checkout(worktree), cc.github_repo(market)), (market, "example-owner/market"), "GIT_DIR in the environment is ignored")
+        check(("GIT_DIR" in cc.git_env(), cc.git_env().get("GIT_NO_LAZY_FETCH")), (False, "1"), "git calls get no other repository and never fetch")
         del os.environ["GIT_DIR"], os.environ["GIT_INDEX_FILE"]
 
         # .local: created private, already ignored by the repository's own rule.

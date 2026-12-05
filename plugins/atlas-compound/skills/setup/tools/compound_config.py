@@ -221,8 +221,11 @@ GIT_PLACE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY
 
 def git_env() -> dict:
     """The environment for a git call about a folder: without the variables that point git at
-    another repository (they are set inside a git hook, for one)."""
-    return {k: v for k, v in os.environ.items() if k not in GIT_PLACE}
+    another repository (they are set inside a git hook, for one), and with git told never to
+    fetch a missing object from a remote (a partial clone would, on a read)."""
+    env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE}
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    return env
 
 
 def _git(folder: Path, *args: str):
