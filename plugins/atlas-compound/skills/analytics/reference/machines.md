@@ -1,0 +1,62 @@
+# Bring another machine's files over
+
+`{SKILL_DIR}` is the `analytics` skill's folder. Use this when the user works on more than one computer and wants one answer across them.
+
+Every machine has a tag (`ATLAS_MACHINE` in the Atlas config, or one made from the host name), and the tag is in every path and in every record. So one machine's files never have the name of another's, and bringing them together is a plain copy: nothing is overwritten, nothing has to be loaded, and the next query sees both machines.
+
+**Copy only when the user asks.** The copy moves the user's data between two of their own machines, over their own `ssh`. Nothing else in this plugin moves data anywhere.
+
+## What to copy
+
+Each of these folders holds one folder per machine. Copy the other machine's folder into the same place here. In the examples the other machine's tag is `server`, it is reached as `server` over `ssh`, and this machine's tag is `laptop`.
+
+| What | Folder on each machine |
+| --- | --- |
+| The session log | `<data dir>/logs/<tag>/` |
+| A plugin's eval runs | `<plugin source>/.local/evals/<tag>/` |
+| Eval runs of a plugin with no configured source | `<data dir>/evals/<plugin>/<tag>/` |
+| Feedback entries | `<plugin source>/.local/feedback/<tag>/`, and `<checkout>/.local/feedback/<tag>/` |
+
+To get the real paths, run this on each machine. It prints the data folder, the log's machines and every folder of eval runs and feedback:
+
+```bash
+"{SKILL_DIR}/tools/query.sh" --paths
+```
+
+## The pull tool
+
+```bash
+"{SKILL_DIR}/tools/pull.sh" --dry-run server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
+"{SKILL_DIR}/tools/pull.sh" server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
+"{SKILL_DIR}/tools/pull.sh" server:work/tool-shed/plugins/demo-plugin/.local/evals/server ~/work/tool-shed/plugins/demo-plugin/.local/evals
+```
+
+The first argument is the other machine's folder, the one named after its tag. The second is the folder on this machine that holds one folder per machine. The tool runs `rsync -a` from the first into `<second>/<tag>/` and prints the files that arrived. `--dry-run` shows what would arrive and copies nothing. Run it again later: only what is new or has grown is copied.
+
+It refuses:
+
+- any `rsync` option, so there is never a `--delete`;
+- a source whose last folder is this machine's own tag, or is not a tag at all;
+- a local folder that is itself one machine's folder;
+- two sides that are not the same kind of folder (a source under `logs/` into a local `evals/`).
+
+## The same by hand
+
+One `rsync -a` per folder, with no `--delete`, and the tag at the end of both sides:
+
+```bash
+rsync -a server:.local/state/atlas/compound/logs/server/ ~/.local/state/atlas/compound/logs/server/
+rsync -a server:work/tool-shed/plugins/demo-plugin/.local/evals/server/ ~/work/tool-shed/plugins/demo-plugin/.local/evals/server/
+```
+
+## Rules
+
+- **No two machines with the same tag.** If `--paths` shows the same tag on both, set a different `ATLAS_MACHINE` on one of them (`/atlas-compound:setup`) before anything is copied. Records written before the change keep the old tag.
+- **Never `--delete`, and never into this machine's own folder.** A machine's folder is written by that machine only. The copy of another machine's folder here is for reading: do not edit it, the next pull overwrites the files that changed on the other side.
+- **Copy from the machine that wrote the files.** To bring this machine's files to the other one, run the pull there, with this machine's tag.
+
+## Check it
+
+```bash
+"{SKILL_DIR}/tools/query.sh" "SELECT machine, count(*) AS sessions, min(started) AS first, max(ended) AS last FROM sessions GROUP BY ALL ORDER BY machine"
+```

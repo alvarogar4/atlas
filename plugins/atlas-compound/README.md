@@ -1,0 +1,126 @@
+# atlas-compound
+
+The improvement loop for agent plugins. You notice that a skill did something wrong, you save that as feedback, an agent turns the feedback into a pull request, and an eval tells you whether the change made the plugin better. It works on any plugin you have the source of: an Atlas plugin, your team's, your own.
+
+## Skills
+
+| Skill | What it does | Example request |
+| --- | --- | --- |
+| `setup` | Configures the loop: the checkouts of your plugin sources, this machine's tag, the data folder, the log switch. Changes only what you confirm | "Set up atlas-compound", "Turn the session log on" |
+| `feedback` | Saves one observation about how an agent, a skill or a plugin behaved as a GitHub issue in that plugin's repository plus a private entry with the session's context | "Save this as feedback: the skill skipped the review step" |
+| `improve` | Turns open feedback into a change: finds the file to fix, edits it on a branch and opens a pull request that closes the issue. Never merges | "Apply the pending feedback" |
+| `status` | Lists what is open: entries by status, drafts that were never saved, issues without an entry on this machine | "What feedback is pending?" |
+| `evals` | Designs, runs, scores and decides evals for any plugin: versions against each other in Claude Code, Codex and Grok, or one version with `claude plugin eval` | "Did this branch make the skill better?" |
+| `analytics` | Answers questions over the session and tool-call log, the eval runs and the feedback entries with DuckDB | "Which skills did I never load this month?" |
+| `memory-review` | Takes a read-only inventory of memory files and instruction files, proposes to keep, fix, promote, merge or delete each item, and applies only what you approve | "Review my memories" |
+
+In Claude Code a skill is called as `/atlas-compound:<skill>`, for example `/atlas-compound:feedback`.
+
+## Install
+
+```bash
+claude plugin install atlas-compound --marketplace alvarogar4/atlas
+```
+
+Inside a session, once the marketplace is added: `/plugin install atlas-compound@atlas-marketplace`. Then run `/atlas-compound:setup`.
+
+| Needs | For |
+| --- | --- |
+| [uv](https://docs.astral.sh/uv/) and Git | Every tool of the plugin |
+| The GitHub CLI, `gh`, logged in | `feedback`, `improve`, `status` |
+| The [DuckDB](https://duckdb.org) command line (`brew install duckdb` on macOS) | `analytics` |
+| The CLI of each agent you want to measure, signed in | A live run of `evals` |
+
+## What leaves your computer
+
+Two things, and only when you run the skill that makes them: the GitHub issue that `feedback` creates and the pull request that `improve` opens, both through `gh` in the repository of the plugin they are about. `status` and `improve` also read that repository's issues.
+
+Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok), which talk to their own services as they do in any session.
+
+The issue and the pull request carry nothing private. A tool checks the text before anything is created and blocks on home folders, email addresses, tokens, ids, addresses and the words of your own private list; then the agent checks it against a written list. When the repository is not private, the text is shown to you first and nothing is posted until you say yes.
+
+## Configuration
+
+Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file `ATLAS_CONFIG` names): one `KEY=value` per line, no comment after a value. `/atlas-compound:setup` writes these keys, one at a time, and no instruction file or agent settings file is read or changed.
+
+| Key | What it holds |
+| --- | --- |
+| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout. Feedback, improvements and eval results for a plugin go to the checkout whose catalog lists it, and its issues to that checkout's GitHub remote |
+| `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: made from the host name. It never appears in an issue or a pull request |
+| `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on. Anything else, or no line, is off |
+| `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it. Unset: the `.local/` folder of atlas-compound's own source when one of your checkouts holds it, else `~/.local/state/atlas/compound` |
+| `ATLAS_COMPOUND_CASES` | Optional. A folder of private eval case files |
+| `ATLAS_COMPOUND_SCRUB` | Optional. A private file of words that must never reach an issue or a pull request, one per line |
+
+With two marketplaces checked out, the routing is two lines:
+
+```
+ATLAS_COMPOUND_REPO=/path/to/marketplace-one
+ATLAS_COMPOUND_REPO=/path/to/marketplace-two
+```
+
+Feedback about a plugin of the first goes to the first checkout and its GitHub repository, feedback about a plugin of the second to the second. Nothing else decides where it goes: not the folder you are in, and never an installed copy of a plugin, which an update replaces. A linked worktree counts as its main checkout.
+
+## Where the data lives
+
+```
+<plugin source>/.local/                      per plugin, in the checkout of its source, never committed
+  feedback/<machine>/<date>-<title>.md       the private half of one feedback item
+  evals/<machine>/<run-id>/                  manifest.json, raw/, derived/, report.md
+<data folder>/
+  logs/<machine>/<YYYY-MM>/<session>.jsonl   the session and tool-call log
+  evals/<plugin>/<machine>/<run-id>/         eval runs of a plugin none of your checkouts lists
+```
+
+The tools make sure Git ignores `.local/` before they write there (through the checkout's own `.git/info/exclude` when no rule covers it), and refuse a folder Git could commit.
+
+Every record carries the machine's tag and every path has it as a folder, so the data of two machines can be copied into one place without one file replacing another. `skills/analytics/reference/machines.md` has the commands.
+
+## The session and tool-call log
+
+Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_LOG=1`, and `log off` removes it. On, a hook appends one line per event to a file per session.
+
+| Recorded | Never recorded |
+| --- | --- |
+| Session start and end, the agent, the model when the agent names it, the working folder and its repository | What you typed: a prompt is its length and the command it starts with |
+| Each tool call: its name, whether it worked, how long it took, and a summary of its arguments chosen per tool (a file's path and size, a command line with secrets and heredoc bodies removed, an address without its query) | Tool output, file content, the text an edit removed or added, the prompt given to a subagent |
+| Skill loads and subagent runs, with their type and totals | Environment variables, tokens, keys and passwords, which are replaced before a line is written |
+| Searches and reads in your notes folder, when you have one configured | The transcript |
+
+`skills/analytics/reference/schema.md` lists every field. The log is plain JSON lines that DuckDB reads in place, so there is no database to keep and nothing to load.
+
+| Agent | What it takes |
+| --- | --- |
+| Claude Code | Nothing more: the hook runs in the background of each event |
+| Codex | Codex runs a plugin's hooks only after you trust them in `/hooks`, and asks again after the plugin updates |
+| Grok | Grok runs them once the plugin is trusted, in the foreground of each event |
+
+## Evals for any plugin
+
+The harness takes the plugin, its versions and the cases as inputs, so a new plugin needs a cases file and at most a scorer:
+
+```bash
+uv run --no-project --quiet python -I skills/evals/harness/run.py \
+  --plugin tide-desk --versions base=ref:origin/main new=path:/path/to/tide-desk none \
+  --cases /path/to/cases.json --agents claude,codex,grok
+```
+
+A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place; the plugin's repository is never written to. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag, how each agent is isolated and where that stops.
+
+## In other agents
+
+The seven skills load as standard Agent Skills in Codex, Grok and others. Install the whole set, since the skills use each other's tools:
+
+```bash
+bunx skills add alvarogar4/atlas --skill setup --skill feedback --skill improve --skill status --skill evals --skill analytics --skill memory-review -a codex
+```
+
+The names are short: check first that you have no `setup` or `status` skill of your own, because the skills CLI replaces a skill of the same name. The log hook comes only with the plugin itself, not with skills installed this way.
+
+## Next to another feedback plugin
+
+If your agent already has a feedback plugin with its own `feedback`, `improve`, `status` and `setup` commands, both can stay enabled: the plugin names differ, so `/atlas-compound:feedback` and the other plugin's command do not clash. To switch over, disable the other one in your agent's plugin settings when you are ready. atlas-compound never disables or uninstalls anything.
+
+License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
+
+Configuration: https://github.com/alvarogar4/atlas#configuration

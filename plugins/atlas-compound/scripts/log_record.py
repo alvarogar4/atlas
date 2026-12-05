@@ -1,0 +1,494 @@
+"""One log record from one hook event of Claude Code, Codex or Grok.
+
+build() turns the event a harness sends on stdin into a flat record; encode() makes it one line
+of at most LINE_MAX bytes. The schema is in skills/analytics/reference/schema.md.
+
+A record holds what happened, never what was said: no prompt text, no tool output, no file
+content, no environment value, nothing from a transcript but a model id and token counts. A
+tool's arguments are summarized by an allowlist per tool class (SUMMARIES); a tool this module
+does not know gets the names of its input keys and the size of each value. Every string that is
+kept goes through log_redact.keep().
+"""
+import json
+import os
+import re
+import shlex
+import stat
+import time
+from urllib.parse import urlsplit
+
+import log_lookup as lookup
+import log_redact as red
+
+V = 1
+LINE_MAX = 3000    # bytes of one record: one write on an O_APPEND file, far under 4 KiB
+COMMAND_MAX = 500  # characters kept of a command line
+PATH_MAX = 300
+TEXT_MAX = 200     # a pattern, a query, an error, a description
+ID_MAX = 120
+TAIL = 256 * 1024  # bytes read from the end of a transcript at session end
+LOOKUPS = 8        # lookups kept per tool call, and paths per lookup
+
+# The hook events that become a record, by name with case and underscores dropped (Grok sends
+# `post_tool_use` in hookEventName and `PostToolUse` in hook_event_name).
+EVENTS = {"sessionstart": "session_start", "sessionend": "session_end", "userpromptsubmit": "prompt",
+          "posttooluse": "tool", "posttoolusefailure": "tool", "subagentstart": "subagent_start",
+          "subagentstop": "subagent_stop"}
+
+# One vocabulary for the tools of the three harnesses, by lower-cased tool name. A name with a
+# server prefix is `mcp`; anything else is `other`.
+CLASSES = {
+    "bash": "shell", "run_terminal_command": "shell", "shell": "shell", "exec_command": "shell",
+    "read": "read", "read_file": "read", "hashline_read": "read",
+    "write": "write", "write_file": "write",
+    "edit": "edit", "multiedit": "edit", "notebookedit": "edit", "search_replace": "edit", "hashline_edit": "edit",
+    "apply_patch": "edit",
+    "grep": "search", "glob": "search", "hashline_grep": "search",
+    "ls": "list", "list_dir": "list",
+    "skill": "skill",
+    "agent": "agent", "task": "agent", "spawn_subagent": "agent",
+    "webfetch": "web", "websearch": "web", "web_fetch": "web", "web_search": "web",
+}
+
+PATH_KEYS = ("file_path", "path", "target_file", "notebook_path", "target_notebook", "target_directory", "dir_path")
+OLD_KEYS = ("old_string", "old_str")
+NEW_KEYS = ("new_string", "new_str", "new_source", "content", "contents")
+PATCH_HEADERS = ("*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ")
+COMMAND = re.compile(r"/([A-Za-z0-9][\w:.-]*)(?:\s|\Z)")
+
+
+# --- small readers -------------------------------------------------------------------------
+
+def pick(data: dict, *names):
+    """The first of `names` that `data` holds with a value (a harness spells a field one way or two)."""
+    for name in names:
+        value = data.get(name)
+        if value is not None:
+            return value
+    return None
+
+
+def ident(value, limit: int = ID_MAX):
+    """An id or a name the harness made (a session, a tool, a model): a string, cut, never redacted."""
+    return value[:limit] if isinstance(value, str) and value else None
+
+
+def number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def whole(value):
+    return int(value) if number(value) is not None else None
+
+
+def first_text(data: dict, names):
+    return next((data[name] for name in names if isinstance(data.get(name), str)), None)
+
+
+def sizes(data: dict, names) -> int:
+    return sum(red.size(data[name]) for name in names if isinstance(data.get(name), str))
+
+
+def stamp(now=None) -> str:
+    now = time.time() if now is None else now
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + f".{int(now * 1000) % 1000:03d}Z"
+
+
+# --- which harness, which repository -------------------------------------------------------
+
+def agent_of(event: dict) -> str:
+    """The harness that sent the event, told from the event alone (the environment cannot say:
+    one harness started from inside another inherits its variables). Grok sends every key in
+    camelCase beside the snake_case one. Codex puts a `turn_id` on turn events, and its
+    transcript is a `rollout-...` file, which is the one sign on its session events. Claude Code
+    has no mark of its own, so it is what is left."""
+    if "hookEventName" in event:
+        return "grok"
+    transcript = event.get("transcript_path")
+    if "turn_id" in event or (isinstance(transcript, str) and os.path.basename(transcript).startswith("rollout-")):
+        return "codex"
+    return "claude"
+
+
+def repo_of(cwd):
+    """The name of the git checkout a folder is in, found by walking up for `.git` without
+    starting git; None outside one. A linked worktree gets the name of its main checkout."""
+    if not isinstance(cwd, str) or not os.path.isabs(cwd):
+        return None
+    folder = os.path.normpath(cwd)
+    for _ in range(64):
+        marker = os.path.join(folder, ".git")
+        try:
+            mode = os.lstat(marker).st_mode
+        except OSError:
+            mode = None
+        if mode is not None:
+            if stat.S_ISREG(mode):  # a worktree or a submodule: a file that points at the real folder
+                try:
+                    with open(marker, encoding="utf-8", errors="replace") as f:
+                        pointer = f.read(4096)
+                except OSError:
+                    pointer = ""
+                main = re.match(r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", pointer)
+                if main:
+                    return red.keep(os.path.basename(main.group(1).rstrip("/\\")), ID_MAX) or None
+            return red.keep(os.path.basename(folder), ID_MAX) or None
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+    return None
+
+
+# --- what a tool call was about: a summary by allowlist, never the input -------------------
+
+def tool_class(tool: str, agent: str) -> str:
+    known = CLASSES.get(tool.lower())
+    if known:
+        return known
+    if tool.startswith("mcp__") or (agent == "grok" and "__" in tool):
+        return "mcp"
+    return "other"
+
+
+def shell_args(data: dict, response) -> dict:
+    command = pick(data, "command", "cmd")
+    if isinstance(command, list):
+        command = shlex.join(str(part) for part in command)
+    if not isinstance(command, str):
+        return {}
+    args = {"command": red.keep(red.drop_heredocs(command), COMMAND_MAX), "command_chars": len(command)}
+    if pick(data, "run_in_background", "background") is True:
+        args["background"] = True
+    return args
+
+
+def read_args(data: dict, response) -> dict:
+    args = {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+    if isinstance(response, dict):  # how much came back, never what
+        shape = response.get("file") if isinstance(response.get("file"), dict) else response.get("FileContent")
+        if isinstance(shape, dict):
+            args["lines"] = whole(pick(shape, "numLines", "total_lines"))
+    return args
+
+
+def write_args(data: dict, response) -> dict:
+    content = first_text(data, NEW_KEYS)
+    args = {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+    if content is not None:
+        args.update(bytes=red.size(content), lines=len(content.splitlines()))
+    return args
+
+
+def patch_args(patch: str) -> dict:
+    """A Codex patch: the files its header lines name and its size. A header starts its line;
+    the lines of a file's content start with a space, + or -, so no content is ever read."""
+    paths = [line[len(header):].strip() for line in patch.split("\n") for header in PATCH_HEADERS
+             if line.startswith(header)]
+    return {"paths": [red.keep(path, PATH_MAX) for path in paths[:LOOKUPS]], "files": len(paths), "bytes": red.size(patch)}
+
+
+def edit_args(data: dict, response) -> dict:
+    patch = data.get("command")
+    if isinstance(patch, str) and not first_text(data, PATH_KEYS):
+        return patch_args(patch)
+    args = {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+    edits = data.get("edits") if isinstance(data.get("edits"), list) else None
+    parts = [e for e in edits if isinstance(e, dict)] if edits is not None else [data]
+    args.update(old_bytes=sum(sizes(part, OLD_KEYS) for part in parts), new_bytes=sum(sizes(part, NEW_KEYS) for part in parts))
+    if edits is not None:
+        args["edits"] = len(edits)
+    if data.get("replace_all") is True:
+        args["replace_all"] = True
+    return args
+
+
+def search_args(data: dict, response) -> dict:
+    return {"pattern": red.keep(first_text(data, ("pattern", "query", "regex")), TEXT_MAX),
+            "path": red.keep(first_text(data, PATH_KEYS), PATH_MAX),
+            "glob": red.keep(first_text(data, ("glob", "include")), TEXT_MAX)}
+
+
+def list_args(data: dict, response) -> dict:
+    return {"path": red.keep(first_text(data, PATH_KEYS), PATH_MAX)}
+
+
+def skill_args(data: dict, response) -> dict:
+    return {"args_chars": len(data["args"])} if isinstance(data.get("args"), str) else {}
+
+
+def agent_args(data: dict, response) -> dict:
+    args = {"description": red.keep(data.get("description"), TEXT_MAX)}
+    if isinstance(data.get("prompt"), str):
+        args["prompt_chars"] = len(data["prompt"])
+    if pick(data, "run_in_background", "background") is True:
+        args["background"] = True
+    return args
+
+
+def web_args(data: dict, response) -> dict:
+    args = {"query": red.keep(first_text(data, ("query", "search_term", "q")), TEXT_MAX)}
+    url = data.get("url")
+    if isinstance(url, str):
+        try:
+            parts = urlsplit(url)
+            host = (parts.hostname or "") + (f":{parts.port}" if parts.port else "")
+        except ValueError:
+            parts, host = None, None
+        if host:  # where, never the query string, the fragment or the user part
+            args.update(host=red.keep(host, TEXT_MAX), path=red.keep(parts.path, PATH_MAX))
+    return args
+
+
+def key_args(data: dict, response) -> dict:
+    """An MCP tool or a tool this module does not know: the names of the top-level keys of its
+    input and the size of each value, never a value."""
+    keys = {}
+    for name, value in list(data.items())[:20]:
+        if isinstance(value, str):
+            length = len(value)
+        else:
+            try:
+                length = len(json.dumps(value, ensure_ascii=False))
+            except (TypeError, ValueError):
+                length = None
+        keys[str(name)[:40]] = length
+    return {"keys": keys}
+
+
+SUMMARIES = {"shell": shell_args, "read": read_args, "write": write_args, "edit": edit_args, "search": search_args,
+             "list": list_args, "skill": skill_args, "agent": agent_args, "web": web_args, "mcp": key_args,
+             "other": key_args}
+
+
+# --- how a tool call ended: derived facts, never the output --------------------------------
+
+def outcome(event: dict, agent: str, failed: bool) -> dict:
+    """ok, exit, error and interrupted, as far as the harness says.
+    - Claude Code sends PostToolUse for a call that worked and PostToolUseFailure, with an
+      `error` text, for one that did not.
+    - Grok sends PostToolUse for every call that ran and puts a shell command's `exit_code` in
+      the result; for its other tools it does not say whether the call worked.
+    - Codex sends PostToolUse for everything, with the output as text: the exit status is known
+      only when Codex wrote it in the header of that text."""
+    if failed:
+        facts = {"ok": False}
+        error = pick(event, "error", "toolError")
+        if isinstance(error, str) and error.strip():
+            line = error.strip().split("\n", 1)[0]  # the first line only: what follows is the tool's output
+            facts["error"] = red.keep(line, TEXT_MAX)
+            code = re.match(r"Exit code:? (\d+)\s*\Z", line)
+            if code:
+                facts["exit"] = int(code.group(1))
+        if pick(event, "is_interrupt", "isInterrupt") is True:
+            facts["interrupted"] = True
+        return facts
+    response = pick(event, "tool_response", "toolResult")
+    code, facts = None, {}
+    if isinstance(response, dict):
+        code = whole(pick(response, "exit_code", "exitCode"))
+        if response.get("interrupted") is True:
+            facts["interrupted"] = True
+        if response.get("timed_out") is True:
+            facts["ok"] = False
+    elif isinstance(response, str):
+        code = lookup.header_exit(response)
+    if code is not None:
+        facts["exit"] = code
+    if "ok" not in facts:
+        facts["ok"] = (code == 0) if code is not None else (True if agent == "claude" else None)
+    return facts
+
+
+# --- the end of a transcript: a model id and token counts, never text ----------------------
+
+def tail_lines(path):
+    """The last lines of a transcript, newest first, from at most TAIL bytes at its end. Only a
+    regular file is read, and never past the cap."""
+    if not isinstance(path, str):
+        return []
+    path = os.path.expanduser(path)
+    if not os.path.isabs(path):
+        return []
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+    except OSError:
+        return []
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            return []
+        start = max(0, info.st_size - TAIL)
+        data = os.pread(fd, TAIL, start)
+    except OSError:
+        return []
+    finally:
+        os.close(fd)
+    lines = data.split(b"\n")
+    if start:
+        lines = lines[1:]  # the end of a line that began before the window
+    return [line for line in reversed(lines) if line.strip()]
+
+
+def parsed(line: bytes):
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return {}
+    return entry if isinstance(entry, dict) else {}
+
+
+def transcript_facts(path, agent: str) -> dict:
+    """What the end of a session's transcript says about the whole session: the model and the
+    token totals. Claude Code closes its transcript with a `cost-state` line (totals per model);
+    Codex writes a running `token_count` after each answer and the model in `turn_context`. A
+    transcript that has neither gives nothing, and Grok's is not read."""
+    facts = {}
+    if agent not in ("claude", "codex"):
+        return facts
+    for line in tail_lines(path):
+        if agent == "claude":
+            if b'"cost-state"' in line and "tokens_out" not in facts:
+                entry = parsed(line)
+                usage = [u for u in (entry.get("modelUsage") or {}).values() if isinstance(u, dict)] \
+                    if isinstance(entry.get("modelUsage"), dict) else []
+                if entry.get("type") == "cost-state" and usage:
+                    count = lambda key: sum(whole(u.get(key)) or 0 for u in usage)
+                    facts.update(tokens_in=count("inputTokens") + count("cacheReadInputTokens") + count("cacheCreationInputTokens"),
+                                 tokens_cached=count("cacheReadInputTokens"), tokens_out=count("outputTokens"))
+                    if number(entry.get("totalCostUSD")) is not None:
+                        facts["cost_usd"] = round(float(entry["totalCostUSD"]), 6)
+            elif b'"assistant"' in line and "model" not in facts:
+                entry = parsed(line)
+                message = entry.get("message") if isinstance(entry.get("message"), dict) else {}
+                model = message.get("model")
+                if entry.get("type") == "assistant" and isinstance(model, str) and model and not model.startswith("<"):
+                    facts["model"] = model[:ID_MAX]
+        else:
+            if b'"token_count"' in line and "tokens_out" not in facts:
+                payload = parsed(line).get("payload")
+                info = payload.get("info") if isinstance(payload, dict) and payload.get("type") == "token_count" else None
+                total = info.get("total_token_usage") if isinstance(info, dict) else None
+                if isinstance(total, dict):
+                    facts.update(tokens_in=whole(total.get("input_tokens")) or 0,
+                                 tokens_cached=whole(total.get("cached_input_tokens")) or 0,
+                                 tokens_out=whole(total.get("output_tokens")) or 0)
+            elif b'"turn_context"' in line and "model" not in facts:
+                entry = parsed(line)
+                payload = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
+                if entry.get("type") == "turn_context" and isinstance(payload.get("model"), str) and payload["model"]:
+                    facts["model"] = payload["model"][:ID_MAX]
+        if "model" in facts and "tokens_out" in facts:
+            break
+    return facts
+
+
+# --- the record ----------------------------------------------------------------------------
+
+def tool_record(event: dict, agent: str, failed: bool, brain) -> dict:
+    tool = ident(pick(event, "tool_name", "toolName")) or "unknown"
+    data = pick(event, "tool_input", "toolInput")
+    data = data if isinstance(data, dict) else {}
+    response = pick(event, "tool_response", "toolResult")
+    kind = tool_class(tool, agent)
+    fields = {"tool": tool, "tool_class": kind, "tool_use_id": ident(pick(event, "tool_use_id", "toolUseId"))}
+    fields.update(outcome(event, agent, failed))
+    fields["duration_ms"] = whole(pick(event, "duration_ms", "durationMs"))
+    if kind == "skill":
+        fields["skill"] = red.keep(data.get("skill"), ID_MAX)
+    if kind == "agent":
+        result = response if isinstance(response, dict) else {}
+        fields.update(
+            subagent_type=red.keep(pick(data, "subagent_type") or pick(result, "subagent_type", "agentType"), ID_MAX),
+            sub_id=ident(pick(result, "agentId", "subagent_id")),
+            sub_model=ident(result.get("resolvedModel")),
+            sub_tokens=whole(result.get("totalTokens")),
+            sub_tool_calls=whole(pick(result, "totalToolUseCount", "tool_calls")),
+            sub_duration_ms=whole(pick(result, "totalDurationMs", "duration_ms")))
+    args = {name: value for name, value in SUMMARIES[kind](data, response).items() if value is not None}
+    if args:
+        fields["args"] = args
+    found = brain() if kind in ("shell", "read", "search") and brain is not None else None
+    if found is not None:
+        try:
+            lookups = lookup.tool_events(event, found)[:LOOKUPS]
+            code, lines = lookup.outcome(event)
+        except Exception:  # a command the parser cannot read is a command with no lookup
+            lookups = []
+        for item in lookups:
+            if "query" in item:
+                item["query"] = red.keep(item["query"], lookup.QUERY_MAX + 3)
+            if "paths" in item:
+                item["paths"] = [red.keep(str(path), PATH_MAX) for path in item["paths"][:LOOKUPS]]
+            if len(lookups) == 1:  # the agent reports one exit code and one output for the whole command
+                if whole(code) is not None:
+                    item["exit"] = whole(code)
+                if lines is not None and item["kind"] != "read":
+                    item["hits"] = lines
+        if lookups:
+            fields["lookup"] = lookups
+    return fields
+
+
+def build(event: dict, machine: str, brain=None, now=None):
+    """The record for one hook event, or None for an event the log does not keep. `brain` is a
+    function that returns the user's notes folder as a log_lookup.Brain (or None): it is called
+    only for a tool that can search or read."""
+    name = pick(event, "hook_event_name", "hookEventName")
+    kind = EVENTS.get(name.replace("_", "").lower()) if isinstance(name, str) else None
+    if kind is None:
+        return None
+    agent = agent_of(event)
+    cwd = event.get("cwd")
+    record = {"v": V, "ts": stamp(now), "machine": machine, "agent": agent,
+              "session": ident(pick(event, "session_id", "sessionId")) or "unknown", "event": kind,
+              "cwd": red.keep(cwd, PATH_MAX), "repo": repo_of(cwd)}
+    fields = {}
+    if kind == "session_start":
+        fields.update(source=ident(event.get("source")), model=ident(event.get("model")))
+    elif kind == "session_end":
+        fields.update(reason=ident(event.get("reason")), model=ident(event.get("model")))
+        facts = transcript_facts(pick(event, "transcript_path", "transcriptPath"), agent)
+        fields.update({key: value for key, value in facts.items() if fields.get(key) is None})
+    elif kind == "prompt":
+        prompt = event.get("prompt")
+        if isinstance(prompt, str):  # how long, and the command when it is one: never the text
+            command = COMMAND.match(prompt)
+            fields.update(prompt_chars=len(prompt), command=command.group(1)[:ID_MAX] if command else None)
+        fields["model"] = ident(event.get("model"))
+    elif kind == "tool":
+        failed = name.replace("_", "").lower() == "posttoolusefailure"
+        fields.update(tool_record(event, agent, failed, brain))
+        fields["model"] = ident(event.get("model"))
+    else:  # subagent_start, subagent_stop
+        fields.update(agent_id=ident(pick(event, "agent_id", "subagentId")),
+                      agent_type=ident(pick(event, "agent_type", "subagentType")))
+        if kind == "subagent_stop":
+            fields["model"] = transcript_facts(event.get("agent_transcript_path"), agent).get("model")
+    # An event from inside a subagent. Claude Code runs a subagent in its parent's session and
+    # marks the subagent's tool calls with agent_id. Grok gives a subagent a session of its own,
+    # whose id is the subagent's id, and marks every event of that session with subagentType.
+    if agent == "grok":
+        inside = record["session"] if event.get("subagentType") and kind != "subagent_start" else None
+    else:
+        inside = event.get("agent_id") if kind not in ("subagent_start", "subagent_stop") else None
+    if ident(inside):
+        fields.update(in_subagent=True, agent_id=ident(inside))
+    fields.setdefault("agent_type", ident(pick(event, "agent_type", "subagentType")))
+    record.update({key: value for key, value in fields.items() if value is not None})
+    return record
+
+
+def encode(record: dict):
+    """The record as one line of at most LINE_MAX bytes, or None. A record that is too long loses
+    its lookups, then its argument summary, then its error and its folder, and says so with `cut`."""
+    for drop in (None, "lookup", "args", "error", "cwd"):
+        if drop is not None:
+            if drop not in record:
+                continue
+            record = {key: value for key, value in record.items() if key != drop}
+            record["cut"] = True
+        line = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8", "replace")
+        if len(line) <= LINE_MAX:
+            return line
+    return None

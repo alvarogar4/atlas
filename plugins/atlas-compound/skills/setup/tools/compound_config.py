@@ -27,6 +27,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -315,7 +316,15 @@ def plugin_source(name: str, env: bool = True, path: Path = None):
     return plugins(env, path).get(name)
 
 
-GITHUB_HOST = re.compile(r"(?:ssh\.)?github\.com(?:-[A-Za-z0-9_-]+)?\Z", re.I)  # github.com-work is an ssh alias of it
+def plugin_matches(name: str, env: bool = True, path: Path = None) -> list:
+    """Every (source folder, repo root) that lists a plugin name, in config order. More than one
+    means the name is ambiguous (a repository and its fork, say): a tool that sends something
+    out asks which one instead of taking the first."""
+    return [(found[name], repo) for repo in repos(env, path) for found in (catalog(repo),) if name in found]
+
+
+GITHUB_HOST = re.compile(r"(?:ssh\.)?github\.com\Z", re.I)
+GITHUB_ALIAS = re.compile(r"github\.com-[A-Za-z0-9_-]+\Z", re.I)  # github.com-work: an ssh alias, as GitHub's docs name them
 SLUG = r"([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9._-]+?)(?:\.git)?/?"
 
 
@@ -325,11 +334,17 @@ def github_slug(url: str):
     The folder a checkout is routed by is the one the config names: a linked worktree of an
     ordinary repository goes to its main checkout, a worktree of a bare repository stays itself."""
     url = url.strip()
-    m = re.fullmatch(r"[a-z][a-z0-9+.-]*://(?:[^/@\s]*@)?([^/:@\s]+)(?::\d+)?/" + SLUG, url)       # scheme://[user@]host[:port]/owner/name
-    m = m or re.fullmatch(r"(?:[^/@:\s]+@)?([^/:@\s]+):" + SLUG, url)                              # [user@]host:owner/name
-    if not m or not GITHUB_HOST.match(m.group(1)):
-        return None
-    return f"{m.group(2)}/{m.group(3)}"
+    m = re.fullmatch(r"([a-z][a-z0-9+.-]*)://(?:[^/@\s]*@)?([^/:@\s]+)(?::\d+)?/" + SLUG, url)     # scheme://[user@]host[:port]/owner/name
+    if m:
+        scheme, host, owner, name = m.groups()
+    else:
+        m = re.fullmatch(r"(?:[^/@:\s]+@)?([^/:@\s]+):" + SLUG, url)                               # [user@]host:owner/name
+        if not m:
+            return None
+        scheme, (host, owner, name) = "ssh", m.groups()
+    if GITHUB_HOST.match(host) or (scheme == "ssh" and GITHUB_ALIAS.match(host)):
+        return f"{owner}/{name}"
+    return None
 
 
 def github_repo(repo: Path, remote: str = "origin"):
@@ -360,8 +375,10 @@ def ensure_ignored(folder: Path) -> None:
     if not top:
         raise ConfigError(f"{folder} is inside a git checkout and git did not answer for it; not writing there")
 
+    name = uuid.uuid4().hex  # a file name no rule was written for: only a rule that covers the folder matches it
+
     def ignored() -> bool:
-        probe = subprocess.run(["git", "--no-optional-locks", "-C", top, "check-ignore", "-q", "--", str(folder / ".atlas-compound-probe")],
+        probe = subprocess.run(["git", "--no-optional-locks", "-C", top, "check-ignore", "-q", "--", str(folder / name)],
                                capture_output=True, timeout=20, env=git_env())
         return probe.returncode == 0
 
@@ -377,8 +394,12 @@ def ensure_ignored(folder: Path) -> None:
         if not ignored():
             raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; "
                               "add a rule for it to that checkout's .gitignore")
-    if folder.is_dir() and _git(Path(top), "ls-files", "--", str(folder)):
-        raise ConfigError(f"{folder} holds files that git tracks; move them out or untrack them first")
+    if folder.is_dir():
+        tracked = _git(Path(top), "ls-files", "--", str(folder))
+        if tracked is None:
+            raise ConfigError(f"git could not say whether it tracks files under {folder}; not writing there")
+        if tracked:
+            raise ConfigError(f"{folder} holds files that git tracks; move them out or untrack them first")
 
 
 def _segment(part: str) -> str:

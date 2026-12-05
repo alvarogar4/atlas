@@ -190,6 +190,13 @@ def main():
         check(found["alpha"], (market / "plugins/alpha", market), "plugin source and repo")
         check(found["gamma"], (single, single), "a repository that is one plugin")
         check(cc.plugin_source("nope"), None, "unknown plugin")
+        check((cc.plugin_matches("alpha"), cc.plugin_matches("nope")), ([(market / "plugins/alpha", market)], []), "the checkouts that list a plugin")
+        fork = tmp / "fork"
+        (fork / ".claude-plugin").mkdir(parents=True)
+        (fork / ".claude-plugin/plugin.json").write_text('{"name": "gamma"}')
+        cc.write_key("ATLAS_COMPOUND_REPO", str(fork), add=True)
+        check(cc.plugin_matches("gamma"), [(single, single), (fork, fork)], "a name two checkouts list is ambiguous, and both are returned")
+        cc.remove_key("ATLAS_COMPOUND_REPO", str(fork))
         alias = tmp / "market-alias"
         alias.symlink_to(market)
         check(sorted(cc.catalog(alias)), ["alpha", "atlas-compound", "beta"], "a checkout reached through a link lists the same plugins")
@@ -198,7 +205,8 @@ def main():
         for url, want in (("git@github.com:o/r.git", "o/r"), ("https://github.com/o/r", "o/r"), ("https://github.com/o/r.git/", "o/r"),
                           ("ssh://git@github.com:22/o/r.git", "o/r"), ("ssh://git@ssh.github.com:443/o/r", "o/r"),
                           ("https://user:invented-pass@github.com/o/r.git", "o/r"), ("https://GitHub.com/o/r.name", "o/r.name"),
-                          ("git@github.com-work:o/r.git", "o/r"), ("git@github.com-evil.example.org:o/r", None),
+                          ("git@github.com-work:o/r.git", "o/r"), ("ssh://git@github.com-work/o/r", "o/r"),
+                          ("https://github.com-work/o/r", None), ("git@github.com-evil.example.org:o/r", None),
                           ("https://github.com/o/r?token=invented", None), ("https://example.org/github.com/o/r", None),
                           ("https://github.example.org/o/r", None), ("https://notgithub.com/o/r", None),
                           ("git@github.com:o/r/extra", None), ("/local/path/github.com/o/r", None), ("", None)):
@@ -233,6 +241,22 @@ def main():
         git(tracked, "add", "-A")
         git(tracked, "commit", "-q", "-m", "init")
         raises(cc.ConfigError, lambda: cc.local_dir(tracked, "feedback"), "tracked files under .local")
+        # git failing to list the tracked files is not "no tracked files".
+        real = cc._git
+        cc._git = lambda folder, *args: None if args[:1] == ("ls-files",) else real(folder, *args)
+        try:
+            raises(cc.ConfigError, lambda: cc.local_dir(tracked, "feedback"), "git failing to list tracked files stops the write")
+        finally:
+            cc._git = real
+        # A rule that happens to match one file name does not make the folder safe.
+        narrow = tmp / "narrow"
+        narrow.mkdir()
+        git(narrow, "init", "-q", "-b", "main")
+        (narrow / ".gitignore").write_text(".atlas-*\nprobe\n")
+        (narrow / "data").mkdir()
+        cc.write_key("ATLAS_COMPOUND_DATA", str(narrow / "data"))
+        raises(cc.ConfigError, cc.data_dir, "an ignore rule for some file names does not cover the folder")
+        cc.remove_key("ATLAS_COMPOUND_DATA")
         # A checkout whose exclude file is a link: never appended to.
         linked = tmp / "linked"
         linked.mkdir()

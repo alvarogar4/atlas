@@ -1,0 +1,51 @@
+#!/bin/sh
+# The session and tool-call log hook, for SessionStart, SessionEnd, UserPromptSubmit, PostToolUse,
+# PostToolUseFailure, SubagentStart and SubagentStop, in Claude Code, Codex and Grok.
+#
+# Off unless the Atlas config has ATLAS_COMPOUND_LOG=1. Off means this script ends right here:
+# Python never starts and nothing is written. On, the event goes to log_hook.py, which appends
+# one line about it to <data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl: what happened, never
+# what was said (no prompt, no tool output, no file content, no environment value).
+# Nothing leaves this computer.
+#
+# It prints nothing (Grok shows a PostToolUse hook's output to the model; Claude Code and Codex
+# add a SessionStart or UserPromptSubmit hook's output to the conversation) and always exits 0.
+
+# The hook runs in whatever folder the agent is working in. Nothing here may depend on that
+# folder: the config and this script's other half are reached by absolute path only. The key is
+# read from the config file, never from the environment.
+cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"
+case "$cfg" in /*) ;; *) exit 0 ;; esac
+case "$0" in /*) here=${0%/*} ;; *) exit 0 ;; esac
+[ -f "$cfg" ] && [ -r "$cfg" ] || exit 0
+
+# The value of ATLAS_COMPOUND_LOG as compound_config.py reads it: `export` and spaces around the
+# name are allowed, quotes around the value are dropped, and the last line that sets the key
+# wins, so a later empty value switches the log off. Done with the shell alone: this runs on
+# every tool call, and starting no other program keeps it at a few milliseconds. log_hook.py
+# asks compound_config.py again before it writes, so this loop alone never turns the log on.
+on=
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in *ATLAS_COMPOUND_LOG*) ;; *) continue ;; esac
+  case "$line" in
+    [A-Za-z#[:space:]]*) ;;
+    *) mark=$(printf '\357\273\277'); line=${line#"$mark"} ;;  # the byte-order mark an editor may put first
+  esac
+  line=${line#"${line%%[![:space:]]*}"}
+  case "$line" in export[[:space:]]*) line=${line#export}; line=${line#"${line%%[![:space:]]*}"} ;; esac
+  case "$line" in ATLAS_COMPOUND_LOG*) line=${line#ATLAS_COMPOUND_LOG} ;; *) continue ;; esac
+  line=${line#"${line%%[![:space:]]*}"}
+  case "$line" in =*) value=${line#=} ;; *) continue ;; esac
+  value=${value#"${value%%[![:space:]]*}"}; value=${value%"${value##*[![:space:]]}"}
+  case "$value" in \"*\") value=${value#\"}; value=${value%\"} ;; \'*\') value=${value#\'}; value=${value%\'} ;; esac
+  on=$value
+done < "$cfg"
+[ "$on" = 1 ] || exit 0
+
+# The rest needs a JSON parser. uv runs Python outside any project; -I: Python must not import
+# anything from the current folder or the user's environment. uv may not fetch an interpreter
+# for this: a hook that runs on every tool call never goes to the network, so on a machine
+# with no Python that uv can find, nothing is logged.
+uv=$(command -v uv 2>/dev/null) || exit 0
+UV_PYTHON_DOWNLOADS=never "$uv" run --no-project --quiet python -I "$here/log_hook.py" "$cfg" >/dev/null 2>&1
+exit 0
