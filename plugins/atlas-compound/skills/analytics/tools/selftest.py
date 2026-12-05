@@ -201,6 +201,13 @@ def generate(world: World, tmp: Path, now: float) -> Path:
     rollout.write_text(json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
         "input_tokens": 2000, "cached_input_tokens": 1500, "output_tokens": 40}}}}) + "\n", encoding="utf-8")
     log = Log(world.data, "laptop", brain)
+    # instruction files the sessions load: the checkout's CLAUDE.md and rule (a rule with `paths:`
+    # loads later, so it is left out), and the AGENTS.md of the folder Codex runs in
+    (world.repo / ".claude" / "rules").mkdir(parents=True)
+    (world.repo / "CLAUDE.md").write_text("Be brief.\n", encoding="utf-8")
+    (world.repo / ".claude" / "rules" / "a.md").write_text("Use tabs.\n", encoding="utf-8")
+    (world.repo / ".claude" / "rules" / "b.md").write_text("---\npaths: src/**\n---\nLater.\n", encoding="utf-8")
+    (brain / "AGENTS.md").write_text("Notes only.\n", encoding="utf-8")
 
     t = now - 40 * DAY
     log.add(t, claude(S0, "SessionStart", work, source="startup"))
@@ -795,7 +802,7 @@ def test_empty(tmp: Path, queries: list):
     shutil.rmtree(world.data)  # not even the data folder exists yet
     tables = {row["name"] for row in world.rows("SHOW TABLES")}
     check(tables, {"events", "events_rooted", "sessions", "tool_calls", "skill_loads", "agent_runs", "prompts", "lookups",
-                   "eval_runs", "eval_trials", "eval_trials_all", "eval_pairs", "eval_pairs_all", "feedback", "plugin_skills"},
+                   "instruction_files", "eval_runs", "eval_trials", "eval_trials_all", "eval_pairs", "eval_pairs_all", "feedback", "plugin_skills"},
           "empty data folder: every table and view is there")
     for name in sorted(tables):
         check(world.rows(f"SELECT count(*) AS n FROM {name}"), [{"n": 0}], f"empty: {name} has no rows")
@@ -875,6 +882,16 @@ def test_generated(tmp: Path, queries: list, now: float):
           [("claude", "grep", "grep", "Bash", "acme", None, 0, 1), ("claude", "qmd_query", "qmd", "Bash", "acme price", None, 2, None),
            ("claude", "read", "Read", "Read", None, ["inbox/a.md"], None, None), ("codex", "grep", "rg", "Bash", "acme", None, None, None),
            ("codex", "read", "sed", "Bash", None, ["inbox/a.md"], None, None)], "lookups: one row per search or read of the brain")
+
+    sha = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+    files = world.rows("SELECT session, agent, kind, path, bytes, sha FROM instruction_files ORDER BY ts, n")
+    check([tuple(r.values()) for r in files],
+          [(S0, "claude", "project", "CLAUDE.md", 10, sha("Be brief.\n")), (S0, "claude", "rule", ".claude/rules/a.md", 10, sha("Use tabs.\n")),
+           (S1, "claude", "project", "CLAUDE.md", 10, sha("Be brief.\n")), (S1, "claude", "rule", ".claude/rules/a.md", 10, sha("Use tabs.\n")),
+           (S2, "codex", "project", str(tmp / "brain" / "AGENTS.md"), 12, sha("Notes only.\n")),
+           (S3, "grok", "project", "CLAUDE.md", 10, sha("Be brief.\n")), (S3, "grok", "rule", ".claude/rules/a.md", 10, sha("Use tabs.\n")),
+           (S3, "grok", "rule", ".claude/rules/b.md", 29, sha("---\npaths: src/**\n---\nLater.\n"))],
+          "instruction_files: one row per session and file loaded at its start, never the text (Grok has no `paths:` rules)")
 
     check(world.rows("SELECT plugin, skill FROM plugin_skills ORDER BY ALL"),
           [{"plugin": "demo-plugin", "skill": s} for s in ("demo", "old-skill", "typed", "unused")], "plugin_skills")

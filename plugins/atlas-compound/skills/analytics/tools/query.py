@@ -63,7 +63,7 @@ EVENTS = (
     ("sub_tool_calls", "BIGINT"), ("sub_duration_ms", "BIGINT"), ("in_subagent", "BOOLEAN"), ("agent_id", "VARCHAR"),
     ("agent_type", "VARCHAR"), ("args", "JSON"),
     ("lookup", 'STRUCT(kind VARCHAR, tool VARCHAR, query VARCHAR, paths VARCHAR[], hits BIGINT, "exit" BIGINT)[]'),
-    ("cut", "BOOLEAN"),
+    ("cut", "BOOLEAN"), ("instructions", "STRUCT(kind VARCHAR, path VARCHAR, bytes BIGINT, sha VARCHAR)[]"),
 )
 
 # The other tables: the columns each one always has. A file may carry more (a scorer's metrics, a
@@ -207,6 +207,14 @@ CREATE VIEW lookups AS
 SELECT ts, machine, agent, session, repo, tool AS via, tool_use_id, in_subagent, agent_type, n,
        item.kind AS kind, item.tool AS tool, item.query AS query, item.paths AS paths, item.hits AS hits, item."exit" AS "exit"
 FROM (SELECT *, unnest(lookup) AS item, generate_subscripts(lookup, 1) AS n FROM tool_calls WHERE lookup IS NOT NULL);
+
+-- One row per instruction file a session loaded at its start: the `instructions` lists of the
+-- session_start records, unnested. A size and a hash, never the text.
+CREATE VIEW instruction_files AS
+SELECT ts, machine, agent, root AS session, repo, cwd, COALESCE(in_subagent, false) AS in_subagent, n,
+       item.kind AS kind, item.path AS path, item.bytes AS bytes, item.sha AS sha
+FROM (SELECT *, unnest(instructions) AS item, generate_subscripts(instructions, 1) AS n
+      FROM events_rooted WHERE event = 'session_start' AND instructions IS NOT NULL);
 
 CREATE VIEW eval_trials AS SELECT * FROM eval_trials_all WHERE complete AND loaded;
 CREATE VIEW eval_pairs AS SELECT * FROM eval_pairs_all WHERE complete AND loaded;
