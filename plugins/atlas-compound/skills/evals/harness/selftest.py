@@ -1612,6 +1612,10 @@ if agent == "antigravity":
                for s in skills), "each skill is a copy, inside the workspace"
     print("Warning: a stderr line agy prints on every run", file=sys.stderr)
 here = lambda: [n for n in os.listdir(".") if not (agent == "antigravity" and n == ".agents")]
+if (gate / "alter").exists() and version == "new" and not prompt.startswith(("Load the skill", "Reply with")):
+    # A trial that edits the copy of the version it was handed (its own, in Antigravity's working folder).
+    handed = Path(".agents/plugins") / plugin if agent == "antigravity" else Path(plugin_dir)
+    (handed / "skills/tally/SKILL.md").write_text("# tally: changed by a trial\n")
 if (gate / "hang").exists():
     Path("ready").write_text(str(os.getpid()))
     time.sleep(60)
@@ -2009,6 +2013,20 @@ def runner_cli(tmp, repo):
     check(({a[0] for a in started}, any("--mode" in a for a in started)), ({"agy"}, False),
           "every trial starts agy in its default mode (request-review): agy has no `--mode request-review`")
     check([agents.load_json(p) for p in sorted((agy / "raw/runs").glob("*.files.json"))], [[], []], "the copies are no file of the trial")
+    # A result stands only with the version it ran on: a trial that edits its own copy is an error, found before its marker.
+    agy_cmd = base + [*small[:-1], "1", "--versions", "none", "new=ref:HEAD", "--agents", "agy", "--smoke-skill", "tally", "--parallel", "1"]
+    (gate / "alter").touch()
+    result = subprocess.run(agy_cmd + ["--out", tmp / "agy-altered"], cwd=tmp, env=env, capture_output=True, text=True)
+    (gate / "alter").unlink()
+    check(sorted((m["version"], m["status"], m.get("reason"), m["tree_ok"]) for m in map(agents.load_json, (tmp / "agy-altered/raw/runs").glob("*.meta.json"))),
+          [("new", "error", "changed", False), ("none", "ok", None, True)], f"an Antigravity trial that edits its copy of the version: {result.stderr[-300:]}")
+    check("the copy of the version the trial was handed changed during the trial" in result.stderr, True, "and the run says why")
+    # An `ok` marker without that check (written before it, or by a run killed in between) runs again.
+    marker_ = next((agy / "raw/runs").glob("antigravity-new-*.meta.json"))
+    agents.write_json(marker_, {k: v for k, v in agents.load_json(marker_).items() if k != "tree_ok"})
+    result = subprocess.run(agy_cmd + ["--out", agy], cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, result.stderr.count("Starting antigravity-new-"), agents.load_json(marker_)["tree_ok"]), (0, 1, True),
+          f"a result with no check of its version runs again on resume: {result.stderr[-300:]}")
     # A failed smoke check gives its own reason, never the last line agy printed on stderr.
     (gate / "smoke").touch()
     result = subprocess.run(base + [*small[:-1], "1", "--versions", "pr=ref:HEAD", "--agents", "agy", "--smoke-skill", "tally",

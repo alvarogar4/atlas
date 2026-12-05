@@ -862,6 +862,10 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
             env["GROK_HOME"] = str(home)
             grok_env(env)  # after the suite's own variables
         copied = workspace_copies(cwd, version["folder"], run.plugin) if agent == "antigravity" else []
+        # What this trial is handed, and the hashes it must still have when it ends: the version's
+        # copy, or for Antigravity the copies in its own working folder.
+        used = ({cwd / rel: run.digests[name] if rel.startswith(".agents/plugins/") else run.skill_digests[name][Path(rel).name]
+                 for rel in copied} if agent == "antigravity" else {version["folder"]: run.digests[name]} if version["folder"] else {})
         argv = command(agent, prompt, cwd, version["folder"], run.workspace, run.models.get(agent), run.settings)
         LOG.info("Starting %s", base.name)
         meta = dict(agent=agent, version=name, case=case, rep=rep, started=now(), machine=run.machine)
@@ -875,7 +879,11 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         write_json(artifact(base, ".record.json"), record)
         write_json(artifact(base, ".files.json"), snapshot(cwd, skip=copied))
         meta["isolated"] = isolation(agent, record, run.plugin, version["folder"], run.off)
-        if meta["status"] == "ok" and not record["session_ok"]:
+        # Checked before the marker is written: a result stands only with the version it was run on.
+        meta["tree_ok"] = all(vs.tree_digest(folder) == digest for folder, digest in used.items())
+        if meta["status"] == "ok" and not meta["tree_ok"]:
+            meta.update(status="error", reason="changed")
+        elif meta["status"] == "ok" and not record["session_ok"]:
             # Exit code 0 is no result: the stream must show that the session reached its end.
             meta.update(status="error", reason="session")
         elif meta["status"] == "ok" and meta["isolated"] is False:
@@ -949,8 +957,9 @@ def jobs(run, stop):
             if path.exists():
                 previous = marker(path)
                 # A result stands when its evidence does: an `ok` marker without its stream record
-                # and its file listing is run again, like a trial that never ran.
-                if (previous == "ok" and evidence(base) is not None) or (
+                # and its file listing, or without the check that its version was unchanged at its
+                # end, is run again, like a trial that never ran.
+                if (previous == "ok" and evidence(base) is not None and load_json(path).get("tree_ok") is True) or (
                         previous not in (None, "ok", "skipped") and not run.retry_failed):
                     continue
                 path.unlink()
@@ -975,6 +984,7 @@ def jobs(run, stop):
 
 
 REASONS = {"session": "the stream never showed the end of the session",
+           "changed": "the copy of the version the trial was handed changed during the trial",
            "isolation": "the CLI loaded another copy of the plugin, or a switched-off one",
            "smoke": "the smoke check found no load of the skill from the version under test (see SMOKE FAILED above)"}
 
@@ -1288,7 +1298,9 @@ def execute(run, journal, stop):
     private = [run.out, run.cases_path, *([run.workspace / h for h in run.hide] if run.workspace else [])]
     run.versions = {name: vs.resolve(spec, run.plugin, run.source_repo, run.work / "versions" / name, private)
                     for name, spec in run.specs.items()}
-    digests = {name: vs.tree_digest(v["folder"]) for name, v in run.versions.items()}
+    digests = run.digests = {name: vs.tree_digest(v["folder"]) for name, v in run.versions.items()}
+    run.skill_digests = {name: {skill: vs.tree_digest(path) for skill, path in (vs.skills(v["folder"]) if v["folder"] else {}).items()}
+                         for name, v in run.versions.items()}
     recorded = {name: dict(vs.recorded(v), tree_sha256=digests[name]) for name, v in run.versions.items()}
     found = {name: vs.skills(v["folder"]) for name, v in run.versions.items() if v["folder"]}
     bare = sorted(name for name, skills in found.items() if not skills)
