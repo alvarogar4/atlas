@@ -8,6 +8,7 @@ through its environment, the way a git hook would: the decoy must come out untou
 """
 import errno
 import fcntl
+import getpass
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import random
 import re
 import shutil
 import signal
+import socket
 import string
 import subprocess
 import sys
@@ -38,6 +40,9 @@ import versions as vs
 from run import cc
 from scorers import content, retrieval
 
+# Who and where this runs, read before the self-test pins its throwaway home: none of it may reach
+# a file meant for a repository. Short names are left out, since they match by chance.
+PERSONAL = [bit for bit in {socket.gethostname().split(".")[0], getpass.getuser(), str(Path.home())} if len(bit) >= 4]
 FIX = HERE / "fixtures"
 WORKSPACE = Path("/fixture/vault")
 PLUGIN = "pier-notes"
@@ -2269,12 +2274,12 @@ def summary_checks(tmp, repo):
         report, manifest, made = run_with(f"fuzz-{round_}", ["tide-check", "no-trigger"], texts, f"yes, {path} {secret}")
         text = made.read_text()
         data = json.loads(text)
-        check(set(data), {"format", "run_id", "date", "plugin", "suite", "machine", "harness", "status", "complete", "reps", "baseline",
+        check(set(data), {"format", "run_id", "date", "plugin", "suite", "harness", "status", "complete", "reps", "baseline",
                           "primary", "versions", "agents", "cases", "totals", "verdicts", "gates"}, "the summary has the fields it may have, no other")
-        leaked = [bit for bit in (secret, path, str(tmp), "secret-place", "Read ", "notes.md", "yes,", "a" * 40, "b" * 40, "/ws", "/work")
-                  if bit in text]
-        check(leaked, [], f"no case text, answer, path or commit in the summary (round {round_})")
-        check((data["machine"], data["versions"], data["agents"]), ("box-a", dict(old=dict(kind="ref", ref="origin/main"),
+        leaked = [bit for bit in (secret, path, str(tmp), "secret-place", "Read ", "notes.md", "yes,", "a" * 40, "b" * 40, "/ws", "/work",
+                                  "box-a", *PERSONAL) if bit in text]
+        check(leaked, [], f"no case text, answer, path, commit, machine tag, host or user name in the summary (round {round_})")
+        check((data["versions"], data["agents"]), (dict(old=dict(kind="ref", ref="origin/main"),
               new=dict(kind="path", dirty=True)), dict(claude=dict(cli="2.1.0", model="m-1"))), "the versions and agents, by name")
         check(data["cases"]["tide-check"]["claude"]["new"], dict(trials=1, passed=1, pass_rate=1.0, scores={}), "per case: the pass rate")
         check({k: data["totals"]["claude"]["old"][k] for k in ("trials", "passed", "pass_rate", "cost_usd", "input_tokens", "output_tokens")},
@@ -2291,6 +2296,24 @@ def summary_checks(tmp, repo):
     check((made.exists(), line.startswith("Summary for the repository: NOT WRITTEN"), "on the private word list" in line, "tide-check" in line,
            manifest["summary"].startswith("NOT WRITTEN")), (False, True, True, False, True),
           "a summary the scrub blocks is not written, and the report names the rule, not the blocked text")
+    # A private word in a string that JSON would escape (a non-ASCII letter, a word split by a line
+    # break) is still found: the scrub reads the text as written and every string as it decodes.
+    words.write_text("Églantine\nblue parcel\n")
+    for ref, cli in (("origin/Églantine", "2.1.0"), ("origin/main", "2.1.0 blue\nparcel")):
+        out = tmp / "summaries" / f"escaped-{len(ref)}"
+        report, manifest, made = run_with(out.name, ["tide-check"], ["plain"], "yes")
+        made.unlink()
+        data = agents.load_json(out / "manifest.json")
+        data["versions"]["old"]["ref"], data["agents"]["claude"]["cli"] = ref, cli
+        agents.write_json(out / "manifest.json", data)
+        config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_SCRUB={words}\n")
+        try:
+            report = score.finish(out, final=True)
+        finally:
+            config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\n")
+        line = next(l for l in report.splitlines() if l.startswith("Summary for the repository"))
+        check((made.exists(), "NOT WRITTEN" in line, "glantine" in line, "parcel" in line), (False, True, False, False),
+              f"a private word behind a JSON escape blocks the summary, and the line does not quote it ({ref})")
     # Nothing in the summary step can cost the run its report or its complete mark.
     with patch.dict(sys.modules, {"feedback": None}):
         report, manifest, made = run_with("no-feedback", ["tide-check"], ["plain"], "yes")

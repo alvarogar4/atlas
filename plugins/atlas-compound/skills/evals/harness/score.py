@@ -503,7 +503,7 @@ VERSION_KEYS = ("kind", "ref", "id", "plugin_version", "dirty")  # never a path,
 
 def summary(manifest, spec, rows, failed, comparisons, checks):
     """The run as a repository may keep it: names, pass rates, scores and cost. Never a transcript,
-    an answer, a case's text, a path or a commit; the machine is its tag."""
+    an answer, a case's text, a path, a commit or the machine (its tag comes from the host name)."""
     module = scorers.get(spec["scorer"])
     by_case, by_version = defaultdict(list), defaultdict(list)
     for r in rows:
@@ -524,7 +524,7 @@ def summary(manifest, spec, rows, failed, comparisons, checks):
                                       input_tokens=sum(u.get("input_tokens", 0) for u in usage),
                                       output_tokens=sum(u.get("output_tokens", 0) for u in usage))
     return dict(format=SUMMARY, run_id=manifest["run_id"], date=manifest.get("started"), plugin=manifest["plugin"],
-                suite=manifest.get("suite"), machine=manifest.get("machine"), harness=manifest.get("harness"),
+                suite=manifest.get("suite"), harness=manifest.get("harness"),
                 status=manifest.get("status"), complete=manifest.get("complete"), reps=manifest.get("reps"),
                 baseline=manifest["baseline"], primary=manifest["primary"],
                 versions={name: {k: v[k] for k in VERSION_KEYS if v.get(k) is not None} for name, v in manifest["versions"].items()},
@@ -533,6 +533,19 @@ def summary(manifest, spec, rows, failed, comparisons, checks):
                 verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"], wins=c["wins"],
                                losses=c["losses"], ties=c["ties"], p=c["p"], flips=c["flips"]) for c in comparisons],
                 gates={v: {name: ok for name, ok, _ in rows_} for v, rows_ in checks.items()})
+
+
+def strings(value):
+    """Every string of a JSON value, keys included, as it decodes."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings(item)
 
 
 def write_summary(manifest, spec, rows, failed, comparisons, checks):
@@ -558,9 +571,11 @@ def write_summary(manifest, spec, rows, failed, comparisons, checks):
             raise ValueError(f"{run_id!r} is not a file name")
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "feedback" / "tools"))
         import feedback as fb
-        # The machine tag is allowed in the summary, and the scrub blocks machine names: it is checked without it.
-        shown = json.dumps({k: v for k, v in data.items() if k != "machine"}, indent=2)
-        blocked, review = fb.scrub([(None, shown)], fb.Target(source[0], source[1], data["plugin"]))
+        # The scrub reads the exact text that is written (no `\u` escape hides a letter from it), and
+        # every string of it once more as it decodes (no `\n` or `\"` escape splits a word).
+        text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        blocked, review = fb.scrub([(None, text), ("a value", "\n".join(strings(json.loads(text))))],
+                                   fb.Target(source[0], source[1], data["plugin"]))
         if blocked:
             note = "NOT WRITTEN: the feedback scrub blocks it: " + hits(blocked)
             return note, note
@@ -571,8 +586,8 @@ def write_summary(manifest, spec, rows, failed, comparisons, checks):
                 raise ValueError(f"{folder.relative_to(source[1])} is a link")
             folder.mkdir(exist_ok=True)
         target = folder / f"{run_id}.json"
-        with tempfile.NamedTemporaryFile("w", dir=folder, prefix=".summary-", suffix=".tmp", delete=False) as tmp:
-            tmp.write(json.dumps(data, indent=2) + "\n")
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=folder, prefix=".summary-", suffix=".tmp", delete=False) as tmp:
+            tmp.write(text)
         os.replace(tmp.name, target)
     except Exception as exc:  # an absent feedback skill, a scrub list that cannot be read, a full disk
         note = f"NOT WRITTEN: {type(exc).__name__}: {str(exc).replace(str(source[1]), '<checkout>')}"
