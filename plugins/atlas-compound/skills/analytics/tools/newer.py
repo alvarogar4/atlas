@@ -1,7 +1,7 @@
 """Missed newer notes: rerun the brain searches the log holds through QMD, and flag a newer note on
 the same topic that the session never read.
 
-    uv run --no-project --quiet python -I newer.py [--days 7] [--max-queries 20] [--delay 1]
+    sh ../../setup/tools/python.sh newer.py [--days 7] [--max-queries 20] [--delay 1]
 
 It reads this machine's rows of the `lookups` view (through query.py, so with DuckDB), newest
 period only. For each search, at most --max-queries of them and --delay seconds apart, it runs

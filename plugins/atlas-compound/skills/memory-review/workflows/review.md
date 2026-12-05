@@ -8,7 +8,7 @@ Run **Brain** from SKILL.md. Read `reference/verdicts.md` before step 3: it hold
 ### 1. Take the inventory
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/tools/inventory.py"
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/inventory.py"
 ```
 
 - **The user named the paths to review** (a folder, a file, a repository): the review is restricted to them. Run the inventory with `--only` and one option per path: `--memory DIR` for a folder of memory files, `--file PATH` for an instruction or rules file or a folder of them, `--repo DIR` for a repository. Keep `--only` on every later run of this conversation. The restriction covers everything you read for the review, the evidence of step 3 included: before you open anything outside the named paths, such as a rules folder that a named file points at or the installed skills, ask the user.
@@ -43,7 +43,7 @@ Ask one question: what to review. Offer the choices the inventory supports and n
    - The thing the item names: does the path, command, tool, setting or skill still exist, has the date passed, does the claim still hold in the file it points at.
    - Whether something else already says it: search the instruction files and the rules files in scope and the installed skills for the same rule, and check whether the tool already behaves that way by default.
    - Git history, for a file in a repository: `git -C <repo> log --follow --format='%as %s' -- <file>` shows how often it changes, and `git -C <repo> log -S'<a few words of the item>' --format='%as %s' -- <file>` shows when a line arrived.
-   - Feedback entries, when the `feedback` skill of this plugin is set up: `uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py" list --json --local`. With `--local` it reads the entries on this machine and does not go to GitHub. Two or more entries about the same behavior mean a correction that keeps coming back. When the command fails, go on without this source.
+   - Feedback entries, when the `feedback` skill of this plugin is set up: `sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py" list --json --local`. With `--local` it reads the entries on this machine and does not go to GitHub. Two or more entries about the same behavior mean a correction that keeps coming back. When the command fails, go on without this source.
    - The session log, when it is on: load the `analytics` skill and ask it what the item depends on, such as whether the skill a memory talks about is ever loaded, or whether the error it warns about still happens.
 
    With no evidence either way, say so. Then the verdict is Keep or Ask, never Delete.
@@ -69,7 +69,7 @@ Ask one question: what to review. Offer the choices the inventory supports and n
 Before the first change of the run, make the run's backup folder and keep its path:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" start
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" start
 ```
 
 Then, for each approved item, one at a time:
@@ -86,7 +86,7 @@ Then, for each approved item, one at a time:
 3. **Copy every file the change touches**, the destination of a promotion included, right before you touch it, also when the file was copied earlier in this run. One command per file, with the hash that step 4.1 checked for it:
 
    ```bash
-   uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" save "{RUN_DIR}" --expect {SHA256} "{FILE}"
+   sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" save "{RUN_DIR}" --expect {SHA256} "{FILE}"
    ```
 
    For a file the change creates, write `--expect absent`: the tool records it as new and creates it empty, only when nothing is there yet. When its folder does not exist, make the folder first (`mkdir -p`), as part of the approved change. The tool copies nothing unless the file is still the one the user approved. Go on only when the line starts with `saved:`, `kept:` (the file already has its copy from before this run) or `new:` (the file did not exist before this run). On `NOT SAVED:` leave the file alone and tell the user. When it says the file is not the one that was approved, show the item again as it reads now and **Stop and wait.**
@@ -99,7 +99,7 @@ Then, for each approved item, one at a time:
 5. **Show what the change did**, for each file it touched:
 
    ```bash
-   uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" diff "{RUN_DIR}" "{FILE}"
+   sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" diff "{RUN_DIR}" "{FILE}"
    ```
 
    It prints the lines this change added and removed, and no line around them, with every value that looks like a secret taken out. For a file that holds such a value, or held one before the change, or that is not UTF-8 text, it prints the line numbers only: then say in your own words what you changed, without the value. Show that output as it is. Do not run `diff` yourself and do not print the file: either one can show a secret that sits next to the change. Keep the `sha256 now` line: it is the hash that step 4.1 expects for the next item in this file.
@@ -130,7 +130,7 @@ Check next session: {what to verify}
 - **Backups**: give the folder and the commands that put the files back, as the tool prints them:
 
   ```bash
-  uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" undo "{RUN_DIR}"
+  sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" undo "{RUN_DIR}"
   ```
 
   It runs nothing. It prints one line per file: the copy over the file and then its mode back, or the removal of a file the run created, every path quoted for the shell. Relay those lines as they are, and never write a restore command of your own. A `NO COMMAND:` line names a file whose copy or mode cannot be trusted: pass it on. Say that the copies hold the files as they were, so they deserve the same care, and that the user decides when to delete the folder.

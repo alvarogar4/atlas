@@ -1,4 +1,4 @@
-"""Checks for inventory.py and backup.py: `uv run --no-project --quiet python -I selftest.py`.
+"""Checks for inventory.py and backup.py: `uv run --no-project --no-config --python 3.13 --quiet python -I selftest.py`.
 
 Everything runs in a throwaway home folder that holds invented memories, rules and instruction
 files. The real home folder, the real config and the network are never touched. An audit hook
@@ -1382,13 +1382,13 @@ def test_workflow(at: dict):
     report = text[text.index("### 5. Report"):]
     check(('backup.py" undo "{RUN_DIR}"' in report, "cp " in report.replace("`cp -p`", ""), "chmod" in report), (True, False, False),
           "the report relays the tool's restore lines and composes none")
-    found = re.findall(r'`(uv run [^`]*feedback\.py"[^`]*)`', text)
+    found = re.findall(r'`(sh "[^"`]*/python\.sh" [^`]*feedback\.py"[^`]*)`', text)
     check([cmd.split('feedback.py" ')[1] for cmd in found], ["list --json --local"], "the feedback command asks GitHub nothing")
     command = found[0].replace("{SKILL_DIR}", str(HERE.parent))
     args = re.findall(r'"([^"]+)"|(\S+)', command)
     args = [a or b for a, b in args]
-    check(args[:5], ["uv", "run", "--no-project", "--quiet", "python"], "it starts the way every tool starts")
-    out = subprocess.run([sys.executable, *args[5:]], capture_output=True, text=True, timeout=120, cwd=at["tmp"] / "empty",
+    check((args[0], args[1].endswith("/../setup/tools/python.sh")), ("sh", True), "it starts the way every tool starts: the plugin's launcher")
+    out = subprocess.run([sys.executable, "-I", *args[2:]], capture_output=True, text=True, timeout=120, cwd=at["tmp"] / "empty",
                          env={**os.environ, "PATH": str(at["tmp"] / "nogit")})
     check((out.returncode, json.loads(out.stdout or "{}").get("local")), (0, True), "and it runs, reading this machine only")
 

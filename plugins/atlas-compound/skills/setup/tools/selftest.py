@@ -1,4 +1,4 @@
-"""Checks for compound_config.py: `uv run --no-project --quiet python -I selftest.py`.
+"""Checks for compound_config.py: `uv run --no-project --no-config --python 3.13 --quiet python -I selftest.py`.
 
 Everything runs in a throwaway folder with a throwaway config: the real config, the real
 checkouts and the network are never touched.

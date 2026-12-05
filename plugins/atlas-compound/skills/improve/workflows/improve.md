@@ -7,7 +7,7 @@
 Every `{TOOL}` below is the feedback tool:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py"
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py"
 ```
 
 ## Process

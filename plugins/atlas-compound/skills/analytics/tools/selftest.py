@@ -1,4 +1,4 @@
-"""Checks for the analytics tools: `uv run --no-project --quiet python -I selftest.py`.
+"""Checks for the analytics tools: `uv run --no-project --no-config --python 3.13 --quiet python -I selftest.py`.
 
 Builds a throwaway world (a config, a data folder, a marketplace checkout with one plugin, a
 second machine's tree) and checks what query.py and pull.py make of it: the tables and views on

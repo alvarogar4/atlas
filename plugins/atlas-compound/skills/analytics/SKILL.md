@@ -35,7 +35,7 @@ If the command still starts with a `${...}` placeholder (agents other than Claud
 | `query.sh --since 2030-01 "<SQL>"` | Reads the log from that month on. Use it when a large log makes queries slow |
 | `query.sh --paths` | Prints what is read, as JSON: the config, this machine's tag, the log's folder with its machines and months, every folder of eval runs and of feedback, the view files of each plugin and the user's own, the input files left out and why, and whether DuckDB is installed |
 | `query.sh --no-views "<SQL>"` | Runs the SQL without the views of plugins and of the user (`<schema>.<view>`, from `.compound/views/*.sql`). Use it when a view file gets in the way |
-| `uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/tools/newer.py" [--days 7]` | Missed newer notes: reruns this machine's logged brain searches through QMD (read-only, at most `--max-queries`, default 20, `--delay` seconds apart) and lists each newer note on the same topic that the session never read. Needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH` in the Atlas config |
+| `sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/newer.py" [--days 7]` | Missed newer notes: reruns this machine's logged brain searches through QMD (read-only, at most `--max-queries`, default 20, `--delay` seconds apart) and lists each newer note on the same topic that the session never read. Needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH` in the Atlas config |
 
 ## How to answer a question
 

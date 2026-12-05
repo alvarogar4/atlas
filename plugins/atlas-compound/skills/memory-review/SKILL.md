@@ -33,7 +33,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 The inventory lists the files in scope, how much of each loads, and every entry with a short id such as `m-3f2a9c`. It only reads:
 
 ```bash
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/tools/inventory.py"
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/inventory.py"
 ```
 
 If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. It needs [uv](https://docs.astral.sh/uv/). Add `--entries` for the entries, `--json` for everything, and `--only` with `--memory DIR`, `--file PATH` or `--repo DIR` to read the named paths and nothing else. `tools/backup.py` in the same folder copies a file before it is changed, shows what a change did and prints the commands that put the files back. It is the only part of this skill that writes without your edit tools. The workflow says when to run each.

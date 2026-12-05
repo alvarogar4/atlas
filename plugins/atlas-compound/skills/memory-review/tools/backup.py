@@ -2,12 +2,12 @@
 writer of this skill. It writes in its own run folder, and outside it one thing only: the empty
 file that `save --expect absent` creates.
 
-    uv run --no-project --quiet python -I backup.py start              make a run folder and print it
-    uv run --no-project --quiet python -I backup.py save RUN FILE...   copy each file into the run folder
-    uv run --no-project --quiet python -I backup.py save RUN --expect SHA256 FILE    the same, only if the file has that sha256
-    uv run --no-project --quiet python -I backup.py save RUN --expect absent FILE    create the file, only if it does not exist
-    uv run --no-project --quiet python -I backup.py diff RUN FILE...   the lines changed since the last save
-    uv run --no-project --quiet python -I backup.py undo RUN           print the commands that put every file back
+    sh ../../setup/tools/python.sh backup.py start              make a run folder and print it
+    sh ../../setup/tools/python.sh backup.py save RUN FILE...   copy each file into the run folder
+    sh ../../setup/tools/python.sh backup.py save RUN --expect SHA256 FILE    the same, only if the file has that sha256
+    sh ../../setup/tools/python.sh backup.py save RUN --expect absent FILE    create the file, only if it does not exist
+    sh ../../setup/tools/python.sh backup.py diff RUN FILE...   the lines changed since the last save
+    sh ../../setup/tools/python.sh backup.py undo RUN           print the commands that put every file back
 
 `start` makes ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/memory-review/<machine>/<UTC time>/,
 private (mode 700) and outside any git checkout: it refuses a place inside one.

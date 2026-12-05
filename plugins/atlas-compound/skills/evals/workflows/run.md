@@ -7,8 +7,8 @@
 Every command below starts with one of the two tools, written `{RUN}` and `{SCORE}`:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py"
-uv run --no-project --quiet python -I "{SKILL_DIR}/harness/score.py"
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py"
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/score.py"
 ```
 
 For a run with `claude plugin eval`, the same steps apply with the wrapper in `reference/plugin-eval.md`: write the budget down, pass `--max-cost-usd`, never publish.

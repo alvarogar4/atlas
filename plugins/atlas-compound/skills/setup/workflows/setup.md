@@ -7,8 +7,8 @@
 Two commands do all of it. `{CONFIG}` reads and writes one key of the Atlas config file, and `{CHECK}` reports on gh, the checkouts and the data folder:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/tools/compound_config.py"          # {CONFIG}
-uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py" check   # {CHECK}
+sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/tools/compound_config.py"          # {CONFIG}
+sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py" check   # {CHECK}
 ```
 
 **Stop and wait at every question.** A step that the user does not confirm changes nothing, and the workflow goes on to the next step. When nobody can answer (a run without a user), report the state from step 1 and the first open question, write nothing, and end there.

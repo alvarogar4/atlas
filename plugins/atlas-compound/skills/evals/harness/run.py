@@ -1,7 +1,7 @@
 """Run the same cases on several versions of a plugin, in several agents, and unwind every change
 to the user's folders on exit.
 
-    uv run --no-project --quiet python -I run.py --plugin NAME --versions base=ref:origin/main new=path:FOLDER \\
+    sh ../../setup/tools/python.sh run.py --plugin NAME --versions base=ref:origin/main new=path:FOLDER \\
         --cases CASES.json [--workspace FOLDER] [--agents claude,codex,grok,antigravity]
 
 Results go to the plugin's private folder, `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`

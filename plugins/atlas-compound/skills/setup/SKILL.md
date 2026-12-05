@@ -35,8 +35,8 @@ It reads the config through its own tool, the catalog and the git state of each 
 The config is read and written one key at a time, through this skill's own tool. The state of the checkouts comes from the feedback tool, in the `feedback` skill next to this one:
 
 ```bash
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/tools/compound_config.py" show
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" check
+sh "${CLAUDE_SKILL_DIR}/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/compound_config.py" show
+sh "${CLAUDE_SKILL_DIR}/tools/python.sh" "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" check
 ```
 
 If a command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. Both need [uv](https://docs.astral.sh/uv/).

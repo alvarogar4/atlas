@@ -1,9 +1,9 @@
 """Read-only inventory of what an agent was told to remember and how it was told to work.
 
-    uv run --no-project --quiet python -I inventory.py              the default scope, as a table
-    uv run --no-project --quiet python -I inventory.py --entries    the table, with every entry and its id
-    uv run --no-project --quiet python -I inventory.py --json       everything, as JSON
-    uv run --no-project --quiet python -I inventory.py --only --memory DIR --file PATH    only the named paths
+    sh ../../setup/tools/python.sh inventory.py              the default scope, as a table
+    sh ../../setup/tools/python.sh inventory.py --entries    the table, with every entry and its id
+    sh ../../setup/tools/python.sh inventory.py --json       everything, as JSON
+    sh ../../setup/tools/python.sh inventory.py --only --memory DIR --file PATH    only the named paths
 
 The default scope, and nothing else, is opened:
     global    ~/.claude/CLAUDE.md and ~/.claude/rules/**/*.md; ~/.codex/AGENTS.md, ~/.grok/AGENTS.md

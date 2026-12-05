@@ -1,7 +1,7 @@
 """Run Claude Code's own `claude plugin eval` on one version of a plugin and file the result like a
 harness run: the same manifest.json and derived/trials.jsonl, so both kinds of run are read together.
 
-    uv run --no-project --quiet python -I plugin_eval.py --plugin NAME [--version NAME=SPEC] [--trust-plugin]
+    sh ../../setup/tools/python.sh plugin_eval.py --plugin NAME [--version NAME=SPEC] [--trust-plugin]
         [--max-cost-usd USD] [--out RESULTS] [-- more flags for claude plugin eval]
 
 The report is never published: the command always runs with --no-publish. Standard library only.

@@ -3,15 +3,15 @@
 One place for: the Atlas config file (read one key at a time, never whole), the machine tag,
 the plugin source checkouts and what they hold, and the folders the loop writes to.
 
-    uv run --no-project --quiet python -I compound_config.py show      what this machine resolves to
-    uv run --no-project --quiet python -I compound_config.py get KEY   one key (every line of a repeated key)
-    uv run --no-project --quiet python -I compound_config.py set KEY VALUE [--add]
-    uv run --no-project --quiet python -I compound_config.py unset KEY [VALUE]
-    uv run --no-project --quiet python -I compound_config.py statusline on|off [antigravity]
+    sh ../../setup/tools/python.sh compound_config.py show      what this machine resolves to
+    sh ../../setup/tools/python.sh compound_config.py get KEY   one key (every line of a repeated key)
+    sh ../../setup/tools/python.sh compound_config.py set KEY VALUE [--add]
+    sh ../../setup/tools/python.sh compound_config.py unset KEY [VALUE]
+    sh ../../setup/tools/python.sh compound_config.py statusline on|off [antigravity]
                                                      Claude Code's status line, or Antigravity's
-    uv run --no-project --quiet python -I compound_config.py copies
+    sh ../../setup/tools/python.sh compound_config.py copies
                                                      the enabled copies of this plugin, per agent, when one has two
-    uv run --no-project --quiet python -I compound_config.py find-python
+    sh ../../setup/tools/python.sh compound_config.py find-python
                                                      the uv-managed Python 3.13, for ATLAS_COMPOUND_PYTHON
 
 Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):

@@ -1,7 +1,7 @@
 """Score saved trials with the suite's scorer, compare the versions trial by trial and case by
 case, and write the derived rows, the report and the verdict. Works offline, from the saved streams.
 
-    uv run --no-project --quiet python -I score.py --out RESULTS [--cases CASES.json] [--reparse] [--judge]
+    sh ../../setup/tools/python.sh score.py --out RESULTS [--cases CASES.json] [--reparse] [--judge]
 """
 import argparse
 from collections import Counter, defaultdict

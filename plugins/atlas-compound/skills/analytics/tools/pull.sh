@@ -4,5 +4,4 @@
 #
 #   pull.sh server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
 case "$0" in */*) here=${0%/*} ;; *) here=. ;; esac
-uv=$(command -v uv 2>/dev/null) || { echo "uv is not installed: see https://docs.astral.sh/uv/" >&2; exit 3; }
-exec "$uv" run --no-project --quiet python -I "$here/pull.py" "$@"
+exec sh "$here/../../setup/tools/python.sh" "$here/pull.py" "$@"

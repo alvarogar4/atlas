@@ -135,7 +135,7 @@ Optional, in Claude Code and Antigravity: `/atlas-compound:setup` offers a statu
 The harness takes the plugin, its versions and the cases as inputs, so a new plugin needs a cases file and at most a scorer:
 
 ```bash
-uv run --no-project --quiet python -I skills/evals/harness/run.py \
+sh skills/setup/tools/python.sh skills/evals/harness/run.py \
   --plugin pier-notes --versions base=ref:origin/main new=path:/path/to/pier-notes none \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```

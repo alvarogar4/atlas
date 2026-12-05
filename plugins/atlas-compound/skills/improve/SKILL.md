@@ -24,7 +24,7 @@ Feedback is saved as an issue plus a private entry. This skill takes the open on
 The feedback tool lists the items, checks outgoing text, pushes the branch, opens the pull request and records the result. It lives in the `feedback` skill, next to this one:
 
 ```bash
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" list --json
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" list --json
 ```
 
 If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. It needs [uv](https://docs.astral.sh/uv/), git and the GitHub CLI, `gh`, logged in.

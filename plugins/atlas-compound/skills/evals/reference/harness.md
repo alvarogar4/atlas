@@ -5,7 +5,7 @@
 The harness runs the same cases on several versions of one plugin, in several agents, and puts back everything it changed on the computer. It is Python, standard library only: `run.py` runs, `score.py` scores, `plugin_eval.py` wraps Claude Code's own eval, and `selftest.py` checks all of it with no model call.
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --plugin pier-notes \
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin pier-notes \
   --versions base=ref:origin/main new=path:/work/pier-notes \
   --cases /work/private-cases/pier.json --workspace /work/pier-vault \
   --agents claude,codex,grok --reps 2
@@ -185,7 +185,7 @@ Every change outside the results folder is written to a journal before it is mad
 Each agent and judge starts in a process group of its own with a watcher beside it, which ends the whole group when the trial ends (a process the agent started that outlives it too) and when the harness dies, a `kill -9` included. A run that was killed outright cannot clean up the rest. It stays `running` in its manifest. The next start of any run, or this command, undoes what it left and marks it `interrupted`:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --cleanup
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --cleanup
 ```
 
 Runs are registered in `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/eval-runs/` while they are on, which is how a later run finds them. Recovery comes first, before the new run looks up its own cases file, which may be among the files the killed run holds. With nothing registered, `--cleanup` creates nothing.
@@ -221,7 +221,7 @@ Known and accepted, each a rare case:
 ## The self-test
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/harness/selftest.py"
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/selftest.py"
 ```
 
 No model call and no network. It runs in a throwaway folder with a throwaway home, state and cache, with git pointed at a decoy repository through the environment (the decoy must come out untouched), and covers the stream parsers of the four CLIs, the links Antigravity's trials get, both scorers, the pair and case comparisons, the verdict, version specs, the export of a commit without a write to its repository, the settings that switch installed copies off, the disposable Codex and Grok homes (a fresh one per trial), telemetry off for every agent and judge and the managed settings that stop a run, the journal, a killed run cleaned up by the next one (and refused while its agent is alive), the fixed plan and the resume rules, the judges' command lines, the manifest, the default results paths and the importer for `claude plugin eval`.

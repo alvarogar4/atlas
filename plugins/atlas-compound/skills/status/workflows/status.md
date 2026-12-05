@@ -9,7 +9,7 @@
 ### 1. Run the list
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py" list
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py" list
 ```
 
 It prints one section per repository: every configured checkout, then the repository you are in when it is not configured. Each section has a table of entries from every machine folder it finds and of the open feedback issues the user filed that have no entry on this machine, a second table of the open feedback issues someone else filed, a line of counts, and notes on older entries and on GitHub.

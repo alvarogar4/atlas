@@ -7,7 +7,7 @@
 Every command below starts with the tool, written `{TOOL}`:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/tools/feedback.py"
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/feedback.py"
 ```
 
 Where a command says `--plugin <name>`, use `--repo <path>` instead for feedback about a repository's own files. When the tool answers that several configured checkouts list the plugin, ask the user which one the feedback is for and pass both: `--plugin <name> --repo <that checkout>`.

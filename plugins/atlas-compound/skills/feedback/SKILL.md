@@ -25,7 +25,7 @@ One observation about how an agent behaved becomes two things: an issue in the r
 Every step that writes goes through `tools/feedback.py`:
 
 ```bash
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/tools/feedback.py" save --plugin <name> --title "<title>" --body-file <issue.md> --entry-file <entry.md> --category <category>
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/feedback.py" save --plugin <name> --title "<title>" --body-file <issue.md> --entry-file <entry.md> --category <category>
 ```
 
 If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. It needs [uv](https://docs.astral.sh/uv/) and the GitHub CLI, `gh`, logged in to github.com. The workflow gives the other forms: `--repo <path>` in place of `--plugin` or next to it, `--dry-run`, `--resume <entry>`, `--public-ok <code>`.

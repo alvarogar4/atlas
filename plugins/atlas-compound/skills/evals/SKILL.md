@@ -39,17 +39,17 @@ Both write the same `manifest.json` and `derived/trials.jsonl`, in the same resu
 
 ```bash
 # The harness: run, then score again at any time (works offline, from the saved streams)
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/harness/run.py" --plugin NAME --versions base=ref:origin/main new=path:FOLDER --cases CASES.json
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/harness/score.py" --out RESULTS
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/run.py" --plugin NAME --versions base=ref:origin/main new=path:FOLDER --cases CASES.json
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/score.py" --out RESULTS
 
 # Claude Code's own eval for one version, filed like a harness run. Never published
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/harness/plugin_eval.py" --plugin NAME --max-cost-usd 2
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/plugin_eval.py" --plugin NAME --max-cost-usd 2
 
 # Undo what a killed run left behind
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/harness/run.py" --cleanup
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/run.py" --cleanup
 
 # The harness's own checks: no model calls, no network
-uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/harness/selftest.py"
+sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/selftest.py"
 ```
 
 If a command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. All of them need [uv](https://docs.astral.sh/uv/) and Git. A live run also needs the CLI of each agent you name, signed in.

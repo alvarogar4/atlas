@@ -64,7 +64,7 @@ Three wins that are one lucky regular expression are zero wins. So are wins agai
 When a result is close, or the decision is expensive, run the baseline against itself: the same version under two names.
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --plugin pier-notes \
+sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin pier-notes \
   --versions a=ref:origin/main b=ref:origin/main --cases pier --agents claude --reps 2
 ```
 

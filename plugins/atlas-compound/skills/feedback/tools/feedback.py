@@ -1,19 +1,19 @@
 """Feedback for agent plugins: one observation becomes a GitHub issue plus a private entry.
 
-    uv run --no-project --quiet python -I feedback.py save (--plugin NAME | --repo PATH | both) --title TEXT
+    sh ../../setup/tools/python.sh feedback.py save (--plugin NAME | --repo PATH | both) --title TEXT
         --body-file ISSUE.md --entry-file PRIVATE.md [--category NAME] [--dry-run] [--public-ok CODE]
-    uv run --no-project --quiet python -I feedback.py save --resume ENTRY [--title TEXT] [--body-file ISSUE.md] [--public-ok CODE]
-    uv run --no-project --quiet python -I feedback.py scrub FILE [--title TEXT] [--entry ENTRY]...
+    sh ../../setup/tools/python.sh feedback.py save --resume ENTRY [--title TEXT] [--body-file ISSUE.md] [--public-ok CODE]
+    sh ../../setup/tools/python.sh feedback.py scrub FILE [--title TEXT] [--entry ENTRY]...
         [--plugin NAME] [--repo PATH] [--closes NUMBER]... [--no-closing]
-    uv run --no-project --quiet python -I feedback.py push --worktree DIR --branch NAME
+    sh ../../setup/tools/python.sh feedback.py push --worktree DIR --branch NAME
         (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE]
-    uv run --no-project --quiet python -I feedback.py pr --worktree DIR --base BRANCH --head BRANCH --title TEXT
+    sh ../../setup/tools/python.sh feedback.py pr --worktree DIR --base BRANCH --head BRANCH --title TEXT
         --body-file PR.md (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE | --preview]
-    uv run --no-project --quiet python -I feedback.py edit-issue --entry ENTRY --issue NUMBER [--title TEXT] [--body-file ISSUE.md]
+    sh ../../setup/tools/python.sh feedback.py edit-issue --entry ENTRY --issue NUMBER [--title TEXT] [--body-file ISSUE.md]
         [--public-ok CODE]
-    uv run --no-project --quiet python -I feedback.py list [--json] [--local]
-    uv run --no-project --quiet python -I feedback.py mark ENTRY (--applied --pr URL | --dismissed --reason TEXT)
-    uv run --no-project --quiet python -I feedback.py check [PATH]... [--candidates] [--prepare]
+    sh ../../setup/tools/python.sh feedback.py list [--json] [--local]
+    sh ../../setup/tools/python.sh feedback.py mark ENTRY (--applied --pr URL | --dismissed --reason TEXT)
+    sh ../../setup/tools/python.sh feedback.py check [PATH]... [--candidates] [--prepare]
 
 save    Both halves or nothing counts as saved: the private entry in the target's
         feedback/<machine>/ folder (<checkout>/.compound/.local/<plugin>/, ignored by git; see private_base)

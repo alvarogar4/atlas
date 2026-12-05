@@ -1,4 +1,4 @@
-"""Checks for the eval harness: `uv run --no-project --quiet python -I selftest.py`.
+"""Checks for the eval harness: `uv run --no-project --no-config --python 3.13 --quiet python -I selftest.py`.
 
 No model calls and no network: invented streams, local Git objects and a local emitter that
 stands in for the three CLIs. Everything runs in a throwaway folder with a throwaway home, config,

@@ -7,7 +7,7 @@
 `{CONFIG}` is the config tool:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/tools/compound_config.py"
+sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/tools/compound_config.py"
 ```
 
 ## What to say first
@@ -54,7 +54,7 @@ The switch is read by a hook of this plugin at every event, so it takes effect a
 When the log was turned on, check that an event reaches it. The script sends one made-up event through the hook, the way an agent does, looks for its line and removes it:
 
 ```bash
-uv run --no-project --quiet python -I "{SKILL_DIR}/../../scripts/check_hook.py"
+sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../../scripts/check_hook.py"
 ```
 
 `LOGGED` means the log works. `NOT LOGGED:` gives the reason and what to do (the log is off, no interpreter is recorded, the one recorded is not Python 3.13, the data folder cannot be written): say it to the user, do what it says when it is a step of this workflow, and run the check again. When the script is not there (the skills were installed without the plugin, so there is no hook either), say that the log needs the plugin itself.

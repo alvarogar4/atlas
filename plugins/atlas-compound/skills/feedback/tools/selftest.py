@@ -1,4 +1,4 @@
-"""Checks for feedback.py: `uv run --no-project --quiet python -I selftest.py`.
+"""Checks for feedback.py: `uv run --no-project --no-config --python 3.13 --quiet python -I selftest.py`.
 
 Everything runs in a throwaway folder: a throwaway config, invented checkouts, an invented user,
 a fake `gh` that records its arguments and can be told to fail, lag or answer wrongly, a `git`
