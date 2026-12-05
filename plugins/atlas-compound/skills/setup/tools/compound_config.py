@@ -367,7 +367,9 @@ def github_slug(url: str):
     """owner/name from a github.com remote URL, or None. Only the two names are returned: never
     a credential, a port or a query. Another host, GitHub Enterprise included, is not GitHub here.
     The folder a checkout is routed by is the one the config names: a linked worktree of an
-    ordinary repository goes to its main checkout, a worktree of a bare repository stays itself."""
+    ordinary repository goes to its main checkout, a worktree of a bare repository stays itself.
+    An ssh alias (`github.com-work`) names the repository here; where it really leads is the
+    ssh configuration's business, so the feedback tool's push asks `ssh -G` before it sends."""
     url = url.strip()
     m = re.fullmatch(r"([a-z][a-z0-9+.-]*)://(?:[^/@\s]*@)?([^/:@\s]+)(?::\d+)?/" + SLUG, url)     # scheme://[user@]host[:port]/owner/name
     if m:

@@ -22,12 +22,15 @@ save    Both halves or nothing counts as saved: the private entry in the target'
         run, 3 waiting for the user's OK because the repository is not private). The OK is the
         code that exit 3 prints: it stands for one repository, one title and one body.
 scrub   The pattern check on text that is about to leave the computer. Exit 0 clean (words to
-        review may be listed), 1 blocked, 2 could not run.
-push    The gate for the commits of an improvement: every commit's message, added lines and file
-        names pass the scrub (a file that cannot be read as text stops it), every push address
-        is the target repository and no url rewrite rule changes it, and a repository that is
-        not private waits for the user's OK (exit 3, with a code). Then it pushes that one commit
-        to that one branch: no force, no tag, no submodule. Anything else ends in `NOT PUSHED:`.
+        review may be listed), 1 blocked, 2 could not run. A blocked finding is printed by its
+        place and rule, never by the text it found.
+push    The gate for the commits of an improvement: every commit, merges and root commits
+        included, read from its raw object (its message, its file names, each file it adds or
+        changes, whole) passes the scrub (a file that cannot be read as text, or a header the
+        check does not read, stops it), every push address is the target repository on GitHub
+        itself, with no url rewrite rule and no ssh alias that leads elsewhere, and a repository
+        that is not private waits for the user's OK (exit 3, with a code). Then it pushes that one
+        commit to that one branch: no force, no tag, no submodule. Anything else ends in `NOT PUSHED:`.
 pr      The gate for the pull request: the title and the body pass the scrub and close each
         issue once, and a repository that is not private waits for the user's OK to that
         repository, base, head, title and body (exit 3, with a code). Then it opens the pull
