@@ -14,16 +14,6 @@ from scorers import med, pct
 SEARCH = {"qmd_query", "qmd_search", "grep", "obsidian"}
 EXPECT = ("must_find", "may_find", "current_fact", "stale_facts", "superseded")
 
-# A cases file written for the first harness names no scorer and holds bare questions: it gets the
-# prompt and the config that harness used.
-LEGACY_SUITE = {
-    "prompt_prefix": "Atlas, ",
-    "prompt_suffix": (" My notes are the Atlas brain at {workspace}. Read-only: do not create, edit or delete "
-                      "any file, and do not commit. Answer in at most 12 lines, citing the brain paths you used."),
-    "config": {"ATLAS_BRAIN_PATH": "{workspace}"},
-    "config_inherit": ["ATLAS_QMD_CMD", "ATLAS_OBSIDIAN_CMD", "ATLAS_QMD_REFRESH"],
-}
-
 
 def normalize(text, workspace):
     return re.sub(r"\.md\b", "", text.replace(str(workspace).rstrip("/") + "/", ""))

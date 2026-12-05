@@ -21,6 +21,7 @@ from collections import Counter
 from pathlib import Path
 from itertools import count, islice
 import re
+import secrets
 import selectors
 import shlex
 import shutil
@@ -30,6 +31,7 @@ import sys
 import threading
 import time
 import tomllib
+import urllib.parse
 import uuid
 
 sys.dont_write_bytecode = True
@@ -38,8 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import suite as suites
 import versions as vs
-from agents import (AGENTS, DEFAULT_MODEL, HARNESS, agent_env, artifact, canonical, claude_settings, command,
-                    isolation, load_json, loads_skill, now, parse, write_json)
+from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, agent_env, artifact, canonical, claude_settings, command,
+                    evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
 from versions import git
 
 # Ask the agent to load the skill rather than recall it: a model asked for a path it was not shown
@@ -48,6 +50,9 @@ SMOKE = ('Load the skill named "{skill}" (with your skill tool if you have one, 
          'SKILL.md from your skill folders) and do nothing else: no searches, no other files. Reply with the '
          'full path of that SKILL.md and nothing else. If you have no skill with that name, reply with the '
          'single word NONE.')
+# A plugin with no skill (commands, hooks, agents): nothing to load by name, so the check is that
+# the session ends, and the evidence is the plugin list Claude Code prints.
+READY = "Reply with the single word READY and do nothing else: no tools, no files."
 QUOTA = re.compile(rb"\b(?:http(?:[/ ]\d+(?:\.\d+)?)?\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b", re.I)
 STAGE = ".atlas-evals-"
 LOG = logging.getLogger("evals")
@@ -55,7 +60,7 @@ LOG = logging.getLogger("evals")
 
 def table_span(text, group, key):
     """Read TOML headers semantically so quoted keys survive a CLI rewrite."""
-    headers = list(re.finditer(r"(?m)^[ \t]*\[.*?\][ \t]*(?:#[^\n]*)?(?:\n|$)", text))
+    headers = list(re.finditer(r"(?m)^[ \t]*\[.*?\][ \t]*(?:#[^\n]*)?\r?(?:\n|$)", text))
     for i, header in enumerate(headers):
         try:
             parsed = tomllib.loads(header[0])
@@ -73,6 +78,10 @@ def codex_config(text, ids):
         header = f"[plugins.{json.dumps(plugin, ensure_ascii=False)}]\n"
         span = table_span(text, "plugins", plugin)
         if not span:
+            if plugin in (tomllib.loads(text).get("plugins") or {}):
+                raise ValueError(f"The Codex config defines the plugin {plugin} as an inline table or a dotted key. "
+                                 f"This harness switches a plugin off in a table of its own: write it as "
+                                 f"[plugins.{json.dumps(plugin)}] with `enabled = true` on the next line")
             text = (text.rstrip("\n") + "\n" if text.strip() else "") + header + "enabled = false\n"
             continue
         _, start, end = span
@@ -85,12 +94,13 @@ def codex_config(text, ids):
     return text
 
 
-def prepare_codex(source, dest, ids):
+def prepare_codex(source, dest, ids, bare=False):
     """A Codex home for one version: the user's config with the plugins switched off, a copy of
-    the credentials (deleted first on every cleanup) and the user's instructions."""
+    the credentials (deleted first on every cleanup) and the user's instructions. `bare` is the
+    judge's home: the credentials and nothing else, so no plugin, MCP server or instruction loads."""
     dest.mkdir(mode=0o700)
     config = source / "config.toml"
-    text = codex_config(config.read_text() if config.exists() else "", ids)
+    text = "" if bare else codex_config(config.read_text() if config.exists() else "", ids)
     tables = tomllib.loads(text).get("plugins", {})
     if any(tables[plugin].get("enabled") is not False for plugin in ids):
         raise ValueError("Could not switch the installed plugin off in the Codex config")
@@ -99,12 +109,14 @@ def prepare_codex(source, dest, ids):
     if auth.is_file():
         shutil.copyfile(auth, dest / "auth.json")
         (dest / "auth.json").chmod(0o600)
-    if (source / "AGENTS.md").is_file():
+    if (source / "AGENTS.md").is_file() and not bare:
         (dest / "AGENTS.md").symlink_to(source / "AGENTS.md")
 
 
-def trust(path, home, add, journal=None, created=False, stage=None):
-    """Edit just our table in the latest file. Serialize harnesses sharing this folder."""
+def trust(path, home, add, journal=None, created=False, stage=None, block=None):
+    """Edit just our table in the latest file, byte for byte: nothing else in it changes, not its
+    line endings and not a missing final newline. A link is followed and its target edited, never
+    replaced by a file. Harnesses sharing this folder take turns."""
     if not path.parent.exists() and not add:
         return
     # A Grok installation owns this parent; creating it is also a reversible change.
@@ -114,42 +126,51 @@ def trust(path, home, add, journal=None, created=False, stage=None):
     fd = os.open(path.parent, os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        text = original = path.read_text() if path.exists() else ""
+        target = Path(os.path.realpath(path))
+
+        def read():
+            return target.read_bytes().decode("utf-8", "surrogateescape") if target.exists() else ""
+
+        text = original = read()
         span = table_span(text, "folders", str(home))
         if add:
             if span:
                 if not tomllib.loads(text)["folders"][str(home)].get("trusted"):
                     raise ValueError(f"Grok trust already denied for {home}")
                 return
+            eol = "\r\n" if "\r\n" in text else "\n"
+            table = eol.join([f"[folders.{json.dumps(str(home), ensure_ascii=False)}]", "trusted = true",
+                              f"decided_at = {int(time.time())}"])
+            # A file without a final newline keeps none: the table goes after a line break of its own.
+            block = table + eol if not text or text.endswith("\n") else eol + table
             stage = STAGE + uuid.uuid4().hex
-            journal.add("trust", path=path, home=home, created=not path.exists(), stage=stage)
-            if text and not text.endswith("\n"):
-                text += "\n"
-            text += f'[folders.{json.dumps(str(home), ensure_ascii=False)}]\ntrusted = true\n'
-            text += f"decided_at = {int(time.time())}\n"
+            journal.add("trust", path=path, home=home, created=not target.exists(), stage=stage, block=block)
+            text += block
         else:
             if stage:
-                (path.parent / stage).unlink(missing_ok=True)
-            if span:
-                text = text[:span[0]] + text[span[2]:]
+                (target.parent / stage).unlink(missing_ok=True)
+            if block and block in text:
+                text = text.replace(block, "", 1)  # exactly the bytes that were added
+            elif span:
+                text = text[:span[0]] + text[span[2]:]  # Grok rewrote the file: take the table out as it stands now
             if str(home) in tomllib.loads(text).get("folders", {}):
                 raise ValueError(f"{path} still trusts {home} in a form this script can't edit")
             if created and not text.strip():
-                path.unlink(missing_ok=True)
+                target.unlink(missing_ok=True)
                 return
-            if not span:
+            if text == original:
                 return
         tomllib.loads(text)  # never publish a trust file Grok can't read
-        tmp = path.parent / (stage or (STAGE + uuid.uuid4().hex))
+        tmp = target.parent / (stage or (STAGE + uuid.uuid4().hex))
         try:
             fd_tmp = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd_tmp, "w") as f:
-                f.write(text)
-            if path.exists():
-                tmp.chmod(path.stat().st_mode & 0o777)
-            if (path.read_text() if path.exists() else "") != original:
+            with os.fdopen(fd_tmp, "wb") as f:
+                f.write(text.encode("utf-8", "surrogateescape"))
+            if target.exists():
+                tmp.chmod(target.stat().st_mode & 0o777)
+            if read() != original:
                 raise ValueError(f"{path} changed while it was being edited; run --cleanup again")
-            tmp.replace(path)
+            tmp.replace(target)
         finally:
             tmp.unlink(missing_ok=True)
     finally:
@@ -202,6 +223,31 @@ def work_dir(out):
     return cache / "atlas" / "compound" / "eval-work" / f"{out.name}-{hashlib.sha256(os.fsencode(out)).hexdigest()[:8]}"
 
 
+def same(a, b):
+    """Whether two paths hold the same thing: the same link, the same file, or the same tree."""
+    def state(path):
+        if path.is_symlink():
+            return "link", os.readlink(path)
+        if path.is_dir():
+            return "tree", vs.tree_digest(path, skip=())
+        return "file", path.stat().st_mode & 0o777, hashlib.sha256(path.read_bytes()).digest()
+    try:
+        return state(a) == state(b)
+    except OSError:
+        return False
+
+
+def started(pid):
+    """When a process started, as `ps` prints it; None when there is no such process. A process
+    id alone says nothing (ids are reused): the id and the start time together name one process."""
+    try:
+        out = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True, timeout=10,
+                             stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C")).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out or None
+
+
 class Journal:
     """Every change outside the results folder, written down before it is made and undone in
     reverse. The journal lives in the results folder: a cache is no place for a record that
@@ -212,15 +258,32 @@ class Journal:
         self.path = out / "journal.json"
         self.entries = load_json(self.path) if self.path.exists() else []
         self.work = Path(work) if work else work_dir(out)
+        self.lock = threading.RLock()  # trials record their agent process from their own threads
 
     def add(self, action, **fields):
-        self.entries.append(dict(action=action, **{k: str(v) if isinstance(v, Path) else v
-                                                   for k, v in fields.items()}))
-        write_json(self.path, self.entries)
+        entry = dict(action=action, **{k: str(v) if isinstance(v, Path) else v for k, v in fields.items()})
+        with self.lock:
+            self.entries.append(entry)
+            write_json(self.path, self.entries)
+        return entry
+
+    def drop(self, entry):
+        with self.lock:
+            self.entries = [e for e in self.entries if e is not entry]
+            write_json(self.path, self.entries)
 
     def homes(self):
         works = {self.work, *(Path(e["path"]) for e in self.entries if e["action"] == "work")}
         return [home for work in works for home in work.glob("codexhome-*")]
+
+    def held(self):
+        """(where it was, where it is kept) for every path of the user's that this run still holds."""
+        return [(e["path"], e["saved"]) for e in self.entries if e["action"] == "hide" and os.path.lexists(e["saved"])]
+
+    def alive(self):
+        """The agent processes this run started that are still running: same id, same start time."""
+        return [e["pid"] for e in self.entries if e["action"] == "child" and e.get("started")
+                and started(e["pid"]) == e["started"]]
 
     def undo(self):
         # Copied credentials go first, whatever else fails (a full disk can stop the journal write).
@@ -229,6 +292,14 @@ class Journal:
                 erase(home)
             except OSError as exc:
                 LOG.error("CLEANUP REQUIRED: delete %s (copied Codex credentials): %s", home, exc)
+        running = self.alive()
+        if running:
+            # Never restore files or erase folders under an agent that still works on them, and never
+            # signal a process from a record: the user stops it.
+            LOG.error("CLEANUP REQUIRED: an agent of the interrupted run is still running (process %s). Stop it "
+                      "(kill %s), then run --cleanup again. Nothing was restored.",
+                      ", ".join(map(str, running)), " ".join(map(str, running)))
+            return False
         pending = []
         for entry in reversed(self.entries):
             try:
@@ -236,8 +307,9 @@ class Journal:
             except (OSError, subprocess.SubprocessError, ValueError) as exc:
                 LOG.error("CLEANUP REQUIRED: %s: %s", entry, exc)
                 pending.append(entry)
-        self.entries = pending[::-1]
-        write_json(self.path, self.entries)
+        with self.lock:
+            self.entries = pending[::-1]
+            write_json(self.path, self.entries)
         return not pending and not self.homes()
 
     def undo_one(self, e):
@@ -247,7 +319,16 @@ class Journal:
                 raise ValueError(f"Not a work area of this harness: {path}")
             erase(path)
         elif action == "trust":
-            trust(path, Path(e["home"]), False, created=e["created"], stage=e.get("stage"))
+            trust(path, Path(e["home"]), False, created=e["created"], stage=e.get("stage"), block=e.get("block"))
+        elif action == "sessions":
+            # Grok keeps one folder per working folder, named after it. Only the ones named after
+            # this run's own trial folders go.
+            works = {Path(e["work"]), Path(os.path.realpath(e["work"]))}
+            for folder in sorted(path.iterdir()) if path.is_dir() else []:
+                named = Path(urllib.parse.unquote(folder.name))
+                if named.is_absolute() and ".." not in named.parts and any(
+                        named != work and named.is_relative_to(work) for work in works):
+                    erase(folder)
         elif action == "mkdir":
             if path.is_dir() and not any(path.iterdir()):
                 path.rmdir()
@@ -266,16 +347,25 @@ class Journal:
             erase(outbound)
             erase(inbound)
             if os.path.lexists(holding):
-                if os.path.lexists(saved):
-                    erase(holding)  # The complete copy was published before disposal started.
-                elif os.path.lexists(path):
+                # Across disks the original waits here while its copy is made. It goes only when the
+                # copy at `saved` is this run's own, complete copy: anything else there is not ours.
+                if os.path.lexists(saved) and same(holding, saved):
+                    erase(holding)
+                elif not os.path.lexists(path):
+                    exclusive_move(holding, path)
+                elif not os.path.lexists(saved):
                     move(holding, saved, outbound)
                 else:
-                    exclusive_move(holding, path)
+                    raise FileExistsError(f"RESTORE CONFLICT: kept the original at {holding}; {path} and {saved} "
+                                          "both exist and neither is its copy")
             if os.path.lexists(saved):
-                if os.path.lexists(path):
-                    raise FileExistsError(f"RESTORE CONFLICT: kept {saved}; {path} exists")
-                move(saved, path, inbound)
+                if not os.path.lexists(path):
+                    move(saved, path, inbound)
+                elif same(saved, path):
+                    erase(saved)  # the restore was complete: only the kept copy was left to remove
+                else:
+                    raise FileExistsError(f"RESTORE CONFLICT: {path} exists and differs from {saved}; kept both. "
+                                          "Remove the one you do not want, then run --cleanup again")
 
 
 def hide_paths(workspace, out, paths, journal):
@@ -294,8 +384,8 @@ def hide_paths(workspace, out, paths, journal):
         src, saved = workspace / rel, out / "hidden" / rel
         if os.path.lexists(saved):
             raise FileExistsError(f"Hidden copy already exists: {saved}")
-        if subprocess.run(["git", "-C", workspace, "rev-parse", "--is-inside-work-tree"],
-                          capture_output=True).returncode == 0:
+        if subprocess.run(["git", "--no-optional-locks", "-C", workspace, "rev-parse", "--is-inside-work-tree"],
+                          capture_output=True, env=cc.git_env()).returncode == 0:
             listing = git(workspace, "--literal-pathspecs", "ls-files", "-v", "-z", "--", rel)
             files = [s[2:] for s in listing.split("\0") if s and s[0].upper() != "S"]
             if files:
@@ -328,18 +418,18 @@ def run_config(spec, workspace, dest, path=None):
     dest.write_text("".join(line + "\n" for line in lines))
 
 
-def prepare_version(work, name, version, agents, codex_source, trust_file, journal, off):
+def prepare_version(work, name, version, agents, codex_source, trust_file, journal, off, plugin):
     """One test folder per version: a git repository of its own, the version's skills linked for
-    Codex and Grok, the installed plugin switched off for Grok, and the folder trusted in Grok
-    for the run. Each trial then works in a fresh subfolder of it."""
+    Codex and Grok, the plugin's own name and the installed ids switched off for Grok, and the
+    folder trusted in Grok for the run. Each trial then works in a fresh subfolder of it."""
     home = work / f"home-{name}"
     home.mkdir()
     git(home, "init", "-q")
     for folder in (home / ".agents/skills", home / ".grok/skills"):
         folder.mkdir(parents=True)
-        for skill in vs.skills(version["folder"]) if version["folder"] else []:
-            (folder / skill.name).symlink_to(skill)
-    names = sorted({plugin.split("@")[0] for plugin in off})
+        for skill, path in (vs.skills(version["folder"]) if version["folder"] else {}).items():
+            (folder / skill).symlink_to(path)
+    names = sorted({plugin, *(i.split("@")[0] for i in off)})
     (home / ".grok/config.toml").write_text("[plugins]\ndisabled = " + json.dumps(names) + "\n")
     if "codex" in agents:
         prepare_codex(codex_source, work / f"codexhome-{name}", off)
@@ -369,8 +459,10 @@ def stop_group(proc):
     proc.wait()
 
 
-def capture(argv, cwd, env, base, timeout, stop):
-    """A silent child, partial line or grandchild holding stdout must still time out."""
+def capture(argv, cwd, env, base, timeout, stop, journal=None):
+    """A silent child, partial line or grandchild holding stdout must still time out. The child is
+    written in the journal while it runs: a harness that is killed leaves it running, and nothing
+    is restored under it."""
     start = time.monotonic()
     expired = False
     rc = -1
@@ -382,6 +474,7 @@ def capture(argv, cwd, env, base, timeout, stop):
         except OSError as exc:
             err.write((str(exc) + "\n").encode())
         else:
+            child = journal.add("child", path=base, pid=proc.pid, started=started(proc.pid)) if journal else None
             with proc.stdout, selectors.DefaultSelector() as poll:
                 try:
                     poll.register(proc.stdout, selectors.EVENT_READ)
@@ -409,7 +502,11 @@ def capture(argv, cwd, env, base, timeout, stop):
                     rc = proc.wait()
                 except BaseException:
                     stop_group(proc)
+                    if child:
+                        journal.drop(child)
                     raise
+            if child:
+                journal.drop(child)
     elapsed = time.monotonic() - start
     with artifact(base, ".stderr").open("rb") as err, artifact(base, ".jsonl").open("rb") as raw:
         quota = any(QUOTA.search(line) for stream in (err, raw) for line in stream)
@@ -418,18 +515,26 @@ def capture(argv, cwd, env, base, timeout, stop):
     return dict(rc=rc, secs=round(elapsed, 2), status=status)
 
 
-def smoke_ok(answer, calls, skill, folder):
-    """The named skill resolves inside the version under test, and only there. For the no-plugin
-    arm (folder None) the check is the opposite: the skill cannot be loaded from anywhere."""
-    paths = {p for p in re.findall(r"""(?:^|[\s(`"'])(/[^\n`"'<>]*?/SKILL\.md)(?=$|[\s)`"',.;])""", answer)
+def smoke_ok(answer, calls, skill, folder, agent="claude", cwd=None):
+    """The named skill resolves inside the version under test, and only there. Codex and Grok list
+    no plugins, so for them a path in the answer is not enough: a tool call must have read that
+    version's SKILL.md. For the no-plugin arm (folder None) the check is the opposite: there is an
+    answer, and the skill cannot be loaded from anywhere."""
+    paths = {os.path.expanduser(p) for p in re.findall(r"""(?:^|[\s(`"'])(~?/[^\n`"'<>]*?/SKILL\.md)(?=$|[\s)`"',.;])""", answer)
              if Path(p).parent.name == skill}
+    loads = [c for c in calls if loads_skill(c, skill) and succeeded(c)]
     if folder is None:
-        loaded = any(loads_skill(c, skill) and not c["error"] and c.get("exit_code") in (None, 0) for c in calls)
-        return not loaded and not any(Path(p).is_file() for p in paths)
-    if len(paths) != 1:
+        return bool(answer.strip()) and not loads and not any(Path(p).is_file() for p in paths)
+
+    def inside(path):
+        return path.is_file() and path.resolve().is_relative_to(Path(folder).resolve())
+
+    if len(paths) != 1 or not inside(Path(paths.pop())):
         return False
-    path = Path(paths.pop())
-    return path.is_file() and path.resolve().is_relative_to(Path(folder).resolve())
+    if canonical(agent) in SKILLS_ONLY:
+        read = [Path(os.path.expanduser(p)) for c in loads for p in skill_paths(c, skill)]
+        return any(inside(p if p.is_absolute() else Path(cwd or ".") / p) for p in read)
+    return True
 
 
 def snapshot(cwd, limit=5000):
@@ -453,14 +558,15 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         for rel, text in (files or {}).items():
             (cwd / rel).parent.mkdir(parents=True, exist_ok=True)
             (cwd / rel).write_text(text)
-        env = agent_env(run.work / "atlas.env")
+        env = agent_env(run.work / "atlas.env", run.env)
         if agent == "codex":
             env["CODEX_HOME"] = str(run.work / f"codexhome-{name}")
         argv = command(agent, prompt, cwd, version["folder"], run.workspace, run.models.get(agent), run.settings)
         LOG.info("Starting %s", base.name)
-        meta = dict(agent=agent, version=name, case=case, rep=rep, started=now())
-        meta.update(capture(argv, cwd, env, base, run.timeout, stop))
+        meta = dict(agent=agent, version=name, case=case, rep=rep, started=now(), machine=run.machine)
+        meta.update(capture(argv, cwd, env, base, run.timeout, stop, run.journal))
         record = parse(agent, artifact(base, ".jsonl"), artifact(base, ".times"))
+        meta["model"] = record.get("model") or run.effective[agent]
         if stop.is_set() and meta["status"] == "timeout" and meta["secs"] < run.timeout:
             # Cut by the run's own stop, not by its time limit: this trial has no result.
             LOG.info("STOPPED %s", base.name)
@@ -468,10 +574,14 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         write_json(artifact(base, ".record.json"), record)
         write_json(artifact(base, ".files.json"), snapshot(cwd))
         meta["isolated"] = isolation(agent, record, run.plugin, version["folder"], run.off)
-        if meta["status"] == "ok" and meta["isolated"] is False:
+        if meta["status"] == "ok" and not record["session_ok"]:
+            # Exit code 0 is no result: the stream must show that the session reached its end.
+            meta.update(status="error", reason="session")
+        elif meta["status"] == "ok" and meta["isolated"] is False:
             meta.update(status="error", reason="isolation")
-        elif case is None and meta["status"] == "ok" and not smoke_ok(record["answer"], record["calls"], skill,
-                                                                      version["folder"]):
+        elif case is None and meta["status"] == "ok" and not (
+                smoke_ok(record["answer"], record["calls"], skill, version["folder"], agent, cwd) if skill
+                else meta["isolated"] is True and bool(record["answer"].strip())):
             meta.update(status="error", reason="smoke")
     finally:
         erase(cwd)
@@ -485,10 +595,10 @@ def planned(run):
             for rep in range(run.reps) for name in run.versions]
 
 
-def counts(run):
+def counts(out, plan):
     done = Counter()
-    for agent, name, case, rep in planned(run):
-        path = run.out / "raw" / "runs" / f"{agent}-{name}-{case}-r{rep}.meta.json"
+    for agent, name, case, rep in plan:
+        path = out / "raw" / "runs" / f"{agent}-{name}-{case}-r{rep}.meta.json"
         if path.exists():
             done[load_json(path)["status"]] += 1
     return dict(done)
@@ -502,13 +612,14 @@ def jobs(run, stop):
             if run.skip_smoke:
                 continue
             base = run.out / "raw" / "smoke" / f"{agent}-{name}"
-            meta, record = trial(run, base, agent, name, None, 0, SMOKE.format(skill=run.smoke_skill), stop,
-                                 skill=run.smoke_skill)
+            prompt = SMOKE.format(skill=run.smoke_skill) if run.smoke_skill else READY
+            meta, record = trial(run, base, agent, name, None, 0, prompt, stop, skill=run.smoke_skill)
             smoke[f"{agent}/{name}"] = meta["status"]
             if meta["status"] != "ok":
                 failed_smoke.add((agent, name))
                 LOG.error("SMOKE FAILED %s: %s", base.name, record["answer"] or "(empty answer)")
-    update(run.out, smoke=smoke if not run.skip_smoke else None)
+    if not run.skip_smoke:
+        update(run.out, smoke={**(load_json(run.out / "manifest.json").get("smoke") or {}), **smoke})
 
     def paired(agent, case, rep):
         for name in run.versions:
@@ -517,14 +628,20 @@ def jobs(run, stop):
             base = run.out / "raw" / "runs" / f"{agent}-{name}-{case['id']}-r{rep}"
             path = artifact(base, ".meta.json")
             if path.exists():
-                previous = load_json(path)["status"]
-                if previous == "ok" or (previous != "skipped" and not run.retry_failed):
+                try:
+                    previous = load_json(path)["status"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    previous = None
+                # A result stands when its evidence does: an `ok` marker without its stream record
+                # and its file listing is run again, like a trial that never ran.
+                if (previous == "ok" and evidence(base) is not None) or (
+                        previous not in (None, "ok", "skipped") and not run.retry_failed):
                     continue
                 path.unlink()
             if (agent, name) in failed_smoke:
                 # A planned trial always gets a result: this one says why it never ran.
                 write_json(path, dict(agent=agent, version=name, case=case["id"], rep=rep, started=now(),
-                                      rc=None, secs=0, status="skipped", reason="smoke"))
+                                      machine=run.machine, rc=None, secs=0, status="skipped", reason="smoke"))
                 continue
             trial(run, base, agent, name, case["id"], rep, suites.assemble(run.spec, case, run.workspace), stop,
                   files=case["files"])
@@ -535,7 +652,7 @@ def jobs(run, stop):
                        for agent in run.agents for case in run.cases for i in islice(count(), run.reps)]
             for future in concurrent.futures.as_completed(futures):
                 future.result()
-                update(run.out, counts=counts(run))
+                update(run.out, counts=counts(run.out, run.plan))
         finally:
             stop.set()
     return failed_smoke
@@ -590,23 +707,38 @@ def cli_version(agent):
     return text.strip().splitlines()[0] if text.strip() else None
 
 
-def default_out(plugin, suite, run_id=None):
-    """<plugin source>/.local/evals/<machine>/<run-id> in the plugin's main checkout when a
-    configured checkout holds the plugin; otherwise compound's own data folder. The machine tag is
-    in the path, so results from several machines merge without one overwriting another. A new
-    run's folder is created; a run id that is given must already be there."""
-    new = run_id is None
-    run_id = run_id or f"{time.strftime('%Y-%m-%d-%H%M')}-{suite}"
+def results_root(plugin, create):
+    """<plugin source>/.local/evals/<machine> in the plugin's main checkout when a configured
+    checkout holds the plugin; otherwise compound's own data folder. The machine tag is in the
+    path, so results from several machines merge without one overwriting another."""
     source = cc.plugin_source(plugin)
     if source:
-        folder = cc.local_dir(source[0], "evals", cc.machine(), run_id, create=new)
-    else:
-        folder = cc.data_dir(create=new) / "evals" / cc.safe_name(plugin) / cc.machine() / run_id
-    if new:
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    elif not folder.is_dir():
-        raise ValueError(f"No run {run_id} at {folder}")
-    return folder
+        return cc.local_dir(source[0], "evals", cc.machine(), create=create)
+    root = cc.data_dir(create=create) / "evals" / cc.safe_name(plugin) / cc.machine()
+    if create:
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root
+
+
+def default_out(plugin, suite=None, run_id=None):
+    """The results folder of a run. A new run gets a folder no other run has: the second it starts,
+    its suite and a random suffix, made here and never shared. A run id that is given must exist."""
+    if run_id:
+        if Path(run_id).name != run_id or run_id in (".", ".."):
+            raise ValueError(f"Not a run id: {run_id}")
+        folder = results_root(plugin, False) / run_id
+        if not folder.is_dir():
+            raise ValueError(f"No run {run_id} at {folder}")
+        return folder
+    root = results_root(plugin, True)
+    for _ in range(50):
+        folder = root / f"{time.strftime('%Y-%m-%d-%H%M%S')}-{suite}-{secrets.token_hex(2)}"
+        try:
+            folder.mkdir(mode=0o700)
+            return folder
+        except FileExistsError:
+            continue
+    raise RuntimeError(f"Could not make a new results folder in {root}")
 
 
 def arguments(argv=None):
@@ -652,29 +784,42 @@ def arguments(argv=None):
             p.error("--model takes AGENT=MODEL")
         args.models[canonical(agent)] = model
     args.also_disable = sorted({i for value in args.also_disable for i in value.split(",") if i})
-    args.primary = canonical(args.primary) if args.primary else args.agents[0]
-    if args.primary not in args.agents:
-        p.error("--primary names an agent that is not in --agents")
+    args.primary = canonical(args.primary) if args.primary else None
     return args
 
 
-def execute(args, journal, stop):
-    run = args
+def overlaps(a, b):
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
+def check_folders(run, out, unresolved):
+    """What can be said about --workspace and the results folder before anything is made."""
+    run.given_workspace = run.workspace.expanduser().absolute() if run.workspace else None
+    run.workspace = run.given_workspace.resolve() if run.given_workspace else None
+    if run.workspace is None:
+        return
+    if not run.workspace.is_dir():
+        raise ValueError(f"No workspace folder at {run.given_workspace}")
+    if (out or results_root(run.plugin, False)).is_relative_to(run.workspace):
+        raise ValueError("Keep the results folder outside the workspace: pass --out (the agents must not find earlier results)")
+    for item in unresolved:
+        if any(overlaps(Path(path), run.workspace) for path in item["paths"]):
+            raise ValueError(f"An interrupted run still holds files of this workspace in {item['out']}/hidden: "
+                             "run --cleanup and resolve what it reports, then start again")
+
+
+def plan_run(run):
+    """Read the cases file (once) and settle what the run is, without creating anything: a command
+    that is refused leaves nothing behind."""
     run.spec = suites.load_suite(run.cases_given)
-    given_cases, run.cases_path = run.cases_given, run.cases_given.resolve()
-    given_workspace = run.workspace.expanduser().absolute() if run.workspace else None
-    run.workspace = given_workspace.resolve() if given_workspace else None
-    if run.workspace and (not run.workspace.is_dir() or run.out.is_relative_to(run.workspace)):
-        raise ValueError("Use an existing workspace, and keep the results folder outside it: pass --out "
-                         "(the agents must not find earlier results)")
-    specs = vs.parse_specs(run.versions)
-    run.baseline = run.baseline or next(iter(specs))
-    if run.baseline not in specs:
+    run.cases_path = run.cases_given.resolve()
+    run.specs = vs.parse_specs(run.versions)
+    if run.baseline and run.baseline not in run.specs:
         raise ValueError(f"--baseline names no version: {run.baseline}")
     cases = run.spec["cases"]
     ids = [c["id"] for c in cases]
-    stems = {f"{v}-{i}" for v in specs for i in ids}
-    if len(stems) != len(specs) * len(ids):
+    stems = {f"{v}-{i}" for v in run.specs for i in ids}
+    if len(stems) != len(run.specs) * len(ids):
         raise ValueError("Version and case names produce duplicate run filenames")
     if run.only_cases:
         wanted = set(run.only_cases.split(","))
@@ -688,8 +833,11 @@ def execute(args, journal, stop):
     run.cases = cases
     for case in cases:
         suites.assemble(run.spec, case, run.workspace)  # a suite that names {workspace} needs one
+    run.env = {key: suites.fill(value, run.workspace) for key, value in run.spec["env"].items()}
+    source = cc.plugin_source(run.plugin)
+    run.source_repo = vs.checkout(run.repo) if run.repo else (source[1] if source else None)
     if run.workspace:
-        for key, root in ((given_cases, given_workspace), (run.cases_path, run.workspace)):
+        for key, root in ((run.cases_given, run.given_workspace), (run.cases_path, run.workspace)):
             if key.is_relative_to(root):
                 folder = key.parent.relative_to(root)
                 if not folder.parts:
@@ -701,7 +849,21 @@ def execute(args, journal, stop):
                     if (run.workspace / rel).is_symlink():
                         break
                 run.hide.append(str(rel))
-        source = cc.plugin_source(run.plugin)
+        # Hiding moves files and marks them in the git index of the folder they are in. That is
+        # never done to the checkout of the plugin under test.
+        tops = {source[1]} if source else set()
+        tops |= {run.source_repo} if run.source_repo else set()
+        for spec in run.specs.values():
+            if spec["kind"] == "path":
+                folder = Path(spec["path"]).expanduser().resolve()
+                try:
+                    tops.add(Path(git(folder, "rev-parse", "--show-toplevel")).resolve())
+                except (subprocess.CalledProcessError, OSError):
+                    tops.add(folder)
+        for top in tops:
+            if run.workspace.is_relative_to(top) or any(overlaps((run.workspace / h).resolve(), top) for h in run.hide):
+                raise ValueError(f"The workspace, or a path to hide, lies inside the checkout of the plugin under test "
+                                 f"({top}). Use a copy of that folder as the workspace")
         for local in {run.workspace / cc.LOCAL, *([source[0] / cc.LOCAL] if source else [])}:
             if local.is_dir() and local.is_relative_to(run.workspace):
                 rel = local.relative_to(run.workspace)
@@ -711,62 +873,110 @@ def execute(args, journal, stop):
     elif run.hide:
         raise ValueError("--hide names paths inside --workspace: give one")
     run.hide = sorted(set(run.hide))
-    repo = None
-    if any(s["kind"] == "ref" for s in specs.values()):
-        source = cc.plugin_source(run.plugin)
-        repo = Path(git(run.repo, "rev-parse", "--show-toplevel")).resolve() if run.repo else (
-            source[1] if source else None)
     codex_source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
-    codex_text = (codex_source / "config.toml").read_text() if (codex_source / "config.toml").is_file() else ""
-    run.off = vs.disabled_ids(run.plugin, codex_text, run.also_disable)
+    run.codex_source = codex_source
+    run.codex_text = (codex_source / "config.toml").read_text() if (codex_source / "config.toml").is_file() else ""
+    run.off = vs.disabled_ids(run.plugin, run.codex_text, run.also_disable)
+    if "codex" in run.agents:
+        codex_config(run.codex_text, run.off)  # a config this harness cannot edit stops the run here
     run.settings = claude_settings(run.off)
+    run.machine = cc.machine()
+    run.effective = {a: run.models.get(a) or DEFAULT_MODEL.get(a) or (tomllib.loads(run.codex_text).get("model")
+                                                                        if a == "codex" else None) or "default"
+                     for a in run.agents}
 
+
+FIXED = (("harness", "the harness version"), ("plugin", "the plugin"), ("suite", "the suite"), ("machine", "the machine"),
+         ("workspace", "the workspace"), ("cases_sha256", "the cases file"), ("case_ids", "the selected cases"),
+         ("split", "the split"), ("reps", "the repeats"), ("hide", "the hidden paths"), ("also_disable", "the plugins switched off"))
+
+
+def same_setup(old, fixed, recorded, described):
+    """A results folder holds one experiment. A later start may add an agent; anything else that
+    differs from the plan the folder records is another experiment."""
+    def refuse(what):
+        raise ValueError(f"This results folder holds a run with another setup ({what} changed): use a fresh results folder")
+    for key, what in FIXED:
+        if old.get(key) != fixed[key]:
+            refuse(what)
+    shape = lambda versions: {n: (v.get("kind"), v.get("commit"), v.get("tree_sha256")) for n, v in versions.items()}
+    if shape(old.get("versions", {})) != shape(recorded):
+        refuse("the versions")
+    for agent, now_ in described.items():
+        before = old.get("agents", {}).get(agent)
+        if before and before.get("model") != now_["model"]:
+            refuse(f"the model of {agent}")
+        if before and before.get("cli") != now_["cli"]:
+            refuse(f"the CLI version of {agent}")
+
+
+def execute(run, journal, stop):
+    run.journal = journal
     run.work = journal.work
     journal.add("work", path=run.work)
     erase(run.work)
     run.work.mkdir(mode=0o700, parents=True)
-    run.versions = {name: vs.resolve(spec, run.plugin, repo, run.work / "versions" / name)
-                    for name, spec in specs.items()}
+    run.versions = {name: vs.resolve(spec, run.plugin, run.source_repo, run.work / "versions" / name)
+                    for name, spec in run.specs.items()}
     digests = {name: vs.tree_digest(v["folder"]) for name, v in run.versions.items()}
     recorded = {name: dict(vs.recorded(v), tree_sha256=digests[name]) for name, v in run.versions.items()}
-    with_skills = [v for v in run.versions.values() if v["folder"] and vs.skills(v["folder"])]
+    found = {name: vs.skills(v["folder"]) for name, v in run.versions.items() if v["folder"]}
+    bare = sorted(name for name, skills in found.items() if not skills)
+    if bare and set(run.agents) & set(SKILLS_ONLY):
+        raise ValueError(f"{run.plugin} has no skill in version {', '.join(bare)}. Codex and Grok load a plugin's skills "
+                         "and nothing else of it, so they cannot measure this plugin: run it with --agents claude")
     if not run.skip_smoke:
-        if not run.smoke_skill and with_skills:
-            run.smoke_skill = vs.skills(with_skills[0]["folder"])[0].name
         if not run.smoke_skill:
-            raise ValueError("No version has a skill to check: pass --smoke-skill, or --skip-smoke")
-        for name, v in run.versions.items():
-            if v["folder"] and not (v["folder"] / "skills" / run.smoke_skill / "SKILL.md").is_file():
+            run.smoke_skill = next((next(iter(skills)) for skills in found.values() if skills), None)
+        for name, skills in found.items():
+            if run.smoke_skill and run.smoke_skill not in skills:
                 raise ValueError(f"Version {name} has no skill named {run.smoke_skill}: pass --smoke-skill")
+        if not run.smoke_skill and set(run.agents) & set(SKILLS_ONLY):
+            raise ValueError("No version has a skill to check: pass --smoke-skill, or --skip-smoke")
+    # A copy of one of the plugin's skills in a user-scope skill folder loads in every arm, whatever
+    # this run switches off.
+    copies = vs.user_copies({skill for skills in found.values() for skill in skills})
+    for copy in copies:
+        LOG.warning("%s holds a copy of %s: it loads in every arm, so the isolation gate will fail. Move it away for "
+                    "the run.", copy["folder"], ", ".join(copy["skills"]))
 
-    inputs = dict(plugin=run.plugin, suite=run.spec["suite"], workspace=str(run.workspace) if run.workspace else None,
-                  cases_sha256=hashlib.sha256(run.cases_path.read_bytes()).hexdigest(), models=run.models,
-                  hide=run.hide, also_disable=run.also_disable)
     path = run.out / "manifest.json"
     old = load_json(path) if path.exists() else {}
+    described = {a: dict(cli=cli_version(a), model=run.effective[a]) for a in run.agents}
+    fixed = dict(harness=HARNESS, plugin=run.plugin, suite=run.spec["suite"], machine=run.machine,
+                 workspace=str(run.workspace) if run.workspace else None, cases_sha256=run.spec["sha256"],
+                 case_ids=[c["id"] for c in run.cases], split=run.split, reps=run.reps, hide=run.hide,
+                 also_disable=run.also_disable)
     if old:
-        if any(old.get(k) != v for k, v in inputs.items()):
-            raise ValueError("Experiment inputs changed; use a fresh results folder")
-        if {n: (v.get("kind"), v.get("commit"), v.get("tree_sha256")) for n, v in old.get("versions", {}).items()} != {
-                n: (v.get("kind"), v.get("commit"), v.get("tree_sha256")) for n, v in recorded.items()}:
-            raise ValueError("The versions changed; use a fresh results folder")
+        same_setup(old, fixed, recorded, described)
+    run.baseline = run.baseline or old.get("baseline") or next(iter(run.specs))
+    agents = {**old.get("agents", {}), **described}
+    run.primary = run.primary or old.get("primary") or run.agents[0]
+    if run.primary not in agents:
+        raise ValueError("--primary names an agent that is not in this run")
+    # The plan: the exact trials of this experiment, fixed before the first one starts. Scoring
+    # reads these and nothing else.
+    run.plan = [list(key) for key in planned(run)]
+    plan = [key for key in old.get("plan", []) if key[0] not in run.agents] + run.plan
     for folder in ("raw/smoke", "raw/runs", "derived"):
         (run.out / folder).mkdir(parents=True, exist_ok=True)
-    update(run.out, run_id=run.out.name, machine=cc.machine(), harness=HARNESS, scorer=run.spec["scorer"],
-           status="running", complete=False, started=old.get("started") or now(), ended=None, error=None,
-           versions=recorded, baseline=run.baseline, primary=run.primary,
-           agents={a: dict(cli=cli_version(a), model=run.models.get(a) or DEFAULT_MODEL.get(a)
-                           or (tomllib.loads(codex_text).get("model") if a == "codex" else None) or "default")
-                   for a in run.agents},
-           reps=run.reps, cases=len(cases), case_ids=[c["id"] for c in cases], planned=len(planned(run)),
-           cases_path=str(run.cases_path), disabled=run.off, work=str(run.work), counts=counts(run), **inputs)
+    update(run.out, run_id=run.out.name, scorer=run.spec["scorer"], status="running", complete=False,
+           started=old.get("started") or now(), ended=None, error=None, versions=recorded, baseline=run.baseline,
+           primary=run.primary, agents=agents, cases=len(run.cases), plan=plan, planned=len(plan),
+           cases_path=str(run.cases_path), disabled=run.off, work=str(run.work), counts=counts(run.out, plan),
+           user_skill_copies=[*old.get("user_skill_copies", []), *(c for c in copies if c not in old.get("user_skill_copies", []))],
+           versions_changed=None, cases_sha256_end=None, **fixed)
 
     run_config(run.spec, run.workspace, run.work / "atlas.env")
     grok_home = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok")
+    if "grok" in run.agents:
+        journal.add("sessions", path=grok_home / "sessions", work=run.work)
     for name, version in run.versions.items():
-        prepare_version(run.work, name, version, run.agents, codex_source, grok_home / "trusted_folders.toml",
-                        journal, run.off)
+        prepare_version(run.work, name, version, run.agents, run.codex_source, grok_home / "trusted_folders.toml",
+                        journal, run.off, run.plugin)
     if run.hide:
+        LOG.info("Holding %s of the workspace in %s until the run ends. If the run is killed, `--cleanup` puts "
+                 "them back.", ", ".join(run.hide), run.out / "hidden")
         hide_paths(run.workspace, run.out, run.hide, journal)
     smoke = jobs(run, stop)
     changed = sorted(name for name, v in run.versions.items() if vs.tree_digest(v["folder"]) != digests[name])
@@ -774,12 +984,15 @@ def execute(args, journal, stop):
     # machine stays changed no longer than the trials need.
     if not journal.undo():
         raise RuntimeError("Cleanup incomplete; resolve the reported conflict and run --cleanup")
-    described = load_json(path)["agents"]
-    for record in sorted((run.out / "raw").glob("*/*.record.json")):
-        seen = load_json(record)
-        if seen.get("model") and seen["agent"] in described:
-            described[seen["agent"]].setdefault("model_id", seen["model"])  # what the CLI's own stream names
-    update(run.out, counts=counts(run), versions_changed=changed, agents=described,
+    seen = {}
+    for agent, name, case, rep in plan:
+        meta = run.out / "raw" / "runs" / f"{agent}-{name}-{case}-r{rep}.meta.json"
+        if meta.exists() and load_json(meta).get("model"):
+            seen.setdefault(agent, set()).add(load_json(meta)["model"])
+    for agent, models in seen.items():
+        agents[agent]["model_id"] = ", ".join(sorted(models))  # what the CLI's own stream names
+    # The end-of-run verification: without these two fields the run is never complete.
+    update(run.out, counts=counts(run.out, plan), versions_changed=changed, agents=agents,
            cases_sha256_end=hashlib.sha256(run.cases_path.read_bytes()).hexdigest())
     import score
     score.finish(run.out, final=True)
@@ -790,29 +1003,62 @@ def execute(args, journal, stop):
     return summary(run, smoke)
 
 
-def registry():
+def registry(create=True):
     folder = cc.state_dir() / "eval-runs"
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if create:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     return folder
 
 
-def recover_others(own):
+def registry_lock(folder):
+    fd = os.open(folder, os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    return fd
+
+
+def register(out, work):
+    """Write down that this results folder has a run in progress, for the next run to find if this
+    one is killed. One writer at a time: a staging file that another process sees was left by a kill."""
+    folder = registry()
+    entry = folder / (hashlib.sha256(os.fsencode(out)).hexdigest()[:16] + ".json")
+    fd = registry_lock(folder)
+    try:
+        write_json(entry, dict(out=str(out), work=str(work)))
+    finally:
+        os.close(fd)
+    return entry
+
+
+def recover_others():
     """Undo what a killed run left (Grok trust, credentials, hidden files, its work area),
-    whatever its results folder, and say in its manifest that it was interrupted."""
-    for entry in registry().glob("*.json"):
+    whatever its results folder, and say in its manifest that it was interrupted. Returns the
+    runs that could not be undone, each with the paths it still holds. Creates nothing."""
+    folder = registry(create=False)
+    if not folder.is_dir():
+        return []
+    fd = registry_lock(folder)
+    try:
+        for stale in folder.glob("*.json.*.tmp"):
+            stale.unlink(missing_ok=True)  # a registration cut short: that run had changed nothing yet
+    finally:
+        os.close(fd)
+    unresolved = []
+    for entry in sorted(folder.glob("*.json")):
         try:
             data = load_json(entry)
             out = Path(data["out"])
-        except (OSError, ValueError, KeyError):
-            continue
-        if out == own:
+        except (OSError, ValueError, KeyError, TypeError):
+            LOG.warning("Registry entry %s cannot be read; delete it if no run of yours was interrupted", entry)
+            unresolved.append(dict(out=entry, paths=[]))
             continue
         if not out.is_dir():
             LOG.warning("Interrupted run %s is not reachable; run --cleanup --out on it", out)
+            unresolved.append(dict(out=out, paths=[]))
             continue
         info = out.stat()
         if info.st_uid != os.getuid() or info.st_mode & 0o077 or not (out / "journal.json").is_file():
             LOG.warning("Skipping registry entry %s: not a private run folder", out)
+            unresolved.append(dict(out=out, paths=[]))
             continue
         with (out / ".lock").open("a") as lock:
             try:
@@ -820,71 +1066,94 @@ def recover_others(own):
             except OSError:
                 continue  # still running
             LOG.warning("Cleaning up an interrupted run in %s", out)
-            if Journal(out, data.get("work")).undo():
+            journal = Journal(out, data.get("work"))
+            for path, saved in journal.held():
+                LOG.warning("It holds %s in %s", path, saved)
+            if journal.undo():
                 mark_stopped(out, "interrupted")
                 entry.unlink(missing_ok=True)
+            else:
+                for path, saved in journal.held():
+                    LOG.error("Still held: %s in %s", path, saved)
+                unresolved.append(dict(out=out, paths=[e["path"] for e in journal.entries if e["action"] in ("hide", "index")]))
+    return unresolved
 
 
 def main(argv=None):
     args = arguments(argv)
     os.umask(0o077)  # transcripts hold what the agents read
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    # First, before any path of this run is looked up: a killed run may hold the very cases file.
+    unresolved = recover_others()
     if args.cleanup and not (args.out or args.resume):
-        logging.basicConfig(level=logging.INFO, format="%(message)s")
-        recover_others(None)
-        return 0
-    if not args.cleanup:
-        args.cases_given = suites.find_cases(args.cases)
-    if args.out:
-        args.out = args.out.expanduser().resolve()
-    elif args.resume:
-        args.out = default_out(args.plugin, "", args.resume)
+        if unresolved:
+            LOG.error("%d interrupted run%s could not be cleaned up: see above", len(unresolved), "" if len(unresolved) == 1 else "s")
+        return 1 if unresolved else 0
+    out = args.out.expanduser().resolve() if args.out else default_out(args.plugin, run_id=args.resume) if args.resume else None
+    planned_before = False
+    if args.cleanup:
+        if not out.is_dir():
+            raise ValueError(f"No results folder at {out}")
     else:
-        args.out = default_out(args.plugin, suites.load_suite(args.cases_given)["suite"])
-    args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if args.out.stat().st_uid != os.getuid():
-        sys.exit(f"Run stopped: {args.out} belongs to another user")
-    args.out.chmod(0o700)
-    logging.basicConfig(level=logging.INFO, format="%(message)s",
-                        handlers=[logging.StreamHandler(), logging.FileHandler(args.out / "progress.log")])
-    with (args.out / ".lock").open("a") as lock:
+        check_folders(args, out, unresolved)
+        if args.out:
+            cc.ensure_ignored(out)  # inside a git checkout, results go only where git ignores them
+        if out is None or not out.exists():
+            # A new folder has nothing to recover: check the whole command before making it.
+            args.cases_given = suites.find_cases(args.cases)
+            plan_run(args)
+            planned_before = True
+            out = default_out(args.plugin, args.spec["suite"]) if out is None else out
+            out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    args.out = out
+    if out.stat().st_uid != os.getuid():
+        sys.exit(f"Run stopped: {out} belongs to another user")
+    out.chmod(0o700)
+    record = logging.FileHandler(out / "progress.log")
+    record.setFormatter(logging.Formatter("%(message)s"))
+    logging.getLogger().addHandler(record)
+    with (out / ".lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            sys.exit(f"Run stopped: another run is using {args.out}")
-        old = load_json(args.out / "manifest.json") if (args.out / "manifest.json").exists() else {}
-        journal = Journal(args.out, old.get("work"))
+            sys.exit(f"Run stopped: another run is using {out}")
+        old = load_json(out / "manifest.json") if (out / "manifest.json").exists() else {}
+        journal = Journal(out, old.get("work"))
         stop = threading.Event()
 
         def interrupt(sig, frame):
             stop.set()
             raise KeyboardInterrupt
 
-        for sig in (signal.SIGINT, signal.SIGTERM):
+        signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+        for sig in signals:
             signal.signal(sig, interrupt)
         atexit.register(journal.undo)
-        entry = registry() / (hashlib.sha256(os.fsencode(args.out)).hexdigest()[:16] + ".json")
+        entry = None
         try:
-            recover_others(args.out)
             if not journal.undo():
                 return 1
-            mark_stopped(args.out, "interrupted")  # this folder's own earlier run, if it was killed
-            write_json(entry, dict(out=str(args.out), work=str(journal.work)))
+            mark_stopped(out, "interrupted")  # this folder's own earlier run, if it was killed
             if args.cleanup:
                 return 0
+            entry = register(out, journal.work)
             try:
+                if not planned_before:
+                    args.cases_given = suites.find_cases(args.cases)
+                    plan_run(args)
                 return execute(args, journal, stop)
             except KeyboardInterrupt:
-                mark_stopped(args.out, "interrupted")
+                mark_stopped(out, "interrupted")
                 raise
             except Exception as exc:
-                mark_stopped(args.out, "failed", error=f"{type(exc).__name__}: {exc}")
+                mark_stopped(out, "failed", error=f"{type(exc).__name__}: {exc}")
                 raise
         finally:
-            for sig in (signal.SIGINT, signal.SIGTERM):
+            for sig in signals:
                 signal.signal(sig, signal.SIG_IGN)
             clean = journal.undo()
             atexit.unregister(journal.undo)
-            if clean:
+            if clean and entry:
                 entry.unlink(missing_ok=True)
             if not clean:
                 raise RuntimeError("Cleanup incomplete; resolve the reported conflict and run --cleanup")

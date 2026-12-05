@@ -8,8 +8,8 @@ The report is never published: the command always runs with --no-publish. Standa
 """
 import argparse
 import fcntl
-import hashlib
 import logging
+import math
 import os
 from pathlib import Path
 import re
@@ -24,12 +24,13 @@ import compound_config as cc
 import run as harness
 import score
 import versions as vs
-from agents import HARNESS, agent_env, load_json, now, write_json, write_jsonl
+from agents import HARNESS, agent_env, load_json, now, write_jsonl
 
 SUITE = "plugin-eval"
 RESULT = "aggregate-result.json"
-# The wrapper owns where results go and whether they leave the computer.
-OWNED = ("--no-publish", "--publish-report", "--output-dir", "--json", "--report")
+NATIVE = (RESULT, "result.json", "report.html")  # what the native command writes into <out>/raw
+# The wrapper owns where results go, whether they leave the computer, and what the run may cost.
+OWNED = ("--no-publish", "--publish-report", "--output-dir", "--json", "--report", "--max-cost-usd")
 LOG = logging.getLogger("evals")
 
 
@@ -37,20 +38,50 @@ def command(folder, raw, max_cost, extra=(), trust=False):
     """The native command for one plugin folder. Never publishes, and writes only below `raw`."""
     for flag in extra:
         if flag.split("=")[0] in OWNED:
-            raise ValueError(f"{flag.split('=')[0]} is set by this wrapper: results stay in the results folder, unpublished")
+            raise ValueError(f"{flag.split('=')[0]} is set by this wrapper: results stay in the results folder, unpublished, "
+                             "under the wrapper's own cost ceiling")
+    if not (isinstance(max_cost, (int, float)) and math.isfinite(max_cost) and max_cost > 0):
+        raise ValueError("--max-cost-usd takes a positive, finite number of dollars")
     return ["claude", "plugin", "eval", str(folder), "--no-publish", "--output-dir", str(raw),
             "--json", str(raw / "result.json"), "--max-cost-usd", f"{max_cost:g}",
             *(["--trust-plugin"] if trust else []), *extra]
 
 
+def declared(result):
+    """How many arm runs a native result says it holds (cases x arms x repeats), or None when it
+    does not have the shape of a result."""
+    cases, suite = (result.get("cases"), result.get("suite")) if isinstance(result, dict) else (None, None)
+    if not isinstance(cases, list) or not cases or not isinstance(suite, dict):
+        return None
+    arms = 2 if suite.get("ablation") == "with-without" else 1
+    total = 0
+    for case in cases:
+        runs = case.get("runsPerCase") if isinstance(case, dict) else None
+        if not (isinstance(runs, int) and runs > 0 and isinstance(case.get("name"), str) and isinstance(case.get("arms"), dict)
+                and all(isinstance(v, list) for v in case["arms"].values())):
+            return None
+        total += runs * arms
+    return total
+
+
 def import_result(out, plugin, name, version, exit_code=None, started=None):
     """Turn the native result in <out>/raw into manifest.json, derived/ rows and a short report.
-    The arm with the plugin is the version; the arm without it is the version `none`."""
+    The arm with the plugin is the version; the arm without it is the version `none`. The import
+    is complete only when the native command ended with exit code 0 and the result holds every
+    arm run it declares."""
     out = Path(out)
     path = out / "raw" / RESULT
     if not path.is_file():
         raise ValueError(f"No {RESULT} in {out / 'raw'}: the native run wrote no result (exit code {exit_code})")
     result = load_json(path)
+    expected = declared(result)
+    if expected is None:
+        raise ValueError(f"{path} does not have the shape of a `claude plugin eval` result (a suite, and cases with their "
+                         "arms and runs): nothing to import")
+    source = [p for p in result["suite"].get("plugins") or [] if isinstance(p, dict)]
+    if plugin not in [p.get("name") for p in source]:
+        raise ValueError(f"The result in {path} is for {', '.join(str(p.get('name')) for p in source) or 'no plugin'}, "
+                         f"not for {plugin}")
     head = dict(run_id=out.name, machine=cc.machine(), plugin=plugin, suite=SUITE)
     arms = {"with": name, "without": "none"}
     trials, rows = [], []
@@ -71,11 +102,17 @@ def import_result(out, plugin, name, version, exit_code=None, started=None):
     used = [v for v in arms.values() if any(t["version"] == v for t in trials)]
     partial = bool(result.get("partial"))
     broken = sum(t["status"] != "ok" for t in trials)
-    shares = score.case_shares(rows, "claude")
+    problem = (result.get("partialReason") or "the native run stopped early" if partial else
+               f"{len(trials)} arm runs in a result that declares {expected}" if len(trials) != expected else
+               "imported without the native command's exit code: whether it ran to its end is not known" if exit_code is None else
+               f"the native command ended with exit code {exit_code}: a case scored below the threshold, or one did not "
+               "load or run (the native report says which)" if exit_code else None)
+    done = problem is None
+    shares = score.case_shares(rows, "claude", ("none", name))
     cmp = score.compare_cases(shares, "none", name) if "none" in used else None
     verdicts = []
     if cmp:
-        label, reason = score.label(cmp, not partial and not broken)
+        label, reason = score.label(cmp, done and not broken)
         verdicts = [dict(agent="claude", baseline="none", version=name, label=label, reason=reason, wins=cmp["wins"],
                          losses=cmp["losses"], ties=cmp["ties"], p=cmp["p"], flips=cmp["flips"])]
     pairs = [dict(head, level="case", agent="claude", case=case, rep=None, a="none", b=name,
@@ -89,17 +126,17 @@ def import_result(out, plugin, name, version, exit_code=None, started=None):
     counts = {}
     for t in trials:
         counts[t["status"]] = counts.get(t["status"], 0) + 1
-    done = not partial and exit_code in (None, 0, 1)
     manifest = harness.update(
         out, **head, scorer=SUITE, harness=HARNESS, status="complete" if done else "failed", complete=done,
-        started=started or result.get("startedAt"), ended=now(), error=result.get("partialReason") if partial else None,
+        started=started or result.get("startedAt"), ended=now(), error=problem,
         versions={v: (dict(vs.recorded(version)) if v == name else dict(kind="none", commit=None, tree_sha256=None)) for v in used},
         baseline="none" if "none" in used else name, primary="claude",
         agents=dict(claude=dict(cli=result.get("claudeVersion"), model=", ".join(models) or "default")),
         reps=max([c.get("runsPerCase") or 1 for c in result.get("cases", [])], default=0),
         cases=len(result.get("cases", [])), case_ids=[c["name"] for c in result.get("cases", [])], counts=counts,
         verdicts=verdicts,
-        native=dict(exit_code=exit_code, partial=partial, partialReason=result.get("partialReason"),
+        native=dict(exit_code=exit_code, declared_runs=expected, plugins=source, root=result["suite"].get("root"),
+                    partial=partial, partialReason=result.get("partialReason"),
                     schemaVersion=result.get("schemaVersion"), costUsd=result.get("costUsd"),
                     durationSeconds=result.get("durationSeconds"), threshold=result.get("suite", {}).get("threshold"),
                     ablation=result.get("suite", {}).get("ablation"), **totals))
@@ -140,8 +177,10 @@ def arguments(argv=None):
     args = p.parse_args(argv)
     if args.import_only and not args.out:
         p.error("--import-only needs --out")
-    if args.max_cost_usd <= 0:
-        p.error("expected a positive --max-cost-usd")
+    try:
+        command(Path("."), Path("."), args.max_cost_usd, args.extra)  # refuse a flag or a ceiling before anything is touched
+    except ValueError as exc:
+        p.error(str(exc))
     return args
 
 
@@ -155,7 +194,7 @@ def execute(args, journal):
         raise ValueError("Give the version to test: the native command adds the arm without the plugin itself")
     repo = None
     if parsed["kind"] == "ref":
-        repo = Path(vs.git(args.repo, "rev-parse", "--show-toplevel")).resolve() if args.repo else (source[1] if source else None)
+        repo = vs.checkout(args.repo) if args.repo else (source[1] if source else None)
     raw = args.out / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     started = now()
@@ -164,23 +203,25 @@ def execute(args, journal):
     journal.add("work", path=journal.work)
     harness.erase(journal.work)
     journal.work.mkdir(mode=0o700, parents=True)
+    # The command runs on a copy of the version, like every trial of the harness.
     version = vs.resolve(parsed, args.plugin, repo, journal.work / "versions" / name)
     version["tree_sha256"] = vs.tree_digest(version["folder"])
     exit_code = None
     if not args.import_only:
-        for old in (RESULT, "result.json", "report.html"):
-            (raw / old).unlink(missing_ok=True)  # a result left by an earlier run here is not this run's
         (journal.work / "atlas.env").write_text("")
         argv = command(version["folder"], raw, args.max_cost_usd, args.extra, args.trust_plugin)
         LOG.info("Starting %s", " ".join(argv[:4]))
         proc = subprocess.Popen(argv, cwd=journal.work, env=agent_env(journal.work / "atlas.env"), start_new_session=True)
+        child = journal.add("child", path=raw, pid=proc.pid, started=harness.started(proc.pid))
         try:
             exit_code = proc.wait()
         except BaseException:
             harness.stop_group(proc)
+            journal.drop(child)
             raise
+        journal.drop(child)
         if vs.tree_digest(version["folder"]) != version["tree_sha256"]:
-            raise ValueError(f"The plugin folder changed during the run: {version['folder']}")
+            raise ValueError(f"The copy of the plugin changed during the run: {version['folder']}")
     manifest = import_result(args.out, args.plugin, name, version, exit_code, started)
     LOG.info("Report: %s", args.out / "report.md")
     for v in manifest["verdicts"]:
@@ -192,39 +233,54 @@ def execute(args, journal):
 def main(argv=None):
     args = arguments(argv)
     os.umask(0o077)
-    args.out = args.out.expanduser().resolve() if args.out else harness.default_out(args.plugin, SUITE)
-    args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
-    args.out.chmod(0o700)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    with (args.out / ".lock").open("a") as lock:
+    harness.recover_others()
+    if args.out:
+        out = args.out.expanduser().resolve()
+        held = out / "manifest.json"
+        if held.exists() and load_json(held).get("suite") != SUITE:
+            raise ValueError(f"{out} holds another kind of run: use a fresh results folder")
+        if not args.import_only and any((out / "raw" / name).exists() for name in NATIVE):
+            # Never delete or overwrite the result of an earlier run.
+            raise ValueError(f"{out / 'raw'} already holds a native result: every run gets a results folder of its own "
+                             "(leave --out out, or name a new folder)")
+        cc.ensure_ignored(out)
+        out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    else:
+        out = harness.default_out(args.plugin, SUITE)
+    args.out = out
+    out.chmod(0o700)
+    with (out / ".lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            sys.exit(f"Run stopped: another run is using {args.out}")
-        journal = harness.Journal(args.out)
+            sys.exit(f"Run stopped: another run is using {out}")
+        journal = harness.Journal(out)
 
         def interrupt(sig, frame):
             raise KeyboardInterrupt
 
-        signal.signal(signal.SIGTERM, interrupt)
-        entry = harness.registry() / (hashlib.sha256(os.fsencode(args.out)).hexdigest()[:16] + ".json")
+        signals = (signal.SIGTERM, signal.SIGHUP)
+        for sig in signals:
+            signal.signal(sig, interrupt)
+        entry = None
         try:
-            harness.recover_others(args.out)
             if not journal.undo():
                 return 1
-            harness.mark_stopped(args.out, "interrupted")
-            write_json(entry, dict(out=str(args.out), work=str(journal.work)))
+            harness.mark_stopped(out, "interrupted")
+            entry = harness.register(out, journal.work)
             try:
                 return execute(args, journal)
             except KeyboardInterrupt:
-                harness.mark_stopped(args.out, "interrupted")
+                harness.mark_stopped(out, "interrupted")
                 raise
             except Exception as exc:
-                harness.mark_stopped(args.out, "failed", error=f"{type(exc).__name__}: {exc}")
+                harness.mark_stopped(out, "failed", error=f"{type(exc).__name__}: {exc}")
                 raise
         finally:
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
-            if journal.undo():
+            for sig in signals:
+                signal.signal(sig, signal.SIG_IGN)
+            if journal.undo() and entry:
                 entry.unlink(missing_ok=True)
 
 

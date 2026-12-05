@@ -14,7 +14,7 @@ that function and add its name to NAMES. A module may also define:
     rank(metrics)   the tuple a trial-level pair is compared on (default: (passed,))
     COLUMNS         extra columns of the report's tables: [(title, function of a list of metrics)]
     flags(metrics)  what the report's Flags table says about a trial (default: nothing)
-    LEGACY_SUITE    suite keys for a cases file that names no scorer
+    validate(case)  raise ValueError for a case this scorer cannot grade (checked when the suite loads)
 """
 import importlib
 import statistics

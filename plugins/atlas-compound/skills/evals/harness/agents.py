@@ -3,15 +3,24 @@ import json
 import os
 import re
 import shlex
+import sys
 import tempfile
 import time
 from itertools import zip_longest
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
+import compound_config as cc
+
 AGENTS = ("claude", "codex", "grok")
+SKILLS_ONLY = ("codex", "grok")  # these load a plugin's skills, nothing else of it
+CODEX_TALK = ("agent_message", "reasoning", "error", "todo_list")  # stream items that are no tool call
+SHELL = ("bash", "command_execution", "run_terminal_command")
+READERS = r"(?:cat|head|tail|less|bat|nl|sed)\b"
 ALIASES = {"opus": "claude"}  # the first harness named the Claude Code agent after its model
 DEFAULT_MODEL = {"claude": "opus"}
-HARNESS = "atlas-compound-evals/1"
+HARNESS = "atlas-compound-evals/2"
 
 
 def canonical(agent):
@@ -22,11 +31,13 @@ def now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def agent_env(config):
+def agent_env(config, extra=None):
     """What an agent under test inherits: your environment without any Atlas key (they would name
-    your folders or log the run), plus the run's own config file."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ATLAS_")}
+    your folders or log the run) and without the variables that point git at another repository,
+    plus the run's own config file and the variables the suite states."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ATLAS_") and k not in cc.GIT_PLACE}
     env["ATLAS_CONFIG"] = str(config)
+    env.update(extra or {})
     return env
 
 
@@ -139,13 +150,20 @@ def parse(agent, jsonl_path, times_path):
                                   usage=event.get("usage", {}), session_ok=not event.get("is_error"))
             elif agent == "codex":
                 item = event.get("item", {})
-                if item.get("type") == "command_execution" and kind in ("item.started", "item.completed"):
+                what = item.get("type")
+                if what == "command_execution" and kind in ("item.started", "item.completed"):
                     key = item["id"]
                     start(key, "command_execution", {"command": item.get("command", "")}, t)
                     if kind == "item.completed":
                         code = item.get("exit_code")
                         results[key] = dict(output=(item.get("aggregated_output") or "")[:20000],
                                             exit_code=code, error=code not in (0, 1), t_end=t)
+                elif what not in (None, *CODEX_TALK) and kind in ("item.started", "item.completed"):
+                    # Every other tool Codex uses (file_change, mcp_tool_call, web_search...) is a call too.
+                    key = item["id"]
+                    start(key, what, {k: v for k, v in item.items() if k not in ("id", "type", "status")}, t)
+                    if kind == "item.completed":
+                        results[key] = dict(output="", error=item.get("status") == "failed", t_end=t)
                 if kind == "item.completed" and item.get("type") == "agent_message":
                     record["answer"] = item["text"]
                 if kind == "turn.completed":
@@ -172,14 +190,27 @@ def parse(agent, jsonl_path, times_path):
                     for name, value in event.get("usage", {}).items():
                         if isinstance(value, (int, float)):
                             record["usage"][name] = record["usage"].get(name, 0) + value
+                if kind == "end":
+                    record["session_ok"] = event.get("stopReason") == "end_turn"
             else:
                 raise ValueError(f"Unknown agent {agent}")
     for key, result in results.items():
         if key in by_id:
             by_id[key].update(result)
-    if agent == "grok":
-        record["session_ok"] = bool(record["answer"].strip())
     return record
+
+
+def evidence(base):
+    """(record, files) of a finished trial: its parsed stream, which must show the session reached
+    its end, and the listing of its working folder. None when either is missing or unreadable:
+    a trial without them has no result, whatever its marker says."""
+    try:
+        record, files = load_json(artifact(base, ".record.json")), load_json(artifact(base, ".files.json"))
+    except (OSError, ValueError):
+        return None
+    sound = (isinstance(record, dict) and isinstance(record.get("answer"), str) and isinstance(record.get("calls"), list)
+             and record.get("session_ok") is True and isinstance(files, list))
+    return (record, files) if sound else None
 
 
 def classify(call):
@@ -189,7 +220,7 @@ def classify(call):
     native = {"grep": "grep", "glob": "grep", "read": "read", "read_file": "read", "list_dir": "list"}
     if tool in native:
         return native[tool]
-    if tool not in ("bash", "command_execution", "run_terminal_command"):
+    if tool not in SHELL:
         return "other"
     cmd = unwrap(cmd).strip()
     if re.search(r"""\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?\s+(?:search|backlinks|links|tags?|read|files)\b""", cmd, re.I):
@@ -208,6 +239,22 @@ def classify(call):
     return "other"
 
 
+def skill_paths(call, skill):
+    """The paths of that skill's SKILL.md that a call reads: the argument of a read tool, or of a
+    command that prints a file (cat, head, sed...). A listing or a search of the path reads nothing."""
+    tool = call["tool"].lower()
+    target = r"""(?:^|(?<=[\s"'=(<>]))((?:[^\s"'=;&|()<>]*/)?""" + re.escape(skill) + r"""/SKILL\.md)(?=$|[\s"';&|)])"""
+    if tool in ("read", "read_file"):
+        return re.findall(target, call["input"])
+    if tool not in SHELL:
+        return []
+    found = []
+    for part in re.split(r"[;&|\n]+", unwrap(call["input"])):
+        if re.match(r"\s*(?:\(\s*)?(?:(?:command|env)\s+)?(?:/[\w./-]*/)?" + READERS, part):
+            found += re.findall(target, part)
+    return found
+
+
 def loads_skill(call, skill):
     """Whether a call loaded the named skill: the skill tool with that name (alone or after a
     plugin prefix), or a read of that skill's SKILL.md."""
@@ -218,13 +265,20 @@ def loads_skill(call, skill):
             return False
         name = str(args.get("skill") or args.get("name") or "") if isinstance(args, dict) else ""
         return name == skill or name.endswith(":" + skill)
-    return bool(re.search(r"(?:^|[/\s\"'=])" + re.escape(skill) + r"/SKILL\.md\b", call["input"]))
+    return bool(skill_paths(call, skill))
+
+
+def succeeded(call):
+    """A shell read that exits 1 found no file: the stream parser keeps exit 1 as "no match"."""
+    return not call["error"] and call.get("exit_code") in (None, 0)
 
 
 def write_json(path, data):
     """Publish complete JSON so resume never mistakes half a write for completion."""
     path = Path(path)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+    # The staging file carries the target's name, so a kill between write and rename leaves a file
+    # that the next cleanup can tell apart and remove.
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False) as tmp:
         try:
             json.dump(data, tmp, indent=2, ensure_ascii=False)
             tmp.write("\n")

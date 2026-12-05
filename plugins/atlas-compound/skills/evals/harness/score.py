@@ -10,9 +10,11 @@ import hashlib
 from itertools import combinations, islice, count
 import json
 import math
+import os
 from pathlib import Path
 import random
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -21,7 +23,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scorers
 import suite as suites
-from agents import agent_env, artifact, claude_settings, load_json, now, parse, write_json, write_jsonl
+import versions as vs
+from agents import agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl
 from scorers import med, pct
 
 ALPHA = 0.05
@@ -29,26 +32,48 @@ Z95 = 1.959963984540054
 MIN_UNTIED = 6  # the fewest untied cases at which a two-sided exact sign test can go below 0.05
 
 
-def read_runs(out, spec, workspace, reparse=False):
+def read_runs(out, spec, workspace, plan, reparse=False):
+    """The results of the planned trials, and of no other: a result file that the plan does not
+    name belongs to another experiment, and scoring it would count evidence the run never planned."""
     module = scorers.get(spec["scorer"])
     cases = {c["id"]: c for c in spec["cases"]}
+    folder = out / "raw" / "runs"
+    names = {f"{a}-{v}-{c}-r{r}": (a, v, c, r) for a, v, c, r in plan}
+    if len(names) != len(plan):
+        raise ValueError("The run's plan names the same trial twice")
+    stray = sorted(p.name for p in folder.glob("*.meta.json") if p.name.removesuffix(".meta.json") not in names)
+    if stray:
+        raise ValueError(f"{folder} holds results that are not in the run's plan ({', '.join(stray[:3])}"
+                         f"{', ...' if len(stray) > 3 else ''}): they belong to another experiment; use a fresh results folder")
     rows, failed = [], []
-    for path in sorted((out / "raw" / "runs").glob("*.meta.json")):
+    for name in sorted(names):
+        base = folder / name
+        path = artifact(base, ".meta.json")
+        if not path.exists():
+            continue
         meta = load_json(path)
-        base = path.with_name(path.name.removesuffix(".meta.json"))
+        if (meta.get("agent"), meta.get("version"), meta.get("case"), meta.get("rep")) != names[name]:
+            raise ValueError(f"{path.name} holds the result of another trial")
         rec = artifact(base, ".record.json")
-        stale = rec.exists() and any("t_end" not in c for c in load_json(rec).get("calls", []))
-        if (reparse or stale or not rec.exists()) and artifact(base, ".jsonl").exists():
+        try:
+            stale = not rec.exists() or any("t_end" not in c for c in load_json(rec).get("calls", []))
+        except (OSError, ValueError, AttributeError, TypeError):
+            stale = True
+        if (reparse or stale) and artifact(base, ".jsonl").exists():
             write_json(rec, parse(meta["agent"], artifact(base, ".jsonl"), artifact(base, ".times")))
         if meta["status"] != "ok":
             failed.append(meta)
             continue
         if meta["case"] not in cases:
             raise ValueError(f"{path.name} names a case that is not in the cases file: {meta['case']}")
-        record = load_json(rec)
-        listing = artifact(base, ".files.json")
-        context = dict(workspace=workspace, files=load_json(listing) if listing.exists() else [])
-        metrics = module.score(record, meta, cases[meta["case"]], context)
+        proof = evidence(base)
+        if proof is None:
+            # Marked ok, but the stream shows no finished session or the file listing is gone:
+            # nothing to grade. A missing listing is not an empty folder.
+            failed.append(dict(meta, status="error", reason="evidence"))
+            continue
+        record, files = proof
+        metrics = module.score(record, meta, cases[meta["case"]], dict(workspace=workspace, files=files))
         rows.append(dict(**meta, record=record, metrics=metrics, rank=scorers.rank(module, metrics)))
     return rows, failed
 
@@ -87,14 +112,22 @@ def wilson(k, n, z=Z95):
     return max(0.0, (center - half) / (1 + z * z / n)), min(1.0, (center + half) / (1 + z * z / n))
 
 
-def case_shares(rows, agent):
+def case_shares(rows, agent, pair=None):
     """{case: {version: the share of its scored repeats that passed}}. Repeats of one case are
-    not independent, so the case is the unit of evidence, never the repeat."""
-    seen = defaultdict(lambda: defaultdict(list))
+    not independent, so the case is the unit of evidence, never the repeat. With `pair`, only the
+    repeats that have a result on both versions count: a repeat that failed to run on one side
+    says nothing about the other."""
+    seen = defaultdict(lambda: defaultdict(dict))
     for r in rows:
         if r["agent"] == agent:
-            seen[r["case"]][r["version"]].append(bool(r["metrics"]["passed"]))
-    return {case: {v: sum(flags) / len(flags) for v, flags in by.items()} for case, by in seen.items()}
+            seen[r["case"]][r["version"]][r["rep"]] = bool(r["metrics"]["passed"])
+    shares = {}
+    for case, by in seen.items():
+        if pair:
+            both = set(by.get(pair[0], {})) & set(by.get(pair[1], {}))
+            by = {v: {rep: by[v][rep] for rep in both} for v in pair}
+        shares[case] = {v: sum(flags.values()) / len(flags) for v, flags in by.items() if flags}
+    return {case: by for case, by in shares.items() if by}
 
 
 def passes(share):
@@ -119,12 +152,16 @@ def compare_cases(shares, base, new, regression=()):
 
 
 def label(cmp, gates_ok):
-    """Better, Worse or No evidence, and why."""
+    """Better, Worse or No evidence, and why. Both directions need a run that passed its validity
+    gates: on a run that failed one, the cases prove nothing either way."""
     untied = cmp["wins"] + cmp["losses"]
+    worse = None
     if cmp["regressions"]:
-        return "Worse", "a regression case flips to fail: " + ", ".join(cmp["regressions"])
-    if cmp["losses"] > cmp["wins"] and cmp["p"] < ALPHA:
-        return "Worse", f"it loses more cases than it wins and the sign test favors the baseline (p = {cmp['p']:.3g})"
+        worse = "a regression case flips to fail: " + ", ".join(cmp["regressions"])
+    elif cmp["losses"] > cmp["wins"] and cmp["p"] < ALPHA:
+        worse = f"it loses more cases than it wins and the sign test favors the baseline (p = {cmp['p']:.3g})"
+    if worse:
+        return ("Worse", worse) if gates_ok else ("No evidence", "a validity gate failed, so this proves nothing: " + worse)
     if cmp["wins"] > cmp["losses"] and cmp["p"] < ALPHA and not cmp["flips"] and gates_ok:
         return "Better", f"it wins more cases than it loses (p = {cmp['p']:.3g}), no case flips to fail and every gate passed"
     if cmp["wins"] > cmp["losses"] and cmp["p"] < ALPHA:
@@ -152,20 +189,26 @@ def aggregate(group, module):
 
 
 def gates(manifest, rows, failed, agent, pair, cases_sha):
-    """What has to hold before a number is believed. One that fails rules Better out."""
+    """What has to hold before a number is believed. One that fails rules Better and Worse out."""
     smoke = manifest.get("smoke")
     bad = [k for k in (f"{agent}/{v}" for v in pair) if (smoke or {}).get(k) != "ok"]
     mine = [m for m in rows + failed if m["agent"] == agent and m["version"] in pair]
     broken = Counter(m["status"] for m in mine if m["status"] != "ok")
     leaked = [m for m in mine if m.get("isolated") is False]
+    copies = manifest.get("user_skill_copies") or []
     confirmed = sum(m.get("isolated") is True for m in mine)
-    hashes = {manifest.get("cases_sha256"), manifest.get("cases_sha256_end") or manifest.get("cases_sha256"), cases_sha}
+    ended = manifest.get("versions_changed") is not None and bool(manifest.get("cases_sha256_end"))
+    hashes = {manifest.get("cases_sha256"), manifest.get("cases_sha256_end"), cases_sha}
+    models = {m["model"] for m in mine if m["status"] == "ok" and m.get("model")}
+    machines = {m["machine"] for m in mine if m.get("machine")}
     have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed}
     missing = [k for k in planned(manifest) if k not in have]
+    unended = "the run did not reach its end-of-run check: resume it"
     return [
         ("Smoke checks", smoke is not None and not bad,
          "not run (--skip-smoke)" if smoke is None else ("failed: " + ", ".join(bad) if bad else "passed for " + ", ".join(pair))),
-        ("Plugin loaded from the version under test", not leaked,
+        ("Plugin loaded from the version under test", not leaked and not copies,
+         "; ".join(f"{c['folder']} holds a copy of {', '.join(c['skills'])}, which loads in every arm" for c in copies) if copies else
          f"{len(leaked)} trials loaded another copy" if leaked else
          f"{confirmed} of {len(mine)} trials confirmed by the CLI's own plugin list" if confirmed else
          "the CLI does not report it: the smoke check is the evidence"),
@@ -173,16 +216,24 @@ def gates(manifest, rows, failed, agent, pair, cases_sha):
          f"{sum(broken.values())} of {len(mine)} trials failed and are excluded from their pairs ("
          + ", ".join(f"{k} {n}" for k, n in sorted(broken.items())) + ")" if broken else f"none in {len(mine)} trials"),
         ("Cases file unchanged", len(hashes) == 1, "same hash at the start, at the end and now" if len(hashes) == 1
-         else "the file changed after the run started"),
-        ("Versions unchanged", not manifest.get("versions_changed"),
-         "changed during the run: " + ", ".join(manifest["versions_changed"]) if manifest.get("versions_changed")
-         else "every plugin folder has the hash it started with"),
+         else unended if not ended else "the file changed after the run started"),
+        ("Versions unchanged", manifest.get("versions_changed") == [],
+         unended if manifest.get("versions_changed") is None else
+         "changed during the run: " + ", ".join(manifest["versions_changed"]) if manifest["versions_changed"]
+         else "every copy of a version has the hash it started with"),
+        ("One model and one machine", len(models) <= 1 and len(machines) <= 1,
+         f"{len(models)} models and {len(machines)} machines in these trials: one experiment has one of each"
+         if len(models) > 1 or len(machines) > 1 else "every trial ran on the same model and the same machine"),
         ("Every planned trial has a result", not missing, f"{len(missing)} missing" if missing else
          f"{len(have)} results for {len(planned(manifest))} planned trials"),
     ]
 
 
 def planned(manifest):
+    """The trials the run fixed before it started. A folder written before plans were kept gets
+    the plan its manifest implies."""
+    if manifest.get("plan"):
+        return [tuple(key) for key in manifest["plan"]]
     return [(a, v, c, r + 1) for a in manifest.get("agents", {}) for c in manifest.get("case_ids", [])
             for r in range(manifest.get("reps", 0)) for v in manifest.get("versions", {})]
 
@@ -192,7 +243,7 @@ def describe(name, version):
     if kind == "none":
         return f"{name} (no plugin)"
     commit = f" `{version['commit'][:12]}`" if version.get("commit") else ""
-    what = {"ref": f"ref {version.get('ref')}", "path": "a folder, used as it is" + (", with uncommitted changes" if version.get("dirty") else ""),
+    what = {"ref": f"ref {version.get('ref')}", "path": "a copy of a folder" + (", with uncommitted changes" if version.get("dirty") else ""),
             "installed": f"installed {version.get('id')} {version.get('plugin_version') or ''}".rstrip()}.get(kind, kind)
     return f"{name}{commit} ({what})"
 
@@ -309,56 +360,78 @@ def judge_prompt(pair, case, manifest):
             '(each "A", "B" or "tie"), answer_scores ({"A":0-10,"B":0-10}) and reason (<=60 words).\n' + data)
 
 
-def judge_vote(judge, prompt, env, settings):
-    """One vote, from an empty folder: the judge gets the evidence in its prompt and nothing else."""
-    scratch = Path(tempfile.mkdtemp(prefix="atlas-evals-judge-"))
+def judge_command(judge, prompt, output, settings):
+    """One judge, with nothing but the evidence in its prompt: Codex keeps no session and may only
+    read; Claude Code gets no tool, no MCP server, no plugin and keeps no session."""
+    if judge == "codex":
+        return ["codex", "exec", "--ephemeral", "-s", "read-only", "--skip-git-repo-check", "-o", str(output), prompt]
+    return ["claude", "-p", prompt, "--model", "sonnet", "--output-format", "json", "--tools", "", "--strict-mcp-config",
+            "--settings", settings, "--no-session-persistence"]
+
+
+def judge_vote(judge, prompt, env, settings, work):
+    """One vote, from an empty folder in the run's work area."""
+    scratch = Path(tempfile.mkdtemp(prefix="judge-", dir=work))
     try:
+        output = scratch / "answer"
+        argv = judge_command(judge, prompt, output, settings)
         if judge == "codex":
-            output = scratch / "answer"
-            subprocess.run(["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "-o", output, prompt],
-                           cwd=scratch, env=env, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            subprocess.run(argv, cwd=scratch, env=dict(env, CODEX_HOME=str(work / "codexhome-judge")), check=True,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
             return load_json(output)
-        raw = subprocess.check_output(["claude", "-p", prompt, "--model", "sonnet", "--output-format", "json",
-                                       "--permission-mode", "bypassPermissions", "--disallowedTools", "Bash", "Edit",
-                                       "Write", "NotebookEdit", "--settings", settings, "--no-session-persistence"],
-                                      cwd=scratch, env=env, stdin=subprocess.DEVNULL)
+        raw = subprocess.check_output(argv, cwd=scratch, env=env, stdin=subprocess.DEVNULL)
         return json.loads(json.loads(raw)["result"])
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
 def judges(out, manifest, cases, rows):
-    """Optional and advisory: two blind judges per matched pair. They never change a label."""
+    """Optional and advisory: two blind judges per matched pair. They never change a label. The
+    Codex judge signs in from a copy of the credentials in a home of its own, journaled like a
+    trial's and deleted first when the scoring ends or is found interrupted."""
+    import run as harness
     summary = []
-    settings = claude_settings(manifest.get("disabled", []))
-    env = agent_env(out / "judge" / "atlas.env")
-    for x, y in combinations(manifest["versions"], 2):
-        votes = {name: Counter() for name in ("codex", "sonnet")}
-        errors = Counter()
-        for l, r in pairs(rows, x, y):
-            pair = [l, r]
-            random.Random(f"{l['agent']}{l['case']}{l['rep']}").shuffle(pair)
-            marks = dict(A=pair[0]["version"], B=pair[1]["version"], tie="tie")
-            folder = out / "judge" / x / y / l["agent"] / l["case"] / str(l["rep"])
-            folder.mkdir(parents=True, exist_ok=True)
-            for name in votes:
-                path = folder / f"{name}.json"
-                try:
-                    if not path.exists():
-                        vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), env, settings)
-                        mapped = {k: marks[vote[k]] for k in ("answer_winner", "trajectory_winner", "overall_winner")}
-                        scores = {marks[k]: vote["answer_scores"][k] for k in "AB"}
-                        write_json(path, dict(**mapped, answer_scores=scores, reason=vote["reason"], labels=marks))
-                    result = load_json(path)
-                    for field in ("answer", "trajectory", "overall"):
-                        votes[name][field, result[field + "_winner"]] += 1
-                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-                    # Never print the exception: a failed command's text holds the prompt (private text).
-                    print(f"Judge {name} failed for {path}: {type(exc).__name__}", file=sys.stderr)
-                    errors[name] += 1
-        for name, tally_by in votes.items():
-            for field in ("answer", "trajectory", "overall"):
-                summary.append([x, y, name, field, *[tally_by[field, v] for v in (x, y, "tie")], errors[name]])
+    journal = harness.Journal(out)
+    entry = harness.register(out, journal.work)
+    try:
+        journal.add("work", path=journal.work)
+        harness.erase(journal.work)
+        journal.work.mkdir(mode=0o700, parents=True)
+        source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
+        harness.prepare_codex(source, journal.work / "codexhome-judge", [], bare=True)
+        (journal.work / "atlas.env").write_text("")
+        env = agent_env(journal.work / "atlas.env")
+        settings = claude_settings(sorted({*vs.inventory(), *manifest.get("disabled", [])}))  # every plugin off
+        for x, y in combinations(manifest["versions"], 2):
+            votes = {name: Counter() for name in ("codex", "sonnet")}
+            errors = Counter()
+            for l, r in pairs(rows, x, y):
+                pair = [l, r]
+                random.Random(f"{l['agent']}{l['case']}{l['rep']}").shuffle(pair)
+                marks = dict(A=pair[0]["version"], B=pair[1]["version"], tie="tie")
+                folder = out / "judge" / x / y / l["agent"] / l["case"] / str(l["rep"])
+                folder.mkdir(parents=True, exist_ok=True)
+                for name in votes:
+                    path = folder / f"{name}.json"
+                    try:
+                        if not path.exists():
+                            vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), env, settings, journal.work)
+                            mapped = {k: marks[vote[k]] for k in ("answer_winner", "trajectory_winner", "overall_winner")}
+                            scores = {marks[k]: vote["answer_scores"][k] for k in "AB"}
+                            write_json(path, dict(**mapped, answer_scores=scores, reason=vote["reason"], labels=marks))
+                        result = load_json(path)
+                        for field in ("answer", "trajectory", "overall"):
+                            votes[name][field, result[field + "_winner"]] += 1
+                    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                        # Never print the exception: a failed command's text holds the prompt (private text).
+                        print(f"Judge {name} failed for {path}: {type(exc).__name__}", file=sys.stderr)
+                        errors[name] += 1
+            for name, tally_by in votes.items():
+                for field in ("answer", "trajectory", "overall"):
+                    summary.append([x, y, name, field, *[tally_by[field, v] for v in (x, y, "tie")], errors[name]])
+    finally:
+        if journal.undo():
+            entry.unlink(missing_ok=True)
     return ["## Blind judges", "", "Advisory only: a judge's vote never changes the verdict.", ""] + table(
         ["A", "B", "Judge", "Decision", "A wins", "B wins", "Ties", "Failed"], summary)
 
@@ -383,7 +456,7 @@ def derived(out, manifest, spec, rows, failed, comparisons):
     trials = []
     for r in sorted(rows + failed, key=lambda r: (r["agent"], r["case"], r["rep"], r["version"])):
         case = cases.get(r["case"], {})
-        row = dict(head, agent=r["agent"], version=r["version"], case=r["case"], kind=case.get("kind"),
+        row = dict(head, machine=r.get("machine") or head["machine"], agent=r["agent"], version=r["version"], case=r["case"], kind=case.get("kind"),
                    split=case.get("split"), rep=r["rep"], status=r["status"], secs=r.get("secs"), passed=None)
         row.update(flat(r["metrics"]) if "metrics" in r else {})
         trials.append(row)
@@ -404,30 +477,41 @@ def derived(out, manifest, spec, rows, failed, comparisons):
 
 def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline=None, primary=None,
            extra_report=None, final=False):
-    """Score a results folder: derived rows, report, verdict. Marks the run complete when every
-    planned trial has a result and no run is still writing to the folder."""
+    """Score a results folder: derived rows, report, verdict. Nothing is written unless this
+    process has the folder to itself: the run that scores at its own end (`final`) holds the lock
+    already, any other caller takes it or stops."""
     out = Path(out)
+    with (out / ".lock").open("a") as lock:
+        if not final:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise ValueError(f"A run is using {out}: score it when that run has ended") from None
+        return _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_report, final)
+
+
+def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_report, final):
     manifest = load_json(out / "manifest.json")
     if not cases and not manifest.get("cases_path"):
         raise ValueError(f"{out} records no cases file (a `claude plugin eval` run is scored by that command, and "
                          "its report is already there): nothing to score")
     cases_path = Path(cases or manifest["cases_path"])
-    spec = suites.load_suite(cases_path)
+    spec = suites.load_suite(cases_path)  # read once: the hash below is of the bytes the graders come from
+    cases_sha = spec["sha256"]
     workspace = Path(workspace).absolute() if workspace else (Path(manifest["workspace"]) if manifest.get("workspace") else None)
     manifest["baseline"] = baseline or manifest.get("baseline") or next(iter(manifest["versions"]))
     manifest["primary"] = primary or manifest.get("primary") or next(iter(manifest["agents"]))
     if manifest["baseline"] not in manifest["versions"]:
         raise ValueError(f"No version named {manifest['baseline']} in this run")
-    rows, failed = read_runs(out, spec, workspace, reparse)
+    rows, failed = read_runs(out, spec, workspace, planned(manifest), reparse)
     smoke = [m for p in sorted((out / "raw" / "smoke").glob("*.meta.json")) if (m := load_json(p))["status"] != "ok"]
     regression = {c["id"] for c in spec["cases"] if c.get("regression")}
-    cases_sha = hashlib.sha256(cases_path.read_bytes()).hexdigest()
     comparisons, checks = [], {}
     for agent in manifest["agents"]:
-        shares = case_shares(rows, agent)
         for version in manifest["versions"]:
             if version == manifest["baseline"]:
                 continue
+            shares = case_shares(rows, agent, (manifest["baseline"], version))
             cmp = compare_cases(shares, manifest["baseline"], version, regression)
             cmp.update(agent=agent, baseline=manifest["baseline"], version=version, shares=shares)
             if agent == manifest["primary"]:
@@ -443,25 +527,21 @@ def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline
     for path in {out / "report.md", extra_report} - {None}:
         Path(path).write_text(markdown)
     have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed}
-    done = all(k in have for k in planned(manifest))
-    fields = dict(scored=now(), baseline=manifest["baseline"], primary=manifest["primary"],
+    # Complete means every planned trial has a result and the run itself recorded its end-of-run
+    # verification. Scoring a run that was cut before that never promotes it.
+    ended = manifest.get("versions_changed") is not None and bool(manifest.get("cases_sha256_end"))
+    done = ended and all(k in have for k in planned(manifest))
+    status = "complete" if done else manifest.get("status") if manifest.get("status") in ("running", "interrupted") else "failed"
+    fields = dict(scored=now(), baseline=manifest["baseline"], primary=manifest["primary"], status=status, complete=done,
+                  ended=manifest.get("ended") or (now() if status != "running" else None),
                   verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"],
                                  reason=c["reason"], wins=c["wins"], losses=c["losses"], ties=c["ties"], p=c["p"],
                                  flips=c["flips"]) for c in comparisons if c["agent"] == manifest["primary"]],
                   gates={v: [dict(gate=name, passed=ok, detail=detail) for name, ok, detail in rows_]
                          for v, rows_ in checks.items()})
-    with (out / ".lock").open("a") as lock:
-        try:
-            if not final:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            if final or manifest.get("status") != "running":
-                fields.update(status="complete" if done else "failed", complete=done,
-                              ended=manifest.get("ended") or now())
-        except OSError:
-            pass  # a run is still writing here: it marks the manifest itself when it ends
-        current = load_json(out / "manifest.json")
-        current.update(fields)
-        write_json(out / "manifest.json", current)
+    current = load_json(out / "manifest.json")
+    current.update(fields)
+    write_json(out / "manifest.json", current)
     return markdown
 
 
@@ -476,6 +556,13 @@ def main():
     p.add_argument("--judge", action="store_true", help="also ask two blind judges about each matched pair (advisory)")
     p.add_argument("--report", type=Path, help="also write the report to this file")
     args = p.parse_args()
+    os.umask(0o077)
+
+    def interrupt(sig, frame):
+        raise KeyboardInterrupt
+
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, interrupt)  # a judge's Codex home is removed on the way out
     print(finish(args.out.resolve(), args.cases, args.workspace, args.reparse, args.judge, args.baseline,
                  args.primary, args.report), end="")
 
@@ -483,5 +570,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, KeyError) as exc:
+    except KeyboardInterrupt:
+        sys.exit("Scoring stopped: interrupted")
+    except (ValueError, OSError, KeyError, RuntimeError) as exc:
         sys.exit(f"Scoring stopped: {type(exc).__name__}: {exc}")

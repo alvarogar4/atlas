@@ -32,10 +32,12 @@ Ways to cut a run: fewer agents (`--agents claude`), a cheaper model for a first
 
 ### 2. Check the inputs
 
-- **The versions.** A `ref:` is read at its commit, a `path:` as the folder stands now, uncommitted changes included. Make sure the candidate is what you mean to judge.
+- **The versions.** A `ref:` is read at its commit, a `path:` as the folder stands when the run starts, uncommitted changes included. Each one is copied for the run, so later edits to the folder do not reach the trials. Make sure the candidate is what you mean to judge.
 - **The baseline.** The first version named is the baseline. For "is the plugin worth having", make it `none`. For "is the change better", make it the version that runs today.
-- **The workspace.** If the cases need a folder to work on, pass `--workspace`. The agents can write there: use a copy when the folder matters. Keep the results folder and the cases outside it. A cases file inside it is moved out for the run and put back after.
+- **The workspace.** If the cases need a folder to work on, pass `--workspace`. All versions read the same folder, and the agents can write there: use a copy when the folder matters. Keep the results folder and the cases outside it, and keep the workspace outside the checkout of the plugin under test (a run with either inside is refused). A cases file inside it is moved out for the run and put back after.
 - **Other plugins.** A plugin that would change the result, log the session or send data out goes in `--also-disable name@marketplace`.
+- **Copies of the plugin's skills.** A skill of the plugin that also sits in `~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills` or `~/.grok/skills` loads in every arm. The run warns and its isolation gate fails: move the copy away first.
+- **The agents.** Codex and Grok load a plugin's skills and nothing else. A plugin that has no skill (commands, hooks or agents only) runs with `--agents claude`.
 - **What stays visible.** Read "Where isolation stops" in `reference/harness.md` once. If the workspace holds earlier results or an answer key, name them with `--hide`.
 
 ### 3. Launch
@@ -45,9 +47,9 @@ Ways to cut a run: fewer agents (`--agents claude`), a cheaper model for a first
   --cases pier --workspace /work/pier-vault --agents claude,codex,grok --reps 2
 ```
 
-Run it in the background for anything beyond a few trials, and note the results folder it prints.
+Run it in the background for anything beyond a few trials, and note the results folder it prints. Every new run gets a folder of its own. When the run hides paths of the workspace, its first lines say where they are held (`<results>/hidden/`).
 
-The run starts with the smoke checks. Each agent, on each version, must load one skill of the plugin from the version under test and from nowhere else, and on `none` must find no such skill. **A failed smoke check is the finding.** That agent and version is skipped. Do not work around it with `--skip-smoke`: read the answer in `raw/smoke/`, fix what leaked (usually an installed copy or a user-level skill with the same name) and start again.
+The run starts with the smoke checks. Each agent, on each version, must load one skill of the plugin from the version under test and from nowhere else, and on `none` must find no such skill. A plugin with no skill is checked in Claude Code by the CLI's own plugin list. **A failed smoke check is the finding.** That agent and version is skipped: its trials are recorded as `skipped`, and the run still ends `complete`, with the gate failed. Do not work around it with `--skip-smoke`: read the answer in `raw/smoke/`, fix what leaked (usually an installed copy or a user-level skill with the same name) and start again.
 
 ### 4. Watch
 
@@ -61,11 +63,11 @@ The run starts with the smoke checks. Each agent, on each version, must load one
 | `error` | The CLI failed, or the trial loaded another copy of the plugin (reason `isolation`) | Read the trial's `.stderr`. An isolation error is a setup problem, not noise |
 | `skipped` | Its smoke check failed | Fix the isolation and resume |
 
-Stop the run with one interrupt (Ctrl-C, or a termination signal to the runner). It ends the trials in flight, puts everything back and marks the run `interrupted`.
+Stop the run with one interrupt (Ctrl-C, a termination signal to the runner, or closing its terminal). It ends the trials in flight, puts everything back and marks the run `interrupted`.
 
 ### 5. Resume
 
-Run the same command again with the same `--out`, or with `--resume <run-id>` in place of `--out`. Finished trials are kept. Add `--retry-failed` to repeat the failed ones. A resume with other inputs is refused: a changed cases file, version or model means a new results folder, because trials from two different experiments do not belong in one table.
+Run the same command again with the same `--out`, or with `--resume <run-id>` in place of `--out`. Finished trials are kept. Add `--retry-failed` to repeat the failed ones. You may add an agent. A resume with any other difference is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, a model, a CLI version or the machine. Trials from two different experiments do not belong in one table.
 
 ### 6. Clean up after a crash
 
@@ -75,9 +77,14 @@ A run that was killed outright (a kill signal, a power cut) cannot put things ba
 {RUN} --cleanup
 ```
 
-That undoes every registered run and marks each `interrupted`. The next start of any run does the same on its own. If it reports a conflict (a file appeared where a hidden one belongs), it keeps both copies and prints the paths: move the newer one away and run `{RUN} --cleanup --out <results>` again.
+That undoes every registered run, lists what each one still held, and marks each `interrupted`. The next start of any run does the same on its own, before anything else. It exits non-zero when a run could not be undone:
 
-After a run that ended badly, check three things: the workspace has its files back, a second `--cleanup` prints no warning, and the work area under the cache folder is gone.
+- **An agent of the killed run is still running.** Nothing is restored under it. The message names the process: stop it (`kill <pid>`), then run `--cleanup` again. The harness never stops a process itself.
+- **A conflict** (a file appeared where a hidden one belongs). It keeps both copies and prints the paths: move the one you do not want away and run `{RUN} --cleanup --out <results>` again.
+
+Until it is resolved, a new run on the same workspace stops.
+
+After a run that ended badly, check three things: the workspace has its files back, a second `--cleanup` prints nothing and exits with 0, and the work area under the cache folder is gone.
 
 ### 7. Score
 
@@ -87,7 +94,7 @@ The run scores itself when it ends and writes `report.md`. Score again at any ti
 {SCORE} --out <results>
 ```
 
-`--reparse` rebuilds the records from the saved streams, `--baseline` and `--primary` ask the same data another question, and `--judge` adds two blind judges as a second opinion that never changes the verdict (it calls models: it belongs in the budget).
+`--reparse` rebuilds the records from the saved streams, `--baseline` and `--primary` ask the same data another question, and `--judge` adds two blind judges as a second opinion that never changes the verdict (it calls models and sends them the tasks, the expected answers and both answers: it belongs in the budget, and `workflows/decide.md` says what to ask the user first). Scoring a folder that a run is using is refused, and scoring never completes an interrupted run: resume it.
 
 Then read `workflows/decide.md`.
 

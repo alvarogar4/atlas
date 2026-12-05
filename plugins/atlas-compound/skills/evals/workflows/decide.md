@@ -18,14 +18,15 @@ The gates are what has to hold before any number is believed. They are listed fo
 
 | Gate | It fails when | What to do |
 | --- | --- | --- |
-| Smoke checks | An agent did not load the plugin from the version under test, or found it with no plugin, or the checks were skipped | Fix the isolation and run again. Nothing below means anything |
-| Plugin loaded from the version under test | A trial loaded another copy of the plugin, or one that was to be off | The same |
+| Smoke checks | An agent did not load the plugin from the version under test, or found it with no plugin, or the checks were skipped. Its trials are then `skipped`: the run is `complete`, and this gate says why it shows nothing | Fix the isolation and run again. Nothing below means anything |
+| Plugin loaded from the version under test | A trial loaded another copy of the plugin, or one that was to be off, or a user-scope skill folder holds a copy of one of the plugin's skills (the gate names the folder) | The same. Move the copy away for the run |
 | Infra failures | A trial timed out, hit a quota or errored | The failed trials are out of their pairs. Resume with `--retry-failed` until none is left, or report how many are missing |
-| Cases file unchanged | The file's hash differs between the start, the end and now | Score with the file the run used, or run again |
-| Versions unchanged | A plugin folder changed while the run was on | Run again: you do not know what was tested |
+| Cases file unchanged | The file's hash differs between the start, the end and now, or the run never reached its end-of-run check | Score with the file the run used, resume, or run again |
+| Versions unchanged | The copy of a version that the agents were handed changed while the run was on, or the run never reached its end-of-run check | Run again: you do not know what was tested |
+| One model and one machine | The trials of the comparison ran on more than one model, or on more than one machine | Run again in one place, with one model per agent |
 | Every planned trial has a result | A trial was never run | Resume |
 
-A failed gate rules Better out. It does not turn a result into Worse: it means you do not know.
+A failed gate rules Better and Worse out alike: the label is No evidence, and the reason says which way the cases pointed. A run that failed a gate proves nothing in either direction.
 
 ### 3. Read the verdict
 
@@ -34,14 +35,14 @@ The report ends with one line per version compared with the baseline, for the pr
 | Label | Means | Rule |
 | --- | --- | --- |
 | **Better** | The evidence says the new version improves on the baseline | It wins more cases than it loses, the exact sign test over the untied cases is below 0.05, no case that passed on the baseline fails on it, and every gate passed |
-| **Worse** | The evidence says it does harm | A case marked `regression` passed on the baseline and fails on it, or it loses more cases than it wins and the sign test is below 0.05 |
+| **Worse** | The evidence says it does harm | A case marked `regression` passed on the baseline and fails on it, or it loses more cases than it wins and the sign test is below 0.05; and every gate passed |
 | **No evidence** | The run cannot tell them apart | Everything else |
 
 No evidence is the common outcome, and it is a result: with fewer than six untied cases Better is out of reach whatever happens, and the report says so. It does not mean "no difference". It means this suite, at this size, cannot show one.
 
 How the counting works:
 
-- **The case is the unit.** For each case, the repeats are averaged per version. The version with the higher pass share wins the case, equal shares tie. The sign test runs over the untied cases only.
+- **The case is the unit.** For each case, the repeats that have a result on both versions are averaged per version. A repeat that failed to run on one side is left out on the other too: it says nothing about the difference, and a case with no such repeat is not compared. The version with the higher pass share wins the case, equal shares tie. The sign test runs over the untied cases only.
 - **A case passes on a version** when more than half of its scored repeats pass. "Pass to fail" lists the cases that passed on the baseline and do not on the new version.
 - **The pass rates come with Wilson intervals.** Two of two cases passed reads "100%", with an interval from 34% to 100%. Read the interval, not the percentage.
 - **The trial-level table** (head-to-head) uses the scorer's finer ranking, such as seconds to the first relevant note. It shows direction and speed. It never decides: repeats of one case are not independent, so counting them as separate evidence overstates what you know.
@@ -86,4 +87,8 @@ Leave the machine tag and absolute paths out of anything that goes into an issue
 
 ## Blind judges
 
-`score.py --judge` asks two models to compare each pair of trials without knowing which version is which. Their votes are added to the report as a section of their own. They are advisory: a vote never changes a label, and they cost model calls. Use them when the code graders cannot see what matters, and say that you did.
+`score.py --judge` asks two models to compare each pair of trials without knowing which version is which. Their votes are added to the report as a section of their own. They are advisory and off by default: a vote never changes a label, and they cost model calls. Use them when the code graders cannot see what matters, and say that you did.
+
+**What the judges are sent.** For every pair, the case's task, its expected answer, its `facts`, both answers and the tool calls of both trials go to the two model providers: OpenAI through Codex, and Anthropic through Claude Code. That includes whatever the agents read in the workspace and quoted. With private cases or a private workspace, ask the user before you pass `--judge`. **Stop and wait.**
+
+The judges get nothing else. The Codex judge runs in a home of its own with a copy of your credentials (deleted when scoring ends, like a trial's) and no config, keeps no session and may only read. The Claude judge has no tool, no MCP server and no plugin, and keeps no session.

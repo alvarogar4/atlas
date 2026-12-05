@@ -1,5 +1,7 @@
 """Load a cases file and build each prompt. One format for every suite; what a suite tests is its
 scorer's business, never the runner's."""
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -9,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import scorers
-from agents import load_json
 
 NAME = re.compile(r"[\w][\w.-]*\Z")
+VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 PLACEHOLDER = "{workspace}"
 
 
@@ -33,21 +35,29 @@ def find_cases(value):
 
 
 def load_suite(path):
-    """The cases file as the runner and the scorer use it. Files written for the first harness
-    (a `question` per case, no scorer named) still load as a retrieval suite."""
+    """The cases file as the runner and the scorer use it. The file is read once: `sha256` is
+    the hash of the very bytes that were parsed, so what is recorded is what was run or scored."""
     path = Path(path)
-    raw = load_json(path)
+    data = path.read_bytes()
+    try:
+        raw = json.loads(data)
+    except ValueError as exc:
+        raise ValueError(f"{path}: not valid JSON ({exc})") from exc
     if not isinstance(raw, dict) or not isinstance(raw.get("cases"), list):
         raise ValueError(f"{path}: expected a JSON object with a `cases` list")
-    name = raw.get("scorer", "retrieval")
-    module = scorers.get(name)
-    spec = {**(getattr(module, "LEGACY_SUITE", {}) if "scorer" not in raw else {}), **raw}
-    spec["scorer"] = name
+    if "scorer" not in raw:
+        raise ValueError(f"{path}: name the suite's `scorer`; this harness has {', '.join(scorers.NAMES)}")
+    module = scorers.get(raw["scorer"])
+    spec = dict(raw, sha256=hashlib.sha256(data).hexdigest())
     spec["suite"] = cc.safe_name(str(raw.get("suite") or path.stem))
     for key in ("prompt_prefix", "prompt_suffix"):
         spec.setdefault(key, "")
     spec.setdefault("config", {})
     spec.setdefault("config_inherit", [])
+    env = spec.setdefault("env", {})
+    if not isinstance(env, dict) or any(not VARIABLE.match(str(k)) or not isinstance(v, str) or k.startswith("ATLAS_")
+                                        or k in cc.GIT_PLACE for k, v in env.items()):
+        raise ValueError(f"{path}: `env` maps variable names to strings (Atlas keys go in `config`)")
     cases = []
     for item in raw["cases"]:
         case = dict(item)
@@ -63,6 +73,8 @@ def load_suite(path):
             part = Path(rel)
             if part.is_absolute() or ".." in part.parts or not part.parts or part.parts[0] in (".git", ".agents", ".grok"):
                 raise ValueError(f"Case {case['id']}: `files` paths stay inside the trial's working folder: {rel}")
+        if hasattr(module, "validate"):
+            module.validate(case)  # a suite the scorer cannot score stops before any trial runs
         cases.append(case)
     ids = [c["id"] for c in cases]
     if len(set(ids)) != len(ids):

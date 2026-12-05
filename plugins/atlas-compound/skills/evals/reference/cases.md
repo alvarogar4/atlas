@@ -30,15 +30,20 @@ One JSON file holds a suite: what to send, to which scorer, and what a good tria
 | Suite key | Meaning |
 | --- | --- |
 | `suite` | The suite's name. It ends the run id and labels every row. Default: the file's name |
-| `scorer` | `retrieval` or `content`. A file with no `scorer` is read as a retrieval suite written for the first harness |
+| `scorer` | Required: `retrieval` or `content`. A file that names none is refused, with the list of scorers |
 | `as_of` | The date you last checked the gold answers, as `YYYY-MM-DD`. A case can carry its own |
 | `note` | Free text for whoever maintains the file |
-| `prompt_prefix`, `prompt_suffix` | Text put before and after every case's prompt. The runner sends prefix + prompt + suffix and adds nothing of its own |
+| `prompt_prefix`, `prompt_suffix` | Text put before and after every case's prompt. The runner sends prefix + prompt + suffix and adds nothing of its own, whatever the scorer: say here where the notes are (`" My notes are in {workspace}."`) or how the plugin is addressed |
+| `env` | Environment variables the agents get, for a plugin that reads one. Example: `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys for the Atlas config file the agents get, for a suite whose plugin reads one. Example: `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
 | `config_inherit` | Keys copied from your own config, and only when your config already agrees with every `config` value. A search index belongs to one folder, so it is passed on only when the run uses that folder |
 | `cases` | The list of cases |
 
-`{workspace}` in the prefix, the suffix or a `config` value becomes the folder given with `--workspace`. A suite that uses it cannot run without one.
+`{workspace}` in the prefix, the suffix, an `env` value or a `config` value becomes the folder given with `--workspace`. A suite that uses it cannot run without one.
+
+The file is everything the harness knows about the plugin: the runner and the scorers add no wording, no variable and no config of their own.
+
+**The workspace is reference data.** All versions and all trials read the same `--workspace` folder, so it must be something the cases only read, such as a folder of notes. A case that makes the agent write does so in its own working folder: give it `files`, and grade what it left there.
 
 | Case key | Meaning |
 | --- | --- |
@@ -56,15 +61,15 @@ Escape a backslash twice in JSON when a regular expression needs one: `"v2\\.1\\
 
 ## The `content` scorer
 
-For what a skill, a command or other plugin content makes the agent do. Every grader is binary, and a trial passes when every grader its case names passes. A grader takes one value or a list.
+For what a skill, a command or other plugin content makes the agent do. Every grader is binary, and a trial passes when every grader its case names passes. A grader takes one value or a list. A grader with nothing to check (an empty list, an empty string) is an error in the suite, found when the file is loaded: it would pass every answer.
 
 | `expect` key | Passes when |
 | --- | --- |
 | `answer_matches` | Every regular expression matches the final answer. Case is ignored |
 | `answer_excludes` | No regular expression matches the final answer |
-| `skill_loaded` | Each named skill was loaded: a Skill tool call with that name (alone or after `plugin:`), or a successful read of `<skill>/SKILL.md`. This is the trigger check |
+| `skill_loaded` | Each named skill was loaded: a Skill tool call with that name (alone or after `plugin:`), or a read of `<skill>/SKILL.md` that succeeded (a read tool, or a command that prints the file such as `cat` or `sed`). Listing the file, testing for it or searching it is not a load. This is the trigger check |
 | `skill_not_loaded` | None of the named skills was loaded. This is the no-trigger check |
-| `tools_used` | Each named tool was used. A name is a tool class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `obsidian`, `other`) or a raw tool name such as `Write` |
+| `tools_used` | Each named tool was used. A name is a tool class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `obsidian`, `other`) or a raw tool name such as `Write`. In Codex the raw name is the stream's item type: `command_execution`, `file_change`, `mcp_tool_call`, `web_search` |
 | `tools_not_used` | None of the named tools was used |
 | `files_exist` | Each pattern matches a file the trial left in its working folder. Patterns are shell-style (`log/*.md`), relative to that folder |
 | `files_absent` | No pattern matches a file left there |
@@ -85,7 +90,7 @@ A `none` version has no skill to load, so a case with `skill_loaded` always fail
 
 ## The `retrieval` scorer
 
-For a plugin that looks things up in a folder of notes. It needs `--workspace`.
+For a plugin that looks things up in a folder of notes. It needs `--workspace`. It grades paths and facts and knows nothing about any plugin: the wording that sends the agent to the notes is the suite's (`prompt_suffix`), and so is any variable the plugin reads (`env`).
 
 | `expect` key | Meaning |
 | --- | --- |
@@ -112,11 +117,9 @@ A trial passes when every `must_find` note is cited in the final answer and the 
 
 Trial pairs are ranked on found, then latest, then seconds to the first relevant note. Matching is by substring and regular expression: a citation earns credit even when the answer misreads the note, so read the flags and some answers.
 
-A cases file written for the first harness (a `question` per case, the `expect` keys at the top of the case, no `scorer`) still loads. It gets that harness's prompt and config.
-
 ## The invented fixtures
 
-`{SKILL_DIR}/harness/fixtures/` holds a small invented vault of notes, a retrieval suite for it (`retrieval-cases.json`) and a content suite (`content-cases.json`). They are what the self-test runs on, and a safe first run for a new setup.
+`{SKILL_DIR}/harness/fixtures/` holds a small invented vault of notes, a retrieval suite for it (`retrieval-cases.json`, which shows `prompt_suffix` and `env` at work) and a content suite (`content-cases.json`). They are what the self-test runs on, and a safe first run for a new setup.
 
 ## Private cases
 
@@ -128,4 +131,4 @@ Real cases come from real sessions and name real things. They never ship. Keep t
 2. Add the name to `NAMES` in `{SKILL_DIR}/harness/scorers/__init__.py`.
 3. Add its checks to `{SKILL_DIR}/harness/selftest.py`: each rule passing and failing.
 
-A scorer may also define `rank(metrics)` for trial pairs, `COLUMNS` for the report's tables and `flags(metrics)` for its flags table. Metrics that are maps become one column per key in `derived/trials.jsonl`.
+A scorer may also define `validate(case)`, which raises on a case it cannot grade (the suite is then refused before any trial runs), `rank(metrics)` for trial pairs, `COLUMNS` for the report's tables and `flags(metrics)` for its flags table. Metrics that are maps become one column per key in `derived/trials.jsonl`.

@@ -3,16 +3,11 @@
   "scorer": "retrieval",
   "as_of": "2030-03-14",
   "note": "Fictional pier workshop.",
-  "prompt_prefix": "Atlas, ",
-  "prompt_suffix": " My notes are the Atlas brain at {workspace}. Read-only: do not create, edit or delete any file, and do not commit. Answer in at most 12 lines, citing the brain paths you used.",
-  "config": {
-    "ATLAS_BRAIN_PATH": "{workspace}"
+  "prompt_prefix": "",
+  "prompt_suffix": " My notes are in {workspace}. Read-only: do not create, edit or delete any file, and do not commit. Answer in at most 12 lines, citing the note paths you used.",
+  "env": {
+    "PIER_NOTES": "{workspace}"
   },
-  "config_inherit": [
-    "ATLAS_QMD_CMD",
-    "ATLAS_OBSIDIAN_CMD",
-    "ATLAS_QMD_REFRESH"
-  ],
   "cases": [
     {
       "id": "c01",

@@ -34,6 +34,8 @@ If there are no real failures to start from, say so to the user and propose a ha
 
 The two do not exclude each other: a plugin can keep a few native cases as a quick check and a harness suite for real comparisons.
 
+A plugin with no skill (commands, hooks or agents only) is measured in Claude Code alone, on either path: Codex and Grok load a plugin's skills and nothing else of it.
+
 ### 4. Write the cases
 
 One behavior per case. Write the prompt as the user would, without the words of the expected answer and without naming the skill you hope loads.
@@ -56,7 +58,7 @@ Rules that keep cases honest:
 
 ### 5. Split the cases
 
-Mark about a third `"split": "held-out"` and do not look at them while you change the plugin. Tune on `--split dev`. When you think you are done, run the held-out cases once: that result is the one to report. A suite you tuned against will always look good.
+Mark about a third `"split": "held-out"` and do not look at them while you change the plugin. Tune on `--split dev`. When you think you are done, run the held-out cases once, as a run of its own (a results folder holds one experiment, so the split cannot change on a resume): that result is the one to report. A suite you tuned against will always look good.
 
 ### 6. Size it for the effect you expect
 

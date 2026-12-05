@@ -58,7 +58,7 @@ If a command still starts with a `${...}` placeholder (agents other than Claude 
 
 - **A budget before a launch.** Write down the number of trials, the expected cost and a ceiling, and get the user's yes, before any command that calls a model. **Stop and wait.**
 - **Nothing is published.** Every `claude plugin eval` command carries `--no-publish`: without it the report goes to claude.ai. The wrapper adds it and refuses a flag that would undo it. Results, transcripts and reports stay on this computer.
-- **Never write to a plugin's repository or to an installed plugin.** The harness reads a version with `git archive` or uses a folder where it stands. Do the same by hand: no checkout, no stash, no worktree in a repository you were only asked to measure. The one exception is the results folder: for a plugin whose checkout is in the Atlas config, results go to that checkout's `.local/`, which Git ignores.
+- **Never write to a plugin's repository or to an installed plugin.** The harness reads a version with `git archive` or copies its folder, and hands the agents the copy. Do the same by hand: no checkout, no stash, no worktree in a repository you were only asked to measure. The one exception is the results folder: for a plugin whose checkout is in the Atlas config, results go to that checkout's `.local/`, which Git ignores.
 - **Real cases stay private.** Cases made from real sessions go to the folder `ATLAS_COMPOUND_CASES` names, never into a public repository. What ships is invented.
 - **Only `passed` decides.** Seconds, calls, cost and tokens are reported and never turn a fail into a pass.
 - **Read transcripts before you believe a number.** A label is a claim about cases. Open the biggest wins and losses first.
