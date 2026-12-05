@@ -1,40 +1,54 @@
 """Feedback for agent plugins: one observation becomes a GitHub issue plus a private entry.
 
-    uv run --no-project --quiet python -I feedback.py save (--plugin NAME | --repo PATH) --title TEXT
-        --body-file ISSUE.md --entry-file PRIVATE.md [--category NAME] [--dry-run] [--public-ok]
-    uv run --no-project --quiet python -I feedback.py save --resume ENTRY [--title TEXT] [--body-file ISSUE.md] [--public-ok]
+    uv run --no-project --quiet python -I feedback.py save (--plugin NAME | --repo PATH | both) --title TEXT
+        --body-file ISSUE.md --entry-file PRIVATE.md [--category NAME] [--dry-run] [--public-ok CODE]
+    uv run --no-project --quiet python -I feedback.py save --resume ENTRY [--title TEXT] [--body-file ISSUE.md] [--public-ok CODE]
     uv run --no-project --quiet python -I feedback.py scrub FILE [--title TEXT] [--entry ENTRY]
-        [--plugin NAME | --repo PATH] [--closes NUMBER]...
-    uv run --no-project --quiet python -I feedback.py list [--json]
+        [--plugin NAME] [--repo PATH] [--closes NUMBER]... [--no-closing]
+    uv run --no-project --quiet python -I feedback.py push --worktree DIR --branch NAME
+        (--entry ENTRY | --repo PATH [--issue NUMBER]) [--public-ok CODE]
+    uv run --no-project --quiet python -I feedback.py list [--json] [--local]
     uv run --no-project --quiet python -I feedback.py mark ENTRY (--applied --pr URL | --dismissed --reason TEXT)
     uv run --no-project --quiet python -I feedback.py check [PATH]... [--candidates] [--prepare]
 
 save    Both halves or nothing counts as saved: the private entry in the target's
         .local/feedback/<machine>/ and the issue in its GitHub repository. Anything else ends in a
         line that starts `NOT SAVED:` and a non-zero exit code (1 failed or blocked, 2 could not
-        run, 3 waiting for the user's OK because the repository is not private).
+        run, 3 waiting for the user's OK because the repository is not private). The OK is the
+        code that exit 3 prints: it stands for one repository, one title and one body.
 scrub   The pattern check on text that is about to leave the computer. Exit 0 clean (words to
         review may be listed), 1 blocked, 2 could not run.
+push    The gate for the commits of an improvement: every commit's message, added lines and file
+        names pass the scrub, every push address is the target repository, and a repository that
+        is not private waits for the user's OK (exit 3, with a code). Then it pushes that one
+        commit to that one branch, never by force. Anything else ends in `NOT PUSHED:`.
 list    Entries by status for every configured checkout and the current repository, open issues
-        that carry the marker and have no entry here, and legacy entries. Read-only.
+        that carry the marker and have no entry here (with who filed them), and legacy entries.
+        Read-only. --local asks GitHub nothing.
 mark    Record what `improve` did with an entry.
 check   The state of gh, the configured checkouts and the data folder, and a report on each PATH.
         --candidates adds the checkouts that could be configured. Read-only unless --prepare is
-        given.
+        given: then the PATHs are what to prepare, and nothing else is touched.
 
 The GitHub CLI is `gh` unless ATLAS_COMPOUND_GH names another binary. Standard library only.
 """
 import argparse
+import collections
+import contextlib
 import datetime
+import fcntl
 import getpass
+import hashlib
 import json
 import os
 import re
 import secrets
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -44,6 +58,7 @@ import compound_config as cc
 
 MARKER = "atlas-compound-feedback"
 MARKER_RE = re.compile(r"<!--\s*" + MARKER + r":\s*([0-9a-f]{8})\s*-->")
+MARKER_ANY = re.compile(r"<!--\s*" + MARKER + r"\b.*?-->", re.S)  # any form of it, to take out of a pasted text
 BODY_BEGIN, BODY_END = "<!-- issue-body:begin -->", "<!-- issue-body:end -->"
 CATEGORIES = ("missing-context", "wrong-approach", "skipped-step", "unclear-instruction", "tool-misuse", "other")
 STATUSES = ("draft", "pending", "applied", "dismissed")
@@ -52,6 +67,9 @@ FIELDS = ("id", "status", "created", "machine", "plugin", "repo", "category", "t
 LEGACY = (".claude", "learnings", "feedback")
 ISSUE_URL = re.compile(r"https://github\.com/([^/\s]+/[^/\s]+)/issues/(\d+)\b")
 PR_URL = re.compile(r"https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)/?\Z")
+LIMIT = 500  # how many marked issues one `list` reads
+ISSUE_FIELDS = "number,title,url,state,body,author"
+LEFT = []  # what is on disk so far, for the message of an interrupted save
 
 
 class Stop(Exception):
@@ -62,17 +80,32 @@ class Stop(Exception):
         self.code = code
 
 
+class Unreachable(Stop):
+    """GitHub did not answer, so nothing is known about the issue: the entry stays as it is."""
+
+
+class Interrupted(BaseException):
+    """The process was told to end (SIGTERM)."""
+
+
 def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def git(folder: Path, *args: str):
-    """The output of one git command, or None when it fails."""
+def git_run(folder: Path, *args: str, timeout: int = 20):
+    """One git command about a folder, or None when git cannot be started or does not answer.
+    The environment is the core's: no variable that points git at another repository."""
     try:
-        out = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, timeout=20)
+        return subprocess.run(["git", "--no-optional-locks", "-C", str(folder), *args], capture_output=True, text=True,
+                              timeout=timeout, env=cc.git_env(), stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def git(folder: Path, *args: str):
+    """The output of one git command, or None when it fails."""
+    out = git_run(folder, *args)
+    return out.stdout.strip() if out is not None and out.returncode == 0 else None
 
 
 # --- GitHub, through one function ----------------------------------------------------------
@@ -81,18 +114,27 @@ class GhError(Exception):
     """gh could not be started, or one of its commands failed."""
 
 
+class GhMissing(GhError):
+    """gh cannot be started at all."""
+
+
+class GhTimeout(GhError):
+    """gh was started and did not answer in time: what it did is not known."""
+
+
 def gh(*args: str) -> str:
-    """Run the GitHub CLI and return its output. Every call names its repository with -R, so
-    the folder the tool runs in never decides where something goes."""
+    """Run the GitHub CLI and return its output. Every call names its repository, so the folder
+    the tool runs in never decides where something goes, and the host is always github.com."""
     binary = os.environ.get("ATLAS_COMPOUND_GH") or "gh"
-    env = dict(os.environ, GH_PROMPT_DISABLED="1", NO_COLOR="1")
+    env = {k: v for k, v in os.environ.items() if k != "GH_REPO"}
+    env.update(GH_PROMPT_DISABLED="1", NO_COLOR="1", GH_HOST="github.com")
     try:
         out = subprocess.run([binary, *args], capture_output=True, text=True, timeout=90, env=env,
                              stdin=subprocess.DEVNULL)
-    except FileNotFoundError as exc:
-        raise GhError(f"the GitHub CLI ({binary}) is not installed") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise GhTimeout(f"the GitHub CLI ({binary}) did not answer within 90 seconds") from exc
     except (OSError, subprocess.SubprocessError) as exc:
-        raise GhError(f"the GitHub CLI ({binary}) did not run: {exc}") from exc
+        raise GhMissing(f"the GitHub CLI ({binary}) is not installed or cannot be started") from exc
     if out.returncode != 0:
         lines = (out.stderr or out.stdout).strip().splitlines()
         raise GhError(lines[0][:300] if lines else f"gh exited with {out.returncode}")
@@ -100,44 +142,116 @@ def gh(*args: str) -> str:
 
 
 def gh_state() -> str:
-    """`ok`, `not logged in` or `not installed`."""
+    """`ok`, `not logged in`, `not installed` or `not answering`, for github.com alone."""
     try:
-        gh("auth", "status")
+        gh("auth", "status", "-h", "github.com")
         return "ok"
-    except GhError as exc:
-        return "not installed" if "not installed" in str(exc) or "did not run" in str(exc) else "not logged in"
+    except GhMissing:
+        return "not installed"
+    except GhTimeout:
+        return "not answering"
+    except GhError:
+        return "not logged in"
+
+
+_login = []
+
+
+def gh_login():
+    """The login gh works as, asked once per run. None when gh does not say."""
+    if not _login:
+        try:
+            _login.append(gh("api", "user", "-q", ".login").strip() or None)
+        except GhError:
+            _login.append(None)
+    return _login[0]
+
+
+def repo_info(slug: str) -> tuple:
+    """(visibility, default branch). The visibility is `private`, `public`, `internal` or
+    `unknown: <why>`, and only `private` goes out without a wait. The branch is None when GitHub
+    did not name it."""
+    try:
+        data = json.loads(gh("repo", "view", slug, "--json", "visibility,defaultBranchRef"))
+        value, branch = data.get("visibility"), (data.get("defaultBranchRef") or {}).get("name")
+    except (GhError, ValueError, AttributeError) as exc:
+        return f"unknown: {exc}", None
+    seen = value.lower() if isinstance(value, str) and value.lower() in ("private", "public", "internal") else "unknown: no answer"
+    return seen, branch if isinstance(branch, str) and branch else None
 
 
 def visibility(slug: str) -> str:
-    """`private`, `public`, `internal`, or `unknown: <why>`. Only `private` posts without a wait."""
-    try:
-        value = json.loads(gh("repo", "view", slug, "--json", "visibility")).get("visibility")
-    except (GhError, ValueError, AttributeError) as exc:
-        return f"unknown: {exc}"
-    return value.lower() if isinstance(value, str) and value.lower() in ("private", "public", "internal") else "unknown: no answer"
+    return repo_info(slug)[0]
+
+
+def issue_ids(body) -> list:
+    return MARKER_RE.findall(body or "")
 
 
 def issue_id(body) -> str:
-    m = MARKER_RE.search(body or "")
-    return m.group(1) if m else ""
+    found = issue_ids(body)
+    return found[0] if found else ""
 
 
-def marked_issues(slug: str) -> list:
-    """Every issue of a repository that carries the marker, open or closed."""
-    raw = gh("issue", "list", "-R", slug, "--state", "all", "--search", f"{MARKER} in:body", "--limit", "500",
-             "--json", "number,title,url,state,body")
-    return [dict(i, id=issue_id(i.get("body"))) for i in json.loads(raw) if issue_id(i.get("body"))]
+def read_issues(slug: str, *args: str) -> list:
+    """Issues of one repository as gh lists them, each with `id` (its marker), `author` (a login)
+    and `mine` (filed by the login gh works as). An answer that is not a list is a failure."""
+    try:
+        raw = json.loads(gh("issue", "list", "-R", slug, "--state", "all", *args, "--json", ISSUE_FIELDS))
+    except ValueError as exc:
+        raise GhError("gh did not answer with a list of issues") from exc
+    if not isinstance(raw, list):
+        raise GhError("gh did not answer with a list of issues")
+    login = (gh_login() or "").lower()
+    found = []
+    for issue in raw:
+        if isinstance(issue, dict):
+            author = (issue.get("author") or {}).get("login") or ""
+            found.append(dict(issue, id=issue_id(issue.get("body")), author=author, mine=bool(login) and author.lower() == login))
+    return found
+
+
+def marked_issues(slug: str) -> tuple:
+    """(issues, complete): every issue of a repository that carries the marker, open or closed,
+    and whether that is all of them (False when the answer hit the limit of one query)."""
+    found = read_issues(slug, "--search", f"{MARKER} in:body", "--limit", str(LIMIT))
+    return [i for i in found if i["id"]], len(found) < LIMIT
 
 
 def find_issue(slug: str, ident: str):
-    """The issue that carries one id, or None. The search index runs a few seconds behind a new
-    issue, so the newest issues are also read directly."""
+    """The one issue that carries an entry's id, or None when there is none. The search index
+    runs a few seconds behind a new issue, so the newest issues are also read directly. The id
+    is public once its issue exists, so anyone can file a second issue with it: only a single
+    issue filed by the login gh works as is taken. GhError when GitHub did not answer."""
+    found = {}
     for args in (("--search", f"{ident} in:body", "--limit", "20"), ("--limit", "30")):
-        raw = gh("issue", "list", "-R", slug, "--state", "all", *args, "--json", "number,title,url,state,body")
-        for issue in json.loads(raw):
-            if issue_id(issue.get("body")) == ident:
-                return issue
-    return None
+        for issue in read_issues(slug, *args):
+            if ident in issue_ids(issue.get("body")):
+                found[issue["number"]] = issue
+    if not found:
+        return None
+    numbers = ", ".join(f"#{n}" for n in sorted(found))
+    if len(found) > 1:
+        raise Stop(f"{len(found)} issues of {slug} carry this entry's id ({numbers}): one of them is not the entry's. "
+                   "Nothing was linked, nothing was created and the draft is unchanged. Look at them on GitHub, close "
+                   "the one that is wrong, then run save --resume again.", 1)
+    issue = next(iter(found.values()))
+    if not issue["mine"]:
+        who = f"by {issue['author']}" if issue["author"] else "by an unknown author"
+        me = f"not by the login gh works as ({gh_login()})" if gh_login() else "and gh did not say which login it works as"
+        raise Stop(f"issue {numbers} of {slug} carries this entry's id and was filed {who}, {me}: it is not taken as "
+                   "this entry's. Nothing was linked, nothing was created and the draft is unchanged.", 1)
+    return issue
+
+
+def view_issue(slug: str, number) -> dict:
+    try:
+        issue = json.loads(gh("issue", "view", str(number), "-R", slug, "--json", ISSUE_FIELDS))
+    except ValueError as exc:
+        raise GhError("gh did not answer with an issue") from exc
+    if not isinstance(issue, dict):
+        raise GhError("gh did not answer with an issue")
+    return issue
 
 
 # --- the target: where an entry and its issue go -------------------------------------------
@@ -153,30 +267,54 @@ class Target:
 
 
 def installed_copy(path: Path) -> bool:
-    """True for a folder inside an agent's own plugin store (a dot-folder's `plugins/`): those
-    copies are replaced on every update, so nothing is ever kept there."""
+    """True for a folder inside an agent's own plugin store: a dot-folder's `plugins/`, or
+    anything under the folder CLAUDE_CONFIG_DIR, CODEX_HOME or GROK_HOME names. Those copies are
+    replaced on every update, so nothing is ever kept there."""
     parts = path.parts
-    return any(a.startswith(".") and len(a) > 1 and b == "plugins" for a, b in zip(parts, parts[1:]))
+    if any(a.startswith(".") and len(a) > 1 and b == "plugins" for a, b in zip(parts, parts[1:])):
+        return True
+    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME"):
+        store = os.environ.get(name)
+        if store:
+            root = Path(store).expanduser().resolve()
+            if path == root or root in path.parents:
+                return True
+    return False
+
+
+def refuse_installed(folder: Path) -> None:
+    if installed_copy(folder):
+        raise Stop(f"{folder} is an installed copy of a plugin, replaced on every update: point "
+                   "ATLAS_COMPOUND_REPO at the checkout of its source instead", 2)
 
 
 def resolve_target(plugin, repo) -> Target:
-    if plugin:
-        found = cc.plugin_source(plugin)
-        if not found:
-            raise Stop(f"no configured checkout lists the plugin `{plugin}`. Add the checkout of its source to the "
-                       "Atlas config as an ATLAS_COMPOUND_REPO line (/atlas-compound:setup does it). An installed "
-                       "copy of a plugin is replaced on every update and is never used.", 2)
-        source, root = found
-    else:
+    root = None
+    if repo:
         folder = Path(repo).expanduser().resolve()
         if not folder.is_dir():
             raise Stop(f"{folder} is not a folder", 2)
         if git(folder, "rev-parse", "--show-toplevel") is None:
             raise Stop(f"{folder} is not a git checkout: feedback needs a repository that can hold an issue", 2)
-        source = root = cc.main_checkout(folder)
-    if installed_copy(source):
-        raise Stop(f"{source} is an installed copy of a plugin, replaced on every update: point "
-                   "ATLAS_COMPOUND_REPO at the checkout of its source instead", 2)
+        root = cc.main_checkout(folder)
+    if plugin:
+        matches = cc.plugin_matches(plugin)
+        if not matches:
+            raise Stop(f"no configured checkout lists the plugin `{plugin}`. Add the checkout of its source to the "
+                       "Atlas config as an ATLAS_COMPOUND_REPO line (/atlas-compound:setup does it). An installed "
+                       "copy of a plugin is replaced on every update and is never used.", 2)
+        if root is not None:
+            matches = [m for m in matches if m[1] == root]
+            if not matches:
+                raise Stop(f"{root} is not a configured checkout that lists the plugin `{plugin}`", 2)
+        elif len(matches) > 1:
+            listed = "; ".join(str(r) for _, r in matches)
+            raise Stop(f"{len(matches)} configured checkouts list the plugin `{plugin}`: {listed}. Say which one this "
+                       f"is for: --plugin {plugin} --repo <one of them>", 2)
+        source, root = matches[0]
+    else:
+        source = root
+    refuse_installed(source)
     return Target(source, root, plugin)
 
 
@@ -187,9 +325,18 @@ def entry_target(entry: Path) -> Target:
         legacy = " (a legacy entry is read-only: it has no issue)" if parts[-4:-1] == LEGACY else ""
         raise Stop(f"{entry} is not a feedback entry{legacy}: entries live in <source>/{cc.LOCAL}/feedback/<machine>/", 2)
     source = entry.parents[3]
+    refuse_installed(source)
     root = cc.main_checkout(source)
     plugin = next((name for name, folder in cc.catalog(root).items() if folder == source), None)
     return Target(source, root, plugin)
+
+
+def own_entry(entry: Path, verb: str) -> None:
+    """Each machine writes only in its own folder, so trees of several machines never overwrite
+    each other."""
+    if entry.parent.name != cc.machine():
+        raise Stop(f"{entry} belongs to the machine `{entry.parent.name}`: {verb} it there. This machine writes only "
+                   f"under feedback/{cc.machine()}/", 2 if verb == "finish" else 1)
 
 
 # --- entries -------------------------------------------------------------------------------
@@ -213,6 +360,8 @@ def parse_entry(path: Path):
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise Stop(f"{path} cannot be read: {exc.strerror}", 2) from exc
+    except UnicodeDecodeError as exc:
+        raise Stop(f"{path} is not UTF-8 text: not a feedback entry", 2) from exc
     m = re.match(r"---\n(.*?)\n---\n?(.*)\Z", text, re.S)
     if not m:
         raise Stop(f"{path} has no frontmatter: not a feedback entry", 2)
@@ -238,31 +387,72 @@ def parse_entry(path: Path):
     return meta, private, issue_body
 
 
+def _beside(path: Path, text: str) -> str:
+    """Write text to a private temp file beside `path`, synced to disk, and return its name."""
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".entry.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(name, 0o600)
+    except BaseException:
+        os.unlink(name)
+        raise
+    return name
+
+
 def write_new(path: Path, text: str) -> None:
-    """Create a file, private, and never replace one that is there (FileExistsError)."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-        f.flush()
-        os.fsync(f.fileno())
+    """Create an entry whole or not at all, and never replace one that is there
+    (FileExistsError): written beside it, synced, then given its name with a hard link."""
+    name = _beside(path, text)
+    try:
+        os.link(name, path)
+    finally:
+        os.unlink(name)
 
 
 def rewrite(path: Path, text: str) -> None:
     """Replace an entry whole: written beside it and renamed into place."""
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=".entry.", delete=False, encoding="utf-8") as tmp:
-        try:
-            tmp.write(text)
-            tmp.flush()
-            os.fsync(tmp.fileno())
-            os.chmod(tmp.name, 0o600)
-            os.replace(tmp.name, path)
-        finally:
-            if os.path.exists(tmp.name):
-                os.unlink(tmp.name)
+    name = _beside(path, text)
+    try:
+        os.replace(name, path)
+    except BaseException:
+        os.unlink(name)
+        raise
 
 
 def slugify(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-") or "feedback"
+
+
+def entry_name(meta: dict, title: str) -> str:
+    """<date>-<words of the title>-<id>.md: the id keeps two titles with the same words apart,
+    and the entries of two machines that share a tag."""
+    return f"{meta['created'][:10]}-{slugify(title)}-{meta['id']}.md"
+
+
+@contextlib.contextmanager
+def locked(folder: Path):
+    """One writer at a time per machine folder: a second save, --resume or mark waits here, then
+    reads the state the first one left."""
+    fd = os.open(folder / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def same_title(folder: Path, title: str, day: str):
+    """An entry of this machine written on `day` with this very title, or None. Read-only."""
+    for path in sorted(folder.glob(f"{day}-*.md")):
+        try:
+            if parse_entry(path)[0].get("title") == title:
+                return path
+        except Stop:
+            continue
+    return None
 
 
 # --- scrub: what may never leave, and what to look at twice --------------------------------
@@ -278,20 +468,40 @@ DOC_HOSTS = {"docs.github.com", "cli.github.com", "code.claude.com", "platform.c
 SIGNATURE_LINKS = {"https://claude.com/claude-code"}
 SIGNATURE_MAIL = {"noreply@anthropic.com"}
 EXAMPLE_HOST = re.compile(r"(?:^|\.)example\.(?:com|org|net)\Z|\.(?:example|invalid|test)\Z")
+TLDS = ("com|org|net|io|dev|app|ai|cloud|info|tech|xyz|site|online|eu|de|uk|es|fr|nl|ch|se|dk|fi|pl|pt|ie|ca|au|nz|jp|"
+        "cn|br|mx|ru")
+END = r"[^\s`'\"<>)\]]"          # a character a path or a link goes on with
+ROOTED = r"(?<![\w.~/$-])"       # where an absolute path can begin
+HOME = [re.compile(p, re.I) for p in (
+    ROOTED + r"/(?:mnt/[a-z]/|var/)?(?:users|home)/" + END + "+",   # also under a mounted drive, and /var/home
+    ROOTED + r"/root/" + END + "*",
+    ROOTED + r"/(?:private/)?var/folders/" + END + "+",       # a macOS temp folder is named per user
+    ROOTED + r"/volumes/" + END + "+",
+    r"(?<![\w/.~$-])~(?:[a-z][\w.-]*)?/" + END + "*",         # ~/x and ~name/x
+    r"\$(?:HOME|\{HOME\})[/\\]" + END + "*",
+    r"%USERPROFILE%[/\\]" + END + "*",
+    r"\b[a-z]:\\users\\[^\s`'\"<>]+",
+)]
+OWN_PATH = re.compile(r"~/\.config/atlas(?:/|\Z)")  # the plugin's own config folder, as its documents write it
+EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
+OPAQUE = r"(?:(?=[^\s'\"`]*\d)(?=[^\s'\"`]*[A-Za-z])[^\s'\"`,}]{8,}|[^\s'\"`,}]{20,})"  # letters with digits, or long
+SECRET_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|credential)\w*"
 # Rules that always block, as data: (rule, pattern, what it is). A new shape is a new line.
 HARD = [
-    ("home-path", r"(?<![\w.])/(?:Users|home|root)/[^\s`'\"<>)\]]+|(?<![\w/.~])~/[^\s`'\"<>)\]]*|\b[A-Za-z]:\\Users\\\S+",
-     "a home folder path"),
-    ("email", r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b", "an email address"),
     ("secret", r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bglpat-[A-Za-z0-9_-]{20,}", "a token"),
     ("secret", r"\bsk-[A-Za-z0-9_-]{20,}|\bxox[abeprs]-[A-Za-z0-9-]{10,}|\bA[KS]IA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}",
      "a token"),
+    ("secret", r"\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|\bhf_[A-Za-z0-9]{20,}|\bnpm_[A-Za-z0-9]{20,}|\bntn_[A-Za-z0-9]{20,}",
+     "a token"),
+    ("secret", r"\bya29\.[A-Za-z0-9._-]{20,}|\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}", "a token"),
     ("secret", r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", "a signed token"),
     ("secret", r"-----BEGIN [A-Z ]*PRIVATE KEY-----", "a private key"),
     ("secret", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}|\bauthorization\s*:\s*(?:basic|token|digest)\s+\S{8,}", "a credential"),
     ("secret", r"\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE)[A-Z0-9_]*\s*[=:]\s*['\"]?[^\s'\"`]{8,}",
      "a value after a secret-looking name"),
     ("secret", r"(?i)\b\w*(?:key|token|secret|password|passwd)\w*=['\"]?[^\s'\"`]{8,}", "a value after a secret-looking name"),
+    ("secret", r"(?i)[\"']" + SECRET_NAME + r"[\"']\s*[:=]\s*[\"']?" + OPAQUE, "a value after a secret-looking name"),
+    ("secret", r"(?i)\b" + SECRET_NAME + r"\s*:\s*[\"']?" + OPAQUE, "a value after a secret-looking name"),
     ("secret", r"\b[A-Z][A-Z0-9_]{2,}=['\"]?[A-Za-z0-9+=_-]{20,}", "a long value after KEY="),
     ("id", r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", "a UUID or session id"),
     ("id", r"\b[0-9a-fA-F]{32,}\b|\b(?:session|sess|agent|msg|toolu|req|thread|run)_[A-Za-z0-9]{12,}\b",
@@ -300,34 +510,59 @@ HARD = [
 ]
 HARD = [(rule, re.compile(pattern), why) for rule, pattern, why in HARD]
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+VERSION_BEFORE = re.compile(r"(?i)(?:\bv|\b(?:version|ver\.?|release)\s+)\Z")
+HEX = r"[0-9A-Fa-f]{1,4}"
+IPV6_SHORT = re.compile(rf"(?<![\w:.])(?:{HEX}(?::{HEX}){{0,6}})?::(?:{HEX}(?::{HEX}){{0,6}})?(?![\w:])")
 URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s<>)\]'\"`]+")
+WWW = re.compile(r"(?<![\w./@:-])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s<>)\]'\"`]*)?", re.I)
+SLASHES = re.compile(r"(?<![\w:/.])//[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s<>)\]'\"`]*)?", re.I)
+SSH = re.compile(r"(?<![\w./@-])(?:[\w.-]+@)?((?:[a-z0-9-]+\.)+[a-z]{2,}):([\w.-]+/[\w.-]+?)(?:\.git)?(?![\w/.-])", re.I)
+BARE = re.compile(rf"(?<![\w.@/:-])((?:[a-z0-9-]+\.)+(?:{TLDS}))(/[^\s<>)\]'\"`]+)", re.I)
 CLOSING = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?[ \t]+"
                      r"((?:[\w.-]+/[\w.-]+)?#\d+|https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+)")
 HOST_BEFORE = re.compile(r"(?i)(?:@|\b(?:host|hostname|machine|ssh|scp|sftp|rsync|mosh|ping)\s+)\Z")
 HOST_AFTER = re.compile(r"\.(?:local|lan|home|internal|localdomain)\b|:[/~]")
-# Ordinary words: a login, a machine tag or a folder with one of these names identifies nobody.
+SESSION_LINE = re.compile(r"(?im)^[\s>*-]*session id[*\s]*:[*\s]*`?([^`\n]+?)`?\s*$")
+FOLDER_LINE = re.compile(r"(?im)^[\s>*-]*working folder[*\s]*:[*\s]*`?([^`\n]+?)`?\s*$")
+INVISIBLE = {0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0x00ad}
+# Ordinary words: a login, a machine tag or a folder with one of these names identifies nobody,
+# and a part of a person's name that is one of them is only shown for a second look.
 COMMON = frozenset("""
-about above across admin after again agent agents also analytics another api app apps archive archives area areas
-back backend backup backups base bin board book books box branch branches brain build builds cache change changes
-check checks class cli client clients clone clones cloud code codes command commands common company config configs
-content context copy core data database date debug default demo demos deploy desk desktop dev develop developer
-development device dir disk dist doc docs document documents done down download downloads draft drafts drive edit
-editor engine env error errors eval evals event events example examples external feature features feedback file files
-find first folder folders fork forks form format frontend from full game general git github global group groups guest
-guide have help here home host hosts idea ideas image images improve inbox index info infra input install internal
-into issue issues item items job jobs key keys lab labs laptop last learn learning lib library libs link links list
-lists local log logs mac machine machines main make manager map master media memory misc mobile mode model models
-module modules more name names net network next node nodes note notes office open ops org other output over owner
-package packages page pages part parts path paths personal place plan plans platform play playground plugin plugins
-point post posts private pro process prod product production program project projects public pull push read real
-record records release releases remote repo repos report reports repository research resource resources review reviews
-root rule rules run runner runs sample samples sandbox save school scratch scratchpad script scripts search server
-servers service services session sessions set settings setup share shared shell shop show side site sites skill
-skills snapshot source sources space spec specs src stage staging start state static status step steps store studio
-study style sync system systems table task tasks team teams temp template templates test testing tests text that the
-theme this time tmp todo tool tools top track tree trunk type ubuntu under unit update updates use user users util
-utils var vendor version versions view views web website wiki with work worker workers workflow workflows workspace
-workspaces worktree worktrees write year
+able about above across act add admin after again agent agents all also analytics and another any api app apps
+archive archives are area areas art ask back backend backup backups bad bank banks bar base bell best big bill bin bit
+black blue board body book books both box branch branches brain bring brown build builds but buy cache call can car
+care case chance change changes chase check checks city class clear cli client clients clone clones close cloud code
+codes come command commands common company config configs content context cook cool copy core cost could cross cut
+dark data database date day deal dean debug default demo demos deploy desk desktop dev develop developer development
+device did dir disk dist doc docs document documents does done door down download downloads draft drafts draw drew
+drive drop each earl early east easy edit editor end engine env error errors eval evals even event events ever every
+example examples external fair faith fall far fast feature features feedback few field file files fill find fine fire
+first fish five fix flow fly folder folders for fork forks form format four frank free fresh from front frontend full
+game gave general get git github give glass global goes gold gone good got grace grant gray great green group groups
+grow guest guide guy had half hall hand hard has have head hear heat held help here high hill him his hold home hope
+host hosts hot hour how hunter ice idea ideas image images improve inbox index info infra input install internal into
+issue issues item items jack job jobs join joy june just keep kept key keys kind king knew know lab labs lake lance
+land lane laptop large last late law lay lead learn learning left less let lib library libs life light like line link
+links list lists little live local log logs long look lost lot love low mac machine machines made main major make man
+manager many map march mark mason master match max may mean media meet memory men might miles miller mind misc miss
+mobile mode model models module modules moon more most move much must name names near need net network never new next
+nice night node nodes nor norm north not note notes now off office often old once one only open ops org other out
+output over own owner pace package packages page pages parker part parts pat path paths pay penny per personal piper
+place plan plans platform play playground plugin plugins point post posts price private pro process prod product
+production program project projects public pull push put quick quite rain ran rate ray reach read ready real record
+records red reed release releases remote repo report reports repos repository research resource resources rest review
+reviews rich right rise river road rock room root rose round rule rules run runner runs said sale same sample samples
+sand sandbox save saw say school scratch scratchpad script scripts sea search see seen sell send sent server servers
+service services session sessions set settings setup seven shall share shared she shell shop short should show side
+sign since site sites six size skill skills skip sky small smith snapshot snow some son soon source sources south
+space spec specs spring src stage staging stand star start state static status stay step steps still stone stop store
+storm strong studio study style sue such summer sun sure sync system systems table take talk tall task tasks taylor
+team teams tell temp template templates ten test testing tests text than thank that the theme them then there these
+they thing think third this those three through till time tmp todo told too took tool tools top total town track tree
+true trunk try turn two type ubuntu under unit until update updates upon use user users util utils var vendor version
+versions very view views wade walk wall want warm was water way web website week well went were west what when where
+which while white who whole why wide wiki will win wind wish with wood word work worker workers workflow workflows
+workspace workspaces world worktree worktrees would write year yes yet you young your
 """.split())
 
 
@@ -342,12 +577,41 @@ class Hit:
         return f"  {where:<9} {self.rule:<10} {self.text}  ({self.why})"
 
 
+def fold(text: str) -> tuple:
+    """(lower, cased, lines): a text as the name rules compare it. Compatibility forms are
+    spelled out, accents and zero-width characters are dropped, a line break (with the quote
+    mark of the next line) is one space. `lower` and `cased` have the same length, and lines[i]
+    is the line number of character i."""
+    lower, cased, lines = [], [], []
+    number = 1
+    for ch in re.sub(r"[ \t]*\n[ \t>]*", "\n", text):
+        if ch == "\n":
+            number += 1
+            ch = " "
+        for c in unicodedata.normalize("NFKD", ch):
+            if unicodedata.combining(c) or ord(c) in INVISIBLE:
+                continue
+            low = c.lower()
+            lower.append(low if len(low) == 1 else c)
+            cased.append(c)
+            lines.append(number)
+    return "".join(lower), "".join(cased), lines
+
+
+def name_pattern(phrase: str):
+    """A name on folded text: whole words, the parts of a phrase joined by spaces, `-`, `_` or
+    nothing at all (`Acme Rockets` is also `acme-rockets` and `AcmeRockets`)."""
+    parts = [re.escape(p) for p in re.split(r"[\s_-]+", fold(phrase)[0]) if p]
+    if not parts:
+        return None
+    return re.compile(r"(?<![a-z0-9])" + r"[\s_-]*".join(parts) + r"(?![a-z0-9])")
+
+
 def word_pattern(word: str, strict: bool):
-    """A whole-word, case-insensitive pattern. `strict` also treats - and _ as part of a word,
-    so `notes` is not found inside `demo-notes`."""
+    """A whole word on one line, any case. `strict` also treats - and _ as part of a word, so
+    `notes` is not found inside `demo-notes`."""
     edge = r"A-Za-z0-9_-" if strict else r"A-Za-z0-9"
-    inner = r"\s+".join(re.escape(part) for part in word.split())
-    return re.compile(rf"(?<![{edge}]){inner}(?![{edge}])", re.I)
+    return re.compile(rf"(?<![{edge}]){re.escape(word)}(?![{edge}])", re.I)
 
 
 def scrub_words() -> list:
@@ -358,48 +622,54 @@ def scrub_words() -> list:
         return []
     try:
         lines = Path(configured).expanduser().read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
-        raise Stop(f"ATLAS_COMPOUND_SCRUB names {configured}, which cannot be read ({exc.strerror}): "
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Stop(f"ATLAS_COMPOUND_SCRUB names {configured}, which cannot be read ({getattr(exc, 'strerror', None) or exc}): "
                    "nothing is checked without it", 2) from exc
     return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
 
 def public_names(target) -> set:
-    """Names that are public already: every plugin and skill of the configured catalogs and of
-    the target, and the target repository's owner and name."""
+    """Names that are public already in the repository the text goes to: the plugins and skills
+    of its own catalog, and its owner and name. Another checkout's catalog says nothing here: a
+    private marketplace's plugin names are not public in someone else's issue."""
     names = set()
-    catalogs = [cc.catalog(repo) for repo in cc.repos()] + ([cc.catalog(target.root)] if target else [])
-    for found in catalogs:
-        for name, folder in found.items():
+    if target:
+        for name, folder in cc.catalog(target.root).items():
             names.add(name.lower())
             skills = folder / "skills"
             if skills.is_dir():
                 names.update(p.name.lower() for p in skills.iterdir() if p.is_dir())
-    if target and target.slug:
-        names.update(target.slug.lower().split("/"))
+        if target.slug:
+            names.update(target.slug.lower().split("/"))
     return names
 
 
 def working_folders(entry_text: str) -> list:
     """The folders whose names count as private: where the tool runs, and the working folder the
     entry records for the session."""
-    found = [Path.cwd()]
-    for value in re.findall(r"(?im)^[\s>*-]*working folder[*\s]*:[*\s]*`?([^`\n]+?)`?\s*$", entry_text or ""):
-        found.append(Path(value.strip()).expanduser())
-    return found
+    return [Path.cwd()] + [Path(v.strip()).expanduser() for v in FOLDER_LINE.findall(entry_text or "")]
 
 
-def identity(target, entry_text: str) -> list:
-    """(word, rule, why, blocks) for what this machine knows about its user: the login and git
-    names, the machine tag and host name, and the folder names of the working paths. Public
-    names and ordinary words are dropped; machine and folder words need four characters."""
-    public = public_names(target) | COMMON
-    words = {}
+def session_ids(entry_text: str) -> list:
+    """The session id an entry records, when it records one."""
+    found = [v.strip() for v in SESSION_LINE.findall(entry_text or "")]
+    return [v for v in found if len(v) >= 6 and v.lower() not in ("not known", "unknown")]
 
-    def add(word, rule, why, blocks, least):
-        word = (word or "").strip()
-        if len(word) >= least and word.lower() not in public and not word.isdigit():
-            words.setdefault(word.lower(), (word, rule, why, blocks))
+
+def identity(target, entry_text: str, entry_meta) -> tuple:
+    """(names, words): what this machine knows about its user. `names` are matched on folded
+    text, `words` on each line. Each is (pattern, rule, why, mode, exact): mode is `block`,
+    `review`, or `context` (blocks in a path or next to a host, and in prose is shown for review
+    when `exact` is true, else ignored). For a name, `exact` holds the spelling a match must
+    have to block."""
+    public = public_names(target)
+    names, words, seen = [], [], set()
+
+    def name(text, why, mode, exact=None):
+        pattern = name_pattern(text)
+        if pattern and (pattern.pattern, mode) not in seen:
+            seen.add((pattern.pattern, mode))
+            names.append((pattern, "user", why, mode, exact))
 
     logins = {os.environ.get("LOGNAME"), os.environ.get("USER"), Path.home().name}
     try:
@@ -407,65 +677,157 @@ def identity(target, entry_text: str) -> list:
     except (OSError, KeyError):
         pass
     for login in logins:
-        add(login, "user", "the login name of this computer's user", True, 3)
+        login = (login or "").strip()
+        if len(login) >= 3 and login.lower() not in public | COMMON and not login.isdigit():
+            name(login, "the login name of this computer's user", "block")
     for folder in {Path.cwd()} | ({target.root} if target else set()):
-        name = git(folder, "config", "--get", "user.name")
-        if name:
-            add(name, "user", "the git user name", True, 3)
-            for part in re.split(r"[^\w'-]+", name):
-                add(part, "user", "a part of the git user name", True, 3)
-    tags = {cc.machine(), cc.machine_from_hostname(), socket.gethostname().split(".")[0]}
-    for tag in tags:
-        add(tag, "machine", "the name of this machine", bool(re.search(r"[\d_-]", tag)), 4)
+        full = (git(folder, "config", "--get", "user.name") or "").strip()
+        parts = [p for p in re.split(r"[^\w'-]+", full) if len(p) >= 3 and not p.isdigit()]
+        if not parts:
+            continue
+        ordinary = [fold(p)[0] in COMMON for p in parts]
+        if len(parts) > 1 or not ordinary[0]:
+            # A name made of ordinary words only blocks in its own spelling: "will mark" is a sentence.
+            name(full, "the git user name", "block", fold(full)[1] if all(ordinary) else None)
+        for part, plain in zip(parts, ordinary):
+            if fold(part)[0] not in public:
+                name(part, "a part of the git user name" + (", and an ordinary word" if plain else ""), "review" if plain else "block")
+
+    tags = {cc.machine(), cc.machine_from_hostname(), socket.gethostname().split(".")[0], (entry_meta or {}).get("machine")}
+    for tag in sorted(t for t in tags if t and t.lower() not in public and not t.isdigit()):
+        if re.search(r"[\d_-]", tag):   # an identifier: wherever it stands, also inside a longer name
+            words.append((word_pattern(tag, strict=False), "machine", "the name of a machine", "block", False))
+        else:
+            words.append((word_pattern(tag, strict=True), "machine", "the name of a machine", "context",
+                          len(tag) >= 4 and tag.lower() not in COMMON))
     for folder in working_folders(entry_text):
         inside = target is not None and (folder == target.root or target.root in folder.parents)
         for part in (target.root.parts if inside else folder.parts):
-            add(part, "folder", "a folder name of the working path", False, 4)
-    return list(words.values())
+            if len(part) >= 4 and part.lower() not in public | COMMON and not part.isdigit():
+                words.append((word_pattern(part, strict=True), "folder", "a folder name of the working path", "context", True))
+    return names, words
 
 
-def scrub(parts: list, target=None, entry_text: str = "", closes=None):
+def link_hits(where, text: str, target, blocked: list, review: list) -> None:
+    """One link with a scheme (or a `www.` or `//` form, read as https)."""
+    if text.rstrip("/.,;:") in SIGNATURE_LINKS:
+        return
+    try:
+        parsed = urlsplit(text)
+        host, user = (parsed.hostname or "").lower(), parsed.username
+    except ValueError:
+        blocked.append(Hit(where, "url", text, "a link that cannot be read"))
+        return
+    if parsed.scheme.lower() not in ("http", "https") or user or not (
+            host in CODE_HOSTS | DOC_HOSTS or EXAMPLE_HOST.search(host)):
+        blocked.append(Hit(where, "url", text, "a link that is not public code hosting or documentation"))
+        return
+    slug = (target.slug or "").lower() if target else ""
+    if host in CODE_HOSTS and not (slug and (parsed.path.lower() + "/").startswith(f"/{slug}/")):
+        review.append(Hit(where, "link", text, "a link to another repository: is it public?"))
+    if parsed.query:
+        review.append(Hit(where, "link", text, "a link with a query string: does it carry an id?"))
+
+
+def line_hits(where, line: str, target, words: list, sessions: list, blocked: list, review: list) -> None:
+    taken = []
+
+    def free(m) -> bool:
+        if any(m.start() < end and start < m.end() for start, end in taken):
+            return False
+        taken.append(m.span())
+        return True
+
+    for m in URL.finditer(line):
+        taken.append(m.span())
+        link_hits(where, m.group(), target, blocked, review)
+    for pattern, lead in ((WWW, "https://"), (SLASHES, "https:")):
+        for m in pattern.finditer(line):
+            if free(m):
+                link_hits(where, lead + m.group(), target, blocked, review)
+    slug = (target.slug or "").lower() if target else ""
+    for m in SSH.finditer(line):
+        if m.group(1).lower() in CODE_HOSTS and free(m) and m.group(2).lower() != slug:
+            review.append(Hit(where, "link", m.group(), "a link to another repository: is it public?"))
+    for m in BARE.finditer(line):
+        if not free(m):
+            continue
+        host, path = m.group(1).lower(), m.group(2).lower()
+        if host in CODE_HOSTS:
+            if not (slug and (path + "/").startswith(f"/{slug}/")):
+                review.append(Hit(where, "link", m.group(), "a link to another repository: is it public?"))
+        elif host not in DOC_HOSTS and not EXAMPLE_HOST.search(host):
+            review.append(Hit(where, "link", m.group(), "an address without `https://`: is it public?"))
+
+    for pattern in HOME:
+        for m in pattern.finditer(line):
+            inside = any(start <= m.start() < end for start, end in taken)
+            if not inside and not OWN_PATH.match(m.group()):
+                blocked.append(Hit(where, "home-path", m.group(), "a home folder path"))
+    for m in EMAIL.finditer(line):
+        if not (EXAMPLE_HOST.search(m.group().split("@")[1].lower())
+                or m.group().lower() in SIGNATURE_MAIL | {f"git@{h}" for h in CODE_HOSTS}):
+            blocked.append(Hit(where, "email", m.group(), "an email address"))
+    for rule, pattern, why in HARD:
+        for m in pattern.finditer(line):
+            blocked.append(Hit(where, rule, m.group(), why))
+    for value in sessions:
+        if value.lower() in line.lower():
+            blocked.append(Hit(where, "id", value, "the session id the entry records"))
+    for m in IPV4.finditer(line):
+        version = VERSION_BEFORE.search(line[:m.start()])
+        if all(int(n) <= 255 for n in m.group().split(".")) and m.group() not in ("127.0.0.1", "0.0.0.0") and not version:
+            blocked.append(Hit(where, "ip", m.group(), "a network address"))
+    for m in IPV6_SHORT.finditer(line):
+        groups = [g for g in m.group().split(":") if g]
+        numbered = any(c.isdigit() for c in m.group())
+        if m.group() not in ("::", "::1") and numbered and (
+                len(groups) >= 3 or m.group().startswith("::") or any(c.isdigit() for c in groups[-1])):
+            blocked.append(Hit(where, "ip", m.group(), "a network address"))
+
+    for pattern, rule, why, mode, shown in words:
+        for m in pattern.finditer(line):
+            before, after = line[:m.start()], line[m.end():]
+            in_path = before.endswith(("/", "\\")) or after.startswith(("/", "\\"))
+            by_host = rule == "machine" and bool(HOST_BEFORE.search(before) or HOST_AFTER.match(after))
+            if mode == "block" or in_path or by_host:
+                blocked.append(Hit(where, rule, m.group(), why + (", in a path" if in_path and mode != "block" else "")))
+            elif shown:
+                review.append(Hit(where, rule, m.group(), why))
+
+
+def name_hits(label, text: str, names: list, private: list, blocked: list, review: list) -> None:
+    """Names and the private word list, on the whole text folded: a name split over two lines,
+    written with or without its accents, or with an invisible character inside is still found."""
+    lower, cased, lines = fold(text)
+    where = lambda m: label or lines[m.start()]
+    for word, pattern in private:
+        for m in pattern.finditer(lower):
+            blocked.append(Hit(where(m), "word", cased[m.start():m.end()], "on the private word list"))
+    for pattern, rule, why, mode, exact in names:
+        for m in pattern.finditer(lower):
+            found = cased[m.start():m.end()]
+            if mode == "block" and (exact is None or re.split(r"[\s_-]+", found) == re.split(r"[\s_-]+", exact)):
+                blocked.append(Hit(where(m), rule, found, why))
+            elif mode == "review":
+                review.append(Hit(where(m), rule, found, why))
+
+
+def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_meta=None):
     """Check text that is about to leave the computer. `parts` is [(label, text)]: a text with
-    label None is reported by line number. Returns (blocked, review): lists of Hit."""
+    label None is reported by line number. `closes` is the list of issues the text may close
+    (an empty list: none at all); None leaves closing keywords alone. Returns (blocked,
+    review): lists of Hit."""
     blocked, review = [], []
-    private = [(word, word_pattern(word, strict=False)) for word in scrub_words()]
-    known = [(word, rule, why, blocks, word_pattern(word, strict=rule != "user"))
-             for word, rule, why, blocks in identity(target, entry_text)]
+    private = [(word, name_pattern(word)) for word in scrub_words()]
+    private = [(word, pattern) for word, pattern in private if pattern]
+    names, words = identity(target, entry_text, entry_meta)
+    sessions = session_ids(entry_text)
     for label, text in parts:
-        for number, line in enumerate(MARKER_RE.sub("", text).splitlines(), 1):
-            where = label or number
-            for rule, pattern, why in HARD:
-                for m in pattern.finditer(line):
-                    if rule == "email" and (EXAMPLE_HOST.search(m.group().split("@")[1].lower())
-                                            or m.group().lower() in SIGNATURE_MAIL | {f"git@{h}" for h in CODE_HOSTS}):
-                        continue
-                    blocked.append(Hit(where, rule, m.group(), why))
-            for m in IPV4.finditer(line):
-                if all(int(n) <= 255 for n in m.group().split(".")) and m.group() not in ("127.0.0.1", "0.0.0.0"):
-                    blocked.append(Hit(where, "ip", m.group(), "a network address"))
-            for m in URL.finditer(line):
-                parsed = urlsplit(m.group())
-                host = (parsed.hostname or "").lower()
-                if m.group().rstrip("/.,;:") in SIGNATURE_LINKS:
-                    continue
-                if parsed.scheme.lower() not in ("http", "https") or parsed.username or not (
-                        host in CODE_HOSTS | DOC_HOSTS or EXAMPLE_HOST.search(host)):
-                    blocked.append(Hit(where, "url", m.group(), "a link that is not public code hosting or documentation"))
-                elif host in CODE_HOSTS and not (target and target.slug and (parsed.path.lower() + "/").startswith(
-                        f"/{target.slug.lower()}/")):
-                    review.append(Hit(where, "link", m.group(), "a link to another repository: is it public?"))
-            for word, pattern in private:
-                for m in pattern.finditer(line):
-                    blocked.append(Hit(where, "word", m.group(), "on the private word list"))
-            for word, rule, why, blocks, pattern in known:
-                for m in pattern.finditer(line):
-                    before, after = line[:m.start()], line[m.end():]
-                    in_path = before.endswith(("/", "\\")) or after.startswith(("/", "\\"))
-                    by_host = bool(HOST_BEFORE.search(before) or HOST_AFTER.match(after))
-                    if blocks or in_path or by_host:
-                        blocked.append(Hit(where, rule, m.group(), why + (", in a path" if in_path and not blocks else "")))
-                    else:
-                        review.append(Hit(where, rule, m.group(), why))
+        text = MARKER_ANY.sub("", text)
+        for number, line in enumerate(text.splitlines(), 1):
+            line_hits(label or number, line, target, words, sessions, blocked, review)
+        name_hits(label, text, names, private, blocked, review)
     if closes is not None:
         text = "\n".join(text for _, text in parts)
         wanted = {f"#{n}" for n in closes}
@@ -473,12 +835,22 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None):
         lines = {line.strip() for line in text.splitlines()}
         for ref in found:
             if ref not in wanted:
-                blocked.append(Hit("closing", "closing", ref, "a closing keyword on something this pull request does "
-                                   "not fix: write `(see #n)`"))
+                blocked.append(Hit("closing", "closing", ref, "a closing keyword on something this text may not close: "
+                                   "write `(see #n)`"))
         for ref in sorted(wanted):
             if f"Closes {ref}" not in lines or found.count(ref) != 1:
                 blocked.append(Hit("closing", "closing", ref, f"needs exactly one line `Closes {ref}`"))
-    return blocked, review
+    return unique(blocked), unique(review)
+
+
+def unique(hits: list) -> list:
+    seen, kept = set(), []
+    for hit in hits:
+        key = (hit.line, hit.rule, hit.text)
+        if key not in seen:
+            seen.add(key)
+            kept.append(hit)
+    return kept
 
 
 def print_hits(blocked: list, review: list, out=sys.stdout) -> None:
@@ -497,141 +869,227 @@ def print_hits(blocked: list, review: list, out=sys.stdout) -> None:
 def read_file(path: str, what: str) -> str:
     try:
         text = Path(path).expanduser().read_text(encoding="utf-8")
-    except OSError as exc:
-        raise Stop(f"the {what} {path} cannot be read: {exc.strerror}", 2) from exc
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Stop(f"the {what} {path} cannot be read: {getattr(exc, 'strerror', None) or 'not UTF-8 text'}", 2) from exc
     if not text.strip():
         raise Stop(f"the {what} {path} is empty", 2)
     return text
 
 
-def confirm(entry: Path, slug: str) -> dict:
-    """Read the entry back and ask GitHub for its issue: both halves, as they are now."""
-    meta, _, _ = parse_entry(entry)
-    if meta.get("status") != "pending" or not str(meta.get("issue_number", "")).isdigit():
-        raise Stop(f"the entry {entry} does not hold its issue link after the write", 1)
-    try:
-        issue = json.loads(gh("issue", "view", str(meta["issue_number"]), "-R", slug, "--json", "number,url,state,body"))
-    except (GhError, ValueError) as exc:
-        raise Stop(f"the entry links {meta.get('issue_url')} but the issue could not be confirmed on GitHub ({exc}). "
-                   f"Left behind: the entry {entry} and, if GitHub has it, the issue. To check again: "
-                   f"save --resume {entry}", 1) from exc
-    if issue_id(issue.get("body")) != meta.get("id"):
-        raise Stop(f"issue #{meta['issue_number']} of {slug} does not carry the id of the entry {entry} "
-                   f"({meta.get('id')}): the link is wrong. Nothing was changed on GitHub.", 1)
-    return meta
+def approval(*parts: str) -> str:
+    """The code that stands for one OK of the user: a short hash of exactly what was shown."""
+    return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()[:8]
+
+
+def issue_text(title: str, body: str) -> tuple:
+    title, body = (title or "").strip(), MARKER_ANY.sub("", body or "").strip()
+    if not title or "\n" in title or not body:
+        raise Stop("the issue needs a title on one line and a body", 2)
+    return title, body
+
+
+def scrubbed(title: str, body: str, target: Target, private: str, meta: dict) -> list:
+    """The review items of an issue text; Stop when something in it must not leave."""
+    blocked, review = scrub([("title", title), (None, body)], target, private, entry_meta=meta)
+    if blocked:
+        print_hits(blocked, review)
+        raise Stop(f"the issue text holds {len(blocked)} thing(s) that must not leave this computer (listed above). "
+                   "Nothing was written and no issue was created. Rewrite them, then run save again.", 1)
+    return review
 
 
 def cmd_save(a) -> int:
     if a.resume:
         if a.plugin or a.repo or a.entry_file or a.dry_run:
             raise Stop("--resume takes the entry and, at most, --title, --body-file and --public-ok", 2)
-        entry = Path(a.resume).expanduser().resolve()
-        meta, private, body = parse_entry(entry)
-        target = entry_target(entry)
-        if meta.get("machine") != cc.machine() or entry.parent.name != cc.machine():
-            raise Stop(f"{entry} belongs to the machine `{entry.parent.name}`: finish it there. This machine writes "
-                       f"only under feedback/{cc.machine()}/", 2)
-        if meta.get("status") == "pending":
-            if not target.slug:
-                raise Stop(f"{target.root} has no GitHub remote named origin, so the issue of {entry} cannot be checked", 1)
-            confirm(entry, target.slug)
-            return saved(meta, entry, target, "already saved")
-        if meta.get("status") != "draft" or not re.fullmatch(r"[0-9a-f]{8}", str(meta.get("id", ""))):
-            raise Stop(f"{entry} is {meta.get('status') or 'not a draft'}: only a draft can be finished", 2)
-        title = (a.title or meta.get("title") or "").strip()
-        body = read_file(a.body_file, "issue text") if a.body_file else body
-    else:
-        if not (a.title and a.body_file and a.entry_file) or bool(a.plugin) == bool(a.repo):
-            raise Stop("save needs --plugin NAME or --repo PATH (one of them), --title, --body-file and --entry-file", 2)
-        target = resolve_target(a.plugin, a.repo)
-        title, body, private = a.title.strip(), read_file(a.body_file, "issue text"), read_file(a.entry_file, "private entry")
-        if private.lstrip().startswith("---") or "## Observation" not in private:
-            raise Stop("the private entry is the body only, with an `## Observation` section that holds the user's "
-                       "words: the tool writes the frontmatter", 2)
-        meta = {"id": secrets.token_hex(4), "status": "draft", "created": now(), "machine": cc.machine(),
-                "plugin": target.plugin, "repo": target.slug, "category": a.category}
-    body = MARKER_RE.sub("", body).strip()
-    if not title or "\n" in title or not body:
-        raise Stop("the issue needs a title on one line and a body", 2)
-
-    blocked, review = scrub([("title", title), (None, body)], target, private)
-    if blocked:
-        print_hits(blocked, review)
-        raise Stop(f"the issue text holds {len(blocked)} thing(s) that must not leave this computer (listed above). "
-                   "Nothing was written and no issue was created. Rewrite them, then run save again.", 1)
+        return resume(a)
+    if not (a.title and a.body_file and a.entry_file) or not (a.plugin or a.repo):
+        raise Stop("save needs --plugin NAME or --repo PATH (both, to pick one of several checkouts), --title, "
+                   "--body-file and --entry-file", 2)
+    target = resolve_target(a.plugin, a.repo)
+    private = read_file(a.entry_file, "private entry")
+    title, body = issue_text(a.title, read_file(a.body_file, "issue text"))
+    said = re.search(r"(?ms)^## Observation[ \t]*\n(.*?)(?=^## |\Z)", private)
+    if private.lstrip().startswith("---") or not said or not re.sub(r"[\s>*_`-]", "", said.group(1)):
+        raise Stop("the private entry is the body only, with an `## Observation` section that holds the user's "
+                   "words: the tool writes the frontmatter", 2)
+    meta = {"id": secrets.token_hex(4), "status": "draft", "created": now(), "machine": cc.machine(),
+            "plugin": target.plugin, "repo": target.slug, "category": a.category, "title": title}
+    review = scrubbed(title, body, target, private, meta)
+    folder = cc.local_dir(target.source, "feedback", meta["machine"], create=False)
+    entry = folder / entry_name(meta, title)
 
     if a.dry_run:
-        where = cc.local_dir(target.source, "feedback", cc.machine(), create=False)
         print("dry run: nothing written, nothing created")
         print(f"target: {target.label} ({target.source})")
-        print(f"repository: {target.slug or 'no GitHub remote named origin: the issue cannot be created'}"
-              + (f" ({visibility(target.slug)})" if target.slug else ""))
-        print(f"entry: {where / (meta['created'][:10] + '-' + slugify(title) + '.md')}")
+        print(f"repository: {target.slug} ({visibility(target.slug)})" if target.slug else "repository: none")
+        print(f"entry: {entry}")
         print(f"issue title: {title}")
-        print_hits(blocked, review)
+        print_hits([], review)
+        twin = same_title(folder, title, meta["created"][:10])
+        if twin:
+            raise Stop(f"dry run: an entry with this title was already written today: {twin}", 2)
+        if not target.slug:
+            raise Stop(f"dry run: {target.root} has no GitHub remote named origin, so no issue can be created there", 1)
         return 0
 
-    # 1. The private half first: after this line the context is on disk whatever GitHub does.
-    meta["title"] = title
-    text = render_entry(meta, private, body)
-    try:
-        if a.resume:
-            rewrite(entry, text)
-        else:
-            entry = cc.local_dir(target.source, "feedback", meta["machine"]) / f"{meta['created'][:10]}-{slugify(title)}.md"
-            write_new(entry, text)
-    except FileExistsError as exc:
-        raise Stop(f"an entry with this title was already written today: {entry}. If it is a draft, finish it with "
-                   f"save --resume {entry}; a different problem needs a different title. No issue was created.", 2) from exc
-    except (OSError, cc.ConfigError, subprocess.SubprocessError) as exc:
-        raise Stop(f"the private entry could not be written ({exc}). No issue was created and nothing is left behind.", 1) from exc
+    # 1. The private half first: after this the context is on disk whatever GitHub does. The
+    # lock is held until the issue is linked, so a --resume of this draft waits and creates nothing.
+    with contextlib.ExitStack() as held:
+        try:
+            folder = cc.local_dir(target.source, "feedback", meta["machine"])
+            held.enter_context(locked(folder))
+            twin = same_title(folder, title, meta["created"][:10])
+            if twin:
+                raise Stop(f"an entry with this title was already written today: {twin}. If it is a draft, finish it "
+                           f"with save --resume {twin}; a different problem needs a different title. No issue was "
+                           "created.", 2)
+            write_new(entry, render_entry(meta, private, body))
+        except (OSError, cc.ConfigError, subprocess.SubprocessError) as exc:
+            left = f"Left behind: {entry}." if entry.exists() else "Nothing is left behind."
+            raise Stop(f"the private entry could not be written ({exc}). No issue was created. {left}", 1) from exc
+        LEFT[:] = [f"Left behind: the draft {entry}. If the issue was already created, save --resume {entry} finds it "
+                   "by its id; otherwise it creates it."]
+        print_hits([], review)
+        return create(a, meta, title, body, private, entry, target)
+
+
+def resume(a) -> int:
+    entry = Path(a.resume).expanduser().resolve()
+    target = entry_target(entry)
+    own_entry(entry, "finish")
+    with locked(entry.parent):
+        meta, private, body = parse_entry(entry)
+        if meta.get("machine") != cc.machine():
+            raise Stop(f"{entry} was written by the machine `{meta.get('machine')}`: finish it there", 2)
+        if not target.slug:
+            raise Stop(f"{target.root} has no GitHub remote named origin, so the issue of {entry} can neither be "
+                       f"created nor checked. Left behind: the entry, as it was. Add the remote, then: save --resume {entry}", 1)
+        if meta.get("repo") and meta["repo"].lower() != target.slug.lower():
+            raise Stop(f"{entry} was written for {meta['repo']}, and the checkout's origin is now {target.slug}. Nothing "
+                       "was sent. Point origin back at the repository the entry names, or save the feedback again for "
+                       "the new one.", 1)
+        LEFT[:] = [f"Left behind: the entry {entry}. Run save --resume {entry} again: it looks for the issue by its id."]
+        if meta.get("status") == "pending":
+            return recheck(meta, private, body, entry, target)
+        if meta.get("status") != "draft" or not re.fullmatch(r"[0-9a-f]{8}", str(meta.get("id", ""))):
+            raise Stop(f"{entry} is {meta.get('status') or 'not a draft'}: only a draft can be finished", 2)
+        title, body = issue_text(a.title or meta.get("title"), read_file(a.body_file, "issue text") if a.body_file else body)
+        review = scrubbed(title, body, target, private, meta)
+        kept = f"Left behind: the draft {entry}, unchanged."
+        try:
+            issue = find_issue(target.slug, meta["id"])
+        except GhError as exc:
+            raise Stop(f"GitHub did not say whether an issue with this entry's id exists ({exc}), so none was created: "
+                       f"a second one would be a duplicate. {kept} Try again: save --resume {entry}", 1) from exc
+        print_hits([], review)
+        if issue is not None:
+            posted_title, posted_body = issue_text(issue.get("title"), issue.get("body"))
+            if (a.title and title != posted_title) or (a.body_file and body != posted_body):
+                raise Stop(f"issue #{issue['number']} of {target.slug} already carries this entry's id, with another "
+                           f"text than the one given. The issue is what was posted, so nothing was changed. {kept} To "
+                           f"link it as it is: save --resume {entry}, without --title and --body-file. To change the "
+                           "wording, edit the issue on GitHub.", 1)
+            if (title, body) != (posted_title, posted_body):
+                print("the entry's issue text differed from the issue: the entry now holds the text as it was posted")
+            print(f"found issue #{issue['number']} with this entry's id: linking it instead of creating another")
+            return link(meta, posted_title, posted_body, private, entry, target, issue["number"])
+        if a.title or a.body_file:
+            meta["title"] = title
+            rewrite(entry, render_entry(meta, private, body))
+        return create(a, meta, title, body, private, entry, target)
+
+
+def create(a, meta: dict, title: str, body: str, private: str, entry: Path, target: Target) -> int:
+    """The public half of a draft that is on disk. Every failure from here keeps the draft."""
     kept = f"Left behind: the draft {entry} (status: draft), which holds the private context and the issue text."
     again = f"save --resume {entry}"
-    print_hits([], review)
-
-    # 2. The public half. Every failure from here keeps the draft.
     if not target.slug:
         raise Stop(f"{target.root} has no GitHub remote named origin, so no issue can be created. {kept} "
                    f"Add the remote, then: {again}", 1)
-    try:
-        issue = find_issue(target.slug, meta["id"]) if a.resume else None
-    except GhError:
-        issue = None
-    if issue is None:
-        seen = visibility(target.slug)
-        if seen.startswith("unknown"):
-            state = gh_state()
-            if state != "ok":
-                raise Stop(f"the GitHub CLI is {state}, so no issue can be created. {kept} Once gh works: {again}", 1)
-        if seen != "private" and not a.public_ok:
-            what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
-            raise Stop(f"waiting for the user's OK. The issue would go to {target.slug} and {what}, so people other "
-                       f"than the user may read it. {kept} After the user's OK: {again} --public-ok", 3)
-        with tempfile.TemporaryDirectory() as tmp:
-            body_file = Path(tmp) / "issue.md"
-            body_file.write_text(f"{body}\n\n<!-- {MARKER}: {meta['id']} -->\n", encoding="utf-8")
-            try:
-                out = gh("issue", "create", "-R", target.slug, "--title", title, "--body-file", str(body_file))
-            except GhError as exc:
-                raise Stop(f"the issue could not be created in {target.slug} ({exc}). {kept} Once gh works: {again}", 1) from exc
-        m = ISSUE_URL.search(out)
-        if not m:
-            raise Stop(f"gh did not answer with the address of the new issue, so it may or may not exist in {target.slug}. "
-                       f"{kept} To link or create it: {again} (it looks for the id {meta['id']} first)", 1)
-        url, number = m.group(), int(m.group(2))
-    else:
-        url, number = issue["url"], int(issue["number"])
-        print(f"found issue #{number} with this entry's id: linking it instead of creating another")
+    seen = visibility(target.slug)
+    if seen.startswith("unknown"):
+        state = gh_state()
+        if state != "ok":
+            raise Stop(f"the GitHub CLI is {state}, so no issue can be created. {kept} Once gh works: {again}", 1)
+    code = approval(target.slug.lower(), title, body)
+    if seen != "private" and a.public_ok != code:
+        what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
+        stale = " The code given is not the code of this repository and this text." if a.public_ok else ""
+        raise Stop(f"waiting for the user's OK. The issue would go to {target.slug} and {what}, so people other "
+                   f"than the user may read it.{stale} Show the user the repository, the title and the body as they are "
+                   f"now. {kept} After the user's OK to exactly that: {again} --public-ok {code}", 3)
+    with tempfile.TemporaryDirectory() as tmp:
+        body_file = Path(tmp) / "issue.md"
+        body_file.write_text(f"{body}\n\n<!-- {MARKER}: {meta['id']} -->\n", encoding="utf-8")
+        try:
+            out = gh("issue", "create", "-R", target.slug, "--title", title, "--body-file", str(body_file))
+        except GhTimeout as exc:
+            raise Stop(f"{exc}, so the issue may or may not exist in {target.slug}. {kept} To link or create it: "
+                       f"{again} (it looks for the id {meta['id']} first)", 1) from exc
+        except GhError as exc:
+            raise Stop(f"the issue could not be created in {target.slug} ({exc}). {kept} Once gh works: {again}", 1) from exc
+    m = ISSUE_URL.search(out)
+    if not m:
+        raise Stop(f"gh did not answer with the address of the new issue, so it may or may not exist in {target.slug}. "
+                   f"{kept} To link or create it: {again} (it looks for the id {meta['id']} first)", 1)
+    if m.group(1).lower() != target.slug.lower():
+        raise Stop(f"gh answered with an issue of {m.group(1)}, and this entry belongs to {target.slug}: nothing was "
+                   f"linked. {kept} Look at {m.group()}: if it carries the id {meta['id']}, it was created in the wrong "
+                   f"place. Then: {again}", 1)
+    return link(meta, title, body, private, entry, target, int(m.group(2)))
 
-    # 3. Link the two, then read both back.
-    meta.update(status="pending", issue_url=url, issue_number=number)
+
+def confirmed(meta: dict, entry: Path, target: Target, number) -> dict:
+    """The issue as GitHub has it now, in the target repository and with this entry's id and no
+    other; Stop when GitHub does not confirm that."""
+    again = f"save --resume {entry}"
+    try:
+        issue = view_issue(target.slug, number)
+    except GhError as exc:
+        raise Unreachable(f"issue #{number} of {target.slug} could not be confirmed on GitHub ({exc}). Left behind: the "
+                          f"entry {entry} as it was and, if GitHub has it, the issue. To check again: {again}", 1) from exc
+    home = ISSUE_URL.match(issue.get("url") or "")
+    if set(issue_ids(issue.get("body"))) != {meta.get("id")} or not home or home.group(1).lower() != target.slug.lower():
+        raise Stop(f"issue #{number} of {target.slug} does not carry the id of the entry {entry} ({meta.get('id')}), "
+                   f"and that id alone: it is not this entry's issue. Nothing was changed on GitHub. To look for the "
+                   f"right one by its id: {again}", 1)
+    return issue
+
+
+def link(meta: dict, title: str, body: str, private: str, entry: Path, target: Target, number) -> int:
+    """Confirm the issue, then write its link: an entry is `pending` only with a link GitHub confirmed."""
+    issue = confirmed(meta, entry, target, number)
+    meta.update(status="pending", title=title, repo=target.slug, issue_url=issue["url"], issue_number=int(number))
     try:
         rewrite(entry, render_entry(meta, private, body))
-    except OSError as exc:
-        raise Stop(f"the issue {url} exists but its link could not be written to the entry ({exc}). Left behind: the "
-                   f"issue, and the draft {entry} without the link. To link them: {again}", 1) from exc
-    confirm(entry, target.slug)
-    return saved(meta, entry, target, "saved")
+        back = parse_entry(entry)[0]
+    except (OSError, Stop) as exc:
+        raise Stop(f"the issue {issue['url']} exists but its link could not be written to the entry ({exc}). Left "
+                   f"behind: the issue, and the draft {entry} without the link. To link them: save --resume {entry}", 1) from exc
+    if back.get("status") != "pending" or str(back.get("issue_number")) != str(number):
+        raise Stop(f"the entry {entry} does not hold its issue link after the write. To link them: save --resume {entry}", 1)
+    return saved(back, entry, target, "saved")
+
+
+def recheck(meta: dict, private: str, body: str, entry: Path, target: Target) -> int:
+    """--resume on an entry that says it is saved: both halves are read again. A link that GitHub
+    does not confirm is taken out, so the next --resume looks for the issue by its id."""
+    number = str(meta.get("issue_number", ""))
+    home = ISSUE_URL.match(meta.get("issue_url") or "")
+    try:
+        if not number.isdigit() or not home or home.group(1).lower() != target.slug.lower():
+            raise Stop(f"the entry {entry} links {meta.get('issue_url') or 'nothing'}, which is no issue of {target.slug}", 1)
+        confirmed(meta, entry, target, number)
+    except Unreachable:
+        raise
+    except Stop as exc:
+        for key in ("issue_url", "issue_number"):
+            meta.pop(key, None)
+        meta["status"] = "draft"
+        rewrite(entry, render_entry(meta, private, body))
+        raise Stop(f"{exc} The wrong link was taken out and the entry is a draft again.", 1) from exc
+    return saved(meta, entry, target, "already saved")
 
 
 def saved(meta: dict, entry: Path, target: Target, word: str) -> int:
@@ -646,14 +1104,16 @@ def saved(meta: dict, entry: Path, target: Target, word: str) -> int:
 
 def cmd_scrub(a) -> int:
     try:
+        if a.closes and a.no_closing:
+            raise Stop("--closes and --no-closing do not go together", 2)
         parts = [(None, read_file(a.file, "text"))]
         if a.title:
             parts.insert(0, ("title", a.title))
-        entry_text = ""
+        meta, entry_text = None, ""
         if a.entry:
-            _, entry_text, _ = parse_entry(Path(a.entry).expanduser().resolve())
+            meta, entry_text, _ = parse_entry(Path(a.entry).expanduser().resolve())
         target = resolve_target(a.plugin, a.repo) if a.plugin or a.repo else None
-        blocked, review = scrub(parts, target, entry_text, a.closes)
+        blocked, review = scrub(parts, target, entry_text, [] if a.no_closing else a.closes, meta)
     except (Stop, cc.ConfigError) as exc:
         print(f"NOT RUN: {exc}", file=sys.stderr)
         return 2
@@ -665,30 +1125,145 @@ def cmd_scrub(a) -> int:
 
 def cmd_mark(a) -> int:
     entry = Path(a.entry).expanduser().resolve()
-    meta, private, body = parse_entry(entry)
     target = entry_target(entry)
-    if entry.parent.name != cc.machine():
-        raise Stop(f"{entry} belongs to the machine `{entry.parent.name}`: mark it there. This machine writes only "
-                   f"under feedback/{cc.machine()}/, so trees from several machines never overwrite each other.", 1)
-    if meta.get("status") not in STATUSES:
-        raise Stop(f"{entry} has no known status", 1)
-    if a.applied:
-        m = PR_URL.match(a.pr or "")
-        if not m:
-            raise Stop("--applied needs --pr with the address of the pull request (https://github.com/<owner>/<name>/pull/<n>)", 2)
-        if meta["status"] not in ("pending", "applied"):
-            raise Stop(f"{entry} is a {meta['status']} entry: only a pending one, with its issue, can be applied", 1)
-        if target.slug and m.group(1).lower() != target.slug.lower():
-            raise Stop(f"that pull request is in {m.group(1)}, and this entry belongs to {target.slug}", 1)
-        meta.update(status="applied", pr=a.pr.rstrip("/"), applied=now())
-    else:
-        if not (a.reason or "").strip():
-            raise Stop("--dismissed needs --reason", 2)
-        if meta["status"] not in ("draft", "pending", "dismissed"):
-            raise Stop(f"{entry} is already applied", 1)
-        meta.update(status="dismissed", reason=" ".join(a.reason.split()), dismissed=now())
-    rewrite(entry, render_entry(meta, private, body))
+    own_entry(entry, "mark")
+    with locked(entry.parent):
+        meta, private, body = parse_entry(entry)
+        if meta.get("status") not in STATUSES:
+            raise Stop(f"{entry} has no known status", 1)
+        if a.applied:
+            m = PR_URL.match(a.pr or "")
+            if not m:
+                raise Stop("--applied needs --pr with the address of the pull request (https://github.com/<owner>/<name>/pull/<n>)", 2)
+            number = str(meta.get("issue_number", ""))
+            if meta["status"] not in ("pending", "applied") or not number.isdigit():
+                raise Stop(f"{entry} is a {meta['status']} entry: only a pending one, with its issue, can be applied", 1)
+            if not target.slug or m.group(1).lower() != target.slug.lower():
+                raise Stop(f"that pull request is in {m.group(1)}, and this entry belongs to {target.slug or 'a checkout with no GitHub remote'}", 1)
+            try:
+                pr = json.loads(gh("pr", "view", m.group(2), "-R", target.slug, "--json", "number,url,body,closingIssuesReferences"))
+                closes = {str(ref.get("number")) for ref in pr.get("closingIssuesReferences") or []}
+                home = PR_URL.match(pr.get("url") or "")
+            except (GhError, ValueError, AttributeError) as exc:
+                raise Stop(f"pull request #{m.group(2)} of {target.slug} could not be read ({exc}): the entry was not marked", 1) from exc
+            if not home or home.group(1).lower() != target.slug.lower():
+                raise Stop(f"pull request #{m.group(2)} is not one of {target.slug}: the entry was not marked", 1)
+            if number not in closes and not re.search(rf"(?im)^[ \t]*closes #{number}[ \t]*$", pr.get("body") or ""):
+                raise Stop(f"pull request #{m.group(2)} of {target.slug} does not close issue #{number}, the issue of this "
+                           "entry: the entry was not marked", 1)
+            meta.update(status="applied", pr=home.group().rstrip("/"), applied=now())
+        else:
+            if not (a.reason or "").strip():
+                raise Stop("--dismissed needs --reason", 2)
+            if meta["status"] not in ("draft", "pending", "dismissed"):
+                raise Stop(f"{entry} is already applied", 1)
+            meta.update(status="dismissed", reason=" ".join(a.reason.split()), dismissed=now())
+        rewrite(entry, render_entry(meta, private, body))
     print(f"{meta['status']}: {entry}")
+    return 0
+
+
+# --- push: the gate for an improvement's commits -------------------------------------------
+
+def masked(text: str) -> str:
+    """git's own words, without a credential an address may hold."""
+    return re.sub(r"://[^/@\s]*@", "://", text or "")
+
+
+def cmd_push(a) -> int:
+    work = Path(a.worktree).expanduser().resolve()
+    if git(work, "rev-parse", "--show-toplevel") is None:
+        raise Stop(f"{work} is not a git work tree", 2)
+    if bool(a.entry) == bool(a.repo):
+        raise Stop("push needs --entry ENTRY or --repo PATH (one of them)", 2)
+    meta, private = None, ""
+    if a.entry:
+        entry = Path(a.entry).expanduser().resolve()
+        target = entry_target(entry)
+        meta, private, _ = parse_entry(entry)
+    else:
+        target = resolve_target(None, a.repo)
+    if not target.slug:
+        raise Stop(f"{target.root} has no GitHub remote named origin: there is nowhere to push", 2)
+    if cc.main_checkout(work) != target.root:
+        raise Stop(f"{work} is not a work tree of {target.root}, the checkout this change is for", 2)
+    branch = a.branch
+    if git(work, "check-ref-format", "--branch", branch) is None or branch.startswith("-") or ":" in branch:
+        raise Stop(f"`{branch}` is not a branch name", 2)
+    current = git(work, "branch", "--show-current") or ""
+    if current not in (branch, ""):
+        raise Stop(f"the work tree is on `{current}`, not on `{branch}`", 2)
+
+    seen, base = repo_info(target.slug)
+    if not base:
+        raise Stop(f"GitHub did not name the default branch of {target.slug} ({seen}): nothing was pushed. Once gh "
+                   "answers, run push again.", 1)
+    if branch == base:
+        raise Stop(f"`{branch}` is the default branch of {target.slug}: an improvement goes to a branch of its own", 2)
+    head = git(work, "rev-parse", "--verify", "HEAD^{commit}")
+    shas = (git(work, "rev-list", "--reverse", f"origin/{base}..{head}") or "").split() if head else []
+    if git(work, "rev-parse", "--verify", f"origin/{base}^{{commit}}") is None or not shas:
+        raise Stop(f"nothing to push: the work tree has no commit after origin/{base} (fetch first when origin/{base} is missing)", 2)
+
+    # 1. Every commit that would be sent: its message, the lines it adds and the files it names.
+    messages, content, subjects, files, people = [], [("branch", branch)], [], [], []
+    for sha in shas:
+        short = sha[:7]
+        message = git(work, "show", "-s", "--format=%B", sha)
+        diff = git(work, "show", "--format=", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "-m",
+                   "--first-parent", sha)
+        names = git(work, "show", "--format=", "--name-only", "-m", "--first-parent", sha)
+        who = git(work, "show", "-s", "--format=author %an <%ae>%ncommitter %cn <%ce>", sha)
+        if None in (message, diff, names, who):
+            raise Stop(f"git could not show commit {short}: nothing was pushed", 1)
+        added = "\n".join(line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
+        messages.append((f"{short} message", message))
+        content += [(f"{short} files", names), (f"{short} diff", added)]
+        subjects.append(f"{short} {message.splitlines()[0] if message else ''}")
+        files += [n for n in names.splitlines() if n and n not in files]
+        people += [p for p in who.splitlines() if p not in people]
+    blocked, review = scrub(messages, target, private, [], meta)
+    more = scrub(content, target, private, None, meta)
+    blocked, review = blocked + more[0], review + more[1]
+    print_hits(blocked, review)
+    if blocked:
+        raise Stop(f"the commits hold {len(blocked)} thing(s) that must not leave this computer (listed above, by "
+                   "commit). Nothing was pushed. Every commit is sent, so a later commit that takes the text out again "
+                   "does not help: rewrite the commits, then run push again.", 1)
+
+    # 2. Where it would go: every push address of origin must be the target repository.
+    urls = [u for u in (git(work, "remote", "get-url", "--push", "--all", "origin") or "").splitlines() if u]
+    if not urls or any((cc.github_slug(u) or "").lower() != target.slug.lower() for u in urls):
+        raise Stop(f"a push address of `origin` is not {target.slug}: nothing was pushed. Look at `git remote -v` and "
+                   "at pushurl and pushInsteadOf in the git configuration.", 1)
+    urls = list(dict.fromkeys(urls))
+
+    # 3. What the user is shown, and the code that stands for their OK to exactly that.
+    print(f"repository: {target.slug} ({seen})")
+    number = a.issue or (meta or {}).get("issue_number")
+    print(f"branch: {branch} (new commits after {base})" + (f", for issue #{number}" if number else ""))
+    print("commits:\n" + "\n".join(f"  {s}" for s in subjects))
+    print("files:\n" + "\n".join(f"  {f}" for f in files))
+    print("identity the commits carry, as git is configured (sent with them, like any commit you push):\n"
+          + "\n".join(f"  {p}" for p in people))
+    code = approval(target.slug.lower(), branch, head, *shas, *urls)
+    if seen != "private" and a.public_ok != code:
+        what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
+        stale = " The code given is not the code of these commits." if a.public_ok else ""
+        raise Stop(f"waiting for the user's OK. The branch would go to {target.slug} and {what}, so people other than "
+                   f"the user may read it.{stale} Show the user the lines above. After the user's OK to exactly that: "
+                   f"push again with --public-ok {code}", 3)
+
+    # 4. That commit, to that branch of that repository, and never by force.
+    if git(work, "rev-parse", "--verify", "HEAD^{commit}") != head:
+        raise Stop("the work tree got a new commit while it was checked: nothing was pushed. Run push again.", 1)
+    LEFT[:] = [f"A push to {target.slug} had started: look at the branch `{branch}` there."]
+    for url in urls:
+        out = git_run(work, "push", "--", url, f"{head}:refs/heads/{branch}", timeout=300)
+        if out is None or out.returncode != 0:
+            why = masked((out.stderr or out.stdout).strip().splitlines()[-1]) if out is not None and (out.stderr or out.stdout).strip() else "git did not answer"
+            raise Stop(f"git push to {target.slug} failed ({why[:300]}). Nothing was forced.", 1)
+    print(f"pushed: {branch} to {target.slug} ({len(shas)} commit(s), head {head[:7]})")
     return 0
 
 
@@ -704,12 +1279,12 @@ def scope() -> list:
     return found
 
 
-def read_repo(root: Path, configured: bool) -> dict:
+def read_repo(root: Path, configured: bool, local: bool) -> dict:
     sources = {root: None}
     for name, folder in sorted(cc.catalog(root).items()):
         sources[folder] = name
     info = {"path": str(root), "configured": configured, "github": cc.github_repo(root), "github_error": None,
-            "entries": [], "issue_only": [], "legacy": []}
+            "incomplete": False, "entries": [], "issue_only": [], "legacy": []}
     for source, plugin in sources.items():
         for path in sorted(cc.local_dir(source, "feedback", create=False).glob("*/*.md")):
             try:
@@ -722,7 +1297,7 @@ def read_repo(root: Path, configured: bool) -> dict:
                 "path": str(path), "plugin": plugin or meta.get("plugin"), "machine": path.parent.name, "status": status,
                 "id": meta.get("id"), "title": meta.get("title") or path.stem, "category": meta.get("category"),
                 "created": meta.get("created"), "issue_number": int(number) if str(number).isdigit() else None,
-                "issue_url": meta.get("issue_url"), "issue_state": None, "pr": meta.get("pr")})
+                "issue_url": meta.get("issue_url"), "issue_state": None, "pr": meta.get("pr"), "unlinked_issue": None})
         for path in sorted(source.joinpath(*LEGACY).glob("*.md")):
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
@@ -732,19 +1307,28 @@ def read_repo(root: Path, configured: bool) -> dict:
             title = re.search(r"(?m)^# (.+)$", text)
             info["legacy"].append({"path": str(path), "plugin": plugin, "status": status.group(1) if status else None,
                                    "title": title.group(1).strip() if title else path.stem})
-    if info["github"]:
+    if info["github"] and not local:
         try:
-            issues = marked_issues(info["github"])
-        except (GhError, ValueError) as exc:
+            issues, complete = marked_issues(info["github"])
+        except GhError as exc:
             info["github_error"] = str(exc)
         else:
-            by_id = {issue["id"]: issue for issue in issues}
-            mine = {entry["id"] for entry in info["entries"]}
-            for entry in info["entries"]:
-                if entry["id"] in by_id:
-                    entry["issue_state"] = by_id[entry["id"]]["state"].lower()
-            info["issue_only"] = [{"number": i["number"], "title": i["title"], "url": i["url"], "id": i["id"]}
-                                  for i in issues if i["state"].upper() == "OPEN" and i["id"] not in mine]
+            info["incomplete"] = not complete
+            linked = {(e["issue_number"], e["id"]): e for e in info["entries"] if e["issue_number"]}
+            drafts = {e["id"]: e for e in info["entries"] if e["status"] == "draft" and e["id"]}
+            twins = collections.Counter(i["id"] for i in issues)
+            for issue in issues:
+                brief = {"number": issue["number"], "title": issue["title"], "url": issue["url"], "id": issue["id"],
+                         "author": issue["author"], "mine": issue["mine"]}
+                entry = linked.get((issue["number"], issue["id"]))
+                if entry:
+                    entry["issue_state"] = str(issue.get("state") or "").lower()
+                elif str(issue.get("state") or "").upper() != "OPEN":
+                    continue
+                elif issue["id"] in drafts and issue["mine"] and twins[issue["id"]] == 1:
+                    drafts[issue["id"]]["unlinked_issue"] = brief  # created, and the link never reached the entry
+                else:
+                    info["issue_only"].append(brief)
     return info
 
 
@@ -753,9 +1337,9 @@ def cell(text) -> str:
 
 
 def cmd_list(a) -> int:
-    repos = [read_repo(root, configured) for root, configured in scope()]
+    repos = [read_repo(root, configured, a.local) for root, configured in scope()]
     if a.json:
-        print(json.dumps({"machine": cc.machine(), "repos": repos}, indent=2))
+        print(json.dumps({"machine": cc.machine(), "local": bool(a.local), "repos": repos}, indent=2))
         return 0
     if not repos:
         print("No checkout is configured and this folder is not a repository: run /atlas-compound:setup.")
@@ -765,20 +1349,36 @@ def cmd_list(a) -> int:
         print(f"Checkout: `{info['path']}`" + ("" if info["configured"] else " (the current repository, not configured)"))
         entries = sorted(info["entries"], key=lambda e: (STATUSES.index(e["status"]) if e["status"] in STATUSES else 9,
                                                          e["created"] or ""))
-        if entries or info["issue_only"]:
+        mine = [i for i in info["issue_only"] if i["mine"]]
+        others = [i for i in info["issue_only"] if not i["mine"]]
+        unlinked = [e for e in entries if e["unlinked_issue"]]
+        if entries or mine:
             print("\n| Status | Plugin | Issue | Title | Machine | Entry |\n| --- | --- | --- | --- | --- | --- |")
             for e in entries:
                 status = e["status"] + (", issue closed" if e["status"] == "pending" and e["issue_state"] == "closed" else "")
                 issue = f"#{e['issue_number']}" if e["issue_number"] else ""
+                if e["unlinked_issue"]:
+                    status, issue = "draft, issue exists, link missing", f"#{e['unlinked_issue']['number']}"
                 print(f"| {status} | {cell(e['plugin'])} | {issue} | {cell(e['title'])} | {cell(e['machine'])} | `{e['path']}` |")
-            for i in info["issue_only"]:
+            for i in mine:
                 print(f"| issue without an entry here | | #{i['number']} | {cell(i['title'])} | | {i['url']} |")
+        if others:
+            print("\nNot yours: open issues that carry the marker and were filed by someone else. Anyone can file one "
+                  "in a public repository, so `improve` takes one of these only when you name it.\n")
+            print("| Issue | Title | Filed by | Link |\n| --- | --- | --- | --- |")
+            for i in others:
+                print(f"| #{i['number']} | {cell(i['title'])} | {cell(i['author'] or 'unknown')} | {i['url']} |")
+            if not gh_login():
+                print("\ngh did not say which login it works as, so every issue without an entry here is listed as not yours.")
         count = lambda status: sum(1 for e in info["entries"] if e["status"] == status)
         legacy = info["legacy"]
         waiting = sum(1 for e in legacy if e["status"] == "pending")
         print(f"\n{count('pending')} pending, {count('applied')} applied, {count('dismissed')} dismissed, "
-              f"{count('draft')} draft(s) never saved, {len(info['issue_only'])} open issue(s) without an entry here, "
-              f"{len(legacy)} legacy" + (f" ({waiting} pending)" if legacy else "") + ".")
+              f"{count('draft')} draft(s) never saved, {len(mine)} open issue(s) without an entry here, "
+              f"{len(others)} filed by someone else, {len(legacy)} legacy" + (f" ({waiting} pending)" if legacy else "") + ".")
+        for e in unlinked:
+            print(f"The issue of a draft exists and its link is missing ({e['unlinked_issue']['url']}). To link them: "
+                  f"`save --resume {e['path']}`")
         if count("unreadable"):
             print(f"{count('unreadable')} file(s) under feedback/ could not be read as entries.")
         if legacy:
@@ -786,9 +1386,13 @@ def cmd_list(a) -> int:
             print("Legacy entries (older format, no issue, read-only): " + ", ".join(f"`{f}`" for f in folders))
         if not info["github"]:
             print("No GitHub remote named origin: feedback cannot open issues for this checkout.")
+        elif a.local:
+            print("GitHub was not asked (--local): issues without an entry here and closed issues are not shown.")
         elif info["github_error"]:
             print(f"GitHub could not be reached ({info['github_error']}): issues without an entry here and closed "
                   "issues are not shown.")
+        elif info["incomplete"]:
+            print(f"GitHub answered with {LIMIT} marked issues, the most one query reads: older ones may be missing from this list.")
         print()
     return 0
 
@@ -810,8 +1414,9 @@ def known_marketplaces() -> list:
     return found
 
 
-def describe(folder: Path, prepare: bool) -> list:
-    lines = []
+def describe(folder: Path, prepare: bool) -> tuple:
+    """(lines about one checkout, whether what was asked of it worked)."""
+    lines, fine = [], True
     root = cc.main_checkout(folder)
     if root != folder and git(folder, "rev-parse", "--show-toplevel") == str(folder):
         lines.append(f"  a linked worktree of {root}: add the main checkout, never the worktree")
@@ -827,46 +1432,67 @@ def describe(folder: Path, prepare: bool) -> list:
         note = {"private": "feedback posts without waiting"}.get(seen, "feedback shows the text and waits for your OK before it posts")
         lines.append(f"  GitHub: {slug}, {seen} ({note})")
     local = root / cc.LOCAL
+    probe = git_run(root, "check-ignore", "-q", "--", str(local / "probe"))
     if git(root, "rev-parse", "--show-toplevel") is None:
         lines.append("  not a git checkout")
-    elif subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", str(local / "probe")],
-                        capture_output=True).returncode == 0:
+    elif probe is not None and probe.returncode == 0:
         lines.append(f"  {cc.LOCAL}/: ignored by git")
     elif prepare:
         try:
             cc.ensure_ignored(local)
             lines.append(f"  {cc.LOCAL}/: now ignored (a line was added to this checkout's .git/info/exclude)")
         except (cc.ConfigError, OSError) as exc:
-            lines.append(f"  {cc.LOCAL}/: {exc}")
+            lines.append(f"  {cc.LOCAL}/: NOT PREPARED: {exc}")
+            fine = False
     else:
-        lines.append(f"  {cc.LOCAL}/: not ignored yet (setup adds a line to this checkout's .git/info/exclude)")
-    return lines
+        lines.append(f"  {cc.LOCAL}/: not ignored yet (with your OK, setup adds a line to this checkout's .git/info/exclude)")
+    return lines, fine
 
 
 def cmd_check(a) -> int:
+    chosen = [Path(v).expanduser().resolve() for v in a.paths] if a.prepare else []
+    if a.prepare and not chosen:
+        raise Stop("--prepare needs the paths the user confirmed: a configured checkout, the data folder, or both", 2)
+    fine = True
     state = gh_state()
-    print("gh: " + {"ok": "installed and logged in", "not logged in": "installed, not logged in (run `gh auth login`)",
-                    "not installed": "not installed (feedback cannot open issues without it)"}[state])
+    print("gh: " + {"ok": "installed and logged in to github.com", "not logged in": "installed, not logged in to github.com (run `gh auth login`)",
+                    "not installed": "not installed (feedback cannot open issues without it)",
+                    "not answering": "installed, and it did not answer in time"}[state])
     print(f"config: {cc.config_path()}" + ("" if cc.config_path().is_file() else " (no file yet)"))
     print(f"machine: {cc.machine()} ({'ATLAS_MACHINE' if cc.read_key('ATLAS_MACHINE') else 'from the host name, not set'})")
-    pinned = cc.read_key("ATLAS_COMPOUND_DATA")
     try:
-        data = cc.data_dir(create=False)
-        if a.prepare and pinned:  # the core checks a folder when it makes it; one that is there already is checked here
-            cc.ensure_ignored(data)
-            data = cc.data_dir()
-        print(f"data folder: {data} ({'ATLAS_COMPOUND_DATA' if pinned else 'the default, not pinned'}"
-              + (", ready" if a.prepare and pinned else "") + ")")
+        data, origin = cc.data_source()
+        note = {"ATLAS_COMPOUND_DATA": "pinned by ATLAS_COMPOUND_DATA", "atlas-compound's source":
+                "not pinned: the .local/ of atlas-compound's own source"}.get(origin, "not pinned: the state folder")
+        if data.resolve() in chosen:
+            chosen.remove(data.resolve())
+            cc.data_dir()
+            note += ", ready"
+        print(f"data folder: {data} ({note})")
     except (cc.ConfigError, OSError) as exc:
-        print(f"data folder: {exc}")
+        print(f"data folder: NOT PREPARED: {exc}" if a.prepare else f"data folder: {exc}")
+        fine = not a.prepare
     configured = cc.repos()
     print("\nconfigured checkouts:" + ("" if configured else " none"))
     for root in configured:
-        print(f"- {root}")
-        print("\n".join(describe(root, a.prepare)))
+        mine = [p for p in chosen if p.is_dir() and cc.main_checkout(p) == root]
+        chosen = [p for p in chosen if p not in mine]
+        lines, worked = describe(root, bool(mine))
+        fine = fine and worked
+        print(f"- {root}\n" + "\n".join(lines))
     for value in cc.read_keys("ATLAS_COMPOUND_REPO"):
         if not Path(value).expanduser().is_dir():
             print(f"- {value}\n  missing: this ATLAS_COMPOUND_REPO line names a folder that does not exist")
+    listed = collections.Counter(name for root in configured for name in cc.catalog(root))
+    for name in sorted(n for n, times in listed.items() if times > 1):
+        print(f"warning: {listed[name]} configured checkouts list the plugin `{name}` "
+              f"({'; '.join(str(r) for _, r in cc.plugin_matches(name))}): feedback for it must say which one, with "
+              f"--plugin {name} --repo <checkout>")
+    if a.prepare:
+        for path in chosen:
+            print(f"- {path}\n  NOT PREPARED: neither a configured checkout nor the data folder")
+        return 0 if fine and not chosen else 1
+
     candidates = {}
     if a.candidates:  # only when asked: `setup` wants them, a feedback run has no use for other checkouts
         for folder in known_marketplaces():
@@ -887,14 +1513,13 @@ def cmd_check(a) -> int:
         if not shown:
             print("\ncandidates (not configured):")
             shown = True
-        print(f"- {folder} ({why})")
-        print("\n".join(describe(folder, False)))
+        print(f"- {folder} ({why})\n" + "\n".join(describe(folder, False)[0]))
     return 0
 
 
 # --- command line --------------------------------------------------------------------------
 
-def main(argv: list) -> int:
+def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="feedback.py", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("save")
@@ -905,7 +1530,7 @@ def main(argv: list) -> int:
     p.add_argument("--entry-file")
     p.add_argument("--category", choices=CATEGORIES, default="other")
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--public-ok", action="store_true")
+    p.add_argument("--public-ok", metavar="CODE")
     p.add_argument("--resume")
     p = sub.add_parser("scrub")
     p.add_argument("file")
@@ -914,8 +1539,17 @@ def main(argv: list) -> int:
     p.add_argument("--plugin")
     p.add_argument("--repo")
     p.add_argument("--closes", action="append", type=int)
+    p.add_argument("--no-closing", action="store_true")
+    p = sub.add_parser("push")
+    p.add_argument("--worktree", required=True)
+    p.add_argument("--branch", required=True)
+    p.add_argument("--entry")
+    p.add_argument("--repo")
+    p.add_argument("--issue", type=int)
+    p.add_argument("--public-ok", metavar="CODE")
     p = sub.add_parser("list")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--local", action="store_true")
     p = sub.add_parser("mark")
     p.add_argument("entry")
     p.add_argument("--applied", action="store_true")
@@ -926,22 +1560,43 @@ def main(argv: list) -> int:
     p.add_argument("paths", nargs="*")
     p.add_argument("--candidates", action="store_true")
     p.add_argument("--prepare", action="store_true")
-    a = parser.parse_args(argv)
+    return parser
+
+
+def _terminate(signum, frame):
+    raise Interrupted()
+
+
+def main(argv: list) -> int:
+    # `save` and `push` answer on stdout and always say when nothing went out, whatever stopped them.
+    said = {"save": "NOT SAVED: ", "push": "NOT PUSHED: "}.get(argv[0] if argv else "", "")
+    try:
+        a = arguments().parse_args(argv)
+    except SystemExit as exc:
+        if said and exc.code not in (0, None):
+            print(f"{said}the command line is wrong (the reason is above). Nothing was written and nothing was sent.")
+        return exc.code if isinstance(exc.code, int) else 2
+    if said:
+        signal.signal(signal.SIGTERM, _terminate)
     try:
         if a.command == "scrub":
             return cmd_scrub(a)
         if a.command == "mark" and a.applied == a.dismissed:
             raise Stop("mark needs --applied or --dismissed (one of them)", 2)
-        return {"save": cmd_save, "list": cmd_list, "mark": cmd_mark, "check": cmd_check}[a.command](a)
+        return {"save": cmd_save, "push": cmd_push, "list": cmd_list, "mark": cmd_mark, "check": cmd_check}[a.command](a)
     except (Stop, cc.ConfigError) as exc:
-        code = exc.code if isinstance(exc, Stop) else 2
-        print(("NOT SAVED: " if a.command == "save" else "") + str(exc), file=sys.stderr if a.command != "save" else sys.stdout)
-        return code
-    except Exception as exc:  # a bug must not look like a save
-        if a.command != "save":
+        print(said + str(exc), file=sys.stdout if said else sys.stderr)
+        return exc.code if isinstance(exc, Stop) else 2
+    except (KeyboardInterrupt, Interrupted):
+        if not said:
             raise
-        print(f"NOT SAVED: the tool failed ({type(exc).__name__}: {exc}). Look in the target's {cc.LOCAL}/feedback/ "
-              "folder for a draft before running save again.")
+        print(f"{said}interrupted. " + (" ".join(LEFT) if LEFT else "Nothing had been written and nothing had been sent."))
+        return 130
+    except Exception as exc:  # a bug must not look like a save or a push
+        if not said:
+            raise
+        print(f"{said}the tool failed ({type(exc).__name__}: {exc}). " + (" ".join(LEFT) if LEFT else
+              f"Look in the target's {cc.LOCAL}/feedback/ folder for a draft before running it again."))
         return 1
 
 

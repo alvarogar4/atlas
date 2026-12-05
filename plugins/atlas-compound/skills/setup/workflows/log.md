@@ -25,7 +25,7 @@ Explain the log in these two lines, then ask:
 | --- | --- |
 | `log on` | Step 2, on. The request is the confirmation |
 | `log off` | Step 2, off. The request is the confirmation |
-| The log step of the setup workflow, or a question about the log | Say the two lines above and the current state (`{CONFIG} get ATLAS_COMPOUND_LOG` prints `1` when it is on), then ask on or off. **Stop and wait.** |
+| The log step of the setup workflow, or a question about the log | Say the two lines above and the current state (`{CONFIG} show` prints `"log": true` when it is on), then ask on or off. **Stop and wait.** |
 
 ### 2. Write the switch
 
@@ -34,7 +34,7 @@ Explain the log in these two lines, then ask:
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off: the key is removed
 ```
 
-Then confirm with `{CONFIG} get ATLAS_COMPOUND_LOG`: `1` for on, nothing for off.
+Then confirm with `{CONFIG} show`: `"log": true` for on, `"log": false` for off. `show` reads the config file alone, which is what the hook reads. Do not confirm with `get`: it also answers from a variable the shell exports, and would say on after the key is gone.
 
 ### 3. Say what the agent needs
 

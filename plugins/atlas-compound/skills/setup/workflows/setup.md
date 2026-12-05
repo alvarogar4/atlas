@@ -22,7 +22,7 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py
 {CHECK}
 ```
 
-`show` prints the config file's path, the machine tag and where it comes from, whether the log is on, the data folder, the optional keys, and each configured checkout with its plugins. `{CHECK}` adds the state of `gh`, each checkout's GitHub repository and visibility, and whether its `.local/` folder is ignored by git.
+`show` prints, as JSON, the config file's path, the machine tag and where it comes from (`machine_from`), whether the log is on (`log`, read from the file alone), the data folder and where it comes from (`data`, `data_from`), the optional keys, and each configured checkout with its plugins. `{CHECK}` adds whether `gh` is logged in to github.com, each checkout's GitHub repository and visibility, whether its `.local/` folder is ignored by git, and a warning for a plugin that two configured checkouts list. Both only read.
 
 A line that starts `CONFIG NOT READABLE`: report it and stop.
 
@@ -44,6 +44,8 @@ Show each candidate with the plugins its catalog lists, its GitHub repository an
 {CONFIG} set ATLAS_COMPOUND_REPO <absolute path> --add
 ```
 
+Keep the list of the checkouts the user confirmed in this run: step 5 asks about those, and no others.
+
 - A candidate that `{CHECK}` calls a linked worktree: add the main checkout it names, never the worktree.
 - A candidate inside an agent's plugin store: never add it. Ask where the checkout of its source is.
 - A configured line that `{CHECK}` reports as missing: ask whether to remove it (`{CONFIG} unset ATLAS_COMPOUND_REPO <path>`).
@@ -64,28 +66,31 @@ A tag is lower-case letters, digits, `-` or `_`, at most 32 characters. It never
 
 The session log and other data that belongs to no single plugin live in one folder. `show` prints the folder in use as `data`. Pin it in the config, so that it does not move when a checkout is added or removed later.
 
-When `{CHECK}` says the data folder is `the default, not pinned`, propose the folder `show` printed and say which of the two it is:
+`show` says where the folder comes from in `data_from`: `ATLAS_COMPOUND_DATA` when it is pinned, otherwise one of two defaults. When it is not pinned, propose the folder `show` printed and say which default it is:
 
-- the `.local/` folder of atlas-compound's own source, when a configured checkout lists `atlas-compound`: recommended then, because the data sits next to the plugin it belongs to and is never committed;
-- otherwise the state folder, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`.
+- `atlas-compound's source`: the `.local/` folder of atlas-compound's own source, because a configured checkout lists `atlas-compound`. Recommended then: the data sits next to the plugin it belongs to and is never committed;
+- `state folder`: `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`.
 
-The user may name another absolute path. **Stop and wait.** Then:
+The user may name another absolute path. Say what a yes writes: the key, the folder itself, and, when the folder is the `.local/` of a checkout that git does not ignore yet, the line `.local/` in that checkout's `.git/info/exclude`. **Stop and wait.** Then:
 
 ```bash
 {CONFIG} set ATLAS_COMPOUND_DATA <absolute path>
+{CHECK} --prepare <absolute path>
 ```
 
-Step 5 creates the folder. If its line then shows an error, for example a folder inside a git checkout that git would offer for a commit, report the error as it is and ask for another folder.
+The first command refuses a folder that git could commit, for example one inside a checkout with no ignore rule for it. The second creates the folder and prints `ready` on its line. On an error from either, report it as it is and ask for another folder.
 
 ### 5. Check the checkouts
 
-After the changes, prepare and check in one run:
+Run `{CHECK}` again. For each configured checkout whose line says `.local/: not ignored yet`, tell the user what preparing it means: one line, `.local/`, is added to that checkout's own `.git/info/exclude`, never to a tracked file, so that git never offers the feedback entries and eval results kept there for a commit. Ask which of those checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
 
 ```bash
-{CHECK} --prepare
+{CHECK} --prepare <checkout> [<checkout> ...]
 ```
 
-`--prepare` makes sure git ignores `.local/` in every configured checkout (it adds a line to that checkout's own `.git/info/exclude` when no rule covers it, never to a tracked file) and creates the pinned data folder. Report, for each checkout:
+`--prepare` touches only the paths it is given. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. A checkout that is left unprepared still works: the first feedback saved there adds the same line.
+
+Report, for each checkout:
 
 - its plugins, and its GitHub repository;
 - its visibility. For a repository that is not private, say that feedback shows the issue text and waits for an OK before it posts there;

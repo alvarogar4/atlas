@@ -1,16 +1,22 @@
 """Checks for feedback.py: `uv run --no-project --quiet python -I selftest.py`.
 
-Everything runs in a throwaway folder: a throwaway config, invented checkouts, an invented user
-and a fake `gh` that records its arguments and can be told to fail. The real config, the real
-checkouts and the network are never touched.
+Everything runs in a throwaway folder: a throwaway config, invented checkouts, an invented user,
+a fake `gh` that records its arguments and can be told to fail, lag or answer wrongly, and a
+`git` that records a push instead of sending it. The real config, the real checkouts and the
+network are never touched.
 """
+import contextlib
+import io
 import json
 import os
+import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -22,11 +28,16 @@ TOOL = str(Path(fb.__file__))
 checks = 0
 
 FAKE_GH = r'''
-import json, os, sys
+import fcntl, json, os, sys, time
 from pathlib import Path
 store = Path(os.environ["FAKE_GH_STATE"])
-state = json.loads(store.read_text())
 args = sys.argv[1:]
+command = " ".join(args[:2])
+if command == "issue create" and os.environ.get("FAKE_GH_SLOW"):
+    time.sleep(float(os.environ["FAKE_GH_SLOW"]))
+lock = open(str(store) + ".lock", "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
+state = json.loads(store.read_text())
 state["calls"].append(args)
 def done(code, out="", err=""):
     store.write_text(json.dumps(state))
@@ -35,32 +46,56 @@ def done(code, out="", err=""):
     sys.exit(code)
 def opt(name, default=None):
     return args[args.index(name) + 1] if name in args else default
-command = " ".join(args[:2])
 if command in state["fail"]:
     done(1, err=f"fake gh: {command} failed\n")
 if command == "auth status":
-    done(0 if state["auth"] else 1, err="" if state["auth"] else "You are not logged into any GitHub hosts.\n")
+    fine = state["auth"] and opt("-h") == "github.com" and os.environ.get("GH_HOST") == "github.com"
+    done(0 if fine else 1, err="" if fine else "You are not logged into any GitHub hosts.\n")
+if command == "api user":
+    done(0, state.get("login", "tester-gh") + "\n")
 if command == "repo view":
-    done(0, json.dumps({"visibility": state["visibility"]}))
-slug = opt("-R")
+    done(0, json.dumps({"visibility": state["visibility"], "defaultBranchRef": {"name": "main"}}))
+slug = opt("-R") or "example-owner/market"  # like gh: without -R, the repository of the folder it runs in
 if command == "issue create":
     number = len(state["issues"]) + 1
     url = f"https://github.com/{slug}/issues/{number}"
     state["issues"].append({"number": number, "title": opt("--title"), "body": Path(opt("--body-file")).read_text(),
-                            "state": "OPEN", "url": url, "repo": slug})
-    done(0, "" if state["mute_create"] else url + "\n")
+                            "state": "OPEN", "url": url, "repo": slug, "author": {"login": state.get("login", "tester-gh")}})
+    done(0, "" if state["mute_create"] else (state.get("answer") or url) + "\n")
 if command == "issue view":
     for issue in state["issues"]:
         if str(issue["number"]) == args[2] and issue["repo"] == slug:
-            done(0, json.dumps(issue))
+            done(0, json.dumps(dict(issue, body=state.get("view_body") or issue["body"])))
     done(1, err="GraphQL: Could not resolve to an issue or pull request\n")
 if command == "issue list":
-    word = (opt("--search") or "").split(" in:body")[0]
-    found = [i for i in state["issues"] if i["repo"] == slug and word in i["body"]]
+    found = [i for i in reversed(state["issues"]) if i["repo"] == slug]  # newest first, as gh lists them
+    if opt("--search") is not None:  # the search index: it knows a word of the body, and may run behind
+        word = opt("--search").split(" in:body")[0]
+        found = [i for i in found if word in i["body"] and i["number"] not in state.get("lag", [])]
     if opt("--state", "open") == "open":
         found = [i for i in found if i["state"] == "OPEN"]
-    done(0, json.dumps(found))
+    limit = int(opt("--limit", "30"))
+    if state.get("flood") and found:
+        found = [dict(found[0], number=1000 + n) for n in range(limit)]
+    done(0, json.dumps(found[:limit]))
+if command == "pr view":
+    for pr in state.get("prs", []):
+        if str(pr["number"]) == args[2] and pr["repo"] == slug:
+            done(0, json.dumps(pr))
+    done(1, err="GraphQL: Could not resolve to a PullRequest\n")
 done(2, err="fake gh: unknown command\n")
+'''
+
+# A `git` that records a push instead of sending it, and is the real git for everything else.
+FAKE_GIT = '''#!/bin/sh
+for word in "$@"; do
+  if [ "$word" = "push" ]; then
+    printf '%s\\n' "$*" >> "$FAKE_GIT_LOG"
+    if [ -n "$FAKE_GIT_FAIL" ]; then echo "fatal: unable to access 'https://someone:s3cr3t@github.com/x/y.git/'" >&2; exit 1; fi
+    exit 0
+  fi
+done
+exec "{git}" "$@"
 '''
 
 
@@ -73,18 +108,29 @@ def check(actual, expected, label):
 
 def git(folder, *args):
     subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-                   check=True, capture_output=True)
+                   check=True, capture_output=True, env=cc.git_env())
+    out = subprocess.run(["git", "-C", str(folder), "rev-parse", "--verify", "-q", "HEAD"], capture_output=True, text=True,
+                         env=cc.git_env())
+    return out.stdout.strip()
 
 
 def tree(folder):
-    """Every file under a folder with its content, .git aside: to prove a command wrote nothing."""
-    return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*"))
-            if p.is_file() and ".git" not in p.relative_to(folder).parts}
+    """Every file and folder under a folder, files with their content, git's own data aside but
+    for its exclude file: to prove a command wrote nothing, made no folder and added no rule."""
+    found = {}
+    for p in sorted(folder.rglob("*")):
+        parts = p.relative_to(folder).parts
+        if ".git" not in parts or parts[-2:] == ("info", "exclude"):
+            found[str(p.relative_to(folder))] = p.read_bytes() if p.is_file() else None
+    return found
 
 
 def main():
-    for name in [n for n in os.environ if n.startswith("ATLAS_")]:
+    for name in [n for n in os.environ if n.startswith("ATLAS_") or n in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "GH_HOST", "GH_REPO")]:
         del os.environ[name]
+    os.environ.update(cc.git_env())  # the children too: no variable of a caller's repository reaches a git here
+    for name in cc.GIT_PLACE:
+        os.environ.pop(name, None)
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder).resolve()
         home = tmp / "home"
@@ -94,15 +140,20 @@ def main():
         fake = tmp / "gh"
         fake.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{tmp}/fake_gh.py" "$@"\n')
         fake.chmod(0o755)
-        (tmp / "gitconfig").write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n")
+        shim, pushes = tmp / "bin", tmp / "git-push.log"
+        shim.mkdir()
+        (shim / "git").write_text(FAKE_GIT.format(git=shutil.which("git")))
+        (shim / "git").chmod(0o755)
+        gitconfig = tmp / "gitconfig"
+        gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n")
         os.environ.update(ATLAS_CONFIG=str(cfg), ATLAS_COMPOUND_GH=str(fake), FAKE_GH_STATE=str(store), HOME=str(home),
-                          USER="tester", LOGNAME="tester", GIT_CONFIG_GLOBAL=str(tmp / "gitconfig"),
-                          GIT_CONFIG_NOSYSTEM="1", XDG_STATE_HOME=str(tmp / "state"))
-        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+                          USER="tester", LOGNAME="tester", GIT_CONFIG_GLOBAL=str(gitconfig),
+                          GIT_CONFIG_NOSYSTEM="1", XDG_STATE_HOME=str(tmp / "state"), FAKE_GIT_LOG=str(pushes))
         socket.gethostname = lambda: "quiet-harbor-7.lan"
 
         def gh_state(**changes):
-            state = {"calls": [], "issues": [], "fail": [], "auth": True, "visibility": "PRIVATE", "mute_create": False}
+            state = {"calls": [], "issues": [], "fail": [], "auth": True, "visibility": "PRIVATE", "mute_create": False,
+                     "login": "tester-gh", "prs": []}
             if store.exists() and not changes.pop("reset", False):
                 state = json.loads(store.read_text())
             state.update(changes)
@@ -121,6 +172,12 @@ def main():
             cfg.write_text(f"ATLAS_MACHINE={machine}\n" + "".join(f"ATLAS_COMPOUND_REPO={r}\n" for r in (market, plain))
                            + "".join(line + "\n" for line in extra))
 
+        def entry_of(title, folder=None):
+            """The entry with a title, wherever its id put it."""
+            found = [p for p in sorted((folder or feedback_dir / "box-a7").glob("*.md")) if fb.parse_entry(p)[0].get("title") == title]
+            check(len(found), 1, f"one entry is titled {title!r}")
+            return found[0]
+
         # Invented checkouts: a marketplace on GitHub, a repository with no remote, a plain folder.
         market = tmp / "market"
         for plugin in ("alpha", "beta"):
@@ -129,6 +186,7 @@ def main():
         (market / ".claude-plugin/marketplace.json").write_text(json.dumps({"name": "m", "plugins": [
             {"name": "alpha", "source": "./plugins/alpha"}, {"name": "beta", "source": "./plugins/beta"}]}))
         (market / ".gitignore").write_text(".local/\n")
+        (market / "plugins/alpha/skills/tidy/SKILL.md").write_text("Sort the list.\n")
         git(market, "init", "-q", "-b", "main")
         git(market, "remote", "add", "origin", "git@github.com:example-owner/market.git")
         git(market, "add", "-A")
@@ -142,16 +200,26 @@ def main():
         config()
         gh_state(reset=True)
         slug = "example-owner/market"
+        today = fb.now()[:10]
         home_path = "/" + "Users" + "/someone/notes"
         issue, private = tmp / "issue.md", tmp / "private.md"
         issue.write_text("## What happened\n\nThe skill sorted the list and dropped the nested items.\n\n"
                          "## What I expected\n\nNested items stay under their parent.\n\n## Where\n\n"
                          "Plugin `alpha`, skill `tidy`. Category: skipped-step.\n")
         private.write_text(f"# Sorting drops nested items\n\n## Observation\n\n> it ate my sub-items in {home_path}/list.md\n\n"
-                           f"## Session\n\n- Agent: Claude Code\n- Working folder: {tmp}/clients/zenith\n- Git SHA: abc1234\n\n"
-                           "## Analysis\n\nThe step says sort and says nothing about nesting.\n")
+                           f"## Session\n\n- Agent: Claude Code\n- Working folder: {tmp}/clients/zenith\n- Git SHA: abc1234\n"
+                           "- Session id: not known\n\n## Analysis\n\nThe step says sort and says nothing about nesting.\n")
         base = ("save", "--plugin", "alpha", "--body-file", str(issue), "--entry-file", str(private))
         feedback_dir = market / "plugins/alpha/.local/feedback"
+
+        def named(call):
+            """A gh call says where it goes: the repository, or the host for the two that have none."""
+            kind = " ".join(call[:2])
+            if kind in ("issue create", "issue view", "issue list", "pr view"):
+                return "-R" in call and call[call.index("-R") + 1] == slug
+            if kind == "repo view":
+                return call[2] == slug
+            return call in (["auth", "status", "-h", "github.com"], ["api", "user", "-q", ".login"])
 
         # --- scrub: every rule that blocks, and a clean text ----------------------------------
         target = fb.resolve_target("alpha", None)
@@ -163,26 +231,50 @@ def main():
         check(rules(issue.read_text()), ([], []), "a clean issue text passes")
         for text, rule in [
                 (f"see {home_path}", "home-path"), ("kept in ~/notes/list.md", "home-path"), ("under /home/dev/x", "home-path"),
+                ("the list is in /users/jdoe/notes", "home-path"), ("it lives under /mnt/c" + home_path, "home-path"),
+                ("found in /var/home/jdoe/notes", "home-path"), ("read $HOME/clients/list.md", "home-path"),
+                ("read ${HOME}/clients/list.md", "home-path"), ("kept in ~jdoe/notes", "home-path"),
+                ("written to /private/var/folders/ab/cdef123/T/tmp.x", "home-path"), ("copied from /Volumes/Backup/list.md", "home-path"),
                 ("write to someone@corp-mail.io", "email"), ("token ghp_" + "a1B2" * 9, "secret"),
                 ("github_pat_" + "a1B2_" * 6, "secret"), ("sk-" + "abcd1234" * 4, "secret"), ("xoxb-12345-67890-abcdef", "secret"),
                 ("AKIA" + "ABCD1234" * 2, "secret"), ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlMTIz", "secret"),
                 ("Authorization: Bearer abcdefgh12345678", "secret"), ("API_TOKEN=abcd1234efgh", "secret"),
                 ("api_key='abcd1234efgh'", "secret"), ("RUN=" + "a1b2c3d4" * 3, "secret"),
+                ('config {"password": "hunter2hunter2"}', "secret"), ("password: s3cr3tValue99", "secret"),
+                ('"apiKey": "AbCdEfGh12345678"', "secret"), ("key sk_live_" + "abcd1234" * 2, "secret"),
+                ("token hf_" + "abcd1234" * 3, "secret"), ("token npm_" + "abcd1234" * 4, "secret"),
+                ("token ya29." + "a0AfH6SM" * 3, "secret"), ("key SG." + "abcd1234" * 2 + "." + "abcd1234" * 3, "secret"),
+                ("key ntn_" + "abcd1234" * 3, "secret"), ("token glpat-" + "abcd1234" * 3, "secret"),
                 ("-----BEGIN OPENSSH PRIVATE KEY-----", "secret"), ("reached 10.1.2.3 fine", "ip"),
-                ("from fe80:0:0:0:1:2:3:4", "ip"), ("see https://intranet.corp-site.io/wiki", "url"),
+                ("from fe80:0:0:0:1:2:3:4", "ip"), ("reached fe80::1ff:fe23:4567:890a", "ip"), ("bound to 2001:db8::1", "ip"),
+                ("see https://intranet.corp-site.io/wiki", "url"), ("see www.corp-site.io", "url"),
+                ("see //intranet.corp-site.io/wiki", "url"), ("see http://[half/open", "url"),
                 ("open file:///var/x", "url"), ("https://someone:pw@github.com/a/b", "url"),
                 ("see https://claude.com/share/abc123", "url"), ("mail support@anthropic.com", "email"),
                 ("session 123e4567-e89b-12d3-a456-426614174000", "id"), ("commit " + "0123456789abcdef" * 2 + "01234567", "id"),
                 ("in session_01ABCDEFGHJKMNPQ", "id"), ("it ran on box-a7 last night", "machine"),
-                ("tester asked for this", "user"), ("as Robin said", "user"), ("robin  quill wrote it", "user")]:
+                ("kept in logs-box-a7-2026.jsonl", "machine"),
+                ("tester asked for this", "user"), ("as Robin said", "user"), ("robin  quill wrote it", "user"),
+                ("signed Robin-Quill", "user"), ("thanks, RobinQuill", "user")]:
             check(rule in rules(text)[0], True, f"scrub blocks {rule}: {text[:28]}")
         for text in ["the key: understanding what the step means", "set ATLAS_COMPOUND_LOG=1 to log", "at 127.0.0.1 or version 2.1.337",
                      "it took 12:30:45 to run", "install react@18.2.0", "clone git@github.com:example-owner/market.git",
                      "mail user@example.com", "read https://docs.github.com/en/issues", f"see https://github.com/{slug}/issues/3",
                      "Co-Authored-By: Claude <noreply@anthropic.com>", "Generated with [Claude Code](https://claude.com/claude-code)",
-                     "the user ran the tidy skill of the alpha plugin in the market repository"]:
+                     "the user ran the tidy skill of the alpha plugin in the market repository",
+                     # each widened rule has a neighbor that must stay clean
+                     "the tool reads ~/.config/atlas/.env", "version 1.2.3.4 of the spec", "since v1.2.3.4 it fails",
+                     "see src/users/model.py and skills/home/SKILL.md", "read https://docs.github.com/en/rest/users/users first",
+                     "the route /api/users/42 returns one user", "see /docs/home/index.md in the repository",
+                     "it took ~3/4 of the time", "set $HOME before you start", '{"key": "category", "sort": "created_at"}',
+                     "the token: a short word that names a thing", "in Rust, f32::add and std::vec::Vec, and a::b",
+                     "run scripts/check-style.sh and read README.md", "see docs.astral.sh/uv for the installer",
+                     f"see github.com/{slug}/issues/3", "loopback is ::1"]:
             check(rules(text), ([], []), f"scrub passes: {text[:36]}")
-        check(rules("as https://github.com/other-owner/thing/pull/2 shows"), ([], ["link"]), "a link to another repository is a review item")
+        for text in ["as https://github.com/other-owner/thing/pull/2 shows", "clone git@github.com:other-owner/thing.git",
+                     "see github.com/other-owner/thing", "see intranet.corp-site.io/wiki/page",
+                     "read https://docs.github.com/en/issues?page=2"]:
+            check(rules(text), ([], ["link"]), f"a link to look at twice is a review item: {text[:34]}")
 
         # The lead's case: an honest sentence, a short machine tag, a working path with ordinary names.
         config("mac")
@@ -199,6 +291,13 @@ def main():
         os.chdir(work)
         check(rules("worked from the harborside folder", entry_text="- Working folder: `/srv/harborside/app`"), ([], ["folder"]),
               "the entry's working folder counts too")
+        # Only the catalog of the repository the text goes to makes a name public.
+        vault = tmp / "vault"
+        (vault / "plugins/zenith").mkdir(parents=True)
+        (vault / ".claude-plugin").mkdir()
+        (vault / ".claude-plugin/marketplace.json").write_text(json.dumps({"name": "v", "plugins": [{"name": "zenith", "source": "./plugins/zenith"}]}))
+        config("mac", f"ATLAS_COMPOUND_REPO={vault}")
+        check(rules("seen while working for zenith"), ([], ["folder"]), "a plugin name of another checkout's catalog is not public here")
         # The machine tag: an identifier always blocks, a plain word only next to a host or in a path.
         config("box-a7")
         check(rules("it ran on box-a7")[0], ["machine"], "a tag that is clearly an identifier blocks")
@@ -207,13 +306,32 @@ def main():
         check(rules("slower on harbor than elsewhere"), ([], ["machine"]), "a plain-word tag in prose is a review item")
         for text in ["ssh harbor and run it", "open harbor.local", "copied from dev@harbor", "rsync harbor:/data here"]:
             check(rules(text)[0], ["machine"], f"a plain-word tag next to a host blocks: {text}")
+        config("laptop")
+        check(rules("the laptop was slow that day"), ([], []), "an ordinary-word tag in prose is nothing")
+        for text in ["ssh laptop and run it", "open laptop.local", "read feedback/laptop/list.md"]:
+            check(rules(text)[0], ["machine"], f"an ordinary-word tag next to a host or in a path blocks: {text}")
+        # What the entry records about another machine and its session counts like this machine's.
+        config("box-a7")
+        check(rules("it ran on tin-can-9"), ([], []), "another machine's tag is unknown without its entry")
+        check(rules("it ran on tin-can-9", entry_meta={"machine": "tin-can-9"})[0], ["machine"], "the entry's machine tag blocks")
+        check(rules("the run was kite-4471-blue", entry_text="- Session id: kite-4471-blue")[0], ["id"], "the entry's session id blocks")
+        check(rules("the run id is not known", entry_text="- Session id: not known"), ([], []), "an entry without a session id adds nothing")
+        # The user's name, however it is typed.
+        gitconfig.write_text("[user]\n\tname = Zoë Quillén\n")
+        for text in ["as Zoe said", "ask Quillen", "ZOË QUILLÉN wrote it", "Zoë said so"]:
+            check(rules(text)[0], ["user"], f"the git name without or with its accents blocks: {text!r}")
+        gitconfig.write_text("[user]\n\tname = Will Mark\n")
+        check(rules("the skill will mark the entry as applied"), ([], ["user"]), "a name made of ordinary words is a review item in a sentence")
+        check(rules("ask Will Mark about it")[0], ["user"], "and blocks in its own spelling")
+        gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n")
         # The private word list: whole words, any case, always a block. A list that cannot be read stops the check.
         words = tmp / "words.txt"
-        words.write_text("# clients\nAcme Rockets\nzeppelin\n")
+        words.write_text("# clients\nAcme Rockets\nzeppelin\nZürich Bank\n")
         config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
-        check(rules("built for acme  rockets")[0], ["word"], "a phrase from the private list blocks")
-        check(rules("the Zeppelin-prod setup")[0], ["word"], "a private word blocks inside a hyphenated name")
-        check(rules("a zeppelins fan"), ([], []), "whole words only")
+        for text in ["built for acme  rockets", "built for Acme-Rockets", "built for AcmeRockets", "built for Acme\nRockets last week",
+                     "> a quote about Acme\n> Rockets", "an account at Zurich Bank", "the zep​pelin project", "the Zeppelin-prod setup"]:
+            check(rules(text)[0], ["word"], f"the private list blocks: {text!r}")
+        check(rules("a zeppelins fan, and an acme of rockets"), ([], []), "whole words only")
         check(run("scrub", str(issue)).returncode, 0, "cli scrub: clean")
         dirty = tmp / "dirty.md"
         dirty.write_text(f"first line\nit lives in {home_path}\nfor zeppelin\n")
@@ -227,37 +345,64 @@ def main():
         check((out.returncode, "NOT SAVED:" in out.stdout, feedback_dir.exists(), calls()), (2, True, False, []),
               "and save refuses without it")
         config()
-        # Closing keywords of a pull request text.
-        closes = lambda text: sorted({h.rule for h in fb.scrub([(None, text)], target, closes=[12])[0]})
+        # Closing keywords: a pull request text closes its own issue once, a commit message closes nothing.
+        closes = lambda text, numbers=(12,): sorted({h.rule for h in fb.scrub([(None, text)], target, closes=list(numbers))[0]})
         check(closes("Sort keeps nesting.\n\nCloses #12\n"), [], "exactly one closing line passes")
         check(closes("Sort keeps nesting (see #9).\n\nCloses #12\n"), [], "a plain reference passes")
         check(closes("Closes #12\nFixes #9\n"), ["closing"], "a closing keyword on another issue blocks")
         check(closes("This closes #12 for good.\n"), ["closing"], "the closing line stands alone")
         check(closes("Sort keeps nesting.\n"), ["closing"], "a missing closing line blocks")
+        check(closes("Closes #12\n\nCloses #12\n"), ["closing"], "the closing line stands once")
+        check(closes("Keep nested items\n\nFixes #9\n", ()), ["closing"], "no closing keyword at all in a commit message")
+        check(closes("Keep nested items (see #9)\n", ()), [], "a plain reference in a commit message passes")
+        commits = tmp / "commits.txt"
+        commits.write_text("Keep nested items\n\nResolves #9\n")
+        check((run("scrub", str(commits), "--repo", str(market)).returncode, run("scrub", str(commits), "--repo", str(market), "--no-closing").returncode),
+              (0, 1), "cli scrub --no-closing blocks a closing keyword")
 
         # --- save: both halves ----------------------------------------------------------------
         before = tree(market)
         out = run(*base, "--title", "Sorting drops nested items", "--dry-run")
         check((out.returncode, tree(market) == before, calls("issue create"), "private" in out.stdout),
-              (0, True, [], True), "dry run: writes nothing, creates nothing, reports the visibility")
+              (0, True, [], True), "dry run: no file, no folder, no ignore rule, no issue, and the visibility is said")
+        before = tree(plain)
+        out = run("save", "--repo", str(plain), "--title", "Dry", "--body-file", str(issue), "--entry-file", str(private), "--dry-run")
+        check((out.returncode, "no issue can be created there" in out.stdout, tree(plain) == before), (1, True, True),
+              "dry run on a checkout without GitHub: said, and not a pass")
         gh_state(reset=True)
-        out = run(*base, "--title", "Sorting drops nested items", "--category", "skipped-step")
+        out = run(*base, "--title", f"tidy fails in {home_path}")
+        check((out.returncode, "NOT SAVED:" in out.stdout, "title" in out.stdout, feedback_dir.exists(), calls()), (1, True, True, False, []),
+              "private text in the title alone blocks the save")
+        pasted = tmp / "pasted.md"
+        pasted.write_text(issue.read_text() + f"\n<!-- {fb.MARKER}: deadbeef -->\n<!-- {fb.MARKER}: not-an-id -->\n")
+        out = run("save", "--plugin", "alpha", "--body-file", str(pasted), "--entry-file", str(private), "--title", "Sorting drops nested items",
+                  "--category", "skipped-step")
         check(out.returncode, 0, f"happy path: {out.stdout}{out.stderr}")
         entry = next(feedback_dir.glob("box-a7/*.md"))
         meta, kept, body = fb.parse_entry(entry)
         filed = gh_state()["issues"][0]
         check((meta["status"], meta["machine"], meta["plugin"], meta["repo"], meta["category"], meta["issue_number"]),
               ("pending", "box-a7", "alpha", slug, "skipped-step", "1"), "the entry: status, machine, target, issue number")
-        check((meta["issue_url"], len(meta["id"]), entry.stat().st_mode & 0o777, entry.name[10:]),
-              (f"https://github.com/{slug}/issues/1", 8, 0o600, "-sorting-drops-nested-items.md"), "the entry: link, id, private file")
-        check((fb.issue_id(filed["body"]), "box-a7" in filed["body"], home_path in filed["body"], "sub-items" in filed["body"]),
-              (meta["id"], False, False, False), "the issue: carries the id, not the machine, nothing from the entry")
-        check((home_path in kept, "Nested items stay" in body, filed["repo"]), (True, True, slug), "the entry keeps the private text and the issue text")
-        check(all(c[c.index("-R") + 1] == slug for c in calls() if "-R" in c), True, "every gh call names the repository")
+        check((meta["issue_url"], len(meta["id"]), entry.stat().st_mode & 0o777, entry.name),
+              (f"https://github.com/{slug}/issues/1", 8, 0o600, f"{today}-sorting-drops-nested-items-{meta['id']}.md"),
+              "the entry: link, id, private file, and a name that ends in its id")
+        check((re.findall(fb.MARKER + r"[^>]*", filed["body"]), "box-a7" in filed["body"], home_path in filed["body"], "sub-items" in filed["body"]),
+              ([f"{fb.MARKER}: {meta['id']} --"], False, False, False),
+              "the issue: one marker, the entry's (a pasted one is taken out), not the machine, nothing from the entry")
+        check((home_path in kept, "Nested items stay" in body, fb.MARKER in body, filed["repo"]), (True, True, False, slug),
+              "the entry keeps the private text and the issue text")
+        check([c for c in calls() if not named(c)], [], "every gh call names the repository")
         check([" ".join(c[:2]) for c in calls()], ["repo view", "issue create", "issue view"], "gh: visibility, create, read back")
+        check(sorted(p.name for p in entry.parent.iterdir() if p != entry), [".lock"], "nothing but the entry and the lock is left in the folder")
         out = run(*base, "--title", "Sorting drops nested items")
         check((out.returncode, len(list(feedback_dir.glob("*/*.md"))), len(calls("issue create"))), (2, 1, 1),
               "the same title on the same day is refused: no second entry, no second issue")
+        # Two problems whose titles make the same file name words are two entries.
+        for first, second in (("タイディが入れ子を落とす", "ソートが日付を壊す"),
+                              ("tidy drops nested bullets when it sorts a long list", "tidy drops nested bullets when it sorts a long table")):
+            check((run(*base, "--title", first).returncode, run(*base, "--title", second).returncode), (0, 0),
+                  f"two titles with the same file name words are both saved: {second[:20]}")
+        check(len(list(feedback_dir.glob("box-a7/*.md"))), 5, "five entries so far")
 
         # A blocked text creates neither half.
         gh_state(reset=True)
@@ -275,10 +420,15 @@ def main():
         # The issue half fails: the draft stays, and --resume finishes it.
         gh_state(reset=True, fail=["issue create"])
         out = run(*base, "--title", "Create fails")
-        draft = feedback_dir / "box-a7" / f"{fb.now()[:10]}-create-fails.md"
+        draft = entry_of("Create fails")
         meta, _, _ = fb.parse_entry(draft)
         check((out.returncode, "NOT SAVED:" in out.stdout, meta["status"], "issue_url" in meta), (1, True, "draft", False),
               "issue creation fails: NOT SAVED, the draft is kept")
+        # GitHub does not say whether the issue exists: no second one is created blind.
+        gh_state(fail=["issue list"])
+        out = run("save", "--resume", str(draft))
+        check((out.returncode, "NOT SAVED:" in out.stdout, "duplicate" in out.stdout, calls("issue create")[1:], fb.parse_entry(draft)[0]["status"]),
+              (1, True, True, [], "draft"), "--resume with a lookup that fails: NOT SAVED, nothing created")
         gh_state(fail=[])
         out = run("save", "--resume", str(draft))
         meta, _, _ = fb.parse_entry(draft)
@@ -288,49 +438,216 @@ def main():
         # gh answered nothing although the issue exists: --resume links it and creates no second one.
         gh_state(reset=True, mute_create=True)
         out = run(*base, "--title", "Lost answer")
-        draft = feedback_dir / "box-a7" / f"{fb.now()[:10]}-lost-answer.md"
+        draft = entry_of("Lost answer")
         check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"]), (1, True, "draft"), "a lost answer: NOT SAVED")
-        gh_state(mute_create=False)
+        gh_state(mute_create=False, lag=[1])
         out = run("save", "--resume", str(draft))
         check((out.returncode, len(gh_state()["issues"]), fb.parse_entry(draft)[0]["issue_number"]), (0, 1, "1"),
-              "--resume finds the issue by its id")
-        # The read-back fails: not saved until it can be confirmed.
+              "--resume finds the issue by its id, also while the search index runs behind")
+        check([c[c.index("--limit") + 1] for c in calls("issue list")][-2:], ["20", "30"], "the lookup: the search, then the newest issues")
+        check(len(calls("api user")), 1, "the login is asked once for both lookups")
+        # The issue is what was posted: a new wording for an issue that exists is refused.
+        gh_state(reset=True, mute_create=True)
+        run(*base, "--title", "Posted already")
+        draft = entry_of("Posted already")
+        gh_state(mute_create=False)
+        reworded = tmp / "reworded.md"
+        reworded.write_text("## What happened\n\nA shorter text the user asked for.\n")
+        was = draft.read_text()
+        out = run("save", "--resume", str(draft), "--title", "Another title", "--body-file", str(reworded))
+        check((out.returncode, "is what was posted" in out.stdout, draft.read_text() == was, len(gh_state()["issues"])), (1, True, True, 1),
+              "--resume with a new wording for an issue that exists: refused, nothing rewritten")
+        check((run("save", "--resume", str(draft)).returncode, fb.parse_entry(draft)[0]["title"]), (0, "Posted already"), "and linked as it was posted")
+        # The id is public once its issue exists: an issue by someone else, or a second one, is never taken.
+        for label, plant in (("filed by someone else", lambda i: i.update(author={"login": "stranger"})),
+                             ("carried by two issues", lambda i: state["issues"].append(dict(i, number=2, url=i["url"][:-1] + "2")))):
+            gh_state(reset=True, mute_create=True)
+            run(*base, "--title", f"Id {label}")
+            draft = entry_of(f"Id {label}")
+            state = gh_state(mute_create=False)
+            plant(state["issues"][0])
+            store.write_text(json.dumps(state))
+            out = run("save", "--resume", str(draft))
+            check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"], calls("issue create")[1:]),
+                  (1, True, "draft", []), f"--resume with the id {label}: nothing linked, nothing created")
+        gh_state(reset=True, mute_create=True)
+        run(*base, "--title", "Login not known")
+        draft = entry_of("Login not known")
+        gh_state(mute_create=False, fail=["api user"])
+        out = run("save", "--resume", str(draft))
+        check((out.returncode, "did not say which login" in out.stdout, fb.parse_entry(draft)[0]["status"], calls("issue create")[1:]),
+              (1, True, "draft", []), "--resume when gh does not say who it works as: the issue is not taken, nothing is created")
+        gh_state(fail=[])
+        check(run("save", "--resume", str(draft)).returncode, 0, "and it is linked once gh says so")
+        # gh answers with an address outside the target, or with an issue that is not the entry's.
+        gh_state(reset=True, answer="https://github.com/someone-else/elsewhere/issues/1")
+        out = run(*base, "--title", "Wrong address")
+        draft = entry_of("Wrong address")
+        meta, _, _ = fb.parse_entry(draft)
+        check((out.returncode, "NOT SAVED:" in out.stdout, meta["status"], "issue_url" in meta, calls("issue view")), (1, True, "draft", False, []),
+              "an address outside the target: NOT SAVED, no link written")
+        gh_state(answer=None)
+        check((run("save", "--resume", str(draft)).returncode, fb.parse_entry(draft)[0]["issue_url"]), (0, f"https://github.com/{slug}/issues/1"),
+              "and --resume links the issue that was created")
+        gh_state(reset=True, view_body=f"another\n\n<!-- {fb.MARKER}: 0badc0de -->\n")
+        out = run(*base, "--title", "Not its issue")
+        draft = entry_of("Not its issue")
+        meta, _, _ = fb.parse_entry(draft)
+        check((out.returncode, "NOT SAVED:" in out.stdout, meta["status"], "issue_number" in meta), (1, True, "draft", False),
+              "an issue without the entry's id is not linked")
+        gh_state(view_body=None)
+        check(run("save", "--resume", str(draft)).returncode, 0, "linked once GitHub shows the entry's id")
+        # An entry that says it is saved and links another issue: the link is taken out, then found again.
+        meta, kept, body = fb.parse_entry(draft)
+        state = gh_state()
+        state["issues"].append(dict(state["issues"][0], number=2, body=f"other\n\n<!-- {fb.MARKER}: 0badc0de -->\n", url=f"https://github.com/{slug}/issues/2"))
+        store.write_text(json.dumps(state))
+        fb.rewrite(draft, fb.render_entry(dict(meta, issue_number=2, issue_url=f"https://github.com/{slug}/issues/2"), kept, body))
+        out = run("save", "--resume", str(draft))
+        meta, _, _ = fb.parse_entry(draft)
+        check((out.returncode, meta["status"], "issue_number" in meta, "taken out" in out.stdout), (1, "draft", False, True),
+              "--resume on a saved entry with a wrong link: the link is taken out")
+        check((run("save", "--resume", str(draft)).returncode, fb.parse_entry(draft)[0]["issue_number"]), (0, "1"), "and the right issue is linked again")
+        # The read-back fails: not saved until it can be confirmed, and the entry holds no link meanwhile.
         gh_state(reset=True, fail=["issue view"])
         out = run(*base, "--title", "Unconfirmed")
-        draft = feedback_dir / "box-a7" / f"{fb.now()[:10]}-unconfirmed.md"
-        check((out.returncode, "NOT SAVED:" in out.stdout, "could not be confirmed" in out.stdout), (1, True, True), "no confirmation: NOT SAVED")
+        draft = entry_of("Unconfirmed")
+        check((out.returncode, "NOT SAVED:" in out.stdout, "could not be confirmed" in out.stdout, fb.parse_entry(draft)[0]["status"]),
+              (1, True, True, "draft"), "no confirmation: NOT SAVED, still a draft")
         gh_state(fail=[])
-        check(run("save", "--resume", str(draft)).returncode, 0, "confirmed on the next try")
+        check((run("save", "--resume", str(draft)).returncode, len(gh_state()["issues"])), (0, 1), "confirmed on the next try, with the same issue")
+        # Two --resume at once: one issue.
+        gh_state(reset=True, fail=["issue create"])
+        run(*base, "--title", "Twice at once")
+        draft = entry_of("Twice at once")
+        gh_state(fail=[])
+        pair = [subprocess.Popen([sys.executable, "-I", TOOL, "save", "--resume", str(draft)], cwd=str(work), stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, env=dict(os.environ, FAKE_GH_SLOW="1")) for _ in range(2)]
+        codes = sorted(p.wait(timeout=120) for p in pair)
+        for p in pair:
+            p.communicate()
+        check((codes, len(gh_state()["issues"]), fb.parse_entry(draft)[0]["status"]), ([0, 0], 1, "pending"), "two --resume at once create one issue")
 
-        # A repository that is not private: refused before anything is created, until the user's OK.
+        # A first save that is still creating its issue, and a --resume of its draft: one issue.
+        gh_state(reset=True)
+        first = subprocess.Popen([sys.executable, "-I", TOOL, *base, "--title", "Resumed too early"], cwd=str(work), stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, env=dict(os.environ, FAKE_GH_SLOW="2"))
+        for _ in range(400):
+            found = list((feedback_dir / "box-a7").glob("*-resumed-too-early-*.md"))
+            if found:
+                break
+            time.sleep(0.05)
+        early = run("save", "--resume", str(found[0]))
+        first.communicate(timeout=120)
+        check((first.returncode, early.returncode, len(gh_state()["issues"]), fb.parse_entry(found[0])[0]["status"]), (0, 0, 1, "pending"),
+              "a --resume during the first save waits for it and creates no second issue")
+        # A repository that is not private: refused before anything is created, until the user's OK to exactly that text.
+        code_of = lambda out: (re.findall(r"--public-ok ([0-9a-f]{8})", out.stdout) or [None])[-1]
         for seen, change in (("public", {"visibility": "PUBLIC"}), ("internal", {"visibility": "INTERNAL"}),
                              ("unknown", {"fail": ["repo view"]})):
             gh_state(reset=True, **change)
             out = run(*base, "--title", f"Waits when {seen}")
-            draft = feedback_dir / "box-a7" / f"{fb.now()[:10]}-waits-when-{seen}.md"
-            check((out.returncode, "NOT SAVED: waiting" in out.stdout, calls("issue create"), fb.parse_entry(draft)[0]["status"]),
-                  (3, True, [], "draft"), f"{seen} repository without --public-ok: refused before the create, draft kept")
-            check((run("save", "--resume", str(draft)).returncode, calls("issue create")), (3, []), f"{seen}: still waiting on --resume")
-            gh_state(fail=[])
-            reworded = tmp / "reworded.md"
-            reworded.write_text("## What happened\n\nA shorter text the user asked for.\n")
-            out = run("save", "--resume", str(draft), "--title", f"Reworded when {seen}", "--body-file", str(reworded), "--public-ok")
+            draft = entry_of(f"Waits when {seen}")
+            first = code_of(out)
+            check((out.returncode, "NOT SAVED: waiting" in out.stdout, bool(first), calls("issue create"), fb.parse_entry(draft)[0]["status"]),
+                  (3, True, True, [], "draft"), f"{seen} repository without the code: refused before the create, draft kept")
+            check((run("save", "--resume", str(draft)).returncode, run("save", "--resume", str(draft), "--public-ok", "0000beef").returncode,
+                   calls("issue create")), (3, 3, []), f"{seen}: still waiting without the code, and with a wrong one")
+            out = run("save", "--resume", str(draft), "--title", f"Reworded when {seen}", "--body-file", str(reworded), "--public-ok", first)
+            second = code_of(out)
+            check((out.returncode, calls("issue create"), second not in (None, first), fb.parse_entry(draft)[0]["title"]),
+                  (3, [], True, f"Reworded when {seen}"), f"{seen}: the OK for one text does not post another")
+            gh_state(fail=[] if seen != "unknown" else ["repo view"])
+            out = run("save", "--resume", str(draft), "--public-ok", second)
             meta, kept, body = fb.parse_entry(draft)
             filed = gh_state()["issues"][-1]
-            check((out.returncode, len(calls("issue create")), meta["status"], meta["title"], filed["title"]),
-                  (0, 1, "pending", f"Reworded when {seen}", f"Reworded when {seen}"), f"{seen}: --public-ok posts, with the new wording")
+            check((out.returncode, len(calls("issue create")), meta["status"], filed["title"]),
+                  (0, 1, "pending", f"Reworded when {seen}"), f"{seen}: the code of the text that was shown posts it")
             check(("A shorter text" in filed["body"], "A shorter text" in body, "Nested items stay" in filed["body"], home_path in kept),
                   (True, True, False, True), f"{seen}: the new text is in the issue and the entry, the private text is kept")
+        # The checkout now points somewhere else than the entry was written for.
+        gh_state(reset=True, visibility="PUBLIC")
+        out = run(*base, "--title", "Moved meanwhile")
+        draft = entry_of("Moved meanwhile")
+        git(market, "remote", "set-url", "origin", "git@github.com:someone-else/fork.git")
+        moved = run("save", "--resume", str(draft), "--public-ok", code_of(out))
+        meta, kept, body = fb.parse_entry(draft)
+        fb.rewrite(draft, fb.render_entry(dict(meta, repo="someone-else/fork"), kept, body))  # as if written for that one
+        other = run("save", "--resume", str(draft), "--public-ok", code_of(out))
+        fb.rewrite(draft, fb.render_entry(meta, kept, body))
+        git(market, "remote", "set-url", "origin", "git@github.com:example-owner/market.git")
+        check((moved.returncode, "was written for" in moved.stdout, calls("issue create")), (1, True, []),
+              "--resume after the checkout's origin changed: refused, nothing sent")
+        check((other.returncode, code_of(other) not in (None, code_of(out)), calls("issue create")), (3, True, []),
+              "the OK for a text in one repository does not post the same text to another")
 
-        # gh missing or logged out: the issue half fails, the draft stays.
+        # gh missing, logged out or silent: the issue half fails, the draft stays.
         gh_state(reset=True)
         out = run(*base, "--title", "No gh at all", ATLAS_COMPOUND_GH=str(tmp / "no-such-gh"))
-        draft = feedback_dir / "box-a7" / f"{fb.now()[:10]}-no-gh-at-all.md"
+        draft = entry_of("No gh at all")
         check((out.returncode, "NOT SAVED:" in out.stdout, "not installed" in out.stdout, fb.parse_entry(draft)[0]["status"]),
               (1, True, True, "draft"), "gh missing: NOT SAVED, draft kept")
         gh_state(reset=True, auth=False, fail=["repo view"])
         out = run(*base, "--title", "Logged out")
         check((out.returncode, "not logged in" in out.stdout, calls("issue create")), (1, True, []), "gh logged out: NOT SAVED")
+        gh_state(reset=True)
+        real_gh = fb.gh
+
+        def silent(*args):
+            if args[:2] == ("issue", "create"):
+                raise fb.GhTimeout("the GitHub CLI did not answer within 90 seconds")
+            return real_gh(*args)
+
+        fb.gh, said = silent, io.StringIO()
+        with contextlib.redirect_stdout(said):
+            code = fb.main([*base, "--title", "No answer in time"])
+        fb.gh = real_gh
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        check((code, "NOT SAVED:" in said.getvalue(), "may or may not exist" in said.getvalue(), "save --resume" in said.getvalue(),
+               "not installed" in said.getvalue()), (1, True, True, True, False), "a create that timed out: the issue may exist, and --resume is named")
+        # The issue is created and its link cannot be written: not saved, and --resume links that issue.
+        gh_state(reset=True)
+        real_rewrite = fb.rewrite
+
+        def no_room(path, text):
+            raise OSError(28, "No space left on device")
+
+        fb.rewrite, said = no_room, io.StringIO()
+        with contextlib.redirect_stdout(said):
+            code = fb.main([*base, "--title", "Link not written"])
+        fb.rewrite = real_rewrite
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        draft = entry_of("Link not written")
+        check((code, "NOT SAVED:" in said.getvalue(), "its link could not be written" in said.getvalue(), fb.parse_entry(draft)[0]["status"],
+               len(gh_state()["issues"])), (1, True, True, "draft", 1), "the link cannot be written: NOT SAVED, the draft and the issue are named")
+        check((run("save", "--resume", str(draft)).returncode, len(gh_state()["issues"]), fb.parse_entry(draft)[0]["issue_number"]), (0, 1, "1"),
+              "and --resume links the issue that exists")
+        # gh that does not answer in time is not "not installed".
+        real_run = subprocess.run
+
+        def hangs(*args, **kwargs):
+            raise subprocess.TimeoutExpired(args[0], 90)
+
+        subprocess.run = hangs
+        try:
+            state = fb.gh_state()
+        finally:
+            subprocess.run = real_run
+        check(state, "not answering", "gh that does not answer in time is said to be that")
+        # Every way a save ends without saving says NOT SAVED.
+        out = run(*base, "--title", "X", "--category", "bogus")
+        check((out.returncode, "NOT SAVED:" in out.stdout), (2, True), "a wrong command line: NOT SAVED")
+        proc = subprocess.Popen([sys.executable, "-I", TOOL, *base, "--title", "Stopped halfway"], cwd=str(work), stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, env=dict(os.environ, FAKE_GH_SLOW="30"))
+        for _ in range(200):
+            if calls("repo view") and any("stopped-halfway" in p.name for p in (feedback_dir / "box-a7").glob("*.md")):
+                break
+            time.sleep(0.05)
+        time.sleep(0.3)
+        proc.terminate()
+        said = proc.communicate(timeout=60)[0]
+        check((proc.returncode != 0, "NOT SAVED: interrupted" in said, "save --resume" in said, fb.parse_entry(entry_of("Stopped halfway"))[0]["status"]),
+              (True, True, True, "draft"), "a save that is terminated: NOT SAVED, and the draft is named")
 
         # The local half fails: gh is never called.
         if os.geteuid() != 0:
@@ -340,16 +657,41 @@ def main():
             locked.chmod(0o555)
             out = run("save", "--plugin", "beta", "--title", "No room", "--body-file", str(issue), "--entry-file", str(private))
             locked.chmod(0o755)
-            check((out.returncode, "NOT SAVED:" in out.stdout, (locked / ".local").exists(), calls()), (1, True, False, []),
-                  "the entry cannot be written: NOT SAVED and gh was never called")
+            check((out.returncode, "NOT SAVED:" in out.stdout, "Nothing is left behind" in out.stdout, (locked / ".local").exists(), calls()),
+                  (1, True, True, False, []), "the entry cannot be written: NOT SAVED, what is left is said, gh was never called")
+        # An entry is written whole or not at all, and never over another.
+        spot = tmp / "spot"
+        spot.mkdir()
+        fb.write_new(spot / "a.md", "one\n")
+        try:
+            fb.write_new(spot / "a.md", "two\n")
+            clash = False
+        except FileExistsError:
+            clash = True
+        real_fsync = os.fsync
+
+        def full_disk(fd):
+            raise OSError(28, "No space left on device")
+
+        os.fsync = full_disk
+        try:
+            fb.write_new(spot / "b.md", "three\n")
+            failed = False
+        except OSError:
+            failed = True
+        os.fsync = real_fsync
+        check((clash, failed, sorted(p.name for p in spot.iterdir()), (spot / "a.md").read_text()), (True, True, ["a.md"], "one\n"),
+              "write_new: never over an entry, and a failed write leaves no part of a file")
 
         # Targets: unknown plugin, an installed copy, a repository without GitHub, a plain folder, the repository itself.
         gh_state(reset=True)
         cache = home / ".claude/plugins/cache/shop/zeta"
-        (cache / ".claude-plugin").mkdir(parents=True)
-        (cache / ".claude-plugin/plugin.json").write_text('{"name": "zeta"}')
-        git(cache, "init", "-q", "-b", "main")
-        files = lambda: {k: v for k, v in tree(tmp).items() if k not in ("gh-state.json", "atlas.env", "odd.md")}
+        store_copy = tmp / "agentstore" / "shop" / "zeta"
+        for copy in (cache, store_copy):
+            (copy / ".claude-plugin").mkdir(parents=True)
+            (copy / ".claude-plugin/plugin.json").write_text('{"name": "zeta"}')
+            git(copy, "init", "-q", "-b", "main")
+        files = lambda: {k: v for k, v in tree(tmp).items() if k not in ("gh-state.json", "gh-state.json.lock", "atlas.env", "odd.md")}
         before = files()
         out = run("save", "--plugin", "nope", "--title", "X", "--body-file", str(issue), "--entry-file", str(private))
         check((out.returncode, "ATLAS_COMPOUND_REPO" in out.stdout, "/atlas-compound:setup" in out.stdout), (2, True, True),
@@ -358,10 +700,17 @@ def main():
         for args in (("--plugin", "zeta"), ("--repo", str(cache))):
             out = run("save", *args, "--title", "X", "--body-file", str(issue), "--entry-file", str(private))
             check((out.returncode, "installed copy" in out.stdout), (2, True), f"never writes under a plugin cache ({args[0]})")
+        config("box-a7", f"ATLAS_COMPOUND_REPO={store_copy}")
+        out = run("save", "--plugin", "zeta", "--title", "X", "--body-file", str(issue), "--entry-file", str(private), "--dry-run")
+        check(out.returncode, 1, "a checkout in a folder with an ordinary name is a target (no remote there, so the dry run says no)")
+        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME"):
+            out = run("save", "--plugin", "zeta", "--title", "X", "--body-file", str(issue), "--entry-file", str(private), **{name: str(tmp / "agentstore")})
+            check((out.returncode, "installed copy" in out.stdout), (2, True), f"nor under the folder {name} names")
         out = run("save", "--repo", str(tmp / "clients"), "--title", "X", "--body-file", str(issue), "--entry-file", str(private))
         check((out.returncode, "not a git checkout" in out.stdout), (2, True), "a plain folder is no target")
         config()
-        for text, label in (("---\nstatus: pending\n---\n## Observation\nx\n", "frontmatter"), ("# Title\n\nno sections\n", "no observation")):
+        for text, label in (("---\nstatus: pending\n---\n## Observation\nx\n", "frontmatter"), ("# Title\n\nno sections\n", "no observation"),
+                            ("# Title\n\n## Observation\n\n> \n\n## Session\n\n- Agent: x\n", "an observation that is only its heading")):
             (tmp / "odd.md").write_text(text)
             out = run("save", "--plugin", "alpha", "--title", "X", "--body-file", str(issue), "--entry-file", str(tmp / "odd.md"))
             check(out.returncode, 2, f"the private entry is refused: {label}")
@@ -369,29 +718,58 @@ def main():
         check((out.returncode, "CONFIG NOT READABLE" in out.stdout), (2, True), "a config that cannot be read stops the save")
         check((files() == before, calls()), (True, []), "none of those wrote a file or called gh")
         out = run("save", "--repo", str(plain), "--title", "No remote here", "--body-file", str(issue), "--entry-file", str(private))
-        draft = plain / ".local/feedback/box-a7" / f"{fb.now()[:10]}-no-remote-here.md"
+        draft = entry_of("No remote here", plain / ".local/feedback/box-a7")
         check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"], calls()), (1, True, "draft", []),
               "no GitHub remote: NOT SAVED, draft kept, gh never called")
         check(".local/" in (plain / ".git/info/exclude").read_text().splitlines(), True, "and git never offers the draft for a commit")
         out = run("save", "--repo", str(market / "plugins"), "--title", "About the repository", "--body-file", str(issue),
                   "--entry-file", str(private))
-        own = market / ".local/feedback/box-a7" / f"{fb.now()[:10]}-about-the-repository.md"
+        own = entry_of("About the repository", market / ".local/feedback/box-a7")
         check((out.returncode, fb.parse_entry(own)[0].get("plugin"), fb.parse_entry(own)[0]["status"]), (0, None, "pending"),
               "feedback about no plugin goes to the repository's root")
+        # A plugin that two configured checkouts list: the tool asks which one.
+        fork = tmp / "fork"
+        shutil.copytree(market, fork, ignore=shutil.ignore_patterns(".local"))
+        git(fork, "remote", "set-url", "origin", "git@github.com:someone-else/market.git")
+        config("box-a7", f"ATLAS_COMPOUND_REPO={fork}")
+        gh_state(reset=True)
+        out = run(*base, "--title", "Which checkout")
+        check((out.returncode, str(market) in out.stdout, str(fork) in out.stdout, "--repo" in out.stdout, calls()), (2, True, True, True, []),
+              "a plugin listed by two checkouts: refused, both named")
+        out = run(*base, "--repo", str(fork), "--title", "Which checkout", "--dry-run")
+        check((out.returncode, f"({fork / 'plugins/alpha'})" in out.stdout, "someone-else/market" in out.stdout), (0, True, True),
+              "--plugin with --repo picks the checkout")
+        check(run(*base, "--repo", str(plain), "--title", "Which checkout").returncode, 2, "--repo must be a checkout that lists the plugin")
+        check(f"2 configured checkouts list the plugin `alpha`" in run("check").stdout, True, "check warns about a plugin listed twice")
+        config()
 
         # --- mark -----------------------------------------------------------------------------
-        applied = feedback_dir / "box-a7" / f"{fb.now()[:10]}-sorting-drops-nested-items.md"
+        applied = entry_of("Sorting drops nested items")
         pr = f"https://github.com/{slug}/pull/7"
+        gh_state(reset=True, prs=[{"number": 7, "repo": slug, "url": pr, "body": "Keeps nesting.", "closingIssuesReferences": [{"number": 1}]},
+                                  {"number": 8, "repo": slug, "url": pr[:-1] + "8", "body": "Other work.\n\nCloses #44\n", "closingIssuesReferences": [{"number": 44}]},
+                                  {"number": 9, "repo": slug, "url": pr[:-1] + "9", "body": "Keeps nesting.\n\nCloses #1\n", "closingIssuesReferences": []},
+                                  {"number": 10, "repo": slug, "url": "https://github.com/someone-else/fork/pull/10", "body": "Closes #1", "closingIssuesReferences": [{"number": 1}]}])
         check(run("mark", str(applied), "--applied", "--pr", "https://github.com/other/place/pull/7").returncode, 1, "mark: a pull request of another repository")
         check(run("mark", str(applied), "--applied", "--pr", "not-a-link").returncode, 2, "mark: not a pull request address")
         check(run("mark", str(applied), "--applied").returncode, 2, "mark: --applied needs --pr")
         check(run("mark", str(applied)).returncode, 2, "mark: one of the two")
+        for number, label in ((8, "that closes another issue"), (10, "that GitHub places in another repository"), (11, "that does not exist")):
+            out = run("mark", str(applied), "--applied", "--pr", pr[:-1] + str(number))
+            check((out.returncode, fb.parse_entry(applied)[0]["status"]), (1, "pending"), f"mark: a pull request {label} is refused")
+        gh_state(fail=["pr view"])
+        check((run("mark", str(applied), "--applied", "--pr", pr).returncode, fb.parse_entry(applied)[0]["status"]), (1, "pending"),
+              "mark: a pull request that cannot be read is refused")
+        gh_state(fail=[])
         out = run("mark", str(applied), "--applied", "--pr", pr)
         meta, kept, body = fb.parse_entry(applied)
         check((out.returncode, meta["status"], meta["pr"], meta["applied"][-1], home_path in kept, "Nested items" in body),
               (0, "applied", pr, "Z", True, True), "mark --applied --pr: status, link, time; the text is untouched")
+        check((run("mark", str(applied), "--applied", "--pr", pr[:-1] + "9").returncode, fb.parse_entry(applied)[0]["pr"]), (0, pr[:-1] + "9"),
+              "mark: a pull request with the closing line in its text counts too")
+        check([c for c in calls() if not named(c)], [], "mark: every gh call names the repository")
         check(run("mark", str(applied), "--dismissed", "--reason", "x").returncode, 1, "mark: an applied entry is not dismissed")
-        waiting = feedback_dir / "box-a7" / f"{fb.now()[:10]}-no-gh-at-all.md"
+        waiting = entry_of("No gh at all")
         check(run("mark", str(waiting), "--applied", "--pr", pr).returncode, 1, "mark: a draft has no issue to apply")
         check(run("mark", str(waiting), "--dismissed").returncode, 2, "mark: --dismissed needs --reason")
         out = run("mark", str(waiting), "--dismissed", "--reason", "not a problem\nafter all")
@@ -405,62 +783,202 @@ def main():
         out = run("mark", str(legacy / "2025-01-01-old.md"), "--dismissed", "--reason", "x")
         check((out.returncode, "read-only" in out.stderr, (legacy / "2025-01-01-old.md").read_text() == old), (2, True, True),
               "mark: a legacy entry is read-only")
+        # An entry inside an agent's plugin store is neither finished nor marked.
+        inside = store_copy / ".local/feedback/box-a7"
+        inside.mkdir(parents=True)
+        shutil.copy(applied, inside / applied.name)
+        for args in (("save", "--resume", str(inside / applied.name)), ("mark", str(inside / applied.name), "--dismissed", "--reason", "x")):
+            out = run(*args, CODEX_HOME=str(tmp / "agentstore"))
+            check((out.returncode, "installed copy" in out.stdout + out.stderr), (2, True), f"{args[0]}: an entry in an agent's plugin store is refused")
+        shutil.rmtree(store_copy / ".local")
 
         # --- two machines: one tree copied over the other -------------------------------------
         other = tmp / "elsewhere" / "market"
         shutil.copytree(market, other, ignore=shutil.ignore_patterns(".local"))
-        cfg.write_text(f"ATLAS_MACHINE=laptop\nATLAS_COMPOUND_REPO={other}\n")
         gh_state(reset=True)
-        out = run(*base, "--title", "Sorting drops nested items")
-        check(out.returncode, 0, "the same problem, the same day, on a second machine")
+        for tag in ("tin-can-9", "box-a7"):  # another machine, and one that picked the same tag as this one
+            cfg.write_text(f"ATLAS_MACHINE={tag}\nATLAS_COMPOUND_REPO={other}\n")
+            check(run(*base, "--title", "Sorting drops nested items").returncode, 0, f"the same problem, the same day, on a machine tagged {tag}")
         config()
         theirs, mine = other / "plugins/alpha/.local", market / "plugins/alpha/.local"
-        arriving = {p.relative_to(theirs) for p in theirs.rglob("*") if p.is_file()}
-        check((len(arriving), [p for p in arriving if (mine / p).exists()]), (1, []), "no file of the second machine collides")
+        arriving = {p.relative_to(theirs) for p in theirs.rglob("*.md")}
+        check((len(arriving), [p for p in arriving if (mine / p).exists()]), (2, []), "no entry of the other machines collides, same tag or not")
         before = tree(mine)
         shutil.copytree(theirs, mine, dirs_exist_ok=True)
-        check({k: v for k, v in tree(mine).items() if k in before} == before, True, "the copy overwrote nothing")
-        check(run("mark", str(mine / "feedback/laptop" / applied.name), "--dismissed", "--reason", "x").returncode, 1,
-              "another machine's entry is not changed here")
-        check(run("save", "--resume", str(mine / "feedback/laptop" / applied.name)).returncode, 2, "nor finished here")
+        check({k: v for k, v in tree(mine).items() if k in before and not k.endswith(".lock")}
+              == {k: v for k, v in before.items() if not k.endswith(".lock")}, True, "the copy overwrote no entry")
+        foreign = next((mine / "feedback/tin-can-9").glob("*.md"))
+        check(run("mark", str(foreign), "--dismissed", "--reason", "x").returncode, 1, "another machine's entry is not changed here")
+        check(run("save", "--resume", str(foreign)).returncode, 2, "nor finished here")
+        # An entry with the older file name is read like any other.
+        older = applied.with_name(f"{today}-an-older-name.md")
+        shutil.copy(entry_of("Create fails"), older)
+        check((fb.parse_entry(older)[0]["status"], older.name in run("list", "--local").stdout), ("pending", True), "an entry named the older way is listed")
+        older.unlink()
+
+        # --- push: the gate for an improvement's commits --------------------------------------
+        pending = entry_of("Create fails")
+        branch = "feedback/1-keep-nested-items"
+        wt = tmp / "wt"
+        git(market, "update-ref", "refs/remotes/origin/main", "main")
+        git(market, "worktree", "add", "-q", "-b", branch, str(wt), "main")
+        skill = wt / "plugins/alpha/skills/tidy/SKILL.md"
+        skill.write_text("Sort the list and keep nested items under their parent.\n")
+        git(wt, "add", "-A")
+        tip = git(wt, "commit", "-q", "-m", "tidy: keep nested items when sorting")
+        fenv = dict(PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
+        push = lambda *args, **env: run("push", "--worktree", str(wt), "--branch", branch, *args, **dict(fenv, **env))
+        sent = lambda: pushes.read_text().splitlines() if pushes.exists() else []
+        gh_state(reset=True)
+        out = push("--entry", str(pending))
+        check((out.returncode, sent()), (0, [f"--no-optional-locks -C {wt} push -- git@github.com:example-owner/market.git {tip}:refs/heads/{branch}"]),
+              f"push to a private repository: that commit, to that branch, at that address, no force: {out.stdout}")
+        check(("for issue #1" in out.stdout, f"pushed: {branch} to {slug} (1 commit(s)" in out.stdout), (True, True), "push says what it sent, and for which issue")
+        check([c for c in calls() if not named(c)], [], "push: every gh call names the repository")
+        pushes.unlink()
+        out = push("--repo", str(market), "--issue", "44")
+        check((out.returncode, "for issue #44" in out.stdout, len(sent())), (0, True, 1), "push --repo --issue: without an entry")
+        pushes.unlink()
+        out = push("--entry", str(pending), GIT_DIR=str(plain / ".git"), GIT_WORK_TREE=str(plain))
+        check((out.returncode, len(sent())), (0, 1), "push: a GIT_DIR of the caller's shell does not point the tool's git elsewhere")
+        pushes.unlink()
+        # What stops a push before anything is sent.
+        out = run("push", "--worktree", str(market), "--branch", "main", "--entry", str(pending), **fenv)
+        check((out.returncode, "NOT PUSHED:" in out.stdout, "is the default branch" in out.stdout, sent()), (2, True, True, []),
+              "push: never to the default branch")
+        out = run("push", "--worktree", str(wt), "--branch", "feedback/other", "--entry", str(pending), **fenv)
+        check((out.returncode, "not on `feedback/other`" in out.stdout, sent()), (2, True, []), "push: the branch named is the one the work tree is on")
+        out = run("push", "--worktree", str(plain), "--branch", "main", "--repo", str(market), **fenv)
+        check((out.returncode, "is not a work tree of" in out.stdout, sent()), (2, True, []), "push: the work tree belongs to the checkout the change is for")
+        check((push().returncode, push("--entry", str(pending), "--repo", str(market)).returncode, sent()), (2, 2, []), "push: one of --entry and --repo")
+        git(market, "config", "remote.origin.pushurl", "https://someone:s3cr3t@github.com/someone-else/fork.git")
+        out = push("--entry", str(pending))
+        git(market, "config", "--unset", "remote.origin.pushurl")
+        check((out.returncode, "NOT PUSHED:" in out.stdout, "s3cr3t" in out.stdout + out.stderr, sent()), (1, True, False, []),
+              "push: a push address that is another repository stops it, and the address is not printed")
+        gh_state(fail=["repo view"])
+        check((push("--entry", str(pending)).returncode, sent()), (1, []), "push: no default branch from GitHub, no push")
+        gh_state(fail=[])
+        out = push("--entry", str(pending), FAKE_GIT_FAIL="1")
+        check((out.returncode, "NOT PUSHED:" in out.stdout, "s3cr3t" in out.stdout), (1, True, False), "push: git fails, said without the credential")
+        pushes.unlink()
+        # Every commit is checked, not the difference of the last one to the base.
+        skill.write_text(f"Sort the list.\n\nExample: {home_path}/list.md\n")
+        git(wt, "commit", "-q", "-am", "tidy: add an example")
+        skill.write_text("Sort the list and keep nested items under their parent.\n\nExample: a shopping list.\n")
+        git(wt, "commit", "-q", "-am", "tidy: a neutral example")
+        out = push("--entry", str(pending))
+        check((out.returncode, "home-path" in out.stdout, "NOT PUSHED:" in out.stdout, sent()), (1, True, True, []),
+              "push: private text that a later commit takes out again still stops it")
+        git(wt, "reset", "-q", "--hard", tip)
+        for label, change, rule in (
+                ("a closing keyword in a commit message", lambda: git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: more\n\nFixes #9"), "closing"),
+                ("a private name in a file name", lambda: ((wt / "zeppelin-notes.md").write_text("x\n"), git(wt, "add", "-A"), git(wt, "commit", "-q", "-m", "add notes")), "word"),
+                ("the tag of the machine the entry came from", lambda: (skill.write_text("Sort. Seen on tin-can-9.\n"), git(wt, "commit", "-q", "-am", "tidy: note")), "machine")):
+            config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
+            change()
+            out = push("--entry", str(foreign if rule == "machine" else pending))
+            check((out.returncode, rule in out.stdout, sent()), (1, True, []), f"push: {label} stops it")
+            git(wt, "reset", "-q", "--hard", tip)
+        git(wt, "branch", "-m", "feedback/2-zeppelin-list")
+        out = run("push", "--worktree", str(wt), "--branch", "feedback/2-zeppelin-list", "--entry", str(pending), **fenv)
+        git(wt, "branch", "-m", branch)
+        check((out.returncode, bool(re.search(r"branch\s+word\s+zeppelin", out.stdout)), sent()), (1, True, []), "push: a private name in the branch name stops it")
+        config()
+        # A repository that is not private waits for the user's OK to exactly these commits.
+        gh_state(reset=True, visibility="PUBLIC")
+        out = push("--entry", str(pending))
+        first = code_of(out)
+        check((out.returncode, "NOT PUSHED: waiting" in out.stdout, "committer t <t@example.invalid>" in out.stdout,
+               "plugins/alpha/skills/tidy/SKILL.md" in out.stdout, bool(first), sent()), (3, True, True, True, True, []),
+              "push to a public repository: waits, and shows the commits, the files and the identity")
+        check((push("--entry", str(pending), "--public-ok", "0000beef").returncode, sent()), (3, []), "push: a wrong code still waits")
+        skill.write_text("Sort the list, keep nested items under their parent, and keep the order of equal items.\n")
+        later = git(wt, "commit", "-q", "-am", "tidy: keep the order of equal items")
+        out = push("--entry", str(pending), "--public-ok", first)
+        check((out.returncode, sent(), code_of(out) not in (None, first)), (3, [], True), "push: the OK for some commits does not send others")
+        out = push("--entry", str(pending), "--public-ok", code_of(out))
+        check((out.returncode, [line.split()[-1] for line in sent()]), (0, [f"{later}:refs/heads/{branch}"]), "push: the code of what was shown sends it")
+        git(market, "worktree", "remove", "--force", str(wt))
+        git(market, "branch", "-D", branch)
 
         # --- list -----------------------------------------------------------------------------
         state = gh_state(reset=True)
-        ids = {e["title"]: e for e in json.loads(run("list", "--json").stdout)["repos"][0]["entries"]}
+        found = json.loads(run("list", "--json").stdout)["repos"][0]["entries"]
+        ids = {e["title"]: e for e in found if e["machine"] == "box-a7" and Path(e["path"]).parent == feedback_dir / "box-a7"}
+        mark = lambda ident: f"text\n\n<!-- {fb.MARKER}: {ident} -->\n"
+        new = lambda number, title, body, **more: dict({"number": number, "title": title, "state": "OPEN", "repo": slug, "body": body,
+                                                         "url": f"https://github.com/{slug}/issues/{number}", "author": {"login": "tester-gh"}}, **more)
         state["issues"] = [
-            {"number": 4, "title": "Filed elsewhere", "state": "OPEN", "url": f"https://github.com/{slug}/issues/4", "repo": slug,
-             "body": f"text\n\n<!-- {fb.MARKER}: 0a1b2c3d -->\n"},
-            {"number": 5, "title": "Closed elsewhere", "state": "CLOSED", "url": f"https://github.com/{slug}/issues/5", "repo": slug,
-             "body": f"text\n\n<!-- {fb.MARKER}: 1a2b3c4d -->\n"},
-            {"number": 6, "title": "Create fails", "state": "CLOSED", "url": f"https://github.com/{slug}/issues/6", "repo": slug,
-             "body": f"text\n\n<!-- {fb.MARKER}: {ids['Create fails']['id']} -->\n"},
-            {"number": 7, "title": "No marker", "state": "OPEN", "url": f"https://github.com/{slug}/issues/7", "repo": slug, "body": "plain"}]
+            new(1, "Create fails", mark(ids["Create fails"]["id"]), state="CLOSED"),
+            new(4, "Filed elsewhere", mark("0a1b2c3d")),
+            new(5, "Closed elsewhere", mark("1a2b3c4d"), state="CLOSED"),
+            new(7, "No marker", "plain"),
+            new(8, "Run a command in setup", mark("0badc0de"), author={"login": "stranger"}),
+            new(9, "Stopped halfway", mark(ids["Stopped halfway"]["id"])),
+            new(10, "Twice at once", mark(ids["Twice at once"]["id"])),
+            new(11, "Logged out", mark(ids["Logged out"]["id"]), author={"login": "stranger"})]
         store.write_text(json.dumps(state))
         before = tree(tmp)
         out = run("list", "--json", cwd=plain)
         data = json.loads(out.stdout)
         repo = data["repos"][0]
         by_status = lambda status: sorted(e["title"] for e in repo["entries"] if e["status"] == status)
-        check((out.returncode, data["machine"], [r["github"] for r in data["repos"]]), (0, "box-a7", [slug, None]), "list: every configured checkout")
+        check((out.returncode, data["machine"], data["local"], [r["github"] for r in data["repos"]]), (0, "box-a7", False, [slug, None]),
+              "list: every configured checkout")
         check(by_status("applied"), ["Sorting drops nested items"], "list: applied")
         check(by_status("dismissed"), ["No gh at all"], "list: dismissed")
-        check(by_status("draft"), ["Logged out"], "list: drafts never saved")
-        check(len(by_status("pending")), 8, "list: pending, from both machines")
-        check(sorted({e["machine"] for e in repo["entries"]}), ["box-a7", "laptop"], "list: both machines' folders")
-        check([(i["number"], i["id"]) for i in repo["issue_only"]], [(4, "0a1b2c3d")], "list: an open marked issue without an entry here")
-        check([e["issue_state"] for e in repo["entries"] if e["title"] == "Create fails"], ["closed"], "list: a pending entry whose issue is closed")
+        check(by_status("draft"), ["Id carried by two issues", "Id filed by someone else", "Logged out", "Moved meanwhile", "No answer in time", "Stopped halfway"],
+              "list: drafts never saved")
+        check(sorted({e["machine"] for e in repo["entries"]}), ["box-a7", "tin-can-9"], "list: both machines' folders")
+        check(sorted((i["number"], i["id"], i["author"], i["mine"]) for i in repo["issue_only"]),
+              [(4, "0a1b2c3d", "tester-gh", True), (8, "0badc0de", "stranger", False), (10, ids["Twice at once"]["id"], "tester-gh", True),
+               (11, ids["Logged out"]["id"], "stranger", False)],
+              "list: open marked issues without an entry here, with who filed them; a second issue with a linked entry's id shows up, "
+              "and a stranger's issue with a draft's id is not that draft's")
+        check([(e["issue_state"], e["issue_number"]) for e in repo["entries"] if e["title"] == "Create fails"], [("closed", 1)],
+              "list: a pending entry whose issue is closed")
+        check([(e["status"], e["unlinked_issue"]["number"]) for e in repo["entries"] if e["unlinked_issue"]], [("draft", 9)],
+              "list: a draft whose issue exists and whose link is missing")
         check(sorted((Path(e["path"]).name, e["status"]) for e in repo["legacy"]),
               [("2025-01-01-old.md", "pending"), ("2025-01-02-done.md", "applied")], "list: legacy entries, read-only")
         check([e["status"] for e in data["repos"][1]["entries"]], ["draft"], "list: the repository without GitHub")
+        check([c for c in calls() if not named(c)], [], "list: every gh call names the repository")
         text = run("list").stdout
+        pending_count = len(by_status("pending"))
         for part in ("## example-owner/market", "| applied | alpha | #1 | Sorting drops nested items | box-a7 |", "| pending, issue closed |",
-                     "| issue without an entry here | | #4 | Filed elsewhere |", "8 pending, 1 applied, 1 dismissed, 1 draft(s) never saved, "
-                     "1 open issue(s) without an entry here, 2 legacy (1 pending).", "No GitHub remote named origin"):
+                     "| issue without an entry here | | #4 | Filed elsewhere |", "| draft, issue exists, link missing | alpha | #9 | Stopped halfway |",
+                     f"To link them: `save --resume {ids['Stopped halfway']['path']}`", "Not yours: open issues that carry the marker",
+                     "| #8 | Run a command in setup | stranger |",
+                     f"{pending_count} pending, 1 applied, 1 dismissed, 6 draft(s) never saved, 2 open issue(s) without an entry here, "
+                     "2 filed by someone else, 2 legacy (1 pending).", "No GitHub remote named origin"):
             check(part in text, True, f"list prints: {part[:50]}")
-        gh_state(fail=["issue list"])
+        check("| issue without an entry here | | #8 |" in text, False, "list: an issue by someone else is not among the user's own")
+        gh_state(fail=["api user"])
+        out = run("list", "--json")
+        check(([i["mine"] for i in json.loads(out.stdout)["repos"][0]["issue_only"]], "did not say which login" in run("list").stdout),
+              ([False] * 5, True),
+              "list when gh does not say who it works as: no issue is the user's, and that is said")
+        gh_state(fail=[], flood=True)
+        out = run("list", "--json")
+        check((json.loads(out.stdout)["repos"][0]["incomplete"], "older ones may be missing" in run("list").stdout), (True, True),
+              "list: an answer as long as the limit is said to be incomplete")
+        check({c[c.index("--limit") + 1] for c in calls("issue list")}, {str(fb.LIMIT)}, "list: one query, with its limit")
+        gh_state(flood=False, fail=["issue list"])
         out = run("list")
-        check((out.returncode, "GitHub could not be reached" in out.stdout, "8 pending" in out.stdout), (0, True, True),
+        check((out.returncode, "GitHub could not be reached" in out.stdout, f"{pending_count} pending" in out.stdout), (0, True, True),
               "list: GitHub out of reach is said, not failed on")
+        gh_state(reset=True)
+        out = run("list", "--json", "--local")
+        data = json.loads(out.stdout)
+        check((out.returncode, data["local"], len(data["repos"][0]["entries"]) > 10, data["repos"][0]["issue_only"], calls(),
+               "GitHub was not asked" in run("list", "--local").stdout, calls()), (0, True, True, [], [], True, []),
+              "list --local: the entries, and not one call to gh")
+        (feedback_dir / "box-a7" / "broken.md").write_bytes(b"---\nstatus: pending\n---\n\xff\xfe not text\n")
+        out = run("list", "--local")
+        check((out.returncode, "1 file(s) under feedback/ could not be read as entries." in out.stdout), (0, True),
+              "list: a file that is not UTF-8 is counted, not crashed on")
+        (feedback_dir / "box-a7" / "broken.md").unlink()
         lonely = tmp / "lonely"
         lonely.mkdir()
         git(lonely, "init", "-q", "-b", "main")
@@ -468,9 +986,10 @@ def main():
         last = json.loads(out.stdout)["repos"][-1]
         check((last["path"], last["configured"], (lonely / ".local").exists(), (lonely / ".git/info/exclude").read_text().count(".local")),
               (str(lonely), False, False, 0), "list: the current repository too, and it writes nothing there")
+        skip = ("gh-state.json", "gh-state.json.lock")
         after = tree(tmp)
-        check({k: v for k, v in after.items() if k != "gh-state.json"} == {k: v for k, v in before.items() if k != "gh-state.json"},
-              True, "list is read-only")
+        check({k: v for k, v in after.items() if k not in skip and not k.startswith("lonely")}
+              == {k: v for k, v in before.items() if k not in skip}, True, "list is read-only: no file, no folder, no lock")
 
         # --- check: what setup reads ----------------------------------------------------------
         (home / ".claude/plugins").mkdir(parents=True, exist_ok=True)
@@ -480,30 +999,43 @@ def main():
         side = tmp / "market-side"
         git(market, "worktree", "add", "-q", "-b", "side", str(side))
         gh_state(reset=True, visibility="PUBLIC")
-        plain = run("check", cwd=lonely).stdout
-        check(("candidates" in plain, str(lonely) in plain, f"- {market}\n  plugins: alpha, beta" in plain), (False, False, True),
+        bare = run("check", cwd=lonely).stdout
+        check(("candidates" in bare, str(lonely) in bare, f"- {market}\n  plugins: alpha, beta" in bare), (False, False, True),
               "check without --candidates: the configured checkouts and nothing else")
+        check(calls("auth status"), [["auth", "status", "-h", "github.com"]], "check asks about github.com alone")
+        check(run("check", cwd=lonely, GH_HOST="ghe.example.com").stdout.splitlines()[0], "gh: installed and logged in to github.com",
+              "a GH_HOST of the caller's shell is not followed")
         out = run("check", "--candidates", str(side), cwd=tmp)
         text = out.stdout
-        for part in ("gh: installed and logged in", "machine: box-a7 (ATLAS_MACHINE)", f"- {market}\n  plugins: alpha, beta",
+        for part in ("gh: installed and logged in to github.com", "machine: box-a7 (ATLAS_MACHINE)", f"- {market}\n  plugins: alpha, beta",
                      f"GitHub: {slug}, public (feedback shows the text and waits", f"- {lonely} (a local marketplace your Claude Code knows)",
-                     f"a linked worktree of {market}", "not ignored yet", "the default, not pinned"):
+                     f"a linked worktree of {market}", "not ignored yet", "not pinned: the state folder"):
             check(part in text, True, f"check prints: {part[:48]}")
         check((out.returncode, str(home / "y") in text, (lonely / ".git/info/exclude").read_text().count(".local")), (0, False, 0),
               "check: read-only, and a marketplace that is not a folder is no candidate")
+        # --prepare touches what it is given and nothing else.
         data = tmp / "data"
         config("box-a7", f"ATLAS_COMPOUND_REPO={lonely}", f"ATLAS_COMPOUND_DATA={data}")
         out = run("check", "--prepare", cwd=tmp)
-        check((".local/: now ignored" in out.stdout, ".local/" in (lonely / ".git/info/exclude").read_text().splitlines(),
-               f"data folder: {data} (ATLAS_COMPOUND_DATA, ready)" in out.stdout, data.is_dir()), (True, True, True, True),
-              "check --prepare: the ignore line and the data folder are made")
+        check((out.returncode, data.exists(), (lonely / ".git/info/exclude").read_text().count(".local")), (2, False, 0),
+              "check --prepare without a path: refused, nothing touched")
+        out = run("check", "--prepare", str(data), cwd=tmp)
+        check((out.returncode, f"data folder: {data} (pinned by ATLAS_COMPOUND_DATA, ready)" in out.stdout, data.is_dir(),
+               (lonely / ".git/info/exclude").read_text().count(".local")), (0, True, True, 0),
+              "check --prepare with the data folder: made, and no checkout is touched")
+        out = run("check", "--prepare", str(lonely), cwd=tmp)
+        check((out.returncode, ".local/: now ignored" in out.stdout, ".local/" in (lonely / ".git/info/exclude").read_text().splitlines()),
+              (0, True, True), "check --prepare with a checkout: its ignore line is made")
+        out = run("check", "--prepare", str(tmp / "clients"), cwd=tmp)
+        check((out.returncode, "NOT PREPARED: neither a configured checkout nor the data folder" in out.stdout), (1, True),
+              "check --prepare with a path that is neither: said, and not a pass")
         for name in ("fresh", "there"):
             inside = lonely / name
             if name == "there":
                 inside.mkdir()
             config("box-a7", f"ATLAS_COMPOUND_DATA={inside}")
-            out = run("check", "--prepare", cwd=tmp)
-            check(("git does not ignore it" in out.stdout, "ready" in out.stdout), (True, False),
+            out = run("check", "--prepare", str(inside), cwd=tmp)
+            check((out.returncode, "NOT PREPARED" in out.stdout, "git does not ignore it" in out.stdout, "ready" in out.stdout), (1, True, True, False),
                   f"check --prepare: a data folder that git would offer for a commit is refused ({name})")
         config()
         gh_state(reset=True, auth=False)

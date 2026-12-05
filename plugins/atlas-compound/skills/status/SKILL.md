@@ -1,6 +1,6 @@
 ---
 name: status
-description: Lists the saved feedback of every configured plugin checkout and of the current repository, one table per repository, with what is pending, applied or dismissed, drafts that were never saved, open issues with no entry on this machine and older entries. Use for "feedback status", "what feedback is pending", "show the open feedback", "which feedback has no pull request yet". Not for saving an observation (the feedback skill) or for making the fix (the improve skill).
+description: Lists the saved feedback of every configured plugin checkout and of the current repository, one table per repository, with what is pending, applied or dismissed, drafts that were never saved, open issues with no entry on this machine, who filed them, and older entries. Use for "feedback status", "what feedback is pending", "show the open feedback", "which feedback has no pull request yet". Not for saving an observation (the feedback skill) or for making the fix (the improve skill).
 ---
 
 # Status
@@ -31,7 +31,7 @@ If the command still starts with a `${...}` placeholder (agents other than Claud
 
 - **Read-only.** Never save, mark, close or file anything from here, and never create an issue for an older entry. Say which command does it and let the user start it.
 - **The tool reads the config.** Never open the Atlas config file yourself.
-- **Report what the tool printed.** Do not recount the entries yourself and do not drop a line. When GitHub could not be reached, say that the issue columns are incomplete.
+- **Report what the tool printed.** Do not recount the entries yourself and do not drop a line. When GitHub could not be reached or was not asked, say that the issue columns are incomplete.
 
 ## Outside Claude Code
 

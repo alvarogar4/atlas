@@ -7,7 +7,17 @@ description: Configures atlas-compound in the Atlas config file, with the plugin
 
 Everything atlas-compound needs to know sits in the Atlas config file, as a handful of keys. This skill shows what is set, proposes what is missing and writes only what the user confirms. It can be run again at any time.
 
-**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. It writes to the Atlas config file and nowhere else.
+**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it.
+
+## What it writes and reads
+
+It writes three things, each only after the user's OK to that thing, and nothing else:
+
+- keys in the Atlas config file;
+- one line, `.local/`, in the `.git/info/exclude` of a checkout the user confirmed, so that git never offers the feedback entries and eval results kept there for a commit. That file belongs to the checkout alone and is never committed;
+- the data folder the user confirmed.
+
+It reads the config through its own tool, the catalog and the git state of each checkout, the state of `gh`, and, to propose checkouts, the list of local marketplaces the user's Claude Code keeps. It reads no other file of an agent.
 
 **`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
@@ -42,8 +52,9 @@ If a command still starts with a `${...}` placeholder (agents other than Claude 
 
 ## Rules
 
-- **The Atlas config file and nothing else.** Never read or write an instruction file (`CLAUDE.md`, `AGENTS.md`) or an agent's settings file for this. Every change is one `compound_config.py set` or `unset`, and every read is `show` or `get`: never open the config file with another command, since it holds other tools' keys too.
-- **Show first, change on a yes.** Show what is set, propose what is missing, and write a key only after the user confirms that key. **Stop and wait** at each question. When nobody can answer, report the state and the first question and write nothing.
+- **No instruction file and no settings file.** Never read or write an instruction file (`CLAUDE.md`, `AGENTS.md`) or an agent's settings file for this. Every change to the config is one `compound_config.py set` or `unset`, and every read is `show` or `get`: never open the config file with another command, since it holds other tools' keys too.
+- **Show first, change on a yes.** Show what is set, propose what is missing, and write a key only after the user confirms that key. The ignore line and the data folder are written by `check --prepare <path>`, which you run only with the paths the user confirmed. **Stop and wait** at each question. When nobody can answer, report the state and the first question and write nothing.
+- **What the file says, not what the shell says.** After a change, confirm it with `show`, which reads the config file alone. `get` also answers from a variable the shell exports.
 - **A config that cannot be read stops everything.** A line that starts `CONFIG NOT READABLE` means the file is there and nobody knows what it says. Report it and stop: never fall back to defaults.
 - **Main checkouts only.** A linked git worktree is never added: add the main checkout it belongs to. An installed copy inside an agent's plugin store is never a source.
 - **Install nothing and disable nothing on your own.** A missing tool is reported with how to install it. Another plugin is never disabled or removed from here.

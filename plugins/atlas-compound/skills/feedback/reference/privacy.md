@@ -2,7 +2,7 @@
 
 An issue and a pull request can be read by anyone when the repository is public, and by a whole team when it is private. The entry in `.local/` is read by the user alone. So the issue describes the pattern, and the entry keeps the case.
 
-Two checks run before any text is posted. The tool's check finds shapes. Yours finds meaning. Neither replaces the other.
+Two checks run before any text is posted, and they are two layers. The tool's check finds shapes: it is a set of patterns, and a private thing in a shape it does not know passes it. Yours finds meaning. Neither replaces the other.
 
 ## What goes where
 
@@ -16,23 +16,23 @@ Two checks run before any text is posted. The tool's check finds shapes. Yours f
 
 ## The tool's check
 
-`feedback.py scrub <file>` runs it on any text; `save` runs it on the title and the body of the issue.
+`feedback.py scrub <file>` runs it on any text. `save` runs it on the title and the body of the issue, and `push` on every commit of an improvement.
 
 It blocks, with no flag to let an item through:
 
 | Rule | What it catches |
 | --- | --- |
-| `home-path` | A path into a home folder, in the macOS, Linux or Windows form, or one that starts with `~/` |
-| `email` | An email address, except the reserved example domains and the one no-reply address an agent signs its commits with |
-| `secret` | Token shapes of the common services, `Bearer` values, private key headers, a value after a name that looks secret, a long opaque value after `KEY=` |
-| `id` | A session or run id in the `8-4-4-4-12` form, a long hexadecimal run such as a full commit SHA, an id that starts with `session_`, `msg_` and the like |
-| `ip` | A network address, except the loopback address |
-| `url` | A link to anything that is not public code hosting, well-known public documentation or the one page an agent signs its pull requests with, and any link that carries a user name |
-| `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB`), as whole words in any case |
-| `user` | The login name of the computer's user and the git user name, whole or in part |
-| `machine` | The machine's tag or host name when it is clearly an identifier (it holds a digit, `-` or `_`), or when it stands in a path or next to a host (`ssh <name>`, `<name>.local`, `user@<name>`) |
+| `home-path` | A path into a home folder, in any letter case: a rooted path that starts with a `Users` or `home` folder, also under a drive mounted at `/mnt/<letter>/` and under `/var/`, then `/root/…`, `~/…`, `~name/…`, `$HOME/…`, `${HOME}/…`, `%USERPROFILE%\…`, `C:\Users\…`, a macOS temporary folder (`/var/folders/…`) and `/Volumes/…`. One path passes: `~/.config/atlas/…`, where this plugin's own config lives for everybody |
+| `email` | An email address written as one, except the reserved example domains and the one no-reply address an agent signs its commits with |
+| `secret` | Token shapes of common services (they start `ghp_`, `github_pat_`, `glpat-`, `sk-`, `sk_live_`, `sk_test_`, `xoxb-`, `AKIA`, `AIza`, `hf_`, `npm_`, `ntn_`, `ya29.`, `SG.` and the like), signed tokens, `Bearer` and `Authorization` values, private key headers, a value after a name that looks secret (`TOKEN=…`, `password: …`, `"apiKey": "…"`), a long opaque value after `KEY=` |
+| `id` | A session or run id in the `8-4-4-4-12` form, a hexadecimal run of 32 characters or more such as a full commit SHA, an id that starts with `session_`, `msg_` and the like, and, with `--entry`, the session id that entry records |
+| `ip` | A network address, IPv4 or IPv6, written in full or shortened with `::`, except the loopback address. Four numbers after `v`, `version` or `release` are a version |
+| `url` | A link to anything that is not public code hosting, well-known public documentation or the one page an agent signs its pull requests with; any link that carries a user name; a link that cannot be read. A link starts with a scheme, with `www.` or with `//` |
+| `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB`), as whole words: in any case, with or without accents, with the parts of a phrase joined by spaces, `-`, `_` or nothing, and across a line break |
+| `user` | The login name of the computer's user, the git user name and each part of it, compared like the word list. A git name made only of ordinary words blocks in its own spelling alone |
+| `machine` | The machine's tag or host name and, with `--entry`, the tag of the machine that entry came from: anywhere when it is clearly an identifier (it holds a digit, `-` or `_`), and in a path or next to a host (`ssh <name>`, `<name>.local`, `user@<name>`) whatever word it is |
 | `folder` | A folder name of the working path when it stands inside a path |
-| `closing` | In a pull request text, a closing keyword on anything other than the issues the pull request fixes |
+| `closing` | In a pull request text, a closing keyword on anything other than the issues the pull request fixes, and a `Closes #<n>` line that is missing or stands twice. In a commit message, every closing keyword |
 
 It lists under `check these`, without blocking:
 
@@ -40,11 +40,14 @@ It lists under `check these`, without blocking:
 | --- | --- |
 | `folder` | A folder name of the working path used as a plain word. Often a project or a client |
 | `machine` | A machine tag that is a plain word, used as a plain word |
-| `link` | A link to a repository other than the one the text goes to. Keep it only when that repository is public |
+| `user` | A part of the git user name that is also an ordinary word, such as `will` or `mark` |
+| `link` | A link to a repository other than the one the text goes to, in the `https://`, `git@host:owner/name` or bare `github.com/owner/name` form. Keep it only when that repository is public. Also an address without a scheme (`name.tld/path`) and a link with a query string |
 
-It never reports a word that is public already or says nothing about anyone: the names of the plugins and skills in the configured catalogs, the target repository's owner and name, and ordinary words such as `setup`, `agents` or `notes`. Machine and folder words shorter than four characters are skipped.
+It never reports a word that is public already or says nothing about anyone: the names of the plugins and skills in the catalog of the repository the text goes to, that repository's owner and name, and ordinary words such as `setup`, `agents` or `notes`. A plugin name from another checkout's catalog is not public here. Folder words shorter than four characters are skipped, and so is a machine tag that is an ordinary word or shorter than four characters when it stands in plain prose.
 
 A private word list that is configured and cannot be read stops the check: fix the path in the config, do not work around it.
+
+What it does not catch, among others: a person, a client or a project that is not on the private word list, a quote, a date, an email address written out in words, a login name with a digit after it, a short commit SHA. Those are yours.
 
 ## Your check
 
@@ -76,4 +79,8 @@ If the generic sentence cannot be understood without the private detail, the det
 
 ## Pull requests, commits and branches
 
-The same two checks apply to everything `improve` sends out: the title and the body of the pull request, every commit message and the branch name. The entry's private context is input for understanding the problem. It never becomes text in the change, an example in a skill, a test fixture or a comment.
+The same two layers apply to everything `improve` sends out. The title and the body of the pull request go through `scrub --closes <n>`. The commits leave only through `feedback.py push`, which runs the tool's check on every commit that would be sent (its message, the lines it adds, the names of the files it touches) and on the branch name, so text that one commit adds and the next removes is still seen. It pushes only to the repository the change is for, never to its default branch and never by force, and when that repository is not private it first shows what would go out and waits for the user's OK to exactly those commits.
+
+A commit carries the git identity the user configured, the author's and the committer's name and email, like any commit they push. The tool shows that identity before a push to a repository that is not private. It does not block it and does not change it.
+
+The entry's private context is input for understanding the problem. It never becomes text in the change, an example in a skill, a test fixture or a comment.
