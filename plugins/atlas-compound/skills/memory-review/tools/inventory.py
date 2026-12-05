@@ -36,7 +36,8 @@ its own text, so it stays the same until that entry, its heading or its file's p
 that get the same digits are numbered (x, x-2) and marked (`repeats`), because the numbers move up
 when a copy before them goes. The JSON carries a sha256 of each file's content.
 A value that looks like a secret is never printed, in any field: the output names the file and the
-line.
+line, and a line that holds one is never quoted (a mask can miss part of a value). A quote and a
+section write the home folder as ~.
 
 Never read: session transcripts, settings files and .env files (also when --file names one), anything
 a file merely mentions (for a path under the home folder or next to the file, only whether it exists
@@ -107,6 +108,20 @@ CREDENTIAL = re.compile(r"(?i)(?:^|[_.-])(?:[a-z0-9]*(?:password|passwd|passphra
 ASSIGN = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{2,80})[\"'`*]{0,3}[ \t]*(?:(={1,3}>?)|:[ \t]*\*{0,2})[ \t]*")
 
 
+def _close(text: str, start: int, stop: int) -> int:
+    """Where the quote that opens at `start` closes, before `stop`: a quote after a backslash is
+    part of the value (`"blue\\"green"`). -1 when it never closes on the line."""
+    i = start + 1
+    while i < stop:
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == text[start]:
+            return i
+        else:
+            i += 1
+    return -1
+
+
 def _assigned(text: str) -> str:
     """The text with the value of every credential assignment replaced."""
     out, pos = [], 0
@@ -115,8 +130,8 @@ def _assigned(text: str) -> str:
             continue
         start, stop = m.end(), text.find("\n", m.end())
         stop = len(text) if stop < 0 else stop
-        if start < stop and text[start] in "\"'`":                  # in quotes: the quoted text
-            close = text.find(text[start], start + 1, stop)
+        if start < stop and text[start] in "\"'`":                  # in quotes: the quoted text, escaped quotes included
+            close = _close(text, start, stop)
             start, end = start + 1, stop if close < 0 else close
         elif m.group(2):                                            # after =, up to the next space
             end = next((i for i in range(start, stop) if text[i].isspace()), stop)
@@ -189,6 +204,12 @@ def home() -> Path:
 
 def claude_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or home() / ".claude").expanduser()
+
+
+def tilde(text: str) -> str:
+    """A text to print with the home folder's path written as ~, wherever it stands in it."""
+    base = str(home())
+    return re.sub(re.escape(base) + r"(?![^/\s\"'`)\]>,;:])", "~", text) if base not in ("", "/") else text
 
 
 def show(path) -> str:
@@ -507,10 +528,13 @@ class Inventory:
             base = base_id(record["kind"], key, e["section"], norm)
             self._ids[base] = self._ids.get(base, 0) + 1          # a repeat of an id is numbered: x, x-2, x-3
             at = next((n for n, t in enumerate(text) if not FENCE.match(t.expandtabs(4))), 0)
-            # The quote is masked here, before it is cut: a token cut in two no longer looks like one.
-            quote = MASK if e["start"] + at + 1 in key_body else mask(" ".join(MARKER.sub("", text[at]).split()))
+            # A line that holds what looks like a secret is never quoted, masked or not: a mask can miss
+            # part of a value. Any other quote is masked here, before it is cut: a token cut in two no
+            # longer looks like one.
+            line_no = e["start"] + at + 1
+            quote = MASK if line_no in key_body or line_no in secrets else tilde(mask(" ".join(MARKER.sub("", text[at]).split())))
             entry = {"id": base if self._ids[base] == 1 else f"{base}-{self._ids[base]}",
-                     "line": e["start"] + 1, "end": e["end"] + 1, "kind": e["kind"], "section": e["section"],
+                     "line": e["start"] + 1, "end": e["end"] + 1, "kind": e["kind"], "section": tilde(e["section"]),
                      "quote": quote if len(quote) <= QUOTE else quote[:QUOTE - 1].rstrip() + "…",
                      "_norm": norm, "_file": record["path"], "_base": base}
             if part is not None:
@@ -524,7 +548,7 @@ class Inventory:
                 entry["refs"] = refs
                 for ref in refs:
                     if not ref["exists"]:
-                        self.finding("dead-path", path, f"{entry['id']} names `{ref['path']}`, which does not exist",
+                        self.finding("dead-path", path, f"{entry['id']} names `{tilde(ref['path'])}`, which does not exist",
                                      line=entry["line"], ids=[entry["id"]])
             record["entries"].append(entry)
 

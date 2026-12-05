@@ -23,7 +23,9 @@ records what it saw, for `diff`.
 
 With `--expect`, `save` copies nothing unless the file is the one that was approved: the bytes it
 copies have that sha256, or, for `absent`, no file is there. Then it creates the file itself,
-empty and exclusively, so that nothing another program put there in between is overwritten.
+empty, private (mode 600) and exclusively, so that nothing another program put there in between is
+overwritten. It records that it is about to create it first: a save killed between the create and
+its record is finished by the next `save` of that file, which takes the empty file as its own.
 
 `diff` prints what changed in a file since its last `save`: the changed lines only, with no line
 around them, every value that looks like a secret removed, and the file's sha256 as it is now.
@@ -205,8 +207,14 @@ def stash(run: Path, part: str, real: Path, info, replace: bool = False, expect:
 
 
 def create(real: Path):
-    """Create an empty file, exclusively: a file that another program made meanwhile is not written over."""
-    os.close(os.open(real, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o666))
+    """Create an empty file, exclusively: a file that another program made meanwhile is not written
+    over. Private (mode 600): it is about to hold a memory or an instruction."""
+    os.close(os.open(real, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o600))
+
+
+def last_status(run: Path, real: Path):
+    """The status of the last record of a real file in this run, or None."""
+    return next((r.get("status") for r in reversed(records(run)) if r.get("real") == str(real)), None)
 
 
 def stale(real: Path, now: str) -> str:
@@ -275,6 +283,12 @@ def save(run: Path, path: Path, expect: str = None) -> str:
                 raise BackupError(f"{given} is a link whose target does not exist") from None
         if info is not None and not stat.S_ISREG(info.st_mode):
             raise BackupError(f"{real} is not a regular file")
+        # A save killed between its create and its record left an empty file and a `creating` line:
+        # that file is this run's own, so the save goes on as if it had just made it.
+        resumed = (expect == "absent" and known is None and info is not None and info.st_size == 0
+                   and last_status(run, real) == "creating")
+        if resumed:
+            info = None
         if expect is not None and (info is None) != (expect == "absent"):
             raise BackupError(stale(real, "it does not exist" if info is None else "it exists now"))
         want = None if expect == "absent" else expect
@@ -292,8 +306,15 @@ def save(run: Path, path: Path, expect: str = None) -> str:
                         "backup": str(copy), "bytes": info.st_size})
             line = f"saved: {real}{via} → {copy} (the copy was already there and equals the file)"
         elif known is None and info is None:
-            if expect == "absent":                              # created before it is recorded: a failed create records nothing
-                create(real)
+            if expect == "absent" and not resumed:              # the intent first, so a kill after the create is known
+                if not real.parent.is_dir():
+                    raise BackupError(f"{real.parent} does not exist: nothing was created")
+                _note(run, {**record, "status": "creating"})
+                try:
+                    create(real)
+                except OSError:                                 # another program's file, say: never this run's to remove
+                    _note(run, {**record, "status": "abandoned"})
+                    raise
             _note(run, {**record, "status": "new"})
             line = f"new: {given} does not exist yet (nothing to copy; delete it to undo)"
         elif known is None:

@@ -336,7 +336,7 @@ def test_entries(at: dict, result: dict):
         ("Show the plan before you edit more than three files.", "item", at_line("- Show"), at_line("  The plan"), "How to work > Editing"),
         ("Run `make check` before you say a change is done.", "item", at_line("- Run"), at_line("- Run"), "How to work > Editing"),
         ("Deploy notes live in `~/notes/deploy.md`, old ones in `~/notes/gone.md`.", "item", at_line("- Deploy"), at_line("- Deploy"), "How to work > Editing"),
-        (f"The staging key is {inv.MASK} for now.", "item", at_line("- The staging"), at_line("- The staging"), "How to work > Editing"),
+        (inv.MASK, "item", at_line("- The staging"), at_line("- The staging"), "How to work > Editing"),
         ("# not a heading", "text", at_line("```"), at_line("```") + 3, "How to work > Commands"),
         ("First numbered rule.", "item", at_line("1. "), at_line("1. "), "How to work > Commands"),
         ("Second numbered rule,", "item", at_line("2. "), at_line("wrapped"), "How to work > Commands"),
@@ -419,14 +419,14 @@ def test_secrets(at: dict, result: dict):
     check({lines.index(KEY_BODY[0]) + 1, lines.index(KEY_BODY[1]) + 1, lines.index(KEY_END) + 1} <= flagged, True, "every line of a private key block is flagged")
     quotes = [e["quote"] for e in shapes["entries"]]
     check([q for q in quotes if q in PLAIN], PLAIN, "plain lines are quoted as they are")
-    check(quotes[quotes.index(PLAIN[-1]) + 2:quotes.index(PLAIN[-1]) + 4], [f"The deploy key: {inv.MASK}", inv.MASK], "a key block: its first line and a line in its middle")
+    check(quotes[quotes.index(PLAIN[-1]) + 2:quotes.index(PLAIN[-1]) + 4], [inv.MASK, inv.MASK], "a key block: its first line and a line in its middle, never quoted")
     check(shapes["frontmatter"]["description"], f"token={inv.MASK}", "frontmatter")
     last = shapes["entries"][-1]
     check((last["section"], "refs" in last), (f"Staging, password={inv.MASK}", False),
           "a section is masked, and a path that holds what looks like a secret is not listed at all")
-    vault = next(e for e in shapes["entries"] if e["quote"].startswith("The vault password"))
-    check((vault["quote"], "refs" in vault, findings(data, "dead-path")), (f"The vault password: `{inv.MASK}`", False, []),
-          "a path that is a password's value is neither a reference nor a dead path")
+    vault = next(e for e in shapes["entries"] if e["line"] == lines.index("- The vault password: `~/fixture-" + "only-vault`") + 1)
+    check((vault["quote"], "refs" in vault, findings(data, "dead-path")), (inv.MASK, False, []),
+          "a path that is a password's value is neither quoted, nor a reference, nor a dead path")
     paths = sorted(f["show"] for f in data["files"])
     check((paths[0].endswith(f"/{inv.MASK}.md"), [f.get("real", "").endswith(f"real-{inv.MASK}/target.md") for f in data["files"]].count(True)),
           (True, 1), "a file's own name and a real path are masked")
@@ -1064,9 +1064,28 @@ def test_backup(at: dict):
         raises(FileExistsError, lambda: bk.save(run, racing, "absent"), "the destination is created exclusively")
     finally:
         bk.place = place
-    check((racing.read_text(), [r for r in manifest(run, seen=True) if r["real"] == str(racing)], str(racing) in cli("backup.py", "undo", str(run)).stdout),
-          ("- Written by another program.\n", [], False),
+    check((racing.read_text(), [r["status"] for r in manifest(run, seen=True) if r["real"] == str(racing)],
+           str(racing) in cli("backup.py", "undo", str(run)).stdout),
+          ("- Written by another program.\n", ["creating", "abandoned"], False),
           "and what another program wrote there is not overwritten, recorded as new or offered for removal")
+    # A save killed between its create and its record (codex-correctness, backup.py:296): the retry knows the
+    # empty file is this run's own, records it as new, and undo offers to remove it. The file is private (600).
+    killed, note = home / "expect/killed.md", bk._note
+
+    def kill_after_create(run_, record):
+        if record.get("real") == str(killed) and record.get("status") == "new":
+            raise KeyboardInterrupt
+        return note(run_, record)
+    bk._note = kill_after_create
+    try:
+        raises(KeyboardInterrupt, lambda: bk.save(run, killed, "absent"), "a save killed after its create")
+    finally:
+        bk._note = note
+    check((killed.read_text(), oct(killed.stat().st_mode & 0o777)), ("", "0o600"), "the file it made is empty and private")
+    out = cli("backup.py", "save", str(run), "--expect", "absent", str(killed))
+    check((out.returncode, "created empty by this run" in out.stdout, f"rm -f {killed}" in cli("backup.py", "undo", str(run)).stdout),
+          (0, True, True), "the retry takes the file as its own and undo removes it")
+    killed.unlink()
     deep = home / "expect/new-folder/rule.md"
     out = cli("backup.py", "save", str(run), "--expect", "absent", str(deep))
     check((out.returncode, "NOT SAVED: " in out.stderr, [r for r in manifest(run, seen=True) if r["real"] == str(deep)]), (1, True, []),
@@ -1300,6 +1319,58 @@ def test_diff(at: dict):
     check(out.splitlines()[1:-1], ["@@ -1501 +1501 @@", "-- Rule 1500.", "+- Rule 1500, edited."], "one change in a file of 3000 lines: that line")
 
 
+def test_leaks(at: dict):
+    """Fuzzed secrets in the forms a mask can miss, the home folder's path (it carries the user's
+    name) and the user and host names of the machine this runs on: no output of the inventory or of
+    `diff` carries a secret, and no table carries the home folder's path."""
+    import getpass
+    import random
+    import socket
+    rng = random.Random(20261205)
+    home = at["home"]
+    word = lambda n: "".join(rng.choice("abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(n))
+    secrets, lines = [], []
+    for n in range(40):
+        a, b = word(8), word(9)
+        form = [f'password: "{a}\\"{b}"', f"api_key = '{a}\\'{b}'", f'"token": "{a}\\\\\\"{b}"', f"DB_PASSWORD={a}{b}",
+                f"Authorization: Bearer {a}{b}", f"https://deploy:{a}{b}@example.invalid/x", f"ghp_{a}{b}{word(19)}",
+                f"secret: `{a}\\`{b}`", f"PGPASSWORD='{a} {b}'", f"client_secret = \"{a}\\\"{b}\""][n % 10]
+        secrets += [a, b]
+        lines.append(f"- Note {n}: {form} for the staging box.")
+    machine_words = [w for w in {getpass.getuser(), socket.gethostname().split(".")[0]} if len(w) >= 3]
+    # The mask itself, which every other field goes through: an escaped quote is part of the value (codex-privacy).
+    check([inv.mask(t) for t in ('password: "blue\\"green" ok', "api_key='a\\'bcd' ok", 'pass: "x\\\\" ok')],
+          [f'password: "{inv.MASK}" ok', f"api_key='{inv.MASK}' ok", f'pass: "{inv.MASK}" ok'], "an escaped quote does not end a value")
+    lines.append(f"- The notes live in `{home}/private-notes/plan.md` and {home}/other.md.")
+    leaky = write(home / ".claude/rules/leaky.md", "# Leaky\n\n" + "\n".join(lines) + "\n")
+    data, _, _ = collect(files=[str(leaky)], only=True)
+    args = ("--only", "--file", str(leaky))
+    forms = {"--json": cli("inventory.py", *args, "--json"), "table": cli("inventory.py", *args),
+             "--entries": cli("inventory.py", *args, "--entries")}
+    for form, out in forms.items():
+        text = out.stdout + out.stderr
+        check((len(out.stdout) > 200, [s for s in secrets if s in text]), (True, []), f"no fuzzed secret in the inventory: {form}")
+    for form in ("table", "--entries"):
+        check([line for line in (forms[form].stdout + forms[form].stderr).splitlines() if str(home) in line], [],
+              f"the home folder is ~ in the {form} output, quotes included")
+    record = next(f for f in data["files"] if f["path"] == str(leaky))
+    quotes = [e["quote"] for e in record["entries"]]
+    check(quotes[-1], "The notes live in `~/private-notes/plan.md` and ~/other.md.", "a quote writes the home folder as ~")
+    check([q for q in quotes[:-1] if q != inv.MASK], [], "a line that holds a secret is never quoted, only marked")
+    # The user and host names of this machine stand in no output when the files do not name them.
+    plain = write(home / ".claude/rules/plain-names.md", "# Plain\n\n- Keep answers short.\n")
+    out = cli("inventory.py", "--only", "--file", str(plain), "--entries")
+    check([w for w in machine_words if w in out.stdout + out.stderr and w not in str(home)], [], "no user or host name of this machine")
+    # diff, before and after a change that adds fuzzed secrets: line numbers only.
+    run = bk.start()
+    target = write(home / "leak-diff/memory.md", "- Keep answers short.\n")
+    bk.save(run, target)
+    target.write_text("- Keep answers short.\n" + "\n".join(lines[:10]) + "\n", encoding="utf-8")
+    out = cli("backup.py", "diff", str(run), str(target))
+    check((out.returncode, [s for s in secrets[:20] if s in out.stdout + out.stderr], "content not shown" in out.stdout),
+          (0, [], True), "diff of a change that adds secrets: no secret, line numbers only")
+
+
 def test_workflow(at: dict):
     """The workflow's contracts with the tools: what step 4 runs, what it refuses, and the commands it relays."""
     text = (HERE.parent / "workflows/review.md").read_text(encoding="utf-8")
@@ -1353,6 +1424,7 @@ def main():
             test_run_folder(at, run)
             test_diff(at)
             test_undo(at)
+            test_leaks(at)
             test_workflow(at)
             check(list(decoy.iterdir()), [], "no git call reached the repository, index or work tree that the environment names")
         finally:
