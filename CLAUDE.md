@@ -58,7 +58,7 @@ Bump `version` in the `plugin.json` of every plugin you changed: an unchanged ve
 
 This repo is public. It holds the plugins, which carry method only, and anyone can read them, install them and open PRs.
 
-Nothing personal goes in it. Logs, eval runs and results, `.local/` data, feedback entries, project context and anything quoted from the brain or a real session live in the brain, agent memory or local state. If a file would expose any of that, it stays out of every commit.
+Nothing personal goes in it. Logs, eval runs and results, the private data atlas-compound keeps in the state folder, feedback entries, project context and anything quoted from the brain or a real session live in the brain, agent memory or local state. If a file would expose any of that, it stays out of every commit.
 
 Never commit or push to `main`. Work on a branch and open a PR: `main` only changes through a merged PR, and a GitHub ruleset enforces it.
 

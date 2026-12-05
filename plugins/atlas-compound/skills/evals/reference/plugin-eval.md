@@ -111,4 +111,4 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/harness/plugin_eval.py" --plu
   --version example=path:"{SKILL_DIR}/examples/tide-desk" --max-cost-usd 1 --trust-plugin
 ```
 
-Copy its shape for a suite of your own, in your plugin's `.compound/evals/` folder. The example lives under `examples/` so that it is never taken for an eval of this plugin.
+Copy its shape for a suite of your own, in your plugin's `.compound/evals/` folder. Note that `claude plugin eval` reads cases from every `evals/` folder below a plugin (checked with Claude Code 2.1.337), so a run on atlas-compound itself also finds this example's cases, and takes the `evals` skill's own folder for one.
