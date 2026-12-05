@@ -108,7 +108,8 @@ PIECES = ["'", '"', "`", "\\", "$", "$(", ")", "(", "{", "}", "[", "]", ",", ";"
           "0123456789abcdef" * 2, "QWxhZGRpbjpvcGVuIHNlc2FtZQabc123XYZabc123XYZ", "123456789:" + "AbC-d_eF" * 4,
           "https://u:p@h.example.com:8080/a?b=c&d=e#f", "hooks.slack.com/services/T0/B0/x", "/bot1234567:" + "a" * 30,
           "machine h login u password p", "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----",
-          "'''x y'''", '"""x y"""', '\\"\\"\\"x\\"\\"\\"', "[redacted]", "[12 chars]", "\U0001f642", "\u212a", "\u0130"]
+          "'''x y'''", '"""x y"""', '\\"\\"\\"x\\"\\"\\"', "[redacted]", "[12 chars]", "\U0001f642", "\u212a", "\u0130",
+          "projects/", "projects/-", "/projects/-Users-a1-Code-Bb2-x9Yz8wV7uT6sR5qP4oN3/", "-T-tmpXy9-"]
 
 
 def seed_texts() -> list:

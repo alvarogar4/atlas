@@ -15,7 +15,13 @@ fn chars(s: &str) -> S { s.chars().collect() }
 pub fn mixed(t: &[char]) -> bool { t.iter().any(|&c| is_digit(c)) && t.iter().any(|&c| is_alpha(c)) }
 
 pub fn opaque(t: &[char]) -> bool {
-    t.split(|&c| c == '/').any(|p| p.len() >= 20 && p.iter().any(|&c| is_digit(c)) && p.iter().any(|&c| is_lower(c)) && p.iter().any(|&c| is_upper(c)))
+    let run = |p: &[char]| p.len() >= 20 && p.iter().any(|&c| is_digit(c)) && p.iter().any(|&c| is_lower(c)) && p.iter().any(|&c| is_upper(c));
+    let parts: Vec<&[char]> = t.split(|&c| c == '/').collect();
+    let projects: Vec<char> = "projects".chars().collect();
+    // A folder in Claude Code's `projects/` named with a leading `-` is a path with `/` made `-`.
+    parts.iter().enumerate().any(|(i, p)| if i > 0 && parts[i - 1] == projects.as_slice() && p.first() == Some(&'-') {
+        p.split(|&c| c == '-').any(run)
+    } else { run(p) })
 }
 
 fn header(text: &[char], m: &Caps) -> S {

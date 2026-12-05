@@ -40,9 +40,14 @@ def mixed(text: str) -> bool:
 
 def opaque(text: str) -> bool:
     """A run that reads as encoded data, not as words or a path: it has a stretch of 20 or more
-    characters without a slash (path segments are shorter) that mixes digits and both cases."""
+    characters without a slash (path segments are shorter) that mixes digits and both cases. A
+    folder in Claude Code's `projects/` whose name starts with `-` is a path with every other
+    character than a letter or a digit made `-` (`-Users-sam-Code-app2`): its `-` count as slashes."""
+    parts = text.split("/")
+    parts = [piece for i, part in enumerate(parts)
+             for piece in (part.split("-") if i and parts[i - 1] == "projects" and part.startswith("-") else (part,))]
     return any(len(part) >= 20 and any(c.isdigit() for c in part) and any(c.islower() for c in part)
-               and any(c.isupper() for c in part) for part in text.split("/"))
+               and any(c.isupper() for c in part) for part in parts)
 
 
 def header(m) -> str:

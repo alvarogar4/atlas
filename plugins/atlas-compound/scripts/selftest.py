@@ -425,7 +425,8 @@ REDACTION = {
     "long base64 run": (("echo QWxhZGRpbjpvcGVuIHNlc2FtZQ/abc123XYZabc123XYZabc123XYZ== | base64 -d", "QWxhZGRpbjpv"),
                         "cat /private/tmp/demo/s/123456789012/scratch/notes/work/note.txt "
                         "/var/folders/ab/c1d2e3f4g5h6i7j8k9l0m1n2o3p4q5/T/tmp.AbCd1234 "
-                        "/home/someone/code/toolShed2/plugins/demoPlugin3/skills/x.md"),
+                        "/home/someone/code/toolShed2/plugins/demoPlugin3/skills/x.md "
+                        "~/.claude/projects/-Users-sam-Code-tide-desk-v2-Workspace-Repo/memory/MEMORY.md"),
 }
 # The command-line forms the log must not keep a value of (the brief of the review round): what
 # must be gone from each. Short plain words on purpose: no name or shape says they are secrets.
@@ -498,6 +499,14 @@ def test_redaction():
         check((secret in alone, red.MARK in alone or "chars]" in alone), (False, True), f"rule `{name}` replaces its secret")
         check(red.COMPILED[index](plain), plain, f"rule `{name}` leaves a plain text alone")
         check(secret in red.redact(text), False, f"`{name}`: gone after all rules")
+    # Claude Code names a project's folder by its path with every other character than a letter or a
+    # digit made `-`: in ~/.claude/projects/ such a name is read as path segments, not as one opaque
+    # run. Anywhere else, and for a name that does not start with `-`, a token stays a token.
+    slug = "~/.claude/projects/-private-var-folders-q1-a2b3c4d5e6f7g8h9i0j1k2l3m4-T-tmpXy9-repo/memory/MEMORY.md"
+    check(red.keep(slug, 300), slug, "a Claude Code project folder name is kept, digits and both cases included")
+    token = "AbCdEf0123456789-GhIjKlMnOpQrStUvWxYz98765"
+    for text in (f"~/.claude/projects/{token}/memory/MEMORY.md", f"~/.claude/notes/-{token}/x.md", f"cat /tmp/-{token}"):
+        check(token[-20:] in red.redact(text), False, f"a token stays redacted: {text[:24]}...")
         check(red.redact(plain), plain, f"`{name}`: its plain text survives all rules")
     for text, secret in COMMAND_SECRETS:
         check(secret in red.redact(text), False, f"redacted: {text}")
