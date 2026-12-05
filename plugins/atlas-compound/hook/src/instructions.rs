@@ -59,7 +59,7 @@ fn rules(folder: &str, depth: usize) -> Vec<String> {
     let Ok(bytes) = os(folder) else { return vec![] };
     let Ok(dir) = std::fs::read_dir(as_os(&bytes)) else { return vec![] };
     let mut names: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| decode_utf8(e.file_name().as_bytes(), true)).collect();
-    names.sort();
+    names.sort_by(|a, b| crate::pystr::py_cmp(a, b));
     names.truncate(INSTR_LISTED);
     let mut found = Vec::new();
     for name in names {

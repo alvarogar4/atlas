@@ -96,6 +96,12 @@ pub fn surrogate_of(c: char) -> Option<u32> {
     with(|r| r.by_char.get(&c).copied())
 }
 
+/// How Python orders two strings: code point by code point, a stand-in as the surrogate it stands for.
+pub fn py_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let code = |c: char| surrogate_of(c).unwrap_or(c as u32);
+    a.chars().map(code).cmp(b.chars().map(code))
+}
+
 /// `str.lower()`: the full mapping, and a capital sigma made final where Python makes it final.
 pub fn py_lower(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();

@@ -4,7 +4,7 @@
 use crate::paths::{expanduser, isdir, join, os, realpath, R};
 use crate::pyjson::{loads, Dict, V};
 use crate::pyre::{group, Regex};
-use crate::pystr::{decode_utf8, is_space, splitlines};
+use crate::pystr::{decode_utf8, is_space, py_cmp, splitlines};
 use crate::python::*;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -140,7 +140,7 @@ fn codex_copies(_event: &Dict, me: &str) -> R<Vec<(String, String)>> {
         let Ok(bytes) = os(&cache) else { continue };
         let Ok(dir) = std::fs::read_dir(crate::paths::as_os(&bytes)) else { continue };
         let mut versions: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(e.file_name().as_os_str()), true)).collect();
-        versions.sort();
+        versions.sort_by(|a, b| py_cmp(a, b));
         let mut newest: Option<(String, String)> = None;
         for version in versions {
             let path = join(&cache, &version);
@@ -183,7 +183,7 @@ pub fn steps_aside(event: &Dict, agent: &str, plugin: &str) -> bool {
             _ => return Ok(false),
         };
         let key = version_key(&mine);
-        Ok(copies.iter().any(|(version, path)| *path != me && (version_key(version) > key || (version_key(version) == key && *path < me))))
+        Ok(copies.iter().any(|(version, path)| *path != me && (version_key(version) > key || (version_key(version) == key && py_cmp(path, &me).is_lt()))))
     };
     run().unwrap_or(false)
 }

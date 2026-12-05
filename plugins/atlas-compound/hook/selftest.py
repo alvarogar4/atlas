@@ -924,6 +924,9 @@ def test_instructions(native: Path, tmp: Path):
     (repo / ".git").mkdir()
     (home / ".gemini" / "GEMINI.md").symlink_to(home / ".claude" / "CLAUDE.md")
     os.mkfifo(home / ".gemini" / "AGENTS.md")
+    for raw in (b"\xff.md", "\U0001f600.md".encode()):  # Python sorts the undecodable byte (U+DCFF) before the emoji
+        with open(os.path.join(os.fsencode(home / ".gemini" / "config" / "rules"), raw), "wb") as f:
+            f.write(raw)
     (home / ".gemini" / "config" / "AGENTS.md").symlink_to(home / "missing.md")
     for i in range(20):
         (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
