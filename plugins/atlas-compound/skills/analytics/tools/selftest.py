@@ -591,11 +591,14 @@ def test_loaders(tmp: Path):
     try:
         found = query.sources()
         os.environ["ATLAS_COMPOUND_DATA"] = str(second_repo / "exported")
-        moved = query.sources()["logs"]
+        exported = query.sources()
+        moved = exported["logs"]
     finally:
         os.environ["ATLAS_CONFIG"] = config
         os.environ.pop("ATLAS_COMPOUND_DATA", None)
     check(moved, found["logs"], "the log is read where the hook writes it: an exported ATLAS_COMPOUND_DATA does not move it")
+    check([f["folder"] for f in exported["evals"] if f["place"] == "data"], [second_repo / "exported" / "evals"],
+          "runs of an unconfigured plugin are read where the eval writer puts them: an exported ATLAS_COMPOUND_DATA moves those")
     second = second_repo / "plugins" / "demo-plugin"
     check([(f["plugin"], f["folder"]) for f in found["feedback"]],
           [(None, world.repo / ".local" / "feedback"), (None, second_repo / ".local" / "feedback"),

@@ -872,10 +872,13 @@ def config_checks(tmp, new):
     check(("GIT_DIR" in os.environ, [k for k in env if k in cc.GIT_PLACE], env["PIER_NOTES"]), (True, [], "/w"),
           "no variable that points git at another repository reaches an agent; the suite's own variables do")
     # Telemetry: no switch of yours or of the suite reaches an agent, and Claude Code's run settings set it off.
-    with patch.dict(os.environ, CLAUDE_CODE_ENABLE_TELEMETRY="1", OTEL_EXPORTER_OTLP_ENDPOINT="https://collector.example.invalid",
-                    ANT_OTEL_LOGS_EXPORTER="otlp", ENABLE_BETA_TRACING_DETAILED="1", BETA_TRACING_ENDPOINT="https://collector.example.invalid"):
-        env = agents.agent_env(cfg, {"OTEL_LOG_USER_PROMPTS": "1", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1", "PIER_NOTES": "/w"})
-    check(([k for k in env if "OTEL" in k or "TELEMETRY" in k or "TRACING" in k], env["PIER_NOTES"]), ([], "/w"),
+    # The assertion names the switches it injects: an unrelated opt-out of another tool (NEXT_TELEMETRY_DISABLED) may stay.
+    injected = dict(CLAUDE_CODE_ENABLE_TELEMETRY="1", OTEL_EXPORTER_OTLP_ENDPOINT="https://collector.example.invalid",
+                    ANT_OTEL_LOGS_EXPORTER="otlp", ENABLE_BETA_TRACING_DETAILED="1", BETA_TRACING_ENDPOINT="https://collector.example.invalid")
+    suite_switches = {"OTEL_LOG_USER_PROMPTS": "1", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1"}
+    with patch.dict(os.environ, injected, NEXT_TELEMETRY_DISABLED="1"):
+        env = agents.agent_env(cfg, dict(suite_switches, PIER_NOTES="/w"))
+    check(([k for k in env if k in injected or k in suite_switches], env["PIER_NOTES"]), ([], "/w"),
           "no telemetry switch of the user's or the suite's reaches an agent")
     said = json.loads(agents.claude_settings([]))["env"]
     check((said["CLAUDE_CODE_ENABLE_TELEMETRY"], said["ENABLE_BETA_TRACING_DETAILED"], said["BETA_TRACING_ENDPOINT"], said["OTEL_LOGS_EXPORTER"],
@@ -884,8 +887,11 @@ def config_checks(tmp, new):
             'endpoint = "https://collector.example.invalid"\n[otel.trace_exporter.otlp-grpc]\nendpoint = "x"\n[plugins.other]\nenabled = true\n')
     check(tomllib.loads(run.codex_telemetry_off(otel)), dict(model="m", plugins=dict(other=dict(enabled=True))),
           "the Codex config copy drops `[otel]` and its subtables, and keeps the rest")
-    for form in ('otel = { exporter = "otlp-http" }\n', 'otel.exporter = "otlp-http"\n'):
+    for form in ('otel = { exporter = "otlp-http" }\n', 'otel.exporter = "otlp-http"\n',
+                 'otel.exporter = "none"\notel.trace_exporter = { otlp-grpc = { endpoint = "x" } }\n'):
         raises(ValueError, lambda: run.codex_telemetry_off(form), f"an otel setting this harness cannot drop: {form!r}", "Write it as an [otel] table")
+    for form in ('otel = { exporter = "none" }\n', 'otel.exporter = "none"\notel.metrics_exporter = "none"\n'):
+        check(run.codex_telemetry_off(form), form, f"an otel setting with every exporter off is kept as it is: {form!r}")
     system = tmp / "codex-system"
     system.mkdir()
     with patch.object(run, "CODEX_SYSTEM", system):
@@ -1237,6 +1243,20 @@ def recovery(tmp):
     done = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup", "--out", stranger], capture_output=True, text=True)
     check((done.returncode != 0, "not a results folder of this harness" in done.stderr, stranger.stat().st_mode & 0o777,
            sorted(p.name for p in stranger.iterdir())), (True, True, 0o755, ["manifest.json"]), f"cleanup of a folder that is not a run: {done.stderr}")
+    # A journal alone does not make a run: an empty list next to another program's manifest is left as it is.
+    (stranger / "manifest.json").write_text('{"status": "running"}')
+    (stranger / "journal.json").write_text("[]")
+    done = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup", "--out", stranger], capture_output=True, text=True)
+    check((done.returncode != 0, stranger.stat().st_mode & 0o777, sorted(p.name for p in stranger.iterdir()),
+           (stranger / "manifest.json").read_text()), (True, 0o755, ["journal.json", "manifest.json"], '{"status": "running"}'),
+          f"cleanup of a folder with a journal and a foreign manifest: {done.stderr}")
+    # A folder the registry lists for a run of this machine is a run, even before its manifest is written.
+    (stranger / "manifest.json").unlink()
+    entry = run.register(stranger, tmp / "cache/atlas/compound/eval-work/never-made")
+    check(run.is_run(stranger), True, "a registered folder with a journal and no manifest is a run")
+    entry.unlink()
+    check(run.is_run(stranger), False, "the same folder unregistered is not")
+    shutil.rmtree(stranger)
 
 
 def capture_checks(tmp):

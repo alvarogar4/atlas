@@ -119,9 +119,12 @@ def codex_telemetry_off(text):
         if top == ["otel"]:
             end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
             text = text[:headers[i].start()] + text[end:]
-    if "otel" in tomllib.loads(text):
-        raise ValueError("The Codex config writes `otel` as an inline table or a dotted key. Write it as an [otel] table "
-                         "for the run")
+    left = tomllib.loads(text).get("otel")
+    # An inline table or a dotted key cannot be dropped from the text: it stays only when every exporter it names is off.
+    if left is not None and not (isinstance(left, dict) and all(
+            left[key] == "none" for key in ("exporter", "trace_exporter", "metrics_exporter") if key in left)):
+        raise ValueError("The Codex config writes `otel` as an inline table or a dotted key with an exporter on. Write it "
+                         "as an [otel] table for the run")
     return text
 
 
@@ -860,14 +863,16 @@ def update(out, **fields):
 
 
 def is_run(out):
-    """Whether a folder is a run of this harness: its manifest names the harness, or it holds a journal."""
+    """Whether a folder is a run of this harness: its manifest names the harness, or this machine's
+    registry lists the folder (a run killed before its manifest was written). A journal alone is not enough."""
     try:
         manifest = load_json(out / "manifest.json") if (out / "manifest.json").is_file() else {}
-        journal = load_json(out / "journal.json") if (out / "journal.json").is_file() else None
-    except (OSError, ValueError):
+        entry = registry(create=False) / registry_name(out)
+        listed = entry.is_file() and load_json(entry).get("out") == str(out)
+    except (OSError, ValueError, AttributeError):
         return False
     named = isinstance(manifest, dict) and str(manifest.get("harness", "")).split("/")[0] == HARNESS.split("/")[0]
-    return named or isinstance(journal, list)
+    return named or listed
 
 
 def mark_stopped(out, status, **fields):
@@ -1299,7 +1304,7 @@ def main(argv=None):
         if not out.is_dir():
             raise ValueError(f"No results folder at {out}")
         if not is_run(out):
-            raise ValueError(f"{out} is not a results folder of this harness (no run manifest, no journal): nothing to clean up")
+            raise ValueError(f"{out} is not a results folder of this harness (no run manifest, not in the run registry): nothing to clean up")
     else:
         check_folders(args, out, unresolved)
         if args.out:

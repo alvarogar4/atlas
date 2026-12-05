@@ -269,6 +269,7 @@ def sources() -> dict:
     """Every folder the tables are built from, whether it exists yet or not."""
     try:
         data = cc.data_dir(env=False, create=False)  # where the log hook writes: it reads the file only
+        runs = cc.data_dir(create=False)  # where the eval writer puts runs of an unconfigured plugin: an exported value counts
         plugins = cc.plugins()
         repos = cc.repos()
         machine = cc.machine(env=False)  # as the log hook reads it: an ATLAS_MACHINE exported in a shell is not this machine's tag
@@ -276,7 +277,7 @@ def sources() -> dict:
         raise Stop(f"The Atlas config cannot be used: {exc}") from exc
     evals = [dict(plugin=plugin, place="plugin", folder=cc.local_dir(source, "evals", create=False), depth=2)
              for plugin, (source, _) in sorted(plugins.items())]
-    evals.append(dict(plugin=None, place="data", folder=data / "evals", depth=3))  # runs of a plugin with no configured source
+    evals.append(dict(plugin=None, place="data", folder=runs / "evals", depth=3))  # runs of a plugin with no configured source
     # Entries about a checkout as a whole sit at its root, entries about a plugin beside its
     # source, in every checkout that lists it (the feedback tool may write to any of them). A
     # checkout that is one plugin is both: its folder is listed once, under the plugin.
