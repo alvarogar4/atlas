@@ -175,6 +175,8 @@ def main():
             {"name": "remote", "source": {"source": "github", "repo": "o/r"}}, {"name": "outside", "source": "../elsewhere"},
             {"name": "gone", "source": "./plugins/gone"}, {"name": "../odd", "source": "./beta-plugin"}, "not an entry"]}))
         (market / ".gitignore").write_text(".local/\n")
+        for empty in ("plugins/alpha/.claude-plugin", "beta-plugin", "plugins/atlas-compound"):
+            (market / empty / ".keep").write_text("")  # tracked, so `git stash -u` below leaves the folders
         git(market, "init", "-q", "-b", "main")
         git(market, "remote", "add", "origin", "git@github.com:example-owner/market.git")
         git(market, "add", "-A")
@@ -236,21 +238,44 @@ def main():
         check(cc.git_env().get("GIT_NO_REPLACE_OBJECTS"), "1", "git calls read the objects a push sends, never their replacements")
         del os.environ["GIT_DIR"], os.environ["GIT_INDEX_FILE"]
 
-        # The private folder of a plugin: <checkout root>/.compound/.local/<plugin>/, which the checkout's committed
-        # .compound/.gitignore keeps out of git; private from .local down, never inside a plugin folder.
+        # The private folder of a plugin: <checkout root>/.compound/.local/<plugin>/, which its own .gitignore
+        # (one line, `*`) keeps out of git with nothing to commit; private from .local down, never inside a plugin folder.
         local = market / ".compound/.local"
         repos_root = tmp / "state/atlas/compound/repos"
-        (market / ".gitignore").write_text("")  # only .compound/.gitignore keeps .local out of git from here on
-        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-a"), "no .compound/.gitignore yet: refused")
-        check(local.exists(), False, "and nothing was made")
-        check(cc.prepare_local(market), "created", "setup writes the checkout's .compound/.gitignore")
-        check(((market / ".compound/.gitignore").read_text(), cc.prepare_local(market)), (".local/\n", "present"), "one line, and kept once there")
+        (market / ".gitignore").write_text("")  # no rule of the checkout's own keeps .local out of git from here on
+        check(cc.prepare_local(market), "created", "prepare writes .compound/.local/.gitignore")
+        check(((local / ".gitignore").read_text(), cc.prepare_local(market), local.stat().st_mode & 0o777,
+               (local / ".gitignore").stat().st_mode & 0o777), ("*\n", "present", 0o700, 0o600), "one line, `*`, kept once there, private")
+        shutil.rmtree(market / ".compound")
         private = cc.private_dir(market, "alpha", "feedback", "box-a")
         check((private, private.is_dir(), (local / "alpha").stat().st_mode & 0o777, local.stat().st_mode & 0o777),
               (local / "alpha/feedback/box-a", True, 0o700, 0o700), "private dir in the checkout's .compound/.local/")
-        seen = subprocess.run(["git", "-C", str(market), "status", "--porcelain", "--untracked-files=all", "--", ".compound"],
-                              capture_output=True, text=True, env=cc.git_env()).stdout.splitlines()
-        check(seen, ["?? .compound/.gitignore"], "git sees the .gitignore and nothing below .local")
+        check((local / ".gitignore").read_text(), "*\n", "private_dir writes the .gitignore itself, with no setup step first")
+        (private / "2030-01-01-entry-ab12.md").write_text("Session id: invented\nprivate words\n")
+        cc.private_dir(market, "alpha", "evals", "box-a", "run-1").joinpath("manifest.json").write_text("{}\n")
+        status = lambda: subprocess.run(["git", "-C", str(market), "status", "--porcelain", "--untracked-files=all", "--", ".compound"],
+                                        capture_output=True, text=True, env=cc.git_env()).stdout.splitlines()
+        check(status(), [], "git sees nothing of .compound: nothing to commit, nothing to stage")
+        # The forced case (fable 1): the ignore rule lived in an untracked file that `git stash -u` took away, or that
+        # another branch lacks. Now no stash, branch switch or `git add -A` stages an entry or an eval run.
+        (market / "scratch.txt").write_text("an untracked file, so stash -u has something to take\n")
+        git(market, "stash", "push", "-u", "-q", "-m", "selftest")
+        git(market, "checkout", "-q", "-b", "elsewhere")
+        git(market, "add", "-A")
+        staged = subprocess.run(["git", "-C", str(market), "diff", "--cached", "--name-only"], capture_output=True, text=True,
+                                env=cc.git_env()).stdout.splitlines()
+        check((staged, (private / "2030-01-01-entry-ab12.md").is_file(), (local / ".gitignore").is_file()), ([], True, True),
+              "after stash -u, a branch switch and add -A: nothing staged, the entry and the rule still there")
+        git(market, "checkout", "-q", "main")
+        git(market, "stash", "pop", "-q")
+        (market / "scratch.txt").unlink()
+        git(market, "branch", "-q", "-D", "elsewhere")
+        moved = tmp / "moved.gitignore"
+        (local / ".gitignore").rename(moved)
+        (local / ".gitignore").symlink_to(moved)
+        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-a"), "a .gitignore in .local that is a link is refused")
+        (local / ".gitignore").unlink()
+        moved.rename(local / ".gitignore")
         check((market / "plugins/alpha/.local").exists() or (market / "plugins/alpha/.compound").exists(), False,
               "nothing private is made in a plugin folder, which an install copies")
         check(cc.private_dir(market, None, "feedback", create=False), local / "_repo/feedback",
@@ -260,10 +285,10 @@ def main():
         git(market, "add", "-f", "--", str(local / "alpha/feedback/box-a/kept.md"))
         raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-c"), "a .compound/.local that holds a file git tracks is refused")
         git(market, "rm", "-q", "--cached", "--", str(local / "alpha/feedback/box-a/kept.md"))
-        (market / ".compound/.gitignore").write_text("# nothing\n")
+        (local / ".gitignore").write_text("# nothing\n")  # the user's own edit is kept as it is, and checked
         raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-b"), "a .compound/.local git would commit is refused")
         check((local / "alpha/feedback/box-b").exists(), False, "and nothing was made")
-        (market / ".compound/.gitignore").write_text(".local/\n")
+        (local / ".gitignore").write_text("*\n")
         (market / ".gitignore").write_text(".local/\n")
         # The state folder instead: a checkout whose root is a plugin folder, and a checkout no ATLAS_COMPOUND_REPO line names.
         fallback = cc.private_dir(single, "gamma", "evals")
@@ -431,6 +456,108 @@ def main():
         del env["ATLAS_MACHINE"], env["ATLAS_COMPOUND_DATA"]
         check(run("nonsense").returncode, 2, "cli usage")
 
+        # A repeated key: `set` without --add would replace every checkout's line by one, so it is refused.
+        cfg.write_text(f"ATLAS_COMPOUND_REPO={market}\nATLAS_COMPOUND_REPO={single}\n")
+        done = run("set", "ATLAS_COMPOUND_REPO", str(loose))
+        check((done.returncode, "--add" in done.stderr, cc.read_keys("ATLAS_COMPOUND_REPO")), (1, True, [str(market), str(single)]),
+              "set of a repeated key without --add is refused, and every line stays")
+        check((run("set", "ATLAS_COMPOUND_REPO", str(loose), "--add").returncode, cc.read_keys("ATLAS_COMPOUND_REPO")),
+              (0, [str(market), str(single), str(loose)]), "with --add, one more line")
+        check((run("unset", "ATLAS_COMPOUND_REPO", str(single)).returncode, cc.read_keys("ATLAS_COMPOUND_REPO")),
+              (0, [str(market), str(loose)]), "unset with a value removes that line alone")
+        cfg.write_text("ATLAS_MACHINE=box-e\n")
+
+        # An entry saved while no line named the checkout sits in the state folder; once the checkout is
+        # configured, readers look there too (private_dirs), so it does not vanish from a list.
+        early = cc.private_dir(loose, "delta", "feedback", "box-e")
+        check(early.parent.parent.parent.parent, repos_root, "not configured: the state folder")
+        (early / "2030-01-01-early-cd34.md").write_text("x\n")
+        cc.write_key("ATLAS_COMPOUND_REPO", str(loose), add=True)
+        later = cc.private_dir(loose, "delta", "feedback", "box-e")
+        check(later, loose / ".compound/.local/delta/feedback/box-e", "configured: the checkout's own folder")
+        check(cc.private_dirs(loose, "delta", "feedback", "box-e"), [later, early], "readers look in both, the current one first")
+        check(sorted(p.name for d in cc.private_dirs(loose, "delta", "feedback") for p in d.glob("*/*.md")),
+              ["2030-01-01-early-cd34.md"], "the entry saved before setup is still found")
+        check(cc.private_dirs(single, "gamma"), [cc.private_dir(single, "gamma", create=False)],
+              "a repository that is one plugin: never its .compound/.local/")
+        cc.remove_key("ATLAS_COMPOUND_REPO", str(loose))
+        check(cc.private_dirs(loose, "delta", "feedback", "box-e"), [early, later], "and after the line goes, both again, the state folder first")
+
+        # Data and log folders: checked as they really are (every link followed), on set and on unset, and
+        # never inside a plugin folder, whatever git ignores.
+        hidden = tmp / "outside-link"
+        hidden.symlink_to(narrow / "data")  # no .git above the link itself: only the real folder is in a checkout, no plugin
+        done = run("set", "ATLAS_COMPOUND_DATA", str(hidden))
+        check((done.returncode, run("get", "ATLAS_COMPOUND_DATA").stdout), (1, "\n"),
+              "a data folder reached through a link into a checkout git would commit is refused (codex-privacy :393)")
+        plugin_local = market / "plugins/alpha/.local"  # the checkout's .gitignore has `.local/`: git ignores it
+        (market / "plugins/alpha/.claude-plugin/plugin.json").write_text('{"name": "alpha"}')
+        done = run("set", "ATLAS_COMPOUND_DATA", str(plugin_local))
+        check((done.returncode, "plugin folder" in done.stderr, run("get", "ATLAS_COMPOUND_DATA").stdout), (1, True, "\n"),
+              "a data folder inside a plugin folder is refused although git ignores it (an install copies it)")
+        (market / "plugins/alpha/.claude-plugin/plugin.json").unlink()
+        cc.ensure_ignored(market / "beta-plugin" / ".local" / "data")  # no manifest at or above it: not a plugin folder
+        (market / "plugins/alpha/.antigravity-plugin").mkdir()
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / "plugins/alpha/.local/deep"), "an Antigravity plugin folder counts too")
+        (market / "plugins/alpha/.antigravity-plugin").rmdir()
+        (market / "plugins/alpha/.codex-plugin").mkdir()
+        (market / "plugins/alpha/.codex-plugin/plugin.json").write_text("{}")
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / "plugins/alpha/.local/deep"), "and a Codex one")
+        shutil.rmtree(market / "plugins/alpha/.codex-plugin")
+        # unset: the log on over the state folder, which sits in a checkout git would commit.
+        safe = tmp / "safe-data"
+        check((run("set", "ATLAS_COMPOUND_DATA", str(safe)).returncode, run("set", "ATLAS_COMPOUND_LOG", "1").returncode), (0, 0),
+              "a safe folder is pinned and the log turned on")
+        done = run("unset", "ATLAS_COMPOUND_DATA", XDG_STATE_HOME=str(single / "loose-state"))
+        check((done.returncode, "turn the log off" in done.stderr, run("get", "ATLAS_COMPOUND_DATA").stdout.strip()), (1, True, str(safe)),
+              "unset of the pinned folder is refused when the log would fall back to a state folder git would commit (codex :706)")
+        cfg.write_text(f"ATLAS_MACHINE=box-e\nATLAS_COMPOUND_DATA={single / 'loose'}\nATLAS_COMPOUND_DATA={safe}\nATLAS_COMPOUND_LOG=1\n")
+        done = run("unset", "ATLAS_COMPOUND_DATA", str(safe))
+        check((done.returncode, cc.read_key("ATLAS_COMPOUND_DATA")), (1, str(safe)),
+              "unset that would bring back an earlier line git would commit is refused")
+        check((run("unset", "ATLAS_COMPOUND_DATA").returncode, cc.read_key("ATLAS_COMPOUND_DATA")), (0, None),
+              "unset of every line, over a state folder outside every checkout, is fine")
+        cfg.write_text("ATLAS_MACHINE=box-e\nATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1\n")
+        done = run("unset", "ATLAS_COMPOUND_LOG", "1", XDG_STATE_HOME=str(single / "loose-state"))
+        check(done.returncode, 0, "unset that leaves the log off checks nothing")
+        cfg.write_text("ATLAS_MACHINE=box-e\n")
+
+        # The interpreter the tools and the log hook run: an absolute path to Python 3.13, checked on set.
+        check((run("set", "ATLAS_COMPOUND_PYTHON", "python3.13").returncode, run("get", "ATLAS_COMPOUND_PYTHON").stdout), (1, "\n"),
+              "a relative interpreter is refused")
+        fake = tmp / "bin"
+        fake.mkdir()
+        (fake / "py312").write_text("#!/bin/sh\necho 3.12\n")
+        (fake / "py313").write_text("#!/bin/sh\necho 3.13\n")
+        (fake / "plain").write_text("not executable\n")
+        for name in ("py312", "py313"):
+            (fake / name).chmod(0o755)
+        check((cc.python_problem(str(fake / "py312")) is not None, cc.python_problem(str(fake / "plain")) is not None,
+               cc.python_problem(str(tmp / "nowhere")) is not None, cc.python_problem(str(fake / "py313"))), (True, True, True, None),
+              "another version, a file that does not run, no file: refused; 3.13 accepted")
+        real_version = "%d.%d" % sys.version_info[:2]
+        check(cc.python_problem(sys.executable) is None, real_version == "3.13", "the interpreter running this check, as its version says")
+        check((run("set", "ATLAS_COMPOUND_PYTHON", str(fake / "py313")).returncode, json.loads(run("show").stdout)["python"],
+               json.loads(run("show").stdout)["python_problem"]), (0, str(fake / "py313"), None), "set and show the interpreter")
+        (fake / "py313").write_text("#!/bin/sh\necho 3.14\n")
+        check(json.loads(run("show").stdout)["python_problem"] is not None, True, "show says when the recorded one is no longer 3.13")
+        cc.remove_key("ATLAS_COMPOUND_PYTHON")
+        # `python find` asks uv from /, with no environment of the shell: a fake uv records how it was asked.
+        asked = tmp / "asked.txt"
+        (fake / "uv").write_text(f"#!/bin/sh\n{{ pwd; echo \"$*\"; echo \"venv=$VIRTUAL_ENV uvpy=$UV_PYTHON dl=$UV_PYTHON_DOWNLOADS\"; }} > {asked}\n"
+                                 f"echo {fake / 'py313'}\n")
+        (fake / "uv").chmod(0o755)
+        (fake / "py313").write_text("#!/bin/sh\necho 3.13\n")
+        done = run("python", "find", PATH=f"{fake}:/usr/bin:/bin", VIRTUAL_ENV=str(tmp / "venv"), UV_PYTHON="3.9")
+        check((done.returncode, done.stdout.strip(), asked.read_text().splitlines()),
+              (0, str(fake / "py313"), ["/", "python find --no-config --managed-python 3.13", "venv= uvpy= dl=never"]),
+              "python find: from /, no config, managed only, no virtual environment or interpreter the shell names, no download")
+        (fake / "uv").write_text("#!/bin/sh\nexit 2\n")
+        done = run("python", "find", PATH=f"{fake}:/usr/bin:/bin")
+        check((done.returncode, "uv python install 3.13" in done.stderr), (1, True), "none found: say how to install it")
+        done = run("python", "find", PATH=str(tmp / "empty-path"))
+        check((done.returncode, "NO UV" in done.stderr), (1, True), "no uv: say so")
+
         # The status line: one key of Claude Code's settings, set and removed on request, never another one's.
         claude_dir = tmp / "claude-config"
         env["CLAUDE_CONFIG_DIR"] = str(claude_dir)
@@ -450,6 +577,24 @@ def main():
         settings.write_text("{not json")
         check((run("statusline", "on").returncode, settings.read_text()), (1, "{not json"), "settings that are not JSON are left alone")
         check([p.name for p in claude_dir.iterdir()], ["settings.json"], "no temporary file left")
+        # Another writer (the agent itself) saves the file between setup's read and its rename: refused, and that
+        # writer's change stays (codex :587,615). Forced in process: the other write lands as setup makes its temp file.
+        settings.write_text(json.dumps({"model": "first"}))
+        os.environ["CLAUDE_CONFIG_DIR"] = str(claude_dir)
+        real_mkstemp = cc.tempfile.mkstemp
+
+        def racing(*a, **k):
+            made = real_mkstemp(*a, **k)
+            settings.write_text(json.dumps({"model": "changed meanwhile"}))
+            return made
+        cc.tempfile.mkstemp = racing
+        try:
+            raises(cc.ConfigError, lambda: cc.status_line(True), "a settings file changed meanwhile is not replaced")
+        finally:
+            cc.tempfile.mkstemp = real_mkstemp
+            del os.environ["CLAUDE_CONFIG_DIR"]
+        check((json.loads(settings.read_text()), [p.name for p in claude_dir.iterdir()]), ({"model": "changed meanwhile"}, ["settings.json"]),
+              "the other writer's change is kept, and no temporary file is left")
         # Skills installed alone (no plugin around them): there is no status line script to point at.
         alone = tmp / "skills-alone" / "skills" / "setup" / "tools"
         alone.mkdir(parents=True)

@@ -11,6 +11,8 @@ the plugin source checkouts and what they hold, and the folders the loop writes 
                                                      Claude Code's status line, or Antigravity's
     uv run --no-project --quiet python -I compound_config.py copies
                                                      the enabled copies of this plugin, per agent, when one has two
+    uv run --no-project --quiet python -I compound_config.py python find
+                                                     the uv-managed Python 3.13, for ATLAS_COMPOUND_PYTHON
 
 Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_REPO   a plugin source checkout; repeat the line, one per checkout
@@ -19,6 +21,7 @@ Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_DATA   where compound keeps its own data (default: see data_dir)
     ATLAS_COMPOUND_CASES  a folder of private eval case files
     ATLAS_COMPOUND_SCRUB  a private file of words that must never reach an issue or a PR
+    ATLAS_COMPOUND_PYTHON the Python 3.13 the tools and the log hook run (setup records it)
 
 Nothing here talks to the network. Standard library only, Python 3.11 or later.
 """
@@ -27,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import stat
 import subprocess
@@ -394,11 +398,30 @@ def inside_checkout(folder: Path) -> bool:
     return any((parent / ".git").exists() for parent in (folder, *folder.parents))
 
 
+# A folder that holds one of these is a plugin folder (Claude Code, Grok, Codex, Antigravity):
+# installing it, from a local-folder marketplace too, copies the whole folder, ignored files included.
+PLUGIN_MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".antigravity-plugin")
+
+
+def plugin_folder_of(folder: Path):
+    """The plugin folder at or above `folder`, or None. `folder` is taken as it really is, every link followed."""
+    real = Path(os.path.realpath(folder))
+    return next((p for p in (real, *real.parents) if any((p / m).exists() for m in PLUGIN_MANIFESTS)), None)
+
+
 def ensure_ignored(folder: Path) -> None:
-    """Make sure git never offers `folder` for a commit. Outside a checkout there is nothing to
-    check. Inside one, refuse the folder when no ignore rule (a .gitignore, the checkout's own
-    .git/info/exclude, the user's global rules) covers it, when git tracks files under it, or
-    when git does not answer. It never writes a rule itself."""
+    """Make sure neither git nor a plugin install ever takes `folder`. Every check is made on the
+    folder as it really is, every link on the way followed: a link outside a checkout can lead into
+    one. A folder in a plugin folder is refused whatever git ignores, because an install copies
+    the plugin folder whole. Outside a checkout there is nothing more to check. Inside one, refuse
+    the folder when no ignore rule (a .gitignore, the checkout's own .git/info/exclude, the user's
+    global rules) covers it, when git tracks files under it, or when git does not answer. It never
+    writes a rule itself."""
+    folder = Path(os.path.realpath(folder))
+    plugin = plugin_folder_of(folder)
+    if plugin is not None:
+        raise ConfigError(f"{folder} is inside the plugin folder {plugin}: installing that plugin would copy it. "
+                          "Use a folder outside every plugin")
     if not inside_checkout(folder):
         return
     start = folder
@@ -443,12 +466,15 @@ def state_dir() -> Path:
 
 
 WHOLE_CHECKOUT = "_repo"  # the plugin folder of data about a whole checkout: no plugin name starts with `_`
-LOCAL_IGNORE = ".local/\n"  # the one line of <checkout root>/.compound/.gitignore
+# The one line of <checkout root>/.compound/.local/.gitignore. Inside the private folder itself, so
+# it needs no commit and goes nowhere: `git stash -u` and a branch switch leave it (an ignored file),
+# and it keeps every file beside it, itself included, out of `git add -A`.
+LOCAL_IGNORE = "*\n"
 
 
 def private_base(repo: Path, env: bool = True, path: Path = None) -> Path:
     """The folder that holds the private data of a checkout's plugins (feedback entries, eval runs):
-    <checkout root>/.compound/.local/, which the checkout's committed .compound/.gitignore keeps out
+    <checkout root>/.compound/.local/, which its own .gitignore (one line, `*`, seal_local) keeps out
     of git. It lives with the code and outlives a plugin update, and is never copied: an install
     copies a plugin folder, never the checkout root (checked with Claude Code 2.1.337; not for the
     other agents). The state folder instead,
@@ -461,6 +487,29 @@ def private_base(repo: Path, env: bool = True, path: Path = None) -> Path:
         return root / ".compound" / ".local"
     tag = hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:8]
     return state_dir() / "repos" / f"{_segment(root.name)}-{tag}"
+
+
+def private_bases(repo: Path, env: bool = True, path: Path = None) -> list:
+    """Every folder that may hold a checkout's private data, private_base() first. The other one
+    (the state folder, or .compound/.local/) holds what was saved while no ATLAS_COMPOUND_REPO line
+    named the checkout: a reader looks in each one that exists, so an entry saved before setup
+    configured the checkout still shows. Never .compound/.local/ of a checkout whose root is a
+    plugin folder."""
+    root = Path(os.path.abspath(repo))
+    first = private_base(repo, env, path)
+    tag = hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:8]
+    others = [state_dir() / "repos" / f"{_segment(root.name)}-{tag}"]
+    if root.resolve() not in {f.resolve() for f in catalog(root).values()}:
+        others.append(root / ".compound" / ".local")
+    return [first] + [b for b in others if b != first and b.is_dir() and not b.is_symlink()]
+
+
+def private_dirs(repo: Path, plugin, *parts: str, env: bool = True, path: Path = None) -> list:
+    """private_dir(..., create=False) in each of private_bases(): the folders a reader looks in."""
+    if plugin is not None and not (isinstance(plugin, str) and PLUGIN.match(plugin)):
+        raise ValueError(f"not a plugin name: {plugin!r}")
+    steps = [plugin or WHOLE_CHECKOUT, *(_segment(p) for p in parts)]
+    return [base.joinpath(*steps) for base in private_bases(repo, env, path)]
 
 
 def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
@@ -479,15 +528,10 @@ def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
         for step in (top, base) if in_checkout else (top,):
             if step.is_symlink():
                 raise ConfigError(f"{step} is a link; not writing through it")
-        try:
-            ensure_ignored(base)
-        except ConfigError as exc:
-            hint = (f" Setup writes {base.parent / '.gitignore'} (one line, `.local/`) for you to commit."
-                    if in_checkout else "")
-            raise ConfigError(f"{exc}.{hint}") from None
         if in_checkout:
-            top.mkdir(exist_ok=True)
-        else:
+            seal_local(base)  # its own .gitignore first: then git ignores the folder, committed rule or not
+        ensure_ignored(base)
+        if not in_checkout:
             top.mkdir(mode=0o700, parents=True, exist_ok=True)
             if top.joinpath("repos").is_symlink():
                 raise ConfigError(f"{top / 'repos'} is a link; not writing through it")
@@ -502,21 +546,31 @@ def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
     return folder
 
 
-def prepare_local(repo: Path) -> str:
-    """Make <checkout root>/.compound/.gitignore with its one line, `.local/`, for the user to
-    commit: it keeps the private folder out of git. An existing file is kept as it is (private_dir
-    refuses a .local/ that git would commit). Returns "created" or "present"."""
-    folder = Path(repo) / ".compound"
-    ignore = folder / ".gitignore"
-    for step in (folder, ignore):
+def seal_local(base: Path) -> str:
+    """Make <checkout root>/.compound/.local/ (mode 700) with its own .gitignore, one line, `*`, never
+    through a link. Nothing to commit: the rule sits in the folder it hides. An existing .gitignore
+    is kept as it is; ensure_ignored() then says whether git still ignores the folder. Returns
+    "created" or "present" for the .gitignore."""
+    ignore = base / ".gitignore"
+    for step in (base.parent, base, ignore):
         if step.is_symlink():
             raise ConfigError(f"{step} is a link; not writing through it")
-    if ignore.exists():
+    base.parent.mkdir(exist_ok=True)
+    if not base.is_dir():
+        base.mkdir(mode=0o700)
+    try:
+        fd = os.open(ignore, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except FileExistsError:
         return "present"
-    folder.mkdir(exist_ok=True)
-    with ignore.open("x", encoding="utf-8") as out:
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
         out.write(LOCAL_IGNORE)
     return "created"
+
+
+def prepare_local(repo: Path) -> str:
+    """seal_local() for a checkout's root: <repo>/.compound/.local/ and its .gitignore. Returns
+    "created" or "present"."""
+    return seal_local(Path(repo) / ".compound" / ".local")
 
 
 def prepare_compound(source: Path) -> str:
@@ -568,6 +622,14 @@ def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
     return folder
 
 
+def _settings_bytes(settings: Path):
+    """A settings file's bytes, or None when there is none."""
+    try:
+        return settings.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
 OUR_STATUS_LINE = re.compile(r'"[^"]*/atlas-compound/(?:[^"/]+/)?scripts/statusline\.sh"')
 
 
@@ -584,7 +646,8 @@ def status_line(on: bool, agent: str = "claude") -> str:
     if settings.is_symlink():
         settings = settings.resolve(strict=True)
     try:
-        data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
+        before = _settings_bytes(settings)
+        data = json.loads(before.decode("utf-8")) if before is not None else {}
     except (OSError, ValueError) as exc:
         raise ConfigError(f"{settings} cannot be read as JSON ({exc}); not changing it")
     if not isinstance(data, dict):
@@ -612,6 +675,11 @@ def status_line(on: bool, agent: str = "claude") -> str:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         os.chmod(tmp, mode)
+        # The agent writes this file too (a model or a permission changed in a session): a change
+        # made since it was read would be lost by the rename, so it is read again first.
+        if _settings_bytes(settings) != before:
+            raise ConfigError(f"{settings} changed while setup was writing it (the agent or another program saved it): "
+                              "nothing was changed. Run the same command again")
         os.replace(tmp, settings)
     finally:
         if os.path.exists(tmp):
@@ -624,16 +692,75 @@ def safe_name(text: str, limit: int = 64) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-.")[:limit] or "x"
 
 
+# --- the interpreter of the tools and the log hook ----------------------------------------
+
+PYTHON_VERSION = "3.13"  # the one version the tools and the log hook are tested on (the native hook matches it byte for byte)
+# What makes uv look for an interpreter somewhere else: a working folder's environment, a config
+# file, a preference. The interpreter setup records must not depend on the shell it runs in.
+UV_PLACE = ("VIRTUAL_ENV", "CONDA_PREFIX", "UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_PYTHON_INSTALL_DIR",
+            "UV_PYTHON_SEARCH_PATH", "UV_MANAGED_PYTHON", "UV_NO_MANAGED_PYTHON", "UV_CONFIG_FILE", "UV_ENV_FILE",
+            "UV_WORKING_DIR", "UV_WORKING_DIRECTORY", "UV_PROJECT", "UV_PROJECT_ENVIRONMENT")
+
+
+def _plain_env() -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in UV_PLACE and not k.startswith("PYTHON")}
+    env["UV_PYTHON_DOWNLOADS"] = "never"  # finding one never fetches one
+    return env
+
+
+def python_problem(value: str):
+    """Why `value` cannot be ATLAS_COMPOUND_PYTHON, or None: an absolute path to a regular,
+    executable file (links followed) that runs, from /, as Python 3.13."""
+    if not value.startswith("/"):
+        return "use an absolute path"
+    real = os.path.realpath(value)
+    try:
+        info = os.stat(real)
+    except OSError:
+        return "there is no such file"
+    if not stat.S_ISREG(info.st_mode) or not os.access(real, os.X_OK):
+        return "it is not an executable file"
+    try:
+        out = subprocess.run([value, "-I", "-S", "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], cwd="/",
+                             env=_plain_env(), capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"it does not run ({exc.__class__.__name__})"
+    version = out.stdout.strip() if out.returncode == 0 else ""
+    return None if version == PYTHON_VERSION else f"it is not Python {PYTHON_VERSION} (it says {version[:20] or 'nothing'})"
+
+
+def find_python() -> str:
+    """The uv-managed Python 3.13, as `uv python find` names it, asked from / with no config, no
+    environment and no preference of the shell: what setup records as ATLAS_COMPOUND_PYTHON."""
+    uv = shutil.which("uv")
+    if not uv:
+        raise ConfigError("NO UV: install uv (https://docs.astral.sh/uv/), then run this again")
+    try:
+        out = subprocess.run([uv, "python", "find", "--no-config", "--managed-python", PYTHON_VERSION], cwd="/",
+                             env=_plain_env(), capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ConfigError(f"uv did not answer ({exc.__class__.__name__})") from None
+    found = out.stdout.strip() if out.returncode == 0 else ""
+    if not found:
+        raise ConfigError(f"NO PYTHON {PYTHON_VERSION}: run `uv python install {PYTHON_VERSION}`, then run this again")
+    problem = python_problem(found)
+    if problem:
+        raise ConfigError(f"{found}: {problem}")
+    return found
+
+
 # --- command line --------------------------------------------------------------------------
 
 def show() -> dict:
     """What the config file says, never what a shell exports: setup confirms its writes with it."""
     cfg = config_path()
     data, data_from = data_source(env=False)
+    python = read_key("ATLAS_COMPOUND_PYTHON", env=False)
     info = {"config": str(cfg), "config_exists": cfg.is_file(), "machine": machine(env=False),
             "machine_from": "ATLAS_MACHINE" if read_key("ATLAS_MACHINE", env=False) else "host name",
             "log": read_key("ATLAS_COMPOUND_LOG", env=False) == "1",
             "data": str(data), "data_from": data_from,
+            "python": python, "python_problem": python_problem(python) if python else None,
             "cases": read_key("ATLAS_COMPOUND_CASES", env=False), "scrub": read_key("ATLAS_COMPOUND_SCRUB", env=False),
             "repos": [], "missing_repos": []}
     for value in read_keys("ATLAS_COMPOUND_REPO", env=False):
@@ -678,6 +805,39 @@ def copies() -> dict:
     return {"copies": found, "warning": warning}
 
 
+REPEATED = ("ATLAS_COMPOUND_REPO",)  # one line per value: `set ... --add` adds one, `unset KEY VALUE` removes one
+
+
+def check_destination(folder: Path) -> None:
+    """Refuse a folder the log may not go to: one inside a plugin folder, or one git could commit,
+    with its logs/ folder and the session files below it. The hook starts no git and trusts the
+    config, so this is checked when the config changes."""
+    ensure_ignored(folder)
+    ensure_ignored(folder / "logs")  # a rule may ignore the folder and let its logs/ through
+    # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/
+    ensure_ignored(folder / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
+
+
+def check_change(name: str, after: list, pinned: bool = False) -> None:
+    """Before a `set` or an `unset` of ATLAS_COMPOUND_DATA or ATLAS_COMPOUND_LOG: refuse it when the
+    log would then be on over a folder check_destination() refuses (a pinned folder, an earlier
+    line that an unset brings back, or the state folder the log falls back to). `after` is every
+    value the key would have, in file order; `pinned` checks a data folder being set, log on or off."""
+    if name not in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG"):
+        return
+    values = {key: _assigned(key, None) for key in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG")}
+    values[name] = after
+    data, log = ((values[key][-1] or None) if values[key] else None for key in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG"))
+    if data is not None and not Path(data).is_absolute():
+        raise ConfigError(f"ATLAS_COMPOUND_DATA={data!r}: use an absolute path")
+    if log == "1" or (pinned and data):
+        try:
+            check_destination(Path(data) if data else state_dir())
+        except ConfigError as exc:
+            raise ConfigError(f"{exc}. Nothing was changed" + ("" if pinned else
+                              ": with the log on, the log would go there. Pin another folder first, or turn the log off")) from None
+
+
 def main(argv: list) -> int:
     try:
         if argv[:1] == ["show"] and len(argv) == 1:
@@ -685,26 +845,31 @@ def main(argv: list) -> int:
         elif argv[:1] == ["get"] and len(argv) == 2:
             print("\n".join(read_keys(argv[1])))
         elif argv[:1] == ["set"] and len(argv) in (3, 4) and argv[3:] in ([], ["--add"]):
-            if argv[1] == "ATLAS_MACHINE" and not MACHINE.match(argv[2]):
+            name, value, add = argv[1], argv[2], bool(argv[3:])
+            if name in REPEATED and not add:
+                raise ConfigError(f"{name} holds one line per checkout, and `set` would replace them all: add one with "
+                                  f"`set {name} <path> --add`, remove one with `unset {name} <path>`")
+            if name == "ATLAS_MACHINE" and not MACHINE.match(value):
                 raise ConfigError("ATLAS_MACHINE: use lower-case letters, digits, - or _, at most 32")
-            if argv[1] == "ATLAS_COMPOUND_DATA" and not Path(argv[2]).expanduser().is_absolute():
+            if name == "ATLAS_COMPOUND_DATA" and not Path(value).expanduser().is_absolute():
                 raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
-            # Refused here, before the log ever writes there: the hook starts no git. The folder pinned, or
-            # the state folder the log falls back to when the log is turned on with nothing pinned.
-            folder = (Path(argv[2]).expanduser() if argv[1] == "ATLAS_COMPOUND_DATA" else
-                      log_root(env=False) if argv[1:3] == ["ATLAS_COMPOUND_LOG", "1"] else None)
-            if folder:
-                ensure_ignored(folder)
-                ensure_ignored(folder / "logs")  # a rule may ignore the folder and let its logs/ through
-                # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/
-                ensure_ignored(folder / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
-            print(write_key(argv[1], argv[2], add=bool(argv[3:])))
+            if name == "ATLAS_COMPOUND_PYTHON" and python_problem(value):
+                raise ConfigError(f"ATLAS_COMPOUND_PYTHON={value}: {python_problem(value)}")
+            current = _assigned(name, None) if KEY.match(name) else []
+            after = (current if _value(value) in current else current + [_value(value)]) if add else [_value(value)]
+            check_change(name, after, pinned=name == "ATLAS_COMPOUND_DATA")
+            print(write_key(name, value, add=add))
         elif argv[:1] == ["statusline"] and argv[1:2] in (["on"], ["off"]) and argv[2:] in ([], ["antigravity"]):
             print(status_line(argv[1] == "on", "antigravity" if argv[2:] else "claude"))
         elif argv == ["copies"]:
             print(json.dumps(copies(), indent=2))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
-            print(remove_key(argv[1], argv[2] if len(argv) == 3 else None))
+            name, value = argv[1], argv[2] if len(argv) == 3 else None
+            current = _assigned(name, None) if KEY.match(name) else []
+            check_change(name, [v for v in current if value is not None and v != _value(value)])
+            print(remove_key(name, value))
+        elif argv == ["python", "find"]:
+            print(find_python())
         else:
             print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
             return 2
