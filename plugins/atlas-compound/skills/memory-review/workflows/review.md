@@ -107,7 +107,7 @@ Then, for each approved item, one at a time:
 Where a promotion writes:
 
 - **An instruction or rules file in a git repository**: edit it and stop. Leave the commit to the user unless they ask for it, and follow that repository's own rules for branches and reviews.
-- **The brain**: save through `atlas-core:second-brain` and its **Brain** rules, which also say how a brain in git is committed. With no brain, do not offer this destination.
+- **The brain**: save through `atlas-core:second-brain` and its **Brain** rules, which also say how a brain in git is committed. When those rules push the brain to a remote, say so in the proposal, with the remote, before the user approves the item: the promoted text then leaves this computer. With no brain, do not offer this destination.
 - **A rules file**: the folder the placement table names. A new rules file gets one row in the global instruction file that says when to read it. That row is part of the approved change: show it under "Also changes".
 - **A skill of the user's own**: ask where their agent loads personal skills from if you do not know. Write the smallest skill that holds the procedure.
 - **A skill of a plugin**: do not edit it. Load the `feedback` skill and save the item as an observation about that plugin. The memory stays where it is until that change ships, because it is the only live copy of the rule: list it as open in the report.
