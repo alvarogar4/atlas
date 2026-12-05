@@ -83,6 +83,8 @@ Say, in this order:
 
 Leave the machine tag and absolute paths out of anything that goes into an issue or a pull request. The report itself carries neither.
 
+The run left a summary for the repository: the line `Summary for the repository:` of `report.md` names the file, `<plugin folder>/.compound/evals/results/<run-id>.json` (`reference/harness.md`, "The summary for the repository"). Tell the user it is there for them to commit with the pull request that changes the plugin, and name the items the line asks to check. **Never commit, stage or push it yourself.** A line that says `NOT WRITTEN` names what the scrub blocked: report it as it is, and do not write the file by hand.
+
 **Stop and wait** after reporting. Merging, releasing or changing the plugin on the strength of an eval is the user's call.
 
 ## Blind judges

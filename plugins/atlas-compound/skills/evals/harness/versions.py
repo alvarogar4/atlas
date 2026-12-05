@@ -139,6 +139,7 @@ def skills(folder):
 
 LOCAL = ".local"  # private data by convention: this plugin no longer keeps any there, other tools still may
 SKIP = (".git", LOCAL)
+RESULTS = ".compound/evals/results"  # the summaries eval runs leave in a plugin folder: output, never what a version is
 
 
 def stage(source, dest, exclude=()):
@@ -147,8 +148,9 @@ def stage(source, dest, exclude=()):
     write into the folder it came from, and the copy's hash covers what a link leads to. Nothing
     that resolves into the plugin's `.local` or into an `exclude` folder (the results folder, the
     hidden paths) is copied, whatever link or name leads there, and nothing in a `.local` folder at any
-    depth below the part of its path it shares with the source (a plugin may itself live in one)."""
-    roots = [Path(os.path.realpath(r)) for r in (Path(source) / LOCAL, *exclude)]  # its own .local, even as a link
+    depth below the part of its path it shares with the source (a plugin may itself live in one). The
+    summaries of earlier runs (RESULTS) stay out too: a run that writes one changes no version."""
+    roots = [Path(os.path.realpath(r)) for r in (Path(source) / LOCAL, Path(source) / RESULTS, *exclude)]  # its own .local, even as a link
     base = Path(os.path.realpath(source))
 
     def private(real):
@@ -334,7 +336,7 @@ def resolve(spec, plugin, repo, dest, exclude=()):
             raise ValueError(f"No plugin folder at {spec['path']}")
         try:
             commit = git(folder, "rev-parse", "HEAD")
-            dirty = bool(git(folder, "status", "--porcelain", "--", "."))
+            dirty = bool(git(folder, "status", "--porcelain", "--", ".", f":(exclude){RESULTS}"))
         except (subprocess.CalledProcessError, OSError):
             commit = dirty = None
         return dict(spec, path=str(folder), folder=named(stage(folder, dest, exclude), plugin), commit=commit, dirty=dirty)

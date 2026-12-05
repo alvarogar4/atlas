@@ -12,9 +12,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import signal
+import string
 import subprocess
 import sys
 import tempfile
@@ -2191,7 +2193,11 @@ def results_paths(tmp, repo, base, env):
     check((re.search(r"-berth-log-[0-9a-f]{4}$", made.name) is not None, manifest["run_id"], result.stderr.count("Starting "), manifest["cases_path"]),
           (True, made.name, 4, str(tmp / "private-cases/berth/cases.json")), "a run with no --out lands in the plugin's private folder, named after its suite")
     check(manifest["agents"], dict(claude=dict(cli="fixture", model="opus", model_id="fixture-model")), "the model id the CLI reported is kept")
-    check(run.git(repo, "status", "--porcelain", "--", "plugins"), "", "and the checkout shows no change")
+    summary = repo / "plugins/pier-notes/.compound/evals/results" / f"{made.name}.json"
+    check((run.git(repo, "status", "--porcelain", "--untracked-files=all", "--", "plugins"), agents.load_json(summary)["run_id"]),
+          (f"?? plugins/pier-notes/.compound/evals/results/{made.name}.json", made.name),
+          "and the checkout shows one new file, the run's summary, left for the user to commit")
+    shutil.rmtree(repo / "plugins/pier-notes/.compound")
     result = subprocess.run(cmd + ["--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
     check((result.returncode, result.stderr.count("Starting "), agents.load_json(made / "manifest.json")["counts"]),
           (0, 2, dict(ok=2)), "--resume continues that run: only the smoke checks run again")
@@ -2212,6 +2218,86 @@ def results_paths(tmp, repo, base, env):
     check((result.returncode, result.stderr.count("Starting ")), (0, 2), f"and the run resumes: {result.stderr}")
     config.write_text("ATLAS_MACHINE=box-a\n")
     run.git(repo, "worktree", "remove", "--force", str(side))
+
+
+def summary_checks(tmp, repo):
+    """The summary a complete run leaves in the plugin's .compound/evals/results/ for the user to commit:
+    numbers and names only, refused when the feedback scrub blocks it."""
+    config = Path(os.environ["ATLAS_CONFIG"])
+    config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\n")
+    folder = repo / "plugins" / PLUGIN / ".compound/evals/results"
+    rng = random.Random(4242)
+
+    def run_with(name, case_ids, texts, answer, scrub=None, complete=True):
+        out = tmp / "summaries" / name
+        (out / "raw/runs").mkdir(parents=True)
+        (out / "raw/smoke").mkdir()
+        cases = tmp / "summaries" / f"{name}-cases.json"
+        agents.write_json(cases, dict(suite="pier", scorer="content", cases=[
+            dict(id=c, kind="k", prompt=texts[i], facts=texts[i], expect=dict(answer_matches=["yes"])) for i, c in enumerate(case_ids)]))
+        for c in case_ids:
+            for v in ("old", "new"):
+                base = out / "raw/runs" / f"claude-{v}-{c}-r1"
+                agents.write_json(agents.artifact(base, ".meta.json"), dict(agent="claude", version=v, case=c, rep=1, rc=0, secs=1.0,
+                                  status="ok", isolated=True))
+                agents.write_json(agents.artifact(base, ".record.json"), dict(agent="claude", answer=answer, calls=[], usage=dict(
+                                  input_tokens=10, output_tokens=2), cost_usd=0.01, session_ok=True))
+                agents.write_json(agents.artifact(base, ".files.json"), [])
+        sha = hashlib.sha256(cases.read_bytes()).hexdigest()
+        agents.write_json(out / "manifest.json", dict(
+            run_id=name, machine="box-a", plugin=PLUGIN, suite="pier", scorer="content", status="running", complete=False,
+            started="2030-03-14T09:00:00Z", harness="atlas-compound-evals/2",
+            versions=dict(old=dict(kind="ref", ref="origin/main", commit="a" * 40), new=dict(kind="path", path=str(tmp / "secret-place"),
+                          commit="b" * 40, dirty=True)), workspace=str(tmp / "ws"), work=str(tmp / "work"),
+            agents=dict(claude=dict(cli="2.1.0", model="m-1")), baseline="old", primary="claude", reps=1, case_ids=case_ids,
+            smoke={"claude/old": "ok", "claude/new": "ok"}, cases_path=str(cases), versions_changed=[] if complete else None,
+            cases_sha256=sha, cases_sha256_end=sha))
+        if scrub:
+            config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_SCRUB={scrub}\n")
+        try:
+            report = score.finish(out, final=True)
+        finally:
+            config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\n")
+        return report, agents.load_json(out / "manifest.json"), folder / f"{name}.json"
+
+    state = git_state(repo)
+    # Fuzz: case texts and answers that hold a secret and a path; none of it reaches the summary.
+    for round_ in range(4):
+        secret = "ghp_" + "".join(rng.choice(string.ascii_letters + string.digits) for _ in range(36))
+        path = f"{tmp}/home/{''.join(rng.choice(string.ascii_lowercase) for _ in range(8))}/notes.md"
+        texts = [f"Read {path} and use the key {secret}", f"token={secret} in {path}"]
+        report, manifest, made = run_with(f"fuzz-{round_}", ["tide-check", "no-trigger"], texts, f"yes, {path} {secret}")
+        text = made.read_text()
+        data = json.loads(text)
+        check(set(data), {"format", "run_id", "date", "plugin", "suite", "machine", "harness", "status", "complete", "reps", "baseline",
+                          "primary", "versions", "agents", "cases", "totals", "verdicts", "gates"}, "the summary has the fields it may have, no other")
+        leaked = [bit for bit in (secret, path, str(tmp), "secret-place", "Read ", "notes.md", "yes,", "a" * 40, "b" * 40, "/ws", "/work")
+                  if bit in text]
+        check(leaked, [], f"no case text, answer, path or commit in the summary (round {round_})")
+        check((data["machine"], data["versions"], data["agents"]), ("box-a", dict(old=dict(kind="ref", ref="origin/main"),
+              new=dict(kind="path", dirty=True)), dict(claude=dict(cli="2.1.0", model="m-1"))), "the versions and agents, by name")
+        check(data["cases"]["tide-check"]["claude"]["new"], dict(trials=1, passed=1, pass_rate=1.0, scores={}), "per case: the pass rate")
+        check({k: data["totals"]["claude"]["old"][k] for k in ("trials", "passed", "pass_rate", "cost_usd", "input_tokens", "output_tokens")},
+              dict(trials=2, passed=2, pass_rate=1.0, cost_usd=0.02, input_tokens=20, output_tokens=4), "totals and cost")
+        check((f"Summary for the repository: {made}" in report, "commit it with the change" in report, manifest["summary"]),
+              (True, True, str(made)), "the report and the manifest name the file")
+    check(git_state(repo), state, "nothing was committed or staged: the user commits the summary")
+    # The scrub blocks: nothing is written, and the report says why.
+    words = tmp / "summaries/words.txt"
+    words.write_text("tide-check\n")
+    report, manifest, made = run_with("blocked", ["tide-check"], ["plain"], "yes", scrub=words)
+    check((made.exists(), "Summary for the repository: NOT WRITTEN" in report, "on the private word list" in report,
+           manifest["summary"].startswith("NOT WRITTEN")), (False, True, True, True), "a summary the scrub blocks is not written")
+    report, manifest, made = run_with("unreadable", ["tide-check"], ["plain"], "yes", scrub=tmp / "summaries/missing.txt")
+    check((made.exists(), "Summary for the repository: NOT WRITTEN" in report), (False, True), "a scrub list that cannot be read: not written")
+    report, manifest, made = run_with("partial", ["tide-check"], ["plain"], "yes", complete=False)
+    check((made.exists(), "not written: the run is not complete" in report), (False, True), "an incomplete run leaves no summary")
+    # A plugin no configured checkout lists: no summary, and no line about it.
+    config.write_text("ATLAS_MACHINE=box-a\n")
+    report, manifest, made = run_with("unlisted", ["tide-check"], ["plain"], "yes")
+    check((made.exists(), "Summary for the repository" in report, manifest.get("summary")), (False, False, None),
+          "no configured checkout: nothing written in any plugin folder")
+    shutil.rmtree(folder)
 
 
 def plugin_eval_checks(tmp, repo):
@@ -2527,6 +2613,7 @@ def main():
         base, env, cases, gate = runner_cli(tmp, repo)
         killed_run(tmp, base, env, cases, gate)
         results_paths(tmp, repo, base, env)
+        summary_checks(tmp, repo)
         plugin_eval_checks(tmp, repo)
         judge_checks(tmp)
         check(git_state(decoy), untouched, "with git pointed at another repository by the environment, that repository is untouched")

@@ -497,6 +497,81 @@ def derived(out, manifest, spec, rows, failed, comparisons):
     write_jsonl(out / "derived" / "pairs.jsonl", compared)
 
 
+SUMMARY = "atlas-compound-eval-summary/1"
+VERSION_KEYS = ("kind", "ref", "id", "plugin_version", "dirty")  # never a path, nor a commit: the scrub reads a commit as an id
+
+
+def summary(manifest, spec, rows, failed, comparisons, checks):
+    """The run as a repository may keep it: names, pass rates, scores and cost. Never a transcript,
+    an answer, a case's text, a path or a commit; the machine is its tag."""
+    module = scorers.get(spec["scorer"])
+    by_case, by_version = defaultdict(list), defaultdict(list)
+    for r in rows:
+        by_case[(r["case"], r["agent"], r["version"])].append(r["metrics"])
+        by_version[(r["agent"], r["version"])].append(r["metrics"])
+    errors = Counter((r["agent"], r["version"]) for r in failed)
+    rate = lambda group: round(sum(bool(m["passed"]) for m in group) / len(group), 4)
+    cases = defaultdict(lambda: defaultdict(dict))
+    for (case, agent, version), group in sorted(by_case.items()):
+        cases[case][agent][version] = dict(trials=len(group), passed=sum(bool(m["passed"]) for m in group), pass_rate=rate(group),
+                                           scores={name: fn(group) for name, fn in module.COLUMNS})
+    totals = defaultdict(dict)
+    for (agent, version), group in sorted(by_version.items()):
+        costs = [m["cost_usd"] for m in group if m.get("cost_usd") is not None]
+        usage = [m.get("usage") or {} for m in group]
+        totals[agent][version] = dict(trials=len(group), passed=sum(bool(m["passed"]) for m in group), pass_rate=rate(group),
+                                      errors=errors[(agent, version)], cost_usd=round(sum(costs), 4) if costs else None,
+                                      input_tokens=sum(u.get("input_tokens", 0) for u in usage),
+                                      output_tokens=sum(u.get("output_tokens", 0) for u in usage))
+    return dict(format=SUMMARY, run_id=manifest["run_id"], date=manifest.get("started"), plugin=manifest["plugin"],
+                suite=manifest.get("suite"), machine=manifest.get("machine"), harness=manifest.get("harness"),
+                status=manifest.get("status"), complete=manifest.get("complete"), reps=manifest.get("reps"),
+                baseline=manifest["baseline"], primary=manifest["primary"],
+                versions={name: {k: v[k] for k in VERSION_KEYS if v.get(k) is not None} for name, v in manifest["versions"].items()},
+                agents={name: dict(cli=a.get("cli"), model=a.get("model")) for name, a in manifest["agents"].items()},
+                cases=json.loads(json.dumps(cases)), totals=json.loads(json.dumps(totals)),
+                verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"], wins=c["wins"],
+                               losses=c["losses"], ties=c["ties"], p=c["p"], flips=c["flips"]) for c in comparisons],
+                gates={v: {name: ok for name, ok, _ in rows_} for v, rows_ in checks.items()})
+
+
+def write_summary(data):
+    """Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the configured
+    checkout, after the feedback tool's scrub, which checks issue text the same way: a blocked hit,
+    or a scrub that cannot run, writes nothing. Never committed or pushed: the user commits the file
+    with the change. Returns the report's line, or None for a plugin no configured checkout lists."""
+    source = cc.plugin_source(data["plugin"])
+    if not source:
+        return None
+    if not data["complete"]:
+        return "not written: the run is not complete"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "feedback" / "tools"))
+    import feedback as fb
+    run_id = data["run_id"]
+    try:
+        if Path(run_id).name != run_id or run_id.startswith("."):
+            raise ValueError(f"{run_id!r} is not a file name")
+        # The machine tag is allowed in the summary, and the scrub blocks machine names: it is checked without it.
+        shown = json.dumps({k: v for k, v in data.items() if k != "machine"}, indent=2)
+        blocked, review = fb.scrub([(None, shown)], fb.Target(source[0], source[1], data["plugin"]))
+        if blocked:
+            return "NOT WRITTEN: the feedback scrub blocks it: " + "; ".join(str(h).strip() for h in blocked)
+        folder = source[0]
+        for part in (".compound", "evals", "results"):
+            folder = folder / part
+            if folder.is_symlink():
+                raise ValueError(f"{folder} is a link")
+            folder.mkdir(exist_ok=True)
+        target = folder / f"{run_id}.json"
+        with tempfile.NamedTemporaryFile("w", dir=folder, prefix=".summary-", suffix=".tmp", delete=False) as tmp:
+            tmp.write(json.dumps(data, indent=2) + "\n")
+        os.replace(tmp.name, target)
+    except (fb.Stop, cc.ConfigError, OSError, ValueError) as exc:
+        return f"NOT WRITTEN: {exc}"
+    note = f"{target} (no transcript, case text or path: commit it with the change; nothing commits it for you)"
+    return note + ("; check these first: " + "; ".join(str(h).strip() for h in review) if review else "")
+
+
 def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline=None, primary=None,
            extra_report=None, final=False):
     """Score a results folder: derived rows, report, verdict. Nothing is written unless this
@@ -568,12 +643,6 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     lines = report(manifest, spec, rows, failed, smoke, comparisons)
     if judge:
         lines += judges(out, manifest, {c["id"]: c for c in spec["cases"]}, rows)
-    lines += closing(manifest, comparisons, checks)
-    markdown = "\n".join(lines)
-    (out / "report.md").write_text(markdown)
-    if extra_report:
-        with Path(extra_report).open("x") as extra:  # never an existing file, even one made meanwhile
-            extra.write(markdown)
     have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed if not m.get("synthetic")}
     # Complete means every planned trial has a result and the run itself recorded its end-of-run
     # verification. Scoring a run that was cut before that never promotes it.
@@ -590,6 +659,16 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
                                  flips=c["flips"]) for c in comparisons if c["agent"] == manifest["primary"]],
                   gates={v: [dict(gate=name, passed=ok, detail=detail) for name, ok, detail in rows_]
                          for v, rows_ in checks.items()})
+    note = write_summary(summary(dict(manifest, **fields), spec, rows, failed, comparisons, checks))
+    if note:
+        fields["summary"] = str(note.split(" (")[0]) if not note.startswith(("NOT", "not")) else note
+        lines += [f"Summary for the repository: {note}", ""]
+    lines += closing(manifest, comparisons, checks)
+    markdown = "\n".join(lines)
+    (out / "report.md").write_text(markdown)
+    if extra_report:
+        with Path(extra_report).open("x") as extra:  # never an existing file, even one made meanwhile
+            extra.write(markdown)
     current = load_json(out / "manifest.json")
     current.update(fields)
     write_json(out / "manifest.json", current)

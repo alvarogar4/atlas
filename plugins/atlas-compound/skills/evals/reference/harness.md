@@ -158,8 +158,17 @@ The default results folder is the plugin's private folder, `<checkout>/.compound
 | `cases_sha256`, `cases_sha256_end`, `versions_changed` | The end-of-run check: the cases file at the start and at the end, and the versions whose copy changed during the run. A run that never reached this check is not complete |
 | `smoke`, `disabled`, `user_skill_copies` | The smoke results, the plugin ids switched off, and the user-scope skill folders that hold a copy of one of the plugin's skills |
 | `baseline`, `primary`, `verdicts`, `gates` | The decision, as in the report |
+| `summary` | The path of the run's summary for the repository (below), or why it was not written |
 
 A trial's statuses: `ok`, `error` (the CLI failed, or the reason is `session`, `isolation` or `evidence`: an `ok` marker whose record or file listing is gone), `timeout`, `quota` (the provider refused for lack of balance or rate), `skipped` (its smoke check failed). Everything but `ok` is an infra failure: counted, shown, and left out of the pairs.
+
+### The summary for the repository
+
+When a run of a plugin whose checkout is in the Atlas config is complete, scoring also writes `<plugin folder>/.compound/evals/results/<run-id>.json` in that checkout (its main checkout, like the results folder). It holds the run id, the start date, the plugin, the suite, the machine tag, the versions (name, kind, and the ref, installed id or plugin version), the agents with their CLI version and model, the pass rates and the scorer's scores per case id, agent and version, the totals with errors, tokens and cost, the verdicts and the gates. It never holds a transcript, an answer, a case's text or prompt, a path or a commit: the feedback tool's scrub reads a commit hash as an id.
+
+Before it is written, the text goes through the same scrub the feedback tool runs on an issue (`feedback.py scrub`), with the machine tag left out, since that tag is allowed here. A blocked hit, or a scrub that cannot run (an `ATLAS_COMPOUND_SCRUB` list that cannot be read), writes nothing. The report says either way, on the line `Summary for the repository:`, with the items to check when the scrub only flags some. An incomplete run writes no summary.
+
+The file is yours to commit, with the pull request that changes the plugin. Nothing in the harness commits it, stages it or pushes it. A copy of a version leaves `.compound/evals/results/` out, and so does the `path:` version's uncommitted-changes check: a summary is output, and writing one changes no version. `claude plugin eval` reads a case from a folder that holds `case.yaml` or `prompt.md` (its help text, Claude Code 2.1.337), so the summaries are never taken for cases.
 
 Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `agent`, `model` (the model that answered that trial), `version`, `case`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, then the scorer's metrics, cost and tokens as flat columns.
 
