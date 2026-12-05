@@ -45,7 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import suite as suites
 import versions as vs
-from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, TELEMETRY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
+from agents import (AGENTS, DEFAULT_MODEL, HARNESS, READ_TOOLS, SKILLS_ONLY, TELEMETRY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
                     evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
 from versions import git
 
@@ -804,9 +804,10 @@ def capture(argv, cwd, env, base, timeout, stop, journal=None):
 
 
 def smoke_ok(answer, calls, skill, folder, agent="claude", cwd=None):
-    """The named skill resolves inside the version under test, and only there. Codex and Grok list
-    no plugins, so for them a path in the answer is not enough: a tool call must have read that
-    version's SKILL.md. For the no-plugin arm (folder None) the check is the opposite: there is an
+    """The named skill resolves inside the version under test, and only there. Codex, Grok and
+    Antigravity list no plugins, so for them a path in the answer is not enough: a tool call must
+    have read that version's SKILL.md (a read tool's path in Grok and Antigravity, a read program's
+    operand in Codex's shell). For the no-plugin arm (folder None) the check is the opposite: there is an
     answer, and the skill cannot be loaded from anywhere."""
     paths = {os.path.expanduser(p) for p in re.findall(r"""(?:^|[\s(`"'])(~?/[^\n`"'<>]*?/SKILL\.md)(?=$|[\s)`"',.;])""", answer)
              if Path(p).parent.name == skill}
@@ -820,7 +821,10 @@ def smoke_ok(answer, calls, skill, folder, agent="claude", cwd=None):
     if len(paths) != 1 or not inside(Path(paths.pop())):
         return False
     if canonical(agent) in SKILLS_ONLY:
-        read = [Path(os.path.expanduser(p)) for c in loads for p in skill_paths(c, skill)]
+        # Grok and Antigravity have a read tool: its path argument is the evidence. Codex reads files
+        # only through its shell, so there the evidence is a read program's own operand (shell_reads).
+        read = [Path(os.path.expanduser(p)) for c in loads for p in skill_paths(c, skill)
+                if canonical(agent) == "codex" or c["tool"].lower() in READ_TOOLS]
         return any(inside(p if p.is_absolute() else Path(cwd or ".") / p) for p in read)
     return True
 

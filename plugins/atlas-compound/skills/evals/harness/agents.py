@@ -20,7 +20,6 @@ SKILLS_ONLY = ("codex", "grok", "antigravity")
 CODEX_TALK = ("agent_message", "reasoning", "error", "todo_list")  # stream items that are no tool call
 SHELL = ("bash", "command_execution", "run_terminal_command", "run_command")
 READ_TOOLS = ("read", "read_file", "view_file")
-READERS = r"(?:cat|head|tail|less|bat|nl|sed)\b"
 # The first harness named the Claude Code agent after its model; `agy` is Antigravity's CLI.
 ALIASES = {"opus": "claude", "agy": "antigravity"}
 DEFAULT_MODEL = {"claude": "opus"}
@@ -334,20 +333,92 @@ def classify(call):
     return "other"
 
 
-def skill_paths(call, skill):
-    """The paths of that skill's SKILL.md that a call reads: the argument of a read tool, or of a
-    command that prints a file (cat, head, sed...). A listing or a search of the path reads nothing."""
-    tool = call["tool"].lower()
-    target = r"""(?:^|(?<=[\s"'=(<>]))((?:[^\s"'=;&|()<>]*/)?""" + re.escape(skill) + r"""/SKILL\.md)(?=$|[\s"';&|)])"""
-    if tool in READ_TOOLS:
-        return re.findall(target, call["input"])
-    if tool not in SHELL:
+READ_KEYS = ("file_path", "path", "target_file", "Path", "AbsolutePath", "TargetFile", "file")  # the path argument of a read tool
+READ_PROGRAMS = ("cat", "head", "tail", "less", "more", "bat", "nl", "sed")
+VALUED = {"head": ("-n", "-c"), "tail": ("-n", "-c"), "sed": ("-l",), "nl": ("-b", "-d", "-f", "-h", "-i", "-n", "-s", "-v", "-w")}
+
+
+def shell_reads(command):
+    """The files a shell line hands to a program that prints one (cat, head, sed...), as that
+    program's own operands: the line is split as the shell splits it, so a comment, an option's
+    value, sed's script, a quoted program text of another command and an output redirection's
+    target are no file read. A path after `cd <folder>` earlier in the line is taken from there."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
+        lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, "#"  # a line break ends a command
+        words = list(lexer)
+    except ValueError:
         return []
-    found = []
-    for part in re.split(r"[;&|\n]+", unwrap(call["input"])):
-        if re.match(r"\s*(?:\(\s*)?(?:(?:command|env)\s+)?(?:/[\w./-]*/)?" + READERS, part):
-            found += re.findall(target, part)
+    found, folder, command_ = [], None, []
+
+    def flush():
+        nonlocal folder
+        while command_ and re.fullmatch(r"[A-Za-z_]\w*=.*", command_[0]) or command_[:1] in (["command"], ["env"]):
+            command_.pop(0)
+        if not command_:
+            return
+        program = Path(command_[0]).name
+        if program == "cd" and len(command_) == 2:
+            folder = command_[1]
+        if program not in READ_PROGRAMS:
+            return
+        operands, script, skip, after_options = [], program == "sed", None, False
+        for i, word in enumerate(command_[1:], 1):
+            if skip:
+                if skip in ("-e", "-f", "--expression", "--file"):
+                    script = False
+                skip = None
+                continue
+            if set(word) <= set("<>&") and set(word) & set("<>"):
+                skip = "<" if "<" in word else ">"
+                if "<" in word and i + 1 < len(command_):
+                    operands.append(command_[i + 1])  # a file on the program's input is read too
+                continue
+            if word == "--":
+                after_options = True
+                continue
+            if word.startswith("-") and len(word) > 1 and not after_options:
+                if program == "sed" and (word in ("-e", "-f", "--expression", "--file") or word.startswith(("--expression=", "--file="))):
+                    script = False
+                    skip = word if "=" not in word else None
+                elif word in VALUED.get(program, ()):
+                    skip = word
+                continue
+            if script:
+                script = False  # sed's first operand is its script, when no -e or -f gave one
+                continue
+            operands.append(word)
+        for word in operands:
+            path = os.path.expanduser(word)
+            found.append(path if path.startswith("/") or not folder else str(Path(os.path.expanduser(folder)) / path))
+
+    for word in words:
+        if word and set(word) <= set("();|&\n"):  # ; && || | & ( ) and line breaks end a command
+            flush()
+            command_ = []
+        else:
+            command_.append(word)
+    flush()
     return found
+
+
+def skill_paths(call, skill):
+    """The paths of that skill's SKILL.md that a call reads: the path argument of a read tool, or
+    an operand of a shell command that prints a file (shell_reads). A listing or a search of the
+    path, a comment or a word inside another command's text reads nothing."""
+    tool = call["tool"].lower()
+    target = re.compile(r"(?:.*/)?" + re.escape(skill) + r"/SKILL\.md")
+    if tool in READ_TOOLS:
+        try:
+            args = json.loads(call["input"])
+        except ValueError:
+            return []
+        paths = [args.get(key) for key in READ_KEYS] if isinstance(args, dict) else []
+    elif tool in SHELL:
+        paths = shell_reads(unwrap(call["input"]))
+    else:
+        return []
+    return [p for p in paths if isinstance(p, str) and target.fullmatch(p)]
 
 
 def loads_skill(call, skill):

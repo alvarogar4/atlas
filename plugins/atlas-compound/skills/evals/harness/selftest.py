@@ -1069,6 +1069,23 @@ def config_checks(tmp, new):
           "codex: a read that failed")
     check(run.smoke_ok(str(linked), [call("command_execution", f"cat {tmp}/repo/skills/tally/SKILL.md", exit_code=0)], "tally", new["folder"], "codex", home / "trial"), False,
           "codex: a read of another copy")
+    # Only a real read counts: not a comment, an output redirection, sed's script, another program's quoted text, or a word
+    # beside a read tool's own path. Grok and Antigravity have a read tool: a shell line is no evidence there.
+    for agent, tool, text in [
+            ("codex", "command_execution", f"cat /dev/null # {linked}"), ("codex", "command_execution", f"cat /dev/null > {linked}"),
+            ("codex", "command_execution", f"sed -n '{linked}' /dev/null"), ("codex", "command_execution", f"python3 -c 'print(\"{linked}\")'"),
+            ("codex", "command_execution", f"head -n 1 /dev/null; echo {linked}"), ("codex", "command_execution", f"cat /dev/null\necho {linked}"),
+            ("codex", "command_execution", f"cat /dev/null 2>&1 >{linked}"), ("codex", "command_execution", f"/bin/zsh -lc 'cat /dev/null # {linked}'"),
+            ("grok", "run_terminal_command", f"cat {linked}"), ("antigravity", "run_command", f"cat {linked}"),
+            ("grok", "read_file", json.dumps(dict(target_file="/dev/null", note=str(linked))))]:
+        check(run.smoke_ok(str(linked), [call(tool, text, exit_code=0)], "tally", new["folder"], agent, home / "trial"), False,
+              f"{agent}: no read of the file in {text!r}")
+    for text in [f"cat < {linked}", f"cd {linked.parent.parent} && sed -n 1,80p tally/SKILL.md", f"head -n 5 {linked} 2>/dev/null | tail -1",
+                 f"sed -e 1p -- {linked}"]:
+        check(run.smoke_ok(str(linked), [call("command_execution", text, exit_code=0)], "tally", new["folder"], "codex", home / "trial"), True,
+              f"codex: a read of the version's SKILL.md in {text!r}")
+    check(run.smoke_ok(str(linked), [call("read_file", json.dumps(dict(Path=str(linked))), exit_code=0)], "tally", new["folder"], "antigravity",
+                       home / "trial"), True, "antigravity: its read tool on the version's SKILL.md")
     check(run.smoke_ok("", [], "tally", None), False, "no plugin: an empty answer is no evidence of anything")
     stray = tmp / "home/.agents/skills/tally"
     stray.mkdir(parents=True)
@@ -1583,7 +1600,9 @@ if prompt.startswith("Load the skill"):
     path = str((Path.cwd() if agent == "antigravity" else Path.cwd().parent) / ".agents/skills" / skill / "SKILL.md")
     answer = "NONE" if plugin_dir == "None" else path
     if plugin_dir != "None" and agent != "claude" and not (gate / "unread").exists():
-        calls.append(("Bash", "cat " + path, "# skill"))
+        # Codex reads with its shell; Grok and Antigravity with their read tool.
+        calls.append(("Bash", "cat " + path, "# skill") if agent == "codex" else
+                     ("read_file", dict(target_file=path) if agent == "grok" else dict(Path=path), "# skill"))
     if (gate / "smoke").exists() and version == "pr":
         answer = f"/tmp/foreign/{skill}/SKILL.md"
 elif prompt.startswith("Reply with the single word READY"):
@@ -1631,7 +1650,8 @@ elif agent == "antigravity":
     events.append(dict(event="result", result=dict(conversation_id="c", status="SUCCESS", response=answer, usage=dict(input_tokens=103, output_tokens=24))))
 else:
     for i, (tool, args, output) in enumerate(calls):
-        events.append(dict(type="tool_call", toolCallId=f"c{i}", toolName="run_terminal_command", rawInput=dict(command=args)))
+        events.append(dict(type="tool_call", toolCallId=f"c{i}", toolName="run_terminal_command" if isinstance(args, str) else tool,
+                           rawInput=dict(command=args) if isinstance(args, str) else args))
         events.append(dict(type="tool_call_update", toolCallId=f"c{i}", status="completed", rawOutput=dict(stdout=output, exit_code=0)))
     events.append(dict(type="text", data=answer))
     events.append(dict(type="end", stopReason="end_turn"))
