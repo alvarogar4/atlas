@@ -734,7 +734,8 @@ def test_views(tmp: Path):
         "  select * from w /* nested /* comment; */ still */ -- a comment at the end\n;\n"
         "CREATE VIEW bad_bind AS SELECT no_such_column FROM events;\n"
         "CREATE VIEW after_bad AS SELECT 1 AS one;\n"
-        "CREATE VIEW budgets AS SELECT run_id, budget FROM eval_runs;\n", encoding="utf-8")
+        "CREATE VIEW budgets AS SELECT run_id, budget FROM eval_runs;\n"
+        "CREATE VIEW sibling AS SELECT one FROM after_bad;\n", encoding="utf-8")
     hostile = (f"COPY events TO '{made[0]}'", f"ATTACH '{made[1]}' AS x", "PRAGMA enable_profiling", "SET enable_external_access=true",
                f"CREATE VIEW peek AS SELECT * FROM read_csv('{secret}')", f"CREATE VIEW peek_text AS SELECT content FROM read_text('{secret}')",
                f"CREATE VIEW peek_json AS SELECT * FROM read_json('{secret}')",
@@ -772,8 +773,9 @@ def test_views(tmp: Path):
     check(len(lines), 18, "one line per statement or plugin skipped, nothing else")
     loaded = rows("SELECT schema_name || '.' || view_name AS v FROM duckdb_views() WHERE NOT internal AND schema_name <> 'main' ORDER BY v")
     check([r["v"] for r in loaded], ["demo_views.after_bad", "demo_views.budgets", "demo_views.dup", "demo_views.greeting",
-                                   "demo_views.hidden", "demo_views.per_agent", "personal.mine"], "the views loaded, each in its own schema")
+                                   "demo_views.hidden", "demo_views.per_agent", "demo_views.sibling", "personal.mine"], "the views loaded, each in its own schema")
     check(rows("SELECT n FROM personal.mine"), [{"n": 1}], "your own view, in `personal`, can use a plugin's")
+    check(rows("SELECT one FROM demo_views.sibling"), [{"one": 1}], "a view names a view of its own schema by its bare name")
     check(rows("SELECT budget FROM demo_views.budgets"), [{"budget": 3}], "a view checked on empty tables sees the same columns")
     check(rows("SELECT count(*) AS n FROM events"), [{"n": 0}], "a statement hidden after a view never ran: events is there")
     for sql in ("SELECT * FROM demo_views.peek", f"SELECT * FROM read_csv('{secret}')", f"SELECT content FROM read_text('{secret}')"):
