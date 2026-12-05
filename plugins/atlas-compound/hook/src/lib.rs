@@ -2,6 +2,7 @@
 //! Python module of the plugin (named in its first line); the parity selftest (hook/selftest.py)
 //! checks that the two write the same bytes.
 pub mod config;
+pub mod copies;
 pub mod hook;
 pub mod lookup;
 pub mod paths;

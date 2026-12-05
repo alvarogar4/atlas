@@ -91,7 +91,7 @@ pub fn stamp() -> String {
 
 // --- which harness, which repository -------------------------------------------------------
 
-fn agent_of(event: &Dict) -> &'static str {
+pub fn agent_of(event: &Dict) -> &'static str {
     if event.contains("conversationId") { return "antigravity" }
     if event.contains("hookEventName") { return "grok" }
     let rollout = event.get("transcript_path").and_then(|v| v.str()).is_some_and(|t| basename(t).starts_with("rollout-"));

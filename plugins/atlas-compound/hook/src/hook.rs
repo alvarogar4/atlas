@@ -74,7 +74,7 @@ pub enum Outcome { Done, Python }
 pub static READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// main(): everything Python does after its own start, in the same order.
-pub fn main(config_path: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
+pub fn main(config_path: &str, plugin: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
     let config = Config::new(config_path);
     if config.read_key("ATLAS_COMPOUND_LOG")?.as_deref() != Some("1") { return Ok(Outcome::Done) }
     if config.needs_python() { return Ok(Outcome::Python) }
@@ -84,6 +84,7 @@ pub fn main(config_path: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
     if raw.len() > INPUT_MAX { return Ok(Outcome::Done) }
     let Ok(V::Dict(event)) = loads(&raw, true) else { return Ok(Outcome::Done) };
     drop(raw);
+    if crate::copies::steps_aside(&event, crate::record::agent_of(&event), plugin) { return Ok(Outcome::Done) }
     let machine = config.machine()?;
     let mut brain = || -> Result<Option<Brain>, Abort> {
         let Some(folder) = config.read_key("ATLAS_BRAIN_PATH")? else { return Ok(None) };

@@ -1541,6 +1541,109 @@ def test_concurrency(tmp: Path):
     check((len(burst), sorted(int(r["tool_use_id"][1:]) for r in burst)), (32, list(range(32))), "32 hooks at once: 32 whole records in one file")
 
 
+def make_copies(root: Path, versions: dict) -> dict:
+    """Copies of this plugin, as an agent installs them: {name: (version, folder)}."""
+    made = {}
+    for name, version in versions.items():
+        folder = root / name / "atlas-compound" / version
+        shutil.copytree(HERE.parent, folder, ignore=shutil.ignore_patterns("target", "__pycache__", ".compound"))
+        for manifest in (folder / ".claude-plugin" / "plugin.json", folder / ".antigravity-plugin" / "plugin.json"):
+            manifest.write_text(manifest.read_text(encoding="utf-8").replace('"version": "1.0.0"', f'"version": "{version}"'), encoding="utf-8")
+        made[name] = (version, folder)
+    return made
+
+
+def claude_record(home: Path, copies: dict, enabled: dict, scopes: dict = None) -> None:
+    """installed_plugins.json and settings.json in a scratch ~/.claude, as Claude Code writes them."""
+    plugins = {}
+    for name, (version, folder) in copies.items():
+        entry = {"scope": "user", "installPath": str(folder), "version": version, "installedAt": "2030-01-02T03:04:05.000Z"}
+        entry.update((scopes or {}).get(name, {}))
+        plugins.setdefault(f"atlas-compound@{name}", []).append(entry)
+    (home / ".claude" / "plugins").mkdir(parents=True, exist_ok=True)
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": plugins}), encoding="utf-8")
+    (home / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {f"atlas-compound@{k}": v for k, v in enabled.items()}}),
+                                                    encoding="utf-8")
+
+
+def test_copies(tmp: Path):
+    """Two enabled copies of the plugin: the newest writes, the other steps aside; one version twice: exactly one writes."""
+    import log_copies as lc
+    root = tmp / "copies"
+    copies = make_copies(root, {"old": "1.0.0", "new": "1.2.0", "twin": "1.2.0", "dev": "1.10.0"})
+    folder = lambda name: str(copies[name][1])
+    home = tmp / "copies-home"
+    event = {"hook_event_name": "PostToolUse", "session_id": "copies", "cwd": str(tmp), "tool_name": "Bash",
+             "tool_use_id": "t1", "tool_input": {"command": "echo hi"}}
+    check([lc.version_key(v) < lc.version_key(w) for v, w in (("1.0.0", "1.2.0"), ("1.9.0", "1.10.0"), ("1.0", "1.0.0"),
+                                                               ("1.0.0-rc1", "1.0.0-rc2"), ("2.0.0", "10.0.0"))], [True] * 5,
+          "versions compare part by part, numbers by value")
+    old_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "CODEX_HOME")}
+    try:
+        os.environ.update(HOME=str(home))
+        for k in ("CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "CODEX_HOME"):
+            os.environ.pop(k, None)
+        aside = lambda name, agent="claude", ev=event: lc.steps_aside(ev, agent, folder(name))
+        check((aside("old"), aside("new")), (False, False), "no record of any copy: every copy writes")
+        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True})
+        check((aside("old"), aside("new"), aside("old", "grok"), aside("old", "codex")), (True, False, True, False),
+              "claude: the older of two enabled copies steps aside, the newer writes (grok reads the same record)")
+        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": False})
+        check((aside("old"), aside("new")), (False, False), "claude: a newer copy that is not enabled does not count")
+        claude_record(home, {k: copies[k] for k in ("new", "twin")}, {"new": True, "twin": True})
+        check(sorted((aside("new"), aside("twin"))), [False, True], "claude: one version twice: exactly one writes")
+        check(aside("new") == (os.path.realpath(folder("new")) > os.path.realpath(folder("twin"))), True,
+              "claude: of one version twice, the folder whose real path sorts first writes")
+        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True},
+                      {"new": {"scope": "project", "projectPath": str(tmp / "elsewhere")}})
+        check(aside("old"), False, "claude: a project install of another project does not count")
+        (tmp / "proj" / ".claude").mkdir(parents=True)
+        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": False},
+                      {"new": {"scope": "project", "projectPath": str(tmp / "proj")}})
+        (tmp / "proj" / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@new": True}}))
+        check((aside("old", ev=dict(event, cwd=str(tmp / "proj"))), aside("old")), (True, False),
+              "claude: a project's settings enable its own install, for that project only")
+        os.environ["CLAUDE_PROJECT_DIR"] = str(tmp / "proj")
+        check(aside("old"), True, "claude: CLAUDE_PROJECT_DIR names the project when it is set")
+        os.environ.pop("CLAUDE_PROJECT_DIR")
+        claude_record(home, {k: copies[k] for k in ("old",)}, {"old": True})
+        check(aside("dev"), False, "a copy the record does not show, newer than the one it shows: writes")
+        check(aside("old"), False, "and the one it shows writes too: it cannot know (a documented limit)")
+        (home / ".claude" / "plugins" / "installed_plugins.json").write_text("{not json")
+        check(aside("old"), False, "an unreadable record: the copy writes")
+        # Codex: its config's switch, and the version folders of its cache.
+        codex = home / ".codex"
+        for market, name in (("m1", "old"), ("m2", "new")):
+            shutil.copytree(copies[name][1], codex / "plugins" / "cache" / market / "atlas-compound" / copies[name][0])
+        (codex / "config.toml").write_text('model = "x"\n[plugins."atlas-compound@m1"]\nenabled = true\n\n'
+                                          '[plugins . "atlas-compound@m2" ]  # newer\n  enabled = true\n[other]\nenabled = false\n')
+        cached = lambda market, name: str(codex / "plugins" / "cache" / market / "atlas-compound" / copies[name][0])
+        check((lc.steps_aside(event, "codex", cached("m1", "old")), lc.steps_aside(event, "codex", cached("m2", "new"))), (True, False),
+              "codex: the older of two enabled copies steps aside")
+        (codex / "config.toml").write_text('[plugins."atlas-compound@m2"]\nenabled = false\n[plugins."atlas-compound@m1"]\nenabled = true\n')
+        check(lc.steps_aside(event, "codex", cached("m1", "old")), False, "codex: a copy switched off does not count")
+        # Antigravity: the user's plugin folder and the workspace's.
+        work = tmp / "agy-work"
+        shutil.copytree(copies["new"][1], home / ".gemini" / "config" / "plugins" / "atlas-compound")
+        shutil.copytree(copies["old"][1], work / ".agents" / "plugins" / "atlas-compound")
+        agy = {"conversationId": "c", "hookEventName": "PostToolUse", "cwd": str(work), "workspacePaths": [str(work)]}
+        check((lc.steps_aside(agy, "antigravity", str(work / ".agents" / "plugins" / "atlas-compound")),
+               lc.steps_aside(agy, "antigravity", str(home / ".gemini" / "config" / "plugins" / "atlas-compound"))), (True, False),
+              "antigravity: the workspace's older copy steps aside for the user's newer one")
+    finally:
+        for k, v in old_env.items():
+            os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+    # The whole hook, both copies on one event: one line.
+    for pair, want in ((("old", "new"), 1), (("new", "twin"), 1)):
+        box = Box(tmp, f"copies-{'-'.join(pair)}")
+        claude_record(box.root / "home", {k: copies[k] for k in pair}, {k: True for k in pair})
+        for name in pair:
+            done = subprocess.run(["sh", str(copies[name][1] / "scripts" / "log-hook.sh")], input=json.dumps(event).encode(),
+                                  env=box.env(), capture_output=True, timeout=30, cwd="/")
+            check((done.returncode, done.stdout, done.stderr), (0, b"", b""), "a copy's hook exits 0 and prints nothing")
+        check(len(records(box.data)), want, f"two enabled copies ({' and '.join(pair)}) on one event: exactly one line")
+
+
 def test_machines(tmp: Path):
     """The machine tag is in the path and in every record, so two machines' trees never collide."""
     trees = {}
@@ -1728,6 +1831,7 @@ def main(argv: list):
         test_files(tmp)
         test_malformed(tmp)
         test_concurrency(tmp)
+        test_copies(tmp)
         test_machines(tmp)
         test_statusline(tmp)
         replayed = None

@@ -10,7 +10,7 @@ by asking this Python about every code point.
 
 src/python.rs holds the data of the Python modules themselves, taken from the imported modules
 rather than copied by hand: the redaction rules (every pattern as the regex engine sees it), the
-patterns, caps and name lists of log_record, log_lookup, compound_config and log_hook.
+patterns, caps and name lists of log_record, log_lookup, log_copies, compound_config and log_hook.
 
 The parity selftest runs --check, so a Python with other tables, or a change to the Python
 modules that was not carried over, is noticed.
@@ -29,6 +29,7 @@ PLUGIN = HOOK.parent
 sys.path[:0] = [str(PLUGIN / "scripts"), str(PLUGIN / "skills" / "setup" / "tools")]
 
 import compound_config as cc  # noqa: E402
+import log_copies  # noqa: E402
 import log_hook  # noqa: E402
 import log_lookup  # noqa: E402
 import log_record  # noqa: E402
@@ -177,6 +178,13 @@ def python() -> str:
     # urllib.parse refuses a netloc that NFKC normalization would give one of these characters
     bad = [c for c in range(0x80, LAST + 1) if any(x in unicodedata.normalize("NFKC", chr(c)) for x in "/?#@:")]
     lines.append("pub static NETLOC_BAD: &[u32] = &[" + ",".join(f"{c:#x}" for c in bad) + "];")
+    c = log_copies
+    const("COPIES_NAME", "&str", rs(c.NAME))
+    const("COPIES_CAP", "usize", c.CAP)
+    const("COPIES_WORKSPACES", "usize", c.WORKSPACES)
+    const("COPIES_MANIFESTS", "&[&str]", strs(c.MANIFESTS))
+    for name in ("VERSION", "TABLE", "ENABLED"):
+        const(f"RE_COPIES_{name}", "&str", rs(getattr(c, name).pattern))
     const("INPUT_MAX", "usize", log_hook.INPUT_MAX)
     const("DEADLINE", "u64", log_hook.DEADLINE)
     return "\n".join(lines) + "\n"

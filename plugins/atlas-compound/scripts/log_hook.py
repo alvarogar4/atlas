@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "setup" / "tools")]
 
 import compound_config as cc
+import log_copies
 import log_lookup
 import log_record
 
@@ -128,6 +129,8 @@ def main(config: Path, stream) -> None:
     event = json.loads(raw)
     if not isinstance(event, dict):
         return
+    if log_copies.steps_aside(event, log_record.agent_of(event), str(HERE.parent)):
+        return  # the agent runs another enabled copy of the plugin, a newer one, and that copy logs the event
     machine = cc.machine(env=False, path=config)
     record = log_record.build(event, machine, brain=lambda: brain_of(config))
     line = log_record.encode(record) if record else None

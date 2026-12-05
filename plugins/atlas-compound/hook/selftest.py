@@ -905,6 +905,52 @@ def test_concurrency(native: Path, tmp: Path):
     check((raw.split(b"\n")[:-1].count(b""), raw.count(b"\n")), (0, 192), "native and Python hooks at once on one file: 192 lines, none empty")
 
 
+def test_copies(native: Path, tmp: Path):
+    """Two enabled copies of one version, natively: exactly one writes, the one Python picks; a record
+    that names a newer copy makes this one step aside, natively as in Python."""
+    copies = base.make_copies(tmp / "native-copies", {"left": version(), "right": version()})
+    folders = [copies["left"][1], copies["right"][1]]
+    event = {"hook_event_name": "PostToolUse", "session_id": "copies", "cwd": "/", "tool_name": "Bash", "tool_use_id": "t1",
+             "tool_input": {"command": "echo hi"}}
+
+    def run(box, folder, ev, py_half):
+        argv = [sys.executable, "-I", str(folder / "scripts" / "log_hook.py"), str(box.cfg)] if py_half else [str(native), str(box.cfg), str(folder)]
+        return subprocess.run(argv, input=json.dumps(ev).encode(), env=box.env(), capture_output=True, timeout=30, cwd="/").returncode
+
+    scenarios = []
+    box = base.Box(tmp, "copies-twins")
+    base.claude_record(box.root / "home", copies, {"left": True, "right": True})
+    scenarios.append((box, folders, event, "claude: one version twice", [0, 1]))
+    box = base.Box(tmp, "copies-newer")
+    base.claude_record(box.root / "home", dict(copies, right=("1.0.1", copies["right"][1])), {"left": True, "right": True})
+    scenarios.append((box, folders[:1], event, "claude: the record names a newer copy", [0]))
+    box = base.Box(tmp, "copies-codex")
+    codex = box.root / "home" / ".codex"
+    cached = [codex / "plugins" / "cache" / market / "atlas-compound" / version() for market in ("m1", "m2")]
+    for folder in cached:
+        shutil.copytree(copies["left"][1], folder)
+    (codex / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n[plugins."atlas-compound@m2"]\nenabled = true\n')
+    scenarios.append((box, cached, dict(event, turn_id="t"), "codex: one version in two marketplaces", [0, 1]))
+    box = base.Box(tmp, "copies-agy")
+    work = box.root / "work"
+    placed = [box.root / "home" / ".gemini" / "config" / "plugins" / "atlas-compound", work / ".agents" / "plugins" / "atlas-compound"]
+    for folder in placed:
+        shutil.copytree(copies["left"][1], folder)
+    agy = {"conversationId": "c-copies", "hookEventName": "PostToolUse", "cwd": str(work), "workspacePaths": [str(work)],
+           "toolCall": {"name": "run_command", "args": {}}}
+    scenarios.append((box, placed, agy, "antigravity: a user copy and a workspace copy", [0, 1]))
+    for box, runs, ev, label, want in scenarios:
+        wrote = {}
+        for folder in runs:
+            for py_half in (False, True):
+                before = len(base.records(box.data))
+                check(run(box, folder, ev, py_half), 0, f"{label}: exits 0")
+                wrote[(str(folder), py_half)] = len(base.records(box.data)) - before
+        native_choice = [wrote[(str(f), False)] for f in runs]
+        check(native_choice, [wrote[(str(f), True)] for f in runs], f"{label}: the native hook and Python make the same choice")
+        check(sorted(native_choice), want, f"{label}: the copies that write")
+
+
 # --- main ------------------------------------------------------------------------------------------
 
 def main(argv: list):
@@ -937,6 +983,7 @@ def main(argv: list):
         test_selection(native, tmp)
         test_config_swap(native, tmp)
         test_concurrency(native, tmp)
+        test_copies(native, tmp)
     if failures:
         print("\n".join(f"FAILED: {f}" for f in failures), file=sys.stderr)
         sys.exit(f"selftest FAILED ({len(failures)} checks failed, {checks} passed)")
