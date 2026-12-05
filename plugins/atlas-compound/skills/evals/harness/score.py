@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scorers
 import suite as suites
 import versions as vs
-from agents import SHELL, TERMINAL, agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl
+from agents import SHELL, TERMINAL, agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl, write_text
 from versions import cc
 from scorers import med, pct
 
@@ -683,7 +683,7 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
         fields["summary"] = written[1]
     lines += closing(manifest, comparisons, checks)
     markdown = "\n".join(lines)
-    (out / "report.md").write_text(markdown)
+    write_text(out / "report.md", markdown)  # a link there is replaced, never written through
     if extra_report:
         with Path(extra_report).open("x") as extra:  # never an existing file, even one made meanwhile
             extra.write(markdown)

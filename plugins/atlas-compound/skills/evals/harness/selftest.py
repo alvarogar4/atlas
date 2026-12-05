@@ -211,7 +211,14 @@ def scoring(tmp):
     check({p: p.read_bytes() for p in kept} == kept, True, "and writes nothing")
     sha = agents.load_json(out / "manifest.json")["cases_sha256_end"]
     run.update(out, cases_sha256_end="0" * 64)
+    # A report.md that is a link (a results folder someone sent you) is replaced, never written through.
+    target = tmp / "tracked-file.md"
+    target.write_text("someone's file\n")
+    (out / "report.md").unlink(missing_ok=True)
+    (out / "report.md").symlink_to(target)
     score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE)
+    check((target.read_text(), (out / "report.md").is_symlink(), (out / "report.md").read_text().startswith("# Eval report")),
+          ("someone's file\n", False, True), "a linked report.md is replaced by the report, and what it pointed at is untouched")
     check([g["gate"] for g in agents.load_json(out / "manifest.json")["gates"]["pr"] if not g["passed"]],
           ["Cases file unchanged"], "a cases file that changed during the run fails its gate")
     run.update(out, cases_sha256_end=sha)
@@ -1119,6 +1126,20 @@ def recovery(tmp):
         check(work.exists(), False, "work area, exported versions and credentials removed")
     for bad in (["/abs"], ["../up"], [".git/config"], ["missing"]):
         raises(ValueError, lambda: run.hide_paths(workspace, out, bad, journal), f"refuse to hide {bad}")
+    # A journal copied from another results folder names that folder's paths: nothing is done with them here.
+    copied = tmp / "output-copy"
+    run.hide_paths(workspace, out, ["keys"], run.Journal(out, work))
+    shutil.copytree(out, copied, symlinks=True)
+    for entry in [None, dict(action="hide", path=str(tmp / "elsewhere/notes"), saved=str(copied / "hidden/keys"), stage=run.STAGE + "0" * 32),
+                  dict(action="hide", path=str(private), saved=str(copied / "hidden/keys"), stage="keys")]:
+        if entry:
+            agents.write_json(copied / "journal.json", [entry])
+        with patch.object(run.LOG, "error") as said:
+            check((run.Journal(copied, work).undo(), os.path.lexists(private), (out / "hidden/keys/gold.md").is_file()), (False, False, True),
+                  f"a journal entry that is not this folder's own is not acted on: {entry and entry['path']}")
+            check("Not an entry of this results folder" in str(said.call_args_list), True, "and the user is told why")
+    shutil.rmtree(copied)
+    check((run.Journal(out, work).undo(), (private / "gold.md").read_text()), (True, "original"), "the folder's own journal still undoes it")
     # Credentials go first, even when the journal never recorded the work area.
     (work / "codexhome-pr").mkdir(parents=True)
     (work / "codexhome-pr/auth.json").write_text("{}")
@@ -1132,7 +1153,7 @@ def recovery(tmp):
     check((tmp / "not-a-work-area").is_dir(), True, "and stays")
     (out / "journal.json").write_text("[]")
     journal = run.Journal(out, work)
-    journal.add("hide", path=private, saved=out / "hidden/keys", stage=".test-stage")
+    journal.add("hide", path=private, saved=out / "hidden/keys", stage=run.STAGE + "0" * 32)
     check(journal.undo(), True, "crash before mutation")
     run.hide_paths(workspace, out, ["keys/gold.md"], journal)
     gold = private / "gold.md"

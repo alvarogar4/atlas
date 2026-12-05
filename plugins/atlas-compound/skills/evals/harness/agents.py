@@ -384,6 +384,20 @@ def write_json(path, data):
             Path(tmp.name).unlink(missing_ok=True)
 
 
+def write_text(path, text):
+    """Publish a text file by renaming a complete copy into place: a link at `path` is replaced,
+    never written through."""
+    path = Path(path)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp",
+                                     delete=False) as tmp:
+        try:
+            tmp.write(text)
+            tmp.flush()
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
 def write_jsonl(path, rows):
     path = Path(path)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:

@@ -24,7 +24,7 @@ import compound_config as cc
 import run as harness
 import score
 import versions as vs
-from agents import HARNESS, agent_env, load_json, now, write_jsonl
+from agents import HARNESS, agent_env, load_json, now, write_jsonl, write_text
 
 SUITE = "plugin-eval"
 RESULT = "aggregate-result.json"
@@ -183,7 +183,7 @@ def import_result(out, plugin, name, version, exit_code=None, started=None):
     for v in verdicts:
         lines += [f"**{v['label']}**: `{name}` against the baseline `none` on claude. Cases: {v['wins']} won, "
                   f"{v['losses']} lost, {v['ties']} tied. Reason: {v['reason']}.", ""]
-    (out / "report.md").write_text("\n".join(lines))
+    write_text(out / "report.md", "\n".join(lines))
     return manifest
 
 

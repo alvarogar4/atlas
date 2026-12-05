@@ -502,8 +502,27 @@ class Journal:
             write_json(self.path, self.entries)
         return not pending and not self.homes()
 
+    def ours(self, e):
+        """Refuse a `hide` or `index` entry that is not this results folder's own: its kept copy must
+        be in this folder's hidden/ (for `hide`, under the relative path of the file it stands for,
+        with a staging name this harness makes). A journal copied from another results folder names that
+        folder's paths, and is never acted on here."""
+        saved, path = Path(e["saved"]), Path(e["path"])
+        try:
+            rel = saved.relative_to(self.out / "hidden")
+        except ValueError:
+            rel = None
+        good = (rel is not None and rel.parts and ".." not in rel.parts and path.is_absolute() and ".." not in path.parts
+                and (e["action"] != "hide" or (path.parts[-len(rel.parts):] == rel.parts
+                                               and re.fullmatch(re.escape(STAGE) + "[0-9a-f]{32}", str(e.get("stage", ""))))))
+        if not good:
+            raise ValueError(f"Not an entry of this results folder (was its journal copied from another one?): {e['action']} "
+                             f"{e['saved']}. If no run of yours holds that file, remove the entry from {self.path}")
+
     def undo_one(self, e):
         action, path = e["action"], Path(e["path"])
+        if action in ("hide", "index"):
+            self.ours(e)
         if action == "work":
             if path != self.work or path.parent.name != "eval-work":
                 raise ValueError(f"Not the work area of this results folder: {path}")
@@ -1469,6 +1488,8 @@ def main(argv=None):
     if out.stat().st_uid != os.getuid():
         sys.exit(f"Run stopped: {out} belongs to another user")
     out.chmod(0o700)
+    if (out / "progress.log").is_symlink():
+        sys.exit(f"Run stopped: {out / 'progress.log'} is a link; the run log is never written through one")
     record = logging.FileHandler(out / "progress.log")
     record.setFormatter(logging.Formatter("%(message)s"))
     logging.getLogger().addHandler(record)
