@@ -106,13 +106,19 @@ When the log goes on, its step 4 offers the native build of the hook, which need
 
 ### 7. Status line
 
-Only in Claude Code. Offer it once: a status line with how full the context window is and the session's short id, the id the log files are named by. It reads what Claude Code sends it and nothing else, and talks to no server. Say what a yes writes: one key, `statusLine`, in Claude Code's user settings. **Stop and wait.** On a yes:
+Only in Claude Code and Antigravity. Offer it once: a status line with how full the context window is and the session's short id, the id the log files are named by. It reads what the agent sends it and nothing else, and talks to no server. Say what a yes writes: one key, `statusLine`, in Claude Code's user settings, or in Antigravity's `~/.gemini/antigravity-cli/settings.json` (with `enabled` set). **Stop and wait.** On a yes, in Claude Code:
 
 ```bash
 {CONFIG} statusline on
 ```
 
-It refuses to replace a status line the user already has: report that line as it is, and leave it. `{CONFIG} statusline off` removes this one, and only this one. The line points at the installed copy of the plugin: after an update, run `statusline on` again. If it does not show, start a new session.
+In Antigravity:
+
+```bash
+{CONFIG} statusline on antigravity
+```
+
+It refuses to replace a status line the user already has: report that line as it is, and leave it. `{CONFIG} statusline off` (with `antigravity` in Antigravity) removes this one, and only this one. The line points at the installed copy of the plugin: after an update, run `statusline on` again. If it does not show, start a new session.
 
 ### 8. DuckDB
 

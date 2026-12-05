@@ -375,6 +375,22 @@ def main():
         settings.unlink()
         done = subprocess.run([sys.executable, "-I", str(alone / "compound_config.py"), "statusline", "on"], env=env, capture_output=True, text=True)
         check((done.returncode, settings.exists()), (1, False), "statusline on without the plugin's script: refused, nothing written")
+        # Antigravity's status line: the same object, with `enabled`, in its CLI's settings under the (scratch) home.
+        agy = Path(env["HOME"]) / ".gemini" / "antigravity-cli" / "settings.json"
+        ours = {"type": "command", "command": f'"{script}"', "enabled": True}
+        check((run("statusline", "on", "antigravity").returncode, json.loads(agy.read_text()), oct(agy.stat().st_mode & 0o777), settings.exists()),
+              (0, {"statusLine": ours}, "0o600", False), "statusline on antigravity: its own settings file, private; Claude Code's untouched")
+        agy.write_text(json.dumps({"theme": "dark", "statusLine": {"type": "command", "command": '"/x/plugins/atlas-compound/scripts/statusline.sh"', "enabled": False}}))
+        check((run("statusline", "on", "antigravity").returncode, json.loads(agy.read_text())), (0, {"theme": "dark", "statusLine": ours}),
+              "statusline on antigravity: another copy of ours is replaced and switched on, other keys kept")
+        check(run("statusline", "on", "antigravity").stdout.startswith("unchanged"), True, "statusline on antigravity twice: unchanged")
+        check((run("statusline", "off", "antigravity").returncode, json.loads(agy.read_text())), (0, {"theme": "dark"}), "statusline off antigravity: only ours goes")
+        foreign = json.dumps({"statusLine": {"type": "command", "command": "~/bin/agy-line.sh", "enabled": True, "stack_with_default": True}})
+        agy.write_text(foreign)
+        check((run("statusline", "on", "antigravity").returncode, run("statusline", "off", "antigravity").returncode, agy.read_text()), (1, 1, foreign),
+              "another Antigravity status line is never replaced or removed")
+        check((run("statusline", "on", "codex").returncode, run("statusline", "on", "antigravity", "x").returncode), (2, 2), "no other target")
+        check(sorted(p.name for p in agy.parent.iterdir()), ["settings.json"], "no temporary file left")
         del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 

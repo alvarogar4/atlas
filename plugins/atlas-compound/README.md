@@ -10,7 +10,7 @@ The improvement loop for agent plugins. You notice that a skill did something wr
 | `feedback` | Saves one observation about how an agent, a skill or a plugin behaved as a GitHub issue in that plugin's repository plus a private entry with the session's context | "Save this as feedback: the skill skipped the review step" |
 | `improve` | Turns open feedback into a change: finds the file to fix, edits it on a branch and opens a pull request that closes the issue. Never merges | "Apply the pending feedback" |
 | `status` | Lists what is open: entries by status, drafts that were never saved, issues without an entry on this machine | "What feedback is pending?" |
-| `evals` | Designs, runs, scores and decides evals for any plugin: versions against each other in Claude Code, Codex and Grok, or one version with `claude plugin eval` | "Did this branch make the skill better?" |
+| `evals` | Designs, runs, scores and decides evals for any plugin: versions against each other in Claude Code, Codex, Grok and Antigravity, or one version with `claude plugin eval` | "Did this branch make the skill better?" |
 | `analytics` | Answers questions over the session and tool-call log, the eval runs and the feedback entries with DuckDB | "Which skills did I never load this month?" |
 | `memory-review` | Takes a read-only inventory of memory files and instruction files, proposes to keep, fix, promote, merge or delete each item, and applies only what you approve | "Review my memories" |
 
@@ -23,6 +23,15 @@ claude plugin install atlas-compound --marketplace alvarogar4/atlas
 ```
 
 Inside a session, once the marketplace is added: `/plugin install atlas-compound@atlas-marketplace`. Then run `/atlas-compound:setup`.
+
+In Antigravity, install the plugin from a clone of this repository, then switch it on:
+
+```bash
+agy plugin install /path/to/atlas/plugins/atlas-compound
+agy plugin enable atlas-compound
+```
+
+The plugin carries its own Antigravity manifest and hooks file in `.antigravity-plugin/`. `agy plugin import` also brings over a plugin that Claude Code installed, with its skills and hooks. Then ask the agent to set up atlas-compound. The `install` and `enable` commands are taken from Antigravity's documentation (checked 2026-12-05) and have not been tried here.
 
 | Needs | For |
 | --- | --- |
@@ -37,7 +46,7 @@ Inside a session, once the marketplace is added: `/plugin install atlas-compound
 
 Three things, and only when you run the skill that makes them, all to the GitHub repository of the plugin they are about: the issue that `feedback` creates through `gh`; the branch that `improve` pushes with git, whose commits carry the author and committer name and email your git configuration gives them, like any commit you push; and the pull request that `improve` then opens through `gh`. A push also runs the repository's own pre-push hook, as any push you make does, and a Git LFS hook can upload files of its own; the `feedback` skill's `reference/privacy.md` lists what the check does not cover. `setup`, `status`, `feedback` and `improve` also read from GitHub (your login, the repository's visibility, its issues and pull requests) and `improve` fetches the repository, before anything is written.
 
-Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok), which talk to their own services as they do in any session, with OpenTelemetry export to any collector switched off (a run stops when a managed settings file turns it on; a device-management policy is not read), and `--judge` sends each task, its expected answer, both answers and excerpts of the tool calls to the judge models. `memory-review` can promote an item into your notes, which the notes skill may commit and push to your own remote; it says so before you approve. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
+Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok, Antigravity), which talk to their own services as they do in any session, with OpenTelemetry export to any collector switched off (a run stops when a managed settings file turns it on; a device-management policy is not read; Antigravity runs on your own settings, and only the `OTEL_*` variables are kept from it), and `--judge` sends each task, its expected answer, both answers and excerpts of the tool calls to the judge models. `memory-review` can promote an item into your notes, which the notes skill may commit and push to your own remote; it says so before you approve. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
 
 The issue, the commits and the pull request carry nothing private. A tool checks every text exactly as it is sent (the issue, each commit's message, the lines it adds and its file names, the branch name, the pull request) and blocks on home folders, email addresses, tokens and credential fields, ids, addresses and the words of your own private list; a file it cannot read as text stops the push. Then the agent checks the text against a written list. When the repository is not private, what would go out is shown to you first, and nothing is sent until you say yes to exactly that.
 
@@ -103,10 +112,11 @@ The hook is Python. When `cargo` is there, `log on` also offers to build its nat
 | Claude Code | Nothing more: the hook runs in the background of each event, except the session end, which runs in the foreground; its work stops 2 seconds after Python or the native hook starts |
 | Codex | Codex runs a plugin's hooks only after you trust them in `/hooks`, and asks again after the plugin updates |
 | Grok | Grok runs them once the plugin is trusted, in the foreground of each event. Grok also loads a plugin that Claude Code installed, hook included, with no Grok install of its own |
+| Antigravity | Nothing more once the plugin is installed and enabled. Antigravity runs a plugin's hooks in the foreground: each tool call waits for the hook before it runs. The plugin ships its own Antigravity manifest and hooks file |
 
 ## Status line
 
-Optional, in Claude Code only: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what Claude Code sends it and nothing else, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings, and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one. It comes with the plugin only: skills installed alone have no status line.
+Optional, in Claude Code and Antigravity: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what the agent sends it and nothing else, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings or in Antigravity's (`~/.gemini/antigravity-cli/settings.json`), and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one. It comes with the plugin only: skills installed alone have no status line.
 
 ## Evals for any plugin
 
@@ -128,7 +138,7 @@ The seven skills load as standard Agent Skills in Codex, Grok and others. Instal
 bunx skills add alvarogar4/atlas --skill setup --skill feedback --skill improve --skill status --skill evals --skill analytics --skill memory-review -a codex
 ```
 
-The names are short: check first that you have no `setup` or `status` skill of your own, because the skills CLI replaces a skill of the same name. The log hook comes only with the plugin itself, not with skills installed this way.
+The names are short: check first that you have no `setup` or `status` skill of your own, because the skills CLI replaces a skill of the same name. The log hook comes only with the plugin itself, not with skills installed this way. In Antigravity, install the plugin instead (see Install).
 
 ## Next to another feedback plugin
 

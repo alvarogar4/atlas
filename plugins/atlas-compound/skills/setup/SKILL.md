@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Configures atlas-compound in the Atlas config file, with the plugin source checkouts that feedback and evals work on, this machine's tag, the data folder and the session log switch, offers Claude Code's status line, and checks GitHub access and DuckDB. Use for "set up atlas-compound", "configure compound", "add a plugin checkout for feedback", "turn the session log on", "turn the session log off", "add the status line", "why does feedback say no checkout is configured". Not for setting up the knowledge base (the second-brain skill).
+description: Configures atlas-compound in the Atlas config file, with the plugin source checkouts that feedback and evals work on, this machine's tag, the data folder and the session log switch, offers Claude Code's or Antigravity's status line, and checks GitHub access and DuckDB. Use for "set up atlas-compound", "configure compound", "add a plugin checkout for feedback", "turn the session log on", "turn the session log off", "add the status line", "why does feedback say no checkout is configured". Not for setting up the knowledge base (the second-brain skill).
 ---
 
 # Setup
@@ -16,10 +16,10 @@ It writes four things, each only after the user's OK to that thing, and nothing 
 - keys in the Atlas config file;
 - one line, `.local/`, in the `.git/info/exclude` of a checkout the user confirmed, so that git never offers the feedback entries and eval results kept there for a commit. That file belongs to the checkout alone and is never committed;
 - the data folder the user confirmed;
-- in Claude Code, when the user asks for the status line, the one key `statusLine` in Claude Code's user settings, through `compound_config.py statusline on` (and `off` to remove it).
+- in Claude Code or Antigravity, when the user asks for the status line, the one key `statusLine` in that agent's user settings, through `compound_config.py statusline on` (`statusline on antigravity` for Antigravity's `~/.gemini/antigravity-cli/settings.json`; `off` removes it).
 - when the user says yes to the native log hook, its build in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/`, through the plugin's `scripts/build-hook.sh`.
 
-It reads the config through its own tool, the catalog and the git state of each checkout, the state of `gh`, and, to propose checkouts, the list of local marketplaces the user's Claude Code keeps. It reads no other file of an agent, apart from Claude Code's user settings when the user asks for the status line.
+It reads the config through its own tool, the catalog and the git state of each checkout, the state of `gh`, and, to propose checkouts, the list of local marketplaces the user's Claude Code keeps. It reads no other file of an agent, apart from Claude Code's or Antigravity's user settings when the user asks for the status line.
 
 **`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 

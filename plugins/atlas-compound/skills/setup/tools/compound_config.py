@@ -7,7 +7,8 @@ the plugin source checkouts and what they hold, and the folders the loop writes 
     uv run --no-project --quiet python -I compound_config.py get KEY   one key (every line of a repeated key)
     uv run --no-project --quiet python -I compound_config.py set KEY VALUE [--add]
     uv run --no-project --quiet python -I compound_config.py unset KEY [VALUE]
-    uv run --no-project --quiet python -I compound_config.py statusline on|off   Claude Code's status line
+    uv run --no-project --quiet python -I compound_config.py statusline on|off [antigravity]
+                                                     Claude Code's status line, or Antigravity's
 
 Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_REPO   a plugin source checkout; repeat the line, one per checkout
@@ -500,11 +501,16 @@ def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
 OUR_STATUS_LINE = re.compile(r'"[^"]*/atlas-compound/(?:[^"/]+/)?scripts/statusline\.sh"')
 
 
-def status_line(on: bool) -> str:
+def status_line(on: bool, agent: str = "claude") -> str:
     """Set or remove `statusLine` in Claude Code's user settings (${CLAUDE_CONFIG_DIR:-~/.claude}/
-    settings.json), and nothing else in that file. Another status line is never replaced or
-    removed: only one of this plugin's, from any installed copy. Returns what was done."""
-    settings = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
+    settings.json) or, for `antigravity`, in Antigravity's CLI settings (~/.gemini/antigravity-cli/
+    settings.json, where the object also carries `enabled`), and nothing else in that file. Another
+    status line is never replaced or removed: only one of this plugin's, from any installed copy.
+    Returns what was done."""
+    if agent == "antigravity":
+        settings = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+    else:
+        settings = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
     if settings.is_symlink():
         settings = settings.resolve(strict=True)
     try:
@@ -519,6 +525,8 @@ def status_line(on: bool) -> str:
         raise ConfigError(f"{settings} already has another status line; not replacing it. Remove it there first if you want this one")
     script = Path(__file__).resolve().parents[3] / "scripts" / "statusline.sh"
     wanted = {"type": "command", "command": f'"{script}"'} if on else None
+    if on and agent == "antigravity":
+        wanted["enabled"] = True
     if on and not (script.is_file() and OUR_STATUS_LINE.fullmatch(wanted["command"])):
         raise ConfigError(f"No status line script at {script}: it comes with the atlas-compound plugin, not with its skills alone")
     if current == wanted or (not on and current is None):
@@ -584,8 +592,8 @@ def main(argv: list) -> int:
                 # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/
                 ensure_ignored(Path(argv[2]).expanduser() / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
             print(write_key(argv[1], argv[2], add=bool(argv[3:])))
-        elif argv[:1] == ["statusline"] and argv[1:] in (["on"], ["off"]):
-            print(status_line(argv[1] == "on"))
+        elif argv[:1] == ["statusline"] and argv[1:2] in (["on"], ["off"]) and argv[2:] in ([], ["antigravity"]):
+            print(status_line(argv[1] == "on", "antigravity" if argv[2:] else "claude"))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
             print(remove_key(argv[1], argv[2] if len(argv) == 3 else None))
         else:

@@ -1,6 +1,7 @@
 #!/bin/sh
 # The status line for Claude Code: how full the context window is, and the session's short id.
-# Opt-in: the setup skill writes it into Claude Code's settings when the user asks. It reads the
+# Antigravity's documentation says it sends the same fields, so it serves there too.
+# Opt-in: the setup skill writes it into the agent's settings when the user asks. It reads the
 # JSON Claude Code sends on stdin, prints one line, and reads or writes nothing else: no file, no
 # network. Started the way the log hook starts its Python (see log-hook.sh): from /, with no
 # interpreter or uv config the environment names.
