@@ -471,18 +471,19 @@ def safe_name(text: str, limit: int = 64) -> str:
 # --- command line --------------------------------------------------------------------------
 
 def show() -> dict:
+    """What the config file says, never what a shell exports: setup confirms its writes with it."""
     cfg = config_path()
-    data, data_from = data_source()
-    info = {"config": str(cfg), "config_exists": cfg.is_file(), "machine": machine(),
-            "machine_from": "ATLAS_MACHINE" if read_key("ATLAS_MACHINE") else "host name",
-            "log": read_key("ATLAS_COMPOUND_LOG", env=False) == "1",  # the hook reads the file only
+    data, data_from = data_source(env=False)
+    info = {"config": str(cfg), "config_exists": cfg.is_file(), "machine": machine(env=False),
+            "machine_from": "ATLAS_MACHINE" if read_key("ATLAS_MACHINE", env=False) else "host name",
+            "log": read_key("ATLAS_COMPOUND_LOG", env=False) == "1",
             "data": str(data), "data_from": data_from,
-            "cases": read_key("ATLAS_COMPOUND_CASES"), "scrub": read_key("ATLAS_COMPOUND_SCRUB"),
+            "cases": read_key("ATLAS_COMPOUND_CASES", env=False), "scrub": read_key("ATLAS_COMPOUND_SCRUB", env=False),
             "repos": [], "missing_repos": []}
-    for value in read_keys("ATLAS_COMPOUND_REPO"):
+    for value in read_keys("ATLAS_COMPOUND_REPO", env=False):
         if not Path(value).expanduser().is_dir():
             info["missing_repos"].append(value)
-    for repo in repos():
+    for repo in repos(env=False):
         info["repos"].append({"path": str(repo), "github": github_repo(repo), "catalog": catalog_state(repo),
                               "plugins": {n: str(p) for n, p in sorted(catalog(repo).items())}})
     return info

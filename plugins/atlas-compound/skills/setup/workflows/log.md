@@ -14,7 +14,7 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/tools/compound_config.py"
 
 Explain the log in these two lines, then ask:
 
-- It records, in files on this computer, that a session started and ended and each tool call: which tool, whether it worked, how long it took and a short redacted summary of its arguments, plus the length of each prompt and the name of a typed command.
+- It records, in files on this computer, that a session started and ended and each tool call: which tool, whether it worked, how long it took and a short redacted summary of its arguments (a file's path, a command line, a search pattern, the first line of a failed command's error), plus the length of each prompt and the name of a typed command; with a notes folder configured, also the phrases searched in it and the paths of the notes read.
 - It never records the text of a prompt, a tool's output, a file's content, an environment value or the transcript, and nothing is uploaded.
 
 ## Process

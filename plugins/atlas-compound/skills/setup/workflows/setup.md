@@ -49,7 +49,7 @@ Show each candidate with the plugins its catalog lists, its GitHub repository an
 Keep the list of the checkouts the user confirmed in this run: step 5 asks about those, and no others.
 
 - A candidate that `{CHECK}` calls a linked worktree: add the main checkout it names, never the worktree.
-- A candidate inside an agent's plugin store: never add it. Ask where the checkout of its source is.
+- A candidate inside an agent's plugin store: never add it. Ask where the checkout of its source is; with none, say that `feedback` needs a clone of the plugin's source repository and `improve` needs push rights to it.
 - A configured line that `{CHECK}` reports as missing: ask whether to remove it (`{CONFIG} unset ATLAS_COMPOUND_REPO <path>`).
 
 ### 3. Machine tag

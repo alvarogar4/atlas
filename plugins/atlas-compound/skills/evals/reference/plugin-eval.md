@@ -106,7 +106,7 @@ Every version is a copy in the work area, like in the harness: a `ref:` is expor
 
 ```bash
 uv run --no-project --quiet python -I "{SKILL_DIR}/harness/plugin_eval.py" --plugin tide-desk \
-  --version example=path:"{SKILL_DIR}/examples/tide-desk" --out /tmp/tide-desk-eval --max-cost-usd 1 --trust-plugin
+  --version example=path:"{SKILL_DIR}/examples/tide-desk" --max-cost-usd 1 --trust-plugin
 ```
 
 Copy its shape for a suite of your own, in your plugin's `evals/` folder. The example lives under `examples/` so that it is never taken for an eval of this plugin.

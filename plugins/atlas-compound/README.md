@@ -1,6 +1,6 @@
 # atlas-compound
 
-The improvement loop for agent plugins. You notice that a skill did something wrong, you save that as feedback, an agent turns the feedback into a pull request, and an eval tells you whether the change made the plugin better. It works on any plugin you have the source of: an Atlas plugin, your team's, your own.
+The improvement loop for agent plugins. You notice that a skill did something wrong, you save that as feedback, an agent turns the feedback into a pull request, and an eval tells you whether the change made the plugin better. It works on any plugin you have a clone of the source of: an Atlas plugin, your team's, your own. Improvements go to that clone's own repository, so `improve` needs push rights to it.
 
 ## Skills
 
@@ -26,7 +26,8 @@ Inside a session, once the marketplace is added: `/plugin install atlas-compound
 
 | Needs | For |
 | --- | --- |
-| [uv](https://docs.astral.sh/uv/) and Git | Every tool of the plugin |
+| [uv](https://docs.astral.sh/uv/) and Git | Every tool of the plugin (`evals` needs Python 3.11 or later, which uv can install for you) |
+| A clone of the plugin's source repository, and push rights to it | `feedback` needs the clone; `improve` pushes its branch there |
 | The GitHub CLI, `gh`, logged in | `feedback`, `improve`, `status` |
 | The [DuckDB](https://duckdb.org) command line (`brew install duckdb` on macOS) | `analytics` |
 | The CLI of each agent you want to measure, signed in | A live run of `evals` |
@@ -71,6 +72,10 @@ Feedback about a plugin of the first goes to the first checkout and its GitHub r
 <data folder>/
   logs/<machine>/<YYYY-MM>/<session>.jsonl   the session and tool-call log
   evals/<plugin>/<machine>/<run-id>/         eval runs of a plugin none of your checkouts lists
+${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
+  memory-review/<machine>/                   the copies memory-review takes before a change
+  eval-runs/                                 the register of eval runs in progress, for cleanup after a crash
+${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/   the work area of a running eval, with the copied sign-ins; emptied when it ends
 ```
 
 The tools make sure Git ignores `.local/` before they write there (through the checkout's own `.git/info/exclude` when no rule covers it), and refuse a folder Git could commit.
@@ -102,11 +107,11 @@ The harness takes the plugin, its versions and the cases as inputs, so a new plu
 
 ```bash
 uv run --no-project --quiet python -I skills/evals/harness/run.py \
-  --plugin tide-desk --versions base=ref:origin/main new=path:/path/to/tide-desk none \
+  --plugin pier-notes --versions base=ref:origin/main new=path:/path/to/pier-notes none \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
 
-A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place; the plugin's repository is never written to. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag, how each agent is isolated and where that stops.
+A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place; the plugin's repository is never written to, apart from the results under its `.local/` and, when no rule covers that folder yet, the one `.local/` line the tools add to its `.git/info/exclude`. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag, how each agent is isolated and where that stops.
 
 ## In other agents
 

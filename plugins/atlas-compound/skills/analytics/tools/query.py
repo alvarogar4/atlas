@@ -268,7 +268,7 @@ def log_files(logs: Path, since=None) -> list:
 def sources() -> dict:
     """Every folder the tables are built from, whether it exists yet or not."""
     try:
-        data = cc.data_dir(create=False)
+        data = cc.data_dir(env=False, create=False)  # where the log hook writes: it reads the file only
         plugins = cc.plugins()
         repos = cc.repos()
         machine = cc.machine(env=False)  # as the log hook reads it: an ATLAS_MACHINE exported in a shell is not this machine's tag

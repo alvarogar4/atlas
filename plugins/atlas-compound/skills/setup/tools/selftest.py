@@ -313,6 +313,10 @@ def main():
         del env["ATLAS_COMPOUND_LOG"]
         shown = json.loads(run("show").stdout)
         check((shown["machine"], shown["machine_from"], shown["log"]), ("box-e", "ATLAS_MACHINE", False), "cli show")
+        env["ATLAS_MACHINE"], env["ATLAS_COMPOUND_DATA"] = "box-x", str(tmp / "exported")
+        shown = json.loads(run("show").stdout)
+        check((shown["machine"], shown["data"] != str(tmp / "exported")), ("box-e", True), "show reads the file, not what a shell exports")
+        del env["ATLAS_MACHINE"], env["ATLAS_COMPOUND_DATA"]
         check(run("nonsense").returncode, 2, "cli usage")
     print(f"selftest ok ({checks} checks)")
 
