@@ -35,8 +35,9 @@ def raises(kind, call, label):
 
 
 def git(folder, *args):
+    # Never the caller's repository: inside a git hook GIT_DIR and GIT_INDEX_FILE point at it.
     subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-                   check=True, capture_output=True)
+                   check=True, capture_output=True, env=cc.git_env())
 
 
 def main():
@@ -60,6 +61,24 @@ def main():
         check(cc.read_keys("ATLAS_MACHINE"), ["box-a", "box-b"], "export form and CRLF")
         check(cc.read_keys("ATLAS_COMPOUND_REPO"), [str(tmp / "home/one"), "/two"], "repeated key, ~/ expanded, no prefix match")
         check(cc.read_key("ATLAS_EMPTY"), None, "an empty value is no value")
+        switch = tmp / "switch.env"
+        switch.write_text("ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=\n")
+        check(cc.read_key("ATLAS_COMPOUND_LOG", path=switch), None, "the last line wins, an empty one too: the key is off")
+        marked = tmp / "marked.env"
+        marked.write_bytes(b"\xef\xbb\xbfATLAS_MACHINE=box-m\r\nATLAS_OTHER=caf\xe9\r\n")
+        check(cc.read_key("ATLAS_MACHINE", path=marked), "box-m", "a byte-order mark does not hide the first key")
+        cc.write_key("ATLAS_NEW", "v", path=marked)
+        check(marked.read_bytes(), b"\xef\xbb\xbfATLAS_MACHINE=box-m\r\nATLAS_OTHER=caf\xe9\r\nATLAS_NEW=v\r\n",
+              "a write keeps the bytes and line ends of every other line")
+        cc.write_key("ATLAS_MACHINE", "box-n", path=marked)
+        check(marked.read_bytes().startswith(b"\xef\xbb\xbfATLAS_MACHINE=box-n\r\nATLAS_OTHER=caf\xe9\r\n"), True, "replacing the first line keeps the mark")
+        sourced = tmp / "sourced.env"
+        sourced.write_text("export ATLAS_MACHINE=box-s\n")
+        cc.write_key("ATLAS_MACHINE", "box-t", path=sourced)
+        check(sourced.read_text(), "export ATLAS_MACHINE=box-t\n", "a line that had export keeps it")
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(tmp / "pipe.env")
+            raises(cc.ConfigError, lambda: cc.read_key("ATLAS_MACHINE", path=tmp / "pipe.env"), "a named pipe is refused, not waited on")
         os.environ["ATLAS_MACHINE"] = "from-env"
         check(cc.read_key("ATLAS_MACHINE"), "from-env", "an exported variable wins")
         check(cc.read_key("ATLAS_MACHINE", env=False), "box-b", "hooks read the file only")
@@ -76,7 +95,10 @@ def main():
             locked.chmod(0o600)
 
         # Writing: one line changes, the rest stays; --add appends once.
+        cfg.chmod(0o640)
         cc.write_key("ATLAS_MACHINE", "box-c")
+        check(cfg.stat().st_mode & 0o777, 0o640, "set keeps the mode of the file")
+        cfg.chmod(0o600)
         text = cfg.read_text()
         check(text.count("ATLAS_MACHINE"), 1, "set replaces every line of the key by one")
         check("# comment\nATLAS_BRAIN_PATH=/b\n" in text and "ATLAS_COMPOUND_REPOSITORY=/no" in text, True, "other lines kept")
@@ -86,6 +108,36 @@ def main():
         check(cc.remove_key("ATLAS_COMPOUND_REPO", "/two"), 1, "remove one value")
         check(cc.read_keys("ATLAS_COMPOUND_REPO"), [str(tmp / "home/one"), "/three"], "after remove")
         raises(ValueError, lambda: cc.write_key("ATLAS_MACHINE", "a\nb"), "one line per value")
+        raises(ValueError, lambda: cc.write_key("ATLAS_MACHINE", "a\rb"), "no carriage return in a value")
+        cfg.chmod(0o640)
+        cc.remove_key("ATLAS_COMPOUND_REPO", "/three")
+        check((cfg.stat().st_mode & 0o777, "ATLAS_BRAIN_PATH=/b" in cfg.read_text(), [p.name for p in tmp.glob(".env.*")]),
+              (0o640, True, []), "remove keeps the mode and the other lines, and leaves no temporary file")
+        cfg.chmod(0o600)
+        # A config that is a link (kept in a synced folder, say): the target changes, the link stays.
+        target = tmp / "synced" / "atlas.env"
+        target.parent.mkdir()
+        target.write_text("ATLAS_MACHINE=box-l\n")
+        link = tmp / "link.env"
+        link.symlink_to(target)
+        cc.write_key("ATLAS_MACHINE", "box-k", path=link)
+        cc.write_key("ATLAS_COMPOUND_REPO", "/x", add=True, path=link)
+        cc.remove_key("ATLAS_COMPOUND_REPO", path=link)
+        check((link.is_symlink(), target.read_text()), (True, "ATLAS_MACHINE=box-k\n"), "set and unset write through a link")
+        dangling = tmp / "dangling.env"
+        dangling.symlink_to(tmp / "nowhere" / "atlas.env")
+        raises(cc.ConfigError, lambda: cc.read_key("ATLAS_MACHINE", path=dangling), "a link to nothing is not an empty config")
+        raises(cc.ConfigError, lambda: cc.write_key("ATLAS_MACHINE", "x", path=dangling), "and is not replaced by a write")
+        check(dangling.is_symlink(), True, "the dangling link is left alone")
+        # Several writers at once: no line is lost.
+        shared = tmp / "shared.env"
+        shared.write_text("ATLAS_KEEP=1\n")
+        tool = str(Path(cc.__file__))
+        writers = [subprocess.Popen([sys.executable, "-I", tool, "set", "ATLAS_COMPOUND_REPO", f"/r{i}", "--add"],
+                                    env=dict(os.environ, ATLAS_CONFIG=str(shared)), stdout=subprocess.DEVNULL) for i in range(12)]
+        check([w.wait() for w in writers], [0] * 12, "twelve writers at once")
+        check((sorted(cc.read_keys("ATLAS_COMPOUND_REPO", path=shared)), cc.read_key("ATLAS_KEEP", path=shared)),
+              (sorted(f"/r{i}" for i in range(12)), "1"), "every writer's line is there")
         fresh = tmp / "new" / "atlas.env"
         cc.write_key("ATLAS_MACHINE", "box-d", path=fresh)
         check((fresh.read_text(), fresh.stat().st_mode & 0o777), ("ATLAS_MACHINE=box-d\n", 0o600), "new file is private")
@@ -105,10 +157,12 @@ def main():
         (market / ".claude-plugin").mkdir(parents=True)
         (market / "plugins/alpha/.claude-plugin").mkdir(parents=True)
         (market / "beta-plugin").mkdir()
+        (market / "plugins/atlas-compound").mkdir()
         (market / ".claude-plugin/marketplace.json").write_text(json.dumps({"name": "m", "plugins": [
             {"name": "alpha", "source": "./plugins/alpha"}, {"name": "beta", "source": "./beta-plugin"},
             {"name": "atlas-compound", "source": "./plugins/atlas-compound"},
-            {"name": "remote", "source": {"source": "github", "repo": "o/r"}}, {"name": "outside", "source": "../elsewhere"}]}))
+            {"name": "remote", "source": {"source": "github", "repo": "o/r"}}, {"name": "outside", "source": "../elsewhere"},
+            {"name": "gone", "source": "./plugins/gone"}, {"name": "../odd", "source": "./beta-plugin"}, "not an entry"]}))
         (market / ".gitignore").write_text(".local/\n")
         git(market, "init", "-q", "-b", "main")
         git(market, "remote", "add", "origin", "git@github.com:example-owner/market.git")
@@ -125,22 +179,73 @@ def main():
                        f"ATLAS_COMPOUND_REPO={market}\n")
         check(cc.repos(), [market, single], "a worktree resolves to its main checkout; missing folders and repeats drop")
         found = cc.plugins()
-        check(sorted(found), ["alpha", "atlas-compound", "beta", "gamma"], "catalog: local sources only")
+        check(sorted(found), ["alpha", "atlas-compound", "beta", "gamma"], "catalog: local sources that exist, nothing else")
+        broken = tmp / "broken"
+        (broken / ".claude-plugin").mkdir(parents=True)
+        (broken / ".claude-plugin/marketplace.json").write_text("{ not json")
+        check((cc.catalog(broken), cc.catalog_state(broken), cc.catalog_state(market), cc.catalog_state(tmp)),
+              ({}, "invalid", "ok", "missing"), "a broken catalog lists nothing and is named as broken")
+        (broken / ".claude-plugin/marketplace.json").write_text('{"metadata": {"pluginRoot": 3}, "plugins": "x"}')
+        check(cc.catalog(broken), {}, "a catalog of the wrong shape does not crash")
         check(found["alpha"], (market / "plugins/alpha", market), "plugin source and repo")
         check(found["gamma"], (single, single), "a repository that is one plugin")
         check(cc.plugin_source("nope"), None, "unknown plugin")
+        alias = tmp / "market-alias"
+        alias.symlink_to(market)
+        check(sorted(cc.catalog(alias)), ["alpha", "atlas-compound", "beta"], "a checkout reached through a link lists the same plugins")
         check((cc.github_repo(market), cc.github_repo(single), cc.github_repo(tmp)),
               ("example-owner/market", "example-owner/gamma", None), "GitHub remote")
+        for url, want in (("git@github.com:o/r.git", "o/r"), ("https://github.com/o/r", "o/r"), ("https://github.com/o/r.git/", "o/r"),
+                          ("ssh://git@github.com:22/o/r.git", "o/r"), ("ssh://git@ssh.github.com:443/o/r", "o/r"),
+                          ("https://user:invented-pass@github.com/o/r.git", "o/r"), ("https://GitHub.com/o/r.name", "o/r.name"),
+                          ("git@github.com-work:o/r.git", "o/r"), ("git@github.com-evil.example.org:o/r", None),
+                          ("https://github.com/o/r?token=invented", None), ("https://example.org/github.com/o/r", None),
+                          ("https://github.example.org/o/r", None), ("https://notgithub.com/o/r", None),
+                          ("git@github.com:o/r/extra", None), ("/local/path/github.com/o/r", None), ("", None)):
+            check(cc.github_slug(url), want, f"remote {url!r}")
+        # The variables a git hook sets do not send these calls to another repository.
+        os.environ.update(GIT_DIR=str(single / ".git"), GIT_INDEX_FILE=str(tmp / "other-index"))
+        check((cc.main_checkout(worktree), cc.github_repo(market)), (market, "example-owner/market"), "GIT_DIR in the environment is ignored")
+        del os.environ["GIT_DIR"], os.environ["GIT_INDEX_FILE"]
 
         # .local: created private, already ignored by the repository's own rule.
         local = cc.local_dir(market / "plugins/alpha", "feedback", "box-a")
         check((local, local.is_dir(), (market / "plugins/alpha/.local").stat().st_mode & 0o777),
               (market / "plugins/alpha/.local/feedback/box-a", True, 0o700), "local dir")
         # A checkout with no ignore rule gets one in .git/info/exclude, never in a tracked file.
-        cc.local_dir(single, "evals")
+        (cc.local_dir(single, "evals") / "run.json").write_text("{}")
         check(".local/" in (single / ".git/info/exclude").read_text().splitlines(), True, "exclude line added")
-        status = subprocess.run(["git", "-C", str(single), "status", "--porcelain"], capture_output=True, text=True).stdout
-        check(".local" in status, False, "git does not offer .local for a commit")
+        status = subprocess.run(["git", "-C", str(single), "status", "--porcelain", "--untracked-files=all"],
+                                capture_output=True, text=True, env=cc.git_env()).stdout
+        check((".claude-plugin/plugin.json" in status, ".local" in status), (True, False), "git offers the plugin's files for a commit, never .local")
+        for bad in ("../up", "a/b", "..", "", "/abs"):
+            raises(ValueError, lambda: cc.local_dir(single, "evals", bad), f"a part that is not one folder name: {bad!r}")
+        check((single / "up").exists(), False, "nothing was made outside .local")
+        (single / ".local" / "escape").symlink_to(tmp)
+        raises(cc.ConfigError, lambda: cc.local_dir(single, "escape", "x"), "a link below .local is refused")
+        check((tmp / "x").exists(), False, "and nothing was made behind it")
+        (single / ".local" / "escape").unlink()
+        # Files git already tracks under the folder: refused, the ignore rule would not hide them.
+        tracked = tmp / "tracked"
+        (tracked / ".local").mkdir(parents=True)
+        (tracked / ".local" / "old.md").write_text("x")
+        git(tracked, "init", "-q", "-b", "main")
+        git(tracked, "add", "-A")
+        git(tracked, "commit", "-q", "-m", "init")
+        raises(cc.ConfigError, lambda: cc.local_dir(tracked, "feedback"), "tracked files under .local")
+        # A checkout whose exclude file is a link: never appended to.
+        linked = tmp / "linked"
+        linked.mkdir()
+        git(linked, "init", "-q", "-b", "main")
+        (linked / ".git/info").mkdir(exist_ok=True)
+        (linked / ".git/info/exclude").unlink(missing_ok=True)
+        (linked / ".git/info/exclude").symlink_to(tmp / "elsewhere-exclude")
+        raises(cc.ConfigError, lambda: cc.local_dir(linked, "feedback"), "an exclude file that is a link is not written through")
+        check(((tmp / "elsewhere-exclude").exists(), (linked / ".local").exists()), (False, False), "and nothing was written")
+        # Git not answering inside a checkout: refuse, do not guess.
+        real_git, cc._git = cc._git, lambda *a: None
+        raises(cc.ConfigError, lambda: cc.local_dir(market / "beta-plugin", "feedback"), "no answer from git inside a checkout")
+        cc._git = real_git
         cc.local_dir(single, "evals")
         check((single / ".git/info/exclude").read_text().count(".local/"), 1, "exclude line added once")
 
@@ -150,8 +255,12 @@ def main():
         check(cc.data_dir(), tmp / "elsewhere", "override")
         calls = []
         real_git, cc._git = cc._git, lambda *a: calls.append(a) or real_git(*a)
-        check((cc.data_dir(), calls), (tmp / "elsewhere", []), "a data folder that exists costs no git call (the log hook's path)")
+        check((cc.data_dir(check=False), calls), (tmp / "elsewhere", []), "check=False on a folder that exists costs no git call (the log hook's path)")
         cc._git = real_git
+        (single / "loose").mkdir()
+        cc.write_key("ATLAS_COMPOUND_DATA", str(single / "loose"))
+        raises(cc.ConfigError, cc.data_dir, "a folder that exists inside a checkout is checked too, unless the caller says it asked before")
+        check(cc.data_source(), (single / "loose", "ATLAS_COMPOUND_DATA"), "where the data folder comes from")
         cc.write_key("ATLAS_COMPOUND_DATA", str(single / "deep/new/logs"))
         raises(cc.ConfigError, cc.data_dir, "a data folder inside a checkout that git would offer for a commit is refused")
         check((single / "deep").exists(), False, "and nothing was created")
@@ -160,7 +269,7 @@ def main():
         cc.write_key("ATLAS_COMPOUND_DATA", "relative/path")
         raises(cc.ConfigError, cc.data_dir, "the override is an absolute path")
         cfg.write_text("")
-        check(cc.data_dir(), tmp / "state/atlas/compound", "fallback: the state folder")
+        check((cc.data_dir(), cc.data_source()[1]), (tmp / "state/atlas/compound", "state folder"), "fallback: the state folder")
         check(cc.safe_name("a b/c:d"), "a-b-c-d", "safe file name")
 
         # The command line.
@@ -170,6 +279,12 @@ def main():
         check(run("set", "ATLAS_MACHINE", "box-e").returncode, 0, "cli set")
         check(run("get", "ATLAS_MACHINE").stdout, "box-e\n", "cli get")
         check(run("set", "ATLAS_MACHINE", "Not Valid").returncode, 1, "cli refuses a bad machine tag")
+        check((run("set", "ATLAS_COMPOUND_DATA", str(single / "loose")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
+              (1, "\n"), "cli refuses a data folder git would commit, and writes nothing")
+        check(run("set", "ATLAS_COMPOUND_DATA", "relative").returncode, 1, "cli refuses a relative data folder")
+        env["ATLAS_COMPOUND_LOG"] = "1"
+        check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
+        del env["ATLAS_COMPOUND_LOG"]
         shown = json.loads(run("show").stdout)
         check((shown["machine"], shown["machine_from"], shown["log"]), ("box-e", "ATLAS_MACHINE", False), "cli show")
         check(run("nonsense").returncode, 2, "cli usage")

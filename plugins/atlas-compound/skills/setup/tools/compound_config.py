@@ -6,6 +6,7 @@ the plugin source checkouts and what they hold, and the folders the loop writes 
     uv run --no-project --quiet python -I compound_config.py show      what this machine resolves to
     uv run --no-project --quiet python -I compound_config.py get KEY   one key (every line of a repeated key)
     uv run --no-project --quiet python -I compound_config.py set KEY VALUE [--add]
+    uv run --no-project --quiet python -I compound_config.py unset KEY [VALUE]
 
 Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_REPO   a plugin source checkout; repeat the line, one per checkout
@@ -17,10 +18,12 @@ Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
 
 Nothing here talks to the network. Standard library only, Python 3.11 or later.
 """
+import fcntl
 import json
 import os
 import re
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,6 +33,7 @@ sys.dont_write_bytecode = True
 
 KEY = re.compile(r"[A-Z][A-Z0-9_]*\Z")
 MACHINE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}\Z")
+PLUGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")  # a plugin name is used as a folder name
 LOCAL = ".local"
 
 
@@ -41,17 +45,39 @@ def config_path() -> Path:
     return Path(os.environ.get("ATLAS_CONFIG") or Path.home() / ".config" / "atlas" / ".env").expanduser()
 
 
-def _lines(path: Path) -> list:
-    """The file's lines, or [] when there is no file. A file that exists and cannot be read is
-    an error: nobody knows what it says, so nothing may fall back to a default."""
-    if path.is_dir():
-        raise ConfigError(f"CONFIG NOT READABLE: {path} is a folder")
+def _raw(path: Path) -> list:
+    """The file's lines as bytes, without their line feed, or [] when there is no file. A file
+    that exists and cannot be read is an error: nobody knows what it says, so nothing may fall
+    back to a default. Only a regular file counts (a link to one is followed)."""
     try:
-        return path.read_text(encoding="utf-8", errors="replace").splitlines()
+        info = os.stat(path)
     except FileNotFoundError:
+        if path.is_symlink():
+            raise ConfigError(f"CONFIG NOT READABLE: {path} is a link to a file that does not exist") from None
         return []
     except OSError as exc:
         raise ConfigError(f"CONFIG NOT READABLE: {path}: {exc.strerror}") from exc
+    if not stat.S_ISREG(info.st_mode):
+        raise ConfigError(f"CONFIG NOT READABLE: {path} is not a regular file")
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ConfigError(f"CONFIG NOT READABLE: {path}: {exc.strerror}") from exc
+    lines = data.split(b"\n")
+    if lines and lines[-1] == b"":
+        lines.pop()
+    return lines
+
+
+def _text(raw: bytes) -> str:
+    """One line as text, for matching: no byte-order mark, no carriage return."""
+    return raw.decode("utf-8", errors="replace").lstrip("\ufeff").rstrip("\r")
+
+
+def _pattern(name: str):
+    if not KEY.match(name):
+        raise ValueError(f"not a config key: {name!r}")
+    return re.compile(r"\s*(?:export\s+)?" + re.escape(name) + r"\s*=(.*)")
 
 
 def _value(raw: str) -> str:
@@ -64,81 +90,105 @@ def _value(raw: str) -> str:
     return v
 
 
+def _assigned(name: str, path: Path) -> list:
+    """Every value the file assigns to one key, in file order, empty ones included."""
+    pattern = _pattern(name)
+    matches = (pattern.match(_text(raw)) for raw in _raw(path or config_path()))
+    return [_value(m.group(1)) for m in matches if m]
+
+
 def read_keys(name: str, env: bool = True, path: Path = None) -> list:
     """Every value of one key, in file order. An exported variable of the same name replaces
     every line of the file (hooks pass env=False: they read the file only)."""
-    if not KEY.match(name):
-        raise ValueError(f"not a config key: {name!r}")
+    _pattern(name)
     if env and os.environ.get(name):
         return [_value(os.environ[name])]
-    pattern = re.compile(r"\s*(?:export\s+)?" + re.escape(name) + r"\s*=(.*)")
-    found = []
-    for line in _lines(path or config_path()):
-        m = pattern.match(line)
-        if m:
-            found.append(_value(m.group(1)))
-    return [v for v in found if v]
+    return [v for v in _assigned(name, path) if v]
 
 
 def read_key(name: str, env: bool = True, path: Path = None):
-    """The value of one key (the last line wins), or None."""
-    values = read_keys(name, env, path)
-    return values[-1] if values else None
+    """The value of one key, or None. The last line wins, so a later empty line switches the key off."""
+    _pattern(name)
+    if env and os.environ.get(name):
+        return _value(os.environ[name])
+    values = _assigned(name, path)
+    return (values[-1] or None) if values else None
+
+
+def _rewrite(path: Path, change) -> object:
+    """Read the config, let `change(lines)` return (new lines, result), and put the new file in
+    place in one rename, under a lock, so two writers never lose each other's line and a kill
+    never leaves half a file. A config that is a link keeps being one: its target is rewritten.
+    Lines that do not change keep their bytes."""
+    path = path or config_path()
+    if path.is_symlink():
+        _raw(path)  # a link that points nowhere is refused here
+        path = path.resolve()
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = os.open(path.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        lines = _raw(path)
+        new, result = change(lines)
+        if new is None or new == lines:
+            return result
+        mode = stat.S_IMODE(os.stat(path).st_mode) if path.exists() else 0o600
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".env.")
+        try:
+            with os.fdopen(fd, "wb") as out:
+                out.write(b"".join(line + b"\n" for line in new))
+                out.flush()
+                os.fsync(out.fileno())
+            os.chmod(tmp, mode)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        return result
+    finally:
+        os.close(lock)
 
 
 def write_key(name: str, value: str, add: bool = False, path: Path = None) -> Path:
     """Set one key in the config file and leave every other line as it is. With add=True the
     line is appended unless the same value is already there (for repeated keys); otherwise the
-    key's lines are replaced by one. The file is written whole and renamed into place."""
-    if not KEY.match(name):
-        raise ValueError(f"not a config key: {name!r}")
-    if "\n" in value or "\r" in value:
+    key's lines are replaced by one."""
+    pattern = _pattern(name)
+    if any(c in value for c in "\n\r\0"):
         raise ValueError("a config value sits on one line")
     path = path or config_path()
-    lines = _lines(path)
-    pattern = re.compile(r"\s*(?:export\s+)?" + re.escape(name) + r"\s*=(.*)")
-    new = f"{name}={value}"
-    if add:
-        if any(pattern.match(line) and _value(pattern.match(line).group(1)) == _value(value) for line in lines):
-            return path
-        lines.append(new)
-    else:
-        kept, placed = [], False
-        for line in lines:
-            if pattern.match(line):
-                if not placed:
-                    kept.append(new)
-                    placed = True
-            else:
-                kept.append(line)
-        if not placed:
-            kept.append(new)
-        lines = kept
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=".env.", delete=False, encoding="utf-8") as tmp:
-        try:
-            tmp.write("\n".join(lines) + "\n")
-            tmp.flush()
-            os.fsync(tmp.fileno())
-            os.chmod(tmp.name, mode)
-            os.replace(tmp.name, path)
-        finally:
-            if os.path.exists(tmp.name):
-                os.unlink(tmp.name)
-    return path
+
+    def change(lines):
+        end = b"\r" if lines and all(line.endswith(b"\r") for line in lines) else b""
+        new = f"{name}={value}".encode("utf-8") + end
+        hits = [i for i, raw in enumerate(lines) if pattern.match(_text(raw))]
+        if add:
+            if any(_value(pattern.match(_text(lines[i])).group(1)) == _value(value) for i in hits):
+                return None, path
+            return lines + [new], path
+        if not hits:
+            return lines + [new], path
+        first = lines[hits[0]]
+        lead = b"\xef\xbb\xbf" if hits[0] == 0 and first.startswith(b"\xef\xbb\xbf") else b""
+        if re.match(r"\s*export\s", _text(first)):  # a file that is also sourced by a shell keeps its export
+            lead += b"export "
+        return [lead + new if i == hits[0] else raw for i, raw in enumerate(lines) if i == hits[0] or i not in hits], path
+
+    return _rewrite(path, change)
 
 
 def remove_key(name: str, value: str = None, path: Path = None) -> int:
     """Drop a key's lines (only the ones holding `value` when given). Returns how many went."""
-    path = path or config_path()
-    lines = _lines(path)
-    pattern = re.compile(r"\s*(?:export\s+)?" + re.escape(name) + r"\s*=(.*)")
-    kept = [line for line in lines if not (pattern.match(line) and (
-        value is None or _value(pattern.match(line).group(1)) == _value(value)))]
-    if len(kept) != len(lines):
-        path.write_text("\n".join(kept) + "\n", encoding="utf-8")
-    return len(lines) - len(kept)
+    pattern = _pattern(name)
+
+    def change(lines):
+        def goes(raw):
+            m = pattern.match(_text(raw))
+            return bool(m) and (value is None or _value(m.group(1)) == _value(value))
+        kept = [raw for raw in lines if not goes(raw)]
+        return kept, len(lines) - len(kept)
+
+    return _rewrite(path, change)
 
 
 # --- machine tag -------------------------------------------------------------------------
@@ -164,9 +214,20 @@ def machine(env: bool = True, path: Path = None) -> str:
 
 # --- plugin sources ----------------------------------------------------------------------
 
+GIT_PLACE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+             "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX")
+
+
+def git_env() -> dict:
+    """The environment for a git call about a folder: without the variables that point git at
+    another repository (they are set inside a git hook, for one)."""
+    return {k: v for k, v in os.environ.items() if k not in GIT_PLACE}
+
+
 def _git(folder: Path, *args: str):
     try:
-        out = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, timeout=20)
+        out = subprocess.run(["git", "--no-optional-locks", "-C", str(folder), *args], capture_output=True, text=True,
+                             timeout=20, env=git_env())  # a question never rewrites the checkout's index
     except (OSError, subprocess.SubprocessError):
         return None
     return out.stdout.strip() if out.returncode == 0 else None
@@ -198,30 +259,45 @@ def repos(env: bool = True, path: Path = None) -> list:
     return found
 
 
+def _json(path: Path):
+    """(data, state) of a JSON file: state is "ok", "missing" or "invalid"."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, "missing"
+    except (OSError, ValueError):
+        return None, "invalid"
+    return (data, "ok") if isinstance(data, dict) else (None, "invalid")
+
+
 def catalog(repo: Path) -> dict:
     """The plugins a checkout holds: {name: source folder}. A marketplace lists them in
-    .claude-plugin/marketplace.json (only sources that are folders of this checkout count);
-    a repository that is one plugin has .claude-plugin/plugin.json at its root."""
+    .claude-plugin/marketplace.json (only sources that are existing folders of this checkout
+    count); a repository that is one plugin has .claude-plugin/plugin.json at its root."""
     found = {}
-    try:
-        data = json.loads((repo / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        root = (data.get("metadata") or {}).get("pluginRoot") or ""
-        for entry in data.get("plugins") or []:
-            name, source = entry.get("name"), entry.get("source")
-            if not isinstance(name, str) or not isinstance(source, str):
+    repo = repo.resolve()
+    data, _ = _json(repo / ".claude-plugin" / "marketplace.json")
+    if data:
+        meta = data.get("metadata")
+        root = meta.get("pluginRoot") if isinstance(meta, dict) else None
+        entries = data.get("plugins")
+        for entry in entries if isinstance(entries, list) else []:
+            name, source = (entry.get("name"), entry.get("source")) if isinstance(entry, dict) else (None, None)
+            if not isinstance(name, str) or not isinstance(source, str) or not PLUGIN.match(name):
                 continue
-            folder = (repo / root / source).resolve()
-            if folder == repo or repo in folder.parents:
+            folder = (repo / (root if isinstance(root, str) else "") / source).resolve()
+            if (folder == repo or repo in folder.parents) and folder.is_dir():
                 found.setdefault(name, folder)
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
-        name = json.loads((repo / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("name")
-        if isinstance(name, str):
-            found.setdefault(name, repo)
-    except (OSError, ValueError, AttributeError):
-        pass
+    data, _ = _json(repo / ".claude-plugin" / "plugin.json")
+    if data and isinstance(data.get("name"), str) and PLUGIN.match(data["name"]):
+        found.setdefault(data["name"], repo)
     return found
+
+
+def catalog_state(repo: Path) -> str:
+    """"ok", "missing" or "invalid": whether the checkout has a catalog that can be read."""
+    states = [_json(repo / ".claude-plugin" / name)[1] for name in ("marketplace.json", "plugin.json")]
+    return "invalid" if "invalid" in states else "ok" if "ok" in states else "missing"
 
 
 def plugins(env: bool = True, path: Path = None) -> dict:
@@ -239,54 +315,91 @@ def plugin_source(name: str, env: bool = True, path: Path = None):
     return plugins(env, path).get(name)
 
 
+GITHUB_HOST = re.compile(r"(?:ssh\.)?github\.com(?:-[A-Za-z0-9_-]+)?\Z", re.I)  # github.com-work is an ssh alias of it
+SLUG = r"([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9._-]+?)(?:\.git)?/?"
+
+
+def github_slug(url: str):
+    """owner/name from a github.com remote URL, or None. Only the two names are returned: never
+    a credential, a port or a query. Another host, GitHub Enterprise included, is not GitHub here.
+    The folder a checkout is routed by is the one the config names: a linked worktree of an
+    ordinary repository goes to its main checkout, a worktree of a bare repository stays itself."""
+    url = url.strip()
+    m = re.fullmatch(r"[a-z][a-z0-9+.-]*://(?:[^/@\s]*@)?([^/:@\s]+)(?::\d+)?/" + SLUG, url)       # scheme://[user@]host[:port]/owner/name
+    m = m or re.fullmatch(r"(?:[^/@:\s]+@)?([^/:@\s]+):" + SLUG, url)                              # [user@]host:owner/name
+    if not m or not GITHUB_HOST.match(m.group(1)):
+        return None
+    return f"{m.group(2)}/{m.group(3)}"
+
+
 def github_repo(repo: Path, remote: str = "origin"):
     """owner/name of a checkout's GitHub remote, or None."""
-    url = _git(repo, "remote", "get-url", remote) or ""
-    m = re.search(r"github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/?\Z", url)
-    return f"{m.group(1)}/{m.group(2)}" if m else None
+    return github_slug(_git(repo, "remote", "get-url", remote) or "")
 
 
 # --- folders the loop writes to ------------------------------------------------------------
 
+def inside_checkout(folder: Path) -> bool:
+    """Whether a folder, or the first parent of it that exists, sits in a git work tree. Found by
+    looking for a .git entry, so the answer does not depend on git answering."""
+    folder = folder.absolute()
+    return any((parent / ".git").exists() for parent in (folder, *folder.parents))
+
+
 def ensure_ignored(folder: Path) -> None:
     """Make sure git never offers `folder` for a commit. Inside a git checkout a folder that no
     ignore rule covers gets a line in that checkout's own .git/info/exclude (never in a tracked
-    file); if it is still not ignored after that, refuse to use it."""
+    file); if git still would not ignore it, holds tracked files under it, or does not answer,
+    refuse to use it."""
+    if not inside_checkout(folder):
+        return
     start = folder
     while not start.is_dir() and start != start.parent:  # a folder still to be made: ask from the first one that exists
         start = start.parent
     top = _git(start, "rev-parse", "--show-toplevel")
     if not top:
-        return
+        raise ConfigError(f"{folder} is inside a git checkout and git did not answer for it; not writing there")
 
     def ignored() -> bool:
-        probe = subprocess.run(["git", "-C", top, "check-ignore", "-q", "--", str(folder / "probe")],
-                               capture_output=True, timeout=20)
+        probe = subprocess.run(["git", "--no-optional-locks", "-C", top, "check-ignore", "-q", "--", str(folder / ".atlas-compound-probe")],
+                               capture_output=True, timeout=20, env=git_env())
         return probe.returncode == 0
 
-    if ignored():
-        return
-    common = _git(Path(top), "rev-parse", "--path-format=absolute", "--git-common-dir")
-    if common:
-        exclude = Path(common) / "info" / "exclude"
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
-        if f"{LOCAL}/" not in text.splitlines():
-            with exclude.open("a", encoding="utf-8") as f:
-                f.write(("" if text.endswith("\n") or not text else "\n") + f"{LOCAL}/\n")
     if not ignored():
-        raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; add a rule for it to that checkout's .gitignore")
+        common = _git(Path(top), "rev-parse", "--path-format=absolute", "--git-common-dir")
+        exclude = Path(common) / "info" / "exclude" if common else None
+        if exclude and not exclude.is_symlink() and folder.name == LOCAL:
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            text = exclude.read_text(encoding="utf-8", errors="replace") if exclude.exists() else ""
+            if f"{LOCAL}/" not in text.splitlines():
+                with exclude.open("a", encoding="utf-8") as f:
+                    f.write(("" if text.endswith("\n") or not text else "\n") + f"{LOCAL}/\n")
+        if not ignored():
+            raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; "
+                              "add a rule for it to that checkout's .gitignore")
+    if folder.is_dir() and _git(Path(top), "ls-files", "--", str(folder)):
+        raise ConfigError(f"{folder} holds files that git tracks; move them out or untrack them first")
+
+
+def _segment(part: str) -> str:
+    if not isinstance(part, str) or part in ("", ".", "..") or any(c in part for c in "/\\\0"):
+        raise ValueError(f"not one folder name: {part!r}")
+    return part
 
 
 def local_dir(source: Path, *parts: str, create: bool = True) -> Path:
     """<plugin source>/.local/<parts...>: the one folder that holds what the loop produces for a
-    plugin. Private (mode 700) and never committed."""
+    plugin. Private (mode 700) and never committed. Each part is one folder name."""
     root = source / LOCAL
+    folder = root.joinpath(*(_segment(p) for p in parts))
     if create:
         ensure_ignored(root)
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    folder = root.joinpath(*parts)
-    if create:
+        step = root
+        for part in parts:  # a link below .local could lead anywhere: refuse before anything is made
+            step = step / part
+            if step.is_symlink():
+                raise ConfigError(f"{step} is a link; not writing through it")
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     return folder
 
@@ -295,24 +408,31 @@ def state_dir() -> Path:
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "atlas" / "compound"
 
 
-def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
-    """Where compound keeps the data that belongs to no single plugin (the session log).
-    ATLAS_COMPOUND_DATA when set; else .local/ of atlas-compound's own source folder when a
-    configured checkout holds it; else ${XDG_STATE_HOME:-~/.local/state}/atlas/compound."""
+def data_source(env: bool = True, path: Path = None) -> tuple:
+    """(folder, where it comes from) for the data that belongs to no single plugin."""
     configured = read_key("ATLAS_COMPOUND_DATA", env, path)
     if configured:
         folder = Path(configured).expanduser()
         if not folder.is_absolute():
             raise ConfigError(f"ATLAS_COMPOUND_DATA={configured!r}: use an absolute path")
-        if create and not folder.is_dir():  # checked once, when the folder is made: the log hook pays for no git call
-            ensure_ignored(folder)
-            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        return folder
+        return folder, "ATLAS_COMPOUND_DATA"
     own = plugin_source("atlas-compound", env, path)
     if own:
-        return local_dir(own[0], create=create)
-    folder = state_dir()
+        return own[0] / LOCAL, "atlas-compound's source"
+    return state_dir(), "state folder"
+
+
+def data_dir(env: bool = True, path: Path = None, create: bool = True, check: bool = True) -> Path:
+    """Where compound keeps the data that belongs to no single plugin (the session log).
+    ATLAS_COMPOUND_DATA when set; else .local/ of atlas-compound's own source folder when a
+    configured checkout holds it; else ${XDG_STATE_HOME:-~/.local/state}/atlas/compound.
+    With create, the folder is made, and git must not be able to commit it. check=False skips
+    that question for a folder that already exists: only for a caller that asked it before
+    (the log hook asks once per session, not once per event)."""
+    folder, _ = data_source(env, path)
     if create:
+        if check or not folder.is_dir():
+            ensure_ignored(folder)
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     return folder
 
@@ -326,16 +446,18 @@ def safe_name(text: str, limit: int = 64) -> str:
 
 def show() -> dict:
     cfg = config_path()
+    data, data_from = data_source()
     info = {"config": str(cfg), "config_exists": cfg.is_file(), "machine": machine(),
             "machine_from": "ATLAS_MACHINE" if read_key("ATLAS_MACHINE") else "host name",
-            "log": read_key("ATLAS_COMPOUND_LOG") == "1", "data": str(data_dir(create=False)),
+            "log": read_key("ATLAS_COMPOUND_LOG", env=False) == "1",  # the hook reads the file only
+            "data": str(data), "data_from": data_from,
             "cases": read_key("ATLAS_COMPOUND_CASES"), "scrub": read_key("ATLAS_COMPOUND_SCRUB"),
             "repos": [], "missing_repos": []}
     for value in read_keys("ATLAS_COMPOUND_REPO"):
         if not Path(value).expanduser().is_dir():
             info["missing_repos"].append(value)
     for repo in repos():
-        info["repos"].append({"path": str(repo), "github": github_repo(repo),
+        info["repos"].append({"path": str(repo), "github": github_repo(repo), "catalog": catalog_state(repo),
                               "plugins": {n: str(p) for n, p in sorted(catalog(repo).items())}})
     return info
 
@@ -349,6 +471,10 @@ def main(argv: list) -> int:
         elif argv[:1] == ["set"] and len(argv) in (3, 4) and argv[3:] in ([], ["--add"]):
             if argv[1] == "ATLAS_MACHINE" and not MACHINE.match(argv[2]):
                 raise ConfigError("ATLAS_MACHINE: use lower-case letters, digits, - or _, at most 32")
+            if argv[1] == "ATLAS_COMPOUND_DATA":
+                if not Path(argv[2]).expanduser().is_absolute():
+                    raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
+                ensure_ignored(Path(argv[2]).expanduser())  # refused here, before the log ever writes there
             print(write_key(argv[1], argv[2], add=bool(argv[3:])))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
             print(remove_key(argv[1], argv[2] if len(argv) == 3 else None))

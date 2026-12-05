@@ -1,0 +1,49 @@
+# Workflow: The session log switch
+
+`{SKILL_DIR}` in this file is the `setup` skill's folder: the parent of this file's `workflows/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+
+**Purpose**: turn the session and tool-call log on or off. It is off until the user turns it on.
+
+`{CONFIG}` is the config tool:
+
+```bash
+uv run --no-project --quiet python -I "{SKILL_DIR}/tools/compound_config.py"
+```
+
+## What to say first
+
+Explain the log in these two lines, then ask:
+
+- It records, in files on this computer, that a session started and ended and each tool call: which tool, whether it worked, how long it took and a short redacted summary of its arguments, plus the length of each prompt and the name of a typed command.
+- It never records the text of a prompt, a tool's output, a file's content, an environment value or the transcript, and nothing is uploaded.
+
+## Process
+
+### 1. Read the request
+
+| The request | Do |
+| --- | --- |
+| `log on` | Step 2, on. The request is the confirmation |
+| `log off` | Step 2, off. The request is the confirmation |
+| The log step of the setup workflow, or a question about the log | Say the two lines above and the current state (`{CONFIG} get ATLAS_COMPOUND_LOG` prints `1` when it is on), then ask on or off. **Stop and wait.** |
+
+### 2. Write the switch
+
+```bash
+{CONFIG} set ATLAS_COMPOUND_LOG 1     # on
+{CONFIG} unset ATLAS_COMPOUND_LOG     # off: the key is removed
+```
+
+Then confirm with `{CONFIG} get ATLAS_COMPOUND_LOG`: `1` for on, nothing for off.
+
+### 3. Say what the agent needs
+
+The switch is read by a hook of this plugin at every event, so it takes effect at once. What the hook needs depends on the agent:
+
+| Agent | What it needs |
+| --- | --- |
+| Claude Code | Nothing more |
+| Codex | It runs a plugin's hooks only after the user trusts them in `/hooks`, and asks again after a plugin update |
+| Grok | It runs them once the plugin is trusted, in the foreground |
+
+When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. When that folder is not pinned yet, offer step 4 of `workflows/setup.md`. The `analytics` skill reads the log.
