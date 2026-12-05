@@ -4,8 +4,9 @@ to the user's folders on exit.
     uv run --no-project --quiet python -I run.py --plugin NAME --versions base=ref:origin/main new=path:FOLDER \\
         --cases CASES.json [--workspace FOLDER] [--agents claude,codex,grok,antigravity]
 
-Results go to the plugin's `.local/evals/<machine>/<run-id>/` (or --out). The agents work in a
-private work area outside every checkout, removed when the run ends. Standard library only.
+Results go to the plugin's private folder, `<state folder>/repos/<checkout>/<plugin>/evals/<machine>/<run-id>/`
+(or --out). The agents work in a private work area outside every checkout, removed when the run
+ends. Standard library only.
 """
 import argparse
 import atexit
@@ -912,12 +913,13 @@ def cli_version(agent, scratch=None):
 
 
 def results_root(plugin, create):
-    """<plugin source>/.local/evals/<machine> in the plugin's main checkout when a configured
-    checkout holds the plugin; otherwise compound's own data folder. The machine tag is in the
-    path, so results from several machines merge without one overwriting another."""
+    """<state folder>/repos/<checkout>/<plugin>/evals/<machine> when a configured checkout holds the
+    plugin (its main checkout names the folder, so a worktree shares it); otherwise compound's own
+    data folder. The machine tag is in the path, so results from several machines merge without
+    one overwriting another."""
     source = cc.plugin_source(plugin)
     if source:
-        return cc.local_dir(source[0], "evals", cc.machine(), create=create)
+        return cc.private_dir(source[1], plugin, "evals", cc.machine(), create=create)
     root = cc.data_dir(create=create) / "evals" / cc.safe_name(plugin) / cc.machine()
     if create:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -956,7 +958,7 @@ def arguments(argv=None):
     p.add_argument("--agents", default="claude,codex,grok")
     p.add_argument("--reps", type=int, default=2)
     p.add_argument("--parallel", type=int, default=4)
-    p.add_argument("--out", type=Path, help="results folder (default: the plugin's .local/evals/<machine>/<run-id>)")
+    p.add_argument("--out", type=Path, help="results folder (default: the plugin's private evals/<machine>/<run-id>)")
     p.add_argument("--resume", metavar="RUN_ID", help="continue the run with this id in the default results folder")
     p.add_argument("--only-cases", help="comma-separated case IDs")
     p.add_argument("--split", help="run only the cases of this split")
@@ -1069,12 +1071,13 @@ def plan_run(run):
             if run.workspace.is_relative_to(top) or any(overlaps((run.workspace / h).resolve(), top) for h in run.hide):
                 raise ValueError(f"The workspace, or a path to hide, lies inside the checkout of the plugin under test "
                                  f"or its installed copy ({top}). Use a copy of that folder as the workspace")
-        for local in {run.workspace / cc.LOCAL, *([source[0] / cc.LOCAL] if source else [])}:
-            if local.is_dir() and local.is_relative_to(run.workspace):
-                rel = local.relative_to(run.workspace)
+        for private in {cc.state_dir() / "repos", cc.data_dir(create=False)}:
+            private = private.resolve()
+            if private.is_dir() and private.is_relative_to(run.workspace):
+                rel = private.relative_to(run.workspace)
                 if not any(rel == Path(h) or Path(h) in rel.parents for h in run.hide):
                     LOG.warning("The workspace holds %s (earlier results, feedback): the agents can read it. "
-                                "Use another workspace, or --hide %s.", local, rel)
+                                "Use another workspace, or --hide %s.", private, rel)
     elif run.hide:
         raise ValueError("--hide names paths inside --workspace: give one")
     run.hide = sorted(set(run.hide))

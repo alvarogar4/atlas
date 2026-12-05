@@ -675,6 +675,11 @@ def version_checks(tmp):
     (loose / "skills/tally/.local/notes.md").write_text("x")
     check((vs.stage(loose, work / "l2b") / "skills/tally/.local").exists(), False, "nor a .local folder deeper in")
     shutil.rmtree(loose / "skills/tally/.local")
+    (loose / ".compound/evals/hi").mkdir(parents=True)
+    (loose / ".compound/evals/hi/prompt.md").write_text("hi\n")
+    check((vs.stage(loose, work / "l2c") / ".compound/evals/hi/prompt.md").read_text(), "hi\n",
+          "the committed .compound/ folder, its eval cases included, is copied")
+    shutil.rmtree(loose / ".compound")
     check(((first / "skills/knot").is_symlink(), (first / "skills/knot/SKILL.md").read_text()), (False, "# knot: one\n"), "a linked skill is copied as content")
     digest = vs.tree_digest(first)
     (loose / ".local/evals/box-a/run/report.md").write_text("results written during a run")
@@ -2078,11 +2083,10 @@ def results_paths(tmp, repo, base, env):
     config = Path(os.environ["ATLAS_CONFIG"])
     config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\n")
     out = run.default_out(PLUGIN, "pier")
-    root = repo / "plugins/pier-notes/.local/evals/box-a"
+    root = tmp / "state/atlas/compound/repos/repo/pier-notes/evals/box-a"
     check((out.parent, re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}-pier-[0-9a-f]{4}", out.name) is not None, out.is_dir()), (root, True, True),
           "main checkout, not the worktree; machine in the path; the second and a random suffix in the name")
-    check(subprocess.run(["git", "--no-optional-locks", "-C", repo, "check-ignore", "-q", str(out / "manifest.json")], env=cc.git_env()).returncode, 0,
-          "results are git-ignored")
+    check((out.is_relative_to(repo), out.is_relative_to(side)), (False, False), "results are outside every checkout")
     with patch.object(run.secrets, "token_hex", side_effect=["aaaa", "aaaa", "bbbb"]), patch.object(run.time, "strftime", return_value="2030-03-14-090000"):
         pair = [run.default_out(PLUGIN, "pier").name, run.default_out(PLUGIN, "pier").name]
     check(pair, ["2030-03-14-090000-pier-aaaa", "2030-03-14-090000-pier-bbbb"], "two runs that start in the same second never share a results folder")
@@ -2107,7 +2111,7 @@ def results_paths(tmp, repo, base, env):
     made, = set(root.iterdir()) - before
     manifest = agents.load_json(made / "manifest.json")
     check((re.search(r"-berth-log-[0-9a-f]{4}$", made.name) is not None, manifest["run_id"], result.stderr.count("Starting "), manifest["cases_path"]),
-          (True, made.name, 4, str(tmp / "private-cases/berth/cases.json")), "a run with no --out lands in the plugin's .local, named after its suite")
+          (True, made.name, 4, str(tmp / "private-cases/berth/cases.json")), "a run with no --out lands in the plugin's private folder, named after its suite")
     check(manifest["agents"], dict(claude=dict(cli="fixture", model="opus", model_id="fixture-model")), "the model id the CLI reported is kept")
     check(run.git(repo, "status", "--porcelain", "--", "plugins"), "", "and the checkout shows no change")
     result = subprocess.run(cmd + ["--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
@@ -2115,8 +2119,8 @@ def results_paths(tmp, repo, base, env):
           (0, 2, dict(ok=2)), "--resume continues that run: only the smoke checks run again")
     gone = subprocess.run(cmd + ["--resume", "2030-01-01-0000-gone"], cwd=tmp, env=env, capture_output=True, text=True)
     check((gone.returncode != 0, "No run 2030-01-01-0000-gone" in gone.stderr), (True, True), "--resume of an unknown run id stops")
-    # The configured source itself as a path version, with the results under that very folder: the
-    # version is a copy without .local, so the results the run writes never change what it tests.
+    # The configured source itself as a path version: the
+    # version is a copy, and the results the run writes, outside the checkout, never change what it tests.
     source = repo / "plugins/pier-notes"
     cmd[cmd.index("new=ref:HEAD")] = f"new=path:{source}"
     before = set(root.iterdir())
@@ -2162,6 +2166,19 @@ def plugin_eval_checks(tmp, repo):
     check(sorted({(p["level"], p["a"], p["b"]) for p in pairs}), [("case", "none", "v")], "case pairs: the plugin against no plugin")
     check(len(pairs), len(cases), "one pair per case")
     check((out / "report.md").is_file(), True, "a short report")
+    # Cases kept in <plugin>/.compound/evals/ come back with their folder in the id: `.compound/evals/<case>`.
+    nested, deep = json.loads(json.dumps(result)), tmp / "native-nested"
+    for case in nested["cases"]:
+        case["name"], case["dir"] = f".compound/evals/{case['name']}", f".compound/{case['dir']}"
+    (deep / "raw").mkdir(parents=True)
+    agents.write_json(deep / "raw/aggregate-result.json", nested)
+    made = plugin_eval.import_result(deep, "tide-desk", "v", version, exit_code=0)
+    rows = [json.loads(line) for line in (deep / "derived/trials.jsonl").read_text().splitlines()]
+    check((made["complete"], made["case_ids"], {r["case"] for r in rows}, len((deep / "derived/pairs.jsonl").read_text().splitlines()),
+           all(f"| .compound/evals/{name} |" in (deep / "report.md").read_text() for name in cases),
+           sorted(p.name for p in deep.iterdir() if p.is_dir())),
+          (True, [f".compound/evals/{name}" for name in cases], {f".compound/evals/{name}" for name in cases}, len(cases), True, ["derived", "raw"]),
+          "case ids with their .compound/evals/ folder: imported whole, and no folder is made from an id")
 
     # Complete means: exit code 0, the shape of a result, and every arm run the result declares.
     def imported(data, exit_code=0, plugin="tide-desk"):
@@ -2301,13 +2318,13 @@ exit "${FAKE_EXIT:-0}"
     absent = subprocess.run(fresh("native-absent"), cwd=tmp, env=dict(env, FIXTURE=str(tmp / "missing.json"), FAKE_EXIT="1"), capture_output=True, text=True)
     check((absent.returncode != 0, agents.load_json(tmp / "native-absent/manifest.json")["status"], run.work_dir(tmp / "native-absent").exists(),
            (tmp / "native-absent/raw" / plugin_eval.RESULT).exists()), (True, "failed", False, False), "a native run that wrote no result is a failed run, cleaned up")
-    # The default command: the configured source as the version, results under that source's own .local.
+    # The default command: the configured source as the version, results in its private folder.
     config = Path(os.environ["ATLAS_CONFIG"])
     config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\n")
     mine = json.loads(json.dumps(result))
     mine["suite"]["plugins"][0]["name"] = PLUGIN
     agents.write_json(tmp / "pier-result.json", mine)
-    root, state = repo / "plugins/pier-notes/.local/evals/box-a", git_state(repo)
+    root, state = tmp / "state/atlas/compound/repos/repo/pier-notes/evals/box-a", git_state(repo)
     before = set(root.iterdir())
     done = subprocess.run([sys.executable, "-I", HERE / "plugin_eval.py", "--plugin", PLUGIN], cwd=tmp, env=dict(env, FIXTURE=str(tmp / "pier-result.json")),
                           capture_output=True, text=True)
@@ -2316,10 +2333,12 @@ exit "${FAKE_EXIT:-0}"
     manifest = agents.load_json(made / "manifest.json")
     check((re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}-plugin-eval-[0-9a-f]{4}", made.name) is not None, manifest["complete"], manifest["versions"]["current"]["path"],
            (made / "raw/argv.txt").read_text().splitlines()[2].startswith(str(run.work_dir(made))), git_state(repo) == state),
-          (True, True, str(repo / "plugins/pier-notes"), True, True), "the default command runs a copy of the configured source and keeps its results under it")
+          (True, True, str(repo / "plugins/pier-notes"), True, True), "the default command runs a copy of the configured source and keeps its results in its private folder")
     config.write_text("ATLAS_MACHINE=box-a\n")
-    check(((example / ".claude-plugin/plugin.json").is_file(), sorted(p.name for p in (example / "evals").iterdir())),
-          (True, ["no-trigger", "slack-water"]), "the shipped example suite")
+    template = (HERE.parents[1] / "setup/templates/compound-readme.md").read_text(encoding="utf-8")
+    check(((example / ".claude-plugin/plugin.json").is_file(), sorted(p.name for p in (example / ".compound/evals").iterdir()),
+           (example / ".compound/README.md").read_text(encoding="utf-8") == template, (example / "evals").exists()),
+          (True, ["no-trigger", "slack-water"], True, False), "the shipped example suite, in the example's .compound/evals/ with setup's README")
     check(list(HERE.parent.rglob("examples/**/SKILL.md")), [], "the example ships no SKILL.md that an agent could pick up as a skill")
 
 

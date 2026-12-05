@@ -137,7 +137,8 @@ def skills(folder):
     return dict(sorted(found.items()))
 
 
-SKIP = (".git", cc.LOCAL)
+LOCAL = ".local"  # private data by convention: this plugin no longer keeps any there, other tools still may
+SKIP = (".git", LOCAL)
 
 
 def stage(source, dest, exclude=()):
@@ -147,12 +148,12 @@ def stage(source, dest, exclude=()):
     that resolves into the plugin's `.local` or into an `exclude` folder (the results folder, the
     hidden paths) is copied, whatever link or name leads there, and nothing in a `.local` folder at any
     depth below the part of its path it shares with the source (a plugin may itself live in one)."""
-    roots = [Path(os.path.realpath(r)) for r in (Path(source) / cc.LOCAL, *exclude)]  # its own .local, even as a link
+    roots = [Path(os.path.realpath(r)) for r in (Path(source) / LOCAL, *exclude)]  # its own .local, even as a link
     base = Path(os.path.realpath(source))
 
     def private(real):
         shared = len(Path(os.path.commonpath([real, base])).parts)
-        return cc.LOCAL in real.parts[shared:] or any(real == root or real.is_relative_to(root) for root in roots)
+        return LOCAL in real.parts[shared:] or any(real == root or real.is_relative_to(root) for root in roots)
 
     def ignore(folder, names):
         return {name for name in names if name in SKIP or private(Path(os.path.realpath(Path(folder) / name)))}

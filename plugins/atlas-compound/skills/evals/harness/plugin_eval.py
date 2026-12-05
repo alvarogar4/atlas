@@ -193,7 +193,7 @@ def arguments(argv=None):
     p.add_argument("--version", metavar="NAME=SPEC", help="ref:<git ref>, path:<plugin folder> or installed[:<id>] "
                    "(default: current=path:<the configured source folder>)")
     p.add_argument("--repo", type=Path, help="the plugin's source checkout, for a ref (default: the configured one)")
-    p.add_argument("--out", type=Path, help="results folder (default: the plugin's .local/evals/<machine>/<run-id>)")
+    p.add_argument("--out", type=Path, help="results folder (default: the plugin's private evals/<machine>/<run-id>)")
     p.add_argument("--max-cost-usd", type=float, default=5.0, help="hard cost ceiling passed to the native command (default: 5)")
     p.add_argument("--trust-plugin", action="store_true",
                    help="pass --trust-plugin: only for a plugin whose code and eval suite you would run yourself")
