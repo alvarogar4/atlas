@@ -1439,6 +1439,32 @@ def test_edges(tmp: Path, queries: list):
           "the same session id in two agents on one machine is two sessions (a note)")
 
 
+def test_before_configured(tmp: Path):
+    """An entry saved and an eval run made while no ATLAS_COMPOUND_REPO line named the checkout sit
+    in the state folder: once it is configured they still show, beside what its .compound/.local holds."""
+    world = World(tmp, "before-configured")
+    world.marketplace(skills=("demo",))
+    bare = world.root / "bare.env"
+    bare.write_text("".join(line + "\n" for line in world.lines if not line.startswith("ATLAS_COMPOUND_REPO=")), encoding="utf-8")
+    saved = os.environ.get("XDG_STATE_HOME")
+    os.environ["XDG_STATE_HOME"] = str(world.root / "state")
+    try:
+        early = cc.private_base(world.repo, env=False, path=bare)
+    finally:
+        os.environ.pop("XDG_STATE_HOME") if saved is None else os.environ.update(XDG_STATE_HOME=saved)
+    check(early.is_relative_to(world.root / "state"), True, "an unconfigured checkout's private folder is in the state folder")
+    entry(early / "demo-plugin" / "feedback" / "laptop", "s-early", id="0000aaaa", status="pending", created="2030-02-01T10:00:00Z",
+          plugin="demo-plugin", title="Saved before setup")
+    eval_run(early / "demo-plugin" / "evals" / "laptop" / "2030-02-01-0900-early", dict(complete=False, status="running"))
+    entry(world.private("demo-plugin", "feedback", "laptop"), "s-late", id="0000bbbb", status="pending", created="2030-02-02T10:00:00Z",
+          plugin="demo-plugin", title="Saved after setup")
+    check([(r["title"], r["plugin"]) for r in world.rows("SELECT title, plugin FROM feedback ORDER BY title")],
+          [("Saved after setup", "demo-plugin"), ("Saved before setup", "demo-plugin")],
+          "feedback: an entry saved before the checkout was configured still shows")
+    check(world.rows("SELECT run_id, plugin FROM eval_runs"), [{"run_id": "2030-02-01-0900-early", "plugin": "demo-plugin"}],
+          "eval_runs: a run made before the checkout was configured still shows")
+
+
 def test_new_record(tmp: Path):
     """The views over the record the hook writes now: a shell call is its programs and counts, an
     error its length, a description, a pattern or a web query its length; a failed Skill call and
@@ -1845,6 +1871,7 @@ def main(argv: list):
                 skipped += guarded(tmp, test_merge, world, other, queries)
                 guarded(tmp, test_edges, tmp, queries)
                 guarded(tmp, test_new_record, tmp)
+                guarded(tmp, test_before_configured, tmp)
                 for test in (test_broken, test_timeout, test_sweep_duckdb, test_since_local):
                     guarded(tmp, test, tmp)
                 guarded(tmp, test_eval_machines, tmp, queries)

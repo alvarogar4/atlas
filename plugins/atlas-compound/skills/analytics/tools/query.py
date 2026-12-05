@@ -285,15 +285,18 @@ def sources() -> dict:
         raise Stop(f"The Atlas config cannot be used: {exc}") from exc
     # Runs sit in the private folder of the checkout they measured: every checkout that lists a
     # plugin is read, not only the first (two clones of one marketplace each keep their own runs).
-    evals = {cc.private_dir(root, plugin, "evals", create=False): plugin for root in repos for plugin in sorted(cc.catalog(root))}
+    # A checkout has the private folder in use and may have another, from before it was configured
+    # (the state folder) or before it became one plugin (.compound/.local): both are read.
+    evals = {folder: plugin for root in repos for plugin in sorted(cc.catalog(root))
+             for folder in cc.private_dirs(root, plugin, "evals")}
     evals = [dict(plugin=plugin, place="plugin", folder=folder, depth=2) for folder, plugin in evals.items()]
     evals.append(dict(plugin=None, place="data", folder=runs / "evals", depth=3))  # runs of a plugin with no configured source
-    # Entries sit in the private folder of each checkout: about the checkout as a whole in its
+    # Entries sit in the private folders of each checkout: about the checkout as a whole in its
     # own folder, about a plugin in the plugin's, for every checkout that lists it (the feedback
     # tool may write to any of them). Two checkouts with one folder name share it: listed once.
-    owners = {cc.private_dir(root, None, "feedback", create=False): None for root in repos}
+    owners = {folder: None for root in repos for folder in cc.private_dirs(root, None, "feedback")}
     for root in repos:
-        owners.update({cc.private_dir(root, plugin, "feedback", create=False): plugin for plugin in sorted(cc.catalog(root))})
+        owners.update({folder: plugin for plugin in sorted(cc.catalog(root)) for folder in cc.private_dirs(root, plugin, "feedback")})
     feedback = [dict(plugin=plugin, folder=folder) for folder, plugin in owners.items()]
     return dict(config=cc.config_path(), machine=machine, data=data, log_root=logs, logs=logs / "logs", evals=evals, feedback=feedback,
                 plugins={plugin: source for plugin, (source, _) in sorted(plugins.items())})
