@@ -3,19 +3,24 @@
 When a tool call searched or read the brain (the folder ATLAS_BRAIN_PATH names), its log record
 gets a `lookup` list, one item per search or read: kind (qmd_query, qmd_search, grep, obsidian,
 read), the tool, the query or pattern, brain-relative paths, and the exit status and hit count
-when the agent gives them. What never goes in: the command line a lookup was found in (a heredoc
-can carry a whole note: a command with one yields no lookup at all) or the tool's output.
+when the agent gives them. The search phrase is kept on purpose: it is what the report on how
+agents find notes is about. A path is kept only when it resolves inside the brain. What never
+goes in: the command line a lookup was found in (a heredoc or a here-string can carry a whole
+note: a command with one yields no lookup at all) or the tool's output.
 """
 import os
 import re
 import shlex
 
-QUERY_MAX = 300
+QUERY_MAX = 300  # characters kept of a search phrase, the mark of a cut included
+SCAN = 4096      # characters of a command line the parser reads
+CHECKS = 64      # paths of one tool call that are looked up in the brain
+FILE_KEYS = ("file_path", "target_file", "path")  # where a read tool names its file
 SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "find", "fd"}
 READERS = {"cat", "sed", "head", "tail", "less", "more", "bat", "nl", "awk", "wc"}
 SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")", "\n"}
 # The header a harness puts before a command's output when it reports the exit status in text.
-HEADER_EXIT = re.compile(r"(?:Exit code|Process exited with code)[: ]+(\d+)")
+HEADER_EXIT = re.compile(r"(?:Exit code|Process exited with code)[: ]+(\d{1,9})\b")
 
 
 class Brain:
@@ -25,11 +30,19 @@ class Brain:
         self.qmd = qmd
         self.obsidian = obsidian
         self.vaults = {os.path.basename(self.root), os.path.basename(path.rstrip("/"))}
+        self.left = CHECKS
 
     def rel(self, path: str, cwd: str):
-        """Brain-relative path, or None when the path is outside the brain."""
+        """Brain-relative path, or None when the path is outside the brain. Each call asks the
+        file system: after CHECKS of them for one tool call the answer is None."""
+        if self.left <= 0:
+            return None
+        self.left -= 1
         if path.startswith("qmd://"):
-            return path  # QMD's own name for a note: its collection path says where the file is
+            # QMD's own name for a note, qmd://<collection>/<path>. The collection's name says
+            # nothing here: the note is the brain's when that path is a file in the brain.
+            inside = os.path.realpath(os.path.join(self.root, path[6:].partition("/")[2]))
+            return os.path.relpath(inside, self.root) if inside.startswith(self.root + os.sep) and os.path.isfile(inside) else None
         full = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
         if full == self.root or full.startswith(self.root + os.sep):
             return os.path.relpath(full, self.root)
@@ -46,15 +59,14 @@ class Brain:
         return any(s and s in text for s in self.spellings)
 
 
-def clip(text: str) -> str:
-    return text if len(text) <= QUERY_MAX else text[:QUERY_MAX] + "..."
-
-
 def words(command: str):
-    """Shell words of a command, split into simple commands; nothing for a command with a heredoc.
-    $'..' quoting becomes '..'."""
-    if re.search(r"(?<!<)<<(?!<)", command):
-        return  # a heredoc carries text (often a note being written): log nothing from it
+    """Shell words of a command, split into simple commands; nothing for a command with a heredoc
+    or a here-string. Only the start of a long command is read. $'..' quoting becomes '..'."""
+    if "<<" in command:
+        return  # it carries text (often a note being written): log nothing from it
+    if len(command) > SCAN:
+        command = command[:SCAN]
+        command = command[:command.rfind(" ") + 1]  # without the word the cut falls in
     command = command.replace("$'", "'")
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
     lexer.whitespace = " \t\r"
@@ -90,13 +102,22 @@ def first_operand(args, takes_value=("-e", "-f", "-g", "-m", "-A", "-B", "-C", "
 def shell_events(command: str, cwd: str, brain: Brain):
     events = []
     here = cwd
+    folders = {}
+
+    def in_brain() -> bool:
+        if here not in folders:
+            folders[here] = brain.rel(here, "/") is not None
+        return folders[here]
+
     try:
         commands = list(words(command))
     except ValueError:
         return events
     for argv in commands:
-        while argv and re.match(r"^\w+=", argv[0]):
-            argv = argv[1:]  # VAR=value prefixes
+        first = 0
+        while first < len(argv) and re.match(r"^\w+=", argv[first]):
+            first += 1  # VAR=value prefixes
+        argv = argv[first:]
         if not argv:
             continue
         name = os.path.basename(argv[0])
@@ -104,19 +125,22 @@ def shell_events(command: str, cwd: str, brain: Brain):
         if name == "cd" and args:
             here = os.path.join(here, os.path.expanduser(args[0]))
             continue
-        in_brain = brain.rel(here, "/") is not None
         # QMD and Obsidian can serve other vaults: count them only when they are the brain's.
-        is_qmd = (brain.qmd and argv[0] == brain.qmd) or (in_brain and (
-            name == "qmd" or re.match(r"^\$\{?\w+\}?$", argv[0])))
+        is_qmd = (brain.qmd and argv[0] == brain.qmd) or (
+            (name == "qmd" or re.match(r"^\$\{?\w+\}?$", argv[0])) and in_brain())
         if is_qmd and args and args[0] in ("query", "search", "vsearch", "get"):
             sub, rest = args[0], args[1:]
             operand, _ = first_operand(rest, ("-n", "-c", "--format", "--collection", "--min-score"))
             if sub == "get":
-                if operand:
-                    events.append({"kind": "read", "tool": "qmd", "paths": [operand]})
+                # A note is named by its path, with or without a line number, or by QMD's own
+                # name for it. One that is not a file of the brain (a file outside it, a
+                # document id) is not a read of the brain.
+                path = brain.rel(re.sub(r":\d+\Z", "", operand), here) if operand and not operand.startswith("#") else None
+                if path:
+                    events.append({"kind": "read", "tool": "qmd", "paths": [path]})
                 continue
             kind = "qmd_search" if sub == "search" else "qmd_query"
-            events.append({"kind": kind, "tool": "qmd", "query": clip((operand or "").replace("\\n", "\n"))})
+            events.append({"kind": kind, "tool": "qmd", "query": (operand or "").replace("\\n", "\n")})
             continue
         if (brain.obsidian and argv[0] == brain.obsidian) or name.lower() == "obsidian":
             sub = next((a for a in args if "=" not in a and not a.startswith("-")), "")
@@ -126,9 +150,15 @@ def shell_events(command: str, cwd: str, brain: Brain):
             if sub in ("search", "search:context", "backlinks", "links", "tags", "tag", "read", "files", "outline"):
                 event = {"kind": "read" if sub == "read" else "obsidian", "tool": f"obsidian {sub}"}
                 if opts.get("query") or opts.get("name"):
-                    event["query"] = clip(opts.get("query") or opts.get("name"))
-                if opts.get("path") or opts.get("file"):
-                    event["paths"] = [p for p in [brain.rel(opts["path"], here) if opts.get("path") else opts["file"]] if p]
+                    event["query"] = opts.get("query") or opts.get("name")
+                if opts.get("path"):
+                    path = brain.rel(opts["path"], here)
+                elif opts.get("file"):  # a note's name, with or without .md, from the vault's root
+                    path = brain.rel(opts["file"] if opts["file"].endswith(".md") else opts["file"] + ".md", brain.root)
+                else:
+                    path = None
+                if path:
+                    event["paths"] = [path]
                 events.append(event)
             continue
         if name == "git" and args[:1] == ["grep"]:
@@ -141,9 +171,9 @@ def shell_events(command: str, cwd: str, brain: Brain):
                 pattern = names[0] if names else (pattern if name == "fd" else None)
             else:
                 targets = rest
-            touched = in_brain if not targets else any(brain.rel(t, here) is not None for t in targets)
+            touched = in_brain() if not targets else any(brain.rel(t, here) is not None for t in targets)
             if touched and pattern:
-                events.append({"kind": "grep", "tool": name, "query": clip(pattern)})
+                events.append({"kind": "grep", "tool": name, "query": pattern})
             continue
         if name in READERS:
             if any(a.startswith(">") or a in ("-i", "--in-place") for a in args):
@@ -155,26 +185,29 @@ def shell_events(command: str, cwd: str, brain: Brain):
     return events
 
 
-def tool_events(event: dict, brain: Brain):
+def tool_events(event: dict, brain: Brain, kind: str):
+    """The lookups of one tool call. `kind` is the tool's class in the log (`shell`, `read` or
+    `search`): every tool of a class is read the same way, whatever its harness calls it."""
     name = event.get("tool_name") or event.get("toolName") or ""
     data = event.get("tool_input") or event.get("toolInput") or {}
     cwd = event.get("cwd") or os.getcwd()
     if not isinstance(data, dict):
         return []
-    if name in ("Bash", "run_terminal_command", "exec_command", "shell"):
+    brain.left = CHECKS
+    if kind == "shell":
         command = data.get("command") or data.get("cmd") or ""
         if isinstance(command, list):
             command = shlex.join(str(c) for c in command)
         cwd = data.get("cwd") or data.get("workdir") or cwd
         return shell_events(command, cwd, brain)
-    if name in ("Read", "read_file"):
-        path = brain.rel(data.get("file_path") or data.get("target_file") or "", cwd)
+    if kind == "read":
+        path = brain.rel(next((data[key] for key in FILE_KEYS if data.get(key)), ""), cwd)
         return [{"kind": "read", "tool": name, "paths": [path]}] if path and path.endswith(".md") else []
-    if name in ("Grep", "Glob", "grep"):
+    if kind == "search":
         where = data.get("path") or cwd
         if brain.rel(where, cwd) is None:
             return []
-        return [{"kind": "grep", "tool": name, "query": clip(str(data.get("pattern") or ""))}]
+        return [{"kind": "grep", "tool": name, "query": str(data.get("pattern") or "")}]
     return []
 
 

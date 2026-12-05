@@ -103,8 +103,9 @@ class Box:
             lines.append(f"ATLAS_COMPOUND_LOG={log}")
         self.cfg.write_text("\n".join(lines) + "\n" + extra, encoding="utf-8")
         self.marker = self.root / "python-started"
-        fake = self.root / "bin" / "uv"  # stands in for uv: leaves a mark that the Python half was started
-        fake.write_text(f"#!/bin/sh\necho \"started downloads=$UV_PYTHON_DOWNLOADS\" >> '{self.marker}'\n", encoding="utf-8")
+        fake = self.root / "bin" / "uv"  # stands in for uv: leaves a mark that the Python half was started, and how
+        fake.write_text(f"#!/bin/sh\necho \"started downloads=$UV_PYTHON_DOWNLOADS cwd=$(pwd) venv=${{VIRTUAL_ENV-}} "
+                        f"conda=${{CONDA_PREFIX-}} args=uv $*\" >> '{self.marker}'\necho 'noise on stderr' >&2\n", encoding="utf-8")
         fake.chmod(0o755)
 
     def env(self, fake_uv=False, **more) -> dict:
@@ -117,13 +118,13 @@ class Box:
                # what a harness leaves in a hook's environment: none of it may reach the log
                "CLAUDE_CODE_MESSAGING_TOKEN": NEVER["env"], "ATLAS_SECRET_PROBE": NEVER["env"]}
         env.update(more)
-        return env
+        return {name: value for name, value in env.items() if value is not None}  # None: not set at all
 
-    def sh(self, event, fake_uv=False, timeout=30, shell="sh", **more):
+    def sh(self, event, fake_uv=False, timeout=30, shell="sh", cwd=None, **more):
         """Run the hook as a harness does: the sh entry point, the event on stdin."""
         data = event if isinstance(event, bytes) else json.dumps(event).encode()
         done = subprocess.run([shell, str(HOOK)], input=data, env=self.env(fake_uv, **more), capture_output=True,
-                              timeout=timeout, cwd=self.root)
+                              timeout=timeout, cwd=cwd or self.root)
         check((done.returncode, done.stdout, done.stderr), (0, b"", b""), "the hook exits 0 and prints nothing")
 
     def py(self, event, timeout=30, **more):
@@ -318,27 +319,33 @@ GROK_WANT = [
 ]
 
 # One positive and one negative case per redaction rule, by rule name: (text, what must be gone)
-# and a text the rule must leave alone.
+# and a text the rule must leave alone, which the other rules leave alone too.
 REDACTION = {
     "private key block": (("echo '-----BEGIN RSA PRIVATE KEY-----\nMIIEow1\nabc2\n-----END RSA PRIVATE KEY-----' > k", "MIIEow1"),
                           "cat key.pem && echo '-----BEGIN CERTIFICATE-----'"),
-    "password in a URL": (("git clone https://alice:hunter2@example.com/o/r.git", "hunter2"), "git clone https://example.com/o/r.git"),
-    "token as the user of a URL": (("curl https://abcdefghijklmnopqrstuvwx@example.com/x", "abcdefghijklmnopqrstuvwx"),
-                                   "git clone ssh://git@example.com/o/r.git"),
-    "authorization or cookie header": (("curl -H 'Cookie: sid=abc; theme=dark' https://example.com", "theme=dark"),
-                                       "curl -H 'Accept: text/plain' https://example.com"),
+    "user part of a URL": (("git remote set-url origin https://tok@example.com/o/r.git", "tok@"), "git clone https://example.com/o/r.git"),
+    "header value": (("curl -H 'X-Custom: a b c' https://example.com", "a b c"), "grep -H needle file.txt"),
+    "data argument": (("curl --data-raw '{\"pin\": \"1234\"}' https://example.com", "1234"), "tool --data-dir /srv/data --format json"),
+    "-d or -F of curl": (("curl -d '{\"pin\": \"1234\"}' https://example.com", "1234"), "cut -d , -f 1 file.csv && docker run -d img"),
+    "assignment": (("env NAME=plainword ./run.sh", "plainword"), "git log --format=%H && test \"$a\" == \"$b\""),
+    "-p password": (("mysql -uroot -phunter2 db", "hunter2"), "psql -p 5432 db && mkdir -p a/b"),
+    "aws configure set": (("aws configure set region_key plainword --profile x", "plainword"), "aws configure list; aws configure get region"),
+    "query-string value": (("curl 'https://example.com/cb?ticket=abc123&x=1#top'", "abc123"), "curl 'https://example.com/a?x' -X GET"),
+    "machine login password": (("echo 'machine example.com login bob password hunter2' >> ~/.netrc", "hunter2"),
+                               "Fix the login form password validation"),
+    "authorization or cookie header": (("printf 'Authorization: Basic YWxhZGRpbg' > h.txt", "YWxhZGRpbg"), "grep -rn Authorization src/"),
     "bearer value": (("say bearer abcdef123456 now", "abcdef123456"), "the bearer of news"),
     "-u user:password": (("curl -u alice:s3cret https://example.com", "s3cret"), "sort -u names.txt && curl -u alice https://example.com"),
     "flag with a secret name": (("db --password hunter2 --host db1", "hunter2"), "db --verbose value --host db1"),
-    "value with a secret name": (("export API_KEY=abc123 && ./run.sh", "abc123"), "NAME=value COUNT=3 PATH=/usr/bin:/bin ./run.sh"),
+    "value with a secret name": (("echo API_KEY: abc123", "abc123"), "grep -rn API_KEY src/ && echo password-reset"),
     "GitHub token": (("echo ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ghp_abcdefghij"), "echo ghp_short"),
     "GitHub fine-grained token": (("echo github_pat_11ABCDEFG0abcdefghij_klmnopqrstuv", "github_pat_11"), "echo github_pat_x"),
     "sk- key": (("echo sk-test-abcdefghijklmnop", "sk-test-abc"), "echo sk-learn"),
     "Slack token": (("echo xoxb-1234567890-abcdefghij", "xoxb-1234"), "echo xoxo-hugs"),
-    "AWS access key id": (("aws configure set id AKIAABCDEFGHIJKLMNOP", "AKIAABCDEFGH"), "echo AKIA123"),
+    "AWS access key id": (("echo AKIAABCDEFGHIJKLMNOP", "AKIAABCDEFGH"), "echo AKIA123"),
     "JSON web token": (("echo eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcDEF123", "eyJhbGciOiJIUzI1NiJ9"), "echo eyJhbGci"),
     "assignment with a long opaque value": (("RELEASE=a1b2c3d4e5f6g7h8i9j0k1l2m3 ./run.sh", "a1b2c3d4e5f6"),
-                                            "MODE=aaaaaaaaaaaaaaaaaaaaaaaaaaaa DIR=/a/long/path/with/slashes/and/more/parts ./run.sh"),
+                                            "echo a1b2c3d4e5f6g7h8i9j0k1l2m3"),
     "long hex run": (("git show 0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123"),
                      "git show 0123456789abcdef0123456789abcde 11111111-2222-4333-8444-555555555555"),
     "long base64 run": (("echo QWxhZGRpbjpvcGVuIHNlc2FtZQ/abc123XYZabc123XYZabc123XYZ== | base64 -d", "QWxhZGRpbjpv"),
@@ -346,17 +353,55 @@ REDACTION = {
                         "/var/folders/ab/c1d2e3f4g5h6i7j8k9l0m1n2o3p4q5/T/tmp.AbCd1234 "
                         "/home/someone/code/toolShed2/plugins/demoPlugin3/skills/x.md"),
 }
+# The command-line forms the log must not keep a value of (the brief of the review round): what
+# must be gone from each. Short plain words on purpose: no name or shape says they are secrets.
+COMMAND_SECRETS = (
+    ("FOO=plainword ./run.sh", "plainword"), ("export FOO=plainword", "plainword"), ("env FOO=plainword ./run.sh", "plainword"),
+    ("declare -x FOO=plainword", "plainword"), ("set FOO=plainword", "plainword"), ("docker run -e FOO=plainword img", "plainword"),
+    ("docker run -eFOO=plainword img", "plainword"), ("docker run --env FOO=plainword img", "plainword"),
+    ("docker run --env=FOO=plainword img", "plainword"), ("FOO='two words' ./run.sh", "two words"),
+    ('export "FOO=two words" && run', "two words"), ("bash -lc 'FOO=plainword cmd'", "plainword"),
+    ("mysql -uroot -pplainword db", "plainword"), ("mysql -u root -p plainword db", "plainword"), ("mariadb -pplainword", "plainword"),
+    ("mysqldump -p plainword db", "plainword"), ("sshpass -p plainword ssh host", "plainword"),
+    ("docker login -u bob -p plainword registry.example.com", "plainword"), ("tool --password plainword", "plainword"),
+    ("tool --password=plainword", "plainword"), ("aws configure set aws_secret_access_key plainword", "plainword"),
+    ("git remote set-url origin https://plainword@example.com/o/r.git", "plainword"),
+    ("git clone https://bob:plainword@example.com/o/r.git", "plainword"), ("curl 'https://example.com/a?ticket=plainword'", "plainword"),
+    ("curl https://example.com/a?x=1&pin=plainword", "plainword"), ("curl -H 'X-Custom: plainword' https://example.com", "plainword"),
+    ('curl -H "X-Custom: plainword" https://example.com', "plainword"), ("curl --header 'X-Custom: plainword' https://example.com", "plainword"),
+    ("curl -d '{\"pin\": \"plainword\"}' https://example.com", "plainword"), ("curl -dpin=plainword https://example.com", "plainword"),
+    ("curl --data 'pin=plainword' https://example.com", "plainword"), ("curl --data-urlencode pin=plainword https://example.com", "plainword"),
+    ("curl --form pin=plainword https://example.com", "plainword"), ("curl -F pin=plainword https://example.com", "plainword"),
+    ("curl --json '{\"pin\": \"plainword\"}' https://example.com", "plainword"),
+    ("echo 'machine example.com login bob password plainword' >> ~/.netrc", "plainword"),
+)
+# What those rules must leave alone: a port, a folder flag, a flag of another program, a URL
+# with no user part and no query, a plain command line.
+COMMAND_PLAIN = ("psql -p 5432 -h db1 db", "mkdir -p a/b", "docker ps -p", "docker run -d img", "cut -d , -f 1 file.csv",
+                 "grep -H needle file.txt", "git clone https://example.com/o/r.git", "git log --format=%H", "ls -la src",
+                 "echo x | docker login -u bob --password-stdin", "aws configure list", "test \"$a\" == \"$b\"")
 
 
 def test_redaction():
     check(sorted(REDACTION), sorted(rule[0] for rule in red.RULES), "every redaction rule has a positive and a negative case")
     for index, (name, _, _, _) in enumerate(red.RULES):
         (text, secret), plain = REDACTION[name]
-        alone = red.COMPILED[index][0].sub(red.COMPILED[index][1], text)
-        check((secret in alone, red.MARK in alone), (False, True), f"rule `{name}` replaces its secret")
-        check(red.COMPILED[index][0].sub(red.COMPILED[index][1], plain), plain, f"rule `{name}` leaves a plain text alone")
+        alone = red.COMPILED[index](text)
+        check((secret in alone, red.MARK in alone or "chars]" in alone), (False, True), f"rule `{name}` replaces its secret")
+        check(red.COMPILED[index](plain), plain, f"rule `{name}` leaves a plain text alone")
         check(secret in red.redact(text), False, f"`{name}`: gone after all rules")
         check(red.redact(plain), plain, f"`{name}`: its plain text survives all rules")
+    for text, secret in COMMAND_SECRETS:
+        check(secret in red.redact(text), False, f"redacted: {text}")
+    for text in COMMAND_PLAIN:
+        check(red.redact(text), text, f"left alone: {text}")
+    check(red.redact("curl -H 'X-Custom: plainword' https://example.com"), "curl -H 'X-Custom: [redacted]' https://example.com",
+          "a header keeps its name")
+    check(red.redact("curl -d 'a=1&b=2' https://example.com"), "curl -d [9 chars] https://example.com", "a request body is its length")
+    check(red.redact("curl 'https://example.com/a?ticket=x1&page=2'"), "curl 'https://example.com/a?ticket=[redacted]&page=[redacted]'",
+          "every query-string value goes, its name stays")
+    # What is not recognized, and schema.md says so: a secret passed as a plain word.
+    check(red.redact("echo plainword | tool login"), "echo plainword | tool login", "a plain word is not recognized (documented)")
     # Forms the named-value rules must cover, and text that is already redacted stays as it is.
     for text, secret in (("tool --token=abc123 --verbose", "abc123"), ("tool --api-key 'a b c' run", "a b c"),
                          ('curl -d \'{"password": "x y z", "user": "bob"}\' https://example.com', "x y z"),
@@ -366,35 +411,55 @@ def test_redaction():
                          ("curl -H 'Authorization: Bearer abc.def-123' https://example.com", "abc.def-123"),
                          ('export GITHUB_TOKEN="a b c" && ./run.sh', "a b c"), ("PASSWORD: hunter2", "hunter2")):
         check(secret in red.redact(text), False, f"redacted: {text}")
-    once = red.redact("curl -H 'Authorization: Bearer abc.def-123' -u bob:pw https://bob:pw@example.com TOKEN=abc")
+    once = red.redact("curl -H 'Authorization: Bearer abc.def-123' -u bob:pw https://bob:pw@example.com TOKEN=abc -d x=1 'https://e.com/?a=b'")
     check(red.redact(once), once, "redacting twice changes nothing")
     check(once.count("[redacted]]") + once.count("[[redacted]"), 0, "no rule eats part of another rule's mark")
-    # Caps: redaction comes first, and a string longer than the rules look at loses the word the cut falls in.
+    # Caps: redaction comes first, a cut keeps within the cap with its mark, and a string longer
+    # than the rules look at loses the word the cut falls in.
     check(red.keep("TOKEN=" + "a" * 600, 20), "TOKEN=[redacted]", "redact, then cut")
-    check(red.keep("word " * 200, 23), "word word word word wor…", "a cut shows")
+    check(red.keep("word " * 200, 23), "word word word word wo…", "a cut shows, and the mark counts in the cap")
+    check(len(red.keep("x " * 2500, 300)), 300, "a string over the scan limit: the cap holds, mark included")
     tail = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
     long = red.keep("x " * 2040 + tail, 5000)
     check((len("x " * 2040 + tail) > red.SCAN, "ghp_" in long), (True, False), "half a token at the scan limit is dropped")
     check((red.keep(None, 5), red.keep(7, 5), red.keep(["a"], 5)), (None, None, None), "only strings are kept")
-    # No rule goes quadratic on a long run (the hook runs in the foreground in Grok).
+    # No rule goes quadratic on a long run (the hook runs in the foreground in Grok), and a crafted
+    # 4,096-character command goes through keep() and the lookup parser well under 100 ms.
     started = time.monotonic()
     for nasty in ("a." * 2048, "a-" * 2048, "--" + "a" * 4000, "x" * 4096, "=" * 4096, "a=b " * 1000, "://" * 1300,
                   "-----BEGIN PRIVATE KEY-----" * 150, '"' * 4096, "key" * 1300):
         red.keep(nasty, 500)
     check(time.monotonic() - started < 2.0, True, "the rules stay fast on hostile input")
+    brain = log_lookup.Brain(tempfile.gettempdir(), "", "")
+
+    def best(work) -> float:  # the best of five runs, so a busy machine does not fail the check
+        times = []
+        for _ in range(5):
+            started = time.perf_counter()
+            work()
+            times.append(time.perf_counter() - started)
+        return min(times)
+
+    for crafted in ("A=1 " * 1024, "curl " + "-d a " * 818, "mysql " + "-p a " * 818, "a=$(" * 1024, "x=" + "(" * 4094,
+                    "&a=" * 1365, "-H 'a:" * 682, "cat " + "a.md " * 818, "qmd query '" + "a " * 2040 + "'", "cd a; " * 682):
+        crafted = crafted[:4096]
+        took = best(lambda: (red.keep(crafted, rec.COMMAND_MAX), log_lookup.shell_events(crafted, "/", brain)))
+        check(took < 0.1, True, f"a crafted 4,096-character command is fast: {crafted[:12]!r}")
+    took = best(lambda: log_lookup.shell_events("A=1 " * 100_000 + "cat x.md", "/", brain))
+    check(took < 0.1, True, "the lookup parser reads only the start of a long command")
 
 
 def test_heredocs():
-    drop = red.drop_heredocs
-    check(drop(f"cat > note.md <<'EOF'\n{NEVER['heredoc']}\nmore\nEOF\necho done"), "cat > note.md <<'EOF' [23 bytes]\necho done",
-          "a heredoc keeps its tag and a byte count")
-    check(drop(f"cat <<EOF | tee x\n{NEVER['heredoc']}\nEOF"), "cat <<EOF [18 bytes] | tee x", "the rest of the line stays")
-    check(drop("cat > a <<A && cat > b <<B\none\nA\ntwo\nB\nls"), "cat > a <<A [4 bytes] && cat > b <<B [4 bytes]\nls", "two heredocs on a line")
-    check(drop(f"cat > n.md <<EOF\n{NEVER['heredoc']}\nand more"), "cat > n.md <<EOF [27 bytes, no end]", "no closing line: all that follows goes")
-    check(drop("cat <<-EOF\n\tbody\n\tEOF\nls"), "cat <<-EOF [6 bytes]\nls", "<<- with a tabbed closing line")
-    check(drop("echo $((1 << 3))"), "echo $((1 << 3))", "a shift on one line is not a heredoc")
-    check(drop(f'wc -c <<< "{NEVER["herestring"]}"; cat <<< word'), "wc -c <<< [18 bytes]; cat <<< [4 bytes]", "here-strings")
-    check(NEVER["heredoc"] in drop(f"x <<E\n{NEVER['heredoc']}"), False, "body gone")
+    cut = red.before_heredoc
+    check(cut(f"cat > note.md <<'EOF'\n{NEVER['heredoc']}\nEOF\necho done"), "cat > note.md <<…", "a heredoc: only what stands before it")
+    check(cut(f"cat <<END\n  END\n{NEVER['heredoc']}\nEND"), "cat <<…", "an indented line that looks like the end is still body")
+    check(cut(f"cat <<< $'a b {NEVER['herestring']}'"), "cat <<…", "a here-string, ANSI-C quoted")
+    check(cut(f'wc -c <<< "{NEVER["herestring"]}"; ls'), "wc -c <<…", "a here-string, and what follows it")
+    check(cut("echo $((1 << 3))"), "echo $((1 <<…", "a shift is cut too: the rule has no exceptions")
+    check(cut("ls -la"), "ls -la", "no heredoc: the whole line")
+    command = f"cat > n.md <<'EOF'\n{NEVER['heredoc']}\nEOF"
+    args = rec.shell_args({"command": command}, None)
+    check(args, {"command": "cat > n.md <<…", "command_chars": len(command)}, "through the record: the line before it and the full length")
 
 
 def test_units(tmp: Path):
@@ -501,7 +566,7 @@ def test_records(tmp: Path):
         check(marker in text, False, f"never in the log: {what}")
     for banned in ("OUTPUT", "CONTENT", "PROMPT-TEXT", "last_assistant_message", "tool_response", "toolResult", "output_for_prompt"):
         check(banned in text, False, f"never in the log: {banned}")
-    check(max(len(line.encode()) for line in text.splitlines()) <= rec.LINE_MAX, True, "no record is longer than the cap")
+    check(max(len(line) for line in text.encode().splitlines(keepends=True)) <= 3000, True, "no line is over 3,000 bytes, newline included")
 
     by = lambda agent, **match: [r for r in logged if r["agent"] == agent and all(r.get(k) == v for k, v in match.items())]
     only = lambda agent, **match: (by(agent, **match) + [{}])[0] if len(by(agent, **match)) == 1 else {"not one": by(agent, **match)}
@@ -659,9 +724,22 @@ def test_off(tmp: Path):
             box.sh(event, fake_uv=True, shell=shell)
             check((box.marker.exists(), cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1"), (want, want),
                   f"the gate ({shell}) and compound_config read the line the same way: {form!r}")
+    # A line with two byte-order marks: the gate and compound_config read it differently, and
+    # both fail closed, so no form of it turns the log on end to end (the gate starts the Python
+    # half, which asks compound_config again, or the gate stops first).
+    for index, form in enumerate(("ATLAS_COMPOUND_LOG=1\n\ufeff\ufeffATLAS_COMPOUND_LOG=0", "\ufeff\ufeffATLAS_COMPOUND_LOG=1")):
+        box = Box(tmp, f"form-two-marks-{index}", log=None)
+        box.cfg.write_text(f"ATLAS_COMPOUND_DATA={box.data}\n{form}\n", encoding="utf-8")
+        box.sh(event, fake_uv=True)
+        gate, half = box.marker.exists(), cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1"
+        check(gate and half, False, f"two marks ({index}): the gate and compound_config never both say on")
+        box.sh(event)
+        check(records(box.data), [], f"two marks ({index}): off, end to end")
     box = Box(tmp, "no-fetch")
-    box.sh(event, fake_uv=True, UV_PYTHON_DOWNLOADS="automatic")
-    check(box.marker.read_text(encoding="utf-8"), "started downloads=never\n", "uv is started once, and told not to fetch an interpreter")
+    box.sh(event, fake_uv=True, cwd=tmp, UV_PYTHON_DOWNLOADS="automatic", VIRTUAL_ENV=str(tmp / "venv"), CONDA_PREFIX=str(tmp / "conda"))
+    check(box.marker.read_text(encoding="utf-8"),
+          f"started downloads=never cwd=/ venv= conda= args=uv run --offline --no-project --quiet python -I -S {HERE}/log_hook.py {box.cfg}\n",
+          "uv is started once: from /, with no environment named, offline, Python with -I -S; and what it prints is not seen")
     box = Box(tmp, "form-bom", log=None)
     box.cfg.write_bytes(b"\xef\xbb\xbfATLAS_COMPOUND_LOG=1\r\nATLAS_BRAIN_PATH=/b\r\n")
     box.sh(event, fake_uv=True)
@@ -687,8 +765,10 @@ def test_where(tmp: Path):
     month = time.strftime("%Y-%m", time.gmtime())
     box = Box(tmp, "where-pinned", machine="box-b")
     box.py(event)
-    check(sorted(files_under(box.data)), [f"logs/box-b/{month}/where-..-odd-id.jsonl"], "pinned: the session id is made a safe file name")
-    check(records(box.data)[0]["session"], "where/../odd id", "the record keeps the id as sent")
+    odd = rec.ident("where/../odd id")
+    check((odd[:7], len(odd)), ("odd-15-", 15), "an id that does not read as one is its length and a hash")
+    check(sorted(files_under(box.data)), [f"logs/box-b/{month}/{odd}.jsonl"], "pinned: an odd session id never reaches the file name")
+    check(records(box.data)[0]["session"], odd, "the record holds the same replacement, so the views still join")
     # Unpinned, with two configured checkouts, one of which lists atlas-compound.
     git = shutil.which("git")
     check(bool(git), True, "git is needed for this check")
@@ -703,7 +783,7 @@ def test_where(tmp: Path):
     box = Box(tmp, "where-repo", machine="box-b")
     box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-b\nATLAS_COMPOUND_REPO={other}\nATLAS_COMPOUND_REPO={market}\n", encoding="utf-8")
     box.py(event)
-    check(sorted(files_under(market / "plugins" / "atlas-compound")), [f".local/logs/box-b/{month}/where-..-odd-id.jsonl"],
+    check(sorted(files_under(market / "plugins" / "atlas-compound")), [f".local/logs/box-b/{month}/{odd}.jsonl"],
           "unpinned: the log lives in .local/ of atlas-compound's own checkout")
     status = subprocess.run([git, "-C", str(market), "status", "--porcelain", "--", "plugins"], capture_output=True, text=True,
                             env=cc.git_env()).stdout
@@ -751,7 +831,7 @@ def test_where(tmp: Path):
     box.cfg.write_text("ATLAS_COMPOUND_LOG=1\n", encoding="utf-8")
     box.py(event)
     host = cc.machine_from_hostname()
-    check(sorted(files_under(box.root / "state")), [f"atlas/compound/logs/{host}/{month}/where-..-odd-id.jsonl"],
+    check(sorted(files_under(box.root / "state")), [f"atlas/compound/logs/{host}/{month}/{odd}.jsonl"],
           "no checkout, nothing pinned: the state folder, under a machine tag made from the host name")
     check(files_under(box.root / "home"), set(), "nothing in the home folder")
     # A config that cannot be used: log nothing, say nothing.
@@ -831,6 +911,32 @@ def test_lookups(tmp: Path):
     lookups = json.dumps([r.get("lookup") for r in logged])
     check(("other vault" in lookups, "other index" in lookups), (False, False), "another vault's Obsidian or QMD call is not a lookup")
     check([r.get("lookup") for r in claude[2:6]], [None] * 4, "no lookup: a heredoc, another vault, another index, files outside the brain")
+    # A path is kept only when it resolves inside the brain: a `get` or a `file=` that names
+    # something else is dropped. Grok's hashline tools are read like their classes.
+    paths = Box(tmp, "lookups-paths", extra=f"ATLAS_BRAIN_PATH={brain}\nATLAS_QMD_CMD=/opt/q/qmd\n")
+    vault = brain.name
+    cases = [
+        (bash("/opt/q/qmd get /etc/hosts"), []),
+        (bash(f"/opt/q/qmd get {foreign}/inbox/a.md"), []),
+        (bash("/opt/q/qmd get ../other-project/inbox/a.md", cwd=str(brain)), []),
+        (bash("/opt/q/qmd get qmd://other/missing.md"), []),
+        (bash("/opt/q/qmd get qmd://notes/inbox/a.md:3"), [("read", None, ["inbox/a.md"])]),
+        (bash("/opt/q/qmd get '#abc123'"), []),
+        # The limit schema.md states: the hook does not ask QMD where a collection lives, so a
+        # `qmd://` name whose path is also a file of the brain is taken as the brain's.
+        (bash("/opt/q/qmd get qmd://other/inbox/a.md"), [("read", None, ["inbox/a.md"])]),
+        (bash(f"obsidian vault={vault} read file=../../other-project/inbox/a"), [("read", None, None)]),
+        (bash(f"obsidian vault={vault} read file=inbox/a"), [("read", None, ["inbox/a.md"])]),
+        (bash(f"obsidian vault={vault} read path=/etc/hosts"), [("read", None, None)]),
+        (dict(hookEventName="post_tool_use", hook_event_name="PostToolUse", sessionId="look-h", cwd=str(away), toolName="hashline_read",
+              toolInput=dict(path=str(brain / "inbox/a.md"))), [("read", None, ["inbox/a.md"])]),
+        (dict(hookEventName="post_tool_use", hook_event_name="PostToolUse", sessionId="look-h", cwd=str(away), toolName="hashline_grep",
+              toolInput=dict(pattern="acme", path=str(brain))), [("grep", "acme", None)]),
+    ]
+    for event, _ in cases:
+        paths.py(event)
+    got = [[(item["kind"], item.get("query"), item.get("paths")) for item in r.get("lookup", [])] for r in records(paths.data)]
+    check(sorted(map(repr, got)), sorted(repr(want) for _, want in cases), "a lookup keeps only paths inside the brain; hashline tools count")
     # No brain configured: no lookup records at all.
     bare = Box(tmp, "lookups-none")
     bare.py(events[1])
@@ -881,31 +987,43 @@ def test_caps(tmp: Path):
         box.py(event)
     lines = log_text(box.data).splitlines()
     check(len(lines), len(events), "every oversized event still gives one record")
-    check(max(len(line.encode()) for line in lines) <= rec.LINE_MAX, True, f"no line over {rec.LINE_MAX} bytes")
+    check(max(len(line) for line in log_text(box.data).encode().splitlines(keepends=True)) <= 3000, True, "no line over 3,000 bytes, newline included")
     logged = [json.loads(line) for line in lines]
     by_tool = {r.get("tool", r["event"])[:5]: r for r in logged}
     shell = [r for r in logged if r.get("tool") == "Bash"]
-    check((len(shell[0]["args"]["command"]), shell[0]["args"]["command_chars"] > 300_000, len(shell[0]["cwd"]), len(shell[0]["tool_use_id"])),
-          (rec.COMMAND_MAX + 1, True, rec.PATH_MAX + 1, rec.ID_MAX), "a command, a folder and an id are cut")
+    check((len(shell[0]["args"]["command"]), shell[0]["args"]["command_chars"] > 300_000, len(shell[0]["cwd"]), shell[0]["tool_use_id"]),
+          (rec.COMMAND_MAX, True, rec.PATH_MAX, rec.ident("t" * 5000)), "a command and a folder are cut, the mark within the cap; a long id is replaced")
     check(len(shell[1]["args"]["command"].encode()) > rec.COMMAND_MAX, True, "an emoji command is cut by characters, and still fits the line")
-    check(len(by_tool["Write"]["args"]["path"]), rec.PATH_MAX + 1, "a path is cut")
+    check(len(by_tool["Write"]["args"]["path"]), rec.PATH_MAX, "a path is cut")
     check(by_tool["Write"]["args"]["bytes"], 200_000, "a size is a number")
     check((len(shell[2]["lookup"]) <= rec.LOOKUPS, max(len(item["paths"]) for item in shell[2]["lookup"]) <= rec.LOOKUPS), (True, True),
           "lookups and their paths are bounded")
     failure = [r for r in logged if r["event"] == "tool" and r.get("ok") is False][0]
-    check((len(failure["tool"]), len(failure["error"]), len(failure["args"]["keys"]), max(map(len, failure["args"]["keys"]))),
-          (rec.ID_MAX, rec.TEXT_MAX + 1, 20, 40), "a tool name, an error, and key names are cut; at most 20 keys")
+    check((failure["tool"], "error" in failure, set(failure["args"]["keys"])), ("[900 chars]", False, {"[95 chars]", "[96 chars]"}),
+          "a tool name and key names that do not read as names are their length; an unknown tool's error is not kept")
     check((len(by_tool["apply"]["args"]["paths"]), by_tool["apply"]["args"]["files"]), (rec.LOOKUPS, 80), "a patch lists a few paths and counts them all")
-    check((len(by_tool["Agent"]["args"]["description"]), len(by_tool["Agent"]["subagent_type"])), (rec.TEXT_MAX + 1, rec.ID_MAX + 1), "an agent launch is cut")
-    check((len(by_tool["promp"]["session"]), len(by_tool["promp"]["command"]), by_tool["promp"]["prompt_chars"]), (rec.ID_MAX, rec.ID_MAX, 5001),
-          "a session id and a command name are cut")
+    check((len(by_tool["Agent"]["args"]["description"]), by_tool["Agent"]["subagent_type"]), (rec.TEXT_MAX, "[3000 chars]"), "an agent launch is cut")
+    check((by_tool["promp"]["session"], "command" in by_tool["promp"], by_tool["promp"]["prompt_chars"]), (rec.ident("s" * 5000), False, 5001),
+          "a session id too long to be one is replaced; a command name too long to be one is not kept")
+    # The line cap is the literal 3,000 bytes of the serialized line, its newline included.
+    edge = {"v": 1, "session": "s", "pad": ""}
+    edge["pad"] = "p" * (3000 - len(json.dumps(edge, separators=(",", ":"))) - 1)
+    check((len(rec.encode(dict(edge))), rec.encode(dict(edge)).endswith(b"\n")), (3000, True), "a line of exactly 3,000 bytes, newline included, is kept whole")
+    edge["pad"] += "p"
+    check(json.loads(rec.encode(dict(edge))), {"v": 1, "session": "s", "cut": True}, "one byte more: the record is cut")
     # encode() drops parts in order when a record is still too long, and says so.
-    fat = {"v": 1, "session": "s", "cwd": "c" * 100, "error": "e" * 100, "args": {"command": "a" * 2500}, "lookup": [{"query": "q" * 2500}]}
+    fat = {"v": 1, "ts": "2030-01-02T03:04:05.000Z", "machine": "box-a", "agent": "claude", "session": "s", "event": "tool",
+           "cwd": "c" * 100, "error": "e" * 100, "args": {"command": "a" * 2500}, "lookup": [{"query": "q" * 2500}]}
     line = json.loads(rec.encode(dict(fat)))
-    check((sorted(line), line["cut"]), (["args", "cut", "cwd", "error", "session", "v"], True), "too long: the lookups go first")
+    check((sorted(line), line["cut"]), (sorted(["args", "cut", "cwd", "error", "session", "v", "ts", "machine", "agent", "event"]), True),
+          "too long: the lookups go first")
     fat["args"] = {"command": "a" * 3500}
-    check(sorted(json.loads(rec.encode(dict(fat)))), ["cut", "cwd", "error", "session", "v"], "then the arguments")
-    check(rec.encode({"session": "s" * 4000}), None, "a record that cannot be made to fit is not written")
+    check("args" in json.loads(rec.encode(dict(fat))), False, "then the arguments")
+    fat["tool"] = "x" * 3500
+    check(json.loads(rec.encode(dict(fat))), {"v": 1, "ts": fat["ts"], "machine": "box-a", "agent": "claude", "session": "s",
+                                              "event": "tool", "cut": True},
+          "still too long after every part was dropped: the event alone, as a valid record")
+    check(rec.encode({"session": "s" * 4000}), None, "a record that cannot be made to fit at all is not written")
     check(rec.encode({"x": "\ud83d"}), b'{"x":"?"}\n', "a broken character does not break the line")
 
 
@@ -933,6 +1051,217 @@ def test_malformed(tmp: Path):
     check((last["session"], last["args"]["bytes"], len(json.dumps(last)) < 400), ("huge", len(NEVER["file"]) * 400_000, True),
           "a huge event (8 MB) gives one small record")
     check(NEVER["file"] in log_text(box.data), False, "and none of its content")
+
+
+def test_launch(tmp: Path):
+    """The hook runs in whatever checkout the agent works in: nothing of that checkout runs with it.
+    A virtual environment whose .pth file leaves a mark, found from the agent's folder or named
+    by VIRTUAL_ENV or CONDA_PREFIX: the old launch line runs it (so the probe can fail), the hook
+    does not, and still logs."""
+    uv = shutil.which("uv")
+    check(bool(uv), True, "uv is needed for this check")
+    work = tmp / "launch-work"
+    work.mkdir()
+    venv = work / ".venv"
+    subprocess.run([uv, "venv", "--offline", "--quiet", "--python", sys.executable, str(venv)], check=True, capture_output=True,
+                   cwd=work, timeout=60)
+    mark = tmp / "launch-mark"
+    site = next(venv.glob("lib/*/site-packages"))
+    (site / "zz_probe.pth").write_text(f"import os; open({str(mark)!r}, 'a').write('ran')\n", encoding="utf-8")
+    box = Box(tmp, "launch")
+    plain = box.env(UV_PYTHON=None)  # uv picks the interpreter itself, as it does for a user
+    event = lambda n: {"hook_event_name": "UserPromptSubmit", "session_id": f"launch-{n}", "cwd": str(work), "prompt": "hi"}
+    for label, cwd, more in (("the agent's folder holds a .venv", work, {}), ("VIRTUAL_ENV names one", box.root, {"VIRTUAL_ENV": str(venv)}),
+                             ("CONDA_PREFIX names one", box.root, {"CONDA_PREFIX": str(venv)})):
+        subprocess.run([uv, "run", "--no-project", "--quiet", "python", "-I", "-c", "pass"], cwd=cwd, env=dict(plain, **more),
+                       capture_output=True, timeout=60)
+        check(mark.exists(), True, f"{label}: the plain uv line runs its .pth (the probe works)")
+        mark.unlink()
+        before = len(records(box.data))
+        box.sh(event(len(label)), cwd=cwd, UV_PYTHON=None, **more)
+        check((mark.exists(), len(records(box.data)) - before), (False, 1), f"{label}: the hook logs, and runs nothing of it")
+    # Whatever interpreter uv finds, its site is not run: here uv is pointed at the environment's
+    # own interpreter (as a user's UV_PYTHON or PATH may do), and its .pth still does not run.
+    subprocess.run([uv, "run", "--no-project", "--quiet", "python", "-I", "-c", "pass"], cwd=box.root,
+                   env=dict(plain, UV_PYTHON=str(venv / "bin" / "python")), capture_output=True, timeout=60)
+    check(mark.exists(), True, "an interpreter whose site runs a .pth (the probe works)")
+    mark.unlink()
+    before = len(records(box.data))
+    box.sh(event(99), UV_PYTHON=str(venv / "bin" / "python"))
+    check((mark.exists(), len(records(box.data)) - before), (False, 1), "the hook logs with that interpreter, and its site does not run")
+    # The hook's own modules need nothing from site: imported under -I -S, every one of them loads.
+    done = subprocess.run([sys.executable, "-I", "-S", "-c", "import sys; sys.dont_write_bytecode = True; "
+                           f"sys.path[:0] = [{str(HERE)!r}]; import log_hook, log_record, log_redact, log_lookup; "
+                           "import hashlib, json, signal, shlex, uuid, subprocess, socket, urllib.parse"],
+                          capture_output=True, timeout=30, cwd="/")
+    check((done.returncode, done.stderr), (0, b""), "every import of the hook works without site")
+
+
+def test_fields(tmp: Path):
+    """Ids, names, numbers and errors: only what reads as one is kept."""
+    build = lambda **event: rec.build(dict({"hook_event_name": "PostToolUse", "session_id": "s", "cwd": "/w"}, **event), "box-a", now=0)
+    # Ids: kept when they read as one; any other becomes its length and a hash, the same for the same id.
+    for good in ("11111111-2222-4333-8444-555555555555", "toolu_01ABC", "call-07", "a" * 120, "ns:run.1"):
+        check(rec.ident(good), good, f"an id that reads as one is kept: {good[:20]}")
+    for bad in ("a b", "a/b", "../x", "x\nPROMPT", "a" * 121, "ä", ".hidden"):
+        got = rec.ident(bad)
+        check((got.startswith(f"odd-{len(bad)}-"), len(got.rsplit("-", 1)[1]), rec.ident(bad) == got, bad in got),
+              (True, 8, True, False), f"an id that does not read as one: {bad[:12]!r}")
+    check(rec.ident("a b") != rec.ident("a c"), True, "two odd ids of one length stay apart")
+    check((rec.ident(""), rec.ident(None), rec.ident(5)), (None, None, None), "no id")
+    record = build(tool_name="Bash", tool_use_id="has space", agent_id="x/y", tool_input={"command": "ls"})
+    check((record["tool_use_id"], record["agent_id"]), (rec.ident("has space"), rec.ident("x/y")), "every id field goes through the one function")
+    # Names: kept when they read as one, else their length alone.
+    for good in ("Bash", "mcp__notes__create_page", "demo-plugin:demo", "claude-test-9[1m]", "gpt-5.1-codex"):
+        check(rec.label(good), good, f"a name is kept: {good}")
+    for bad in ("two words", "x" * 121, "a\nb", "<synthetic>", "{json}"):
+        check(rec.label(bad), f"[{len(bad)} chars]", f"not a name: {bad[:12]!r}")
+    record = rec.build({"hook_event_name": "SessionStart", "session_id": "s", "source": "start up", "model": "the model\nPROMPT"}, "box-a")
+    check((record["source"], record["model"]), ("[8 chars]", "[16 chars]"), "a source and a model that are not names")
+    record = build(tool_name="Skill", tool_input={"skill": "my skill PROMPT"})
+    check(record["skill"], "[15 chars]", "a skill name that is not one")
+    keys = build(tool_name="NoteBoard", tool_input={**{f"k{i}": i for i in range(30)}, "two words": 1})["args"]["keys"]
+    check((len(keys), "k0" in keys, "two words" in keys), (20, True, False), "at most 20 keys; a key that is not a name is its length")
+    # A prompt's command: a slash command or nothing.
+    command = lambda text: rec.build({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": text}, "box-a").get("command")
+    check([command(text) for text in ("/atlas-compound:status now", "/clear", "/Secret-Word x", "/" + "c" * 64, "/" + "c" * 65, "/a.b",
+                                      "/work/x is broken", " /clear", "/clear\nPROMPT")],
+          ["atlas-compound:status", "clear", None, "c" * 64, None, None, None, None, "clear"], "the command a prompt starts with")
+    # Errors: the first line only, strictly; for MCP and unknown tools, none at all.
+    fail = lambda tool, error: rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": tool, "error": error},
+                                         "box-a")
+    check(fail("Edit", "String not found\nPROMPT-TEXT the rest").get("error"), "String not found", "the first line of an error")
+    check(fail("Edit", "\nPROMPT-TEXT on the second line").get("error"), None, "a blank first line gives nothing")
+    check(fail("Edit", "  \t\nPROMPT-TEXT").get("error"), None, "a first line of spaces gives nothing")
+    check(fail("Edit", "Failed\rPROMPT-TEXT after a carriage return").get("error"), "Failed", "a carriage return ends the line")
+    check(fail("Bash", "Exit code 2\nout").get("exit"), 2, "an exit code in the first line")
+    check(fail("Edit", "token=abc123 was refused").get("error"), "token=[redacted] was refused", "the line goes through the rules")
+    for tool in ("mcp__notes__create_page", "NoteBoard"):
+        record = fail(tool, f"rejected: {NEVER['mcp']}")
+        check((record["ok"], "error" in record), (False, False), f"{tool}: only ok false, never the message")
+    # Numbers: finite and bounded, or nothing; a record is still written.
+    for value in (float("inf"), float("-inf"), float("nan"), 10 ** 3200, 2 ** 53 + 1, True, "5", None):
+        check(rec.number(value), None, f"not a number the log keeps: {str(value)[:12]}")
+    check((rec.number(2 ** 53), rec.number(-7), rec.number(0.5)), (2 ** 53, -7, 0.5), "numbers the log keeps")
+    huge = build(tool_name="Bash", tool_input={"command": "ls"}, duration_ms=10 ** 3200)
+    check(("duration_ms" in huge, rec.encode(huge) is not None), (False, True), "a 3,200-digit duration is dropped and the record kept")
+    end = tmp / "fields-transcript.jsonl"
+    end.write_text('{"type": "cost-state", "totalCostUSD": 1e400, "modelUsage": {"m": {"inputTokens": 1e400, "outputTokens": 3}}}\n',
+                   encoding="utf-8")
+    facts = rec.transcript_facts(str(end), "claude")
+    check((facts.get("cost_usd"), facts.get("tokens_out")), (None, 3), "a cost of 1e400 is not Infinity in the log")
+    check(json.loads(rec.encode(dict(rec.build({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": str(end)}, "box-a"))))
+          .get("cost_usd"), None, "and the session end is still a valid record")
+    # File names: an id that fits keeps its value in the record; past 64 characters or with a
+    # colon it gets a hash in the file name only, so two ids never share a file.
+    long_a, long_b = "a" * 64 + "-one", "a" * 64 + "-two"
+    check((rec.ident(long_a), rec.stem(long_a) != rec.stem(long_b), len(rec.stem(long_a)) <= rec.STEM_MAX),
+          (long_a, True, True), "two long ids that differ after character 64: two files")
+    check((rec.stem("ns:run.1") != rec.stem("ns-run.1"), ":" in rec.stem("ns:run.1"), rec.stem("plain-id")),
+          (True, False, "plain-id"), "a colon is never in a file name, and does not merge two ids")
+    box = Box(tmp, "fields-files")
+    for session in (long_a, long_b, "ns:run.1"):
+        box.py({"hook_event_name": "SessionStart", "session_id": session, "cwd": "/w"})
+    check(sorted(r["session"] for r in records(box.data)), sorted([long_a, long_b, "ns:run.1"]), "the records keep the ids as sent")
+    check(len(list(box.data.rglob("*.jsonl"))), 3, "three sessions, three files")
+
+
+def test_files(tmp: Path):
+    """Where a line may go: folders opened one by one, never through a link; the file a regular
+    file of the user's with one name; the month's folder asked about in git; a cut line never
+    swallows the next one; a stalled input never holds the hook past its deadline."""
+    month = time.strftime("%Y-%m", time.gmtime())
+    event = {"hook_event_name": "UserPromptSubmit", "session_id": "files", "cwd": "/w", "prompt": "hi"}
+    # A month folder that is a link: refused, nothing lands where it points.
+    box = Box(tmp, "files-month-link")
+    elsewhere = tmp / "files-elsewhere"
+    elsewhere.mkdir()
+    (box.data / "logs" / "box-a").mkdir(parents=True)
+    (box.data / "logs" / "box-a" / month).symlink_to(elsewhere)
+    box.py(event)
+    check((files_under(elsewhere), records(box.data)), (set(), []), "a month folder that is a link is not written through")
+    box = Box(tmp, "files-machine-link")
+    (box.data / "logs").mkdir(parents=True)
+    (box.data / "logs" / "box-a").symlink_to(elsewhere)
+    box.py(event)
+    check(files_under(elsewhere), set(), "a machine folder that is a link is not written through")
+    # A log file that is a hard link to another file: neither written nor changed.
+    box = Box(tmp, "files-hard-link")
+    folder = box.data / "logs" / "box-a" / month
+    folder.mkdir(parents=True)
+    other = tmp / "files-other.txt"
+    other.write_text("keep me\n", encoding="utf-8")
+    other.chmod(0o644)
+    os.link(other, folder / "files.jsonl")
+    box.py(event)
+    check((other.read_text(encoding="utf-8"), stat.S_IMODE(other.stat().st_mode)), ("keep me\n", 0o644),
+          "a log file with a second name: not written, its mode not changed")
+    # A file or a folder that is not the user's: refused before a byte is written (seen as another
+    # user by asking with a user id that is not this one).
+    box = Box(tmp, "files-owner")
+    box.py(event)
+    path = next(box.data.rglob("*.jsonl"))
+    size = path.stat().st_size
+    real = os.geteuid
+    os.geteuid = lambda: real() + 1
+    try:
+        appended = log_hook.append(str(path), b"{}\n")
+        try:
+            log_hook.folder_below(box.data, ("logs",), create=False)
+            refused = False
+        except PermissionError:
+            refused = True
+    finally:
+        os.geteuid = real
+    check((appended, path.stat().st_size, refused), (False, size, True), "a file or a folder of another user is not written to")
+    # A log folder of the user's that is open to others is made private again.
+    box = Box(tmp, "files-modes")
+    box.py(event)
+    folder = box.data / "logs" / "box-a" / month
+    folder.chmod(0o755)
+    (folder / "files.jsonl").chmod(0o644)
+    box.py(event)
+    check((stat.S_IMODE(folder.stat().st_mode), stat.S_IMODE((folder / "files.jsonl").stat().st_mode), len(records(box.data))),
+          (0o700, 0o600, 2), "folders and file are private again before a byte is written")
+    # A cut record (a write that a full disk stopped short) never swallows the next one, and the
+    # analytics skill skips the cut line and reads the rest.
+    box = Box(tmp, "files-cut")
+    box.py(event)
+    path = next(box.data.rglob("*.jsonl"))
+    with open(path, "ab") as f:
+        f.write(b'{"v":1,"ts":"2030-01-02T03:04:05.000Z","machine":"box-a","ses')
+    box.py(event)
+    lines = path.read_bytes().split(b"\n")
+    check((len(lines), lines[-1], json.loads(lines[2])["event"]), (4, b"", "prompt"), "after a cut line, the next record starts a line of its own")
+    query = HERE.parent / "skills" / "analytics" / "tools" / "query.sh"
+    if shutil.which("duckdb") and query.exists():
+        done = subprocess.run(["sh", str(query), "--json", "SELECT count(*) AS n FROM events WHERE session = 'files'"],
+                              capture_output=True, timeout=120, env=box.env(), cwd=box.root)
+        check((done.returncode, json.loads(done.stdout or b"[]")), (0, [{"n": 2}]), "analytics reads both records and skips the cut line")
+    # The month's folder is asked about too: an ignore rule with an exception for logs/ is caught.
+    git = shutil.which("git")
+    repo = tmp / "files-repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text("data/*\n!data/logs/\n", encoding="utf-8")
+    subprocess.run([git, "-C", str(repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
+    box = Box(tmp, "files-exception")
+    box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={repo / 'data'}\n", encoding="utf-8")
+    probe = subprocess.run([git, "-C", str(repo), "check-ignore", "-q", "--", str(repo / "data" / "x")], env=cc.git_env())
+    check(probe.returncode, 0, "the data folder itself is ignored (the old check passed here)")
+    box.py(event)
+    check(list((repo / "data").rglob("*.jsonl")), [], "a log folder git could commit, under an ignored data folder: nothing logged")
+    # One deadline: an input that never ends does not hold the hook.
+    box = Box(tmp, "files-deadline")
+    started = time.monotonic()
+    held = subprocess.Popen([sys.executable, "-I", str(HERE / "log_hook.py"), str(box.cfg)], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=box.env())
+    held.stdin.write(b'{"hook_event_name": "UserPromptSubmit"')
+    held.stdin.flush()
+    code = held.wait(timeout=20)  # stdin stays open: only the deadline can end it
+    took = time.monotonic() - started
+    held.stdin.close()
+    check((code, held.stdout.read(), held.stderr.read(), took < log_hook.DEADLINE + 1.5), (0, b"", b"", True),
+          "stdin held open: the hook ends at its deadline, quietly")
 
 
 def test_concurrency(tmp: Path):
@@ -1039,7 +1368,7 @@ def replay_captures(folder: Path, tmp: Path):
                         if len(piece) >= 12 and piece in text and not any(piece in ok for ok in allowed)
                         and not piece.startswith("Exit code"))
         check(leaked, [], f"captures: {name}: no prompt, reply, output or content in the log")
-    check(max(len(line.encode()) for line in log_text(box.data).splitlines()) <= rec.LINE_MAX, True, "captures: no line over the cap")
+    check(max(len(line) for line in log_text(box.data).encode().splitlines(keepends=True)) <= 3000, True, "captures: no line over 3,000 bytes, newline included")
     return total
 
 
@@ -1059,6 +1388,9 @@ def main(argv: list):
         test_where(tmp)
         test_lookups(tmp)
         test_caps(tmp)
+        test_launch(tmp)
+        test_fields(tmp)
+        test_files(tmp)
         test_malformed(tmp)
         test_concurrency(tmp)
         test_machines(tmp)

@@ -6,8 +6,9 @@ of at most LINE_MAX bytes. The schema is in skills/analytics/reference/schema.md
 A record holds what happened, never what was said: no prompt text, no tool output, no file
 content, no environment value, nothing from a transcript but a model id and token counts. A
 tool's arguments are summarized by an allowlist per tool class (SUMMARIES); a tool this module
-does not know gets the names of its input keys and the size of each value. Every string that is
-kept goes through log_redact.keep().
+does not know gets the names of its input keys and the size of each value. Every free string
+that is kept goes through log_redact.keep(); an id or a name a harness made is kept only when it
+reads as one (ident, label); a number only when it is finite and of a sane size (number).
 """
 import json
 import os
@@ -22,10 +23,12 @@ import log_redact as red
 
 V = 1
 LINE_MAX = 3000    # bytes of one record: one write on an O_APPEND file, far under 4 KiB
-COMMAND_MAX = 500  # characters kept of a command line
+COMMAND_MAX = 500  # characters kept of a command line; every cap counts the mark of a cut
 PATH_MAX = 300
 TEXT_MAX = 200     # a pattern, a query, an error, a description
-ID_MAX = 120
+ID_MAX = 120       # an id or a name
+STEM_MAX = 64      # characters of a log file's name, before .jsonl
+BIG = 2 ** 53      # the largest number kept
 TAIL = 256 * 1024  # bytes read from the end of a transcript at session end
 LOOKUPS = 8        # lookups kept per tool call, and paths per lookup
 
@@ -54,7 +57,11 @@ PATH_KEYS = ("file_path", "path", "target_file", "notebook_path", "target_notebo
 OLD_KEYS = ("old_string", "old_str")
 NEW_KEYS = ("new_string", "new_str", "new_source", "content", "contents")
 PATCH_HEADERS = ("*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ")
-COMMAND = re.compile(r"/([A-Za-z0-9][\w:.-]*)(?:\s|\Z)")
+COMMAND = re.compile(r"/([a-z0-9][a-z0-9:_-]{0,63})(?:\s|\Z)")  # the command a prompt starts with
+ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,%d}\Z" % (ID_MAX - 1))
+NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/@\[\]-]{0,%d}\Z" % (ID_MAX - 1))
+KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,39}\Z")  # the name of an argument
+STEM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,%d}\Z" % (STEM_MAX - 1))
 
 
 # --- small readers -------------------------------------------------------------------------
@@ -68,13 +75,43 @@ def pick(data: dict, *names):
     return None
 
 
-def ident(value, limit: int = ID_MAX):
-    """An id or a name the harness made (a session, a tool, a model): a string, cut, never redacted."""
-    return value[:limit] if isinstance(value, str) and value else None
+def digest(text: str) -> str:
+    import hashlib  # only an id that does not read as one gets here
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:8]
+
+
+def ident(value):
+    """An id a harness made (a session, a subagent, a tool call), as the log may hold it. An id is
+    letters, digits and `_ . : -`, at most ID_MAX characters. Anything else could be any text, so
+    it is written as `odd-<length>-<8 hex digits of its SHA-256>`: nothing of it is kept, and two
+    different ids still differ. One function reads every id, because the views join one to another."""
+    if not isinstance(value, str) or not value:
+        return None
+    return value if ID.match(value) else f"odd-{len(value)}-{digest(value)}"
+
+
+def label(value):
+    """A name a harness made (a tool, a model, an agent type, a skill): kept when it reads as a
+    name, else replaced by its length."""
+    if not isinstance(value, str) or not value:
+        return None
+    return value if NAME.match(value) else f"[{len(value)} chars]"
+
+
+def stem(session: str) -> str:
+    """The name of a session's log file, without `.jsonl`: the id itself when it is a plain file
+    name of at most STEM_MAX characters, else its start and a hash of all of it, so two ids never
+    share a file."""
+    if STEM.match(session):
+        return session
+    return f"{re.sub(r'[^A-Za-z0-9_.-]', '-', session)[:STEM_MAX - 9].lstrip('.-') or 'x'}-{digest(session)}"
 
 
 def number(value):
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    """A number the log can hold: finite and within ±2^53. None for anything else."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) > BIG:
+        return None
+    return value
 
 
 def whole(value):
@@ -157,7 +194,7 @@ def shell_args(data: dict, response) -> dict:
         command = shlex.join(str(part) for part in command)
     if not isinstance(command, str):
         return {}
-    args = {"command": red.keep(red.drop_heredocs(command), COMMAND_MAX), "command_chars": len(command)}
+    args = {"command": red.keep(red.before_heredoc(command), COMMAND_MAX), "command_chars": len(command)}
     if pick(data, "run_in_background", "background") is True:
         args["background"] = True
     return args
@@ -242,7 +279,8 @@ def web_args(data: dict, response) -> dict:
 
 def key_args(data: dict, response) -> dict:
     """An MCP tool or a tool this module does not know: the names of the top-level keys of its
-    input and the size of each value, never a value."""
+    input and the size of each value, never a value. A name that does not read as an argument's
+    name is replaced by its length."""
     keys = {}
     for name, value in list(data.items())[:20]:
         if isinstance(value, str):
@@ -252,7 +290,7 @@ def key_args(data: dict, response) -> dict:
                 length = len(json.dumps(value, ensure_ascii=False))
             except (TypeError, ValueError):
                 length = None
-        keys[str(name)[:40]] = length
+        keys[name if isinstance(name, str) and KEY.match(name) else f"[{len(str(name))} chars]"] = length
     return {"keys": keys}
 
 
@@ -263,8 +301,10 @@ SUMMARIES = {"shell": shell_args, "read": read_args, "write": write_args, "edit"
 
 # --- how a tool call ended: derived facts, never the output --------------------------------
 
-def outcome(event: dict, agent: str, failed: bool) -> dict:
-    """ok, exit, error and interrupted, as far as the harness says.
+def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
+    """ok, exit, error and interrupted, as far as the harness says. Of an error only the first
+    line is kept, and only for a tool class this module knows: what follows the first line is the
+    tool's output, and the message of an MCP tool or an unknown tool can quote what it was given.
     - Claude Code sends PostToolUse for a call that worked and PostToolUseFailure, with an
       `error` text, for one that did not.
     - Grok sends PostToolUse for every call that ran and puts a shell command's `exit_code` in
@@ -274,10 +314,11 @@ def outcome(event: dict, agent: str, failed: bool) -> dict:
     if failed:
         facts = {"ok": False}
         error = pick(event, "error", "toolError")
-        if isinstance(error, str) and error.strip():
-            line = error.strip().split("\n", 1)[0]  # the first line only: what follows is the tool's output
+        lines = error[:red.SCAN + 1].splitlines() if isinstance(error, str) and kind not in ("mcp", "other") else []
+        line = lines[0].strip() if lines else ""  # the first line as it is: a blank one gives nothing
+        if line:
             facts["error"] = red.keep(line, TEXT_MAX)
-            code = re.match(r"Exit code:? (\d+)\s*\Z", line)
+            code = re.match(r"Exit code:? (\d{1,9})\Z", line)
             if code:
                 facts["exit"] = int(code.group(1))
         if pick(event, "is_interrupt", "isInterrupt") is True:
@@ -353,8 +394,8 @@ def transcript_facts(path, agent: str) -> dict:
                 usage = [u for u in (entry.get("modelUsage") or {}).values() if isinstance(u, dict)] \
                     if isinstance(entry.get("modelUsage"), dict) else []
                 if entry.get("type") == "cost-state" and usage:
-                    count = lambda key: sum(whole(u.get(key)) or 0 for u in usage)
-                    facts.update(tokens_in=count("inputTokens") + count("cacheReadInputTokens") + count("cacheCreationInputTokens"),
+                    count = lambda *keys: whole(sum(whole(u.get(key)) or 0 for u in usage for key in keys))
+                    facts.update(tokens_in=count("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"),
                                  tokens_cached=count("cacheReadInputTokens"), tokens_out=count("outputTokens"))
                     if number(entry.get("totalCostUSD")) is not None:
                         facts["cost_usd"] = round(float(entry["totalCostUSD"]), 6)
@@ -363,7 +404,7 @@ def transcript_facts(path, agent: str) -> dict:
                 message = entry.get("message") if isinstance(entry.get("message"), dict) else {}
                 model = message.get("model")
                 if entry.get("type") == "assistant" and isinstance(model, str) and model and not model.startswith("<"):
-                    facts["model"] = model[:ID_MAX]
+                    facts["model"] = label(model)
         else:
             if b'"token_count"' in line and "tokens_out" not in facts:
                 payload = parsed(line).get("payload")
@@ -377,7 +418,7 @@ def transcript_facts(path, agent: str) -> dict:
                 entry = parsed(line)
                 payload = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
                 if entry.get("type") == "turn_context" and isinstance(payload.get("model"), str) and payload["model"]:
-                    facts["model"] = payload["model"][:ID_MAX]
+                    facts["model"] = label(payload["model"])
         if "model" in facts and "tokens_out" in facts:
             break
     return facts
@@ -386,22 +427,23 @@ def transcript_facts(path, agent: str) -> dict:
 # --- the record ----------------------------------------------------------------------------
 
 def tool_record(event: dict, agent: str, failed: bool, brain) -> dict:
-    tool = ident(pick(event, "tool_name", "toolName")) or "unknown"
+    tool = pick(event, "tool_name", "toolName")
+    tool = tool if isinstance(tool, str) and tool else "unknown"
     data = pick(event, "tool_input", "toolInput")
     data = data if isinstance(data, dict) else {}
     response = pick(event, "tool_response", "toolResult")
-    kind = tool_class(tool, agent)
-    fields = {"tool": tool, "tool_class": kind, "tool_use_id": ident(pick(event, "tool_use_id", "toolUseId"))}
-    fields.update(outcome(event, agent, failed))
+    kind = tool_class(tool, agent)  # from the name as sent; what is written is the name as label() takes it
+    fields = {"tool": label(tool), "tool_class": kind, "tool_use_id": ident(pick(event, "tool_use_id", "toolUseId"))}
+    fields.update(outcome(event, agent, failed, kind))
     fields["duration_ms"] = whole(pick(event, "duration_ms", "durationMs"))
     if kind == "skill":
-        fields["skill"] = red.keep(data.get("skill"), ID_MAX)
+        fields["skill"] = label(data.get("skill"))
     if kind == "agent":
         result = response if isinstance(response, dict) else {}
         fields.update(
-            subagent_type=red.keep(pick(data, "subagent_type") or pick(result, "subagent_type", "agentType"), ID_MAX),
+            subagent_type=label(pick(data, "subagent_type") or pick(result, "subagent_type", "agentType")),
             sub_id=ident(pick(result, "agentId", "subagent_id")),
-            sub_model=ident(result.get("resolvedModel")),
+            sub_model=label(result.get("resolvedModel")),
             sub_tokens=whole(result.get("totalTokens")),
             sub_tool_calls=whole(pick(result, "totalToolUseCount", "tool_calls")),
             sub_duration_ms=whole(pick(result, "totalDurationMs", "duration_ms")))
@@ -411,13 +453,15 @@ def tool_record(event: dict, agent: str, failed: bool, brain) -> dict:
     found = brain() if kind in ("shell", "read", "search") and brain is not None else None
     if found is not None:
         try:
-            lookups = lookup.tool_events(event, found)[:LOOKUPS]
+            lookups = lookup.tool_events(event, found, kind)[:LOOKUPS]
             code, lines = lookup.outcome(event)
         except Exception:  # a command the parser cannot read is a command with no lookup
             lookups = []
         for item in lookups:
+            if kind != "shell":
+                item["tool"] = fields["tool"]
             if "query" in item:
-                item["query"] = red.keep(item["query"], lookup.QUERY_MAX + 3)
+                item["query"] = red.keep(item["query"], lookup.QUERY_MAX)
             if "paths" in item:
                 item["paths"] = [red.keep(str(path), PATH_MAX) for path in item["paths"][:LOOKUPS]]
             if len(lookups) == 1:  # the agent reports one exit code and one output for the whole command
@@ -445,24 +489,24 @@ def build(event: dict, machine: str, brain=None, now=None):
               "cwd": red.keep(cwd, PATH_MAX), "repo": repo_of(cwd)}
     fields = {}
     if kind == "session_start":
-        fields.update(source=ident(event.get("source")), model=ident(event.get("model")))
+        fields.update(source=label(event.get("source")), model=label(event.get("model")))
     elif kind == "session_end":
-        fields.update(reason=ident(event.get("reason")), model=ident(event.get("model")))
+        fields.update(reason=label(event.get("reason")), model=label(event.get("model")))
         facts = transcript_facts(pick(event, "transcript_path", "transcriptPath"), agent)
         fields.update({key: value for key, value in facts.items() if fields.get(key) is None})
     elif kind == "prompt":
         prompt = event.get("prompt")
         if isinstance(prompt, str):  # how long, and the command when it is one: never the text
             command = COMMAND.match(prompt)
-            fields.update(prompt_chars=len(prompt), command=command.group(1)[:ID_MAX] if command else None)
-        fields["model"] = ident(event.get("model"))
+            fields.update(prompt_chars=len(prompt), command=command.group(1) if command else None)
+        fields["model"] = label(event.get("model"))
     elif kind == "tool":
         failed = name.replace("_", "").lower() == "posttoolusefailure"
         fields.update(tool_record(event, agent, failed, brain))
-        fields["model"] = ident(event.get("model"))
+        fields["model"] = label(event.get("model"))
     else:  # subagent_start, subagent_stop
         fields.update(agent_id=ident(pick(event, "agent_id", "subagentId")),
-                      agent_type=ident(pick(event, "agent_type", "subagentType")))
+                      agent_type=label(pick(event, "agent_type", "subagentType")))
         if kind == "subagent_stop":
             fields["model"] = transcript_facts(event.get("agent_transcript_path"), agent).get("model")
     # An event from inside a subagent. Claude Code runs a subagent in its parent's session and
@@ -474,21 +518,34 @@ def build(event: dict, machine: str, brain=None, now=None):
         inside = event.get("agent_id") if kind not in ("subagent_start", "subagent_stop") else None
     if ident(inside):
         fields.update(in_subagent=True, agent_id=ident(inside))
-    fields.setdefault("agent_type", ident(pick(event, "agent_type", "subagentType")))
+    fields.setdefault("agent_type", label(pick(event, "agent_type", "subagentType")))
     record.update({key: value for key, value in fields.items() if value is not None})
     return record
 
 
+def line_of(record: dict):
+    """The record as one line of JSON with its newline, or None when it is longer than LINE_MAX
+    bytes or holds what JSON cannot (a number that is not finite)."""
+    try:
+        line = (json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8", "replace")
+    except ValueError:
+        return None
+    return line if len(line) <= LINE_MAX else None
+
+
 def encode(record: dict):
-    """The record as one line of at most LINE_MAX bytes, or None. A record that is too long loses
-    its lookups, then its argument summary, then its error and its folder, and says so with `cut`."""
+    """The record as one line of at most LINE_MAX bytes, newline included, or None. A record that
+    is too long loses its lookups, then its argument summary, then its error and its folder, and
+    says so with `cut`. One that is still too long is written as the event alone: when, where,
+    which agent, which session, which event."""
     for drop in (None, "lookup", "args", "error", "cwd"):
         if drop is not None:
             if drop not in record:
                 continue
             record = {key: value for key, value in record.items() if key != drop}
             record["cut"] = True
-        line = (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8", "replace")
-        if len(line) <= LINE_MAX:
+        line = line_of(record)
+        if line:
             return line
-    return None
+    small = {key: record[key] for key in ("v", "ts", "machine", "agent", "session", "event") if key in record}
+    return line_of(dict(small, cut=True))

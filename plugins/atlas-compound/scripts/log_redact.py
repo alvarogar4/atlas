@@ -5,17 +5,27 @@ an allowlist per tool, so prompts, file content and tool output never get here. 
 is kept (a command line, a pattern, a path, an error, a description, a query) goes through keep().
 
 RULES is data: one rule per line, tried in order. A rule is (name, pattern, replacement, check).
-`check`, when given, gets the matched value and says whether it reads as a secret.
+- `replacement` is text or a function: what the pattern matched is replaced by it. `check`, when
+  given, gets the matched value and says whether it reads as a secret.
+- `replacement` is WORD or SIZE: the pattern matches what announces a value (`NAME=`, a flag), and
+  the shell word that follows it is replaced, by [redacted] (WORD) or by its length (SIZE).
+  `check`, when given, is a pattern that must stand earlier in the string (the program whose flag
+  it is: `-p` is a password for some programs and a port for others).
 """
 import re
 
 MARK = "[redacted]"
 SCAN = 4096  # characters of a string the rules look at; nothing kept is longer than a fraction of this
+WORD, SIZE = object(), object()
 
 # A name that suggests its value is a secret, in an assignment, a flag, a header or a JSON key.
 WORDS = r"(?:key|token|secret|password|passwd|pass|auth|credential|cookie|session)"
+# What a rule left in place of a value: no later rule, and no second pass, takes it for a value.
+MARKED = r"\[redacted\]|\[\d+ chars\]"
 # A value: a quoted string (the quote may be escaped, as inside a shell string) or one word.
-VALUE = r"""(?!\[redacted\])(?:\\?"(?:[^"\\\n]|\\[^"])*\\?"|\\?'[^'\n]*\\?'|[^\s"'\\,;&|)}\]]+)"""
+VALUE = r"(?!" + MARKED + r""")(?:\\?"(?:[^"\\\n]|\\[^"])*\\?"|\\?'[^'\n]*\\?'|[^\s"'\\,;&|)}\]]+)"""
+# The name of an HTTP header, with its colon.
+HEADER = r"[A-Za-z0-9_-]{1,60}:"
 
 
 def mixed(text: str) -> bool:
@@ -30,18 +40,34 @@ def opaque(text: str) -> bool:
                and any(c.isupper() for c in part) for part in text.split("/"))
 
 
-# Names and schemes are bounded in length so that no rule can go quadratic on a long run of
-# word characters.
+def header(m) -> str:
+    """`-H 'Name: value'` with the value replaced: the header's name stays."""
+    quote = m.group(2) or m.group(4) or m.group(6) or ""
+    return f"{m.group(1)}{quote}{m.group(3) or m.group(5) or m.group(7) or m.group(8)}{' ' if quote else ''}{MARK}{quote}"
+
+
+# No rule may go quadratic on a long run of word characters: a name or a scheme is bounded in
+# length, or can only start where its run starts.
 RULES = (
     ("private key block", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", MARK, None),
-    ("password in a URL", r"\b([A-Za-z][A-Za-z0-9+.-]{0,20}://[^\s/@:?#]*):[^\s/@?#]+@", r"\1:" + MARK + "@", None),
-    ("token as the user of a URL", r"\b([A-Za-z][A-Za-z0-9+.-]{0,20}://)[^\s/@:?#]{20,}@", r"\1" + MARK + "@", None),
+    ("user part of a URL", r"\b([A-Za-z][A-Za-z0-9+.-]{0,20}://)[^\s/?#@\"'<>]+@", r"\1" + MARK + "@", None),
+    ("header value", r"(?<![\w-])(-H[ \t]*|--header(?:=|[ \t]+))(?:(')(" + HEADER + r")[^']*'?"
+                     r'|(")(' + HEADER + r')(?:[^"\\]|\\(?:.|\Z))*"?|(\\")(' + HEADER + r')(?:[^"\\]|\\(?:[^"]|\Z))*(?:\\")?'
+                     r"|(" + HEADER + r")\S*)", header, None),
+    ("data argument", r"(?<![\w-])(?:--data(?:-ascii|-binary|-raw|-urlencode)?|--form(?:-string)?|--json)(?:=|[ \t]+)", SIZE, None),
+    ("-d or -F of curl", r"(?<![\w-])-[dF][ \t]*", SIZE, r"\bcurl\b"),
+    ("assignment", r"(?:(?<![\w./$-])|(?<=\s-e))[A-Za-z_][A-Za-z0-9_]{0,60}=(?!=)", WORD, None),
+    ("-p password", r"(?<![\w-])-p(?:[ \t]+(?!-))?", WORD, r"\b(?:mysql\w{0,12}|mariadb(?:-\w{1,12})?|sshpass)\b|\bdocker[ \t]+login\b"),
+    ("aws configure set", r"\bconfigure[ \t]+set[ \t]+\S{1,80}[ \t]+", WORD, r"\baws\b"),
+    ("query-string value", r"([?&][^\s=&?#\"'<>]{1,80}=)(?!" + MARKED + r")[^\s&#\"'<>]+", r"\1" + MARK, None),
+    ("machine login password", r"\b(machine\s+\S{1,200}\s+login\s+)\S{1,200}(\s+password\s+)(?!" + MARKED + r")[^\s\"']+",
+     r"\1" + MARK + r"\2" + MARK, None),
     ("authorization or cookie header", r"(?i)\b((?:proxy-)?authorization|(?:set-)?cookie)(\\?[\"']?\s*[:=]\s*\\?[\"']?)[^\"'\n]+",
      r"\1\2" + MARK, None),
     ("bearer value", r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}", r"\1" + MARK, None),
     ("-u user:password", r"(?<!\S)(-u\s*|--user(?:=|\s+))([^\s:=-][^\s:]*):(\S+)", r"\1\2:" + MARK, None),
     ("flag with a secret name", r"(?i)(?<![\w-])(--?[\w-]{0,40}" + WORDS + r"[\w-]{0,40}\s+)(?!-)" + VALUE, r"\1" + MARK, None),
-    ("value with a secret name", r"(?i)\b([\w.-]{0,40}" + WORDS + r"[\w.-]{0,40}(?:\\?[\"'])?\s*[:=]\s*)" + VALUE, r"\1" + MARK, None),
+    ("value with a secret name", r"(?i)(?<![\w.-])([\w.-]*?" + WORDS + r"[\w.-]{0,40}(?:\\?[\"'])?\s*[:=]\s*)" + VALUE, r"\1" + MARK, None),
     ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{20,}", MARK, None),
     ("GitHub fine-grained token", r"\bgithub_pat_[A-Za-z0-9_]{20,}", MARK, None),
     ("sk- key", r"\bsk-[A-Za-z0-9_-]{16,}", MARK, None),
@@ -53,33 +79,117 @@ RULES = (
     ("long base64 run", r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{40,}={0,2}", MARK, opaque),
 )
 
+# --- the shell word after a flag or a `NAME=` ------------------------------------------------
+
+QUOTES = "\"'`"
+BREAKS = " \t\r\n;&|()<>"
+IS_MARKED = re.compile(MARKED)
+INNER = re.compile(r"(?:^|\s)-[A-Za-z]{0,3}c\s+\Z")  # `sh -c "..."`: the quoted string is a command line of its own
+
+
+def quoting(text: str) -> list:
+    """For each character of a command line, the quote it stands inside (one of QUOTES), or "" for
+    none. An opening quote stands outside, a closing one inside."""
+    inside, state, escapes, skip, last = [], "", False, False, ""
+    for c in text:
+        inside.append(state)
+        if skip:
+            skip = False
+        elif c == "\\" and (state != "'" or escapes):
+            skip = True
+        elif state:
+            if c == state:
+                state = ""
+        elif c in QUOTES:
+            state, escapes = c, last == "$"  # $'...' takes backslash escapes, '...' takes none
+        last = c
+    return inside
+
+
+def word_end(text: str, start: int, outer: str = "", whole: bool = False) -> int:
+    """Where the shell word that starts at `start` ends. `outer` is the quote the word stands
+    inside ("" for none). Inside one, the text is read as a command line of its own (`sh -c
+    "NAME=value command"`): the word ends at a space, unless `whole` says the quoted string is one
+    word (`export "NAME=two words"`). A quote that opens in the word runs to its closing quote, or
+    to the end of the string when it has none; so does `$(...)`."""
+    i, n, quote, escapes, depth, closed = start, len(text), "", False, 0, -2
+    while i < n:
+        c = text[i]
+        if quote:
+            if text.startswith(quote, i):
+                i, quote = i + len(quote), ""
+            elif outer and c == outer:  # the enclosing quote closes, and what it held with it
+                closed, i, quote, outer = i, i + 1, "", ""
+            else:
+                i += 2 if c == "\\" and (quote != "'" or escapes or outer == '"') else 1
+        elif c == "\\":
+            if outer == '"' and text.startswith('\\"', i):
+                quote = '\\"'  # an escaped quote inside a quoted command line opens a quoted value
+            i += 2
+        elif outer and c == outer:  # the enclosing quote closes: a shell word goes on after it
+            closed, i, outer = i, i + 1, ""
+        elif c in QUOTES:
+            quote, escapes, i = c, i > start and text[i - 1] == "$", i + 1
+        elif c == "(" and (depth or i == start or text[i - 1] == "$"):
+            depth, i = depth + 1, i + 1
+        elif c == ")" and depth:
+            depth, i = depth - 1, i + 1
+        elif c in BREAKS and not depth and not (whole and outer):
+            break
+        else:
+            i += 1
+    i = min(i, n)
+    return closed if i == closed + 1 else i  # a word that ends with the enclosing quote does not hold it
+
+
+def words_after(regex, replacement, needs):
+    """The function for a WORD or SIZE rule: text → text with the word after each match replaced."""
+    def apply(text: str) -> str:
+        first = needs.search(text) if needs else None
+        if (needs and not first) or not regex.search(text):
+            return text
+        inside, out, last = quoting(text), [], 0
+        for m in regex.finditer(text):
+            start = m.end()
+            if m.start() < last or start >= len(text) or (first and m.start() < first.end()) or IS_MARKED.match(text, start):
+                continue
+            outer, opened = inside[start], m.start() - 1
+            whole = bool(outer) and opened >= 0 and text[opened] == outer and not inside[opened] \
+                and not INNER.search(text[max(0, opened - 8):opened])
+            end = word_end(text, start, outer, whole)
+            if end > start:
+                out += [text[last:start], MARK if replacement is WORD else f"[{end - start} chars]"]
+                last = end
+        return "".join(out) + text[last:]
+    return apply
+
 
 def _compiled(rule):
+    """A rule as a function: text → text."""
     name, pattern, replacement, check = rule
     regex = re.compile(pattern, re.S)
+    if replacement is WORD or replacement is SIZE:
+        return words_after(regex, replacement, re.compile(check) if check else None)
     if check is None:
-        return regex, replacement
+        return lambda text: regex.sub(replacement, text)
     # The checked value is the last group of the pattern (the whole match when it has none).
-    return regex, lambda m: m.expand(replacement) if check(m.group(regex.groups or 0)) else m.group(0)
+    return lambda text: regex.sub(lambda m: m.expand(replacement) if check(m.group(regex.groups or 0)) else m.group(0), text)
 
 
 COMPILED = tuple(_compiled(rule) for rule in RULES)
 
-HERE_STRING = re.compile(r"""<<<\s*("(?:[^"\\]|\\.)*"|'[^']*'|\S+)""", re.S)
-HEREDOC = re.compile(r"""(?<!<)<<(?!<)[-~]?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([\w.+-]+))""")
-
 
 def redact(text: str) -> str:
-    for regex, replacement in COMPILED:
-        text = regex.sub(replacement, text)
+    for apply in COMPILED:
+        text = apply(text)
     return text
 
 
 def keep(text, limit: int):
-    """`text` as the log may hold it: secrets replaced, then cut to `limit` characters (a cut
-    shows as a final …). None for anything that is not a string. Only the first SCAN characters
-    are looked at; when the string is longer, the word that cut falls in is dropped, so half a
-    secret never slips past a rule."""
+    """`text` as the log may hold it: secrets replaced, then cut to `limit` characters, the final …
+    that shows a cut included. None for anything that is not a string. Only the first SCAN
+    characters are looked at; when the string is longer, the word that cut falls in is dropped, so
+    half a secret never slips past a rule."""
     if not isinstance(text, str):
         return None
     cut = len(text) > SCAN
@@ -87,9 +197,7 @@ def keep(text, limit: int):
         text = text[:SCAN]
         text = text[:max(text.rfind(" "), text.rfind("\n"), text.rfind("\t")) + 1]
     text = redact(text)
-    if len(text) > limit:
-        text, cut = text[:limit], True
-    return text + "…" if cut else text
+    return text[:max(limit - 1, 0)] + "…" if cut or len(text) > limit else text
 
 
 def size(value) -> int:
@@ -97,31 +205,9 @@ def size(value) -> int:
     return len(value.encode("utf-8", "replace"))
 
 
-def drop_heredocs(command: str) -> str:
-    """A command line without the text it carries in heredocs and here-strings (a heredoc can hold
-    a whole document): `<<TAG` stays, followed by the size of what was dropped. A heredoc with no
-    closing line takes everything after it."""
-    command = HERE_STRING.sub(lambda m: f"<<< [{size(m.group(1))} bytes]", command)
-    lines = command.split("\n")
-    out, i = [], 0
-    while i < len(lines):
-        line = lines[i]
-        i += 1
-        tags = [a or b or c for a, b, c in HEREDOC.findall(line)]
-        if not tags or i >= len(lines):  # no body follows on a last line: nothing to drop
-            out.append(line)
-            continue
-        notes = []
-        for tag in tags:
-            dropped, closed = 0, False
-            while i < len(lines):
-                body = lines[i]
-                i += 1
-                if body.strip() == tag:
-                    closed = True
-                    break
-                dropped += size(body) + 1
-            notes.append(f" [{dropped} bytes]" if closed else f" [{dropped} bytes, no end]")
-        notes.reverse()
-        out.append(HEREDOC.sub(lambda m: m.group(0) + notes.pop(), line))
-    return "\n".join(out)
+def before_heredoc(command: str) -> str:
+    """A command line up to its first `<<`. A heredoc or a here-string carries text, often a whole
+    document, and where that text ends cannot be told without running a shell: nothing from the
+    `<<` on is kept."""
+    head, found, _ = command.partition("<<")
+    return head + "<<…" if found else command

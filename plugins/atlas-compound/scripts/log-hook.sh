@@ -13,7 +13,8 @@
 
 # The hook runs in whatever folder the agent is working in. Nothing here may depend on that
 # folder: the config and this script's other half are reached by absolute path only. The key is
-# read from the config file, never from the environment.
+# read from the config file, never from the environment. Nothing it does may print a word.
+exec 2>/dev/null
 cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"
 case "$cfg" in /*) ;; *) exit 0 ;; esac
 case "$0" in /*) here=${0%/*} ;; *) exit 0 ;; esac
@@ -42,10 +43,14 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$cfg"
 [ "$on" = 1 ] || exit 0
 
-# The rest needs a JSON parser. uv runs Python outside any project; -I: Python must not import
-# anything from the current folder or the user's environment. uv may not fetch an interpreter
-# for this: a hook that runs on every tool call never goes to the network, so on a machine
-# with no Python that uv can find, nothing is logged.
-uv=$(command -v uv 2>/dev/null) || exit 0
-UV_PYTHON_DOWNLOADS=never "$uv" run --no-project --quiet python -I "$here/log_hook.py" "$cfg" >/dev/null 2>&1
+# The rest needs a JSON parser. It runs on every tool call, in whatever checkout the agent works
+# in, so nothing of that checkout may run with it: uv starts from /, with no virtual environment
+# named, so it never picks the checkout's .venv; Python starts with -I (no folder, no user
+# setting) and -S (no site, so no .pth file of whatever interpreter uv found; log_hook.py needs the
+# standard library only). uv may not fetch an interpreter or anything else for this (--offline):
+# on a machine with no Python that uv can find, nothing is logged.
+uv=$(command -v uv) || exit 0
+cd / || exit 0
+unset VIRTUAL_ENV CONDA_PREFIX
+UV_PYTHON_DOWNLOADS=never "$uv" run --offline --no-project --quiet python -I -S "$here/log_hook.py" "$cfg" >/dev/null
 exit 0
