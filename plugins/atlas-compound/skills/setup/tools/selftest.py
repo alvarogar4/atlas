@@ -215,6 +215,11 @@ def main():
         os.environ.update(GIT_DIR=str(single / ".git"), GIT_INDEX_FILE=str(tmp / "other-index"))
         check((cc.main_checkout(worktree), cc.github_repo(market)), (market, "example-owner/market"), "GIT_DIR in the environment is ignored")
         check(("GIT_DIR" in cc.git_env(), cc.git_env().get("GIT_NO_LAZY_FETCH")), (False, "1"), "git calls get no other repository and never fetch")
+        os.environ.update({name: "1" for name in cc.GIT_PATHSPEC})
+        check([name for name in cc.GIT_PATHSPEC if name in cc.git_env()], [], "git calls match a path as the tool wrote it, whatever the shell sets")
+        for name in cc.GIT_PATHSPEC:
+            del os.environ[name]
+        check(cc.git_env().get("GIT_NO_REPLACE_OBJECTS"), "1", "git calls read the objects a push sends, never their replacements")
         del os.environ["GIT_DIR"], os.environ["GIT_INDEX_FILE"]
 
         # .local: created private, already ignored by the repository's own rule.
@@ -278,13 +283,9 @@ def main():
         check(cc.data_dir(create=False), market / "plugins/atlas-compound/.local", "data lives with atlas-compound's source")
         cc.write_key("ATLAS_COMPOUND_DATA", str(tmp / "elsewhere"))
         check(cc.data_dir(), tmp / "elsewhere", "override")
-        calls = []
-        real_git, cc._git = cc._git, lambda *a: calls.append(a) or real_git(*a)
-        check((cc.data_dir(check=False), calls), (tmp / "elsewhere", []), "check=False on a folder that exists costs no git call (the log hook's path)")
-        cc._git = real_git
         (single / "loose").mkdir()
         cc.write_key("ATLAS_COMPOUND_DATA", str(single / "loose"))
-        raises(cc.ConfigError, cc.data_dir, "a folder that exists inside a checkout is checked too, unless the caller says it asked before")
+        raises(cc.ConfigError, cc.data_dir, "a folder that exists inside a checkout is checked too")
         check(cc.data_source(), (single / "loose", "ATLAS_COMPOUND_DATA"), "where the data folder comes from")
         cc.write_key("ATLAS_COMPOUND_DATA", str(single / "deep/new/logs"))
         raises(cc.ConfigError, cc.data_dir, "a data folder inside a checkout that git would offer for a commit is refused")

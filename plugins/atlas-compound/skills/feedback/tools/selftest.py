@@ -272,6 +272,8 @@ def main():
                 ('config {"password": "hunterhunter"}', "secret"), ('{"api_key": "abcdefghijkl"}', "secret"), ('password = "hunter"', "secret"),
                 ("secret=hunter", "secret"), ("password: hunter", "secret"), ("  - token: plainword", "secret"), ("set the token: 'plainword'", "secret"),
                 ("the session_token: s3cr3tValue99 was in the log", "secret"), ('{"session_token": s3cr3tValue99}', "secret"),
+                ('{"password": "123456"}', "secret"), ("pin_token: '0042'", "secret"), ('password = "${DB_PASSWORD}"', "secret"),
+                ('"apiKey": "…"', "secret"),
                 ("from fe80:0:0:0:1:2:3:4", "ip"), ("reached fe80::1ff:fe23:4567:890a", "ip"), ("bound to 2001:db8::1", "ip"),
                 ("see https://intranet.corp-site.io/wiki", "url"), ("see www.corp-site.io", "url"),
                 ("see //intranet.corp-site.io/wiki", "url"), ("see http://[half/open", "url"),
@@ -295,7 +297,8 @@ def main():
                      "it took ~3/4 of the time", "set $HOME before you start", '{"key": "category", "sort": "created_at"}',
                      "the token: a short word that names a thing", "in Rust, f32::add and std::vec::Vec, and a::b",
                      '{"max_tokens": 1024, "token": null}', "password: ${DB_PASSWORD}", "api_key=<your key>", "token = get_token()",
-                     '{"input_tokens": total}', "- Token: the id of the run", '"apiKey": "…" and TOKEN=…', '{"tokenizer": "bpe"}',
+                     '{"input_tokens": total}', "- Token: the id of the run", '"apiKey": … and TOKEN=…', '{"tokenizer": "bpe"}',
+                     '{"password": 123456, "token": true, "secret": false}',
                      "the secretary: 'a colleague'",
                      "run scripts/check-style.sh and read README.md", "see docs.astral.sh/uv for the installer",
                      f"see github.com/{slug}/issues/3", "loopback is ::1"]:
@@ -383,6 +386,19 @@ def main():
         check(closes("This closes #12 for good.\n"), ["closing"], "the closing line stands alone")
         check(closes("Sort keeps nesting.\n"), ["closing"], "a missing closing line blocks")
         check(closes("Closes #12\n\nCloses #12\n"), ["closing"], "the closing line stands once")
+        titled = lambda title, text: sorted({h.rule for h in fb.scrub([("title", title), (None, text)], target, closes=[12])[0]})
+        check(titled("Closes #12", "Sort keeps nesting.\n"), ["closing"], "a closing keyword in the title alone blocks")
+        check([str(h).split()[0] for h in fb.scrub([("title", "Closes #12"), (None, "Sort keeps nesting.\n\nCloses #12\n")], target, closes=[12])[0]
+               if "in the title" in h.why], ["title"], "and the title is named as the place it may not stand")
+        check(any("needs exactly one line" in h.why for h in fb.scrub([("title", "Closes #12"), (None, "Sort keeps nesting.\n")], target, closes=[12])[0]),
+              True, "a title's closing line is not the body's: the body still needs its own")
+        check(titled("tidy: closes #12", "Sort keeps nesting.\n\nCloses #12\n"), ["closing"], "a closing keyword in the title blocks with the body's line too")
+        check(titled("tidy: keep nesting (see #12)", "Sort keeps nesting.\n\nCloses #12\n"), [], "a title with a plain reference and the line in the body passes")
+        for text, where in (("Sort keeps nesting.\n\n```\nCloses #12\n```\n", "a fenced example"),
+                            ("Sort keeps nesting.\n\n<!--\nCloses #12\n-->\n", "a comment"),
+                            ("Sort keeps nesting.\n\n    Closes #12\n", "an indented code block")):
+            check(closes(text), ["closing"], f"a closing line inside {where} does not count")
+        check(closes("```\nan example\n```\n\nCloses #12\n"), [], "a closing line after a fenced example counts")
         check(closes("Keep nested items\n\nFixes #9\n", ()), ["closing"], "no closing keyword at all in a commit message")
         check(closes("Keep nested items (see #9)\n", ()), [], "a plain reference in a commit message passes")
         commits = tmp / "commits.txt"
@@ -481,6 +497,17 @@ def main():
         check((out.returncode, "carries another text" in out.stdout, fb.parse_entry(draft)[0]["title"]), (1, True, "Create fails"),
               "--resume on a saved entry with another title: refused, nothing changed")
         check(run("save", "--resume", str(draft), "--title", "Create fails").returncode, 0, "the title it was posted with is no conflict")
+        gh_state(reset=True, fail=["issue create"])
+        run(*base, "--title", "No observation")
+        draft = entry_of("No observation")
+        meta, kept, body = fb.parse_entry(draft)
+        fb.rewrite(draft, fb.render_entry(meta, kept.replace("## Observation", "## Notes"), body))
+        gh_state(reset=True)
+        out = run("save", "--resume", str(draft))
+        check((out.returncode, "NOT SAVED:" in out.stdout, "no `## Observation`" in out.stdout, calls("issue list"), calls("issue create"),
+               fb.parse_entry(draft)[0]["status"]), (1, True, True, [], [], "draft"),
+              "--resume on a draft without its observation: refused before any lookup or create")
+        draft.unlink()
         # gh answered nothing although the issue exists: --resume links it and creates no second one.
         gh_state(reset=True, mute_create=True)
         out = run(*base, "--title", "Lost answer")
@@ -516,6 +543,19 @@ def main():
             out = run("save", "--resume", str(draft))
             check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"], calls("issue create")[1:]),
                   (1, True, "draft", []), f"--resume with the id {label}: nothing linked, nothing created")
+        check("delete the line" in out.stdout and "closing it is not enough" in out.stdout, True, "two issues with the id: the marker comes out of the wrong one")
+        gh_state(reset=True, mute_create=True)
+        run(*base, "--title", "Id twice, one closed")
+        draft = entry_of("Id twice, one closed")
+        state = gh_state(mute_create=False)
+        state["issues"].append(dict(state["issues"][0], number=2, url=state["issues"][0]["url"][:-1] + "2", state="CLOSED"))
+        store.write_text(json.dumps(state))
+        check(run("save", "--resume", str(draft)).returncode, 1, "two issues with the id, the wrong one closed: closing it is not enough")
+        state["issues"][1].update(body=fb.MARKER_ANY.sub("", state["issues"][1]["body"]))
+        store.write_text(json.dumps(state))
+        out = run("save", "--resume", str(draft))
+        check((out.returncode, fb.parse_entry(draft)[0].get("issue_number")), (0, "1"), "with the marker out of the wrong one, --resume links the right one")
+        draft.unlink()
         gh_state(reset=True, mute_create=True)
         run(*base, "--title", "Login not known")
         draft = entry_of("Login not known")
@@ -597,6 +637,10 @@ def main():
             first = code_of(out)
             check((out.returncode, "NOT SAVED: waiting" in out.stdout, bool(first), calls("issue create"), fb.parse_entry(draft)[0]["status"]),
                   (3, True, True, [], "draft"), f"{seen} repository without the code: refused before the create, draft kept")
+            meta, kept, body = fb.parse_entry(draft)
+            sent = fb.sent_body(body, meta["id"])
+            check((first, all(f"  {line}" in out.stdout for line in sent.splitlines()), f"<!-- {fb.MARKER}: {meta['id']} -->" in out.stdout),
+                  (fb.approval(slug, f"Waits when {seen}", sent), True, True), f"{seen}: the code stands for the body as it is sent, marker included, and that body is shown")
             check((run("save", "--resume", str(draft)).returncode, run("save", "--resume", str(draft), "--public-ok", "0000beef").returncode,
                    calls("issue create")), (3, 3, []), f"{seen}: still waiting without the code, and with a wrong one")
             out = run("save", "--resume", str(draft), "--title", f"Reworded when {seen}", "--body-file", str(reworded), "--public-ok", first)
@@ -778,7 +822,7 @@ def main():
         leaky.mkdir()
         git(leaky, "init", "-q", "-b", "main")
         git(leaky, "remote", "add", "origin", "git@github.com:example-owner/leaky.git")
-        (leaky / ".gitignore").write_text(".local/*\n!.local/feedback/\n")
+        (leaky / ".gitignore").write_text(".local/*\n!.local/feedback/\n.local/feedback/*/*\n!.local/feedback/*/*.md\n")  # the lock and the temp file stay ignored
         gh_state(reset=True)
         out = run("save", "--repo", str(leaky), "--title", "Leaky", "--body-file", str(issue), "--entry-file", str(private))
         check((out.returncode, "NOT SAVED:" in out.stdout, "git does not ignore" in out.stdout, list((leaky / ".local").rglob("*.md")), calls()),
@@ -886,7 +930,7 @@ def main():
             git(remotes / f"{name}.git", "init", "-q", "--bare")
         refs = lambda name: subprocess.run(["git", "-C", str(remotes / f"{name}.git"), "for-each-ref", "--format=%(refname) %(objectname)"],
                                            capture_output=True, text=True, env=cc.git_env()).stdout.split("\n")[:-1]
-        git(market, "update-ref", "refs/remotes/origin/main", "main")
+        base_sha = git(market, "update-ref", "refs/remotes/origin/main", "main")
         git(market, "worktree", "add", "-q", "-b", branch, str(wt), "main")
         skill = wt / "plugins/alpha/skills/tidy/SKILL.md"
         skill.write_text("Sort the list and keep nested items under their parent.\n")
@@ -899,11 +943,49 @@ def main():
         push = lambda *args, **env: run("push", "--worktree", str(wt), "--branch", branch, *args, **dict(fenv, **env))
         sent = lambda: pushes.read_text().splitlines() if pushes.exists() else []
         gh_state(reset=True)
+        # A submodule whose new commit is in the base history and on no remote: push.recurseSubmodules=on-demand
+        # would push it to the submodule's own repository along with the branch.
+        for name in ("example-owner/sub", "example-owner/host"):
+            (remotes / f"{name}.git").mkdir(parents=True)
+            git(remotes / f"{name}.git", "init", "-q", "--bare", "-b", "main")
+        subsrc, host = tmp / "subsrc", tmp / "host"
+        subsrc.mkdir()
+        host.mkdir()
+        git(subsrc, "init", "-q", "-b", "main")
+        (subsrc / "a.md").write_text("a\n")
+        git(subsrc, "add", "-A")
+        sub_one = git(subsrc, "commit", "-q", "-m", "one")
+        git(subsrc, "push", "-q", str(remotes / "example-owner/sub.git"), "main")
+        git(host, "init", "-q", "-b", "main")
+        git(host, "remote", "add", "origin", "git@github.com:example-owner/host.git")
+        (host / ".gitignore").write_text(".local/\n")
+        git(host, "add", "-A")
+        git(host, "commit", "-q", "-m", "init")
+        git(host, "submodule", "add", "-q", "git@github.com:example-owner/sub.git", "vendor")
+        git(host, "commit", "-q", "-m", "add the submodule")
+        (host / "vendor/b.md").write_text("b\n")
+        git(host / "vendor", "add", "-A")
+        sub_two = git(host / "vendor", "commit", "-q", "-m", "two")
+        git(host, "add", "vendor")
+        git(host, "commit", "-q", "-m", "move the submodule")
+        git(host, "push", "-q", "--recurse-submodules=no", str(remotes / "example-owner/host.git"), "main")
+        git(host, "update-ref", "refs/remotes/origin/main", "main")
+        git(host, "config", "push.recurseSubmodules", "on-demand")
+        git(host, "checkout", "-q", "-b", "feedback/5-notes")
+        (host / "notes.md").write_text("Notes.\n")
+        git(host, "add", "notes.md")
+        host_tip = git(host, "commit", "-q", "-m", "notes: add")
+        out = run("push", "--worktree", str(host), "--branch", "feedback/5-notes", "--repo", str(host), "--issue", "5", **fenv)
+        check((out.returncode, refs("example-owner/sub"), [r for r in refs("example-owner/host") if "feedback" in r], sub_two != sub_one),
+              (0, [f"refs/heads/main {sub_one}"], [f"refs/heads/feedback/5-notes {host_tip}"], True),
+              f"push: a submodule's commit that is on no remote stays here, whatever push.recurseSubmodules says {out.stdout}")
+        pushes.unlink()
+        gh_state(reset=True)
         # Where it goes: every push address, and no rule that turns the address into another one.
         git(market, "config", "--add", "remote.origin.pushurl", "git@github.com:example-owner/market.git")
         git(market, "config", "--add", "remote.origin.pushurl", "git@github.com:someone-else/fork.git")
         out = push("--entry", str(pending))
-        check((out.returncode, "NOT PUSHED:" in out.stdout, sent(), refs("example-owner/market"), refs("someone-else/fork")), (1, True, [], [], []),
+        check((out.returncode, "a push address of `origin` is not" in out.stdout, sent(), refs("example-owner/market"), refs("someone-else/fork")), (1, True, [], [], []),
               "push: a second push address that is another repository stops it, the right first one too: zero pushes")
         git(market, "config", "--unset-all", "remote.origin.pushurl")
         git(market, "config", "remote.origin.pushurl", "git@github.com:example-owner/market.git")  # an explicit pushurl, which pushInsteadOf leaves alone
@@ -917,12 +999,20 @@ def main():
         check((out.returncode, "NOT PUSHED:" in out.stdout, sent(), refs("elsewhere/mirror")), (1, True, [], []), "push: so does an insteadOf rule")
         git(market, "config", "--remove-section", f"url.{remotes}/elsewhere/mirror.git")
         git(market, "config", "--unset", "remote.origin.pushurl")
+        # The destination's own base is the one the commits were listed against: else git sends what lies between, unchecked.
+        out = push("--entry", str(pending))
+        check((out.returncode, "Fetch origin" in out.stdout, sent(), refs("example-owner/market")), (1, True, [], []),
+              "push: a destination without the base branch is refused, nothing sent")
+        git(wt, "push", "-q", "--no-follow-tags", str(remotes / "example-owner/market.git"), f"{tip}:refs/heads/main")
+        out = push("--entry", str(pending))
+        check((out.returncode, "Fetch origin" in out.stdout, sent()), (1, True, []), "push: a destination whose base moved is refused, nothing sent")
+        git(market, "push", "-q", "--no-follow-tags", "--force", str(remotes / "example-owner/market.git"), "main:refs/heads/main")
         git(market, "config", "url.git@github.com:.insteadOf", "https://github.com/")  # the common rewrite of https to ssh: it changes nothing here
         out = push("--entry", str(pending))
         check((out.returncode, sent(), sorted(r.split()[0] for r in refs("example-owner/market"))), (0, [
             f"--no-optional-locks -C {wt} push --no-follow-tags --recurse-submodules=no -- git@github.com:example-owner/market.git {tip}:refs/heads/{branch}"],
-            [f"refs/heads/{branch}"]), f"push to a private repository: that commit, to that branch, at that address, no force, no tag: {out.stdout}")
-        check((refs("example-owner/market"), refs("someone-else/fork"), refs("elsewhere/mirror")), ([f"refs/heads/{branch} {tip}"], [], []),
+            [f"refs/heads/{branch}", "refs/heads/main"]), f"push to a private repository: that commit, to that branch, at that address, no force, no tag: {out.stdout}")
+        check((refs("example-owner/market"), refs("someone-else/fork"), refs("elsewhere/mirror")), ([f"refs/heads/{branch} {tip}", f"refs/heads/main {base_sha}"], [], []),
               "push: the commit arrived there, and nowhere else")
         git(market, "config", "--remove-section", "url.git@github.com:")
         check(("for issue #1" in out.stdout, f"pushed: {branch} to {slug} (1 commit(s)" in out.stdout), (True, True), "push says what it sent, and for which issue")
@@ -946,7 +1036,7 @@ def main():
         git(market, "config", "remote.origin.pushurl", "https://someone:s3cr3t@github.com/someone-else/fork.git")
         out = push("--entry", str(pending))
         git(market, "config", "--unset", "remote.origin.pushurl")
-        check((out.returncode, "NOT PUSHED:" in out.stdout, "s3cr3t" in out.stdout + out.stderr, sent()), (1, True, False, []),
+        check((out.returncode, "a push address of `origin` is not" in out.stdout, "s3cr3t" in out.stdout + out.stderr, sent()), (1, True, False, []),
               "push: a push address that is another repository stops it, and the address is not printed")
         gh_state(fail=["repo view"])
         check((push("--entry", str(pending)).returncode, sent()), (1, []), "push: no default branch from GitHub, no push")
@@ -996,7 +1086,7 @@ def main():
                 (wt / ".gitattributes").write_text(attributes)
             (wt / name).write_bytes(data)
             git(wt, "add", "-A")
-            git(wt, "commit", "-q", "-m", "tidy: add a file")
+            return git(wt, "commit", "-q", "-m", "tidy: add a file")
 
         for label, change, rule in (
                 ("a closing keyword in a commit message", lambda: git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: more\n\nFixes #9"), "closing"),
@@ -1009,12 +1099,35 @@ def main():
                 ("a UTF-16 file without a byte order mark that a gitattributes rule calls text", lambda: commit_file("notes.txt", "zeppelin notes\n".encode("utf-16-le"), "notes.txt diff\n"),
                  "cannot be checked as text"),
                 ("a file that is not UTF-8", lambda: commit_file("notes.txt", "Zürich Bank\n".encode("latin-1")), "cannot be checked as text"),
-                ("a file a gitattributes rule shows as binary", lambda: commit_file("notes.md", b"zeppelin\n", "notes.md -diff\n"), "cannot be checked as text")):
+                ("a file a gitattributes rule shows as binary", lambda: commit_file("notes.md", b"zeppelin\n", "notes.md -diff\n"), "git shows it as binary")):
             config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
             change()
             out = push("--entry", str(foreign), "--entry", str(pending))  # the entry with the other machine's tag first: both count
             check((out.returncode, rule in out.stdout, sent()), (1, True, []), f"push: {label} stops it")
             git(wt, "reset", "-q", "--hard", tip)
+        added_word = lambda out: bool(re.search(r"diff\s+word\s+zeppelin", out.stdout))
+        config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
+        hidden = commit_file("notes.md", b"zeppelin\n")
+        out = push("--entry", str(pending), GIT_LITERAL_PATHSPECS="1", GIT_ICASE_PATHSPECS="1")
+        check((out.returncode, added_word(out), sent()), (1, True, []), "push: a shell that changes how git reads a path still has the added lines checked")
+        real_env = cc.git_env
+        cc.git_env = lambda: dict(real_env(), GIT_LITERAL_PATHSPECS="1")  # an older core that let the variable through
+        try:
+            fb.commit_changes(wt, hidden)
+            empty = None
+        except fb.Stop as exc:
+            empty = str(exc)
+        finally:
+            cc.git_env = real_env
+        check("git showed no line of the change" in (empty or ""), True, "push: a changed file whose patch comes back empty is refused")
+        git(wt, "reset", "-q", "--hard", tip)
+        clean = commit_file("notes.md", b"plain\n")
+        git(wt, "reset", "-q", "--hard", hidden)
+        git(market, "replace", hidden, clean)
+        out = push("--entry", str(pending))
+        git(market, "replace", "-d", hidden)
+        check((out.returncode, added_word(out), sent()), (1, True, []), "push: a replacement ref does not hide the commit git would send")
+        git(wt, "reset", "-q", "--hard", tip)
         git(wt, "branch", "-m", "feedback/2-zeppelin-list")
         out = run("push", "--worktree", str(wt), "--branch", "feedback/2-zeppelin-list", "--entry", str(pending), **fenv)
         git(wt, "branch", "-m", branch)
@@ -1033,7 +1146,7 @@ def main():
         out = push("--entry", str(pending), "--public-ok", first)
         check((out.returncode, sent(), code_of(out) not in (None, first)), (3, [], True), "push: the OK for some commits does not send others")
         out = push("--entry", str(pending), "--public-ok", code_of(out))
-        check((out.returncode, [line.split()[-1] for line in sent()], refs("example-owner/market")), (0, [f"{later}:refs/heads/{branch}"], [f"refs/heads/{branch} {later}"]),
+        check((out.returncode, [line.split()[-1] for line in sent()], refs("example-owner/market")), (0, [f"{later}:refs/heads/{branch}"], [f"refs/heads/{branch} {later}", f"refs/heads/main {base_sha}"]),
               "push: the code of what was shown sends it")
 
         # --- pr: the gate for the pull request ------------------------------------------------
@@ -1041,6 +1154,14 @@ def main():
         body.write_text("Sorting keeps nested items under their parent.\n\nCloses #1\n")
         opened = lambda: [c for c in calls() if c[:2] == ["pr", "create"]]
         open_pr = lambda *args, **env: run("pr", "--worktree", str(wt), "--base", "main", "--head", branch, *args, **env)
+        gh_state(reset=True)
+        out = open_pr("--entry", str(pending), "--title", "tidy: keep nested items", "--body-file", str(body), "--preview")
+        shown = code_of(out)
+        check((out.returncode, "preview: nothing was opened" in out.stdout, "Closes #1" in out.stdout, bool(shown), opened()), (0, True, True, True, []),
+              "pr --preview in a private repository: the text and its code, nothing opened")
+        gh_state(reset=True, visibility="PUBLIC")
+        out = open_pr("--entry", str(pending), "--title", "tidy: keep nested items", "--body-file", str(body))
+        check((code_of(out), opened()), (shown, []), "pr --preview printed the code pr waits for")
         gh_state(reset=True)
         out = open_pr("--entry", str(pending), "--title", "tidy: keep nested items", "--body-file", str(body))
         made = opened()
@@ -1259,6 +1380,10 @@ def main():
         out = run("check", "--prepare", str(tracked), cwd=tmp)
         check((out.returncode, "NOT PREPARED" in out.stdout, "tracks" in out.stdout), (1, True, True),
               "check --prepare: a checkout whose .local/ is ignored and holds a tracked file is not prepared")
+        out = run("check", cwd=tmp)
+        section = out.stdout.split(f"- {tracked}\n")[-1].split("\n- ")[0]
+        check((out.returncode, ".local/: TRACKED: git tracks 1 file(s)" in section, "ignored by git" in section), (1, True, False),
+              "check: a checkout whose .local/ is ignored and holds a tracked file fails, and says why")
         config()
         check("gh: not installed" in run("check", cwd=tmp, ATLAS_COMPOUND_GH=str(tmp / "no-such-gh")).stdout, True, "check: gh missing")
         os.chdir(tmp)

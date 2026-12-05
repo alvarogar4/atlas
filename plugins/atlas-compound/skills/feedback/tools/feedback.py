@@ -8,7 +8,7 @@
     uv run --no-project --quiet python -I feedback.py push --worktree DIR --branch NAME
         (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE]
     uv run --no-project --quiet python -I feedback.py pr --worktree DIR --base BRANCH --head BRANCH --title TEXT
-        --body-file PR.md (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE]
+        --body-file PR.md (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE | --preview]
     uv run --no-project --quiet python -I feedback.py list [--json] [--local]
     uv run --no-project --quiet python -I feedback.py mark ENTRY (--applied --pr URL | --dismissed --reason TEXT)
     uv run --no-project --quiet python -I feedback.py check [PATH]... [--candidates] [--prepare]
@@ -28,7 +28,8 @@ push    The gate for the commits of an improvement: every commit's message, adde
 pr      The gate for the pull request: the title and the body pass the scrub and close each
         issue once, and a repository that is not private waits for the user's OK to that
         repository, base, head, title and body (exit 3, with a code). Then it opens the pull
-        request with exactly that text. Anything else ends in `NOT OPENED:`.
+        request with exactly that text. Anything else ends in `NOT OPENED:`. --preview runs every
+        check, prints the text and its code, and opens nothing, whatever the visibility.
 list    Entries by status for every configured checkout and the current repository, open issues
         that carry the marker and have no entry here (with who filed them), and legacy entries.
         Read-only. --local asks GitHub nothing.
@@ -241,8 +242,9 @@ def find_issue(slug: str, ident: str):
     numbers = ", ".join(f"#{n}" for n in sorted(found))
     if len(found) > 1:
         raise Stop(f"{len(found)} issues of {slug} carry this entry's id ({numbers}): one of them is not the entry's. "
-                   "Nothing was linked, nothing was created and the draft is unchanged. Look at them on GitHub, close "
-                   "the one that is wrong, then run save --resume again.", 1)
+                   "Nothing was linked, nothing was created and the draft is unchanged. Look at them on GitHub and "
+                   f"delete the line <!-- {MARKER}: {ident} --> from the body of each one that is wrong (closing it is "
+                   "not enough: closed issues are read too), then run save --resume again.", 1)
     issue = next(iter(found.values()))
     if not issue["mine"]:
         who = f"by {issue['author']}" if issue["author"] else "by an unknown author"
@@ -550,7 +552,8 @@ FIELD = [re.compile(p, re.I) for p in (
     r"\b" + FIELD_NAME + r"=" + VALUE,                                 # password=…, as a shell or an env file writes it
     r"^[ \t>*-]*" + FIELD_NAME + r"\s*:[ \t]*" + VALUE + r"[ \t]*$",   # password: … alone on its line, as YAML writes it
 )]
-# A number, a reference, a placeholder: not a credential (`max_tokens: 1024`, `${TOKEN}`, `<your key>`, `…`)
+# Unquoted, a number, a reference, a placeholder: not a credential (`max_tokens: 1024`, `${TOKEN}`,
+# `<your key>`, `…`). A quoted value is a string someone typed, whatever it holds.
 NOT_LITERAL = re.compile(r"(?i)-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+")
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 VERSION_BEFORE = re.compile(r"(?i)(?:\bv|\b(?:version|ver\.?|release)\s+)\Z")
@@ -817,8 +820,9 @@ def line_hits(where, line: str, target, words: list, sessions: list, blocked: li
     for pattern in FIELD:
         for m in pattern.finditer(line):
             value = m.group(1)
-            value = (value[1:-1] if value[:1] in "\"'" and len(value) > 1 else value).strip()
-            if value and not NOT_LITERAL.fullmatch(value):
+            quoted = value[:1] in "\"'" and len(value) > 1
+            value = (value[1:-1] if quoted else value).strip()
+            if value and (quoted or not NOT_LITERAL.fullmatch(value)):
                 blocked.append(Hit(where, "secret", m.group().strip(), "a value in a field named like a credential"))
     for value in sessions:
         if value.lower() in line.lower():
@@ -880,7 +884,10 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_met
         text = "\n".join(text for _, text in parts)
         wanted = {f"#{n}" for n in closes}
         found = [m.group(1) for m in CLOSING.finditer(text)]
-        lines = {line.strip() for line in text.splitlines()}
+        # A closing line counts in the body, as prose: never in the title, a fenced example or a comment.
+        lines = {line.strip() for line in prose("\n".join(text for label, text in parts if label != "title")).splitlines()}
+        for m in CLOSING.finditer(dict(parts).get("title") or ""):
+            blocked.append(Hit("title", "closing", m.group(1), "a closing keyword in the title: the `Closes` line goes in the body"))
         for ref in found:
             if ref not in wanted:
                 blocked.append(Hit("closing", "closing", ref, "a closing keyword on something this text may not close: "
@@ -889,6 +896,23 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_met
             if f"Closes {ref}" not in lines or found.count(ref) != 1:
                 blocked.append(Hit("closing", "closing", ref, f"needs exactly one line `Closes {ref}`"))
     return unique(blocked), unique(review)
+
+
+def prose(text: str) -> str:
+    """Markdown text without its comments, fenced code blocks and indented code: what GitHub
+    reads a closing line in."""
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
+    kept, fence = [], None
+    for line in text.splitlines():
+        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence):
+                fence = None
+        elif mark:
+            fence = mark.group(1)
+        elif not line.startswith(("    ", "\t")):
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def scrub_entries(parts: list, target, entries: list, closes=None):
@@ -1039,6 +1063,10 @@ def resume(a) -> int:
             return recheck(a, meta, private, body, entry, target)
         if meta.get("status") != "draft" or not re.fullmatch(r"[0-9a-f]{8}", str(meta.get("id", ""))):
             raise Stop(f"{entry} is {meta.get('status') or 'not a draft'}: only a draft can be finished", 2)
+        if not observed(private):
+            raise Stop(f"{entry} holds no `## Observation` with the user's words, so it is not a whole entry. Nothing was "
+                       "looked up or created on GitHub, and the draft is unchanged. Write the observation into the entry, "
+                       f"then run save --resume {entry} again.", 1)
         title, body = issue_text(a.title or meta.get("title"), read_file(a.body_file, "issue text") if a.body_file else body)
         review = scrubbed(title, body, target, private, meta)
         kept = f"Left behind: the draft {entry}, unchanged."
@@ -1077,16 +1105,18 @@ def create(a, meta: dict, title: str, body: str, private: str, entry: Path, targ
         state = gh_state()
         if state != "ok":
             raise Stop(f"the GitHub CLI is {state}, so no issue can be created. {kept} Once gh works: {again}", 1)
-    code = approval(target.slug.lower(), title, body)
+    sent = sent_body(body, meta["id"])  # built once: what is shown, what the code stands for, and what is sent
+    code = approval(target.slug.lower(), title, sent)
     if seen != "private" and a.public_ok != code:
         what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
         stale = " The code given is not the code of this repository and this text." if a.public_ok else ""
+        print(f"repository: {target.slug}\ntitle: {title}\nbody:\n" + "\n".join(f"  {line}" for line in sent.splitlines()))
         raise Stop(f"waiting for the user's OK. The issue would go to {target.slug} and {what}, so people other "
-                   f"than the user may read it.{stale} Show the user the repository, the title and the body as they are "
-                   f"now. {kept} After the user's OK to exactly that: {again} --public-ok {code}", 3)
+                   f"than the user may read it.{stale} Show the user the repository, the title and the body above, "
+                   f"exactly as they are printed. {kept} After the user's OK to exactly that: {again} --public-ok {code}", 3)
     with tempfile.TemporaryDirectory() as tmp:
         body_file = Path(tmp) / "issue.md"
-        body_file.write_text(sent_body(body, meta["id"]), encoding="utf-8")
+        body_file.write_text(sent, encoding="utf-8")
         try:
             out = gh("issue", "create", "-R", target.slug, "--title", title, "--body-file", str(body_file))
         except GhTimeout as exc:
@@ -1345,7 +1375,7 @@ def commit_changes(work: Path, sha: str) -> tuple:
         info = head.decode("ascii", "replace").lstrip(":").split()
         if len(info) != 5:
             raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
-        _, mode, _, blob, status = info
+        _, mode, old, blob, status = info
         try:
             name = path.decode("utf-8")
         except UnicodeDecodeError:
@@ -1375,6 +1405,8 @@ def commit_changes(work: Path, sha: str) -> tuple:
                 why = "git could not show its change"
             elif start is None and any(line.startswith(("Binary files ", "GIT binary patch")) for line in lines):
                 why = "git shows it as binary (a gitattributes rule)"
+            elif start is None and old != blob and content:
+                why = "its content changed and git showed no line of the change"
             elif start is not None:
                 added += [line[1:] for line in lines[start:] if line.startswith("+")]  # hunk lines: `+++x` adds `++x`
         if why:
@@ -1448,6 +1480,19 @@ def cmd_push(a) -> int:
                    f"{target.slug}, so git would send the commits to the address that rule names. Nothing was pushed. "
                    "Look at `git config --show-origin --get-regexp '^url\\.'`.", 1)
 
+    # Git sends whatever the destination lacks, so its own base must be the one the commits above
+    # were listed against: else ancestors nobody checked would go along.
+    local = git(work, "rev-parse", "--verify", f"origin/{base}^{{commit}}")
+    for url in urls:
+        out = git_run(work, "ls-remote", "--", url, f"refs/heads/{base}", timeout=120)
+        if out is None or out.returncode != 0:
+            raise Stop(f"git could not read the branch {base} of {target.slug} at its push address: nothing was pushed", 1)
+        there = [line.split("\t")[0] for line in out.stdout.splitlines() if line.split("\t")[-1] == f"refs/heads/{base}"]
+        if there != [local]:
+            raise Stop(f"{target.slug} has {base} at {there[0][:7] if there else 'no commit'}, and this checkout's origin/{base} "
+                       f"is {local[:7]}: the commits were checked against a base GitHub no longer has, and git would send "
+                       f"what lies between unchecked. Nothing was pushed. Fetch origin, then run push again.", 1)
+
     # 3. What the user is shown, and the code that stands for their OK to exactly that.
     print(f"repository: {target.slug} ({seen})")
     print(f"branch: {branch} (new commits after {base})" + (f", for {', '.join(f'issue #{n}' for n in issues)}" if issues else ""))
@@ -1506,6 +1551,10 @@ def cmd_pr(a) -> int:
     print(f"title: {title}")
     print("body:\n" + "\n".join(f"  {line}" for line in body.splitlines()))
     code = approval(target.slug.lower(), base, head, title, body)
+    if a.preview:
+        print(f"preview: nothing was opened. The code of exactly this text is {code}: after the user's OK to the lines "
+              f"above, pr again with --public-ok {code}")
+        return 0
     if seen != "private" and a.public_ok != code:
         what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
         stale = " The code given is not the code of this text." if a.public_ok else ""
@@ -1515,18 +1564,18 @@ def cmd_pr(a) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         sent = Path(tmp) / "pr.md"
         sent.write_text(body, encoding="utf-8")  # the text that was checked, never the caller's file read again
-        LEFT[:] = [f"The pull request may have been opened: look with gh pr list -R {target.slug} --head {head}."]
+        LEFT[:] = [f"The pull request may have been opened: look with GH_HOST=github.com gh pr list -R {target.slug} --head {head}."]
         try:
             out = gh("pr", "create", "-R", target.slug, "--base", base, "--head", head, "--title", title,
                      "--body-file", str(sent))
         except GhTimeout as exc:
-            raise Stop(f"{exc}, so the pull request may or may not exist: look with gh pr list -R {target.slug} "
+            raise Stop(f"{exc}, so the pull request may or may not exist: look with GH_HOST=github.com gh pr list -R {target.slug} "
                        f"--head {head} before running pr again", 1) from exc
         except GhError as exc:
             raise Stop(f"the pull request could not be opened in {target.slug} ({exc})", 1) from exc
     m = re.search(r"https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)", out)
     if not m or m.group(1).lower() != target.slug.lower():
-        raise Stop(f"gh did not answer with a pull request of {target.slug}: look with gh pr list -R {target.slug} "
+        raise Stop(f"gh did not answer with a pull request of {target.slug}: look with GH_HOST=github.com gh pr list -R {target.slug} "
                    f"--head {head}", 1)
     print(f"opened: {m.group()}")
     return 0
@@ -1711,10 +1760,17 @@ def describe(folder: Path, prepare: bool) -> tuple:
         except (cc.ConfigError, OSError, subprocess.SubprocessError) as exc:
             lines.append(f"  {cc.LOCAL}/: NOT PREPARED: {exc}")
             fine = False
-    elif was:
-        lines.append(f"  {cc.LOCAL}/: ignored by git")
     else:
-        lines.append(f"  {cc.LOCAL}/: not ignored yet (with your OK, setup adds a line to this checkout's .git/info/exclude)")
+        tracked = git(root, "ls-files", "--", str(local)) if local.is_dir() else ""  # read-only, like the probe
+        if tracked is None or tracked:
+            lines.append(f"  {cc.LOCAL}/: TRACKED: " + ("git could not say whether it tracks files under it" if tracked is None else
+                         f"git tracks {len(tracked.splitlines())} file(s) under it, so a commit can take them. Move them out "
+                         f"or untrack them (git rm --cached), then check again"))
+            fine = False
+        elif was:
+            lines.append(f"  {cc.LOCAL}/: ignored by git")
+        else:
+            lines.append(f"  {cc.LOCAL}/: not ignored yet (with your OK, setup adds a line to this checkout's .git/info/exclude)")
     return lines, fine
 
 
@@ -1830,6 +1886,7 @@ def arguments() -> argparse.ArgumentParser:
     p.add_argument("--base", required=True)
     p.add_argument("--head", required=True)
     p.add_argument("--public-ok", metavar="CODE")
+    p.add_argument("--preview", action="store_true")
     p = sub.add_parser("list")
     p.add_argument("--json", action="store_true")
     p.add_argument("--local", action="store_true")

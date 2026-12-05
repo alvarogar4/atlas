@@ -22,7 +22,7 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py
 {CHECK}
 ```
 
-`show` prints, as JSON, the config file's path, the machine tag and where it comes from (`machine_from`), whether the log is on (`log`, read from the file alone), the data folder and where it comes from (`data`, `data_from`), the optional keys, and each configured checkout with its plugins. `{CHECK}` adds whether `gh` is logged in to github.com, each checkout's GitHub repository and visibility, whether its `.local/` folder is ignored by git, and a warning for a plugin that two configured checkouts list. Both only read.
+`show` prints, as JSON, the config file's path, the machine tag and where it comes from (`machine_from`), whether the log is on (`log`, read from the file alone), the data folder and where it comes from (`data`, `data_from`), the optional keys, and each configured checkout with its plugins. `{CHECK}` adds whether `gh` is logged in to github.com, each checkout's GitHub repository and visibility, whether its `.local/` folder is ignored by git and holds no file git tracks, and a warning for a plugin that two configured checkouts list. Both only read.
 
 A line that starts `CONFIG NOT READABLE`: report it and stop.
 
@@ -90,7 +90,7 @@ Run `{CHECK}` again. For each configured checkout whose line says `.local/: not 
 {CHECK} --prepare <checkout> [<checkout> ...]
 ```
 
-`--prepare` touches only the paths it is given. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. A checkout that is left unprepared still works: the first feedback saved there adds the same line.
+`--prepare` touches only the paths it is given. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. A line `.local/: TRACKED:` means git tracks files under that checkout's `.local/`, so a commit can take them and nothing private is saved there: preparing does not fix it. Tell the user which checkout, and that those files have to be moved out or untracked (`git rm --cached`) first. A checkout that is left unprepared still works: the first feedback saved there adds the same line.
 
 Report, for each checkout:
 

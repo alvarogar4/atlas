@@ -219,12 +219,17 @@ GIT_PLACE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY
              "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX")
 
 
+# How a pathspec is read: a shell that sets one of these makes a path the tool names match another file, or none.
+GIT_PATHSPEC = ("GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS")
+
+
 def git_env() -> dict:
     """The environment for a git call about a folder: without the variables that point git at
-    another repository (they are set inside a git hook, for one), and with git told never to
-    fetch a missing object from a remote (a partial clone would, on a read)."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE}
-    env["GIT_NO_LAZY_FETCH"] = "1"
+    another repository (they are set inside a git hook, for one) or change how a path is
+    matched, with git told never to fetch a missing object from a remote (a partial clone would,
+    on a read), and with replacement refs off, so git reads the objects it would send."""
+    env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE + GIT_PATHSPEC}
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
     return env
 
 
@@ -446,17 +451,14 @@ def data_source(env: bool = True, path: Path = None) -> tuple:
     return state_dir(), "state folder"
 
 
-def data_dir(env: bool = True, path: Path = None, create: bool = True, check: bool = True) -> Path:
+def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
     """Where compound keeps the data that belongs to no single plugin (the session log).
     ATLAS_COMPOUND_DATA when set; else .local/ of atlas-compound's own source folder when a
     configured checkout holds it; else ${XDG_STATE_HOME:-~/.local/state}/atlas/compound.
-    With create, the folder is made, and git must not be able to commit it. check=False skips
-    that question for a folder that already exists: only for a caller that asked it before
-    (the log hook asks once per session, not once per event)."""
+    With create, the folder is made, and git must not be able to commit it."""
     folder, _ = data_source(env, path)
     if create:
-        if check or not folder.is_dir():
-            ensure_ignored(folder)
+        ensure_ignored(folder)
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     return folder
 

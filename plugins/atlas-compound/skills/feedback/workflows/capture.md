@@ -30,7 +30,7 @@ Work out which component misbehaved: a skill, a command, an agent or a hook, and
 
 The tool resolves a plugin to the checkout of its source, as the Atlas config lists it. Never pass the folder of an installed copy.
 
-Check that the target resolves before you write anything: `{TOOL} check` lists the configured checkouts, the plugins each one holds, its GitHub repository and whether it is private. A non-zero exit with `NOT A CHECKOUT` or `MISSING` on a line is about that configured checkout: when it is the target, point at `/atlas-compound:setup` and stop. When no checkout lists the plugin, tell the user which `ATLAS_COMPOUND_REPO` line is missing (the checkout of that plugin's source), point at `/atlas-compound:setup`, and stop: nothing is saved, and say so.
+Check that the target resolves before you write anything: `{TOOL} check` lists the configured checkouts, the plugins each one holds, its GitHub repository and whether it is private. A non-zero exit with `NOT A CHECKOUT`, `MISSING` or `TRACKED` on a line is about that configured checkout: when it is the target, point at `/atlas-compound:setup` and stop. When no checkout lists the plugin, tell the user which `ATLAS_COMPOUND_REPO` line is missing (the checkout of that plugin's source), point at `/atlas-compound:setup`, and stop: nothing is saved, and say so.
 
 ### 3. Gather the private context
 
@@ -90,7 +90,7 @@ Show the user the title, the body, and the repository the dry run named. Then sa
 ```
 
 - `saved:` with the issue link and the entry path: both halves exist. Go to step 8.
-- `NOT SAVED: waiting for the user's OK`: the repository is not private, or its visibility could not be read. The private entry is already on disk as a draft, and the message ends with a code that stands for this repository, this title and this body. Ask the user whether this text may be posted there. **Stop and wait.** After their OK, run `{TOOL} save --resume <entry> --public-ok <code>`.
+- `NOT SAVED: waiting for the user's OK`: the repository is not private, or its visibility could not be read. The private entry is already on disk as a draft. Above the message the tool prints the repository, the title and the body exactly as they would be sent, the entry's marker line included, and the message ends with a code that stands for exactly that. Show the user what it printed and ask whether this text may be posted there. **Stop and wait.** After their OK, run `{TOOL} save --resume <entry> --public-ok <code>`.
   - Another wording: write the new body to `<folder>/issue.md`, read it against `{SKILL_DIR}/reference/privacy.md` as in step 6, then run `{TOOL} save --resume <entry> --title "<title>" --body-file <folder>/issue.md`, without a code. Do not repeat the dry run: it would only find the draft. The tool runs its check on the new text. A list under `blocked` means the draft is unchanged: rewrite and run the command again. Otherwise the draft now holds the new text, and the tool answers with the `check these` items, if any, and a new code. Judge the items and show the user the new title and body. **Stop and wait.** Only after their OK to that text, run `--resume` with the new code. A code for an earlier text posts nothing.
   - No: leave the draft as it is, or close it with `{TOOL} mark <entry> --dismissed --reason "<why>"`.
 - Any other `NOT SAVED:`: the feedback is not saved. Tell the user so in the first line of your answer, with the reason the tool gave and what is left behind:
@@ -104,7 +104,7 @@ Show the user the title, the body, and the repository the dry run named. Then sa
 | GitHub did not say whether an issue with this id exists | The draft, unchanged. No issue was created, so that there are never two | `{TOOL} save --resume <entry>` once GitHub answers |
 | The issue could not be confirmed, or `gh` answered with an issue of another repository | The draft, without a link, and perhaps the issue | `{TOOL} save --resume <entry>` |
 | An issue already carries this id with another text | The draft, unchanged. The issue is what was posted | `{TOOL} save --resume <entry>` without `--title` and `--body-file` links it as it is. Change the wording on GitHub |
-| Several issues carry this id, or someone else filed the one that does | The draft, unchanged | Look at the issues the tool names. Ask the user. **Stop and wait.** |
+| Several issues carry this id, or someone else filed the one that does | The draft, unchanged | Look at the issues the tool names. Ask the user. **Stop and wait.** An issue that is not this entry's loses its marker line (`<!-- atlas-compound-feedback: <id> -->`) on GitHub before `{TOOL} save --resume <entry>`: closing it is not enough, because closed issues are searched too |
 | The entry was written for another repository than the checkout's origin now names | The draft, unchanged | Tell the user. Nothing is sent until origin points back, or the feedback is saved again for the new repository |
 | Interrupted, or the tool failed | What the message names | `{TOOL} save --resume <entry>` when it names a draft |
 | An entry with this title was already written today | The earlier entry | `--resume` it when it is a draft. A different problem needs a different title |
