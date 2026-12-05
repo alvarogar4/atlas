@@ -159,7 +159,7 @@ def import_result(out, plugin, name, version, exit_code=None, started=None):
         agents=dict(claude=dict(cli=result.get("claudeVersion"), model=", ".join(models) or "default")),
         reps=max([c.get("runsPerCase") or 1 for c in result.get("cases", [])], default=0),
         cases=len(result.get("cases", [])), case_ids=[c["name"] for c in result.get("cases", [])], counts=counts,
-        verdicts=verdicts,
+        derived_rows=dict(trials=len(trials), pairs=len(pairs)), verdicts=verdicts,
         native=dict(exit_code=exit_code, declared_runs=expected, plugins=source, root=result["suite"].get("root"),
                     partial=partial, partialReason=result.get("partialReason"),
                     schemaVersion=result.get("schemaVersion"), costUsd=result.get("costUsd"),

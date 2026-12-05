@@ -56,7 +56,7 @@ The file is everything the harness knows about the plugin: the runner and the sc
 | `regression` | `true` marks a behavior that must keep working. If the case passed on the baseline and fails on the new version, the verdict is Worse |
 | `as_of` | A gold check date for this case alone |
 | `facts` | Free text for the optional blind judges: what they need to tell two answers apart |
-| `private` | `true` (the default) or `false`. Only a case marked `false` is ever sent to the blind judges, with its task, its expected answer, its `facts`, both answers and the tool calls' text. Mark it only when all of that may go to Anthropic and OpenAI |
+| `private` | `true` (the default) or `false`. Only a case marked `false` is ever sent to the blind judges, with its task, its expected answer, its `facts`, both answers and the tool calls' text. Mark it only when all of that may go to Anthropic and OpenAI, and before the run: a run is scored only with the cases file it ran on |
 
 Escape a backslash twice in JSON when a regular expression needs one: `"v2\\.1\\.4"`.
 

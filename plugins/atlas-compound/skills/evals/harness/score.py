@@ -499,6 +499,7 @@ def derived(out, manifest, spec, rows, failed, comparisons):
     (out / "derived").mkdir(exist_ok=True)
     write_jsonl(out / "derived" / "trials.jsonl", trials)
     write_jsonl(out / "derived" / "pairs.jsonl", compared)
+    return dict(trials=len(trials), pairs=len(compared))
 
 
 SUMMARY = "atlas-compound-eval-summary/1"
@@ -687,10 +688,9 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     if len(manifest["versions"]) == 1:
         # Nothing to compare: the one version's gates still say whether its trials can be believed.
         checks[manifest["baseline"]] = gates(manifest, rows, failed, manifest["primary"], (manifest["baseline"],), cases_sha)
-    derived(out, manifest, spec, rows, failed, comparisons)
-    # What a reader of the derived files checks them against: a complete run has one row of
-    # trials.jsonl per planned trial (`planned`), and each file has the rows and hash written here.
-    written_files = {name: (out / "derived" / name).read_bytes() for name in ("trials.jsonl", "pairs.jsonl")}
+    # What a reader of the derived files checks them against: a complete run has a row of
+    # trials.jsonl for every trial of `plan`, and each file has the rows counted here.
+    written = derived(out, manifest, spec, rows, failed, comparisons)
     lines = report(manifest, spec, rows, failed, smoke, comparisons)
     if judge:
         lines += judges(out, manifest, shared(spec), rows)
@@ -704,7 +704,7 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     tallies = Counter(m["status"] for m in rows + failed if not m.get("synthetic"))
     fields = dict(scored=now(), baseline=manifest["baseline"], primary=manifest["primary"], status=status, complete=done,
                   counts=dict(tallies),
-                  derived={name: dict(rows=data.count(b"\n"), sha256=hashlib.sha256(data).hexdigest()) for name, data in written_files.items()},
+                  derived_rows=written,
                   ended=manifest.get("ended") or (now() if status != "running" else None),
                   verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"],
                                  reason=c["reason"], wins=c["wins"], losses=c["losses"], ties=c["ties"], p=c["p"],

@@ -335,28 +335,17 @@ def work_root():
     return Path(cache if cache and cache.startswith("/") else Path.home() / ".cache") / "atlas" / "compound" / "eval-work"
 
 
-PLUGIN_MARKS = (".claude-plugin", ".codex-plugin", ".antigravity-plugin")  # a folder with one of these is a plugin or a marketplace
-
-
 def check_work(work, folders=()):
     """Refuse a work area where the sign-in copies it gets (Codex's and Grok's auth.json) could be
-    committed or installed: inside a plugin folder or a marketplace (an install copies the folder),
-    inside one of `folders` (the configured checkouts, the plugin's source, the versions' folders), or
-    inside another Git checkout that does not ignore it. Links are followed first."""
+    committed or installed: inside a plugin folder (an install copies it whole), inside one of
+    `folders` (the configured checkouts, the plugin's source, the versions' folders), or inside any
+    Git checkout, one that ignores it included. Links are followed first."""
     real = Path(os.path.realpath(work))
-    why = None
-    for parent in (real, *real.parents):
-        if any(os.path.lexists(parent / mark) for mark in PLUGIN_MARKS):
-            why = f"inside the plugin folder {parent}"
-            break
-    for folder in folders:
-        if why is None and folder and real.is_relative_to(Path(os.path.realpath(folder))):
-            why = f"inside {folder}, a checkout or a plugin folder of this run"
-    if why is None and any(os.path.lexists(parent / ".git") for parent in (real, *real.parents)):
-        try:
-            cc.ensure_ignored(real)
-        except cc.ConfigError:
-            why = "inside a Git checkout that does not ignore it"
+    plugin = cc.plugin_folder_of(real)
+    inside = [folder for folder in folders if folder and real.is_relative_to(Path(os.path.realpath(folder)))]
+    why = (f"inside the plugin folder {plugin}" if plugin else
+           f"inside {inside[0]}, a checkout or a plugin folder of this run" if inside else
+           "inside a Git checkout" if cc.inside_checkout(real) else None)
     if why:
         raise ValueError(f"The eval work area {real} is {why}: the copied sign-ins would sit where Git could commit them "
                          "or an install could copy them. Point XDG_CACHE_HOME at a folder outside every checkout and "

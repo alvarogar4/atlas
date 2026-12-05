@@ -702,6 +702,7 @@ def version_checks(tmp):
     bare = tmp / "bare.git"
     run.git(tmp, "clone", "-q", "--bare", repo, bare)
     check((vs.checkout(repo), vs.checkout(bare)), (repo, bare), "the top of a work tree, or the git folder of a bare repository")
+    check(run.measured_checkout(PLUGIN, bare), bare, "a bare repository named with --repo is the checkout a run measures")
     check(vs.resolve(dict(kind="ref", ref="HEAD"), PLUGIN, vs.checkout(bare), work / "from-bare")["commit"], nested, "a ref of a bare repository")
     raises(ValueError, lambda: vs.checkout(tmp / "home"), "a folder that is no repository", "not a git repository")
     digest = vs.tree_digest(folder)
@@ -2327,18 +2328,21 @@ def results_paths(tmp, repo, base, env):
     check(same[0] != same[1] and same[0].name.startswith("2030-01-01-0900-pier-"), True, "two runs with one id get two work areas")
     with patch.dict(os.environ, XDG_CACHE_HOME="relative/cache"):
         check(run.work_root(), tmp / "home/.cache/atlas/compound/eval-work", "a relative XDG_CACHE_HOME is ignored")
-    # The work area holds copies of the sign-ins: a checkout may hold it only when it ignores it, and never one of the run's own.
+    # The work area holds copies of the sign-ins: never in a Git checkout, one that ignores it included, nor in a plugin folder.
     other = tmp / "other-checkout"
     other.mkdir()
     run.git(other, "init", "-q")
-    raises(ValueError, lambda: run.check_work(other / "cache/eval-work"), "a checkout that does not ignore the work area", "does not ignore it")
     (other / ".gitignore").write_text("cache/\n")
-    run.check_work(other / "cache/eval-work")
-    raises(ValueError, lambda: run.check_work(other / "cache/eval-work", [other]), "the run's own checkout, ignored or not",
+    raises(ValueError, lambda: run.check_work(other / "cache/eval-work"), "a checkout, even one that ignores the work area", "inside a Git checkout")
+    raises(ValueError, lambda: run.check_work(other / "cache/eval-work", [other]), "the run's own checkout",
            "a checkout or a plugin folder of this run")
-    (other / "cache/.claude-plugin").mkdir(parents=True)
-    raises(ValueError, lambda: run.check_work(other / "cache/eval-work"), "a plugin folder, ignored or not", "inside the plugin folder")
     shutil.rmtree(other)
+    kit = tmp / "loose-kit"
+    (kit / ".claude-plugin").mkdir(parents=True)
+    (kit / ".claude-plugin/plugin.json").write_text("{}")
+    raises(ValueError, lambda: run.check_work(kit / "cache/eval-work"), "a plugin folder outside any checkout", "inside the plugin folder")
+    shutil.rmtree(kit)
+    run.check_work(tmp / "plain-cache/eval-work")
     # The same through the CLI: no --out, then --resume with the run id.
     # The suite is named, not given as a path: it is looked up in the private cases folder.
     config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
@@ -2352,11 +2356,9 @@ def results_paths(tmp, repo, base, env):
     check((re.search(r"-berth-log-[0-9a-f]{4}$", made.name) is not None, manifest["run_id"], result.stderr.count("Starting "), manifest["cases_path"]),
           (True, made.name, 4, str(tmp / "private-cases/berth/cases.json")), "a run with no --out lands in the plugin's private folder, named after its suite")
     check(manifest["agents"], dict(claude=dict(cli="fixture", model="opus", model_id="fixture-model")), "the model id the CLI reported is kept")
-    trials_file = (made / "derived/trials.jsonl").read_bytes()
-    check((manifest["planned"], len(manifest["plan"]), manifest["derived"]["trials.jsonl"]),
-          (2, 2, dict(rows=2, sha256=hashlib.sha256(trials_file).hexdigest())),
-          "the manifest says how many trials were planned, and the rows and hash of each derived file")
-    check(manifest["derived"]["pairs.jsonl"]["sha256"], hashlib.sha256((made / "derived/pairs.jsonl").read_bytes()).hexdigest(), "pairs.jsonl too")
+    lines = lambda name: len((made / "derived" / name).read_text().splitlines())
+    check((manifest["planned"], len(manifest["plan"]), manifest["derived_rows"]), (2, 2, dict(trials=2, pairs=lines("pairs.jsonl"))),
+          "the manifest says how many trials were planned, and how many rows each derived file has")
     summary = repo / "plugins/pier-notes/.compound/evals/results" / f"{made.name}.json"
     check((run.git(repo, "status", "--porcelain", "--untracked-files=all", "--", "plugins"), agents.load_json(summary)["run_id"]),
           (f"?? plugins/pier-notes/.compound/evals/results/{made.name}.json", made.name),
@@ -2538,6 +2540,8 @@ def plugin_eval_checks(tmp, repo):
     cases = [c["name"] for c in result["cases"]]
     check((manifest["run_id"], manifest["machine"], manifest["plugin"], manifest["suite"], manifest["scorer"], manifest["status"], manifest["complete"]),
           ("native-out", "box-a", "tide-desk", "plugin-eval", "plugin-eval", "complete", True), "manifest of a native run")
+    check(manifest["derived_rows"], {name: len((out / "derived" / f"{name}.jsonl").read_text().splitlines()) for name in ("trials", "pairs")},
+          "and the rows of each derived file")
     check((sorted(manifest["versions"]), manifest["versions"]["none"]["kind"], manifest["baseline"], list(manifest["agents"]), manifest["cases"]),
           (["none", "v"], "none", "none", ["claude"], len(cases)), "the two arms are two versions")
     check((manifest["agents"]["claude"]["cli"], manifest["native"]["overallScore"], manifest["native"]["casesPassed"], manifest["native"]["exit_code"]),
