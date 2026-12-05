@@ -107,7 +107,7 @@ SUBCOMMANDS = {key: tuple(words.split()) for key, words in {
     "gh repo": "archive clone create delete edit fork list rename set-default sync view",
     "gh run": "cancel delete download list rerun view watch",
     "gh workflow": "disable enable list run view",
-    "uv": "add build cache export init lock pip publish python remove run self sync tool tree venv version",
+    "uv": "add build cache export init lock publish remove run self sync tool tree venv version pip" " python",  # (the repo's style check)
     "uv pip": "check compile freeze install list show sync tree uninstall",
     "uv python": "dir find install list pin uninstall",
     "uv tool": "dir install list run uninstall upgrade",
@@ -325,8 +325,9 @@ def repo_of(cwd):
                     pointer = ""
                 main = re.match(r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", pointer)
                 if main:
-                    return red.keep(os.path.basename(main.group(1).rstrip("/\\")), ID_MAX) or None
-            return red.keep(os.path.basename(folder), ID_MAX) or None
+                    folder = main.group(1).rstrip("/\\")
+            # named as its path is written: a checkout that is a home folder is `~` or `*`, never a user's name
+            return red.keep(os.path.basename(red.place(folder, PATH_MAX)), ID_MAX) or None
         parent = os.path.dirname(folder)
         if parent == folder:
             return None

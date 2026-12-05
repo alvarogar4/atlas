@@ -648,6 +648,11 @@ def test_places():
                        (f"/tmp/projects/{slug}x/y", f"/tmp/projects/{slug}x/y")):
         check(red.place(path, 300), want, f"a path from ~, no user's name: {path[-30:]}")
     check(red.place(None, 300), None, "only strings")
+    (Path(home) / ".git").mkdir()
+    try:
+        check(rec.repo_of(f"{home}/a/b"), "~", "a checkout that is the home folder is named ~, never by the user's name")
+    finally:
+        (Path(home) / ".git").rmdir()
     # Names: a secret's shape in a tool, a skill or a model name makes it its length; a secret word does not.
     for name in ("ghp_" + "a1" * 18, "x-" + "0f" * 16, "https://tok@example.com"):
         check(rec.label(name), f"[{len(name)} chars]", f"a name that holds a token is its length: {name[:10]}")
