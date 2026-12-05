@@ -26,6 +26,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import contextlib
+import errno
 import importlib.util
 import io
 import json
@@ -926,8 +927,12 @@ def test_instructions(native: Path, tmp: Path):
     (home / ".gemini" / "GEMINI.md").symlink_to(home / ".claude" / "CLAUDE.md")
     os.mkfifo(home / ".gemini" / "AGENTS.md")
     for raw in (b"\xff.md", "\U0001f600.md".encode()):  # Python sorts the undecodable byte (U+DCFF) before the emoji
-        with open(os.path.join(os.fsencode(home / ".gemini" / "config" / "rules"), raw), "wb") as f:
-            f.write(raw)
+        try:
+            with open(os.path.join(os.fsencode(home / ".gemini" / "config" / "rules"), raw), "wb") as f:
+                f.write(raw)
+        except OSError as exc:  # APFS refuses a name that is not UTF-8: there is no such file to list on macOS
+            if exc.errno != errno.EILSEQ:
+                raise
     (home / ".gemini" / "config" / "AGENTS.md").symlink_to(home / "missing.md")
     (home / "key").write_text("k", encoding="utf-8")
     (home / ".codex" / "AGENTS.override.md").symlink_to(home / "key")  # a link to a file that is not a .md file
