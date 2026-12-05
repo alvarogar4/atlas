@@ -80,15 +80,17 @@ Then, for each approved item, one at a time:
    - A file the change creates still does not exist.
 
    When one of these fails, the file changed after the user saw the item. Apply nothing. Show the item again as it reads now, say what changed, and **Stop and wait.** The id alone does not prove it is the same entry: when the first of two identical entries is removed, the second one takes over its id.
+
+   **A numbered copy needs a new OK after any change to its file.** When the item's entry, or an entry under its "Also changes", was marked `repeats` in the run the user approved from, and you have changed that file since in this run, the approval is void, even when every check above passes: removing one copy moves the numbers of the copies after it, so the approved id can now name the copy the user declined. Apply nothing to that group. Show every copy of it that is left, as the inventory reads now, ask again, and **Stop and wait.**
 2. **Name the real file.** When the inventory shows a `real` path or other paths for the same file, say which file changes and which paths point at it.
-3. **Copy every file the change touches**, the destination of a promotion included, right before you touch it, also when the file was copied earlier in this run:
+3. **Copy every file the change touches**, the destination of a promotion included, right before you touch it, also when the file was copied earlier in this run. One command per file, with the hash that step 4.1 checked for it:
 
    ```bash
-   uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" save "{RUN_DIR}" "{FILE}"
+   uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" save "{RUN_DIR}" --expect {SHA256} "{FILE}"
    ```
 
-   Go on only when the line starts with `saved:`, `kept:` (the file already has its copy from before this run) or `new:` (the file did not exist before this run). On `NOT SAVED:` leave the file alone and tell the user.
-4. **Make the change**, and nothing next to it:
+   For a file the change creates, write `--expect absent`: the tool records it as new and creates it empty, only when nothing is there yet. When its folder does not exist, make the folder first (`mkdir -p`), as part of the approved change. The tool copies nothing unless the file is still the one the user approved. Go on only when the line starts with `saved:`, `kept:` (the file already has its copy from before this run) or `new:` (the file did not exist before this run). On `NOT SAVED:` leave the file alone and tell the user. When it says the file is not the one that was approved, show the item again as it reads now and **Stop and wait.**
+4. **Make the change right after the copy**, with no other step in between, and nothing next to it:
    - **Fix**: replace the entry's lines with the approved text.
    - **Delete**: remove the entry's lines. A memory that has its own file goes together with its line in `MEMORY.md`, in the same change.
    - **Merge**: put the approved text in the copy that stays, check that it is there, then remove the others.
@@ -100,7 +102,7 @@ Then, for each approved item, one at a time:
    uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" diff "{RUN_DIR}" "{FILE}"
    ```
 
-   It prints the lines this change added and removed, and no line around them, with every value that looks like a secret taken out. For a file that holds such a value, or held one before the change, it prints the line numbers only: then say in your own words what you changed, without the value. Show that output as it is. Do not run `diff` yourself and do not print the file: either one can show a secret that sits next to the change. Keep the `sha256 now` line: it is the hash that step 4.1 expects for the next item in this file.
+   It prints the lines this change added and removed, and no line around them, with every value that looks like a secret taken out. For a file that holds such a value, or held one before the change, or that is not UTF-8 text, it prints the line numbers only: then say in your own words what you changed, without the value. Show that output as it is. Do not run `diff` yourself and do not print the file: either one can show a secret that sits next to the change. Keep the `sha256 now` line: it is the hash that step 4.1 expects for the next item in this file.
 
 Where a promotion writes:
 
@@ -125,7 +127,13 @@ Backups: {RUN_DIR}
 Check next session: {what to verify}
 ```
 
-- **Backups**: give the folder. Its `manifest.jsonl` lists each real file with its copy and the mode it had. One file goes back with `cp "{copy}" "{real file}"` and then `chmod {mode} "{real file}"`, with the mode from the manifest. Do not use `cp -p`, because the copy is private and `-p` would make the file private too. A file listed as new is undone by deleting it. Say that the copies hold the files as they were, so they deserve the same care, and that the user decides when to delete the folder.
+- **Backups**: give the folder and the commands that put the files back, as the tool prints them:
+
+  ```bash
+  uv run --no-project --quiet python -I "{SKILL_DIR}/tools/backup.py" undo "{RUN_DIR}"
+  ```
+
+  It runs nothing. It prints one line per file: the copy over the file and then its mode back, or the removal of a file the run created, every path quoted for the shell. Relay those lines as they are, and never write a restore command of your own. A `NO COMMAND:` line names a file whose copy or mode cannot be trusted: pass it on. Say that the copies hold the files as they were, so they deserve the same care, and that the user decides when to delete the folder.
 - **Check next session**: name what proves the change worked. A promoted rule loads where it should (in a new session, ask what the agent knows about the topic). `MEMORY.md` is under its limit (run the inventory). A rules file is reached from the row that points at it.
 - Files in a git repository that you changed and did not commit: list them.
 
@@ -140,7 +148,7 @@ Only when the user asks for it and names the folder. It looks for one thing: som
 5. Apply an approved candidate this way. It has no inventory id, so step 4.1 does not fit it:
    1. Run the inventory again with the same options. The destination's `sha256` is the one you kept, or the file still does not exist.
    2. The approved text is still absent there: no entry of the destination says the same thing.
-   3. When both hold, go on with steps 4.3 to 4.5: copy the destination, write the approved text and nothing else, show what the change did. When one fails, show the candidate again and **Stop and wait.**
+   3. When both hold, go on with steps 4.3 to 4.5: copy the destination with `--expect` and the hash you kept (or `--expect absent`), write the approved text and nothing else, show what the change did. When one fails, show the candidate again and **Stop and wait.**
 
    Copy no transcript text into any file beyond the approved text.
 
@@ -152,5 +160,5 @@ Without transcripts, the same question has two cheaper answers, and both are par
 - **A file could not be read, is not a regular file, or was refused**: the inventory says so. Tell the user, skip it, and list it in the report.
 - **`uv` is not installed**: stop and say that the tools need it. Do not start the tools another way.
 - **The backup folder is refused** (it would sit inside a git checkout, it is not a run folder that `start` made on this machine, or the config file cannot be read): show the message and make no change until the user fixes it.
-- **`NOT COMPARED:`** from `backup.py diff`: the file has no copy in this run, or cannot be read. Say so, and do not show the change another way.
+- **`NOT COMPARED:`** from `backup.py diff`: the file has no copy in this run, the copy of its last save is gone or was changed, or the file cannot be read. Say so, and do not show the change another way. Save the file again before its next change.
 - **The user stops in the middle**: report what was applied so far and where the copies are.

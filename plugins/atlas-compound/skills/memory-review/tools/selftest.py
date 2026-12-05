@@ -51,6 +51,7 @@ SHAPES = [
     ("https://" + "tokenOnly" + "UserInfo12345@git.example.invalid/shop.git", "tokenOnly" + "UserInfo12345"),
     ('curl -H "Authorization: Bearer ' + "abcDEFghi" + 'jklMNO" https://api.example.invalid', "abcDEFghi" + "jklMNO"),
     ("X-Custom: Bearer " + "Qw3rTy7UiOp1" + "AsDfGh9JkL", "Qw3rTy7UiOp1" + "AsDfGh9JkL"),
+    ("X-Other: Bearer " + "onlyLettersHere" + "AndNoDigit", "onlyLettersHere" + "AndNoDigit"),
     ("sk" + "_live_" + "4eC39HqLyjWDarjtT1zdp7dc", "4eC39HqLyjWDarjtT1zdp7dc"),
     ("gl" + "pat-" + "x1Y2z3A4b5C6d7E8f9G0", "x1Y2z3A4b5C6d7E8f9G0"),
     ("np" + "m_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"),
@@ -58,7 +59,8 @@ SHAPES = [
 ]
 # Lines that hold no secret: they must be printed as they are, and not flagged.
 PLAIN = ["max_tokens: 4096", "The tokenizer: fast", "passed: 3 of 3", "secretary: the person who takes notes", "bypass=true",
-         "the token is read from ATLAS_SHOP_TOKEN", "Token usage: keep it low", "see https://example.invalid:8080/docs@v2"]
+         "the token is read from ATLAS_SHOP_TOKEN", "Token usage: keep it low", "see https://example.invalid:8080/docs@v2",
+         "Bearer tokens expire after an hour"]
 
 
 def check(actual, expected, label):
@@ -394,12 +396,13 @@ def test_secrets(at: dict, result: dict):
     body = "".join(f"- Shape {n}: {line}\n" for n, (line, _) in enumerate(SHAPES)) + "".join(f"- {line}\n" for line in PLAIN)
     body += f"- {('A long line that reaches the place where a quote is cut, ' * 2)[:100]}{TOKEN.replace('a1B2', 'g7H8')}\n"     # the cut falls inside the token
     body += f"- The deploy key: {KEY_LINE}\n{KEY_BODY[0]}\n\n{KEY_BODY[1]}\n{KEY_END}\n"
+    body += "- The vault password: `~/fixture-" + "only-vault`\n"           # a path that is a password's value
     body += f"\n## Staging, password={PASSWORD}x\n\n- See [the note](notes/{named}.md) and `~/keys/{named}`.\n"
     write(folder / "shapes.md", "---\nname: Shapes\ndescription: token=" + "frontMatter" + "Value1\n---\n" + body)
     write(folder / f"{named}.md", "- A file whose name is a token.\n")
     write(folder / f"real-{named}/target.md", "- Reached through a link.\n")
     os.symlink(folder / f"real-{named}/target.md", folder / "alias.md")
-    values = [value for _, value in SHAPES] + list(KEY_BODY) + [named, PASSWORD + "x", "frontMatter" + "Value1", "g7H8g7H8"]
+    values = [value for _, value in SHAPES] + list(KEY_BODY) + [named, PASSWORD + "x", "frontMatter" + "Value1", "g7H8g7H8", "fixture-" + "only-vault"]
     data, _, _ = collect(files=[str(folder)], only=True)
     args = ("--only", "--file", str(folder))
     forms = {"JSON": json.dumps(data, ensure_ascii=False), "table": inv.table(data), "table with entries": inv.table(data, entries=True),
@@ -418,8 +421,11 @@ def test_secrets(at: dict, result: dict):
     check(quotes[quotes.index(PLAIN[-1]) + 2:quotes.index(PLAIN[-1]) + 4], [f"The deploy key: {inv.MASK}", inv.MASK], "a key block: its first line and a line in its middle")
     check(shapes["frontmatter"]["description"], f"token={inv.MASK}", "frontmatter")
     last = shapes["entries"][-1]
-    check((last["section"], [r["path"] for r in last["refs"]]), (f"Staging, password={inv.MASK}", [f"notes/{inv.MASK}.md", f"~/keys/{inv.MASK}"]),
-          "a section and the paths an entry names are masked")
+    check((last["section"], "refs" in last), (f"Staging, password={inv.MASK}", False),
+          "a section is masked, and a path that holds what looks like a secret is not listed at all")
+    vault = next(e for e in shapes["entries"] if e["quote"].startswith("The vault password"))
+    check((vault["quote"], "refs" in vault, findings(data, "dead-path")), (f"The vault password: `{inv.MASK}`", False, []),
+          "a path that is a password's value is neither a reference nor a dead path")
     paths = sorted(f["show"] for f in data["files"])
     check((paths[0].endswith(f"/{inv.MASK}.md"), [f.get("real", "").endswith(f"real-{inv.MASK}/target.md") for f in data["files"]].count(True)),
           (True, 1), "a file's own name and a real path are masked")
@@ -565,7 +571,29 @@ def test_links(at: dict):
         check(("~/work/linked/CLAUDE.local.md" in files, ("~/work/linked/CLAUDE.local.md", None) in findings(data, "skipped-link")), (False, True),
               "and one that leads to a settings file is not")
         never_opened(opened, "no settings file was opened on the way")
+
+        # Restricted to a named repository: a fixed instruction path that leads out of it is not followed.
+        fixed = home / "work/fixed"
+        fixed.mkdir()
+        os.symlink(home / "rulesrc/outside.md", fixed / "CLAUDE.md")
+        data, opened, _ = collect(repos=[str(fixed)], only=True)
+        check((data["files"], findings(data, "skipped-link"), str(home / "rulesrc/outside.md") in opened),
+              ([], [("~/work/fixed/CLAUDE.md", None)], False), "--only --repo: a CLAUDE.md that links out of the repository is skipped and not opened")
+        # A settings file named with --file is refused by the name given, whatever its link leads to.
+        write(tmp / "never2/settings-current", CANARY)
+        os.symlink(tmp / "never2/settings-current", tmp / "never2/settings.json")
+        data, opened, _ = collect(files=[str(tmp / "never2/settings.json")], only=True)
+        check((data["files"], len(findings(data, "refused")), sorted(opened)), ([], 1, []), "--file settings.json that links to another name: refused, not opened")
+        # --only --project: a link inside the named project's memory folder to a file in that same folder is followed.
+        os.symlink("feedback_linter.md", at["ledger"] / "memory/alias_linter.md")
+        data, _, _ = collect(projects=["-srv-ledger"], only=True)
+        mem = "~/.claude/projects/-srv-ledger/memory"
+        check(([x for x in findings(data, "skipped-link") if x[0].startswith(mem)], by_show(data)[f"{mem}/alias_linter.md"].get("real")),
+              ([], str(at["ledger"] / "memory/feedback_linter.md")), "--only --project: a link within the memory folder is in the scope")
     finally:
+        for path in (home / "work/fixed/CLAUDE.md", at["ledger"] / "memory/alias_linter.md"):
+            if path.is_symlink():
+                path.unlink()
         for path in (repo / ".claude/rules", repo / "CLAUDE.md", repo / "CLAUDE.local.md", claude / "projects/-srv-linked", claude / "projects/-srv-far/memory"):
             if path.is_symlink():
                 path.unlink()
@@ -616,6 +644,19 @@ def test_ids(at: dict, first_ids: list):
     left, sha_now = one(again, "- Another rule.\n- Keep diffs small.\n")
     check(((left[1]["id"], left[1]["quote"], left[1]["section"]) == (entries[0]["id"], entries[0]["quote"], entries[0]["section"]), sha_now != sha), (True, True),
           "when the first copy goes, the survivor has its id, quote and section: only the file's sha256 shows the change")
+
+    # Three copies under one heading. The user approves deleting the first two and declines the third.
+    trio = at["tmp"] / "ids/trio.md"
+    entries, sha = one(trio, "- Keep diffs small.\n" * 3 + "- Another rule.\n")
+    x = entries[0]["id"]
+    check([(e["id"], e.get("repeats")) for e in entries], [(x, 3), (x + "-2", 3), (x + "-3", 3), (entries[3]["id"], None)],
+          "every numbered copy is marked with the size of its group, and a single entry is not")
+    check(inv.table(collect(files=[str(trio)], only=True)[0], entries=True).count("[one of 3 numbered copies]"), 3, "the table marks them too")
+    left, sha_now = one(trio, "- Keep diffs small.\n" * 2 + "- Another rule.\n")
+    declined = left[1]                                   # the third copy, after the first one was deleted
+    check(((declined["id"], declined["section"], declined["quote"]) == (entries[1]["id"], entries[1]["section"], entries[1]["quote"]),
+           declined.get("repeats")), (True, 2),
+          "after the first deletion the declined copy carries the approved id, section and quote; only its mark says to ask again")
 
     # Two different lines whose six hex digits collide: found by search, then both must still be told apart.
     clash = at["tmp"] / "ids/clash.md"
@@ -782,8 +823,14 @@ def test_environment(at: dict):
 TORN = '{"v": 1, "real": "'          # a manifest line cut short by a kill
 
 
-def manifest(run: Path) -> list:
-    return [json.loads(line) for line in (run / "manifest.jsonl").read_text().splitlines() if line != TORN]
+def manifest(run: Path, seen: bool = False) -> list:
+    """The manifest's records; without `seen`, only the first state of each file."""
+    found = [json.loads(line) for line in (run / "manifest.jsonl").read_text().splitlines() if line != TORN]
+    return [r for r in found if seen or r["status"] != "seen"]
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def test_backup(at: dict):
@@ -831,8 +878,15 @@ def test_backup(at: dict):
     # `kept` is only said of a copy the manifest lists and that still matches it.
     rule = write(home / "one/rule.md", "- The whole rule, as it was before the run.\n")
     planted = write(run / "files" / str(rule).lstrip("/"), "- The who")
-    check((bk.save(run, rule).startswith("saved: "), planted.read_text(), manifest(run)[-1]["real"]), (True, rule.read_text(), str(rule)),
-          "a copy with no manifest line, as a kill during the copy leaves, is replaced")
+    out = cli("backup.py", "save", str(run), str(rule))
+    check((out.returncode, str(planted) in out.stderr, str(rule) in out.stderr), (1, True, True),
+          "a copy with no manifest line that differs from the file stops the save, and both paths are named")
+    check((planted.read_text(), [r for r in manifest(run, seen=True) if r["real"] == str(rule)]), ("- The who", []),
+          "the copy is never deleted, and nothing is recorded: it may be the only state from before a change")
+    planted.write_text(rule.read_text())
+    check((bk.save(run, rule), manifest(run)[-1]["sha256"], planted.read_text()),
+          (f"saved: {rule} → {planted} (the copy was already there and equals the file)", sha(rule), rule.read_text()),
+          "a copy with no manifest line that equals the file is taken over as the first state")
     planted.write_text("- Damaged after it was saved.\n")
     raises(bk.BackupError, lambda: bk.save(run, rule), "a copy that no longer matches its manifest line is refused")
     check(planted.read_text(), "- Damaged after it was saved.\n", "and not replaced: the file may have changed since")
@@ -862,8 +916,11 @@ def test_backup(at: dict):
     finally:
         bk.copy_bytes = good
     write(run / "tmp/left-by-a-kill", "- Every byte of th")
-    check((bk.save(run, whole).startswith("saved: "), list((run / "tmp").iterdir())), (True, []),
-          "and a later save puts the real copy in place, and clears what a killed save left under a temporary name")
+    raises(bk.BackupError, lambda: bk.save(run, whole), "a later save does not take over a copy that differs from the file")
+    check((target.read_text(), list((run / "tmp").iterdir())), ("- Published by another save.\n", []),
+          "it leaves that copy alone, and clears what a killed save left under a temporary name")
+    target.unlink()
+    check(bk.save(run, whole).startswith("saved: "), True, "once that copy is gone, the real copy is put in place")
 
     # One save at a time per run folder.
     lock = os.open(run, os.O_RDONLY)
@@ -920,7 +977,93 @@ def test_backup(at: dict):
     out = subprocess.run([sys.executable, "-I", str(HERE / "backup.py"), "save", str(run), str(accent)],
                          capture_output=True, env={**os.environ, **latin}, timeout=120)
     check((out.returncode, out.stdout.decode("utf-8").startswith(f"saved: {accent} → ")), (0, True), "and so does the backup")
+
+    # --expect: only the file the user approved is copied, and the edit comes right after.
+    approved = write(home / "expect/rule.md", "- As the user saw it.\n")
+    seen_sha = sha(approved)
+    approved.write_text("- Edited after the OK, with a line above.\n- As the user saw it.\n", encoding="utf-8")
+    out = cli("backup.py", "save", str(run), "--expect", seen_sha, str(approved))
+    check((out.returncode, out.stdout, "NOT SAVED: " in out.stderr and "is not the file that was approved" in out.stderr,
+           (run / "files" / str(approved).lstrip("/")).exists(), [r for r in manifest(run, seen=True) if r["real"] == str(approved)]),
+          (1, "", True, False, []), "--expect with the hash of an older state: refused, no copy, no manifest line")
+    out = cli("backup.py", "save", str(run), "--expect", sha(approved), str(approved))
+    check((out.returncode, out.stdout.startswith("saved: ")), (0, True), "--expect with the file's hash: saved")
+    approved.write_text("- Edited again.\n", encoding="utf-8")
+    out = cli("backup.py", "save", str(run), "--expect", seen_sha, str(approved))
+    check((out.returncode, "is not the file that was approved" in out.stderr), (1, True), "a file saved earlier in the run is checked too")
+    late, copy_bytes = write(home / "expect/late.md", "- As the user saw it.\n"), bk.copy_bytes
+
+    def editor(source, out):                              # an editor writes the file between the hash check and the copy
+        Path(source).write_text("- An editor's line.\n- As the user saw it.\n", encoding="utf-8")
+        copy_bytes(source, out)
+    late_sha, bk.copy_bytes = sha(late), editor
+    try:
+        raises(bk.BackupError, lambda: bk.save(run, late, late_sha), "the hash is checked on the bytes copied, not only before")
+    finally:
+        bk.copy_bytes = copy_bytes
+    check(((run / "files" / str(late).lstrip("/")).exists(), [r for r in manifest(run, seen=True) if r["real"] == str(late)]), (False, []),
+          "and a file edited meanwhile leaves no copy and no record")
+    dest = home / "expect/promoted.md"
+    out = cli("backup.py", "save", str(run), "--expect", "absent", str(dest))
+    check((out.returncode, out.stdout.startswith(f"new: {dest} was created empty"), dest.read_bytes(), manifest(run)[-1]["status"]),
+          (0, True, b"", "new"), "--expect absent: recorded as new and created empty")
+    out = cli("backup.py", "save", str(run), "--expect", "absent", str(dest))
+    check((out.returncode, "it exists now" in out.stderr), (1, True), "--expect absent for a file that exists: refused")
+    racing, place = home / "expect/racing.md", bk.place
+
+    def other_program(run_, part, real, make=False):     # another program makes the file between the check and the create
+        if real == racing and not racing.exists():
+            racing.write_text("- Written by another program.\n", encoding="utf-8")
+        return place(run_, part, real, make)
+    bk.place = other_program
+    try:
+        raises(FileExistsError, lambda: bk.save(run, racing, "absent"), "the destination is created exclusively")
+    finally:
+        bk.place = place
+    check((racing.read_text(), [r for r in manifest(run, seen=True) if r["real"] == str(racing)], str(racing) in cli("backup.py", "undo", str(run)).stdout),
+          ("- Written by another program.\n", [], False),
+          "and what another program wrote there is not overwritten, recorded as new or offered for removal")
+    deep = home / "expect/new-folder/rule.md"
+    out = cli("backup.py", "save", str(run), "--expect", "absent", str(deep))
+    check((out.returncode, "NOT SAVED: " in out.stderr, [r for r in manifest(run, seen=True) if r["real"] == str(deep)]), (1, True, []),
+          "a file to create in a folder that does not exist: not saved, nothing recorded")
+    deep.parent.mkdir()
+    check(cli("backup.py", "save", str(run), "--expect", "absent", str(deep)).returncode, 0, "once the folder is made, it is created")
+    for args in (["--expect", "absent"], ["--expect", "12ab", str(dest)], ["--expect", seen_sha, str(dest), str(approved)]):
+        check(cli("backup.py", "save", str(run), *args).returncode, 2, f"a wrong --expect is exit code 2: {' '.join(args[:2])}")
     return run
+
+
+def test_undo(at: dict):
+    """The restore commands come from the tool: every path quoted, the mode checked, chmod after the copy."""
+    home = at["home"]
+    run = bk.start()
+    folder = home / "undo"
+    odd = write(folder / "it's a \"rule\" $rate.md", "- Before the run.\n", 0o640)
+    sibling = write(folder / "it's a \"rule\" .md", "- A sibling that the shell would reach without quotes.\n", 0o644)
+    made = folder / "made by the run $x.md"
+    before = (odd.read_bytes(), sibling.read_bytes())
+    bk.save(run, odd)
+    bk.save(run, made, "absent")
+    odd.write_text("- Changed by the run.\n", encoding="utf-8")
+    odd.chmod(0o600)
+    made.write_text("- Written by the run.\n", encoding="utf-8")
+    out = cli("backup.py", "undo", str(run))
+    lines = out.stdout.splitlines()
+    check((out.returncode, len(lines), all(" && chmod 0640 " in x for x in lines if x.startswith("cp "))), (0, 2, True), "one command per file, chmod only after the copy")
+    done = subprocess.run(["sh", "-c", out.stdout], capture_output=True, text=True, env={"PATH": os.environ["PATH"]}, timeout=30)
+    check((done.returncode, odd.read_bytes(), stat.S_IMODE(odd.stat().st_mode), made.exists(), sibling.read_bytes(), sorted(p.name for p in folder.iterdir())),
+          (0, before[0], 0o640, False, before[1], sorted([odd.name, sibling.name])),
+          "run by the shell, the commands put back the bytes and the mode, remove the new file, and touch nothing else")
+    # A mode that is not one, in a manifest line that was tampered with: no command for that file.
+    other = write(home / "undo2/rule.md", "- Another rule.\n")
+    bk.save(run, other)
+    lines = (run / "manifest.jsonl").read_text().splitlines()
+    record = json.loads(next(x for x in lines if f'"{other}"' in x and '"saved"' in x))
+    (run / "manifest.jsonl").write_text("\n".join(x if json.loads(x) != record else json.dumps({**record, "mode": "0644; rm -rf ~"}) for x in lines) + "\n")
+    out = cli("backup.py", "undo", str(run))
+    check((out.returncode, "rm -rf" in out.stdout, f"NO COMMAND: {other}" in out.stderr, len(out.stdout.splitlines())), (1, False, True, 2),
+          "a mode that is not octal gets no command, and the other files still do")
 
 
 def test_run_folder(at: dict, run: Path):
@@ -1020,9 +1163,6 @@ def test_diff(at: dict):
         edit()
         return bk.diff(run, path)
 
-    def sha(path):
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-
     plain = write(home / "diff/plain.md", "- Deploy on Tuesdys.\n- Keep diffs small.\n- Ask before a force push.\n")
     out = shown(plain, lambda: plain.write_text(plain.read_text().replace("Tuesdys", "Tuesdays")))
     check(out.splitlines(), [f"changed: {plain}", "@@ -1 +1 @@", "-- Deploy on Tuesdys.", "+- Deploy on Tuesdays.", f"sha256 now: {sha(plain)}"],
@@ -1065,6 +1205,78 @@ def test_diff(at: dict):
     out = cli("backup.py", "diff", str(run), str(home / "notes/deploy.md"), str(plain))
     check((out.returncode, "NOT COMPARED: " in out.stderr, out.stdout.startswith(f"changed: {plain} (line endings")), (1, True, True), "from the command line: exit code 1, the other files still compared")
 
+    # Every line the tool prints is masked: success, early return and error, on both streams.
+    hidden = TOKEN.replace("a1B2", "k1L2")
+    secret = write(home / f"diff/{hidden}.md", "- One.\n")
+    never = home / f"diff/never-{hidden}.md"
+    outputs = []
+    for args in (("save", secret), ("diff", secret), ("save", secret), ("diff", never), ("save", home / f"diff/{hidden}")):
+        out = cli("backup.py", args[0], str(run), str(args[1]))
+        outputs.append((out.returncode, out.stdout + out.stderr))
+    secret.unlink()
+    out = cli("backup.py", "diff", str(run), str(secret))
+    outputs.append((out.returncode, out.stdout + out.stderr))
+    check([(code, hidden in text, inv.MASK in text) for code, text in outputs], [(0, False, True), (0, False, True), (0, False, True),
+                                                                                (1, False, True), (0, False, True), (0, False, True)],
+          "saved, no change, kept, not compared, new and removed: the path is masked in each")
+
+    # A file that is not UTF-8 text: line numbers only, whatever it holds.
+    wide = home / "diff/wide.md"
+    wide.write_bytes("- Deploy on Tuesdays.\n".encode("utf-16-le"))
+    out = shown(wide, lambda: wide.write_bytes(("- Deploy on Tuesdays.\npassword=" + "wideValue" + "Seven7\n").encode("utf-16-le")))
+    check(("content not shown: the file is not UTF-8 text" in out, "wideValue" in out.replace("\x00", ""), "@@" in out), (True, False, True),
+          "UTF-16 text with a password in it: line numbers only")
+    latin = write(home / "diff/latin.md", "- One.\n")
+    out = shown(latin, lambda: latin.write_bytes("- Caf\u00e9 on Tuesdays.\n".encode("latin-1")))
+    check(("not UTF-8 text" in out, "Caf" in out, "@@" in out), (True, False, True), "bytes that are not UTF-8, with no NUL: line numbers only")
+    nul = write(home / "diff/nul.md", "- One.\n")
+    out = shown(nul, lambda: nul.write_bytes(b"- One.\n- p\x00a\x00s\x00s\x00.\n"))
+    check(("not UTF-8 text" in out, "\x00" in out), (True, False), "a NUL byte: line numbers only")
+
+    # The copy of the last save is gone or was changed: nothing is compared, never "the whole file is new".
+    kept = write(home / "diff/kept.md", "- One.\n- Two.\n")
+    bk.save(run, kept)
+    last = run / "last" / str(kept).lstrip("/")
+    last.unlink()
+    out = cli("backup.py", "diff", str(run), str(kept))
+    check((out.returncode, out.stdout, "NOT COMPARED: " in out.stderr, "- One." in out.stderr), (1, "", True, False), "a lost last copy: not compared")
+    bk.save(run, kept)
+    last.write_text("- Something else.\n")
+    raises(bk.BackupError, lambda: bk.diff(run, kept), "a last copy that is not what the save recorded: not compared")
+
+    # One changed line above many identical ones prints that line only.
+    many = write(home / "diff/many.md", "- First.\n" + "- Same.\n" * 200)
+    out = shown(many, lambda: many.write_text("- Changed.\n" + "- Same.\n" * 200))
+    check(out.splitlines()[1:-1], ["@@ -1 +1 @@", "-- First.", "+- Changed."], "a one-line change among 200 repeated lines: one line each way")
+    out = shown(many, lambda: many.write_text("- Changed again.\n" + "- Same.\n" * 200 + "- Last.\n"))
+    check(out.splitlines()[1:-1], ["@@ -1 +1 @@", "-- Changed.", "+- Changed again.", "@@ -201,0 +202 @@", "+- Last."],
+          "changes at both ends of the repeated lines: those lines only, the repeats are still matched up")
+    large = write(home / "diff/large.md", "".join(f"- Rule {n}.\n" for n in range(3000)))
+    out = shown(large, lambda: large.write_text(large.read_text().replace("- Rule 1500.\n", "- Rule 1500, edited.\n")))
+    check(out.splitlines()[1:-1], ["@@ -1501 +1501 @@", "-- Rule 1500.", "+- Rule 1500, edited."], "one change in a file of 3000 lines: that line")
+
+
+def test_workflow(at: dict):
+    """The workflow's contracts with the tools: what step 4 runs, what it refuses, and the commands it relays."""
+    text = (HERE.parent / "workflows/review.md").read_text(encoding="utf-8")
+    step_4_1 = text[text.index("1. **Check that nothing moved since the user approved.**"):text.index("2. **Name the real file.**")]
+    check(("`repeats`" in step_4_1, "the approval is void" in step_4_1, "**Stop and wait.**" in step_4_1.split("`repeats`")[1]), (True, True, True),
+          "step 4.1 voids an approval for a numbered copy once its file changed, and asks again")
+    check(('backup.py" save "{RUN_DIR}" --expect {SHA256} "{FILE}"' in text, "--expect absent" in text), (True, True),
+          "step 4.3 passes the approved hash, or absent, to the copy")
+    report = text[text.index("### 5. Report"):]
+    check(('backup.py" undo "{RUN_DIR}"' in report, "cp " in report.replace("`cp -p`", ""), "chmod" in report), (True, False, False),
+          "the report relays the tool's restore lines and composes none")
+    found = re.findall(r'`(uv run [^`]*feedback\.py"[^`]*)`', text)
+    check([cmd.split('feedback.py" ')[1] for cmd in found], ["list --json --local"], "the feedback command asks GitHub nothing")
+    command = found[0].replace("{SKILL_DIR}", str(HERE.parent))
+    args = re.findall(r'"([^"]+)"|(\S+)', command)
+    args = [a or b for a, b in args]
+    check(args[:5], ["uv", "run", "--no-project", "--quiet", "python"], "it starts the way every tool starts")
+    out = subprocess.run([sys.executable, *args[5:]], capture_output=True, text=True, timeout=120, cwd=at["tmp"] / "empty",
+                         env={**os.environ, "PATH": str(at["tmp"] / "nogit")})
+    check((out.returncode, json.loads(out.stdout or "{}").get("local")), (0, True), "and it runs, reading this machine only")
+
 
 def main():
     for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PROJECT_DIR_NAME", "ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "PWD"):
@@ -1095,6 +1307,8 @@ def main():
             run = test_backup(at)
             test_run_folder(at, run)
             test_diff(at)
+            test_undo(at)
+            test_workflow(at)
             check(list(decoy.iterdir()), [], "no git call reached the repository, index or work tree that the environment names")
         finally:
             os.chdir(start)

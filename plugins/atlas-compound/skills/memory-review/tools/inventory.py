@@ -24,13 +24,15 @@ Options (each one repeatable, except the switches):
 
 A file reached through a link is listed once, under the first path found, with the real file and the
 other paths next to it. A link is followed only to a .md file, and one found while listing a folder
-only when its real file sits in a folder of the scope; a rules or memory folder that is itself a link
-to somewhere else is not listed. Each is reported as skipped, with the option that adds it.
+(with --only, any link that was not named) only when its real file sits in a folder of the scope; a
+rules or memory folder that is itself a link to somewhere else is not listed. Each is reported as
+skipped, with the option that adds it.
 
 Entries are split on headings and top-level list items; an id is a letter for the kind of file
 (m memory, i instructions, r rules) and six hex digits made from the file, the entry's section and
 its own text, so it stays the same until that entry, its heading or its file's path changes; entries
-that get the same digits are numbered (x, x-2). The JSON carries a sha256 of each file's content.
+that get the same digits are numbered (x, x-2) and marked (`repeats`), because the numbers move up
+when a copy before them goes. The JSON carries a sha256 of each file's content.
 A value that looks like a secret is never printed, in any field: the output names the file and the
 line.
 
@@ -88,7 +90,7 @@ TOKEN = re.compile(_B + r"(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}|(?:sk|pk|rk)_(?:liv
                    r"|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,}"
                    r"|xox[abeprs]-[A-Za-z0-9-]{10,}|A[KS]IA[0-9A-Z]{16}(?![0-9A-Z])|AIza[0-9A-Za-z_-]{30,}"
                    r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})")
-BEARER = re.compile(r"(?i)" + _B + r"bearer\s+((?=[^\s\"'`]*[0-9])[A-Za-z0-9._~+/=-]{16,})")
+BEARER = re.compile(r"(?i)" + _B + r"bearer\s+((?=[^\s\"'`]*[0-9])[A-Za-z0-9._~+/=-]{16,}|[A-Za-z0-9._~+/=-]{20,})")
 URL_PASSWORD = re.compile(r"(?<=://)[^\s/:@]*:([^\s/@]+)(?=@)|(?<=://)([^\s/:@]{16,})(?=@)")
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
@@ -356,9 +358,13 @@ def referenced(text: str, folder: Path) -> list:
     """The paths an entry names that can be checked: Markdown link targets without a scheme, and
     paths in backticks, when they are relative to the file or sit under the home folder. Only
     whether each one exists is looked up; none is opened."""
-    found, base = [], str(home())
-    targets = [(t, True) for t in MD_LINK.findall(text)] + [(t, False) for t in CODE_PATH.findall(text)]
-    for target, link in targets:
+    def targets(source):
+        return [(t, True) for t in MD_LINK.findall(source)] + [(t, False) for t in CODE_PATH.findall(source)]
+
+    found, base, shown = [], str(home()), targets(mask(text))
+    for target, link in targets(text):
+        if (target, link) not in shown:                 # it overlaps what looks like a secret: named nowhere
+            continue
         target = unquote(target.split("#")[0]) if link else target.rstrip(".,;:")
         if not target or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target) or re.search(r"[*?{}<>$|]|\.\.\.", target):
             continue
@@ -379,9 +385,10 @@ def referenced(text: str, folder: Path) -> list:
 # --- the inventory ---------------------------------------------------------------------------
 
 class Inventory:
-    def __init__(self, roots=()):
+    def __init__(self, roots=(), only: bool = False):
         self.files, self.findings, self.not_found = [], [], []
         self.roots = [os.path.realpath(root) for root in roots]      # the folders in scope, as real paths
+        self.only = only                                             # restricted to what the user named
         self._seen, self._ids, self._found = {}, {}, set()
 
     def finding(self, kind: str, path, text: str, line: int = None, ids: list = None):
@@ -418,14 +425,14 @@ class Inventory:
             self.finding("not-a-file", path, "not a regular file (a folder, a named pipe or a device): not opened")
             return None
         real = os.path.realpath(path)
-        if named and NEVER.search(real):
+        if named and (NEVER.search(real) or NEVER.search(str(path))):
             self.finding("refused", path, "a session transcript, a settings file or a .env file: never read")
             return None
         if real != str(path) and not named:                      # reached through a link
             if not real.lower().endswith(".md"):
                 self.finding("skipped-link", path, f"a link to {show(real)}, which is not a .md file: not read")
                 return None
-            if walked and not self.inside(real):
+            if (walked or self.only) and not self.inside(real):   # a fixed path too, when the user restricted the scope
                 self.finding("skipped-link", path, f"a link to {show(real)}, outside the folders in scope: not read "
                              f"(Claude Code still loads it; add it with --file {show(real)})")
                 return None
@@ -502,7 +509,7 @@ class Inventory:
             entry = {"id": base if self._ids[base] == 1 else f"{base}-{self._ids[base]}",
                      "line": e["start"] + 1, "end": e["end"] + 1, "kind": e["kind"], "section": e["section"],
                      "quote": quote if len(quote) <= QUOTE else quote[:QUOTE - 1].rstrip() + "…",
-                     "_norm": norm, "_file": record["path"]}
+                     "_norm": norm, "_file": record["path"], "_base": base}
             if part is not None:
                 # yes: every line of the entry loads. partly: it crosses the limit. no: it starts past it.
                 entry["loaded"] = "yes" if e["end"] + 1 <= full else "no" if e["start"] + 1 > (edge or full) else "partly"
@@ -620,6 +627,9 @@ class Inventory:
         markers and punctuation aside) and, between different files, a large share of the same
         words. A hint, never a verdict. An entry names at most MAX_PEERS others of each sort."""
         entries = [e for f in self.files for e in f["entries"]]
+        for e in entries:
+            if self._ids[e["_base"]] > 1:                        # numbered ids move up when a copy before them goes
+                e["repeats"] = self._ids[e["_base"]]
         spoken = [WORD.findall(MARKER.sub("", e["_norm"]).lower()) for e in entries]
         same = {}
         for e, said in zip(entries, spoken):
@@ -670,7 +680,7 @@ def collect(repos=(), projects=(), memories=(), files=(), only: bool = False, cw
         root = top or cwd
         # Without a repository the current folder is no scope of its own: only its .claude folder is.
         roots += [claude_dir(), home() / ".codex", home() / ".grok", home() / ".gemini", top or cwd / ".claude"]
-    inv = Inventory(roots)
+    inv = Inventory(roots, only)
     if not only:
         inv.add_global()
         inv.add_repo(root, current=True)
@@ -687,7 +697,10 @@ def collect(repos=(), projects=(), memories=(), files=(), only: bool = False, cw
             if one not in names:
                 inv.not_found.append(str(claude_dir() / "projects" / one / "memory"))
                 continue
-            inv.add_memory(claude_dir() / "projects" / one / "memory", f"project {one}")
+            folder = claude_dir() / "projects" / one / "memory"
+            if os.path.realpath(folder) == os.path.join(os.path.realpath(claude_dir() / "projects"), one, "memory"):
+                inv.roots.append(os.path.realpath(folder))       # a named project's own folder is in the scope
+            inv.add_memory(folder, f"project {one}")
             read.append(one)
     for folder in memories:
         inv.add_memory(folder, f"memory {show(folder)}", named=True)
@@ -760,6 +773,7 @@ def table(result: dict, entries: bool = False) -> str:
                 for e in f["entries"]:
                     flags = "".join([{"partly": " [partly loaded]", "no": " [not loaded]"}.get(e.get("loaded"), ""),
                                      " [secret]" if e.get("secret") else "",
+                                     f" [one of {e['repeats']} numbered copies]" if e.get("repeats") else "",
                                      " [same as " + ", ".join(e["same"]) + (f" and {e['same_more']} more" if e.get("same_more") else "") + "]"
                                      if e.get("same") else "",
                                      " [like " + ", ".join(e["similar"]) + "]" if e.get("similar") else ""])
