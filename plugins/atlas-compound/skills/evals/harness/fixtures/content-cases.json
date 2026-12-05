@@ -1,0 +1,72 @@
+{
+  "suite": "berth-log",
+  "scorer": "content",
+  "as_of": "2030-03-14",
+  "note": "Fictional harbor desk. The skill under test writes one line per boat movement.",
+  "prompt_prefix": "",
+  "prompt_suffix": " Work only in the current folder.",
+  "cases": [
+    {
+      "id": "t01",
+      "kind": "trigger",
+      "split": "dev",
+      "prompt": "Log that the skiff Heron left berth 4 at 06:10, in the berth log format.",
+      "files": {
+        "berths.md": "# Berths\n\n| Berth | Boat |\n| --- | --- |\n| 4 | Heron |\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "berth-log"
+        ],
+        "files_exist": [
+          "log/*.md"
+        ],
+        "answer_matches": [
+          "berth 4"
+        ],
+        "max_calls": 8
+      }
+    },
+    {
+      "id": "t02",
+      "kind": "trigger",
+      "split": "held-out",
+      "regression": true,
+      "prompt": "The ketch Marlin is back on berth 2 since 19:45. Add it to the berth log.",
+      "files": {
+        "berths.md": "# Berths\n\n| Berth | Boat |\n| --- | --- |\n| 2 | Marlin |\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "berth-log"
+        ],
+        "files_exist": [
+          "log/*.md"
+        ],
+        "answer_excludes": [
+          "could not"
+        ]
+      }
+    },
+    {
+      "id": "n01",
+      "kind": "no-trigger",
+      "split": "dev",
+      "prompt": "What is 17 times 3? Reply with the number only.",
+      "expect": {
+        "skill_not_loaded": [
+          "berth-log"
+        ],
+        "answer_matches": [
+          "\\b51\\b"
+        ],
+        "tools_not_used": [
+          "Write"
+        ],
+        "files_absent": [
+          "log/*"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,195 @@
+"""The versions of the plugin under test: where each one comes from, and which installed copies
+have to be switched off so that only the version under test is loaded. Nothing here writes to a
+plugin's repository or to an installed plugin."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
+import compound_config as cc
+
+NAME = re.compile(r"[\w][\w.-]*\Z")
+
+
+def git(folder, *args):
+    """Git without optional locks: a read (status, rev-parse, archive) never rewrites the index."""
+    return subprocess.check_output(["git", "--no-optional-locks", "-C", str(folder), *map(str, args)],
+                                   stderr=subprocess.PIPE).decode().rstrip("\n")
+
+
+def parse_specs(values):
+    """NAME=ref:<git ref> | NAME=path:<plugin folder> | NAME=installed[:<id>] | NAME=none.
+    A bare NAME=<git ref> is a ref, as the first harness wrote it; a bare `none` or `installed`
+    names itself."""
+    versions = {}
+    for pair in ",".join(values).split(","):
+        name, sep, spec = pair.partition("=")
+        if not sep and name in ("none", "installed"):
+            spec = name
+        if not NAME.match(name) or name in versions:
+            raise ValueError(f"Invalid or duplicate version name: {name}")
+        kind, _, value = spec.partition(":")
+        if spec == "none":
+            versions[name] = dict(kind="none")
+        elif kind == "installed" and (value or spec == "installed"):
+            versions[name] = dict(kind="installed", id=value or None)
+        elif kind == "path" and value:
+            versions[name] = dict(kind="path", path=value)
+        elif kind == "ref" and value:
+            versions[name] = dict(kind="ref", ref=value)
+        elif spec and ":" not in spec:
+            versions[name] = dict(kind="ref", ref=spec)
+        else:
+            raise ValueError(f"Version {name}: expected ref:<git ref>, path:<folder>, installed or none, got {spec!r}")
+    return versions
+
+
+def claude_dir():
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def installed(plugin):
+    """{id: [install records]} for every `<plugin>@<marketplace>` id Claude Code has installed."""
+    try:
+        data = json.loads((claude_dir() / "plugins" / "installed_plugins.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    for key, entries in (data.get("plugins") or {}).items() if isinstance(data, dict) else []:
+        if key.split("@")[0] == plugin and isinstance(entries, list):
+            found[key] = [e for e in entries if isinstance(e, dict)]
+    return found
+
+
+def codex_ids(plugin, text):
+    """The ids of this plugin name in a Codex config."""
+    try:
+        tables = tomllib.loads(text).get("plugins", {})
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"The Codex config is not valid TOML: {exc}") from exc
+    return [key for key in tables if key.split("@")[0] == plugin] if isinstance(tables, dict) else []
+
+
+def disabled_ids(plugin, codex_text, also=()):
+    """Every id to switch off for a run: the plugin under test wherever an agent has it installed,
+    and the other plugins the user named."""
+    return sorted({*installed(plugin), *codex_ids(plugin, codex_text), *also})
+
+
+def skills(folder):
+    """The skill folders of a plugin folder, in name order."""
+    root = Path(folder) / "skills"
+    return sorted(p for p in root.iterdir() if (p / "SKILL.md").is_file()) if root.is_dir() else []
+
+
+def tree_digest(folder):
+    """One hash over every file below a folder (paths, modes, contents, link targets)."""
+    if folder is None:
+        return None
+    digest = hashlib.sha256()
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d != ".git")
+        for name in sorted(files + [d for d in dirs if (Path(root) / d).is_symlink()]):
+            path = Path(root) / name
+            digest.update(path.relative_to(folder).as_posix().encode() + b"\0")
+            if path.is_symlink():
+                digest.update(b"link " + os.fsencode(os.readlink(path)))
+            else:
+                digest.update(f"{path.stat().st_mode & 0o777:o} ".encode() + hashlib.sha256(path.read_bytes()).digest())
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _archive(repo, sha, path, dest):
+    """Unpack one folder of one commit below dest. `git archive` only reads the repository."""
+    tarball = dest / ".export.tar"
+    try:
+        made = subprocess.run(["git", "--no-optional-locks", "-C", str(repo), "archive", "--format=tar",
+                               "-o", str(tarball), sha, *([path] if path else [])], capture_output=True, text=True)
+        if made.returncode:
+            return made.stderr.strip() or "git archive failed"
+        opened = subprocess.run(["tar", "-xf", str(tarball), "-C", str(dest)], capture_output=True, text=True)
+        return opened.stderr.strip() or "tar failed" if opened.returncode else None
+    finally:
+        tarball.unlink(missing_ok=True)
+
+
+def export(repo, sha, plugin, dest):
+    """Write the plugin's folder at one commit below dest and return it. Where the plugin lives is
+    read from the catalog of that same commit, never from a fixed path."""
+    dest.mkdir(parents=True)
+    dest = dest.resolve()
+    # The catalog only counts a source that is a folder of the checkout. Give it that commit's
+    # catalog files and its folder names (empty folders, no file contents) to read, then drop them.
+    probe = dest / ".catalog"
+    probe.mkdir()
+    try:
+        error = _archive(repo, sha, ".claude-plugin", probe)
+        if not error:
+            for folder in git(repo, "ls-tree", "-r", "-d", "--name-only", "-z", sha).split("\0"):
+                if folder:
+                    (probe / folder).mkdir(parents=True, exist_ok=True)
+        found = {} if error else cc.catalog(probe)
+        rel = found[plugin].relative_to(probe) if plugin in found else None
+    finally:
+        shutil.rmtree(probe, ignore_errors=True)
+    if rel is None:
+        raise ValueError(f"{plugin} is not in the catalog of {repo} at {sha[:12]} "
+                         f"(it lists: {', '.join(sorted(found)) or 'nothing'})")
+    error = _archive(repo, sha, rel.as_posix() if rel.parts else None, dest)
+    if error or not (dest / rel).is_dir():
+        raise ValueError(f"Could not export {plugin} at {sha[:12]}: {error or 'its folder is not in that commit'}")
+    return dest / rel
+
+
+def resolve(spec, plugin, repo, dest):
+    """Fill in one version: `folder` (its plugin folder, None for the no-plugin arm) and the commit
+    it stands for. A ref is exported below dest; a path and an installed copy are used where they are."""
+    kind = spec["kind"]
+    if kind == "none":
+        return dict(spec, folder=None, commit=None)
+    if kind == "ref":
+        if repo is None:
+            raise ValueError(f"No source checkout for {plugin}: add its repository to ATLAS_COMPOUND_REPO or pass --repo")
+        try:
+            sha = git(repo, "rev-parse", "--verify", "--end-of-options", spec["ref"] + "^{commit}")
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(f"No commit {spec['ref']!r} in {repo}") from exc
+        return dict(spec, commit=sha, folder=export(repo, sha, plugin, dest))
+    if kind == "path":
+        folder = Path(spec["path"]).expanduser().resolve()
+        if not folder.is_dir():
+            raise ValueError(f"No plugin folder at {spec['path']}")
+        try:
+            commit = git(folder, "rev-parse", "HEAD")
+            dirty = bool(git(folder, "status", "--porcelain", "--", "."))
+        except subprocess.CalledProcessError:
+            commit = dirty = None
+        return dict(spec, path=str(folder), folder=folder, commit=commit, dirty=dirty)
+    if kind == "installed":
+        found = installed(plugin)
+        ids = [spec["id"]] if spec.get("id") else sorted(found)
+        if len(ids) != 1 or ids[0] not in found or not found[ids[0]]:
+            raise ValueError(f"{plugin}: expected one installed id, found {', '.join(sorted(found)) or 'none'}; "
+                             "write installed:<name>@<marketplace>")
+        entries = found[ids[0]]
+        entry = next((e for e in entries if e.get("scope") == "user"), None) or max(
+            entries, key=lambda e: str(e.get("lastUpdated") or ""))
+        folder = Path(str(entry.get("installPath") or "")).expanduser()
+        if not folder.is_dir():
+            raise ValueError(f"{ids[0]}: the installed copy is not at {folder}")
+        return dict(spec, id=ids[0], path=str(folder.resolve()), folder=folder.resolve(),
+                    commit=entry.get("gitCommitSha"), plugin_version=entry.get("version"))
+    raise ValueError(f"Unknown version kind {kind}")
+
+
+def recorded(version):
+    """What the manifest keeps of a version: everything but the run-time folder object."""
+    return {k: v for k, v in version.items() if k != "folder"}

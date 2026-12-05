@@ -1,0 +1,254 @@
+"""Translate each CLI's stream into calls in start order, keeping result text for scoring."""
+import json
+import os
+import re
+import shlex
+import tempfile
+import time
+from itertools import zip_longest
+from pathlib import Path
+
+AGENTS = ("claude", "codex", "grok")
+ALIASES = {"opus": "claude"}  # the first harness named the Claude Code agent after its model
+DEFAULT_MODEL = {"claude": "opus"}
+HARNESS = "atlas-compound-evals/1"
+
+
+def canonical(agent):
+    return ALIASES.get(agent, agent)
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def agent_env(config):
+    """What an agent under test inherits: your environment without any Atlas key (they would name
+    your folders or log the run), plus the run's own config file."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ATLAS_")}
+    env["ATLAS_CONFIG"] = str(config)
+    return env
+
+
+def claude_settings(ids):
+    """Settings for one Claude run: every installed id of the plugin under test, and any other
+    plugin the run must not load, switched off; no memory carried from one trial to the next."""
+    return json.dumps({"enabledPlugins": {i: False for i in ids}, "autoMemoryEnabled": False}, separators=(",", ":"))
+
+
+def isolation(agent, record, plugin, folder, off):
+    """What the CLI itself says about the plugins it loaded (Claude Code lists them, with their
+    folders, in its first stream event): True when the plugin under test comes from the version's
+    folder and from nowhere else, False when another copy or a switched-off plugin is loaded,
+    None when the stream does not say."""
+    listed = record.get("plugins")
+    if canonical(agent) != "claude" or listed is None:
+        return None
+    if any(p.get("source") in off for p in listed):
+        return False
+    own = [p for p in listed if p.get("name") == plugin]
+    if folder is None:
+        return not own
+    return len(own) == 1 and Path(str(own[0].get("path"))).resolve() == Path(folder).resolve()
+
+
+def command(agent, prompt, cwd, plugin_dir=None, workspace=None, model=None, settings="{}"):
+    agent = canonical(agent)
+    if agent == "claude":
+        argv = ["claude", "-p", prompt, "--model", model or DEFAULT_MODEL["claude"]]
+        if plugin_dir:
+            argv += ["--plugin-dir", str(plugin_dir)]
+        argv += ["--settings", settings]
+        if workspace:
+            argv += ["--add-dir", str(workspace)]
+        return argv + ["--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions",
+                       "--no-session-persistence"]
+    if agent == "codex":
+        return ["codex", "exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check",
+                *(["-m", model] if model else []), prompt]
+    if agent == "grok":
+        return ["grok", "-p", prompt, "--output-format", "streaming-json", "--always-approve", "--no-memory",
+                *(["-m", model] if model else []), "--cwd", str(cwd)]
+    raise ValueError(f"Unknown agent {agent}")
+
+
+def unwrap(cmd):
+    try:
+        parts = shlex.split(cmd)
+    except ValueError:
+        return cmd
+    if len(parts) == 3 and Path(parts[0]).name in ("bash", "zsh", "sh") and parts[1] == "-lc":
+        return parts[2]
+    return cmd
+
+
+def content(value):
+    if isinstance(value, list):
+        return "\n".join(content(part) for part in value)
+    if isinstance(value, dict):
+        return content(value.get("text", value.get("content", "")))
+    return value if isinstance(value, str) else ""
+
+
+def parse(agent, jsonl_path, times_path):
+    agent = canonical(agent)
+    record = dict(agent=agent, answer="", calls=[], usage={}, cost_usd=None, session_ok=False, model=None,
+                  plugins=None)
+    by_id = {}
+    results = {}
+
+    def start(key, tool, args, t):
+        if key in by_id:
+            return
+        value = unwrap(args["command"]) if isinstance(args, dict) and "command" in args else (
+            json.dumps(args, ensure_ascii=False, separators=(",", ":")))
+        call = dict(i=len(by_id) + 1, t=t, t_end=None, tool=tool, input=value, output="", error=False)
+        by_id[key] = call
+        record["calls"].append(call)
+
+    times = Path(times_path)
+    offsets = times.read_text().splitlines() if times.exists() else []
+    with Path(jsonl_path).open(errors="replace") as stream:
+        for line, stamp in zip_longest(stream, offsets):
+            try:
+                event = json.loads(line or "")
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            t = float(stamp) if stamp else None
+            kind = event.get("type")
+            if isinstance(event.get("model"), str) and not record["model"]:
+                record["model"] = event["model"]
+            if agent == "claude":
+                if kind == "system" and event.get("subtype") == "init" and isinstance(event.get("plugins"), list):
+                    # Claude Code names every plugin it loaded and the folder it came from.
+                    record["plugins"] = [dict(name=p.get("name"), path=p.get("path"), source=p.get("source"))
+                                         for p in event["plugins"] if isinstance(p, dict)]
+                message = event.get("message")
+                for block in message.get("content", []) if isinstance(message, dict) else []:
+                    if not isinstance(block, dict):
+                        continue
+                    if block.get("type") == "tool_use":
+                        start(block["id"], block["name"], block.get("input", {}), t)
+                    if block.get("type") == "tool_result":
+                        results[block["tool_use_id"]] = dict(output=content(block.get("content"))[:20000],
+                                                             error=bool(block.get("is_error")), t_end=t)
+                if kind == "result":
+                    record.update(answer=event.get("result", ""), cost_usd=event.get("total_cost_usd"),
+                                  usage=event.get("usage", {}), session_ok=not event.get("is_error"))
+            elif agent == "codex":
+                item = event.get("item", {})
+                if item.get("type") == "command_execution" and kind in ("item.started", "item.completed"):
+                    key = item["id"]
+                    start(key, "command_execution", {"command": item.get("command", "")}, t)
+                    if kind == "item.completed":
+                        code = item.get("exit_code")
+                        results[key] = dict(output=(item.get("aggregated_output") or "")[:20000],
+                                            exit_code=code, error=code not in (0, 1), t_end=t)
+                if kind == "item.completed" and item.get("type") == "agent_message":
+                    record["answer"] = item["text"]
+                if kind == "turn.completed":
+                    record.update(usage=event.get("usage", {}), session_ok=True)
+            elif agent == "grok":
+                if kind in ("tool_call", "tool_call_update"):
+                    record["answer"] = ""
+                    key = event["toolCallId"]
+                    if kind == "tool_call":
+                        start(key, event.get("toolName") or event.get("title", ""), event.get("rawInput", {}), t)
+                    else:
+                        result = event.get("rawOutput")
+                        raw = result.get("stdout") if isinstance(result, dict) else result
+                        if isinstance(raw, list):
+                            raw = bytes(raw).decode(errors="replace")
+                        output = content(raw) or content(event.get("content"))
+                        if output or event.get("status") in ("completed", "failed"):
+                            previous = results.get(key, {})
+                            results[key] = dict(output=(output or previous.get("output", ""))[:20000],
+                                                error=event.get("status") == "failed", t_end=t)
+                if kind == "text":
+                    record["answer"] += event.get("data", "")
+                if kind == "usage":
+                    for name, value in event.get("usage", {}).items():
+                        if isinstance(value, (int, float)):
+                            record["usage"][name] = record["usage"].get(name, 0) + value
+            else:
+                raise ValueError(f"Unknown agent {agent}")
+    for key, result in results.items():
+        if key in by_id:
+            by_id[key].update(result)
+    if agent == "grok":
+        record["session_ok"] = bool(record["answer"].strip())
+    return record
+
+
+def classify(call):
+    tool, cmd = call["tool"].lower(), call["input"]
+    if tool == "skill" or re.search(r'(?:\bSKILL\.md\b|(?:^|\b)skills/[^"\s]+\.md\b)', cmd):
+        return "skill"
+    native = {"grep": "grep", "glob": "grep", "read": "read", "read_file": "read", "list_dir": "list"}
+    if tool in native:
+        return native[tool]
+    if tool not in ("bash", "command_execution", "run_terminal_command"):
+        return "other"
+    cmd = unwrap(cmd).strip()
+    if re.search(r"""\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?\s+(?:search|backlinks|links|tags?|read|files)\b""", cmd, re.I):
+        return "obsidian"
+    match = re.search(r"""(?:[\w./-]*qmd|\$\{?[\w]+\}?)["']?\s+(query|vsearch|search|get)\b""", cmd, re.I)
+    if match:
+        return {"search": "qmd_search", "get": "qmd_get"}.get(match[1].lower(), "qmd_query")
+    # Match executables at command boundaries so a search term like "cat" stays a search.
+    boundary = r"(?:^|[;&|(]\s*|\n\s*)(?:(?:command|env)\s+)?(?:/[\w./-]*/)?"
+    if re.search(boundary + r"(?:grep|rg|ag|git\s+grep)\b|\bfind\b[^;&|]*\s-i?name\b", cmd):
+        return "grep"
+    if re.search(boundary + r"(?:cat|head|tail|less|bat|nl|sed\s+-n)\b", cmd):
+        return "read"
+    if re.search(boundary + r"(?:ls|tree)\b", cmd):
+        return "list"
+    return "other"
+
+
+def loads_skill(call, skill):
+    """Whether a call loaded the named skill: the skill tool with that name (alone or after a
+    plugin prefix), or a read of that skill's SKILL.md."""
+    if call["tool"].lower() == "skill":
+        try:
+            args = json.loads(call["input"])
+        except ValueError:
+            return False
+        name = str(args.get("skill") or args.get("name") or "") if isinstance(args, dict) else ""
+        return name == skill or name.endswith(":" + skill)
+    return bool(re.search(r"(?:^|[/\s\"'=])" + re.escape(skill) + r"/SKILL\.md\b", call["input"]))
+
+
+def write_json(path, data):
+    """Publish complete JSON so resume never mistakes half a write for completion."""
+    path = Path(path)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+        try:
+            json.dump(data, tmp, indent=2, ensure_ascii=False)
+            tmp.write("\n")
+            tmp.flush()
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def write_jsonl(path, rows):
+    path = Path(path)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+        try:
+            for row in rows:
+                tmp.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+            tmp.flush()
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def load_json(path):
+    return json.loads(Path(path).read_text())
+
+
+def artifact(base, suffix):
+    return base.parent / (base.name + suffix)

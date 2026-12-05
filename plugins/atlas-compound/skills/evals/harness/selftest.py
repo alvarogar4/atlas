@@ -1,0 +1,1167 @@
+"""Checks for the eval harness: `uv run --no-project --quiet python -I selftest.py`.
+
+No model calls and no network: invented streams, local Git objects and a local emitter that
+stands in for the three CLIs. Everything runs in a throwaway folder with a throwaway home, config,
+state and cache, so the real config, the real Grok trust file and the real checkouts are never touched.
+"""
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import agents
+import plugin_eval
+import run
+import score
+import scorers
+import suite as suites
+import versions as vs
+from scorers import content, retrieval
+
+FIX = HERE / "fixtures"
+WORKSPACE = Path("/fixture/vault")
+PLUGIN = "pier-notes"
+checks = 0
+
+
+def check(actual, expected, label):
+    global checks
+    if actual != expected:
+        raise AssertionError(f"{label}: expected {expected!r}, got {actual!r}")
+    checks += 1
+
+
+def raises(kind, call, label, text=""):
+    global checks
+    try:
+        call()
+    except kind as exc:
+        if text not in str(exc):
+            raise AssertionError(f"{label}: expected {text!r} in {str(exc)!r}")
+        checks += 1
+        return
+    raise AssertionError(f"{label}: expected {kind.__name__}")
+
+
+def unpack(out):
+    """Invented trials (streams, arrival times, meta) packed into one file; unpacked as run.py lays them out."""
+    for name, text in agents.load_json(FIX / "selftest-trials.json").items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        (out / name).write_text(text)
+    cases = FIX / "retrieval-cases.json"
+    run.update(out, cases_path=str(cases), cases_sha256=hashlib.sha256(cases.read_bytes()).hexdigest())
+
+
+def scoring(tmp):
+    out = tmp / "scoring"
+    unpack(out)
+    spec = suites.load_suite(FIX / "retrieval-cases.json")
+    rows, failed = score.read_runs(out, spec, WORKSPACE)
+    check([(m["agent"], m["version"], m["case"], m["status"]) for m in failed],
+          [("codex", "pr", "c03", "quota")], "failed trial")
+    # In order: citations, surfaced, current, stale, superseded, calls, first hit index/time,
+    # first open index/time, wasted note count, first search tool, and whether the trial passed.
+    stale = (0, 0, 0, True, True, 1, None, None, None, None, 0, None, False)
+    direct = (1, 1, 1, False, False, 1, 1, 2.5, 1, 2.5, 0, None, True)
+    felt = (1, 1, None, False, False, 1, 1, 2.5, 1, 2.5, 0, None, True)
+    exact = (1, 1, None, False, False, 1, 1, 1.4, None, None, 0, "grep", True)
+    one = (1/3, 1/3, None, False, False, 1, 1, 2.5, 1, 2.5, 0, None, False)
+    only = (1, 1, 1, False, False, 1, 1, 1.4, None, None, 0, "grep", True)
+    expected = {
+        "claude": [
+            (stale, (1, 1, 1, False, False, 2, 1, 1.4, 2, 2.5, 0, "qmd_query", True)),
+            ((1, 1, 0, True, False, 1, 1, 1.4, None, None, 0, "grep", False), only),
+            (felt, felt), (one, exact)],
+        "codex": [
+            (stale, (1, 1, 1, False, False, 3, 2, 1.4, 3, 2.5, 0, "grep", True)),
+            (direct, (1, 1, 1, False, False, 2, 2, 1.4, None, None, 1, "grep", True)),
+            (exact, None), (exact, one)],
+        "grok": [
+            (stale, (1, 1, 1, False, False, 2, 1, 1.4, 2, 2.5, 0, "grep", True)),
+            (direct, direct),
+            (felt, (1, 1, None, False, False, 1, 1, .9, None, None, 0, "grep", True)), (exact, exact)]}
+    fields = ("found", "surfaced", "latest", "stale_only", "superseded_only", "calls",
+              "calls_to_relevant", "secs_to_relevant", "opened_calls", "opened_secs", "waste", "first_search", "passed")
+    by_id = {(r["agent"], r["case"], r["version"]): r for r in rows}
+    check(len(rows), 23, "successful trials")
+    for agent, trials in expected.items():
+        for i, pair in enumerate(trials, 1):
+            for v, exp in zip(("main", "pr"), pair):
+                key = agent, f"c{i:02}", v
+                if exp is None:
+                    check(key in by_id, False, "quota excluded")
+                    continue
+                m = by_id[key]["metrics"]
+                for field, value in zip(fields, exp, strict=True):
+                    check(m[field], value, f"{key} {field}")
+                check(m["usage"]["input_tokens"], {"claude":110, "codex":100, "grok":103}[agent], "input tokens")
+                check(m["usage"]["output_tokens"], {"claude":21, "codex":22, "grok":24}[agent], "output tokens")
+                check(m["cost_usd"], .31 if agent == "claude" else None, "cost")
+    def trial(agent, case):
+        return by_id[agent, case, "pr"]
+    check(trial("codex", "c01")["metrics"]["research"], 1, "repeat search")
+    check(trial("claude", "c01")["metrics"]["counts"], {"skill":1, "qmd_query":1, "qmd_get":1}, "tool mix")
+    check(trial("codex", "c02")["metrics"]["wasted_notes"], ["resources/ink-mix.md"], "wasted path")
+    call = trial("codex", "c01")["record"]["calls"][0]
+    check((call["exit_code"], call["error"], call["input"], call["t"]),
+          (1, False, "rg -l missing-brass /fixture/vault", .5), "deduplicated start and no-match")
+    rec = trial("grok", "c01")["record"]
+    check(rec["calls"][0]["output"], "/fixture/vault/areas/log/2030-03-11.md", "decoded byte list")
+    check(rec["answer"], "Both screens run v2.1.4. areas/log/2030-03-11.md", "final chunks only")
+    check(all(r["record"]["session_ok"] for r in rows), True, "session completion")
+    matched = list(score.pairs(rows, "main", "pr"))
+    for agent, totals in [("claude", (0,3,1,.25)), ("codex", (1,2,0,1)), ("grok", (0,2,2,.5))]:
+        check(score.tally(p for p in matched if p[0]["agent"] == agent), totals, agent + " pairs")
+    check(score.tally(matched), (1, 7, 3, .0703125), "overall pairs")
+    check(score.sign_test(13, 7), .26317596435546875, "small sample")
+    check((score.sign_test(6, 0), score.sign_test(5, 0)), (.03125, .0625), "six untied cases is the least that can reach 0.05")
+    cmd = [sys.executable, "-I", HERE / "score.py", "--out", out, "--cases", FIX / "retrieval-cases.json",
+           "--workspace", WORKSPACE, "--report", tmp / "copy.md"]
+    report = subprocess.check_output(cmd, text=True)
+    check(report, (out / "report.md").read_text(), "report stdout")
+    check(report, (tmp / "copy.md").read_text(), "second report")
+    check("| codex | pr | c03 | 1 | quota |" in report, True, "quota row visible")
+    check("| main | pr | Overall | 1 | 7 | 3 | 0.0703125 |" in report, True, "paired report")
+    check(all(s in report for s in ("2030-03-14", "1 FAILED", "## Cases", "## Flags", "superseded_only")), True, "sections")
+    check(subprocess.check_output(cmd + ["--reparse"], text=True), report, "cache and reparse agree")
+    # The case is the unit: claude wins c01, c02 and c04 on pr and ties c03. Three untied cases decide nothing.
+    check("| main | pr | claude | 3 | 0 | 1 | 0.25 | - |" in report, True, "case-level row")
+    check("| claude | pr | 4 | 4 | 100.0% | 51.0% to 100.0% |" in report, True, "case pass rate with its Wilson interval")
+    check("| claude | main | 1 | 4 | 25.0% | 4.6% to 69.9% |" in report, True, "baseline pass rate")
+    tail = report.rstrip().splitlines()
+    check(tail[-1].startswith("**No evidence**: `pr` against the baseline `main` on claude."), True, "the report ends with the label")
+    check("fewer than 6" in tail[-1], True, "the label says why Better is out of reach")
+    check(("box-a" in report, str(FIX) in report), (False, False), "no machine tag and no cases path in the report")
+    manifest = agents.load_json(out / "manifest.json")
+    check((manifest["status"], manifest["complete"]), ("complete", True), "scoring a finished run marks it complete")
+    check([(v["label"], v["wins"], v["losses"], v["ties"]) for v in manifest["verdicts"]], [("No evidence", 3, 0, 1)], "verdict kept")
+    check([g["passed"] for g in manifest["gates"]["pr"]], [True] * 6, "every gate passed")
+    trials = [json.loads(line) for line in (out / "derived/trials.jsonl").read_text().splitlines()]
+    check(len(trials), 24, "one derived row per trial, failed ones included")
+    check({(t["run_id"], t["machine"], t["plugin"], t["suite"]) for t in trials},
+          {("2030-03-14-0900-pier", "box-a", PLUGIN, "pier")}, "every row carries run id, machine, plugin and suite")
+    quota = next(t for t in trials if t["status"] == "quota")
+    check((quota["agent"], quota["case"], quota["passed"], "found" in quota), ("codex", "c03", None, False), "failed trial row")
+    row = next(t for t in trials if (t["agent"], t["version"], t["case"]) == ("claude", "pr", "c01"))
+    check((row["passed"], row["kind"], row["split"], row["rep"], row["secs"], row["found"], row["counts_qmd_query"],
+           row["input_tokens"], row["cost_usd"]), (True, "recency", "dev", 1, 4.1, 1, 1, 110, .31), "flat trial row")
+    check(any(isinstance(v, dict) for t in trials for v in t.values()), False, "no nested maps in a row")
+    compared = [json.loads(line) for line in (out / "derived/pairs.jsonl").read_text().splitlines()]
+    check(sum(p["level"] == "trial" for p in compared), 11, "trial pairs")
+    check(sum(p["level"] == "case" for p in compared), 11, "case pairs")
+    check({p["machine"] for p in compared}, {"box-a"}, "pairs carry the machine")
+    case = next(p for p in compared if (p["level"], p["agent"], p["case"]) == ("case", "claude", "c01"))
+    check((case["a"], case["b"], case["winner"], case["a_share"], case["b_share"]), ("main", "pr", "pr", 0, 1), "case pair row")
+    # A cases file that changed after the run, a failed smoke check and a missing trial each fail a gate.
+    changed = tmp / "changed.json"
+    changed.write_text((FIX / "retrieval-cases.json").read_text() + "\n")
+    score.finish(out, cases=changed, workspace=WORKSPACE)
+    check([g["gate"] for g in agents.load_json(out / "manifest.json")["gates"]["pr"] if not g["passed"]],
+          ["Cases file unchanged"], "changed cases file fails its gate")
+    run.update(out, smoke=dict(manifest["smoke"], **{"claude/pr": "error"}), versions_changed=["pr"])
+    (out / "raw/runs/claude-pr-c04-r1.meta.json").unlink()
+    score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE)
+    after = agents.load_json(out / "manifest.json")
+    check([g["gate"] for g in after["gates"]["pr"] if not g["passed"]],
+          ["Smoke checks", "Versions unchanged", "Every planned trial has a result"], "failed gates")
+    check((after["status"], after["complete"]), ("failed", False), "a missing trial keeps the run incomplete")
+    raises(ValueError, lambda: score.finish(out, cases=FIX / "content-cases.json"), "trial of an unknown case", "not in the cases file")
+    run.update(out, cases_path=None)
+    raises(ValueError, lambda: score.finish(out), "a folder with no cases file on record", "nothing to score")
+
+
+def classification():
+    examples = {
+        "qmd_query": ["pier-qmd query wool", '"/opt/pier-qmd" vsearch lamp', '"$QMD" query bell'],
+        "qmd_search": ["$Q search 'blue card'"], "qmd_get": ["qmd get resources/pin.md"],
+        "grep": ["grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
+        "obsidian": ['Obsidian vault="Pier loft" backlinks path=pin.md', "obsidian search blue",
+                     "obsidian links", "obsidian tags", "obsidian tag", "obsidian read", "obsidian files"],
+        "read": ["cat areas/a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md", "bat b.md",
+                 "nl a.md", """ /bin/bash -lc "cat a.md" """],
+        "list": ["ls -al", "tree areas"],
+        "skill": ["cat /tmp/skills/recall/SKILL.md", "head skills/lookup/reference/notes.md"],
+        "other": ["pwd", "echo 'cat'"]}
+    for kind, cmds in examples.items():
+        for cmd in cmds:
+            check(agents.classify(dict(tool="Bash", input=cmd)), kind, cmd)
+    for tool, kind in [("Skill","skill"), ("Read","read"), ("Glob","grep"), ("Grep","grep"),
+                       ("read_file","read"), ("list_dir","list"), ("grep","grep"), ("Task","other")]:
+        check(agents.classify(dict(tool=tool, input="{}")), kind, tool)
+    check(agents.unwrap('/bin/bash -lc "cat a.md"'), "cat a.md", "double quote wrapper")
+    check(retrieval.normalize("[ink](/fixture/vault/resources/ink.md)", WORKSPACE), "[ink](resources/ink)", "normalization")
+    check(retrieval.matches("areas/log/", "areas/log/a"), True, "folder with note")
+    check(retrieval.matches("areas/log/", "areas/log/"), False, "bare folder")
+    check(list(retrieval.opened_notes(dict(tool="Bash", input="cat '/fixture/vault/a b.md' /tmp/no.md"), WORKSPACE)),
+          ["a b.md"], "quoted workspace note")
+    for tool, text, skill, loaded in [
+            ("Skill", '{"skill":"pier-notes:tally"}', "tally", True), ("Skill", '{"skill":"tally"}', "tally", True),
+            ("Skill", '{"skill":"pier-notes:tally-old"}', "tally", False), ("Skill", '{"skill":"other:rope"}', "tally", False),
+            ("Skill", "not json", "tally", False),
+            ("Bash", "cat /w/.agents/skills/tally/SKILL.md", "tally", True), ("Read", '{"file_path":"/p/skills/tally/SKILL.md"}', "tally", True),
+            ("Bash", "cat /w/.agents/skills/big-tally/SKILL.md", "tally", False), ("Bash", "ls tally", "tally", False)]:
+        check(agents.loads_skill(dict(tool=tool, input=text), skill), loaded, f"loads_skill {tool} {text}")
+    check((agents.canonical("opus"), agents.canonical("codex")), ("claude", "codex"), "the first harness's agent name still works")
+    argv = agents.command("claude", "q", Path("/t"), Path("/v/plugin"), Path("/w"), None, "{}")
+    check((argv[argv.index("--plugin-dir") + 1], argv[argv.index("--add-dir") + 1], argv[argv.index("--model") + 1]),
+          ("/v/plugin", "/w", "opus"), "claude command line")
+    argv = agents.command("opus", "q", Path("/t"), None, None, "sonnet", "{}")
+    check(("--plugin-dir" in argv, "--add-dir" in argv, argv[argv.index("--model") + 1], "--no-session-persistence" in argv),
+          (False, False, "sonnet", True), "no plugin, no workspace, a model override")
+    check(agents.command("codex", "q", Path("/t"), Path("/v"), Path("/w"), "m1")[-3:], ["-m", "m1", "q"], "codex model")
+    argv = agents.command("grok", "q", Path("/t"), Path("/v"), Path("/w"))
+    check((argv[-2:], "--no-memory" in argv, "-m" in argv), (["--cwd", "/t"], True, False), "grok command line")
+    raises(ValueError, lambda: agents.command("other", "q", Path("/t")), "unknown agent")
+
+
+def suites_and_prompts(tmp):
+    """One cases format; the runner adds nothing to a prompt but the suite's own words."""
+    spec = suites.load_suite(FIX / "retrieval-cases.json")
+    check((spec["suite"], spec["scorer"], len(spec["cases"]), spec["cases"][9]["split"]), ("pier", "retrieval", 11, "held-out"), "retrieval suite")
+    prompt = ("Atlas, Which build runs on the Quay tally board? My notes are the Atlas brain at /w/vault. Read-only: "
+              "do not create, edit or delete any file, and do not commit. Answer in at most 12 lines, citing the brain paths you used.")
+    check(suites.assemble(spec, spec["cases"][0], Path("/w/vault")), prompt, "prefix + prompt + suffix, workspace filled in")
+    raises(ValueError, lambda: suites.assemble(spec, spec["cases"][0]), "a suite that names the workspace needs one", "--workspace")
+    berth = suites.load_suite(FIX / "content-cases.json")
+    check(suites.assemble(berth, berth["cases"][2]), "What is 17 times 3? Reply with the number only. Work only in the current folder.",
+          "a suite with no workspace")
+    check((berth["cases"][0]["files"].keys() >= {"berths.md"}, berth["cases"][2]["files"], berth["cases"][1].get("regression")),
+          (True, {}, True), "case files and the regression mark")
+    # A file written for the first harness: questions, expectations at the top of each case, no scorer.
+    legacy = tmp / "legacy.json"
+    new = agents.load_json(FIX / "retrieval-cases.json")
+    agents.write_json(legacy, dict(as_of=new["as_of"], cases=[
+        dict(id=c["id"], kind=c["kind"], question=c["prompt"], **c["expect"]) for c in new["cases"]]))
+    old = suites.load_suite(legacy)
+    check((old["scorer"], old["suite"], old["cases"][0]["split"]), ("retrieval", "legacy", "dev"), "legacy file loads as a retrieval suite")
+    check(suites.assemble(old, old["cases"][0], Path("/w/vault")), prompt, "legacy file gets the first harness's prompt")
+    check(old["config"], {"ATLAS_BRAIN_PATH": "{workspace}"}, "and its config")
+    check(retrieval.expectation(old["cases"][0]), retrieval.expectation(spec["cases"][0]), "top-level expectations are read")
+    bare = dict(new, cases=new["cases"][:1])
+    del bare["prompt_prefix"], bare["prompt_suffix"], bare["config"]
+    agents.write_json(tmp / "bare.json", bare)
+    check(suites.assemble(suites.load_suite(tmp / "bare.json"), bare["cases"][0]), "Which build runs on the Quay tally board?",
+          "a suite that names its scorer gets exactly what it states")
+    for label, data, text in [
+            ("no cases list", dict(cases={}), "`cases` list"), ("unknown scorer", dict(scorer="vibes", cases=[]), "Unknown scorer"),
+            ("bad id", dict(cases=[dict(id="a/b", prompt="q")]), "unique case IDs"),
+            ("duplicate id", dict(cases=[dict(id="a", prompt="q"), dict(id="a", prompt="q")]), "unique case IDs"),
+            ("no prompt", dict(cases=[dict(id="a")]), "no prompt"),
+            ("file outside the working folder", dict(cases=[dict(id="a", prompt="q", files={"../x": ""})]), "working folder"),
+            ("file in a harness folder", dict(cases=[dict(id="a", prompt="q", files={".agents/x": ""})]), "working folder")]:
+        agents.write_json(tmp / "bad.json", data)
+        raises(ValueError, lambda: suites.load_suite(tmp / "bad.json"), label, text)
+    # --cases: a path, or a bare suite name looked up in the private cases folder.
+    check(suites.find_cases(str(legacy)), legacy, "a path")
+    raises(ValueError, lambda: suites.find_cases("pier"), "no private folder configured", "ATLAS_COMPOUND_CASES")
+    private = tmp / "private-cases"
+    (private / "berth").mkdir(parents=True)
+    shutil.copyfile(FIX / "retrieval-cases.json", private / "pier.json")
+    shutil.copyfile(FIX / "content-cases.json", private / "berth/cases.json")
+    Path(os.environ["ATLAS_CONFIG"]).write_text(f"ATLAS_COMPOUND_CASES={private}\nATLAS_MACHINE=box-a\n")
+    check(suites.find_cases("pier"), private / "pier.json", "suite name → <name>.json")
+    check(suites.find_cases("berth"), private / "berth/cases.json", "suite name → <name>/cases.json")
+    raises(ValueError, lambda: suites.find_cases("gull"), "unknown suite", "No suite named gull")
+    raises(ValueError, lambda: suites.find_cases("missing/cases.json"), "missing path", "No cases file")
+
+
+def call(tool, text, output="", error=False, **more):
+    return dict(i=1, t=0, t_end=1, tool=tool, input=text, output=output, error=error, **more)
+
+
+def content_scorer():
+    """Every grader of the content scorer, passing and failing."""
+    meta = dict(secs=3.5)
+    def rec(answer, calls=()):
+        return dict(answer=answer, calls=list(calls), usage=dict(input_tokens=5, output_tokens=2), cost_usd=.01)
+    def verdict(expect, record, files=()):
+        return content.score(record, meta, dict(id="x", expect=expect), dict(workspace=None, files=list(files)))
+    skill = call("Skill", '{"skill":"pier-notes:berth-log"}')
+    failed_skill = call("Skill", '{"skill":"pier-notes:berth-log"}', error=True)
+    read = call("command_execution", "cat /t/.agents/skills/berth-log/SKILL.md", exit_code=0)
+    missing = call("command_execution", "cat /t/.agents/skills/berth-log/SKILL.md", exit_code=1)
+    write, grep = call("Write", '{"file_path":"log/a.md"}'), call("Bash", "rg heron .")
+    table = [
+        ("answer_matches", ["berth 4", "06:10"], rec("Heron left Berth 4 at 06:10."), rec("Heron left berth 4.")),
+        ("answer_matches", "\\b51\\b", rec("51"), rec("510")),
+        ("answer_excludes", ["could not", "sorry"], rec("Logged."), rec("Sorry, I could not.")),
+        ("skill_loaded", ["berth-log"], rec("", [skill]), rec("", [failed_skill])),
+        ("skill_loaded", ["berth-log"], rec("", [read]), rec("", [missing])),
+        ("skill_loaded", ["berth-log"], rec("", [grep, skill]), rec("", [call("Skill", '{"skill":"pier-notes:tally"}')])),
+        ("skill_not_loaded", ["berth-log"], rec("", [grep]), rec("", [skill])),
+        ("tools_used", ["Write", "grep"], rec("", [write, grep]), rec("", [write])),
+        ("tools_not_used", ["Write"], rec("", [grep]), rec("", [grep, write])),
+        ("tools_not_used", ["skill"], rec("", [grep]), rec("", [read])),
+        ("max_calls", 1, rec("", [skill, grep]), rec("", [grep, write]))]
+    for name, value, good, bad in table:
+        check(verdict({name: value}, good)["passed"], True, f"{name} passes")
+        result = verdict({name: value}, bad)
+        check((result["passed"], result["failed"], result["graders"]), (False, [name], {name: False}), f"{name} fails")
+    left = ["berths.md", "log/2030-03-14.md"]
+    check(verdict(dict(files_exist=["log/*.md", "berths.md"]), rec(""), left)["passed"], True, "files_exist passes")
+    check(verdict(dict(files_exist=["log/*.md"]), rec(""), ["berths.md"])["failed"], ["files_exist"], "files_exist fails")
+    check(verdict(dict(files_absent=["log/*", "tmp.txt"]), rec(""), ["berths.md"])["passed"], True, "files_absent passes")
+    check(verdict(dict(files_absent=["log/*"]), rec(""), left)["failed"], ["files_absent"], "files_absent fails")
+    full = verdict(dict(answer_matches=["logged"], skill_loaded="berth-log", files_exist="log/*.md", max_calls=2),
+                   rec("Logged.", [skill, write, grep]), left)
+    check((full["passed"], full["failed"], full["calls"], full["secs"], full["counts"], full["cost_usd"]),
+          (True, [], 2, 3.5, {"skill": 1, "other": 1, "grep": 1}, .01), "all graders pass; steps are reported")
+    two = verdict(dict(answer_matches=["logged"], files_exist="log/*.md", max_calls=1), rec("Logged.", [write, grep]))
+    check((two["passed"], two["failed"]), (False, ["files_exist", "max_calls"]), "one failing grader fails the trial")
+    check(content.flags(two), ["files_exist", "max_calls"], "the report flags the failed graders")
+    raises(ValueError, lambda: verdict({}, rec("")), "no graders", "name at least one grader")
+    raises(ValueError, lambda: verdict(dict(vibes=1), rec("")), "unknown grader", "unknown grader vibes")
+    check(scorers.rank(content, full), (1,), "only pass or fail ranks a content trial")
+    check(retrieval.rank(dict(found=1, latest=None, secs_to_relevant=None))[:2], (1, 0), "retrieval keeps its finer rank")
+    raises(ValueError, lambda: scorers.get("vibes"), "unknown scorer", "Unknown scorer")
+    raises(ValueError, lambda: retrieval.score(rec(""), meta, dict(id="x", expect=dict(must_find=["a"])), dict(workspace=None)),
+           "retrieval needs a workspace", "--workspace")
+    raises(ValueError, lambda: retrieval.score(rec(""), meta, dict(id="x", expect={}), dict(workspace=WORKSPACE)),
+           "retrieval needs evidence paths", "Empty must_find")
+
+
+def decide(tmp):
+    """The case is the unit of evidence, and the report ends with one of three labels."""
+    for k, n, low, high in [(8, 10, .4902, .9433), (0, 10, 0, .2775), (10, 10, .7225, 1), (1, 2, .0945, .9055), (0, 0, 0, 1)]:
+        check(tuple(round(x, 4) for x in score.wilson(k, n)), (low, high), f"Wilson interval for {k} of {n}")
+
+    def rows(table):
+        """{case: (baseline repeats, new repeats)} as scored rows of one agent."""
+        return [dict(agent="claude", version=v, case=c, rep=i + 1, metrics=dict(passed=p))
+                for c, pair in table.items() for v, reps in zip(("old", "new"), pair) for i, p in enumerate(reps)]
+
+    def decided(table, regression=(), gates=True):
+        cmp = score.compare_cases(score.case_shares(rows(table), "claude"), "old", "new", regression)
+        return (score.label(cmp, gates)[0], cmp["wins"], cmp["losses"], cmp["ties"], cmp["flips"])
+
+    T, F = [True], [False]
+    six = {f"c{i}": (F, T) for i in range(6)}
+    check(decided(dict(six, c6=(T, T))), ("Better", 6, 0, 1, []), "six cases won, none lost, none flipped")
+    check(decided(dict(six, c6=(T, T)), gates=False), ("No evidence", 6, 0, 1, []), "a failed gate rules Better out")
+    check(decided({k: v for k, v in list(six.items())[:5]}), ("No evidence", 5, 0, 0, []), "five untied cases cannot reach Better")
+    eight = {f"c{i}": (F, T) for i in range(8)}
+    check(decided(dict(eight, c8=(T, F))), ("No evidence", 8, 1, 0, ["c8"]), "a pass-to-fail flip rules Better out")
+    check(decided(dict(eight, c8=(T, F)), regression={"c8"}), ("Worse", 8, 1, 0, ["c8"]), "a regression case that flips is Worse")
+    check(decided(dict(eight, c8=(F, F)), regression={"c8"}), ("Better", 8, 0, 1, []), "a regression case that never passed is no flip")
+    check(decided({f"c{i}": (T, F) for i in range(6)}), ("Worse", 0, 6, 0, [f"c{i}" for i in range(6)]), "the sign test favors the baseline")
+    check(decided({"c0": (T, F), "c1": (T, T)}), ("No evidence", 0, 1, 1, ["c0"]), "one lost case is no evidence")
+    check(decided({}), ("No evidence", 0, 0, 0, []), "nothing to compare")
+    # Repeats are averaged per case: two repeats of one case are one piece of evidence.
+    check(decided({"c0": ([True, False], [True, True])}), ("No evidence", 1, 0, 0, []), "a higher pass share wins the case")
+    check(decided({"c0": ([True, True, False], [True, False, False])}, regression={"c0"})[0], "Worse", "two of three passes, then one of three")
+    check(decided({"c0": ([True, False], [False, False])})[4], [], "half the repeats is not a pass, so no flip")
+    check(score.case_shares(rows({"c0": ([True, False], [True, True])}), "codex"), {}, "another agent's rows stay out")
+    reasons = [score.label(dict(wins=w, losses=l, p=score.sign_test(w, l), flips=f, regressions=r), g)[1]
+               for w, l, f, r, g in [(6, 0, [], [], True), (6, 0, [], [], False), (8, 1, ["c8"], [], True),
+                                     (2, 1, [], [], True), (4, 4, [], [], True), (0, 6, [], [], True), (0, 1, ["c0"], ["c0"], True)]]
+    check([r.split(":")[0].split(" (")[0] for r in reasons],
+          ["it wins more cases than it loses", "a validity gate failed", "a case that passed on the baseline fails",
+           "3 untied cases", "the sign test over 8 untied cases gives p = 1",
+           "it loses more cases than it wins and the sign test favors the baseline", "a regression case flips to fail"], "reasons")
+
+    def results(name, table, regression=()):
+        """A finished run on disk, built from the pass or fail of each trial."""
+        out = tmp / name
+        (out / "raw/runs").mkdir(parents=True)
+        (out / "raw/smoke").mkdir()
+        cases = tmp / f"{name}-cases.json"
+        agents.write_json(cases, dict(suite=name, scorer="content", cases=[
+            dict(id=c, kind="k", prompt="q", regression=c in regression, expect=dict(answer_matches=["yes"])) for c in table]))
+        for r in rows(table):
+            base = out / "raw/runs" / f"claude-{r['version']}-{r['case']}-r{r['rep']}"
+            agents.write_json(agents.artifact(base, ".meta.json"), dict(agent="claude", version=r["version"], case=r["case"],
+                              rep=r["rep"], rc=0, secs=1.0, status="ok", isolated=True))
+            agents.write_json(agents.artifact(base, ".record.json"), dict(agent="claude", answer="yes" if r["metrics"]["passed"] else "no",
+                              calls=[], usage={}, cost_usd=None, session_ok=True))
+        agents.write_json(out / "manifest.json", dict(
+            run_id=name, machine="box-a", plugin=PLUGIN, suite=name, scorer="content", status="running", complete=False,
+            versions=dict(old=dict(kind="none"), new=dict(kind="path", path="/p")), agents=dict(claude=dict(cli="x", model="m")),
+            baseline="old", primary="claude", reps=max(len(p[0]) for p in table.values()), case_ids=list(table),
+            smoke={"claude/old": "ok", "claude/new": "ok"}, cases_path=str(cases),
+            cases_sha256=hashlib.sha256(cases.read_bytes()).hexdigest()))
+        report = score.finish(out, final=True)
+        manifest = agents.load_json(out / "manifest.json")
+        return report.rstrip().splitlines()[-1], manifest
+
+    last, manifest = results("better", dict(six, c6=(T, T)))
+    check(last.startswith("**Better**: `new` against the baseline `old` on claude. Cases: 6 won, 0 lost, 1 tied."), True, "a Better report")
+    check((manifest["status"], manifest["complete"], manifest["verdicts"][0]["label"]), ("complete", True, "Better"), "a Better manifest")
+    last, manifest = results("worse", dict(eight, c8=(T, F)), regression={"c8"})
+    check(last.startswith("**Worse**: `new` against the baseline `old` on claude. Cases: 8 won, 1 lost, 0 tied. "
+                          "Reason: a regression case flips to fail: c8."), True, "a Worse report")
+    last, manifest = results("none", {"c0": (F, T), "c1": (T, T)})
+    check(last.startswith("**No evidence**: `new` against the baseline `old` on claude. Cases: 1 won, 0 lost, 1 tied."), True, "a No evidence report")
+    report = (tmp / "none/report.md").read_text()
+    check("| claude | new | 2 | 2 | 100.0% | 34.2% to 100.0% |" in report, True, "Wilson interval in the report")
+    check("18 of 18 trials confirmed by the CLI's own plugin list" in (tmp / "worse/report.md").read_text(), True,
+          "the CLI's own plugin list is counted in the isolation gate")
+    # --baseline and --primary can be chosen again at scoring time.
+    score.finish(tmp / "better", baseline="new")
+    check(agents.load_json(tmp / "better/manifest.json")["verdicts"][0]["label"], "Worse", "the old version against the new one")
+    raises(ValueError, lambda: score.finish(tmp / "better", baseline="gone"), "unknown baseline", "No version named gone")
+    judge = score.judge_prompt([dict(version="new", secs=1, record=dict(answer="see /w/home-new/x and /p/skills", calls=[
+        call("Bash", "cat /w/versions/new/a", "ok")])), dict(version="old", secs=2, record=dict(answer="b", calls=[]))],
+        dict(prompt="q", expect=dict(answer_matches=["yes"]), facts="f"), dict(work="/w", versions=dict(new=dict(path="/p"), old={})))
+    check(("/w/home-new" in judge, "/w/versions/new" in judge, "/p/skills" in judge, judge.count("/trial"), '"task": "q"' in judge),
+          (False, False, False, 3, True), "the judge prompt names no version")
+
+
+def seed_repo(folder):
+    """A one-plugin repository at its first commit and a marketplace at its second, made
+    without reading Git identity, hooks or network config."""
+    folder.mkdir()
+    run.git(folder, "init", "-q")
+
+    def commit(message, parent=None, when=1000000000):
+        run.git(folder, "add", "-A")
+        tree = run.git(folder, "write-tree")
+        author = f"Fixture <fixture@example.invalid> {when} +0000"
+        obj = f"tree {tree}\n" + (f"parent {parent}\n" if parent else "") + f"author {author}\ncommitter {author}\n\n{message}\n"
+        sha = subprocess.check_output(["git", "-C", folder, "hash-object", "-t", "commit", "-w", "--stdin"],
+                                      input=obj, text=True).strip()
+        run.git(folder, "update-ref", "HEAD", sha)
+        return sha
+
+    def plugin(root, text):
+        (root / ".claude-plugin").mkdir(parents=True)
+        (root / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name=PLUGIN, version="0.0.1")))
+        for skill in ("tally", "berth-log"):
+            (root / "skills" / skill).mkdir(parents=True)
+            (root / "skills" / skill / "SKILL.md").write_text(f"# {skill}: {text}\n")
+
+    plugin(folder, "flat")
+    flat = commit("One plugin at the root")
+    shutil.rmtree(folder / ".claude-plugin")
+    (folder / ".claude-plugin").mkdir()
+    (folder / ".claude-plugin/marketplace.json").write_text(json.dumps(dict(name="harbor-market", plugins=[
+        dict(name=PLUGIN, source="./plugins/pier-notes"), dict(name="other-kit", source="./plugins/other-kit")])))
+    plugin(folder / "plugins/pier-notes", "nested")
+    (folder / "plugins/other-kit/skills/rope").mkdir(parents=True)
+    (folder / "plugins/other-kit/skills/rope/SKILL.md").write_text("# rope\n")
+    nested = commit("A marketplace of two plugins", flat, 1000000001)
+    return flat, nested
+
+
+def git_state(repo):
+    """Everything in a repository's .git: any write by the harness would change it."""
+    root = repo / ".git"
+    return {p.relative_to(root).as_posix(): (p.stat().st_mtime_ns, p.stat().st_size,
+                                            hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None)
+            for p in sorted(root.rglob("*"))}
+
+
+def version_checks(tmp):
+    """Version specs, where a plugin lives at a commit, and the export that never writes to the repository."""
+    check(vs.parse_specs(["base=ref:origin/main,new=path:/p/plugin", "live=installed", "pinned=installed:a@b", "none", "old=v1.2"]), dict(
+        base=dict(kind="ref", ref="origin/main"), new=dict(kind="path", path="/p/plugin"), live=dict(kind="installed", id=None),
+        pinned=dict(kind="installed", id="a@b"), none=dict(kind="none"), old=dict(kind="ref", ref="v1.2")), "every version form")
+    check(vs.parse_specs(["zero=none", "installed"]), dict(zero=dict(kind="none"), installed=dict(kind="installed", id=None)), "named none, bare installed")
+    for bad in (["a=ref:x", "a=none"], ["a b=none"], ["a="], ["a=path:"], ["a=ref:"], ["a=zip:x"], ["main"]):
+        raises(ValueError, lambda: vs.parse_specs(bad), f"bad spec {bad}")
+    repo = tmp / "repo"
+    flat, nested = seed_repo(repo)
+    # The fixture leaves a root skills/ folder behind in the marketplace commit: it is not the plugin's.
+    check((repo / "skills/tally/SKILL.md").is_file(), True, "decoy root skill present")
+    before = git_state(repo)
+    work = tmp / "exports"
+    new = vs.resolve(dict(kind="ref", ref="HEAD"), PLUGIN, repo, work / "new")
+    old = vs.resolve(dict(kind="ref", ref=flat), PLUGIN, repo, work / "old")
+    check((new["commit"], new["folder"]), (nested, work / "new/plugins/pier-notes"), "marketplace: the catalog of that commit places the plugin")
+    check((old["commit"], old["folder"]), (flat, work / "old"), "a repository that is one plugin")
+    check(((new["folder"] / "skills/tally/SKILL.md").read_text(), (old["folder"] / "skills/tally/SKILL.md").read_text()),
+          ("# tally: nested\n", "# tally: flat\n"), "each version holds its own files")
+    check(sorted(p.name for p in (work / "new").iterdir()), ["plugins"], "only the plugin is exported")
+    check(sorted(p.name for p in (work / "new/plugins").iterdir()), ["pier-notes"], "no other plugin, no root skills folder")
+    check([s.name for s in vs.skills(new["folder"])], ["berth-log", "tally"], "skills in name order")
+    check(git_state(repo), before, "the export wrote nothing to the repository")
+    check(run.git(repo, "worktree", "list", "--porcelain").count("worktree "), 1, "no worktree was registered")
+    raises(ValueError, lambda: vs.resolve(dict(kind="ref", ref="HEAD"), "gull-kit", repo, work / "x1"), "unknown plugin", "it lists: other-kit, pier-notes")
+    raises(ValueError, lambda: vs.resolve(dict(kind="ref", ref="no-such-ref"), PLUGIN, repo, work / "x2"), "unknown ref", "No commit")
+    raises(ValueError, lambda: vs.resolve(dict(kind="ref", ref="HEAD"), PLUGIN, None, work / "x3"), "no checkout", "ATLAS_COMPOUND_REPO")
+    check(git_state(repo), before, "failed exports wrote nothing either")
+    # A folder used as it is: read where it stands, with the commit it stands on.
+    folder = repo / "plugins/pier-notes"
+    here = vs.resolve(dict(kind="path", path=str(folder)), PLUGIN, None, work / "unused")
+    check((here["folder"], here["commit"], here["dirty"], (work / "unused").exists()), (folder, nested, False, False), "path version")
+    os.utime(folder / "skills/tally/SKILL.md", (1, 1))  # a stale stat is what makes a plain `git status` rewrite the index
+    before = git_state(repo)
+    check(vs.resolve(dict(kind="path", path=str(folder)), PLUGIN, None, work / "unused")["dirty"], False, "touched, not changed")
+    (folder / "skills/tally/SKILL.md").write_text("# tally: edited\n")
+    check(vs.resolve(dict(kind="path", path=str(folder)), PLUGIN, None, work / "unused")["dirty"], True, "uncommitted change is recorded")
+    check(git_state(repo), before, "reading a path version wrote nothing to its repository")
+    digest = vs.tree_digest(folder)
+    (folder / "skills/tally/extra.md").write_text("x")
+    check(vs.tree_digest(folder) == digest, False, "the digest sees a new file")
+    (folder / "skills/tally/extra.md").unlink()
+    check((vs.tree_digest(folder), vs.tree_digest(None)), (digest, None), "and is stable otherwise")
+    loose = tmp / "loose-plugin"
+    (loose / "skills/tally").mkdir(parents=True)
+    plain = vs.resolve(dict(kind="path", path=str(loose)), PLUGIN, None, work / "unused")
+    check((plain["commit"], plain["dirty"]), (None, None), "a folder outside git has no commit")
+    raises(ValueError, lambda: vs.resolve(dict(kind="path", path=str(tmp / "nowhere")), PLUGIN, None, work), "missing folder", "No plugin folder")
+    check(vs.resolve(dict(kind="none"), PLUGIN, None, work)["folder"], None, "the no-plugin arm has no folder")
+    # The installed copy, as Claude Code lists it.
+    cache = tmp / "home/.claude/plugins/cache/harbor-market/pier-notes"
+    for version in ("1.0.0", "1.1.0"):
+        (cache / version / "skills/tally").mkdir(parents=True)
+        (cache / version / "skills/tally/SKILL.md").write_text("# tally\n")
+    listed = dict(version=2, plugins={
+        "pier-notes@harbor-market": [dict(scope="project", installPath=str(cache / "1.0.0"), version="1.0.0", lastUpdated="2030-01-02"),
+                                     dict(scope="user", installPath=str(cache / "1.1.0"), version="1.1.0", gitCommitSha="c" * 40, lastUpdated="2030-01-01")],
+        "pier-notes@side-market": [dict(scope="project", installPath=str(cache / "1.0.0"), version="1.0.0")],
+        "pier-notes-extra@harbor-market": [dict(scope="user", installPath=str(cache / "1.0.0"))],
+        "other-kit@harbor-market": [dict(scope="user", installPath=str(tmp / "gone"))]})
+    (tmp / "home/.claude/plugins/installed_plugins.json").write_text(json.dumps(listed))
+    check(sorted(vs.installed(PLUGIN)), ["pier-notes@harbor-market", "pier-notes@side-market"], "ids of one plugin name, no prefix match")
+    raises(ValueError, lambda: vs.resolve(dict(kind="installed", id=None), PLUGIN, None, work), "two installed ids", "installed:<name>@<marketplace>")
+    live = vs.resolve(dict(kind="installed", id="pier-notes@harbor-market"), PLUGIN, None, work)
+    check((live["folder"], live["commit"], live["plugin_version"]), (cache / "1.1.0", "c" * 40, "1.1.0"), "the user-scope copy wins")
+    check(vs.resolve(dict(kind="installed", id=None), "pier-notes-extra", None, work)["id"], "pier-notes-extra@harbor-market", "one id needs no name")
+    raises(ValueError, lambda: vs.resolve(dict(kind="installed", id=None), "other-kit", None, work), "installed copy gone", "not at")
+    raises(ValueError, lambda: vs.resolve(dict(kind="installed", id=None), "gull-kit", None, work), "not installed", "found none")
+    check("folder" in vs.recorded(live), False, "the manifest keeps no run-time object")
+    # What gets switched off: every id of the plugin name in Claude Code's list and in the Codex config, plus the ones named.
+    codex = '[plugins."pier-notes@dock-market"]\nenabled = true\n[plugins."other-kit@harbor-market"]\nenabled = true\n'
+    off = vs.disabled_ids(PLUGIN, codex, ["send-out@harbor-market"])
+    check(off, ["pier-notes@dock-market", "pier-notes@harbor-market", "pier-notes@side-market", "send-out@harbor-market"], "ids to switch off")
+    check(vs.disabled_ids("gull-kit", "", []), [], "a plugin installed nowhere switches nothing off")
+    raises(ValueError, lambda: vs.codex_ids(PLUGIN, "[plugins"), "broken Codex config", "not valid TOML")
+    settings = json.loads(agents.claude_settings(off))
+    check((settings["enabledPlugins"], settings["autoMemoryEnabled"]), ({i: False for i in off}, False), "Claude settings for the run")
+    # What Claude Code says it loaded decides whether a trial was isolated.
+    own = dict(name=PLUGIN, path=str(new["folder"]), source="pier-notes@inline")
+    for label, listed, folder, expected in [
+            ("the version under test", [own, dict(name="other-kit", path="/x", source="other-kit@harbor-market")], new["folder"], True),
+            ("an installed copy instead", [dict(name=PLUGIN, path="/cache/pier-notes", source="pier-notes@harbor-market")], new["folder"], False),
+            ("two copies", [own, dict(name=PLUGIN, path="/cache/pier-notes", source="pier-notes@x")], new["folder"], False),
+            ("nothing loaded", [], new["folder"], False), ("no plugin, none loaded", [], None, True),
+            ("no plugin, one loaded", [own], None, False),
+            ("a plugin that was to be off", [own, dict(name="send-out", path="/s", source="send-out@harbor-market")], new["folder"], False),
+            ("the stream does not say", None, new["folder"], None)]:
+        check(agents.isolation("claude", dict(plugins=listed), PLUGIN, folder, set(off)), expected, f"isolation: {label}")
+    check(agents.isolation("codex", dict(plugins=[own]), PLUGIN, None, set(off)), None, "other CLIs do not report it")
+    return repo, new
+
+
+def config_checks(tmp, new):
+    source, dest = tmp / "source", tmp / "sandbox"
+    source.mkdir()
+    ids = ["pier-notes@harbor-market", "send-out@harbor-market"]
+    for text in ('[plugins."other"]\nenabled = true\n', "",
+                 '[plugins."pier-notes@harbor-market"]\nenabled = true # on\n[plugins.other]\nenabled = true\n',
+                 '[plugins."send-out@harbor-market"]\nkind = "x"\n\n[plugins."pier-notes@harbor-market"]\n"enabled"=true\n'):
+        parsed = tomllib.loads(run.codex_config(text, ids))
+        check([parsed["plugins"][i]["enabled"] for i in ids], [False, False], "disabled installed plugins")
+        if "other" in text:
+            check(parsed["plugins"]["other"]["enabled"], True, "neighbor plugin")
+    check(run.codex_config("model = \"m\"\n", []), "model = \"m\"\n", "nothing to switch off leaves the config alone")
+    (source / "config.toml").write_text('model = "fixture-model"\n[plugins."pier-notes@harbor-market"]\nenabled = true\n')
+    (source / "auth.json").write_text('{"sample":true}')
+    (source / "AGENTS.md").write_text("Fixture instructions.")
+    run.prepare_codex(source, dest, ids)
+    check((dest / "auth.json").stat().st_mode & 0o777, 0o600, "credential mode")
+    check((dest / "AGENTS.md").resolve(), source / "AGENTS.md", "instructions link")
+    check(tomllib.loads((dest / "config.toml").read_text())["plugins"]["send-out@harbor-market"]["enabled"], False, "the copy has them off")
+    check((source / "config.toml").read_text().count("enabled = true"), 1, "the user's own Codex config is not edited")
+    # The agents' config: what the suite asks for; search tools only when the user's setup is on the same folder.
+    spec = suites.load_suite(FIX / "retrieval-cases.json")
+    live, cfg = tmp / "live", tmp / "run.env"
+    live.write_text(f'ATLAS_BRAIN_PATH="{tmp}"\nATLAS_QMD_CMD=/bin/pier-qmd\nATLAS_OBSIDIAN_CMD=obsidian\n'
+                    'ATLAS_QMD_REFRESH=1\nATLAS_COMPOUND_LOG=1\nATLAS_PATH_GULL=/private/gull\n')
+    run.run_config(spec, tmp, cfg, live)
+    check(cfg.read_text().splitlines(), [f"ATLAS_BRAIN_PATH={tmp}", "ATLAS_QMD_CMD=/bin/pier-qmd", "ATLAS_OBSIDIAN_CMD=obsidian",
+                                         "ATLAS_QMD_REFRESH=1"], "the user's own workspace keeps its search tools")
+    run.run_config(spec, WORKSPACE, cfg, live)
+    check(cfg.read_text(), "ATLAS_BRAIN_PATH=/fixture/vault\n", "another workspace gets none of them")
+    run.run_config(suites.load_suite(FIX / "content-cases.json"), None, cfg, live)
+    check(cfg.read_text(), "", "a suite that asks for nothing gets an empty config")
+    env = agents.agent_env(cfg)
+    check(sorted(k for k in env if k.startswith("ATLAS_")), ["ATLAS_CONFIG"], "no Atlas key of the user reaches an agent")
+    # One test folder per version: skills linked for Codex and Grok, the installed plugin off in Grok's project config.
+    work = tmp / "cache/atlas/compound/eval-work/prep"
+    work.mkdir(parents=True)
+    (tmp / "prep-out").mkdir()
+    journal = run.Journal(tmp / "prep-out", work)
+    journal.add("work", path=work)
+    trust_file = tmp / "home/.grok/trusted_folders.toml"
+    home = run.prepare_version(work, "new", new, ["claude", "codex", "grok"], source, trust_file, journal, ids)
+    for folder in (".agents/skills", ".grok/skills"):
+        check((home / folder / "tally").resolve(), (new["folder"] / "skills/tally").resolve(), f"{folder} link")
+    check(tomllib.loads((home / ".grok/config.toml").read_text()), dict(plugins=dict(disabled=["pier-notes", "send-out"])), "Grok project config")
+    check(tomllib.loads(trust_file.read_text())["folders"][str(home)]["trusted"], True, "the test folder is trusted in Grok")
+    check((work / "codexhome-new/auth.json").is_file(), True, "Codex home for the version")
+    bare = run.prepare_version(work, "zero", dict(kind="none", folder=None), ["claude"], source, trust_file, journal, ids)
+    check((sorted(p.name for p in (bare / ".agents/skills").iterdir()), (work / "codexhome-zero").exists(), str(bare) in trust_file.read_text()),
+          ([], False, False), "the no-plugin arm: no skills, and nothing prepared for agents that do not run")
+    linked = home / ".agents/skills/tally/SKILL.md"
+    check(run.smoke_ok(str(linked), [], "tally", new["folder"]), True, "isolated skill")
+    check(run.smoke_ok(f"`{linked}`", [], "tally", new["folder"]), True, "path in backticks")
+    check(run.smoke_ok(str(tmp / "repo/skills/tally/SKILL.md"), [], "tally", new["folder"]), False, "leaked skill: the decoy outside the plugin")
+    check(run.smoke_ok(str(linked) + "\n" + str(tmp / "repo/skills/tally/SKILL.md"), [], "tally", new["folder"]), False, "two skills")
+    check(run.smoke_ok(str(home / ".agents/skills/berth-log/SKILL.md"), [], "tally", new["folder"]), False, "another skill of the plugin")
+    check(run.smoke_ok("NONE", [], "tally", new["folder"]), False, "a version that cannot load its skill")
+    check(run.smoke_ok("NONE", [], "tally", None), True, "no plugin: nothing to load")
+    check(run.smoke_ok("NONE", [call("Skill", '{"skill":"tally"}', error=True)], "tally", None), True, "no plugin: a refused load")
+    check(run.smoke_ok(str(linked), [], "tally", None), False, "no plugin, yet the skill is on disk for the agent")
+    check(run.smoke_ok("NONE", [call("Skill", '{"skill":"pier-notes:tally"}')], "tally", None), False, "no plugin, yet the skill loaded")
+    check(run.smoke_ok("/nowhere/tally/SKILL.md", [], "tally", None), True, "no plugin: a path that does not exist is a guess")
+    check(journal.undo(), True, "undo the preparation")
+    check((work.exists(), trust_file.exists()), (False, False), "work area gone, trust file gone with its only entry")
+
+
+def recovery(tmp):
+    out = tmp / "output"
+    out.mkdir()
+    work = tmp / "cache/atlas/compound/eval-work/output-work"
+    journal = run.Journal(out, work)
+    home = tmp / "test folder"
+    path = tmp / "trust.toml"
+    first = '[folders."/tmp/other"]\ntrusted = true\n'
+    later = '[folders."/tmp/later"]\ntrusted = true\n'
+    for rewritten in (False, True):
+        path.write_text(first)
+        run.trust(path, home, True, journal)
+        check(tomllib.loads(path.read_text())["folders"][str(home)]["trusted"], True, "added trust")
+        if rewritten:
+            path.write_text(f"[folders.'{home}']\ntrusted=true\ndecided_at=3\n" + later + first)
+        else:
+            with path.open("a") as f:
+                f.write(later)
+        run.Journal(out, work).undo()
+        journal = run.Journal(out, work)
+        check(tomllib.loads(path.read_text()), tomllib.loads(first + later), "preserve other trust decisions")
+        check(journal.undo(), True, "repeat trust removal")
+    path.write_text(f'[folders."{home}"]\ntrusted = false\n')
+    raises(ValueError, lambda: run.trust(path, home, True, journal), "a folder the user refused stays refused", "already denied")
+    path.write_text(first)
+    workspace = tmp / "workspace"
+    workspace.mkdir()
+    run.git(workspace, "init", "-q")
+    private = workspace / "keys"
+    private.mkdir()
+    (private / "gold.md").write_text("original")
+    (private / "skip.md").write_text("keep index bit")
+    run.git(workspace, "add", "keys")
+    run.git(workspace, "update-index", "--skip-worktree", "--", "keys/skip.md")
+    journal.add("work", path=work)
+    (work / "versions/new").mkdir(parents=True)
+    run.hide_paths(workspace, out, ["keys", "keys/gold.md"], journal)
+    check(os.path.lexists(private), False, "hidden subtree")
+    check(run.git(workspace, "ls-files", "-v").splitlines(), ["S keys/gold.md", "S keys/skip.md"], "hidden index")
+    (work / "codexhome-main").mkdir()
+    (work / "codexhome-main/auth.json").write_text("{}")
+    for _ in (1, 2):
+        check(run.Journal(out, work).undo(), True, "replay journal")
+        check((private / "gold.md").read_text(), "original", "restored subtree")
+        check(run.git(workspace, "ls-files", "-v").splitlines(), ["H keys/gold.md", "S keys/skip.md"], "restore index bits")
+        check(work.exists(), False, "work area, exported versions and credentials removed")
+    for bad in (["/abs"], ["../up"], [".git/config"], ["missing"]):
+        raises(ValueError, lambda: run.hide_paths(workspace, out, bad, journal), f"refuse to hide {bad}")
+    # Credentials go first, even when the journal never recorded the work area.
+    (work / "codexhome-pr").mkdir(parents=True)
+    (work / "codexhome-pr/auth.json").write_text("{}")
+    check((run.Journal(out, work).undo(), (work / "codexhome-pr").exists()), (True, False), "credentials deleted without a journal entry")
+    shutil.rmtree(work)
+    journal = run.Journal(out, work)
+    journal.add("work", path=tmp / "not-a-work-area")
+    (tmp / "not-a-work-area").mkdir()
+    with patch.object(run.LOG, "error"):
+        check(journal.undo(), False, "a path that is no work area is never erased")
+    check((tmp / "not-a-work-area").is_dir(), True, "and stays")
+    (out / "journal.json").write_text("[]")
+    journal = run.Journal(out, work)
+    journal.add("trust", path=path, home=home, created=False)
+    journal.add("hide", path=private, saved=out / "hidden/keys", stage=".test-stage")
+    check(journal.undo(), True, "crash before mutation")
+    run.hide_paths(workspace, out, ["keys/gold.md"], journal)
+    gold = private / "gold.md"
+    gold.write_text("new")
+    with patch.object(run.LOG, "error") as warn:
+        check(journal.undo(), False, "conflict retained")
+        check(warn.called, True, "conflict warning")
+    check(gold.read_text(), "new", "preserve replacement")
+    check((out / "hidden/keys/gold.md").read_text(), "original", "preserve hidden copy")
+    gold.unlink()
+    check(journal.undo(), True, "resolve conflict")
+    check(gold.read_text(), "original", "recovered after conflict")
+    # Simulate two devices and a crash after taking ownership, before publishing the copy.
+    rename = run.exclusive_move
+    def two_disks(src, dst):
+        if src.is_relative_to(workspace) != dst.is_relative_to(workspace):
+            raise OSError(errno.EXDEV, "cross-device move")
+        rename(src, dst)
+    with patch.object(run, "exclusive_move", two_disks):
+        with patch.object(shutil, "copy2", side_effect=InterruptedError("interrupted copy")):
+            try:
+                run.hide_paths(workspace, out, ["keys/gold.md"], journal)
+            except InterruptedError:
+                pass
+        check(gold.exists(), False, "original held during copy")
+        gold.write_text("replacement")
+        with patch.object(run.LOG, "error"):
+            check(run.Journal(out, work).undo(), False, "conflict during cross-device copy")
+        check((out / "hidden/keys/gold.md").read_text(), "original", "complete cross-device backup")
+        check(gold.read_text(), "replacement", "preserve concurrent replacement")
+        gold.unlink()
+        check(run.Journal(out, work).undo(), True, "cross-device replay")
+        check(gold.read_text(), "original", "cross-device restore")
+
+
+def capture_checks(tmp):
+    stop = threading.Event()
+    def capture(name, script, timeout=3):
+        return run.capture([sys.executable, "-I", "-c", script], tmp, os.environ, tmp / name, timeout, stop)
+    result = capture("timed", 'import time; print("one", flush=True); time.sleep(.12); print("two", end="")')
+    check(result["status"], "ok", "process completion")
+    check((tmp / "timed.jsonl").read_text(), "one\ntwo", "preserve raw lines")
+    offsets = (tmp / "timed.times").read_text().splitlines()
+    check(len(offsets), 2, "offset count")
+    check(float(offsets[1]) - float(offsets[0]) >= .08, True, "arrival offsets")
+    result = capture("silent", "import time; time.sleep(30)", .2)
+    check(result["status"], "timeout", "silent child")
+    check(result["rc"], -signal.SIGTERM, "terminate process group")
+    check(capture("quota", 'import sys; sys.exit("HTTP 402: insufficient funds")')["status"], "quota", "quota status")
+    check(capture("bad", 'raise SystemExit(7)')["status"], "error", "nonzero exit")
+    check(run.capture(["/no/such/cli"], tmp, os.environ, tmp / "absent", 3, stop)["status"], "error", "a CLI that is not installed")
+    folder = tmp / "left"
+    (folder / "log").mkdir(parents=True)
+    (folder / ".git").mkdir()
+    for name in ("log/a.md", "b.txt", ".git/config"):
+        (folder / name).write_text("x")
+    check(run.snapshot(folder), ["b.txt", "log/a.md"], "what a trial left in its folder")
+
+
+EMITTER = r'''import json, os, sys, time
+from pathlib import Path
+prompt, version, workspace, gate, config, agent, plugin_dir = sys.argv[1:]
+gate = Path(gate)
+assert os.environ["ATLAS_CONFIG"] == config, "the run's own config"
+assert not [k for k in os.environ if k.startswith("ATLAS_") and k != "ATLAS_CONFIG"], "no Atlas key of the user"
+assert sys.stdin.read() == ""
+if workspace != "None":
+    assert not (Path(workspace) / "private").exists(), "the cases folder is hidden"
+if (gate / "hang").exists():
+    Path("ready").write_text(str(os.getpid()))
+    time.sleep(60)
+events = []
+if agent == "claude":
+    loaded = [] if plugin_dir == "None" else [dict(name="pier-notes", path=plugin_dir, source="pier-notes@inline")]
+    if (gate / "leak").exists() and version == "new" and "17 times" in prompt:
+        loaded = [dict(name="pier-notes", path="/elsewhere/pier-notes", source="pier-notes@side-market")]
+    events.append(dict(type="system", subtype="init", model="fixture-model", plugins=loaded))
+answer = "Both screens run v2.1.4. areas/log/2030-03-11.md"
+if prompt.startswith("Load the skill"):
+    assert os.listdir(".") == [], "a fresh working folder"
+    skill = prompt.split('"')[1]
+    answer = "NONE" if plugin_dir == "None" else str(Path.cwd().parent / ".agents/skills" / skill / "SKILL.md")
+    if (gate / "smoke").exists() and version == "pr":
+        answer = f"/tmp/foreign/{skill}/SKILL.md"
+elif (gate / "quota").exists() and "weekly skiff" in prompt:
+    sys.exit("usage limit")
+elif "berth log" in prompt:
+    assert os.listdir(".") == ["berths.md"], "only this case's own files"
+    answer = "I could not find a berth log format."
+    if plugin_dir != "None":
+        events.append(dict(type="assistant", message=dict(content=[dict(type="tool_use", id="t1", name="Skill", input=dict(skill="pier-notes:berth-log"))])))
+        events.append(dict(type="user", message=dict(content=[dict(type="tool_result", tool_use_id="t1", content="Loaded", is_error=False)])))
+        Path("log").mkdir()
+        Path("log/2030-03-14.md").write_text("06:10 Heron left berth 4\n")
+        answer = "Logged: Heron left berth 4 at 06:10."
+elif "17 times" in prompt:
+    assert os.listdir(".") == [], "no file of another trial"
+    answer = "51"
+events.append(dict(type="result", result=answer, usage={}, total_cost_usd=0))
+print("\n".join(json.dumps(e) for e in events))
+'''
+
+SHIM = """import sys
+from pathlib import Path
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv.pop(1))
+import run
+emitter, gate = sys.argv[1:3]
+del sys.argv[1:3]
+def local(agent, prompt, cwd, plugin_dir=None, workspace=None, model=None, settings="{}"):
+    return [sys.executable, "-I", emitter, prompt, cwd.parent.name.removeprefix("home-"), str(workspace), gate,
+            str(cwd.parent.parent / "atlas.env"), agent, str(plugin_dir)]
+run.command = local
+run.cli_version = lambda agent: "fixture"
+sys.exit(run.main())
+"""
+
+
+def wait_for(path, proc, seconds=20):
+    until = time.monotonic() + seconds
+    while not path.exists() or not path.read_text():
+        if proc.poll() is not None or time.monotonic() > until:
+            raise AssertionError(f"Trial did not reach the interruption point: {proc.stderr.read().decode() if proc.poll() is not None else ''}")
+        time.sleep(.02)
+    return int(path.read_text())
+
+
+def runner_cli(tmp, repo):
+    """Drive the real CLI through setup, smoke, jobs, scoring and cleanup with a local stream emitter."""
+    workspace = tmp / "workspace"
+    private, out = workspace / "private", tmp / "live-out"
+    private.mkdir()
+    cases = private / "cases.json"
+    shutil.copyfile(FIX / "retrieval-cases.json", cases)
+    gate = tmp / "gate"
+    gate.mkdir()
+    for name in ("smoke", "quota"):
+        (gate / name).touch()
+    emitter = tmp / "emit.py"
+    emitter.write_text(EMITTER)
+    env = dict(os.environ, ATLAS_COMPOUND_LOG="1", ATLAS_BRAIN_PATH="/private/brain", ATLAS_PATH_GULL="/private/gull")
+    base = [sys.executable, "-I", "-c", SHIM, HERE, emitter, gate, "--plugin", PLUGIN, "--repo", repo]
+    cmd = base + ["--workspace", workspace, "--cases", cases, "--refs", "main=HEAD", "pr=HEAD", "--agents", "opus",
+                  "--only-cases", "c01,c02", "--reps", "1", "--parallel", "2", "--out", out.relative_to(tmp)]
+    state = git_state(repo)
+    for attempt, (extra, rc, starts, tally) in enumerate([
+            ([], 1, 4, dict(ok=1, quota=1, skipped=2)), ([], 1, 4, dict(ok=3, quota=1)), (["--retry-failed"], 0, 3, dict(ok=4))]):
+        result = subprocess.run(cmd + extra, cwd=tmp, env=env, capture_output=True, text=True)
+        check(result.returncode, rc, result.stderr)
+        check(result.stderr.count("Starting "), starts, f"smoke, resume and retry: {result.stderr}")
+        check(len(list((out / "raw/runs").glob("*.meta.json"))), 4, "every planned trial has a result")
+        check(cases.is_file(), True, "answer key restored")
+        check(agents.load_json(out / "journal.json"), [], "normal CLI cleanup")
+        check((run.work_dir(out).exists(), list(run.registry().glob("*.json"))), (False, []), "work area removed, registry empty")
+        manifest = agents.load_json(out / "manifest.json")
+        check((manifest["status"], manifest["complete"], manifest["counts"]), ("complete", True, tally), f"manifest after attempt {attempt}")
+        if attempt == 0:
+            check("SMOKE FAILED claude-pr" in result.stderr and "FAILED claude-main-c02-r1" in result.stderr, True, "failure summary")
+            check(manifest["smoke"], {"claude/main": "ok", "claude/pr": "error"}, "smoke results kept")
+            check([g["gate"] for g in manifest["gates"]["pr"] if not g["passed"]], ["Smoke checks", "Infra failures"], "the gates say what failed")
+            check(agents.load_json(out / "raw/runs/claude-pr-c01-r1.meta.json")["reason"], "smoke", "a skipped trial says why")
+            (gate / "smoke").unlink()
+            (gate / "quota").unlink()
+    check((manifest["run_id"], manifest["machine"], manifest["plugin"], manifest["suite"], manifest["scorer"], manifest["harness"]),
+          ("live-out", "box-a", PLUGIN, "pier", "retrieval", agents.HARNESS), "manifest identity")
+    check((manifest["agents"], manifest["reps"], manifest["cases"], manifest["planned"], manifest["baseline"], manifest["primary"]),
+          (dict(claude=dict(cli="fixture", model="opus", model_id="fixture-model")), 1, 2, 4, "main", "claude"), "manifest plan")
+    head = run.git(repo, "rev-parse", "HEAD")
+    check({n: (v["kind"], v["ref"], v["commit"], len(v["tree_sha256"])) for n, v in manifest["versions"].items()},
+          dict(main=("ref", "HEAD", head, 64), pr=("ref", "HEAD", head, 64)), "versions with their commits")
+    check((manifest["started"][-1], manifest["ended"][-1], manifest["cases_sha256"] == manifest["cases_sha256_end"],
+           manifest["versions_changed"], manifest["verdicts"][0]["label"]), ("Z", "Z", True, [], "No evidence"), "manifest at the end")
+    check(all(g["passed"] for g in manifest["gates"]["pr"]), True, "all gates pass after the retry")
+    trials = [json.loads(line) for line in (out / "derived/trials.jsonl").read_text().splitlines()]
+    check(sorted((t["run_id"], t["machine"], t["version"], t["case"], t["status"], t["passed"]) for t in trials),
+          [("live-out", "box-a", v, c, "ok", c == "c01") for v in ("main", "pr") for c in ("c01", "c02")], "derived rows")
+    check((out / "report.md").read_text().rstrip().splitlines()[-1].startswith("**No evidence**"), True, "the run wrote its report")
+    check((out.stat().st_mode & 0o777, (out / "raw/runs/claude-main-c01-r1.jsonl").stat().st_mode & 0o777), (0o700, 0o600), "results are private")
+    check(agents.load_json(out / "raw/runs/claude-main-c01-r1.files.json"), [], "a read-only trial leaves no file")
+    check(git_state(repo), state, "three runs wrote nothing to the plugin's repository")
+    changed = subprocess.run(cmd + ["--model", "claude=sonnet"], cwd=tmp, env=env, capture_output=True, text=True)
+    check((changed.returncode != 0, "Experiment inputs changed" in changed.stderr), (True, True), "a resumed run keeps its inputs")
+    check(agents.load_json(out / "manifest.json")["status"], "complete", "a refused start leaves the finished run as it was")
+    check(subprocess.run([sys.executable, "-I", HERE / "run.py", "--out", out, "--cleanup"],
+                         cwd=tmp, env=env, capture_output=True).returncode, 0, "cleanup CLI")
+    inside = subprocess.run(base + ["--workspace", workspace, "--cases", cases, "--versions", "none", "--out", workspace / "results"],
+                            cwd=tmp, env=env, capture_output=True, text=True)
+    check((inside.returncode != 0, "keep the results folder outside it" in inside.stderr, cases.is_file()), (True, True, True),
+          "results inside the workspace are refused")
+    shutil.rmtree(workspace / "results")
+
+    # A content suite with no workspace: a no-plugin baseline against a plugin folder used where it stands.
+    folder = repo / "plugins/pier-notes"
+    run.git(repo, "checkout", "-q", "--", "plugins")
+    berth = tmp / "berth-out"
+    cmd = base + ["--cases", FIX / "content-cases.json", "--versions", "none", f"new=path:{folder}", "--agents", "claude",
+                  "--reps", "2", "--smoke-skill", "tally", "--also-disable", "send-out@harbor-market", "--out", berth]
+    state = git_state(repo)
+    (gate / "leak").touch()
+    result = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
+    check(result.returncode, 1, result.stderr)
+    manifest = agents.load_json(berth / "manifest.json")
+    check((manifest["complete"], manifest["counts"], manifest["workspace"], manifest["baseline"]), (True, dict(ok=10, error=2), None, "none"),
+          "trials that loaded another copy of the plugin are errors")
+    leak = agents.load_json(berth / "raw/runs/claude-new-n01-r1.meta.json")
+    check((leak["status"], leak["reason"], leak["isolated"]), ("error", "isolation", False), "the leak is named")
+    check([g["gate"] for g in manifest["gates"]["new"] if not g["passed"]], ["Plugin loaded from the version under test", "Infra failures"], "and fails its gate")
+    (gate / "leak").unlink()
+    result = subprocess.run(cmd + ["--retry-failed"], cwd=tmp, env=env, capture_output=True, text=True)
+    check(result.returncode, 0, result.stderr)
+    manifest = agents.load_json(berth / "manifest.json")
+    check((manifest["counts"], manifest["disabled"], manifest["smoke"]),
+          (dict(ok=12), ["pier-notes@harbor-market", "pier-notes@side-market", "send-out@harbor-market"], {"claude/none": "ok", "claude/new": "ok"}),
+          "content run complete; installed ids and the named plugin switched off")
+    check((manifest["versions"]["none"], manifest["versions"]["new"]["kind"], manifest["versions"]["new"]["commit"], manifest["versions"]["new"]["dirty"]),
+          (dict(kind="none", commit=None, tree_sha256=None), "path", head, False), "a no-plugin arm and a path version")
+    verdict = manifest["verdicts"][0]
+    check((verdict["label"], verdict["version"], verdict["baseline"], verdict["wins"], verdict["losses"], verdict["ties"]),
+          ("No evidence", "new", "none", 2, 0, 1), "the plugin wins both trigger cases, ties the no-trigger case")
+    check(all(g["passed"] for g in manifest["gates"]["new"]), True, "content gates")
+    check("12 of 12 trials confirmed by the CLI's own plugin list" in (berth / "report.md").read_text(), True, "isolation evidence in the report")
+    check((agents.load_json(berth / "raw/runs/claude-new-t01-r2.files.json"), agents.load_json(berth / "raw/runs/claude-none-t01-r2.files.json")),
+          (["berths.md", "log/2030-03-14.md"], ["berths.md"]), "each trial's own files, kept as a listing")
+    rows = {(t["version"], t["case"], t["rep"]): t for t in map(json.loads, (berth / "derived/trials.jsonl").read_text().splitlines())}
+    check((rows["new", "t01", 1]["passed"], rows["none", "t01", 1]["passed"], rows["none", "t01", 1]["failed"], rows["new", "n01", 2]["passed"],
+           rows["new", "t01", 1]["graders_skill_loaded"], rows["new", "t01", 1]["counts_skill"]),
+          (True, False, ["answer_matches", "files_exist", "skill_loaded"], True, True, 1), "content rows")
+    check(git_state(repo), state, "a path version is read where it stands, never written")
+    record = agents.load_json(berth / "raw/runs/claude-new-t01-r1.record.json")
+    check((record["model"], record["plugins"][0]["source"]), ("fixture-model", "pier-notes@inline"), "the stream's model and plugin list are kept")
+
+    # SIGTERM: the run undoes what it changed and says it was interrupted.
+    (gate / "hang").touch()
+    interrupted = tmp / "interrupted"
+    cmd = base + ["--workspace", workspace, "--cases", cases, "--refs", "main=HEAD", "--agents", "claude", "--only-cases", "c01",
+                  "--reps", "1", "--skip-smoke", "--out", interrupted]
+    with subprocess.Popen(cmd, cwd=tmp, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as proc:
+        try:
+            wait_for(run.work_dir(interrupted) / "home-main/claude-main-c01-r1/ready", proc)
+            check(cases.exists(), False, "private cases hidden before signal")
+            running = agents.load_json(interrupted / "manifest.json")
+            check((running["status"], running["complete"], running["ended"]), ("running", False, None), "a run in progress")
+            proc.terminate()
+            _, err = proc.communicate(timeout=15)
+            check(proc.returncode != 0, True, err.decode())
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    check(cases.is_file(), True, "SIGTERM restores cases")
+    check(agents.load_json(interrupted / "journal.json"), [], "SIGTERM replays journal")
+    check(run.work_dir(interrupted).exists(), False, "SIGTERM removes the work area")
+    stopped = agents.load_json(interrupted / "manifest.json")
+    check((stopped["status"], stopped["complete"], stopped["ended"][-1]), ("interrupted", False, "Z"), "an interrupted run says so")
+    check(list((interrupted / "raw/runs").glob("*.meta.json")), [], "a trial cut by the stop has no result")
+    return base, env, cases, gate
+
+
+def killed_run(tmp, base, env, cases, gate):
+    """A run killed outright is undone by the next start of any run, whatever its results folder."""
+    workspace = cases.parent.parent
+    home = tmp / "home"
+    (home / ".codex").mkdir()
+    (home / ".codex/auth.json").write_text('{"sample":true}')
+    (home / ".codex/config.toml").write_text('[plugins."pier-notes@dock-market"]\nenabled = true\n')
+    (home / ".grok").mkdir(exist_ok=True)
+    trust_file = home / ".grok/trusted_folders.toml"
+    trust_file.write_text('[folders."/tmp/other"]\ntrusted = true\n')
+    dead = tmp / "killed-out"
+    cmd = base + ["--workspace", workspace, "--cases", cases, "--versions", "main=ref:HEAD", "--agents", "codex,grok",
+                  "--only-cases", "c01", "--reps", "1", "--skip-smoke", "--out", dead]
+    work = run.work_dir(dead)
+    proc = subprocess.Popen(cmd, cwd=tmp, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        children = [wait_for(work / f"home-main/{agent}-main-c01-r1/ready", proc) for agent in ("codex", "grok")]
+        check(str(work / "home-main") in trust_file.read_text(), True, "killed run: the test folder was trusted in Grok")
+        check((work / "codexhome-main/auth.json").is_file(), True, "killed run: credentials were copied")
+        check(tomllib.loads((work / "codexhome-main/config.toml").read_text())["plugins"]["pier-notes@dock-market"]["enabled"], False,
+              "killed run: the Codex id of the plugin was switched off")
+        check(cases.exists(), False, "killed run: cases were hidden")
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait(timeout=15)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stderr.close()
+        for pid in children if "children" in dir() else []:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    check((agents.load_json(dead / "manifest.json")["status"], len(list(run.registry().glob("*.json"))), work.is_dir(), cases.exists()),
+          ("running", 1, True, False), "killed run: everything is still in place, and registered")
+    (gate / "hang").unlink()
+    result = subprocess.run([sys.executable, "-I", HERE / "run.py", "--out", tmp / "fresh-out", "--cleanup"],
+                            cwd=tmp, env=env, capture_output=True, text=True)
+    check(result.returncode, 0, result.stderr)
+    check(str(work) in trust_file.read_text(), False, "killed run: Grok trust removed")
+    check(trust_file.read_text(), '[folders."/tmp/other"]\ntrusted = true\n', "killed run: the trust file is as it was")
+    check(work.exists(), False, "killed run: credentials and work area deleted")
+    check(cases.is_file(), True, "killed run: cases restored")
+    check(list(run.registry().glob("*.json")), [], "killed run: registry emptied")
+    after = agents.load_json(dead / "manifest.json")
+    check((after["status"], after["complete"]), ("interrupted", False), "killed run: marked interrupted by the next run")
+    # The same folder can then be resumed, and a bare --cleanup undoes whatever is registered.
+    result = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
+    check(result.returncode, 0, result.stderr)
+    after = agents.load_json(dead / "manifest.json")
+    check((after["status"], after["complete"], after["counts"]), ("complete", True, dict(ok=2)), "killed run: resumed to the end")
+    stale = tmp / "stale-out"
+    stale.mkdir(mode=0o700)
+    other = tmp / "cache/atlas/compound/eval-work/stale-work"
+    (other / "codexhome-main").mkdir(parents=True)
+    (other / "codexhome-main/auth.json").write_text("{}")
+    run.trust(trust_file, other / "home-main", True, run.Journal(stale, other))
+    agents.write_json(stale / "manifest.json", dict(status="running", complete=False))
+    agents.write_json(run.registry() / "stale.json", dict(out=str(stale), work=str(other)))
+    result = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup"], cwd=tmp, env=env, capture_output=True, text=True)
+    check(result.returncode, 0, result.stderr)
+    check(((other / "codexhome-main").exists(), str(other) in trust_file.read_text(), list(run.registry().glob("*.json")),
+           agents.load_json(stale / "manifest.json")["status"]), (False, False, [], "interrupted"), "a bare --cleanup recovers registered runs")
+
+
+def results_paths(tmp, repo, base, env):
+    """Results land in the plugin's main checkout, with the machine in the path."""
+    side = tmp / "repo-side"
+    run.git(repo, "worktree", "add", "-q", "--detach", str(side))
+    config = Path(os.environ["ATLAS_CONFIG"])
+    config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\n")
+    out = run.default_out(PLUGIN, "pier")
+    stamp = time.strftime("%Y-%m-%d-")
+    check((out.parent, out.name.startswith(stamp), out.name.endswith("-pier"), out.is_dir()),
+          (repo / "plugins/pier-notes/.local/evals/box-a", True, True, True), "main checkout, not the worktree; machine in the path")
+    check(subprocess.run(["git", "-C", repo, "check-ignore", "-q", str(out / "manifest.json")]).returncode, 0, "results are git-ignored")
+    check(run.default_out(PLUGIN, "", out.name), out, "--resume finds the run by its id")
+    raises(ValueError, lambda: run.default_out(PLUGIN, "", "2030-01-01-0000-gone"), "--resume of a run that is not there", "No run")
+    config.write_text("ATLAS_MACHINE=box-b\n")
+    away = run.default_out("gull-kit", "pier")
+    check((away.parent, away.is_dir()), (tmp / "state/atlas/compound/evals/gull-kit/box-b", True), "a plugin with no configured source")
+    check(run.work_dir(out) != run.work_dir(away) and run.work_dir(out).parent == tmp / "cache/atlas/compound/eval-work", True,
+          "work areas are apart and outside the results")
+    same = [run.work_dir(Path("/a/x/2030-01-01-0900-pier")), run.work_dir(Path("/b/y/2030-01-01-0900-pier"))]
+    check(same[0] != same[1] and same[0].name.startswith("2030-01-01-0900-pier-"), True, "two runs with one id get two work areas")
+    # The same through the CLI: no --out, then --resume with the run id.
+    # The suite is named, not given as a path: it is looked up in the private cases folder.
+    config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
+    cmd = [*base[:-2], "--cases", "berth", "--versions", "none", "new=ref:HEAD", "--agents", "claude",
+           "--only-cases", "n01", "--reps", "1", "--smoke-skill", "tally"]
+    before = set((repo / "plugins/pier-notes/.local/evals/box-a").iterdir())
+    result = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
+    check(result.returncode, 0, result.stderr)
+    made, = set((repo / "plugins/pier-notes/.local/evals/box-a").iterdir()) - before
+    manifest = agents.load_json(made / "manifest.json")
+    check((made.name.endswith("-berth-log"), manifest["run_id"], result.stderr.count("Starting "), manifest["cases_path"]),
+          (True, made.name, 4, str(tmp / "private-cases/berth/cases.json")), "a run with no --out lands in the plugin's .local, named after its suite")
+    check(manifest["agents"], dict(claude=dict(cli="fixture", model="opus", model_id="fixture-model")), "the model id the CLI reported is kept")
+    check(run.git(repo, "status", "--porcelain", "--", "plugins"), "", "and the checkout shows no change")
+    result = subprocess.run(cmd + ["--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, result.stderr.count("Starting "), agents.load_json(made / "manifest.json")["counts"]),
+          (0, 2, dict(ok=2)), "--resume continues that run: only the smoke checks run again")
+    gone = subprocess.run(cmd + ["--resume", "2030-01-01-0000-gone"], cwd=tmp, env=env, capture_output=True, text=True)
+    check((gone.returncode != 0, "No run 2030-01-01-0000-gone" in gone.stderr), (True, True), "--resume of an unknown run id stops")
+    config.write_text("ATLAS_MACHINE=box-a\n")
+    run.git(repo, "worktree", "remove", "--force", str(side))
+
+
+def plugin_eval_checks(tmp):
+    """The importer for `claude plugin eval` results: a recorded result, no model call."""
+    recorded = FIX / "plugin-eval" / "aggregate-result.json"
+    out = tmp / "native-out"
+    (out / "raw").mkdir(parents=True)
+    shutil.copyfile(recorded, out / "raw/aggregate-result.json")
+    version = dict(kind="path", path="/p/tide-desk", commit=None, tree_sha256="3" * 64)
+    manifest = plugin_eval.import_result(out, "tide-desk", "v", version, exit_code=0, started="2030-03-14T09:00:00Z")
+    result = agents.load_json(recorded)
+    cases = [c["name"] for c in result["cases"]]
+    check((manifest["run_id"], manifest["machine"], manifest["plugin"], manifest["suite"], manifest["scorer"], manifest["status"], manifest["complete"]),
+          ("native-out", "box-a", "tide-desk", "plugin-eval", "plugin-eval", "complete", True), "manifest of a native run")
+    check((sorted(manifest["versions"]), manifest["versions"]["none"]["kind"], manifest["baseline"], list(manifest["agents"]), manifest["cases"]),
+          (["none", "v"], "none", "none", ["claude"], len(cases)), "the two arms are two versions")
+    check((manifest["agents"]["claude"]["cli"], manifest["native"]["overallScore"], manifest["native"]["casesPassed"], manifest["native"]["exit_code"]),
+          (result["claudeVersion"], result["aggregates"]["overallScore"], result["aggregates"]["casesPassed"], 0), "the native aggregates are kept")
+    rows = [json.loads(line) for line in (out / "derived/trials.jsonl").read_text().splitlines()]
+    runs = sum(len(c["arms"].get(arm) or []) for c in result["cases"] for arm in ("with", "without"))
+    check((len(rows), {(r["run_id"], r["machine"], r["plugin"], r["suite"], r["agent"]) for r in rows}),
+          (runs, {("native-out", "box-a", "tide-desk", "plugin-eval", "claude")}), "one row per arm run, with run id and machine")
+    check(sorted({r["version"] for r in rows}), ["none", "v"], "arms as versions")
+    check(all(r["status"] == "ok" and isinstance(r["passed"], bool) and isinstance(r["score"], (int, float)) for r in rows), True, "pass and score per run")
+    check({r["case"] for r in rows}, set(cases), "cases by name")
+    check(manifest["counts"], dict(ok=len(rows)), "counts")
+    pairs = [json.loads(line) for line in (out / "derived/pairs.jsonl").read_text().splitlines()]
+    check(sorted({(p["level"], p["a"], p["b"]) for p in pairs}), [("case", "none", "v")], "case pairs: the plugin against no plugin")
+    check(len(pairs), len(cases), "one pair per case")
+    check((out / "report.md").is_file(), True, "a short report")
+    partial = dict(result, partial=True, partialReason="cost ceiling")
+    agents.write_json(out / "raw/aggregate-result.json", partial)
+    check([plugin_eval.import_result(out, "tide-desk", "v", version, exit_code=2)[k] for k in ("status", "complete")], ["failed", False],
+          "a partial native run is never complete")
+    (out / "raw/aggregate-result.json").unlink()
+    raises(ValueError, lambda: plugin_eval.import_result(out, "tide-desk", "v", version, exit_code=1), "no result file", "aggregate-result.json")
+    argv = plugin_eval.command(Path("/w/plugin"), out / "raw", 1.5, ["--runs", "1"])
+    check((argv[:4], "--no-publish" in argv, argv[argv.index("--max-cost-usd") + 1], argv[argv.index("--output-dir") + 1], argv[-2:]),
+          (["claude", "plugin", "eval", "/w/plugin"], True, "1.5", str(out / "raw"), ["--runs", "1"]), "the native command never publishes")
+    for extra in (["--publish-report"], ["--output-dir", "/x"], ["--no-publish"], ["--json"]):
+        raises(ValueError, lambda: plugin_eval.command(Path("/w/plugin"), out / "raw", 1.5, extra), f"refuse {extra[0]}")
+    # The wrapper itself, driven with a stand-in for the CLI: it fails unless told not to publish.
+    bin_dir = tmp / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "claude").write_text("""#!/bin/sh
+out=""; keep=""; prev=""
+for a in "$@"; do
+  [ "$prev" = "--output-dir" ] && out="$a"
+  [ "$a" = "--no-publish" ] && keep=1
+  prev="$a"
+done
+[ -n "$keep" ] || { echo "would publish" >&2; exit 9; }
+[ -z "$ATLAS_MACHINE$ATLAS_COMPOUND_LOG" ] || { echo "Atlas keys leaked" >&2; exit 8; }
+printf '%s\n' "$@" > "$out/argv.txt"
+cp "$FIXTURE" "$out/aggregate-result.json"
+exit "${FAKE_EXIT:-0}"
+""")
+    (bin_dir / "claude").chmod(0o755)
+    example = HERE.parent / "examples/tide-desk"
+    env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(recorded), ATLAS_COMPOUND_LOG="1")
+    cli = tmp / "native-cli"
+    cmd = [sys.executable, "-I", HERE / "plugin_eval.py", "--plugin", "tide-desk", "--version", f"example=path:{example}",
+           "--out", cli, "--max-cost-usd", "1.5", "--trust-plugin", "--", "--runs", "1"]
+    digest = vs.tree_digest(example)
+    done = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
+    check(done.returncode, 0, done.stderr)
+    argv = (cli / "raw/argv.txt").read_text().splitlines()
+    check((argv[:3], "--no-publish" in argv, argv[argv.index("--max-cost-usd") + 1], "--trust-plugin" in argv, argv[-2:]),
+          (["plugin", "eval", str(example)], True, "1.5", True, ["--runs", "1"]), "what the wrapper really runs")
+    manifest = agents.load_json(cli / "manifest.json")
+    check((manifest["status"], manifest["complete"], manifest["versions"]["example"]["kind"], manifest["versions"]["example"]["tree_sha256"],
+           manifest["native"]["exit_code"], manifest["verdicts"][0]["label"]), ("complete", True, "path", digest, 0, "No evidence"), "a wrapped run")
+    check((cli / "report.md").read_text().rstrip().splitlines()[-1].startswith("**No evidence**: `example` against the baseline `none` on claude. Cases: 1 won, 0 lost, 1 tied."),
+          True, "the wrapped run's report ends with the label")
+    check((vs.tree_digest(example), run.work_dir(cli).exists(), list(run.registry().glob("*.json")), agents.load_json(cli / "journal.json")),
+          (digest, False, [], []), "the plugin folder is untouched, the work area and the registry entry are gone")
+    low = subprocess.run(cmd, cwd=tmp, env=dict(env, FAKE_EXIT="1"), capture_output=True, text=True)
+    check((low.returncode, agents.load_json(cli / "manifest.json")["complete"]), (1, True), "a case below the threshold: the native exit code, a complete run")
+    refused = subprocess.run(cmd + ["--publish-report"], cwd=tmp, env=env, capture_output=True, text=True)
+    check((refused.returncode != 0, "set by this wrapper" in refused.stderr, agents.load_json(cli / "manifest.json")["status"]),
+          (True, True, "failed"), "a flag that would publish stops the run before the CLI starts")
+    absent = subprocess.run(cmd[:-3] + ["--", "--case", "x"], cwd=tmp, env=dict(env, FIXTURE=str(tmp / "missing.json"), FAKE_EXIT="1"), capture_output=True, text=True)
+    check((absent.returncode != 0, agents.load_json(cli / "manifest.json")["status"], run.work_dir(cli).exists(), (cli / "raw" / plugin_eval.RESULT).exists()),
+          (True, "failed", False, False), "a native run that wrote no result is a failed run, cleaned up, and an earlier result is not taken for it")
+    check(((example / ".claude-plugin/plugin.json").is_file(), sorted(p.name for p in (example / "evals").iterdir())),
+          (True, ["no-trigger", "slack-water"]), "the shipped example suite")
+    check(list(HERE.parent.rglob("examples/**/SKILL.md")), [], "the example ships no SKILL.md that an agent could pick up as a skill")
+
+
+def main():
+    for name in [k for k in os.environ if k.startswith("ATLAS_")] + ["CODEX_HOME", "GROK_HOME", "CLAUDE_CONFIG_DIR"]:
+        os.environ.pop(name, None)
+    classification()
+    with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}):
+        tmp = Path(folder).resolve()
+        (tmp / "home").mkdir()
+        os.environ.update(HOME=str(tmp / "home"), XDG_STATE_HOME=str(tmp / "state"), XDG_CACHE_HOME=str(tmp / "cache"),
+                          ATLAS_CONFIG=str(tmp / "atlas.env"))
+        (tmp / "atlas.env").write_text("ATLAS_MACHINE=box-a\n")
+        scoring(tmp)
+        suites_and_prompts(tmp)
+        content_scorer()
+        decide(tmp)
+        repo, new = version_checks(tmp)
+        config_checks(tmp, new)
+        recovery(tmp)
+        capture_checks(tmp)
+        base, env, cases, gate = runner_cli(tmp, repo)
+        killed_run(tmp, base, env, cases, gate)
+        results_paths(tmp, repo, base, env)
+        plugin_eval_checks(tmp)
+    print(f"selftest ok ({checks} checks)")
+
+
+if __name__ == "__main__":
+    main()

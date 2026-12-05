@@ -1,0 +1,5 @@
+{
+  "name": "tide-desk",
+  "description": "Invented fixture plugin for the evals examples. One command that answers from a fixed tide table.",
+  "version": "0.0.1"
+}
