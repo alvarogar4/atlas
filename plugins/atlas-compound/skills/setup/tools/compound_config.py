@@ -252,7 +252,10 @@ def ensure_ignored(folder: Path) -> None:
     """Make sure git never offers `folder` for a commit. Inside a git checkout a folder that no
     ignore rule covers gets a line in that checkout's own .git/info/exclude (never in a tracked
     file); if it is still not ignored after that, refuse to use it."""
-    top = _git(folder.parent if not folder.exists() else folder, "rev-parse", "--show-toplevel")
+    start = folder
+    while not start.is_dir() and start != start.parent:  # a folder still to be made: ask from the first one that exists
+        start = start.parent
+    top = _git(start, "rev-parse", "--show-toplevel")
     if not top:
         return
 
@@ -272,7 +275,7 @@ def ensure_ignored(folder: Path) -> None:
             with exclude.open("a", encoding="utf-8") as f:
                 f.write(("" if text.endswith("\n") or not text else "\n") + f"{LOCAL}/\n")
     if not ignored():
-        raise ConfigError(f"{folder} is inside a git checkout and is not ignored; add `{LOCAL}/` to its .gitignore")
+        raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; add a rule for it to that checkout's .gitignore")
 
 
 def local_dir(source: Path, *parts: str, create: bool = True) -> Path:
@@ -301,7 +304,7 @@ def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
         folder = Path(configured).expanduser()
         if not folder.is_absolute():
             raise ConfigError(f"ATLAS_COMPOUND_DATA={configured!r}: use an absolute path")
-        if create:
+        if create and not folder.is_dir():  # checked once, when the folder is made: the log hook pays for no git call
             ensure_ignored(folder)
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         return folder

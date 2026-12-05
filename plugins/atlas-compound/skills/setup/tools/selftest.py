@@ -148,6 +148,15 @@ def main():
         check(cc.data_dir(create=False), market / "plugins/atlas-compound/.local", "data lives with atlas-compound's source")
         cc.write_key("ATLAS_COMPOUND_DATA", str(tmp / "elsewhere"))
         check(cc.data_dir(), tmp / "elsewhere", "override")
+        calls = []
+        real_git, cc._git = cc._git, lambda *a: calls.append(a) or real_git(*a)
+        check((cc.data_dir(), calls), (tmp / "elsewhere", []), "a data folder that exists costs no git call (the log hook's path)")
+        cc._git = real_git
+        cc.write_key("ATLAS_COMPOUND_DATA", str(single / "deep/new/logs"))
+        raises(cc.ConfigError, cc.data_dir, "a data folder inside a checkout that git would offer for a commit is refused")
+        check((single / "deep").exists(), False, "and nothing was created")
+        cc.write_key("ATLAS_COMPOUND_DATA", str(single / ".local/deep/new"))
+        check(cc.data_dir(), single / ".local/deep/new", "an ignored folder inside a checkout is fine")
         cc.write_key("ATLAS_COMPOUND_DATA", "relative/path")
         raises(cc.ConfigError, cc.data_dir, "the override is an absolute path")
         cfg.write_text("")
