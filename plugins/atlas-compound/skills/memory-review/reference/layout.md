@@ -75,7 +75,7 @@ A value shaped like a secret is replaced in every field the inventory prints, pa
 | `long` | An instruction or rules file over 200 lines |
 | `too-large` | A file over 4 MiB, not read |
 | `secret` | A line, or a file's own path, holds what looks like a secret |
-| `dead-path` | An entry names a path that does not exist |
+| `dead-path` | An entry names a path that does not exist (only a path written as a Markdown link or in backticks is checked; a path in plain text is not) |
 | `not-indexed` | A memory file that `MEMORY.md` does not link |
 | `not-reachable` | A memory file that `MEMORY.md` links only from lines that do not load whole: a session starts with no sure pointer to it |
 | `no-index` | A memory folder without a `MEMORY.md` |
