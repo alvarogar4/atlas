@@ -1442,6 +1442,43 @@ def replay_captures(folder: Path, tmp: Path, queries: list):
     return total
 
 
+def view_world(tmp: Path, title: str, files: dict) -> World:
+    """A world whose checkout has a plugin per key of `files`, each with the view files {name: text}."""
+    world = World(tmp, title)
+    (world.repo / ".claude-plugin").mkdir(parents=True)
+    (world.repo / ".claude-plugin" / "marketplace.json").write_text(json.dumps(
+        {"name": "tool-shed", "plugins": [{"name": p, "source": f"./plugins/{p}"} for p in files]}), encoding="utf-8")
+    subprocess.run(["git", "-C", str(world.repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
+    world.lines.append(f"ATLAS_COMPOUND_REPO={world.repo}")
+    world.write()
+    for plugin, texts in files.items():
+        folder = world.repo / "plugins" / plugin / ".compound" / "views"
+        folder.mkdir(parents=True)
+        for file, text in texts.items():
+            (folder / file).write_text(text, encoding="utf-8")
+    return world
+
+
+def view_lines(done) -> list:
+    return [line for line in done.stderr.splitlines() if line.startswith("query.sh: views: ")]
+
+
+def test_view_names(tmp: Path):
+    """A view never takes the name of a built-in table or view: DuckDB resolves a bare name in a
+    view's own schema first, so a later `demo.events` would change what `demo.report` reads."""
+    world = view_world(tmp, "view-names", {"demo": {
+        "a.sql": "CREATE VIEW report AS SELECT count(*) AS n FROM events;\n",
+        "b.sql": "CREATE VIEW events AS SELECT * FROM range(5);\nCREATE VIEW Sessions AS SELECT 1 AS one;\n"}})
+    done = world.run("--json", "SELECT n FROM demo.report")
+    check((done.returncode, json.loads(done.stdout or "null")), (0, [{"n": 0}]), "a view reads the built-in events, not a view named after it")
+    check([line.split(": skipped, ")[1] for line in view_lines(done)],
+          ["demo.events has the name of a built-in table or view", "demo.Sessions has the name of a built-in table or view"],
+          "a view named after a built-in one is skipped, in any case")
+    done = world.run("--json", "--no-views", "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'main'")
+    names = {r["name"] for r in json.loads(done.stdout)}
+    check(sorted(names), sorted(query.BUILT_IN), "the built-in names refused are the tables and views DuckDB has in main")
+
+
 def main(argv: list):
     for name in ("ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG", "ATLAS_BRAIN_PATH", "ATLAS_CONFIG"):
         os.environ.pop(name, None)
@@ -1462,6 +1499,7 @@ def main(argv: list):
         if shutil.which("duckdb"):
             test_locked_duckdb(tmp)
             test_views(tmp)
+            test_view_names(tmp)
             test_empty(tmp, queries)
             world, other = test_generated(tmp, queries, time.time())
             test_newer(world, tmp)

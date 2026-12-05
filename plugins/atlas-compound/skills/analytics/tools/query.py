@@ -651,6 +651,11 @@ def init_sql(found: dict, rows: dict, since, work: Path, views: list = (), shape
 
 LOCK = "SET enable_external_access=false;\n.safe_mode\n"
 RESERVED = {"main", "personal", "temp", "system", "information_schema", "pg_catalog", "memory"}  # DuckDB's schemas and catalogs, and yours
+# The names of the built-in tables (init_sql) and views (VIEWS). A view of that name in a plugin's
+# schema would change what every other view of that schema reads by the bare name: DuckDB looks
+# in the view's own schema first. The selftest checks this list against what DuckDB has in `main`.
+BUILT_IN = frozenset(("events", "eval_runs", "eval_trials_all", "eval_pairs_all", "feedback", "plugin_skills")
+                     + tuple(re.findall(r"(?m)^CREATE VIEW (\w+) AS", VIEWS)))
 SCHEMA = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,62}\Z")
 HEAD = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+([A-Za-z_][A-Za-z0-9_]{0,62})\s+AS(?![\w$])", re.I)
 BODY = re.compile(r"(?:SELECT|WITH)(?![\w$])", re.I)
@@ -805,7 +810,9 @@ def view_candidates(places: list) -> list:
             for n, (statement, problem) in enumerate(split_sql(text), 1):
                 view, why = (None, problem) if problem else view_statement(statement)
                 key = view and (place["schema"], view["name"].casefold())
-                if view and key in made:
+                if view and view["name"].casefold() in BUILT_IN:
+                    view, why = None, f"{place['schema']}.{view['name']} has the name of a built-in table or view"
+                elif view and key in made:
                     view, why = None, f"{place['schema']}.{view['name']} is already made by {made[key]}"
                 if not view:
                     note(f"{path}, statement {n}: skipped, {why}")

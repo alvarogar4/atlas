@@ -174,7 +174,8 @@ CREATE [OR REPLACE] VIEW <name> AS WITH ... SELECT ...;
 - a second statement after a view, however it is hidden in comments;
 - a line that starts with a dot (a command of the DuckDB shell), a `$` outside a string, a quote or a comment that is never closed;
 - an `E'...'` string: the DuckDB shell's reader does not know its `\'` and would split the file there. Write `'...'`, with `''` for a quote;
-- a view whose name a file of the same schema already made.
+- a view whose name a file of the same schema already made;
+- a view with the name of a built-in table or view (`events`, `sessions`, `eval_runs`..., in any case): DuckDB reads a bare name in a view's own schema first, so it would change what the other views of the schema read.
 
 Then the views go through two throwaway DuckDB runs, locked as the query is. In the first, DuckDB's own parser must read what follows `AS` as exactly one `SELECT`. In the second, each view is made over empty tables with the query's columns. A view that fails (a column that does not exist, a file it tries to read) is skipped with DuckDB's reason on stderr, and the query runs without it. `--no-views` loads no view file. `--paths` lists, under `views`, each plugin's folder and files, and the reason a plugin is skipped.
 
