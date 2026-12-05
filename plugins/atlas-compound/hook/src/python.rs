@@ -98,3 +98,4 @@ pub const RE_INSTR_POINTER: &str = "gitdir:\\s*(.+?)[/\\\\]\\.git[/\\\\]worktree
 pub const RE_INSTR_SLUG: &str = "[^A-Za-z0-9]";
 pub const INPUT_MAX: usize = 67108864;
 pub const DEADLINE: u64 = 2;
+pub const OPEN_TRIES: usize = 8;

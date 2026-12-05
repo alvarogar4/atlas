@@ -1520,7 +1520,9 @@ def test_files(tmp: Path):
 
 
 def test_concurrency(tmp: Path):
-    """Many processes appending at once: every line whole, the count exact."""
+    """Many processes appending at once, the first ones creating the file together (on macOS an
+    open that creates a file by name in a folder can fail with ENOENT while another one creates
+    it): every line whole, the count exact."""
     folder = tmp / "many"
     folder.mkdir()
     go = folder / "go"
@@ -1531,10 +1533,11 @@ def test_concurrency(tmp: Path):
         "import log_hook\n"
         "from pathlib import Path\n"
         "path, name, go = Path(sys.argv[1]), sys.argv[2], sys.argv[3]\n"
+        "folder = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)\n"  # as the hook opens it: by name in its folder
         "while not os.path.exists(go): time.sleep(0.001)\n"
         "for seq in range(200):\n"
         "    line = json.dumps({'worker': name, 'seq': seq, 'pad': name[0] * (2900 - len(name))}).encode() + b'\\n'\n"
-        "    assert log_hook.append(path, line)\n")
+        "    assert log_hook.append(path.name, line, dir_fd=folder)\n")
     plan = [("a.jsonl", 16), ("b.jsonl", 4), ("c.jsonl", 4), ("d.jsonl", 4)]
     started = [subprocess.Popen([sys.executable, "-I", "-c", worker, str(folder / name), f"{chr(97 + index)}{name[0]}-{index}", str(go)])
                for name, count in plan for index in range(count)]

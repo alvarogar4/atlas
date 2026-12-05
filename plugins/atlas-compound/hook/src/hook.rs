@@ -48,10 +48,19 @@ fn folder_below(data: &str, parts: &[&str]) -> Result<OwnedFd, Abort> {
 
 /// append(): one write on an O_APPEND descriptor, into a regular file of the user's with one name.
 /// The look at the last byte and the write hold an exclusive flock on the file, the one
-/// log_hook.py takes: taken before the size is read, bounded by the deadline.
+/// log_hook.py takes: taken before the size is read, bounded by the deadline. An open that fails
+/// with ENOENT while another hook creates the same file (macOS) is tried again, OPEN_TRIES in all.
 fn append(dir: &OwnedFd, name: &str, line: &[u8]) -> Result<(), Abort> {
     let flags = OFlags::RDWR | OFlags::APPEND | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let fd = openat(dir, as_os(&os(name)?), flags, Mode::from_raw_mode(0o600)).map_err(|_| Abort)?;
+    let name = os(name)?;
+    let mut tries = crate::python::OPEN_TRIES;
+    let fd = loop {
+        match openat(dir, as_os(&name), flags, Mode::from_raw_mode(0o600)) {
+            Ok(fd) => break fd,
+            Err(Errno::NOENT) if tries > 1 => tries -= 1,
+            Err(_) => return Err(Abort),
+        }
+    };
     if !FileType::from_raw_mode(fstat(&fd).map_err(|_| Abort)?.st_mode as _).is_file() { return Ok(()) }
     rustix::fs::flock(&fd, rustix::fs::FlockOperation::LockExclusive).map_err(|_| Abort)?;
     let st = fstat(&fd).map_err(|_| Abort)?;

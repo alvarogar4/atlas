@@ -194,6 +194,7 @@ def python() -> str:
     const("RE_INSTR_SLUG", "&str", rs(i.SLUG.pattern))
     const("INPUT_MAX", "usize", log_hook.INPUT_MAX)
     const("DEADLINE", "u64", log_hook.DEADLINE)
+    const("OPEN_TRIES", "usize", log_hook.OPEN_TRIES)
     return "\n".join(lines) + "\n"
 
 

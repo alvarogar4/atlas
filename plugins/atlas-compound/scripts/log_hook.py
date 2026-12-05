@@ -33,6 +33,7 @@ import log_record
 INPUT_MAX = 64 * 1024 * 1024  # bytes read from stdin; a larger event is not logged
 DEADLINE = 2                  # seconds all of it may take: the session end runs in the foreground
 CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+OPEN_TRIES = 8                # opens of a log file that may fail with ENOENT (see append)
 FOLDER = os.O_RDONLY | os.O_DIRECTORY | CLOEXEC
 
 
@@ -46,8 +47,17 @@ def append(path, line: bytes, dir_fd=None) -> bool:
     never swallows this one. The look at the last byte and the write hold an exclusive flock on
     the file, the one the native hook takes too: without it, a writer that looks while another
     one's line is still being copied in finds no newline at the end and adds one, which leaves
-    an empty line. The lock comes before the size is read; the deadline bounds the wait."""
-    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | CLOEXEC, 0o600, dir_fd=dir_fd)
+    an empty line. The lock comes before the size is read; the deadline bounds the wait. On
+    macOS an open that creates the file by name in its folder fails with ENOENT now and then
+    while another hook creates the same file (the first events of a session): it is tried again,
+    at most OPEN_TRIES times."""
+    for tries in range(OPEN_TRIES, 0, -1):
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | CLOEXEC, 0o600, dir_fd=dir_fd)
+            break
+        except FileNotFoundError:
+            if tries == 1:
+                raise
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             return False
