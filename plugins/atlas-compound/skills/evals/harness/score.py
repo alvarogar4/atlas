@@ -543,6 +543,18 @@ def strings(value):
             yield from strings(item)
 
 
+def summary_source(manifest):
+    """(plugin folder, checkout) the summary goes to: the checkout the run measured, when the
+    config names it and its catalog lists the plugin; a run that records none, the first
+    configured checkout that lists the plugin. None for any other."""
+    if not manifest.get("checkout"):
+        return cc.plugin_source(manifest["plugin"])
+    checkout = Path(manifest["checkout"])
+    configured = checkout.resolve() in {r.resolve() for r in cc.repos()}
+    folder = cc.catalog(checkout).get(manifest["plugin"]) if configured else None
+    return (folder, checkout) if folder else None
+
+
 def write_summary(manifest, spec, rows, failed, comparisons, checks):
     """Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the configured
     checkout, after the feedback tool's scrub, which checks issue text the same way: a blocked hit,
@@ -551,7 +563,7 @@ def write_summary(manifest, spec, rows, failed, comparisons, checks):
     configured checkout lists. Nothing here may stop the report: any failure is a NOT WRITTEN line,
     and the line holds no absolute path and no blocked text."""
     try:
-        source = cc.plugin_source(manifest["plugin"])
+        source = summary_source(manifest)
     except Exception as exc:  # the report and the manifest come first
         return f"NOT WRITTEN: {exc}", f"NOT WRITTEN: {exc}"
     if not source:
@@ -662,6 +674,9 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
         # Nothing to compare: the one version's gates still say whether its trials can be believed.
         checks[manifest["baseline"]] = gates(manifest, rows, failed, manifest["primary"], (manifest["baseline"],), cases_sha)
     derived(out, manifest, spec, rows, failed, comparisons)
+    # What a reader of the derived files checks them against: a complete run has one row of
+    # trials.jsonl per planned trial (`planned`), and each file has the rows and hash written here.
+    written_files = {name: (out / "derived" / name).read_bytes() for name in ("trials.jsonl", "pairs.jsonl")}
     lines = report(manifest, spec, rows, failed, smoke, comparisons)
     if judge:
         lines += judges(out, manifest, {c["id"]: c for c in spec["cases"]}, rows)
@@ -675,6 +690,7 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     tallies = Counter(m["status"] for m in rows + failed if not m.get("synthetic"))
     fields = dict(scored=now(), baseline=manifest["baseline"], primary=manifest["primary"], status=status, complete=done,
                   counts=dict(tallies),
+                  derived={name: dict(rows=data.count(b"\n"), sha256=hashlib.sha256(data).hexdigest()) for name, data in written_files.items()},
                   ended=manifest.get("ended") or (now() if status != "running" else None),
                   verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"],
                                  reason=c["reason"], wins=c["wins"], losses=c["losses"], ties=c["ties"], p=c["p"],

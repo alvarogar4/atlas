@@ -1059,31 +1059,44 @@ def cli_version(agent, scratch=None):
     return text.strip().splitlines()[0] if text.strip() else None
 
 
-def results_root(plugin, create):
-    """<checkout>/.compound/.local/<plugin>/evals/<machine> when a configured checkout holds the
-    plugin (its main checkout's, so a worktree shares it; the state folder for a checkout whose root
-    is the plugin: compound_config.private_base); otherwise compound's own data folder. The machine
-    tag is in the path, so results from several machines merge without one overwriting another."""
+def measured_checkout(plugin, repo=None):
+    """The main checkout a run measures: the one --repo names, else the first configured checkout
+    that lists the plugin; None when there is neither. Two checkouts may list the same plugin (a
+    repository and its fork): the results and the summary go to the one measured, never to the
+    first one the config names."""
+    if repo:
+        return cc.main_checkout(vs.checkout(Path(repo).expanduser()))
     source = cc.plugin_source(plugin)
-    if source:
-        return cc.private_dir(source[1], plugin, "evals", cc.machine(), create=create)
+    return source[1] if source else None
+
+
+def results_root(plugin, create, checkout=None):
+    """<checkout>/.compound/.local/<plugin>/evals/<machine> for the measured checkout (its main
+    checkout's, so a worktree shares it; the state folder for a checkout whose root is the plugin or
+    that no ATLAS_COMPOUND_REPO line names: compound_config.private_base); with no checkout,
+    compound's own data folder. The machine tag is in the path, so results from several machines
+    merge without one overwriting another."""
+    if checkout:
+        return cc.private_dir(checkout, plugin, "evals", cc.machine(), create=create)
     root = cc.data_dir(create=create) / "evals" / cc.safe_name(plugin) / cc.machine()
     if create:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
     return root
 
 
-def default_out(plugin, suite=None, run_id=None):
-    """The results folder of a run. A new run gets a folder no other run has: the second it starts,
-    its suite and a random suffix, made here and never shared. A run id that is given must exist."""
+def default_out(plugin, suite=None, run_id=None, checkout=None):
+    """The results folder of a run in the measured checkout (measured_checkout). A new run gets a
+    folder no other run has: the second it starts, its suite and a random suffix, made here and
+    never shared. A run id that is given must exist."""
+    checkout = checkout or measured_checkout(plugin)
     if run_id:
         if Path(run_id).name != run_id or run_id in (".", ".."):
             raise ValueError(f"Not a run id: {run_id}")
-        folder = results_root(plugin, False) / run_id
+        folder = results_root(plugin, False, checkout) / run_id
         if not folder.is_dir():
             raise ValueError(f"No run {run_id} at {folder}")
         return folder
-    root = results_root(plugin, True)
+    root = results_root(plugin, True, checkout)
     for _ in range(50):
         folder = root / f"{time.strftime('%Y-%m-%d-%H%M%S')}-{suite}-{secrets.token_hex(2)}"
         try:
@@ -1153,7 +1166,7 @@ def check_folders(run, out, unresolved):
         return
     if not run.workspace.is_dir():
         raise ValueError(f"No workspace folder at {run.given_workspace}")
-    if (out or results_root(run.plugin, False)).is_relative_to(run.workspace):
+    if (out or results_root(run.plugin, False, measured_checkout(run.plugin, run.repo))).is_relative_to(run.workspace):
         raise ValueError("Keep the results folder outside the workspace: pass --out (the agents must not find earlier results)")
     for item in unresolved:
         if any(overlaps(Path(path), run.workspace) for path in item["paths"]):
@@ -1189,6 +1202,7 @@ def plan_run(run):
     run.env = {key: suites.fill(value, run.workspace) for key, value in run.spec["env"].items()}
     source = cc.plugin_source(run.plugin)
     run.source_repo = vs.checkout(run.repo) if run.repo else (source[1] if source else None)
+    run.checkout = measured_checkout(run.plugin, run.repo)
     if run.workspace:
         for key, root in ((run.cases_given, run.given_workspace), (run.cases_path, run.workspace)):
             if key.is_relative_to(root):
@@ -1356,6 +1370,7 @@ def execute(run, journal, stop):
            started=old.get("started") or now(), ended=None, error=None, versions=recorded, baseline=run.baseline,
            primary=run.primary, agents=agents, cases=len(run.cases), plan=plan, planned=len(plan),
            cases_path=str(run.cases_path), disabled=run.off, work=str(run.work), counts=counts(run.out, plan),
+           checkout=str(run.checkout) if run.checkout else None,
            user_skill_copies=[*old.get("user_skill_copies", []), *(c for c in copies if c not in old.get("user_skill_copies", []))],
            versions_changed=None, cases_sha256_end=None, **fixed)
 
@@ -1482,7 +1497,8 @@ def main(argv=None):
         if unresolved:
             LOG.error("%d interrupted run%s could not be cleaned up: see above", len(unresolved), "" if len(unresolved) == 1 else "s")
         return 1 if unresolved else 0
-    out = args.out.expanduser().resolve() if args.out else default_out(args.plugin, run_id=args.resume) if args.resume else None
+    out = (args.out.expanduser().resolve() if args.out else
+           default_out(args.plugin, run_id=args.resume, checkout=measured_checkout(args.plugin, args.repo)) if args.resume else None)
     planned_before = False
     if args.cleanup:
         if not out.is_dir():
@@ -1498,7 +1514,7 @@ def main(argv=None):
             args.cases_given = suites.find_cases(args.cases)
             plan_run(args)
             planned_before = True
-            out = default_out(args.plugin, args.spec["suite"]) if out is None else out
+            out = default_out(args.plugin, args.spec["suite"], checkout=args.checkout) if out is None else out
             out.mkdir(mode=0o700, parents=True, exist_ok=True)
     args.out = out
     if out.stat().st_uid != os.getuid():

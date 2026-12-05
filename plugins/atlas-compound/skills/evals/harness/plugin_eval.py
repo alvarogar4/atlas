@@ -284,7 +284,7 @@ def main(argv=None):
         cc.ensure_ignored(out)
         out.mkdir(mode=0o700, parents=True, exist_ok=True)
     else:
-        out = harness.default_out(args.plugin, SUITE)
+        out = harness.default_out(args.plugin, SUITE, checkout=harness.measured_checkout(args.plugin, args.repo))
     args.out = out
     out.chmod(0o700)
     with (out / ".lock").open("a") as lock:

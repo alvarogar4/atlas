@@ -2342,6 +2342,11 @@ def results_paths(tmp, repo, base, env):
     check((re.search(r"-berth-log-[0-9a-f]{4}$", made.name) is not None, manifest["run_id"], result.stderr.count("Starting "), manifest["cases_path"]),
           (True, made.name, 4, str(tmp / "private-cases/berth/cases.json")), "a run with no --out lands in the plugin's private folder, named after its suite")
     check(manifest["agents"], dict(claude=dict(cli="fixture", model="opus", model_id="fixture-model")), "the model id the CLI reported is kept")
+    trials_file = (made / "derived/trials.jsonl").read_bytes()
+    check((manifest["planned"], len(manifest["plan"]), manifest["derived"]["trials.jsonl"]),
+          (2, 2, dict(rows=2, sha256=hashlib.sha256(trials_file).hexdigest())),
+          "the manifest says how many trials were planned, and the rows and hash of each derived file")
+    check(manifest["derived"]["pairs.jsonl"]["sha256"], hashlib.sha256((made / "derived/pairs.jsonl").read_bytes()).hexdigest(), "pairs.jsonl too")
     summary = repo / "plugins/pier-notes/.compound/evals/results" / f"{made.name}.json"
     check((run.git(repo, "status", "--porcelain", "--untracked-files=all", "--", "plugins"), agents.load_json(summary)["run_id"]),
           (f"?? plugins/pier-notes/.compound/evals/results/{made.name}.json", made.name),
@@ -2352,6 +2357,24 @@ def results_paths(tmp, repo, base, env):
           (0, 2, dict(ok=2)), "--resume continues that run: only the smoke checks run again")
     gone = subprocess.run(cmd + ["--resume", "2030-01-01-0000-gone"], cwd=tmp, env=env, capture_output=True, text=True)
     check((gone.returncode != 0, "No run 2030-01-01-0000-gone" in gone.stderr), (True, True), "--resume of an unknown run id stops")
+    # Two checkouts list the plugin (a repository and its fork): --repo picks the one measured, and its results and
+    # summary go there, never to the first checkout the config names.
+    fork = tmp / "fork-repo"
+    seed_repo(fork, "fork, ")
+    config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_COMPOUND_REPO={fork}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
+    before, kept = set(root.iterdir()), set((repo / "plugins/pier-notes/.compound").rglob("*"))
+    result = subprocess.run(cmd + ["--repo", fork], cwd=tmp, env=env, capture_output=True, text=True)
+    forked = fork / ".compound/.local/pier-notes/evals/box-a"
+    made, = forked.iterdir()
+    manifest = agents.load_json(made / "manifest.json")
+    check((result.returncode, manifest["checkout"], manifest["complete"], set(root.iterdir()) == before,
+           set((repo / "plugins/pier-notes/.compound").rglob("*")) != kept,
+           (fork / "plugins/pier-notes/.compound/evals/results" / f"{made.name}.json").is_file()), (0, str(fork), True, True, False, True),
+          f"the fork's run and summary go to the fork, nothing to the first checkout: {result.stderr[-300:]}")
+    result = subprocess.run(cmd + ["--repo", fork, "--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, result.stderr.count("Starting ")), (0, 2), "--resume with --repo finds the run in that checkout")
+    shutil.rmtree(fork)
+    config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
     # The configured source itself as a path version: the
     # version is a copy, and the results the run writes, in the ignored .compound/.local/, never change what it tests.
     source = repo / "plugins/pier-notes"
