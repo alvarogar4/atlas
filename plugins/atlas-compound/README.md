@@ -56,7 +56,7 @@ Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `
 
 | Key | What it holds |
 | --- | --- |
-| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout. Feedback, improvements and eval results for a plugin go to the checkout whose catalog lists it, and its issues to that checkout's GitHub remote |
+| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout. Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it: its issues go to that checkout's GitHub remote, its private entries and eval runs to the state folder (see below), never into the checkout |
 | `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: made from the host name. It never appears in an issue or a pull request |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on. Anything else, or no line, is off |
 | `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it when it turns the log on, after checking that Git would not commit it; the log hook never starts Git. Unset: `~/.local/state/atlas/compound` |

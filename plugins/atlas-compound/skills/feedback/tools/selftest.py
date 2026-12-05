@@ -1470,7 +1470,7 @@ def main():
             check((out.returncode, "NOT PREPARED" in out.stdout, "git does not ignore it" in out.stdout, "ready" in out.stdout), (1, True, True, False),
                   f"check --prepare: a data folder that git would offer for a commit is refused ({name})")
         config("box-a7", f"ATLAS_COMPOUND_REPO={other}")
-        check(f"configured checkouts are folders named `market`" in run("check", cwd=tmp).stdout, True,
+        check("configured checkouts are folders named `market`" in run("check", cwd=tmp).stdout, True,
               "check warns about two checkouts that would share one private folder")
         config()
         gh_state(reset=True, auth=False)
