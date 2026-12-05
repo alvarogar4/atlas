@@ -31,7 +31,7 @@ agy plugin install /path/to/atlas/plugins/atlas-compound
 agy plugin enable atlas-compound
 ```
 
-The plugin carries its own Antigravity manifest and hooks file in `.antigravity-plugin/`. `agy plugin import` also brings over a plugin that Claude Code installed, with its skills and hooks. Then ask the agent to set up atlas-compound. The `install` and `enable` commands are taken from Antigravity's documentation (checked 2026-12-05) and have not been tried here.
+The plugin carries its own Antigravity manifest, `.antigravity-plugin/plugin.json`, and hooks file, `hooks.json` at its root. `agy plugin import` also brings over a plugin that Claude Code installed, with its skills and hooks. Then ask the agent to set up atlas-compound. The `install` and `enable` commands are taken from Antigravity's documentation (checked 2026-12-05) and have not been tried here.
 
 | Needs | For |
 | --- | --- |

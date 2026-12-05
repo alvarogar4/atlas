@@ -11,6 +11,8 @@
 #
 # It prints nothing (Grok shows a PostToolUse hook's output to the model; Claude Code and Codex
 # add a SessionStart or UserPromptSubmit hook's output to the conversation) and always exits 0.
+# Antigravity reads a PreToolUse hook's output as a decision, and an empty object `{}` denies the
+# call: the plugin's hooks.json hooks no PreToolUse, and a logging hook prints nothing.
 
 # The hook runs in whatever folder the agent is working in. Nothing here may depend on that
 # folder: the config and this script's other half are reached by absolute path only. The key is
