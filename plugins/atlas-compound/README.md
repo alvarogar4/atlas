@@ -33,11 +33,11 @@ Inside a session, once the marketplace is added: `/plugin install atlas-compound
 
 ## What leaves your computer
 
-Two things, and only when you run the skill that makes them: the GitHub issue that `feedback` creates and the pull request that `improve` opens, both through `gh` in the repository of the plugin they are about. `status` and `improve` also read that repository's issues.
+Three things, and only when you run the skill that makes them, all to the GitHub repository of the plugin they are about: the issue that `feedback` creates through `gh`; the branch that `improve` pushes with git, whose commits carry the author and committer name and email your git configuration gives them, like any commit you push; and the pull request that `improve` then opens through `gh`. `status` and `improve` also read that repository's issues and pull requests.
 
 Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok), which talk to their own services as they do in any session. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
 
-The issue and the pull request carry nothing private. A tool checks the text before anything is created and blocks on home folders, email addresses, tokens, ids, addresses and the words of your own private list; then the agent checks it against a written list. When the repository is not private, the text is shown to you first and nothing is posted until you say yes.
+The issue, the commits and the pull request carry nothing private. A tool checks every text exactly as it is sent (the issue, each commit's message, the lines it adds and its file names, the branch name, the pull request) and blocks on home folders, email addresses, tokens and credential fields, ids, addresses and the words of your own private list; a file it cannot read as text stops the push. Then the agent checks the text against a written list. When the repository is not private, what would go out is shown to you first, and nothing is sent until you say yes to exactly that.
 
 ## Configuration
 
