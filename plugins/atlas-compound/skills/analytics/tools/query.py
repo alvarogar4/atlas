@@ -6,6 +6,7 @@
     query.sh --since 2030-01 "..."      read the log from that month on (a large log loads faster)
     query.sh --paths                    what is read: folders, files, machines, view files (JSON)
     query.sh --no-views "..."           load no view file of a plugin or of your own
+    query.sh --timeout 600 "..."        stop DuckDB after that many seconds (default 300)
 
 Every call starts DuckDB in memory, loads the files that are there at that moment and throws the
 database away: there is no database file to keep, so nothing to lock and nothing to rebuild when
@@ -14,8 +15,10 @@ cannot read or write a file, load an extension, run a shell command or reach the
 SQL goes to DuckDB on its standard input, never as an argument. What a query writes is a private
 work folder in the temp folder (the tables' rows, DuckDB's own home and temp files), removed when
 it ends, and by the next query if a killed one left it: only a folder that holds the mark a query
-writes in its own folder first. Nothing leaves this computer. The tables and views are described
-in ../reference/schema.md, and so are the views a plugin or you can add, loaded after the lock.
+writes in its own folder first. DuckDB runs in a process group of its own, killed when the query
+ends, however it ends, and after --timeout seconds. Nothing leaves this computer. The tables and
+views are described in ../reference/schema.md, and so are the views a plugin or you can add,
+loaded after the lock.
 """
 import sys
 
@@ -668,6 +671,7 @@ ALL_STATEMENTS = 1024       # statements read in all
 PLACE_BYTES = 1024 * 1024   # bytes of view files read per folder: each is split in Python, so the bytes cost time too
 ALL_BYTES = 4 * 1024 * 1024  # bytes of view files read in all
 CHECK_SECONDS = 20          # each check run of the views: past it, no view is loaded
+QUERY_SECONDS = 300         # the query's own DuckDB run: past it, DuckDB is stopped (--timeout changes it)
 NOTES = []                  # what was not loaded of the view files, said on stderr
 ACCEPTED = "only `CREATE [OR REPLACE] VIEW <name> AS SELECT ...` (or `AS WITH ...`) is loaded, with <name> one plain name"
 
@@ -870,11 +874,10 @@ def check_run(binary: str, work: Path, init: str, sql: str) -> tuple:
     path = work / "check.sql"
     path.write_text(init, encoding="utf-8")
     try:
-        done = subprocess.run([binary, "-init", str(path), "-list", ":memory:"], input=sql, env=child_env(work), cwd=work,
-                              capture_output=True, encoding="utf-8", errors="replace", timeout=CHECK_SECONDS)
+        _, out, err = duckdb([binary, "-init", str(path), "-list", ":memory:"], sql, work, CHECK_SECONDS)
     except subprocess.TimeoutExpired:
         return "", f"the check took over {CHECK_SECONDS} second(s)"
-    return done.stdout, done.stderr
+    return out, err
 
 
 def tagged(out: str, token: str):
@@ -971,6 +974,49 @@ def child_env(work: Path) -> dict:
     return dict({key: os.environ[key] for key in keep if key in os.environ}, HOME=str(work), TMPDIR=str(work / "tmp"))
 
 
+# How DuckDB starts: in a process group of its own, through this short Python program. It forks a
+# watcher, then becomes DuckDB. The watcher waits on a pipe whose only write end the query holds,
+# and kills the group when that end closes: when the query ends, however it ends, a kill -9 too.
+GUARD = """import os, signal, sys
+fd = int(sys.argv[1])
+if os.fork() == 0:
+    try:
+        null = os.open(os.devnull, os.O_RDWR)
+        for n in (0, 1, 2):
+            os.dup2(null, n)
+        while os.read(fd, 1):
+            pass
+        os.killpg(0, signal.SIGKILL)
+    finally:
+        os._exit(0)
+os.close(fd)
+os.execv(sys.argv[2], sys.argv[2:])
+"""
+
+
+def duckdb(argv: list, sql: str, work: Path, seconds: float) -> tuple:
+    """(exit status, stdout, stderr) of DuckDB run as `argv`, with `sql` on its input. Past
+    `seconds`, or when anything stops the query first (an error, a signal), its whole process group
+    is killed before the query goes on: subprocess.TimeoutExpired in the first case."""
+    lifeline, held = os.pipe()  # neither end is inherited: the guard gets `lifeline` by pass_fds
+    proc = None
+    try:
+        proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", GUARD, str(lifeline), *argv], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child_env(work), cwd=work, encoding="utf-8",
+                                errors="replace", start_new_session=True, pass_fds=(lifeline,))
+        out, err = proc.communicate(sql, timeout=seconds)
+        return proc.returncode, out, err
+    finally:
+        if proc is not None and proc.returncode is None:  # not reaped yet, so its group id is still its own
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.communicate()
+        os.close(lifeline)
+        os.close(held)
+
+
 def quiet(stderr: str) -> str:
     """DuckDB's messages without the lines it adds about itself (the init file it loaded, a hint
     about its own options) and without color codes."""
@@ -989,7 +1035,8 @@ def sweep(temp: Path) -> None:
     """Remove the work folders that earlier queries left behind when they were killed: this
     user's, in the temp folder, named after a process that is no longer running, and holding the
     mark a query writes in its own folder (a regular file of this user's). A folder that only has
-    the name is never removed."""
+    the name is never removed. A DuckDB still running from one of them is stopped first."""
+    stale = []
     for folder in temp.glob(WORK + "*"):
         pid = re.match(re.escape(WORK) + r"(\d+)-", folder.name)
         try:
@@ -1001,9 +1048,34 @@ def sweep(temp: Path) -> None:
                 continue
             os.kill(int(pid.group(1)), 0)
         except ProcessLookupError:
-            shutil.rmtree(folder, ignore_errors=True)
+            stale.append(folder)
         except (OSError, ValueError):
             continue
+    if stale:
+        stop_leftovers(stale)
+    for folder in stale:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def stop_leftovers(folders: list) -> None:
+    """Kill the processes of this user's whose `-init` file is inside one of `folders`: a DuckDB
+    (and its watcher) that a killed query left running. That file is how a query starts DuckDB,
+    and each folder is a marked work folder of a query that has ended, so they are this tool's."""
+    try:
+        listed = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,uid=,args="], capture_output=True, text=True, errors="replace",
+                                timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return
+    starts = tuple(f" -init {folder}{os.sep}" for folder in folders)
+    for line in listed.splitlines():
+        fields = line.split(None, 2)
+        if len(fields) < 3 or not fields[0].isdigit() or fields[1] != str(os.getuid()) or int(fields[0]) == os.getpid():
+            continue
+        if any(start in " " + fields[2] for start in starts):
+            try:
+                os.kill(int(fields[0]), signal.SIGKILL)
+            except OSError:
+                pass
 
 
 def ended(signum, frame):
@@ -1011,12 +1083,12 @@ def ended(signum, frame):
     raise SystemExit(128 + signum)
 
 
-def run(sql: str, output: str, since, views: bool = True) -> int:
+def run(sql: str, output: str, since, views: bool = True, seconds: float = QUERY_SECONDS) -> int:
     found = sources()
     binary = duckdb_path()
     temp = Path(tempfile.gettempdir())
     sweep(temp)
-    for signum in (signal.SIGTERM, signal.SIGHUP):
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, ended)
     work = make_work(temp)
     try:
@@ -1028,13 +1100,16 @@ def run(sql: str, output: str, since, views: bool = True) -> int:
         loaded = checked_views(binary, work, found, rows, since, view_candidates(view_places(found))) if views else []
         init.write_text(init_sql(found, rows, since, work, loaded), encoding="utf-8")
         # The SQL goes on stdin: as an argument, SQL that looks like an option would be read as one.
-        done = subprocess.run([binary, "-init", str(init), f"-{output}", "-bail", ":memory:"], input=sql, env=child_env(work),
-                              cwd=work, capture_output=True, encoding="utf-8", errors="replace")
-        sys.stdout.write(done.stdout)
-        errors = quiet(done.stderr)
+        try:
+            status, out, err = duckdb([binary, "-init", str(init), f"-{output}", "-bail", ":memory:"], sql, work, seconds)
+        except subprocess.TimeoutExpired:
+            raise Stop(f"The query ran past {seconds:g} seconds and DuckDB was stopped. Read less of the log (--since), "
+                       "or give it more time (--timeout).", 124) from None
+        sys.stdout.write(out)
+        errors = quiet(err)
         if errors:
             print(errors, file=sys.stderr)
-        return done.returncode
+        return status
     finally:
         shutil.rmtree(work, ignore_errors=True)
         report_skipped()
@@ -1084,9 +1159,13 @@ def main(argv: list) -> int:
     p.add_argument("--since", metavar="YYYY-MM", help="read the log from this month on")
     p.add_argument("--paths", action="store_true", help="print what is read, as JSON, and stop")
     p.add_argument("--no-views", action="store_true", help="load no view file, of a plugin or your own")
+    p.add_argument("--timeout", metavar="SECONDS", type=float, default=QUERY_SECONDS,
+                   help=f"stop DuckDB when the query runs longer (default {QUERY_SECONDS})")
     args = p.parse_args(argv)
     if args.since and not MONTH.match(args.since):
         raise Stop("--since takes a month: YYYY-MM")
+    if not (math.isfinite(args.timeout) and args.timeout > 0):
+        raise Stop("--timeout takes a number of seconds above 0")
     if args.paths:
         print(json.dumps(paths(), indent=2))
         return 0
@@ -1097,7 +1176,7 @@ def main(argv: list) -> int:
     # program, `.output` writes a file. Only SQL goes through. (DuckDB is in safe mode as well.)
     if re.search(r"(?m)^\s*\.", sql) or "\0" in sql:
         raise Stop("A line of the SQL starts with a dot: DuckDB shell commands are not run here, only SQL.")
-    return run(sql, args.output or "markdown", args.since, not args.no_views)
+    return run(sql, args.output or "markdown", args.since, not args.no_views, args.timeout)
 
 
 if __name__ == "__main__":

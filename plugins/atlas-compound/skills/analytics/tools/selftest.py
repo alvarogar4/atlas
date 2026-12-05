@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -75,6 +76,43 @@ def check(actual, expected, label):
     if actual != expected:
         raise AssertionError(f"{label}: expected {expected!r}, got {actual!r}")
     checks += 1
+
+
+def duckdb_left(folder: Path) -> list:
+    """The processes still running whose command line names DuckDB and a path inside `folder`:
+    a DuckDB (or its watcher) that a query run from this folder left behind."""
+    listed = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,args="], capture_output=True, text=True, errors="replace", timeout=30).stdout
+    return [line.strip()[:300] for line in listed.splitlines() if "duckdb" in line and f"{folder}{os.sep}" in line]
+
+
+def gone_within(found, seconds: float) -> bool:
+    """Whether `found()` comes back empty within `seconds`."""
+    until = time.monotonic() + seconds
+    while found():
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+def no_duckdb_left(folder: Path, label: str) -> None:
+    """Fail when a DuckDB started from inside `folder` is still running, after killing it: no test
+    may leave one behind, passed or failed."""
+    left = duckdb_left(folder)
+    for line in left:
+        try:
+            os.kill(int(line.split()[0]), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
+    check(left, [], f"no DuckDB is left running after {label}")
+
+
+def guarded(tmp: Path, test, *args):
+    """Run one test, then check that it left no DuckDB running, whether it passed or failed."""
+    try:
+        return test(*args)
+    finally:
+        no_duckdb_left(tmp, test.__name__)
 
 
 def tree(folder: Path) -> dict:
@@ -1437,19 +1475,70 @@ def test_work(tmp: Path):
     check((where.startswith(str(world.temp / query.WORK)), where.endswith("/tmp"), Path(where).exists()), (True, True, False),
           "DuckDB's temp files go to the query's work folder, removed at the end")
     check(list(world.temp.iterdir()), [], "a query removes the work folder a killed query left, and its own")
-    slow = subprocess.Popen([sys.executable, "-I", str(HERE / "query.py"), "SELECT sum(hash(i)) FROM range(1000000000000) t(i)"],
-                            env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=world.root)
-    until = time.monotonic() + 60
-    while not list(world.temp.glob(f"{query.WORK}{slow.pid}-*/init.sql")) and time.monotonic() < until:
-        time.sleep(0.05)
-    time.sleep(0.5)
-    slow.terminate()
-    check((slow.wait(timeout=60), list(world.temp.glob(f"{query.WORK}{slow.pid}-*"))), (128 + 15, []),
-          "a query ended by a signal removes its work folder")
-    if shutil.which("pgrep"):
-        time.sleep(0.2)
-        check(subprocess.run(["pgrep", "-f", f"{query.WORK}{slow.pid}-"], capture_output=True).returncode, 1,
-              "and its DuckDB ends with it")
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGKILL):
+        slow = subprocess.Popen([sys.executable, "-I", str(HERE / "query.py"), "SELECT sum(hash(i)) FROM range(1000000000000) t(i)"],
+                                env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=world.root)
+        until = time.monotonic() + 60
+        while not list(world.temp.glob(f"{query.WORK}{slow.pid}-*/init.sql")) and time.monotonic() < until:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        slow.send_signal(signum)
+        status = slow.wait(timeout=60)
+        if signum != signal.SIGKILL:  # a killed query cannot clean up: the next query's sweep does
+            check((status, list(world.temp.glob(f"{query.WORK}{slow.pid}-*"))), (128 + signum, []),
+                  f"a query ended by signal {signum} removes its work folder")
+        check(gone_within(lambda: duckdb_left(world.temp), 10), True, f"and its DuckDB ends with it (signal {signum})")
+    world.rows("SELECT 1")  # its sweep removes the killed query's work folder
+    check(list(world.temp.iterdir()), [], "the next query removes the folder a killed query left")
+
+
+def test_timeout(tmp: Path):
+    """A DuckDB that never finishes is stopped at the deadline, and nothing of it is left. A named
+    pipe handed to DuckDB's read_json blocks it in open() while its other threads spin, waiting for
+    that file, for as long as nothing writes to the pipe: a test killed while it waited left such
+    DuckDBs running for hours. log_files() keeps a pipe out; here one is handed to DuckDB past that
+    check, as a pipe swapped in after the check would be."""
+    world = World(tmp, "timeout")
+    Log(world.data, "laptop").add(time.time() - DAY, claude("99999999-aaaa-4bbb-8ccc-000000000009", "UserPromptSubmit", "/w", prompt="x"))
+    month = next((world.data / "logs" / "laptop").iterdir())
+    os.mkfifo(month / "pipe.jsonl")
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import query; real = query.log_files\n"
+                           "query.log_files = lambda logs, since=None: real(logs, since) + [('laptop', sys.argv[2], 'pipe.jsonl', 0)]\n"
+                           "try:\n    sys.exit(query.main(['--timeout', '2', '--json', 'SELECT count(*) AS n FROM events']))\n"
+                           "except query.Stop as exc:\n    sys.exit(print(exc, file=sys.stderr) or exc.status)", str(HERE), month.name],
+                          env=world.env(), capture_output=True, text=True, timeout=90, cwd=world.root)
+    check((done.returncode, done.stdout, "ran past 2 seconds" in done.stderr, time.monotonic() - started < 30), (124, "", True, True),
+          "a query past its deadline: DuckDB is stopped, one line says so, status 124")
+    check((list(world.temp.iterdir()), duckdb_left(world.temp)), ([], []), "nothing of it is left: no work folder, no DuckDB")
+    check(world.run("--timeout", "0", "SELECT 1").returncode, 2, "--timeout wants a number of seconds above 0")
+    check(world.rows("SELECT 1 AS one"), [{"one": 1}], "a query within its deadline answers")
+
+
+def test_sweep_duckdb(tmp: Path):
+    """A DuckDB that a killed query left running is stopped by the next query's sweep, only when its
+    -init file is in a marked work folder of a query that has ended."""
+    world = World(tmp, "sweep-duckdb")
+    gone = subprocess.Popen([sys.executable, "-I", "-c", "pass"])
+    gone.wait()
+    marked, unmarked = world.temp / f"{query.WORK}{gone.pid}-x1", world.temp / f"{query.WORK}{gone.pid}-x2"
+    elsewhere = world.root / "elsewhere"
+    for folder in (marked, unmarked, elsewhere):
+        folder.mkdir()
+        (folder / "init.sql").write_text("", encoding="utf-8")
+    (marked / query.MARK).write_text("")
+    left = {folder: subprocess.Popen([shutil.which("duckdb"), "-init", str(folder / "init.sql"), ":memory:"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for folder in (marked, unmarked, elsewhere)}
+    try:
+        time.sleep(0.5)  # each waits for SQL on its input
+        world.rows("SELECT 1")
+        check([left[f].wait(timeout=10) if f == marked else left[f].poll() for f in (marked, unmarked, elsewhere)],
+              [-signal.SIGKILL, None, None], "the sweep kills a DuckDB running from a stale marked work folder, and no other")
+        check(sorted(p.name for p in world.temp.iterdir()), [unmarked.name], "and removes that folder")
+    finally:
+        for proc in left.values():
+            proc.kill()
+            proc.wait()
 
 
 def replay_captures(folder: Path, tmp: Path, queries: list):
@@ -1566,21 +1655,22 @@ def main(argv: list):
         test_refusals(tmp)
         skipped += test_pull(tmp)
         if shutil.which("duckdb"):
-            test_locked_duckdb(tmp)
-            test_views(tmp)
-            test_view_names(tmp)
-            test_view_owner(tmp)
-            test_view_deadline(tmp)
-            test_empty(tmp, queries)
-            world, other = test_generated(tmp, queries, time.time())
-            test_newer(world, tmp)
-            skipped += test_merge(world, other, queries)
-            test_edges(tmp, queries)
-            test_broken(tmp)
-            test_eval_machines(tmp, queries)
-            test_work(tmp)
-            if argv[:1] == ["--captures"] and len(argv) == 2:
-                replayed = replay_captures(Path(argv[1]).resolve(), tmp, queries)
+            try:  # every test that starts DuckDB is followed by a check that none of it is left
+                for test in (test_locked_duckdb, test_views, test_view_names, test_view_owner, test_view_deadline):
+                    guarded(tmp, test, tmp)
+                guarded(tmp, test_empty, tmp, queries)
+                world, other = guarded(tmp, test_generated, tmp, queries, time.time())
+                guarded(tmp, test_newer, world, tmp)
+                skipped += guarded(tmp, test_merge, world, other, queries)
+                guarded(tmp, test_edges, tmp, queries)
+                for test in (test_broken, test_timeout, test_sweep_duckdb):
+                    guarded(tmp, test, tmp)
+                guarded(tmp, test_eval_machines, tmp, queries)
+                guarded(tmp, test_work, tmp)
+                if argv[:1] == ["--captures"] and len(argv) == 2:
+                    replayed = guarded(tmp, replay_captures, Path(argv[1]).resolve(), tmp, queries)
+            finally:
+                no_duckdb_left(tmp, "the whole run")
         else:
             skipped += 1
         check([p.name for p in (tmp / "home").iterdir()], [], "nothing was written to the home folder")
