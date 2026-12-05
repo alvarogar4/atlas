@@ -1078,6 +1078,8 @@ def test_copies(native: Path, tmp: Path):
 # --- main ------------------------------------------------------------------------------------------
 
 def main(argv: list):
+    if sys.version_info[:2] != (3, 13):  # the log hook runs on 3.13 alone, and the native tables are 3.13's
+        sys.exit(f"hook/selftest.py: run it with Python 3.13, not {sys.version_info[0]}.{sys.version_info[1]}")
     fuzz = int(argv[argv.index("--fuzz") + 1]) if "--fuzz" in argv else 1500
     seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else random.randrange(10 ** 6)
     global KEEP_GOING

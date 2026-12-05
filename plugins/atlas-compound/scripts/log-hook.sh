@@ -67,9 +67,12 @@ done < "$cfg"
 # on is not (Python finds nothing to read and logs nothing), so no event is logged twice.
 plugin=${here%/*}
 version=
-while IFS= read -r line || [ -n "$line" ]; do
-  case "$line" in *'"version"'*:*) version=${line#*'"version"'}; version=${version#*\"}; version=${version%%\"*}; break ;; esac
-done < "$plugin/.claude-plugin/plugin.json"
+manifest="$plugin/.claude-plugin/plugin.json"
+if [ -f "$manifest" ]; then  # a regular file only: a named pipe there would make the read wait
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *'"version"'*:*) version=${line#*'"version"'}; version=${version#*\"}; version=${version%%\"*}; break ;; esac
+  done < "$manifest"
+fi
 case "$version" in ''|*[!0-9A-Za-z.+-]*) version= ;; esac
 cache=${XDG_CACHE_HOME:-}
 case "$cache" in /*) ;; *) cache="$HOME/.cache" ;; esac

@@ -1,7 +1,7 @@
 """Writes the two generated files of the native hook from the Python it ports.
 
-    uv run --no-project --quiet python -I gen.py           write src/tables.rs and src/python.rs
-    uv run --no-project --quiet python -I gen.py --check   exit 1 when either file differs
+    uv run --no-project --no-config --python 3.13 --quiet python -I gen.py           write src/tables.rs and src/python.rs
+    uv run --no-project --no-config --python 3.13 --quiet python -I gen.py --check   exit 1 when either file differs
 
 src/tables.rs holds the character tables of this Python: the log hook's modules read text with
 str methods and the `re` module, whose answers come from the interpreter's Unicode tables (what
@@ -18,6 +18,8 @@ modules that was not carried over, is noticed.
 import sys
 
 sys.dont_write_bytecode = True
+if sys.version_info[:2] != (3, 13):  # the tables are this Python's, and the hook runs on 3.13
+    sys.exit(f"gen.py: run it with Python 3.13, not {sys.version_info[0]}.{sys.version_info[1]}: uv run --no-project --no-config --python 3.13 --quiet python -I gen.py")
 
 import _sre
 import unicodedata
