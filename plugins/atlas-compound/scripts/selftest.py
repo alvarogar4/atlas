@@ -1623,6 +1623,11 @@ def test_copies(tmp: Path):
         claude_record(home, {k: copies[k] for k in ("old",)}, {"old": True})
         check(aside("dev"), False, "a copy the record does not show, newer than the one it shows: writes")
         check(aside("old"), False, "and the one it shows writes too: it cannot know (a documented limit)")
+        update = make_copies(tmp / "copies-update", {"cache": "1.0.0"})["cache"][1].parent  # cache/<mkt>/atlas-compound/
+        shutil.copytree(copies["new"][1], update / "1.2.0")
+        claude_record(home, {"old": copies["old"], "new": ("1.2.0", update / "1.2.0")}, {"old": True, "new": True})
+        check(lc.steps_aside(event, "claude", str(update / "1.0.0")), False,
+              "claude: an update beside this copy's folder is the same install: a session still on the old one keeps logging")
         claude_record(home, {"old": copies["old"], "new": ("1.2.0", tmp / "copies" / "gone")}, {"old": True, "new": True})
         check(aside("old"), False, "claude: a record whose folder is gone is no copy: the running one writes")
         claude_record(home, {"old": copies["old"], "new": ("0.1.0", copies["new"][1])}, {"old": True, "new": True})

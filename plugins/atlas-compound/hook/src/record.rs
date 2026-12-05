@@ -381,7 +381,7 @@ fn tail_lines(path: Option<&V>, limit: i64, entire: bool) -> Result<Vec<Vec<u8>>
     let mut data = vec![0u8; limit as usize];
     let Ok(n) = rustix::io::pread(&fd, &mut data, start) else { return Ok(vec![]) };
     data.truncate(n);
-    if entire && n as i64 != st.st_size as i64 { return Ok(vec![]) }
+    if entire && (n as i64) < st.st_size as i64 { return Ok(vec![]) }
     let mut lines: Vec<&[u8]> = data.split(|&b| b == b'\n').collect();
     if start > 0 { lines.remove(0); }
     Ok(lines.into_iter().rev().filter(|l| l.iter().any(|b| !b" \t\n\r\x0b\x0c".contains(b))).map(|l| l.to_vec()).collect())

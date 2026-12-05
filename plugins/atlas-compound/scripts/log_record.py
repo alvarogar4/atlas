@@ -446,7 +446,7 @@ def tail_lines(path, limit=TAIL, entire=False):
             return []
         start = max(0, info.st_size - limit)
         data = os.pread(fd, limit, start)
-        if entire and len(data) != info.st_size:
+        if entire and len(data) < info.st_size:
             return []  # a part of the file would undercount what it adds up
     except OSError:
         return []

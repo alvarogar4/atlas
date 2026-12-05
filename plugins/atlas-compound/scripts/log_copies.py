@@ -1,14 +1,15 @@
 """Which copy of atlas-compound logs an event, when an agent runs more than one.
 
-An agent with two enabled copies of the plugin (two marketplaces, a user and a project install,
-an update next to the old version) runs the hook of each copy for every event. Each copy reads
+An agent with two enabled copies of the plugin (two marketplaces, a user and a project install
+from another source) runs the hook of each copy for every event. Each copy reads
 the agent's own record of the copies it runs and steps aside when another one is newer: the copy
 with the highest version writes, and of two with the same version, the one whose folder's real
 path sorts first. The records are a few small files, read at every event:
 
 - Claude Code, and Grok, which runs the plugins Claude Code installed: plugins/installed_plugins.json
-  in ${CLAUDE_CONFIG_DIR:-~/.claude} (a copy's version is read from its folder's manifest, and a
-  folder that is gone is no copy), then `enabledPlugins` in that folder's settings.json and in
+  in ${CLAUDE_CONFIG_DIR:-~/.claude} (a copy's version is read from its folder's manifest, a
+  folder that is gone is no copy, and a folder beside this copy's own is this install updated: a
+  session that started before the update still runs this one), then `enabledPlugins` in that folder's settings.json and in
   the project's .claude/settings.json and .claude/settings.local.json (the project is
   CLAUDE_PROJECT_DIR, else the event's folder). The settings are read only when the record names
   a copy in another folder.
@@ -97,8 +98,9 @@ def claude_copies(event: dict, me: str) -> list:
     found = []
     for key, entry in entries:
         path = entry.get("installPath")
-        if isinstance(path, str) and path.startswith("/"):
-            found.append((key, entry, os.path.realpath(path)))
+        real = os.path.realpath(path) if isinstance(path, str) and path.startswith("/") else None
+        if real is not None and not (real != me and os.path.dirname(real) == os.path.dirname(me)):
+            found.append((key, entry, real))  # a folder beside this one is the same install, updated: one of them runs
     if all(path == me for *_, path in found):
         return []  # no copy in another folder: nothing to compare, no settings to read
     project = os.environ.get("CLAUDE_PROJECT_DIR")

@@ -993,6 +993,12 @@ def test_copies(native: Path, tmp: Path):
     box = base.Box(tmp, "copies-gone")
     base.claude_record(box.root / "home", dict(left=copies["left"], right=(version() + ".1", tmp / "gone")), {"left": True, "right": True})
     scenarios.append((box, folders[:1], event, "claude: the newer copy's folder is gone", [1]))
+    box = base.Box(tmp, "copies-update")
+    beside = box.root / "cache" / "mkt" / "atlas-compound"
+    shutil.copytree(copies["left"][1], beside / version())
+    shutil.copytree(copies["newer"][1], beside / (version() + ".1"))
+    base.claude_record(box.root / "home", dict(mkt=(version() + ".1", beside / (version() + ".1"))), {"mkt": True})
+    scenarios.append((box, [beside / version()], event, "claude: the record names an update beside this copy's folder", [1]))
     box = base.Box(tmp, "copies-codex-one")
     one = box.root / "home" / ".codex" / "plugins" / "cache" / "m1" / "atlas-compound"
     shutil.copytree(copies["left"][1], one / version())

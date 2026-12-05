@@ -1,7 +1,7 @@
 //! log_copies.py: which copy of atlas-compound logs an event, when an agent runs more than one.
 //! `Err(Raise)` is where Python raises an exception that only `steps_aside` catches: the copy
 //! then writes.
-use crate::paths::{expanduser, isdir, join, os, realpath, R};
+use crate::paths::{dirname, expanduser, isdir, join, os, realpath, R};
 use crate::pyjson::{loads, Dict, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::{decode_utf8, is_space, py_cmp, splitlines};
@@ -75,7 +75,11 @@ fn claude_copies(event: &Dict, me: &str) -> R<Vec<(String, String)>> {
         if key.split('@').next() != Some(COPIES_NAME) { continue }
         for entry in items.iter().filter_map(|e| e.dict()) {
             if let Some(V::Str(path)) = entry.get("installPath") {
-                if path.starts_with('/') { found.push((key.as_str(), entry, realpath(path)?)) }
+                if !path.starts_with('/') { continue }
+                let real = realpath(path)?;
+                // a folder beside this one is the same install, updated: one of them runs
+                if real != me && dirname(&real) == dirname(me) { continue }
+                found.push((key.as_str(), entry, real));
             }
         }
     }
