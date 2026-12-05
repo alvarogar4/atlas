@@ -89,7 +89,7 @@ An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `
 ## What is never recorded
 
 - The text of a prompt, of an answer or of a subagent's prompt or reply.
-- The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch.
+- The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch. A shell command line is kept, though, with any text written inline in it: an `echo` or `printf` into a file, a `sed` expression, a `-c` or `-e` script, a commit message.
 - The error message of a tool, but the first line of a shell command's.
 - The body of a heredoc or a here-string in a command.
 - The value of an argument of an MCP tool or of a tool the hook does not know.
@@ -99,12 +99,12 @@ An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `
 Every string that is kept (a command line, a path, a pattern, a query, an error line, a description) also goes through a list of redaction rules, in `scripts/log_redact.py`. They replace:
 
 - the value of every `NAME=value` assignment, whatever the name: before a command, after `export`, `env` (`env NAME==value` too), `declare` or `set`, and in `-e NAME=value` or `--env NAME=value`;
-- a password given to `-p` (attached or as the next word) for `mysql`, `mariadb`, `mysqldump`, `sshpass` and `docker login`, a `--password` value, and the value of `aws configure set <name> <value>`;
+- a password given to `-p` (attached or as the next word) for `mysql`, `mariadb`, `mysqldump`, `sshpass` and `docker login`, a `--password` value, the value of `aws configure set <name> <value>`, and the `--body` or `-b` of `gh secret set`;
 - the user part of an address (`https://user:password@`, `https://token@`), and every value of its query string (the names stay);
 - the value of every `-H` or `--header`, `-H` at the end of a cluster of short flags such as `-sH` too (the header's name stays), and the argument of `--data…`, `--form…` and `--json`, and of `-d` and `-F` when `curl` stands earlier in the line, replaced by its length;
-- a `machine … login … password …` line, private key blocks, authorization and cookie headers, bearer values, `-u user:password`, a flag or a name that says key, token, secret, password, auth, credential, cookie or session, the token forms of well-known services, and long hex or base64 runs.
+- a `machine … login … password …` line, private key blocks, authorization and cookie headers, bearer values, `-u user:password` (also at the end of a cluster such as `-su`, and with no user), a `--flag` or a `NAME:` / `NAME=` whose name says key, token, secret, password, auth, credential, cookie or session, the token forms of GitHub, GitLab, Slack, AWS, Google, Hugging Face and Stripe, `sk-` keys and JSON web tokens, and long hex or base64 runs.
 
-What the rules do not recognize: a secret passed as a plain word, with no name, flag or shape that says what it is, such as the argument of `echo` in `echo <secret> | tool login`. It is a second layer, not a guarantee. The log stays on this computer.
+What the rules do not recognize: a secret passed as a plain word, with no name, flag or shape that says what it is, such as the argument of `echo` in `echo <secret> | tool login`, a value that follows its name after a space (`config set <name> <value>`), or a password flag of a program the list above does not name (`security … -w`, `zip -P`). It is a second layer, not a guarantee. The log stays on this computer.
 
 ## Tables and views
 

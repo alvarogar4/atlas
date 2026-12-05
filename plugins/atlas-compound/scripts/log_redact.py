@@ -60,13 +60,14 @@ RULES = (
     ("assignment after env", r"(?<![\w./$-])[A-Za-z_][A-Za-z0-9_]{0,60}=(?==)", WORD, r"\benv\b"),  # `env NAME==v` sets `=v`
     ("-p password", r"(?<![\w-])-p(?:[ \t]+(?!-))?", WORD, r"\b(?:mysql\w{0,12}|mariadb(?:-\w{1,12})?|sshpass)\b|\bdocker[ \t]+login\b"),
     ("aws configure set", r"\bconfigure[ \t]+set[ \t]+\S{1,80}[ \t]+", WORD, r"\baws\b"),
+    ("gh secret set body", r"(?<![\w-])(?:--body(?:=|[ \t]+)|-b[ \t]*)", WORD, r"\bgh[ \t]+secret[ \t]+set\b"),
     ("query-string value", r"([?&][^\s=&?#\"'<>]{1,80}=)(?!" + MARKED + r")[^\s&#\"'<>]+", r"\1" + MARK, None),
     ("machine login password", r"\b(machine\s+\S{1,200}\s+login\s+)\S{1,200}(\s+password\s+)(?!" + MARKED + r")[^\s\"']+",
      r"\1" + MARK + r"\2" + MARK, None),
     ("authorization or cookie header", r"(?i)\b((?:proxy-)?authorization|(?:set-)?cookie)(\\?[\"']?\s*[:=]\s*\\?[\"']?)[^\"'\n]+",
      r"\1\2" + MARK, None),
     ("bearer value", r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}", r"\1" + MARK, None),
-    ("-u user:password", r"(?<!\S)(-u\s*|--user(?:=|\s+))([^\s:=-][^\s:]*):(\S+)", r"\1\2:" + MARK, None),
+    ("-u user:password", r"(?<!\S)(-[A-Za-z]{0,8}u\s*|--user(?:=|\s+))([^\s:=-][^\s:]*)?:(\S+)", r"\1\2:" + MARK, None),
     ("flag with a secret name", r"(?i)(?<![\w-])(--?[\w-]{0,40}" + WORDS + r"[\w-]{0,40}\s+)(?!-)" + VALUE, r"\1" + MARK, None),
     ("value with a secret name", r"(?i)(?<![\w.-])([\w.-]*?" + WORDS + r"[\w.-]{0,40}(?:\\?[\"'])?\s*[:=]\s*)" + VALUE, r"\1" + MARK, None),
     ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{20,}", MARK, None),
@@ -74,9 +75,13 @@ RULES = (
     ("sk- key", r"\bsk-[A-Za-z0-9_-]{16,}", MARK, None),
     ("Slack token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}", MARK, None),
     ("AWS access key id", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", MARK, None),
+    ("GitLab token", r"\bglpat-[\w-]{20,}", MARK, None),
+    ("Google API key", r"\bAIza[\w-]{35}", MARK, None),
+    ("Hugging Face token", r"\bhf_[A-Za-z0-9]{30,}", MARK, None),
+    ("Stripe key", r"\b[rsp]k_(?:live|test)_[A-Za-z0-9]{16,}", MARK, None),
     ("JSON web token", r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]*", MARK, None),
     ("assignment with a long opaque value", r"\b([A-Za-z_][\w.-]{0,60}=[\"']?)([A-Za-z0-9+_=-]{24,})", r"\1" + MARK, mixed),
-    ("long hex run", r"\b[0-9A-Fa-f]{32,}\b", MARK, None),
+    ("long hex run", r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])", MARK, None),  # `_` and `-` are edges: `x_<hex>`
     ("long base64 run", r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{40,}={0,2}", MARK, opaque),
 )
 

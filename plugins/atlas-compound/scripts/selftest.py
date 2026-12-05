@@ -331,6 +331,7 @@ REDACTION = {
     "assignment after env": (("env FORMULA==plainword tool", "plainword"), "tool add pkg==1.2 && test \"$a\" == \"$b\""),
     "-p password": (("mysql -uroot -phunter2 db", "hunter2"), "psql -p 5432 db && mkdir -p a/b"),
     "aws configure set": (("aws configure set region_key plainword --profile x", "plainword"), "aws configure list; aws configure get region"),
+    "gh secret set body": (("gh secret set DEPLOY_KEY --body plainword", "plainword"), "gh pr create -b notes --body text"),
     "query-string value": (("curl 'https://example.com/cb?ticket=abc123&x=1#top'", "abc123"), "curl 'https://example.com/a?x' -X GET"),
     "machine login password": (("echo 'machine example.com login bob password hunter2' >> ~/.netrc", "hunter2"),
                                "Fix the login form password validation"),
@@ -344,6 +345,10 @@ REDACTION = {
     "sk- key": (("echo sk-test-abcdefghijklmnop", "sk-test-abc"), "echo sk-learn"),
     "Slack token": (("echo xoxb-1234567890-abcdefghij", "xoxb-1234"), "echo xoxo-hugs"),
     "AWS access key id": (("echo AKIAABCDEFGHIJKLMNOP", "AKIAABCDEFGH"), "echo AKIA123"),
+    "GitLab token": (("echo glpat-abcdefghij0123456789", "glpat-abcdefghij"), "echo glpat-short"),
+    "Google API key": (("echo AIzaAbCdEfGhIjKlMnOpQrStUvWxYz012345678", "AIzaAbCdEfGh"), "echo AIzaShort"),
+    "Hugging Face token": (("echo hf_abcdefghijklmnopqrstuvwxyz01234", "hf_abcdefghij"), "echo hf_short && cat hf_config.json"),
+    "Stripe key": (("echo sk_live_abcdefghij0123456789", "sk_live_abcdef"), "echo sk_live_ && pk_test_x"),
     "JSON web token": (("echo eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcDEF123", "eyJhbGciOiJIUzI1NiJ9"), "echo eyJhbGci"),
     "assignment with a long opaque value": (("RELEASE=a1b2c3d4e5f6g7h8i9j0k1l2m3 ./run.sh", "a1b2c3d4e5f6"),
                                             "echo a1b2c3d4e5f6g7h8i9j0k1l2m3"),
@@ -379,6 +384,11 @@ COMMAND_SECRETS = (
     ("curl -sH 'X-Trace: plain word' https://example.com", "plain word"), ("curl -sH'X-Trace: plain word' https://example.com", "plain word"),
     ('curl -fsSLH "X-Trace: plain word" https://example.com', "plain word"), ("curl -sHX-Trace:plainword https://example.com", "plainword"),
     ("env FORMULA==plainword tool", "=plainword"), ("env -i FORMULA==plainword tool", "plainword"),
+    # A user and password after a cluster of short flags, or with no user; a gh secret's value; hex after `_`.
+    ("curl -su alice:plainword https://example.com", "plainword"), ("curl -fsSLu me:plainword https://example.com", "plainword"),
+    ("curl -u :plainword https://example.com", "plainword"), ("gh secret set NAME -b plainword", "plainword"),
+    ("gh secret set NAME --body=plainword", "plainword"), ("gh secret set NAME --body 'two words'", "two words"),
+    ("doctl auth init -t dop_v1_0123456789abcdef0123456789abcdef", "0123456789abcdef0123"),
 )
 # What those rules must leave alone: a port, a folder flag, a flag of another program, a URL
 # with no user part and no query, a plain command line.
