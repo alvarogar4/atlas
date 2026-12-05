@@ -2756,6 +2756,17 @@ exit "${FAKE_EXIT:-0}"
     check((re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}-plugin-eval-[0-9a-f]{4}", made.name) is not None, manifest["complete"], manifest["versions"]["current"]["path"],
            (made / "raw/argv.txt").read_text().splitlines()[2].startswith(str(run.work_dir(made))), git_state(repo) == state),
           (True, True, str(repo / "plugins/pier-notes"), True, True), "the default command runs a copy of the configured source and keeps its results in its private folder")
+    # With --repo, the default version is that checkout's copy of the plugin, and its results stay there.
+    fork = tmp / "native-fork"
+    seed_repo(fork, "native fork, ")
+    config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_COMPOUND_REPO={fork}\nATLAS_MACHINE=box-a\n")
+    before = set(root.iterdir())
+    done = subprocess.run([sys.executable, "-I", HERE / "plugin_eval.py", "--plugin", PLUGIN, "--repo", fork], cwd=tmp,
+                          env=dict(env, FIXTURE=str(tmp / "pier-result.json")), capture_output=True, text=True)
+    made, = (fork / ".compound/.local/pier-notes/evals/box-a").iterdir()
+    check((done.returncode, agents.load_json(made / "manifest.json")["versions"]["current"]["path"], set(root.iterdir()) == before),
+          (0, str(fork / "plugins/pier-notes"), True), f"--repo picks the default version and the results folder: {done.stderr[-300:]}")
+    shutil.rmtree(fork)
     config.write_text("ATLAS_MACHINE=box-a\n")
     template = (HERE.parents[1] / "setup/templates/compound-readme.md").read_text(encoding="utf-8")
     check(((example / ".claude-plugin/plugin.json").is_file(), sorted(p.name for p in (example / ".compound/evals").iterdir()),

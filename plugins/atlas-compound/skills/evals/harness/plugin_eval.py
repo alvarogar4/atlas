@@ -213,9 +213,12 @@ def arguments(argv=None):
 
 def execute(args, journal):
     source = cc.plugin_source(args.plugin)
+    if args.repo:  # the plugin as the checkout --repo names holds it, never as the first configured one does
+        top = vs.checkout(args.repo)
+        source = (cc.catalog(top)[args.plugin], top) if args.plugin in cc.catalog(top) else None
     spec = args.version or (f"current=path:{source[0]}" if source else None)
     if not spec:
-        raise ValueError(f"No configured source for {args.plugin}: pass --version")
+        raise ValueError(f"No source for {args.plugin} in {args.repo or 'a configured checkout'}: pass --version")
     (name, parsed), = vs.parse_specs([spec]).items()
     if parsed["kind"] == "none":
         raise ValueError("Give the version to test: the native command adds the arm without the plugin itself")
