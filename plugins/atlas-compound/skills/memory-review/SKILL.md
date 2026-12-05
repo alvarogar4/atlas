@@ -30,21 +30,21 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## The tools
 
-The inventory lists the files in scope, how much of each loads, and every entry with a short id such as `m-3f2a`. It only reads:
+The inventory lists the files in scope, how much of each loads, and every entry with a short id such as `m-3f2a9c`. It only reads:
 
 ```bash
 uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/tools/inventory.py"
 ```
 
-If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. It needs [uv](https://docs.astral.sh/uv/). Add `--entries` for the entries, `--json` for everything, and `--only` with `--memory DIR`, `--file PATH` or `--repo DIR` to read the named paths and nothing else. `tools/backup.py` in the same folder copies a file before it is changed, and is the only part of this skill that writes without your edit tools. The workflow says when to run each.
+If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. It needs [uv](https://docs.astral.sh/uv/). Add `--entries` for the entries, `--json` for everything, and `--only` with `--memory DIR`, `--file PATH` or `--repo DIR` to read the named paths and nothing else. `tools/backup.py` in the same folder copies a file before it is changed and shows what a change did. It is the only part of this skill that writes without your edit tools. The workflow says when to run each.
 
 ## Rules
 
 - **Nothing is deleted, moved or rewritten without the user's explicit OK for that item.** An OK covers the items it names. "Approve all" covers the batch on screen, never the batches still to come.
 - **The review is read-only.** Until an item is approved, run the inventory and commands that read, and nothing else. No cleanup on the way, no reformatting, no reordering.
 - **A "no" on an item is final for this run.** Do not ask again in other words, and do not fold the same change into another item.
-- **Every file is copied before its first change**, with `tools/backup.py`, and changes are made one at a time, each followed by its diff.
-- **A secret is never repeated.** When a memory or an instruction file holds a token, a key or a password, name the file and the line, say it has to be rotated, and quote nothing.
+- **Every file is copied before its first change**, with `tools/backup.py`, and changes are made one at a time. Each is shown with `tools/backup.py diff`, never with a plain `diff`, which can print a secret that sits next to the change.
+- **A secret is never repeated.** When a memory or an instruction file holds a token, a key or a password, name the file and the line, say it has to be rotated, and quote nothing. The tools take such values out of what they print; they know common shapes only, so watch what you quote yourself.
 - **Session transcripts are not read.** The one exception is the deep pass in the workflow, which the user asks for and names the folder of.
 - **A plugin's skill is never edited here.** A change to one goes through the `feedback` skill, which opens an issue, and from there through a pull request.
 - **A file reached through a link is one file.** Review it once, and before changing it say which real file changes.

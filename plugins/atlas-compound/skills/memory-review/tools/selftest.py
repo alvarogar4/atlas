@@ -2,9 +2,12 @@
 
 Everything runs in a throwaway home folder that holds invented memories, rules and instruction
 files. The real home folder, the real config and the network are never touched. An audit hook
-records every file the inventory opens and every folder it lists, so "reads only its scope" and
-"writes nothing" are checked on what the tool did and not only on what it printed.
+records the real path of every file the inventory opens and every folder it lists, so "reads only
+its scope" and "writes nothing" are checked on what the tool did and not only on what it printed.
+The whole run has GIT_DIR, GIT_INDEX_FILE and GIT_WORK_TREE pointing at a decoy, as inside a git
+hook: no git call of the tools or of the fixtures may reach it.
 """
+import fcntl
 import hashlib
 import json
 import os
@@ -13,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tracemalloc
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,14 +27,38 @@ import backup as bk
 import inventory as inv
 
 checks = 0
-seen = {"on": False, "open": [], "list": []}
+seen = {"on": False, "open": [], "list": [], "grow": None}
 
 # Values shaped like secrets are put together here, at run time, so that no file of this
 # repository holds one. They are invented.
 TOKEN = "gh" + "p_" + "a1B2" * 9
 PASSWORD = "Zx9" * 6
 KEY_LINE = "-----BEGIN " + "RSA PRIVATE KEY-----"
+KEY_END = "-----END " + "RSA PRIVATE KEY-----"
+KEY_BODY = ("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC" + "BKcwggSjAgEAAoIBAQC7", "Zm9yLXRoZS1zZWxmdGVzdC1vbmx5" + "LW5vdC1hLXJlYWwta2V5")
 CANARY = "canary-" + "7f3a91" + "-outside-the-scope"
+# One line per shape of secret: (the line, the value that must never be printed).
+SHAPES = [
+    ("SECRET_KEY=" + "kd83jd" + "HH29sk", "kd83jd" + "HH29sk"),
+    ("export DB_PASSWORD=" + "hunter" + "TwoTwo2", "hunter" + "TwoTwo2"),
+    ("AWS_SECRET_ACCESS_KEY=" + "wJalr/XUtn+FEMI/K7MD" + "ENG/bPxRfi==", "wJalr/XUtn+FEMI/K7MD" + "ENG/bPxRfi=="),
+    ("PGPASSWORD=" + "pgpass" + "word99 psql", "pgpass" + "word99"),
+    ("pass=" + "letmein" + "now", "letmein" + "now"),
+    ("password: " + "correcthorse" + "batterystaple", "correcthorse" + "batterystaple"),
+    ("**Passphrase:** " + "four words" + " in a row", "four words" + " in a row"),
+    ('{"apiKey": "' + "kq7 pl2" + ' zz", "user": "shop"}', "kq7 pl2" + " zz"),
+    ("postgres://shop:" + "urlPass" + "Word1@db.example.invalid/shop", "urlPass" + "Word1"),
+    ("https://" + "tokenOnly" + "UserInfo12345@git.example.invalid/shop.git", "tokenOnly" + "UserInfo12345"),
+    ('curl -H "Authorization: Bearer ' + "abcDEFghi" + 'jklMNO" https://api.example.invalid', "abcDEFghi" + "jklMNO"),
+    ("X-Custom: Bearer " + "Qw3rTy7UiOp1" + "AsDfGh9JkL", "Qw3rTy7UiOp1" + "AsDfGh9JkL"),
+    ("sk" + "_live_" + "4eC39HqLyjWDarjtT1zdp7dc", "4eC39HqLyjWDarjtT1zdp7dc"),
+    ("gl" + "pat-" + "x1Y2z3A4b5C6d7E8f9G0", "x1Y2z3A4b5C6d7E8f9G0"),
+    ("np" + "m_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"),
+    ("my_" + TOKEN.replace("a1B2", "c3D4"), "c3D4" * 9),
+]
+# Lines that hold no secret: they must be printed as they are, and not flagged.
+PLAIN = ["max_tokens: 4096", "The tokenizer: fast", "passed: 3 of 3", "secretary: the person who takes notes", "bypass=true",
+         "the token is read from ATLAS_SHOP_TOKEN", "Token usage: keep it low", "see https://example.invalid:8080/docs@v2"]
 
 
 def check(actual, expected, label):
@@ -54,16 +82,20 @@ def audit(event, args):
     if not seen["on"]:
         return
     if event == "open" and isinstance(args[0], (str, bytes, os.PathLike)):
-        seen["open"].append(os.path.abspath(os.fsdecode(args[0])))
+        path = os.path.realpath(os.fsdecode(args[0]))
+        seen["open"].append(path)
+        if seen["grow"] == path:                 # the file grows between the size check and the read
+            seen["grow"] = None
+            os.truncate(path, inv.SKIP_BYTES + 1)
     elif event in ("os.listdir", "os.scandir") and args[0] is not None:
-        seen["list"].append(os.path.abspath(os.fsdecode(args[0])))
+        seen["list"].append(os.path.realpath(os.fsdecode(args[0])))
 
 
 sys.addaudithook(audit)
 
 
 def collect(**options):
-    """Run the inventory in this process and return (result, files opened, folders listed)."""
+    """Run the inventory in this process and return (result, real paths of the files opened, of the folders listed)."""
     seen.update(on=True, open=[], list=[])
     try:
         result = inv.collect(**options)
@@ -77,15 +109,17 @@ def cli(tool, *args, cwd=None, env=None):
                           cwd=cwd, env={**os.environ, **(env or {})}, timeout=120)
 
 
-def write(path: Path, text: str) -> Path:
+def write(path: Path, text: str, mode: int = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+    if mode is not None:
+        path.chmod(mode)
     return path
 
 
 def git(folder, *args):
     subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-                   check=True, capture_output=True)
+                   check=True, capture_output=True, env=inv.cc.git_env())
 
 
 def snapshot(root: Path) -> dict:
@@ -117,6 +151,11 @@ def ids(record: dict) -> list:
 
 def findings(result: dict, kind: str) -> list:
     return [(x["show"], x.get("line")) for x in result["findings"] if x["kind"] == kind]
+
+
+def never_opened(opened: set, label: str):
+    """No transcript, settings file or config file was opened, under any name."""
+    check(sorted(p for p in opened if inv.NEVER.search(p)), [], label)
 
 
 GLOBAL = f"""# How to work
@@ -160,16 +199,20 @@ STAGING = "The staging host is `stage-2`. Nothing else may be deployed there on 
 
 def build_home(tmp: Path) -> dict:
     """An invented home folder: global files, a repository, two projects with memory, and
-    canary files that sit outside the scope."""
+    canary files that sit outside the scope, some of them behind links that look like rules."""
     home = tmp / "home"
     claude = home / ".claude"
     write(claude / "CLAUDE.md", GLOBAL)
     write(home / "notes/deploy.md", "How the shop is deployed.\n")
     write(claude / "rules/style.md", "- Use two-space indents in Markdown lists.\n- Headings in sentence case.\n")
     write(claude / "rules/web/forms.md", '---\npaths:\n  - "src/web/**/*.tsx"\n---\n- Every form field has a label.\n')
-    write(home / "rulesrc/linked.md", "- A rule kept in another folder.\n")
-    os.symlink(home / "rulesrc/linked.md", claude / "rules/linked.md")
+    write(claude / "shared/linked.md", "- A rule kept in another folder of the Claude folder.\n")
+    os.symlink(claude / "shared/linked.md", claude / "rules/linked.md")
+    write(home / "rulesrc/outside.md", f"- {CANARY}: a rule kept outside every folder in scope.\n")
+    os.symlink(home / "rulesrc/outside.md", claude / "rules/outside.md")
     write(claude / "rules/notes.txt", CANARY)
+    write(claude / "rules/.hidden.md", CANARY)
+    write(claude / "rules/.cache/kept.md", CANARY)
     write(home / "elsewhere/leak.md", CANARY)
     os.symlink(home / "elsewhere", claude / "rules/shared")
     (home / ".codex").mkdir()
@@ -209,11 +252,15 @@ def build_home(tmp: Path) -> dict:
     write(claude / "projects/-srv-empty/3333.jsonl", CANARY)
     write(claude / "settings.json", json.dumps({"env": {"NOTE": CANARY}}))
     write(home / "secrets.txt", CANARY)
+    # Links named like rules that lead to a transcript, a settings file and the config file.
+    os.symlink(project / "1111.jsonl", claude / "rules/alias.md")
+    os.symlink(claude / "settings.json", claude / "rules/prefs.md")
+    os.symlink(tmp / "atlas.env", claude / "rules/config.md")
     return {"home": home, "claude": claude, "shop": shop, "project": project, "memory": memory, "ledger": ledger}
 
 
 def test_default_scope(at: dict):
-    home, claude, shop, memory = at["home"], at["claude"], at["shop"], at["memory"]
+    claude, shop, memory = at["claude"], at["shop"], at["memory"]
     os.chdir(shop / "src")
     result, opened, listed = collect()
     files = by_show(result)
@@ -228,7 +275,7 @@ def test_default_scope(at: dict):
                         f"{mem}/project_staging.md"], "files in the default scope")
     check([f["kind"] for f in result["files"]], ["instructions", "rules", "rules", "rules", "instructions", "instructions",
                                                  "instructions", "rules", "memory-index", "memory", "memory", "memory", "memory"], "kinds")
-    check(result["scope"]["repository"], str(shop), "the repository is found from a subfolder")
+    check(result["scope"]["repository"], str(shop), "the repository is found from a subfolder, whatever GIT_DIR says")
     check(result["scope"]["current_project"], name, "the current project's memory folder")
     check(result["other_projects"], ["-srv-ledger"], "other projects are named, and only those with memory")
     check(result["not_found"], [], "a default path with no file is not an error")
@@ -237,30 +284,39 @@ def test_default_scope(at: dict):
     check([a["show"] for a in files["~/.claude/CLAUDE.md"]["also"]], ["~/.codex/AGENTS.md"], "a link to the global file is not a second file")
     check([a["show"] for a in files["~/.grok/AGENTS.md"]["also"]], ["~/.gemini/GEMINI.md"], "a hard link is the same file")
     check([a["show"] for a in files["~/work/shop/CLAUDE.md"]["also"]], ["~/work/shop/AGENTS.md"], "a repository's AGENTS.md link")
-    check(files["~/.claude/rules/linked.md"].get("real"), str(home / "rulesrc/linked.md"), "a link names its real file")
+    check(files["~/.claude/rules/linked.md"].get("real"), str(claude / "shared/linked.md"), "a link into a folder of the scope names its real file")
     check("real" in files["~/.claude/CLAUDE.md"], False, "a plain file has no real path of its own")
-    check(findings(result, "skipped-link"), [("~/.claude/rules/shared", None)], "a link to a folder is reported, not followed")
+
+    # Links that are not followed: to a folder, out of the scope, to a transcript, a settings file, the config.
+    skipped = {x["show"]: x["text"] for x in result["findings"] if x["kind"] == "skipped-link"}
+    check(sorted(skipped), ["~/.claude/rules/alias.md", "~/.claude/rules/config.md", "~/.claude/rules/outside.md",
+                            "~/.claude/rules/prefs.md", "~/.claude/rules/shared"], "links that are reported and not followed")
+    check(skipped["~/.claude/rules/outside.md"], "a link to ~/rulesrc/outside.md, outside the folders in scope: not read "
+          "(Claude Code still loads it; add it with --file ~/rulesrc/outside.md)", "a link out of the scope: where it leads and how to add it")
+    check(skipped["~/.claude/rules/alias.md"].endswith("which is not a .md file: not read"), True, "a link to a transcript says why it was skipped")
 
     # What loads, and when.
     check(files["~/.claude/rules/web/forms.md"]["loads"], "when a file that matches its `paths` is read", "a rule with paths")
     check(files["~/.claude/rules/web/forms.md"]["frontmatter"], {"paths": ""}, "frontmatter keys")
     check(files[f"{mem}/MEMORY.md"]["loaded"], {"lines": 6, "bytes": len(INDEX.encode()), "of_lines": 6,
-                                               "of_bytes": len(INDEX.encode()), "cut": None}, "a short index loads whole")
+                                               "of_bytes": len(INDEX.encode()), "cut": None, "edge": None}, "a short index loads whole")
     every = ["~/.claude/CLAUDE.md", "~/.claude/rules/linked.md", "~/.claude/rules/style.md", "~/work/shop/CLAUDE.md",
              "~/work/shop/CLAUDE.local.md", "~/work/shop/.claude/rules/api.md", f"{mem}/MEMORY.md"]
     check(result["every_session"], {"files": len(every), "lines": sum(files[p]["lines"] for p in every),
                                     "bytes": sum(files[p]["bytes"] for p in every)}, "what every session starts with")
     check(files["~/work/shop/CLAUDE.md"]["bytes"], (shop / "CLAUDE.md").stat().st_size, "size in bytes")
     check(files["~/.claude/CLAUDE.md"]["lines"], len(GLOBAL.splitlines()), "line count")
+    check(files["~/.claude/CLAUDE.md"]["sha256"], hashlib.sha256(GLOBAL.encode()).hexdigest(), "a hash of the file's content")
     check(bool(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", files["~/.claude/CLAUDE.md"]["modified"])), True, "modified is UTC")
 
-    # Only the scope is opened and listed. The project's own folder, where transcripts sit, is never listed.
-    check({p for p in opened if p.startswith(str(at["tmp"]))}, {f["path"] for f in result["files"]}, "files opened")
+    # Only the scope is opened and listed, by real path. The project's own folder, where transcripts sit, is never listed.
+    check({p for p in opened if p.startswith(str(at["tmp"]))}, {os.path.realpath(f["path"]) for f in result["files"]}, "files opened, by real path")
+    never_opened(opened, "no link leads the inventory into a transcript, a settings file or the config")
     check({p for p in listed if p.startswith(str(at["tmp"]))},
           {str(claude / "projects"), str(claude / "rules"), str(claude / "rules/web"), str(shop / ".claude/rules"), str(memory)},
-          "folders listed")
+          "folders listed: no dot folder, no folder behind a link")
     text = json.dumps(result) + inv.table(result, entries=True)
-    check(CANARY in text, False, "nothing from outside the scope is printed")
+    check((CANARY in text, "ATLAS_MACHINE" in text), (False, False), "nothing from outside the scope is printed")
     return result
 
 
@@ -284,7 +340,7 @@ def test_entries(at: dict, result: dict):
         ("Closing text after the list.", "text", at_line("Closing"), at_line("Closing"), "How to work > Commands"),
     ], "entries: nested lines stay with their item, fenced code is not split, headings name the section")
     every = [e["id"] for f in result["files"] for e in f["entries"]]
-    check(all(re.fullmatch(r"[mir]-[0-9a-f]{4}(-\d+)?", i) for i in every), True, "id shape")
+    check(all(re.fullmatch(r"[mir]-[0-9a-f]{6}(-\d+)?", i) for i in every), True, "id shape: a letter and six hex digits")
     check(len(set(every)), len(every), "ids are unique")
     check({i[0] for i in ids(files["~/.claude/rules/style.md"])} | {i[0] for i in ids(record)} |
           {i[0] for f in result["files"] if f["kind"].startswith("memory") for i in ids(f)}, {"r", "i", "m"}, "the letter is the kind of file")
@@ -316,10 +372,62 @@ def test_secrets(at: dict, result: dict):
     check([e.get("secret") for e in files["~/.claude/CLAUDE.md"]["entries"]].count(True), 1, "the entry that holds it is flagged")
     check(files[f"~/.claude/projects/{name}/memory/feedback_checks.md"]["frontmatter"]["description"],
           f"Run the checks first (the old password was password={inv.MASK}", "frontmatter is masked too, to the end of the value")
-    check(inv.mask(f"header {KEY_LINE} body"), f"header {inv.MASK} body", "a private key header")
-    check(inv.mask("api_key: see the vault item named shop"), "api_key: see the vault item named shop", "where a secret lives is not a secret")
-    check(inv.mask("the token is read from ATLAS_SHOP_TOKEN"), "the token is read from ATLAS_SHOP_TOKEN", "a variable name is not a secret")
-    check(inv.secret_kinds("nothing here"), [], "plain text has no secret")
+
+    # What the mask does to one line, shape by shape.
+    for line, expected in (
+            (f"header {KEY_LINE} body", f"header {inv.MASK}"),
+            ("password=abc def", f"password={inv.MASK} def"),
+            ("password: abc def", f"password: {inv.MASK}"),
+            ('"password": "a b", "user": "x"', f'"password": "{inv.MASK}", "user": "x"'),
+            ("if password == 'abc':", f"if password == '{inv.MASK}':"),
+            ("'client_secret' => 'abc',", f"'client_secret' => '{inv.MASK}',"),
+            ("api_key: see the vault item named shop", f"api_key: {inv.MASK}"),
+            ("postgres://shop:pw@db.example.invalid/x", f"postgres://shop:{inv.MASK}@db.example.invalid/x"),
+            ("PASSWORD=", "PASSWORD=")):
+        check(inv.mask(line), expected, f"mask: {expected}")
+    for line in PLAIN:
+        check((inv.mask(line), inv.secret_kinds(line)), (line, []), f"not a secret: {line}")
+
+    # Every shape, in every field and every form of the output.
+    folder = at["tmp"] / "shapes"
+    named = TOKEN.replace("a1B2", "e5F6")
+    body = "".join(f"- Shape {n}: {line}\n" for n, (line, _) in enumerate(SHAPES)) + "".join(f"- {line}\n" for line in PLAIN)
+    body += f"- {('A long line that reaches the place where a quote is cut, ' * 2)[:100]}{TOKEN.replace('a1B2', 'g7H8')}\n"     # the cut falls inside the token
+    body += f"- The deploy key: {KEY_LINE}\n{KEY_BODY[0]}\n\n{KEY_BODY[1]}\n{KEY_END}\n"
+    body += f"\n## Staging, password={PASSWORD}x\n\n- See [the note](notes/{named}.md) and `~/keys/{named}`.\n"
+    write(folder / "shapes.md", "---\nname: Shapes\ndescription: token=" + "frontMatter" + "Value1\n---\n" + body)
+    write(folder / f"{named}.md", "- A file whose name is a token.\n")
+    write(folder / f"real-{named}/target.md", "- Reached through a link.\n")
+    os.symlink(folder / f"real-{named}/target.md", folder / "alias.md")
+    values = [value for _, value in SHAPES] + list(KEY_BODY) + [named, PASSWORD + "x", "frontMatter" + "Value1", "g7H8g7H8"]
+    data, _, _ = collect(files=[str(folder)], only=True)
+    args = ("--only", "--file", str(folder))
+    forms = {"JSON": json.dumps(data, ensure_ascii=False), "table": inv.table(data), "table with entries": inv.table(data, entries=True),
+             "--json": cli("inventory.py", *args, "--json").stdout, "plain command": cli("inventory.py", *args).stdout,
+             "--entries": cli("inventory.py", *args, "--entries").stdout}
+    for form, text in forms.items():
+        check((len(text) > 200, [v for v in values if v in text]), (True, []), f"no value of any shape is printed: {form}")
+    shapes = next(f for f in data["files"] if f["show"].endswith("shapes.md"))
+    lines = (folder / "shapes.md").read_text().splitlines()
+    flagged = {x["line"] for x in data["findings"] if x["kind"] == "secret" and x["show"].endswith("shapes.md")}
+    check([n for n, line in enumerate(lines, 1) if any(line.endswith(s) for s, _ in SHAPES) and n not in flagged], [], "every shape is a finding with its line")
+    check([n for n, line in enumerate(lines, 1) if line[2:] in PLAIN and n in flagged], [], "and a plain line is not")
+    check({lines.index(KEY_BODY[0]) + 1, lines.index(KEY_BODY[1]) + 1, lines.index(KEY_END) + 1} <= flagged, True, "every line of a private key block is flagged")
+    quotes = [e["quote"] for e in shapes["entries"]]
+    check([q for q in quotes if q in PLAIN], PLAIN, "plain lines are quoted as they are")
+    check(quotes[quotes.index(PLAIN[-1]) + 2:quotes.index(PLAIN[-1]) + 4], [f"The deploy key: {inv.MASK}", inv.MASK], "a key block: its first line and a line in its middle")
+    check(shapes["frontmatter"]["description"], f"token={inv.MASK}", "frontmatter")
+    last = shapes["entries"][-1]
+    check((last["section"], [r["path"] for r in last["refs"]]), (f"Staging, password={inv.MASK}", [f"notes/{inv.MASK}.md", f"~/keys/{inv.MASK}"]),
+          "a section and the paths an entry names are masked")
+    paths = sorted(f["show"] for f in data["files"])
+    check((paths[0].endswith(f"/{inv.MASK}.md"), [f.get("real", "").endswith(f"real-{inv.MASK}/target.md") for f in data["files"]].count(True)),
+          (True, 1), "a file's own name and a real path are masked")
+    check(len([x for x in data["findings"] if x["kind"] == "secret" and "the path itself" in x["text"]]), 2, "and a path that holds a secret is a finding")
+    for line, _ in SHAPES:
+        check(inv.mask(inv.mask(line)), inv.mask(line), "masking twice changes nothing more")
+    prose = [f"Such a file starts with {KEY_LINE} and nothing closes it here.", "- A plain rule after it.", "- And another one."]
+    check((sorted(inv.secret_lines(prose)[0]), inv.secret_lines(prose)[1]), ([1], set()), "a key header in a sentence flags its own line, not the lines after it")
 
 
 def test_no_writes(at: dict):
@@ -340,7 +448,7 @@ def test_projects(at: dict):
     files = by_show(result)
     check("~/.claude/projects/-srv-ledger/memory/MEMORY.md" in files, True, "--project all reads every project's memory")
     check(result["other_projects"], [], "no project is left unread")
-    check([p for p in opened if p.endswith(".jsonl") or p.endswith("settings.json")], [], "no transcript and no settings file is opened")
+    never_opened(opened, "no transcript and no settings file is opened")
     check({str(at["project"]), str(at["ledger"]), str(at["claude"] / "projects/-srv-empty")} & listed, set(), "a project's own folder is never listed")
     check(CANARY in json.dumps(result), False, "nothing from a transcript is printed")
 
@@ -360,6 +468,26 @@ def test_projects(at: dict):
     none, _, _ = collect(projects=["-srv-nothing"])
     check(none["not_found"], [str(at["claude"] / "projects/-srv-nothing/memory")], "an unknown project is reported, not an error")
 
+    # From the command line: a project's name starts with a dash, and it is still taken as the name.
+    for args in (["--project", "-srv-ledger"], ["--project=-srv-ledger"], ["--json", "--project", "-srv-ledger"]):
+        out = cli("inventory.py", *args, "--json")
+        check((out.returncode, json.loads(out.stdout or "{}").get("scope", {}).get("projects_read")), (0, one["scope"]["projects_read"]),
+              f"the command line takes {' '.join(args)}")
+    check((cli("inventory.py", "--project").returncode, cli("inventory.py", "--project", "--json").returncode), (2, 2), "--project with no name is a wrong command line")
+
+    # Many copies of one line: each entry names a few of the others, not all of them.
+    many = write(at["tmp"] / "many/notes.md", "- Keep diffs small.\n" * 300)
+    data, _, _ = collect(files=[str(many)], only=True)
+    entries = data["files"][0]["entries"]
+    check(({len(e["same"]) for e in entries}, {e["same_more"] for e in entries}), ({inv.MAX_PEERS}, {299 - inv.MAX_PEERS}), "300 copies: 20 named per entry, the rest counted")
+    dup = next(x for x in data["findings"] if x["kind"] == "duplicate")
+    check((len(dup["ids"]), dup["text"].endswith(f"and {300 - inv.MAX_PEERS - 1} more")), (inv.MAX_PEERS + 1, True), "and the finding does the same")
+    check(f"and {299 - inv.MAX_PEERS} more]" in inv.table(data, entries=True), True, "the table says how many more")
+    for n in range(30):
+        write(at["tmp"] / f"alike/{n}.md", f"- Before every commit run the linter script from the shop repository root, variant {n}.\n")
+    data, _, _ = collect(files=[str(at["tmp"] / "alike")], only=True)
+    check({len(f["entries"][0]["similar"]) for f in data["files"]} <= set(range(1, inv.MAX_PEERS + 1)), True, "near-duplicates: at most 20 named per entry")
+
 
 def test_only(at: dict):
     """--only reads the named paths and nothing of the home folder."""
@@ -377,7 +505,71 @@ def test_only(at: dict):
     check(str(at["home"]) in json.dumps(result), False, "and its path is not printed")
     check((cli("inventory.py", "--only").returncode, cli("inventory.py", "--bogus").returncode), (2, 2), "a wrong command line is exit code 2")
     folder, _, _ = collect(files=[str(at["claude"] / "rules")], only=True)
-    check([f["show"] for f in folder["files"]], ["~/.claude/rules/linked.md", "~/.claude/rules/style.md", "~/.claude/rules/web/forms.md"], "--file takes a folder")
+    check([f["show"] for f in folder["files"]], ["~/.claude/rules/style.md", "~/.claude/rules/web/forms.md"], "--file takes a folder, and a link out of it is still not followed")
+
+
+def test_links(at: dict):
+    """What a link may lead to: a .md file, in a folder of the scope when the link was found by listing."""
+    home, claude, tmp = at["home"], at["claude"], at["tmp"]
+    os.chdir(at["shop"] / "src")
+
+    # Named with --file: the user's call, except for a transcript, a settings file and a .env file.
+    for path in (at["project"] / "1111.jsonl", claude / "settings.json", tmp / "atlas.env", claude / "rules/alias.md", claude / "rules/prefs.md"):
+        data, opened, _ = collect(files=[str(path)], only=True)
+        check((data["files"], findings(data, "refused"), sorted(opened)), ([], [(inv.show(path), None)], []), f"--file refuses {path.name}, and does not open it")
+    for name in ("settings.local.json", ".claude.json", ".env", ".env.local", "shop.env", "Session.JSONL"):
+        data, opened, _ = collect(files=[str(write(tmp / "never" / name, CANARY))], only=True)
+        check((data["files"], len(findings(data, "refused")), sorted(opened)), ([], 1, []), f"--file refuses {name}")
+    for name in ("settings.md", "environment.md", "AGENTS.md"):
+        data, _, _ = collect(files=[str(write(tmp / "never" / name, "- A rule.\n"))], only=True)
+        check((len(data["files"]), findings(data, "refused")), (1, []), f"--file reads {name}")
+    data, opened, _ = collect(files=[str(claude / "rules/outside.md")], only=True)
+    check(([f.get("real") for f in data["files"]], sorted(opened)), ([str(home / "rulesrc/outside.md")], [str(home / "rulesrc/outside.md")]),
+          "--file follows a link to a .md file anywhere: the user named it")
+
+    # A rules folder and a memory folder that are links themselves.
+    far = tmp / "far"
+    write(far / "rules/far.md", f"- {CANARY}: a rule in a folder outside the scope.\n")
+    write(far / "memory/MEMORY.md", f"- {CANARY}: a memory folder outside the scope.\n")
+    repo = home / "work/linked"
+    write(repo / "docs/rules/near.md", "- A rule kept under docs.\n")
+    (repo / ".claude").mkdir()
+    os.symlink(far / "rules", repo / ".claude/rules")
+    os.symlink(far / "memory", claude / "projects/-srv-linked")      # not a project: it has no memory folder in it
+    (claude / "projects/-srv-far").mkdir()
+    os.symlink(far / "memory", claude / "projects/-srv-far/memory")
+    try:
+        data, opened, listed = collect(repos=[str(repo)], projects=["-srv-far"])
+        check(([f for f in data["files"] if CANARY in json.dumps(f)], CANARY in json.dumps(data)), ([], False), "a rules or memory folder that is a link out of the scope is not read")
+        check({str(far / "rules"), str(far / "memory")} & (listed | opened), set(), "and not listed")
+        skipped = {x["show"]: x["text"] for x in data["findings"] if x["kind"] == "skipped-link"}
+        check((skipped.get("~/work/linked/.claude/rules"), skipped.get("~/.claude/projects/-srv-far/memory")),
+              (f"a link to the folder {far / 'rules'}, outside the folders in scope: not listed (Claude Code still reads it; add it with --file {far / 'rules'})",
+               f"a link to the folder {far / 'memory'}, outside the folders in scope: not listed (Claude Code still reads it; add it with --memory {far / 'memory'})"),
+              "both are reported, with the option that adds them")
+        data, _, _ = collect(repos=[str(repo)], files=[str(far / "rules")])
+        check([(f["show"], f.get("real")) for f in data["files"] if "far.md" in f["show"]], [("~/work/linked/.claude/rules/far.md", str(far / "rules/far.md"))],
+              "once the folder is named, it is in the scope, and the link to it is followed")
+        os.unlink(repo / ".claude/rules")
+        os.symlink("../docs/rules", repo / ".claude/rules")
+        data, _, _ = collect(repos=[str(repo)])
+        check([f["show"] for f in data["files"] if "work/linked" in f["show"]], ["~/work/linked/.claude/rules/near.md"], "a rules folder linked to a place inside the repository is read")
+
+        # A fixed path that is a link, such as an instruction file kept in a dotfiles folder: followed to a .md file, wherever it is.
+        write(home / "dotfiles/agents.md", "- Kept in a dotfiles folder.\n")
+        os.symlink(home / "dotfiles/agents.md", repo / "CLAUDE.md")
+        os.symlink(claude / "settings.json", repo / "CLAUDE.local.md")
+        data, opened, _ = collect(repos=[str(repo)])
+        files = by_show(data)
+        check(files["~/work/linked/CLAUDE.md"].get("real"), str(home / "dotfiles/agents.md"), "an instruction file that is a link to a .md file is read")
+        check(("~/work/linked/CLAUDE.local.md" in files, ("~/work/linked/CLAUDE.local.md", None) in findings(data, "skipped-link")), (False, True),
+              "and one that leads to a settings file is not")
+        never_opened(opened, "no settings file was opened on the way")
+    finally:
+        for path in (repo / ".claude/rules", repo / "CLAUDE.md", repo / "CLAUDE.local.md", claude / "projects/-srv-linked", claude / "projects/-srv-far/memory"):
+            if path.is_symlink():
+                path.unlink()
+        (claude / "projects/-srv-far").rmdir()
 
 
 def test_ids(at: dict, first_ids: list):
@@ -404,48 +596,85 @@ def test_ids(at: dict, first_ids: list):
     check([e["quote"] for e in entries], ["Release: 1. tag, 2. build.", "Keep `vendor/` as it is.", "Keep `vendor/` AS IT IS"], "quotes")
     check((entries[1]["same"], "same" in entries[0]), ([entries[2]["id"]], False), "the same words are a duplicate whatever the marker, the case or the punctuation")
 
-    # The same line twice in one file: the second one is numbered.
-    twice = write(at["tmp"] / "ids/notes.md", "- Keep diffs small.\n- Another rule.\n- Keep diffs small.\n")
-    entries = collect(files=[str(twice)], only=True)[0]["files"][0]["entries"]
-    check((entries[2]["id"], entries[0]["same"], entries[2]["same"]), (entries[0]["id"] + "-2", [entries[2]["id"]], [entries[0]["id"]]), "a repeat in one file is numbered")
+    def one(path, text):
+        record = collect(files=[str(write(path, text))], only=True)[0]["files"][0]
+        return record["entries"], record["sha256"]
 
-    # Two different lines whose four hex digits collide: found by search, then both must still be told apart.
+    # The same line under two headings: the heading is part of the id, so neither can stand in for the other.
+    twice = at["tmp"] / "ids/headings.md"
+    entries, _ = one(twice, "## Commits\n\n- Run the checks first.\n\n## Releases\n\n- Run the checks first.\n")
+    commits, releases = entries
+    check((commits["id"] != releases["id"], "-" in commits["id"][2:] or "-" in releases["id"][2:], commits["same"]), (True, False, [releases["id"]]),
+          "the same line under two headings: two ids, no number, still a duplicate")
+    entries, _ = one(twice, "## Commits\n\n## Releases\n\n- Run the checks first.\n")
+    check((entries[0]["id"], entries[0]["section"]), (releases["id"], "Releases"), "when the first one goes, the other keeps its own id")
+
+    # The same line twice under one heading: the second is numbered, and the file's hash tells a run from the next.
+    again = at["tmp"] / "ids/notes.md"
+    entries, sha = one(again, "- Keep diffs small.\n- Another rule.\n- Keep diffs small.\n")
+    check((entries[2]["id"], entries[0]["same"], entries[2]["same"]), (entries[0]["id"] + "-2", [entries[2]["id"]], [entries[0]["id"]]), "a repeat under one heading is numbered")
+    left, sha_now = one(again, "- Another rule.\n- Keep diffs small.\n")
+    check(((left[1]["id"], left[1]["quote"], left[1]["section"]) == (entries[0]["id"], entries[0]["quote"], entries[0]["section"]), sha_now != sha), (True, True),
+          "when the first copy goes, the survivor has its id, quote and section: only the file's sha256 shows the change")
+
+    # Two different lines whose six hex digits collide: found by search, then both must still be told apart.
     clash = at["tmp"] / "ids/clash.md"
     key, known, pair = inv.show(os.path.realpath(clash)), {}, None
-    for n in range(100000):
+    for n in range(400000):
         text = f"- Invented rule number {n}."
-        base = inv.base_id("instructions", key, text)
+        base = inv.base_id("instructions", key, "", text)
         if base in known:
             pair = (known[base], text, base)
             break
         known[base] = text
-    check(pair is not None, True, "a colliding pair exists within 100000 tries")
-    write(clash, f"{pair[0]}\n{pair[1]}\n")
-    entries = collect(files=[str(clash)], only=True)[0]["files"][0]["entries"]
+    check(pair is not None, True, "a colliding pair exists within 400000 tries")
+    entries, _ = one(clash, f"{pair[0]}\n{pair[1]}\n")
     check([e["id"] for e in entries], [pair[2], pair[2] + "-2"], "two entries never share an id")
     check("same" in entries[0], False, "and a collision is not called a duplicate")
 
 
 def test_loaded_part(at: dict):
     """Of MEMORY.md, 200 lines or 25,000 bytes load, whichever is reached first."""
-    check(inv.loaded_part(b"x\n" * 300), {"lines": 200, "bytes": 400, "of_lines": 300, "of_bytes": 600, "cut": "lines"}, "cut by lines")
-    wide = (b"y" * 999 + b"\n") * 50
-    check(inv.loaded_part(wide), {"lines": 25, "bytes": 25000, "of_lines": 50, "of_bytes": 50000, "cut": "bytes"}, "cut by bytes, a line that ends on the limit fits")
-    accents = ("é" * 500 + "\n").encode() * 30
-    check((inv.loaded_part(accents)["lines"], inv.loaded_part(accents)["cut"]), (24, "bytes"), "the limit counts bytes, not characters")
-    check((inv.loaded_part((b"z" * 149 + b"\n") * 250)["lines"], inv.loaded_part((b"z" * 149 + b"\n") * 250)["cut"]), (166, "bytes"), "bytes first when lines are long")
-    check((inv.loaded_part((b"z" * 99 + b"\n") * 300)["lines"], inv.loaded_part((b"z" * 99 + b"\n") * 300)["cut"]), (200, "lines"), "lines first when lines are short")
-    check(inv.loaded_part(b"a\nb"), {"lines": 2, "bytes": 3, "of_lines": 2, "of_bytes": 3, "cut": None}, "no newline at the end")
-    check(inv.loaded_part(b""), {"lines": 0, "bytes": 0, "of_lines": 0, "of_bytes": 0, "cut": None}, "an empty file")
+    def part(data):
+        got = inv.loaded_part(data)
+        return got["lines"], got["bytes"], got["cut"], got["edge"]
 
+    check(inv.loaded_part(b"x\n" * 300), {"lines": 200, "bytes": 400, "of_lines": 300, "of_bytes": 600, "cut": "lines", "edge": None}, "cut by lines")
+    check(part((b"y" * 999 + b"\n") * 50), (25, 25000, "bytes", None), "cut by bytes: a line that ends on the limit fits, and the next one is past it")
+    check(part(("é" * 500 + "\n").encode() * 30), (24, 24 * 1001, "bytes", 25), "the limit counts bytes, not characters, and falls inside line 25")
+    check(part((b"z" * 149 + b"\n") * 250), (166, 24900, "bytes", 167), "bytes first when lines are long")
+    check(part((b"z" * 99 + b"\n") * 300), (200, 20000, "lines", None), "lines first when lines are short")
+    check(inv.loaded_part(b"a\nb"), {"lines": 2, "bytes": 3, "of_lines": 2, "of_bytes": 3, "cut": None, "edge": None}, "no newline at the end")
+    check(inv.loaded_part(b""), {"lines": 0, "bytes": 0, "of_lines": 0, "of_bytes": 0, "cut": None, "edge": None}, "an empty file")
+
+    # Three cases at the limit: an entry that crosses it, an entry past it, and a memory file linked only from past it.
     long = at["tmp"] / "long/mem"
-    write(long / "MEMORY.md", "".join(f"- Invented memory line {n}.\n" for n in range(1, 231)))
+    lines = [f"- Invented memory line {n}.\n" for n in range(1, 199)]
+    lines += ["- [Early](early.md) - on line 199\n", "- [Crossing](crossing.md) - starts on line 200\n", "  and [goes on](tail.md) to line 201.\n",
+              "- [Late](late.md) - on line 202\n"] + [f"- Invented memory line {n}.\n" for n in range(203, 231)]
+    write(long / "MEMORY.md", "".join(lines))
+    for name in ("early", "crossing", "tail", "late"):
+        write(long / f"{name}.md", f"The memory called {name}.\n")
     result, _, _ = collect(memories=[str(long)], only=True)
     record = result["files"][0]
     check((record["loaded"]["lines"], record["loaded"]["cut"], record["loads"]), (200, "lines", "the first 200 of 230 lines, every session in its project"), "a long index")
-    check([e["loaded"] for e in record["entries"][198:202]], [True, True, False, False], "entries past line 200 do not load")
+    check([(e["line"], e["loaded"]) for e in record["entries"][197:201]], [(198, "yes"), (199, "yes"), (200, "partly"), (202, "no")],
+          "an entry before the limit, one that crosses it, one past it")
     check(findings(result, "past-load"), [(str(long / "MEMORY.md"), 201)], "content past the part that loads is a finding")
-    check("[not loaded]" in inv.table(result, entries=True), True, "and the table marks it")
+    check(findings(result, "not-reachable"), [(str(long / "late.md"), None), (str(long / "tail.md"), None)],
+          "a memory file linked only from lines that do not load is not reachable at startup")
+    check(findings(result, "not-indexed"), [], "and that is not the same as not being linked at all")
+    table = inv.table(result, entries=True)
+    check((table.count("[partly loaded]"), table.count("[not loaded]")), (1, 29), "the table marks both")
+
+    wide = at["tmp"] / "wide/mem"
+    write(wide / "MEMORY.md", "- First line.\n- " + "w" * 24990 + " crosses the byte limit\n- Third line.\n- Fourth line.\n")
+    result, _, _ = collect(memories=[str(wide)], only=True)
+    record = result["files"][0]
+    check([e["loaded"] for e in record["entries"]], ["yes", "partly", "no", "no"], "the byte limit: the line it falls inside is partly loaded")
+    check(([x["text"] for x in result["findings"] if x["kind"] == "past-load"], record["loads"]),
+          (["line 2 crosses the 25KB limit (read as 25,000 bytes) and loads in part at most; lines 3 to 4 never load"],
+           "the first 1 of 4 lines and part of line 2, every session in its project"), "and the finding says which reading of the limit it is")
 
 
 def test_failures(at: dict):
@@ -465,6 +694,7 @@ def test_failures(at: dict):
     write(claude / "rules/bytes.md", "").write_bytes(b"\xff\xfe- A rule in a broken encoding.\n- A second one.\n")
     with open(write(claude / "rules/huge.md", ""), "wb") as f:
         f.truncate(inv.SKIP_BYTES + 1)
+    grows = write(claude / "rules/grows.md", "- A rule that grows while it is read.\n")
     os.mkfifo(claude / "CLAUDE.md")
     (odd / ".grok").mkdir()
     os.symlink(odd / "nowhere.md", odd / ".grok/AGENTS.md")
@@ -475,6 +705,7 @@ def test_failures(at: dict):
         locked.chmod(0)
         out = cli("inventory.py", "--json")       # in its own process first: if a named pipe were opened, this would hang and time out
         check(out.returncode, 0, "odd files are not an error")
+        seen["grow"] = str(grows)
         result, opened, _ = collect()
     finally:
         locked.chmod(0o600)
@@ -485,6 +716,9 @@ def test_failures(at: dict):
     check(findings(result, "dangling-link"), [("~/.grok/AGENTS.md", None)], "a link to nothing is reported")
     check((files["~/.claude/rules/huge.md"]["error"], str(claude / "rules/huge.md") in opened, files["~/.claude/rules/huge.md"]["entries"]),
           ("over 4 MiB: not read", False, []), "a file over 4 MiB is sized, not read")
+    check((files["~/.claude/rules/grows.md"]["error"], str(grows) in opened, files["~/.claude/rules/grows.md"]["entries"], grows.stat().st_size),
+          ("over 4 MiB: not read", True, [], inv.SKIP_BYTES + 1), "a file that grows past 4 MiB after it was sized is dropped the same way")
+    check(sorted(findings(result, "too-large")), [("~/.claude/rules/grows.md", None), ("~/.claude/rules/huge.md", None)], "both are findings")
     check(len(files["~/.claude/rules/bytes.md"]["entries"]), 2, "bytes that are not UTF-8 do not stop the run")
     check(len(files["~/.claude/rules/ok.md"]["entries"]), 1, "the readable files are still listed")
     if os.geteuid() != 0:
@@ -492,6 +726,21 @@ def test_failures(at: dict):
               ("not readable: Permission denied", []), "an unreadable file is reported and skipped")
         check(("~/.claude/rules/locked.md", None) in findings(result, "unreadable"), True, "as a finding too")
     check(findings(collect(memories=[str(claude / "rules")], only=True)[0], "no-index"), [(str(claude / "rules"), None)], "a memory folder with no index")
+
+    # The reader itself, without the size check in front of it. In a child process: a reader that blocked on the pipe would hang.
+    code = ("import sys\nsys.path.insert(0, sys.argv[1])\nimport inventory\n"
+            "try:\n    print(len(inventory.read_regular(sys.argv[2])))\nexcept OSError as exc:\n    print('refused:', exc.strerror)\n")
+    out = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(HERE), str(claude / "CLAUDE.md")], capture_output=True, text=True, timeout=15)
+    check(out.stdout.strip(), "refused: not a regular file", "the reader does not block on a named pipe, and refuses it once it is open")
+    raises(OSError, lambda: inv.read_regular(odd / ".codex-link.md") if os.symlink(claude / "rules/ok.md", odd / ".codex-link.md") is None else None,
+           "the reader does not follow a link")
+    raises(inv.TooLarge, lambda: inv.read_regular(claude / "rules/ok.md", limit=26), "the reader refuses one byte more than its limit")
+    check(inv.read_regular(claude / "rules/ok.md", limit=27), b"- A rule that can be read.\n", "and takes a file of exactly that size")
+    tracemalloc.start()
+    raises(inv.TooLarge, lambda: inv.read_regular(claude / "rules/huge.md", limit=1000), "a large file with a small limit")
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    check(peak < 1 << 20, True, "and holds no more of it in memory than the limit")
 
 
 def test_environment(at: dict):
@@ -525,6 +774,16 @@ def test_environment(at: dict):
     check((result["scope"]["current_project"], result["scope"]["current_project_tried"]), (None, [inv.encode(at["home"])]),
           "a folder with no memory: none found, and the name that was tried")
     check("none found (tried" in inv.table(result), True, "the table says so")
+    # In no repository the current folder is not a scope of its own: a link from the rules folder into it is still out of the scope.
+    check(findings(result, "skipped-link").count(("~/.claude/rules/outside.md", None)), 1,
+          "started in the home folder, a link into the home folder is still skipped, and reported once though the rules folder is reached twice")
+
+
+TORN = '{"v": 1, "real": "'          # a manifest line cut short by a kill
+
+
+def manifest(run: Path) -> list:
+    return [json.loads(line) for line in (run / "manifest.jsonl").read_text().splitlines() if line != TORN]
 
 
 def test_backup(at: dict):
@@ -543,25 +802,85 @@ def test_backup(at: dict):
         bk.datetime = real
     base = state / "atlas/compound/memory-review/box-a"
     check((run, second), (base / "20260102T030405Z", base / "20260102T030405Z-2"), "a run folder per run, machine and UTC time in the path")
-    check([stat.S_IMODE(p.stat().st_mode) for p in (base, run, run / "files")], [0o700, 0o700, 0o700], "run folders are private")
+    check([stat.S_IMODE(p.stat().st_mode) for p in (base, run, run / "files", run / "last", run / "tmp")], [0o700] * 5, "run folders are private")
 
     source = home / ".claude/CLAUDE.md"
+    source.chmod(0o640)
     before = (source.read_bytes(), source.stat().st_mtime_ns)
     line = bk.save(run, source)
     copy = run / "files" / str(source).lstrip("/")
     check(line, f"saved: {source} → {copy}", "save prints the real file and its copy")
     check((copy.read_bytes(), stat.S_IMODE(copy.stat().st_mode), copy.stat().st_mtime_ns), (before[0], 0o600, before[1]), "the copy: same bytes, private, same time")
-    check((source.read_bytes(), source.stat().st_mtime_ns), before, "the source is untouched")
-    record = json.loads((run / "manifest.jsonl").read_text().splitlines()[0])
-    check((record["machine"], record["status"], record["real"], record["backup"], record["sha256"], record["at"][-1]),
-          ("box-a", "saved", str(source), str(copy), hashlib.sha256(before[0]).hexdigest(), "Z"), "the manifest line")
+    check((source.read_bytes(), source.stat().st_mtime_ns, stat.S_IMODE(source.stat().st_mode)), (*before, 0o640), "the source is untouched")
+    record = manifest(run)[0]
+    check((record["machine"], record["status"], record["real"], record["backup"], record["sha256"], record["mode"], record["at"][-1]),
+          ("box-a", "saved", str(source), str(copy), hashlib.sha256(before[0]).hexdigest(), "0640", "Z"), "the manifest line, with the file's own mode")
     check(stat.S_IMODE((run / "manifest.jsonl").stat().st_mode), 0o600, "the manifest is private")
+    check(list((run / "tmp").iterdir()), [], "nothing is left under the temporary name")
 
     # The first copy is the state before the run: a second save never replaces it.
     source.write_text("- Changed during the run.\n", encoding="utf-8")
     check(bk.save(run, source).startswith("kept: "), True, "a file saved once keeps its copy")
-    check((copy.read_bytes(), len((run / "manifest.jsonl").read_text().splitlines())), (before[0], 1), "the copy still holds the first state")
+    check((copy.read_bytes(), len(manifest(run))), (before[0], 1), "the copy still holds the first state")
+    source.unlink()
+    check(bk.save(run, source).startswith("kept: "), True, "also when the run has removed the file since")
+    check([r["status"] for r in manifest(run)], ["saved"], "and that adds no second state to the manifest")
     source.write_bytes(before[0])
+    source.chmod(0o644)
+
+    # `kept` is only said of a copy the manifest lists and that still matches it.
+    rule = write(home / "one/rule.md", "- The whole rule, as it was before the run.\n")
+    planted = write(run / "files" / str(rule).lstrip("/"), "- The who")
+    check((bk.save(run, rule).startswith("saved: "), planted.read_text(), manifest(run)[-1]["real"]), (True, rule.read_text(), str(rule)),
+          "a copy with no manifest line, as a kill during the copy leaves, is replaced")
+    planted.write_text("- Damaged after it was saved.\n")
+    raises(bk.BackupError, lambda: bk.save(run, rule), "a copy that no longer matches its manifest line is refused")
+    check(planted.read_text(), "- Damaged after it was saved.\n", "and not replaced: the file may have changed since")
+    with open(run / "manifest.jsonl", "a") as f:
+        f.write(TORN)
+    torn = write(home / "one/torn.md", "- Saved after a torn line.\n")
+    check((bk.save(run, torn).startswith("saved: "), bk.save(run, torn).startswith("kept: "), manifest(run)[-1]["real"]), (True, True, str(torn)),
+          "a torn manifest line is skipped, and the next record starts on its own line")
+
+    # A bad copy is never published: the bytes are checked under a temporary name first.
+    whole, good = write(home / "one/whole.md", "- Every byte of this rule matters.\n"), bk.copy_bytes
+    target = run / "files" / str(whole).lstrip("/")
+    count = len((run / "manifest.jsonl").read_text().splitlines())
+    try:
+        bk.copy_bytes = lambda source, out: out.write(Path(source).read_bytes()[:9])
+        raises(bk.BackupError, lambda: bk.save(run, whole), "a copy that does not match the file is refused")
+        check((target.exists(), list((run / "tmp").iterdir()), len((run / "manifest.jsonl").read_text().splitlines())), (False, [], count),
+              "and leaves no copy, no temporary file and no manifest line")
+
+        def racing(source, out):                         # another save publishes the same copy while this one is still copying
+            write(target, "- Published by another save.\n")
+            good(source, out)
+
+        bk.copy_bytes = racing
+        raises(bk.BackupError, lambda: bk.save(run, whole), "a copy that appeared meanwhile is not overwritten")
+        check((target.read_text(), list((run / "tmp").iterdir())), ("- Published by another save.\n", []), "it stays as it was")
+    finally:
+        bk.copy_bytes = good
+    write(run / "tmp/left-by-a-kill", "- Every byte of th")
+    check((bk.save(run, whole).startswith("saved: "), list((run / "tmp").iterdir())), (True, []),
+          "and a later save puts the real copy in place, and clears what a killed save left under a temporary name")
+
+    # One save at a time per run folder.
+    lock = os.open(run, os.O_RDONLY)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    waiting = subprocess.Popen([sys.executable, "-I", str(HERE / "backup.py"), "save", str(run), str(home / "notes/deploy.md")], stdout=subprocess.PIPE, text=True)
+    try:
+        waiting.wait(timeout=1.5)
+    except subprocess.TimeoutExpired:
+        pass
+    check(waiting.poll(), None, "a save waits while another one holds the run folder")
+    os.close(lock)
+    check((waiting.wait(timeout=60), waiting.stdout.read().startswith("saved: ")), (0, True), "and goes on when it is free")
+    waiting.stdout.close()
+    shared = write(home / "one/shared.md", "- Saved by six processes at once.\n")
+    six = [subprocess.Popen([sys.executable, "-I", str(HERE / "backup.py"), "save", str(run), str(shared)], stdout=subprocess.PIPE, text=True) for _ in range(6)]
+    lines = sorted(p.communicate(timeout=120)[0][:6] for p in six)
+    check((lines, [r["real"] for r in manifest(run)].count(str(shared))), (["kept: "] * 5 + ["saved:"], 1), "six saves of one file at once: one copy, one manifest line")
 
     # A link: the real file is what gets copied, and the line says so.
     line = bk.save(run, shop / "AGENTS.md")
@@ -573,20 +892,24 @@ def test_backup(at: dict):
     bk.save(run, at["ledger"] / "memory/MEMORY.md")
     check(len(list((run / "files").rglob("MEMORY.md"))), 2, "same name, two copies")
 
-    # A path with no file yet is recorded as new; things that cannot be copied are refused.
-    check(bk.save(run, home / "new-rule.md").startswith("new: "), True, "a file that does not exist yet")
-    check(json.loads((run / "manifest.jsonl").read_text().splitlines()[-1])["status"], "new", "is in the manifest as new")
+    # A path with no file yet is recorded as new, once; things that cannot be copied are refused.
+    fresh = home / "new-rule.md"
+    check(bk.save(run, fresh).startswith("new: "), True, "a file that does not exist yet")
+    check(manifest(run)[-1]["status"], "new", "is in the manifest as new")
+    fresh.write_text("- Written by the run.\n", encoding="utf-8")
+    check((bk.save(run, fresh).startswith("new: "), [r["status"] for r in manifest(run) if r["real"] == str(fresh)], (run / "files" / str(fresh).lstrip("/")).exists()),
+          (True, ["new"], False), "saved again once it exists, it is still new: one state per file, and no copy of what the run wrote")
     os.symlink(home / "nowhere.md", home / "dangling.md")
     raises(bk.BackupError, lambda: bk.save(run, home / "dangling.md"), "a link to nothing is refused")
     raises(bk.BackupError, lambda: bk.save(run, home / "notes"), "a folder is refused")
     locked = write(home / "locked.md", "- Cannot be read.\n")
     out = cli("backup.py", "save", str(run), str(home / "notes"), str(home / "notes/deploy.md"))
-    check((out.returncode, "NOT SAVED: " in out.stderr, out.stdout.startswith("saved: ")), (1, True, True), "one failure is exit code 1, the other files are still saved")
+    check((out.returncode, "NOT SAVED: " in out.stderr, out.stdout.startswith("kept: ")), (1, True, True), "one failure is exit code 1, the other files are still handled")
     if os.geteuid() != 0:
         locked.chmod(0)
         out = cli("backup.py", "save", str(run), str(locked))
         locked.chmod(0o600)
-        check((out.returncode, (run / "files" / str(locked).lstrip("/")).exists()), (1, False), "an unreadable file: not saved, and no half copy left")
+        check((out.returncode, (run / "files" / str(locked).lstrip("/")).exists()), (1, False), "an unreadable file: not saved")
 
     # Output is UTF-8 in a locale that is not: a path or a quote with an accent must not stop the tools.
     accent = write(home / "accent/rules.md", "- Répondre en une phrase → pas plus.\n")
@@ -597,31 +920,163 @@ def test_backup(at: dict):
     out = subprocess.run([sys.executable, "-I", str(HERE / "backup.py"), "save", str(run), str(accent)],
                          capture_output=True, env={**os.environ, **latin}, timeout=120)
     check((out.returncode, out.stdout.decode("utf-8").startswith(f"saved: {accent} → ")), (0, True), "and so does the backup")
+    return run
 
-    # The command line, and the places a run folder may not be.
+
+def test_run_folder(at: dict, run: Path):
+    """What counts as a run folder, and where one may be."""
+    home, shop, source = at["home"], at["shop"], at["home"] / "notes/deploy.md"
+    base = run.parent
     out = cli("backup.py", "start")
-    check((out.returncode, Path(out.stdout.strip()).parent, (Path(out.stdout.strip()) / "files").is_dir()), (0, base, True), "start prints the folder it made")
-    check((cli("backup.py").returncode, cli("backup.py", "save", str(run)).returncode), (2, 2), "a wrong command line is exit code 2")
-    check(cli("backup.py", "save", str(home / "notes"), str(source)).returncode, 1, "a folder that start did not make is refused")
-    out = cli("backup.py", "start", env={"XDG_STATE_HOME": str(shop / "state")})
-    check((out.returncode, "inside the git repository" in out.stderr, (shop / "state").exists()), (1, True, False), "no run folder inside a git repository")
-    (shop / "run/files").mkdir(parents=True)
-    check(cli("backup.py", "save", str(shop / "run"), str(source)).returncode, 1, "and no copy into one")
+    made = Path(out.stdout.strip())
+    check((out.returncode, made.parent, sorted(p.name for p in made.iterdir())), (0, base, ["files", "last", "tmp"]), "start prints the folder it made")
+    check((cli("backup.py").returncode, cli("backup.py", "save", str(run)).returncode, cli("backup.py", "diff", str(run)).returncode), (2, 2, 2), "a wrong command line is exit code 2")
+
+    def refused(folder, label, env=None, file=source):
+        out = cli("backup.py", "save", str(folder), str(file), env=env)
+        check((out.returncode, out.stdout), (1, ""), label)
+        return out.stderr
+
+    check("not a run folder of this machine" in refused(home / "notes", "a folder that start did not make is refused"), True, "and the message says why")
+    (at["tmp"] / "anywhere/files").mkdir(parents=True)
+    refused(at["tmp"] / "anywhere", "a folder with files/ in it, outside the state folder, is refused")
+    check(list((at["tmp"] / "anywhere/files").iterdir()), [], "and nothing is written there")
+    refused(base, "the machine's folder is not a run folder")
+    refused(made, "a run folder of another machine tag is refused", env={"ATLAS_MACHINE": "box-b"})
+
+    def fresh():
+        return Path(cli("backup.py", "start").stdout.strip())
+
+    public = fresh()
+    public.chmod(0o755)
+    check("not a private run folder" in refused(public, "a run folder that others can read is refused"), True, "and the message says why")
+    for part in ("files", "last", "tmp"):
+        linked, elsewhere = fresh(), at["tmp"] / f"elsewhere-{part}"
+        elsewhere.mkdir(mode=0o700)                       # private, like the folder it stands in for: only being a link is wrong with it
+        (linked / part).rmdir()
+        os.symlink(elsewhere, linked / part)
+        refused(linked, f"a run folder whose {part}/ is a link is refused")
+        check(list(elsewhere.iterdir()), [], "and nothing lands behind the link")
+    tracked, linked = write(at["tmp"] / "tracked.txt", "a tracked file\n", 0o600), fresh()
+    os.symlink(tracked, linked / "manifest.jsonl")
+    refused(linked, "a run folder whose manifest is a link is refused")
+    check(tracked.read_text(), "a tracked file\n", "and the file behind it is not appended to")
+    loose = fresh()
+    write(loose / "manifest.jsonl", "", 0o644)
+    refused(loose, "a manifest that others can read is refused")
+    raises(OSError, lambda: bk.save(linked, source), "and a manifest that became a link after the check is still not written through")
+    check((tracked.read_text(), list((linked / "files").rglob("*.md"))), ("a tracked file\n", []), "nothing is appended, and no copy is made")
+
+    # A link below files/, on the way to the copy.
+    deep, behind = fresh(), at["tmp"] / "behind"
+    behind.mkdir()
+    inner = deep / "files" / str(source.parent).lstrip("/")
+    inner.parent.mkdir(parents=True)
+    os.symlink(behind, inner)
+    out = cli("backup.py", "save", str(deep), str(source))
+    check((out.returncode, "NOT SAVED: " in out.stderr, list(behind.iterdir()), (deep / "manifest.jsonl").exists()), (1, True, [], False),
+          "a link on the way to the copy: not saved, nothing written through it")
+
+    # A path that is a link to a run folder is that run folder.
+    alias = at["tmp"] / "run-alias"
+    os.symlink(made, alias)
+    out = cli("backup.py", "save", str(alias), str(source))
+    check((out.returncode, out.stdout.startswith(f"saved: {source} → {made}/files/")), (0, True), "a link to a run folder is resolved first")
+
+    # The machine tag of a record is the run's, whatever the config says by the time of the save.
+    os.environ["ATLAS_MACHINE"] = "box-b"
+    try:
+        bk.save(made, home / "accent/rules.md")
+    finally:
+        del os.environ["ATLAS_MACHINE"]
+    check(manifest(made)[-1]["machine"], "box-a", "a record carries the machine tag of its run folder")
+
+    # No run folder inside a git checkout, also when git cannot be asked.
+    nogit = at["tmp"] / "nogit"
+    nogit.mkdir()
+    for label, env in (("", {}), (", also when git is not installed", {"PATH": str(nogit)}), (", also when GIT_DIR points nowhere", {"GIT_DIR": str(nogit / "none.git")})):
+        out = cli("backup.py", "start", env={"XDG_STATE_HOME": str(shop / "state"), **env})
+        check((out.returncode, "inside a git checkout" in out.stderr, (shop / "state").exists()), (1, True, False), f"no run folder inside a git checkout{label}")
+    inside = shop / "state/atlas/compound/memory-review/box-a/20260102T030405Z"
+    for part in ("files", "last", "tmp"):
+        (inside / part).mkdir(mode=0o700, parents=True)
+    for folder in (inside, inside.parent):
+        folder.chmod(0o700)
+    out = cli("backup.py", "save", str(inside), str(source), env={"XDG_STATE_HOME": str(shop / "state")})
+    check((out.returncode, "inside a git checkout" in out.stderr, list((inside / "files").iterdir())), (1, True, []), "and no copy into a run folder that sits in one")
     blocked = at["tmp"] / "blocked.env"
     blocked.mkdir()
     out = cli("backup.py", "start", env={"ATLAS_CONFIG": str(blocked)})
     check((out.returncode, "CONFIG NOT READABLE" in out.stderr), (1, True), "a config that cannot be read stops the backup")
 
 
+def test_diff(at: dict):
+    """What a change did, as the workflow shows it: changed lines only, per change, no secret."""
+    home = at["home"]
+    run = bk.start()
+
+    def shown(path, edit):
+        check(bk.save(run, path)[:5] in ("saved", "kept:", "new: "), True, f"saved before the change: {path.name}")
+        edit()
+        return bk.diff(run, path)
+
+    def sha(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    plain = write(home / "diff/plain.md", "- Deploy on Tuesdys.\n- Keep diffs small.\n- Ask before a force push.\n")
+    out = shown(plain, lambda: plain.write_text(plain.read_text().replace("Tuesdys", "Tuesdays")))
+    check(out.splitlines(), [f"changed: {plain}", "@@ -1 +1 @@", "-- Deploy on Tuesdys.", "+- Deploy on Tuesdays.", f"sha256 now: {sha(plain)}"],
+          "a diff: the changed lines, no line around them, and the file's new hash")
+    out = shown(plain, lambda: plain.write_text(plain.read_text().replace("small", "short")))
+    check(out.splitlines()[1:4], ["@@ -2 +2 @@", "-- Keep diffs small.", "+- Keep diffs short."], "the next diff shows the next change only, not the run so far")
+    check(bk.diff(run, plain).splitlines(), out.splitlines(), "asking twice gives the same answer")
+    check(shown(plain, lambda: None).splitlines(), [f"no change: {plain}", f"sha256 now: {sha(plain)}"], "no change")
+    out = shown(plain, lambda: plain.write_text(plain.read_text().rstrip("\n")))
+    check(out.splitlines()[0], f"changed: {plain} (line endings or the last line's end only)", "a change of the last line's end is not called no change")
+
+    # A file with a secret in it: line numbers only, whatever line the change is on.
+    risky = write(home / "diff/risky.md", f"- Deploy on Tuesdys.\n- The staging password is password={PASSWORD}\n- Keep diffs small.\n- The old key is {TOKEN} for now.\n")
+    out = shown(risky, lambda: risky.write_text(risky.read_text().replace("Tuesdys", "Tuesdays")))
+    check(out.splitlines(), [f"changed: {risky} (content not shown: the file holds, or held before this change, what looks like a secret)", "@@ -1 +1 @@",
+                             f"sha256 now: {sha(risky)}"], "a spelling fix next to a password: line numbers only")
+    out = shown(risky, lambda: risky.write_text("".join(x for x in risky.read_text().splitlines(keepends=True) if "password=" not in x and TOKEN not in x)))
+    check((out.splitlines()[1:3], PASSWORD in out, TOKEN in out), (["@@ -2 +1,0 @@", "@@ -4 +2,0 @@"], False, False), "removing the secret lines: their numbers, not their text")
+    out = shown(risky, lambda: risky.write_text(risky.read_text().replace("small", "short")))
+    check((out.splitlines()[1:4], PASSWORD in out, TOKEN in out), (["@@ -2 +2 @@", "-- Keep diffs small.", "+- Keep diffs short."], False, False),
+          "a later change in the same file: its own lines, and nothing of what was removed before")
+    block = write(home / "diff/key.md", f"- Deploy key below.\n\n{KEY_LINE}\n{KEY_BODY[0]}\n{KEY_END}\n")
+    out = shown(block, lambda: block.write_text("- Deploy key below.\n"))
+    check((out.count("\n"), KEY_BODY[0] in out, "content not shown" in out), (2, False, True), "removing a private key block prints none of its lines")
+
+    # The whole output goes through the mask, the path included.
+    named = TOKEN.replace("a1B2", "i9J0")
+    odd = write(home / f"diff/{named}.md", "- One.\n")
+    out = shown(odd, lambda: odd.write_text("- One.\n- Two.\n"))
+    check((named in out, out.splitlines()[0], out.splitlines()[2]), (False, f"changed: {home}/diff/{inv.MASK}.md", "+- Two."), "a path that looks like a secret is masked too")
+
+    # New files, removed files, and a file that was never saved.
+    made = home / "diff/made.md"
+    out = shown(made, lambda: made.write_text("- First.\n- Second.\n"))
+    check(out.splitlines(), [f"created: {made}", "@@ -0,0 +1,2 @@", "+- First.", "+- Second.", f"sha256 now: {sha(made)}"], "a new file: every line is new")
+    gone = write(home / "diff/gone.md", "- A memory to delete.\n- Its second line.\n")
+    out = shown(gone, gone.unlink)
+    check(out, f"removed: {gone} (2 lines); its copy from before this run: {run / 'files' / str(gone).lstrip('/')}", "a removed file: where its copy is")
+    raises(bk.BackupError, lambda: bk.diff(run, home / "notes/deploy.md"), "a file with no save in this run is not compared")
+    out = cli("backup.py", "diff", str(run), str(home / "notes/deploy.md"), str(plain))
+    check((out.returncode, "NOT COMPARED: " in out.stderr, out.stdout.startswith(f"changed: {plain} (line endings")), (1, True, True), "from the command line: exit code 1, the other files still compared")
+
+
 def main():
-    for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PROJECT_DIR_NAME", "ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA",
-                 "GIT_DIR", "GIT_WORK_TREE", "PWD"):
+    for name in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PROJECT_DIR_NAME", "ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "PWD"):
         os.environ.pop(name, None)
     start = os.getcwd()
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder).resolve()
+        decoy = tmp / "decoy"
+        decoy.mkdir()
         os.environ.update(HOME=str(tmp / "home"), XDG_STATE_HOME=str(tmp / "state"), ATLAS_CONFIG=str(tmp / "atlas.env"),
-                          GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_CEILING_DIRECTORIES=str(tmp))
+                          GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_CEILING_DIRECTORIES=str(tmp),
+                          GIT_DIR=str(decoy / "repo.git"), GIT_INDEX_FILE=str(decoy / "index"), GIT_WORK_TREE=str(decoy / "tree"))
         (tmp / "atlas.env").write_text("ATLAS_MACHINE=box-a\n", encoding="utf-8")
         at = build_home(tmp)
         at["tmp"] = tmp
@@ -632,11 +1087,15 @@ def main():
             test_no_writes(at)
             test_projects(at)
             test_only(at)
+            test_links(at)
             test_ids(at, first_ids)
             test_loaded_part(at)
             test_failures(at)
             test_environment(at)
-            test_backup(at)
+            run = test_backup(at)
+            test_run_folder(at, run)
+            test_diff(at)
+            check(list(decoy.iterdir()), [], "no git call reached the repository, index or work tree that the environment names")
         finally:
             os.chdir(start)
     print(f"selftest ok ({checks} checks)")

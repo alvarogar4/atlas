@@ -1,62 +1,70 @@
-"""Copies of files taken before a memory review changes them. The only writer of this skill, and
-it writes in one place: its own run folder.
+"""Copies of files taken before a memory review changes them, and what each change did. The only
+writer of this skill, and it writes in one place: its own run folder.
 
     uv run --no-project --quiet python -I backup.py start              make a run folder and print it
     uv run --no-project --quiet python -I backup.py save RUN FILE...   copy each file into the run folder
+    uv run --no-project --quiet python -I backup.py diff RUN FILE...   the lines changed since the last save
 
 `start` makes ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/memory-review/<machine>/<UTC time>/,
-private (mode 700) and outside any git repository: it refuses a place inside one.
+private (mode 700) and outside any git checkout: it refuses a place inside one.
 
 `save` copies the real file behind each path (a link is followed, and the line it prints names the
-real file) to RUN/files/<the real path>, mode 600, and adds a line to RUN/manifest.jsonl. A file
-that already has a copy in this run keeps it: the first copy is the state before the run. A path
-with no file is recorded as new, so the report can say what the run created. The copy is checked
-against the file before the line `saved` is printed.
+real file) to RUN/files/<the real path>, mode 600, and adds a line to RUN/manifest.jsonl with the
+file's sha256 and its mode. The first state of a file in a run is the one that counts: a file that
+has its copy keeps it (`kept:`, after the copy is checked against the manifest), and a path that
+had no file is recorded once as new (`new:`), whatever is saved under it later. A copy that the
+manifest does not list, as a kill during the copy leaves, is replaced. Every save also keeps the
+file as it is now in RUN/last/, for `diff`.
 
-Exit code 0 when every file was saved, kept or recorded; 1 when one was not, or the folder or the
-config cannot be used; 2 for a wrong command line. To put a file back: `cp -p <copy> <real file>`.
-Standard library only, Python 3.11 or later. Never touches the network.
+`diff` prints what changed in a file since its last `save`: the changed lines only, with no line
+around them, every value that looks like a secret removed, and the file's sha256 as it is now.
+When the file holds such a value, or held one before the change, only the line numbers are printed.
+
+RUN is a folder that `start` made on this machine: anything else is refused, and so is a run
+folder that is not private or has a link where a folder or the manifest should be.
+
+Exit code 0 when every file was saved, kept, recorded or compared; 1 when one was not, or the
+folder or the config cannot be used; 2 for a wrong command line. To put a file back, copy it over
+the file and give it the mode the manifest recorded: `cp <copy> <real file>`, then
+`chmod <mode> <real file>`. Standard library only, Python 3.11 or later. Never touches the network.
 """
+import contextlib
+import difflib
+import fcntl
 import hashlib
 import json
 import os
-import shutil
 import stat
-import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
+import inventory
 
 MANIFEST = "manifest.jsonl"
+PARTS = ("files", "last", "tmp")       # first copies, the state at the last save, copies being written
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
 class BackupError(Exception):
     pass
 
 
-def in_repository(folder: Path):
-    """The root of the git working tree a folder is in (or would be in, once created), or None."""
-    probe = folder
-    while not probe.is_dir() and probe != probe.parent:
-        probe = probe.parent
-    try:
-        out = subprocess.run(["git", "-C", str(probe), "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else None
+def root() -> Path:
+    """Where this machine's run folders live, as a real path."""
+    return Path(os.path.realpath(cc.state_dir() / "memory-review")) / cc.machine()
 
 
 def start() -> Path:
     """Make this run's folder and return it."""
-    base = cc.state_dir() / "memory-review" / cc.machine()
-    repo = in_repository(base)
-    if repo:
-        raise BackupError(f"{base} is inside the git repository {repo}: point XDG_STATE_HOME at a folder outside any repository")
+    base = root()
+    if cc.inside_checkout(base):
+        raise BackupError(f"{base} is inside a git checkout: point XDG_STATE_HOME at a folder outside any repository")
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for suffix in [""] + [f"-{n}" for n in range(2, 100)]:
@@ -65,9 +73,69 @@ def start() -> Path:
             run.mkdir(mode=0o700)
         except FileExistsError:
             continue
-        (run / "files").mkdir(mode=0o700)
+        for part in PARTS:
+            (run / part).mkdir(mode=0o700)
         return run
     raise BackupError(f"no free run folder under {base}")
+
+
+def _private(path: Path, what: int) -> bool:
+    """Whether a path is what it should be (a folder or a regular file, never a link), owned by
+    this user and closed to everyone else."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_IFMT(info.st_mode) == what and info.st_uid == os.geteuid() and not stat.S_IMODE(info.st_mode) & 0o077
+
+
+def check_run(run: Path) -> Path:
+    """The run folder behind a path, as a real path. Only a folder that `start` made is one: under
+    this machine's folder in the state folder, outside any git checkout, private, with its three
+    folders, and with no link in place of a folder or of the manifest."""
+    real = Path(os.path.realpath(os.path.abspath(run.expanduser())))
+    base = root()
+    if real.parent != base:
+        raise BackupError(f"{run} is not a run folder of this machine: `start` makes one under {base}")
+    if cc.inside_checkout(real):
+        raise BackupError(f"{real} is inside a git checkout")
+    if not all(_private(path, stat.S_IFDIR) for path in (real, *(real / part for part in PARTS))):
+        raise BackupError(f"{real} is not a private run folder (mode 700, with {', '.join(PARTS)} in it and no link): make one with `start`")
+    if os.path.lexists(real / MANIFEST) and not _private(real / MANIFEST, stat.S_IFREG):
+        raise BackupError(f"{real / MANIFEST} is a link, or is not private: not writing to it")
+    return real
+
+
+@contextlib.contextmanager
+def locked(run: Path):
+    """One save or diff at a time per run folder."""
+    fd = os.open(run, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def place(run: Path, part: str, real: Path, make: bool = False) -> Path:
+    """Where a file's copy sits in one part of the run: RUN/<part>/<the real path>. No folder on
+    the way may be a link; with `make`, the missing ones are made."""
+    step = run / part
+    for name in real.parts[1:-1]:
+        step = step / name
+        if make:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(step, 0o700)
+        if os.path.lexists(step) and not stat.S_ISDIR(os.lstat(step).st_mode):
+            raise BackupError(f"{step} is a link or a file where a folder belongs: not writing through it")
+    return step / real.name
+
+
+def _regular(path: Path) -> bool:
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
 
 
 def digest(path: Path) -> str:
@@ -78,56 +146,159 @@ def digest(path: Path) -> str:
     return h.hexdigest()
 
 
-def save(run: Path, path: Path) -> str:
-    """Copy one file into the run folder and return the line to print."""
-    given = Path(os.path.abspath(path.expanduser()))
-    real = Path(os.path.realpath(given))
-    record = {"v": 1, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "machine": cc.machine(),
-              "path": str(given), "real": str(real)}
+def copy_bytes(source: Path, out) -> None:
+    with open(source, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            out.write(chunk)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def stash(run: Path, part: str, real: Path, info, replace: bool = False) -> tuple:
+    """Copy a file into one part of the run and return (the copy, its sha256). The bytes go to a
+    temporary name first and are checked against the file. Then the copy is published under its
+    own name: without `replace` by an exclusive create, which never overwrites."""
+    dest = place(run, part, real, make=True)
+    fd, name = tempfile.mkstemp(dir=run / "tmp")              # created exclusively, mode 600
+    tmp = Path(name)
     try:
-        info = os.stat(real)
+        with os.fdopen(fd, "wb") as out:
+            copy_bytes(real, out)
+        made = digest(tmp)
+        if made != digest(real):
+            raise BackupError(f"the copy of {real} does not match the file: the copy failed, or the file changed meanwhile")
+        os.utime(tmp, ns=(info.st_atime_ns, info.st_mtime_ns))
+        if replace:
+            os.replace(tmp, dest)
+        else:
+            os.link(tmp, dest)
+    except FileExistsError:
+        raise BackupError(f"{dest} appeared while {real} was being copied: not overwritten") from None
+    finally:
+        tmp.unlink(missing_ok=True)
+    return dest, made
+
+
+def records(run: Path) -> list:
+    """The manifest's records. A line that is not one, as a kill during a write leaves, is skipped."""
+    try:
+        fd = os.open(run / MANIFEST, os.O_RDONLY | NOFOLLOW)
     except FileNotFoundError:
-        if os.path.lexists(given):
-            raise BackupError(f"{given} is a link whose target does not exist")
-        record["status"] = "new"
-        _note(run, record)
-        return f"new: {given} does not exist yet (nothing to copy; delete it to undo)"
-    if not stat.S_ISREG(info.st_mode):
-        raise BackupError(f"{real} is not a regular file")
-    copy = run / "files" / str(real).lstrip("/")
-    via = f" (reached through {given})" if real != given else ""
-    if copy.exists():
-        return f"kept: {real}{via} already has its copy from before this run: {copy}"
-    copy.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        shutil.copy2(real, copy)
-        os.chmod(copy, 0o600)
-        record["sha256"] = digest(copy)
-        if record["sha256"] != digest(real):
-            raise BackupError(f"the copy of {real} does not match the file")
-    except (OSError, BackupError):
-        copy.unlink(missing_ok=True)
-        raise
-    record.update(status="saved", backup=str(copy), bytes=info.st_size)
-    _note(run, record)
-    return f"saved: {real}{via} → {copy}"
+        return []
+    found = []
+    with open(fd, "rb") as f:
+        for line in f.read().splitlines():
+            with contextlib.suppress(ValueError):
+                record = json.loads(line)
+                if isinstance(record, dict):
+                    found.append(record)
+    return found
+
+
+def first(run: Path, real: Path):
+    """The first record of a real file in this run: the state that an undo goes back to."""
+    return next((r for r in records(run) if r.get("real") == str(real)), None)
 
 
 def _note(run: Path, record: dict):
-    fd = os.open(run / MANIFEST, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-    with open(fd, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    fd = os.open(run / MANIFEST, os.O_RDWR | os.O_APPEND | os.O_CREAT | NOFOLLOW, 0o600)
+    with open(fd, "r+b") as f:
+        size = f.seek(0, os.SEEK_END)
+        if size:
+            f.seek(size - 1)
+            if f.read(1) != b"\n":                              # a line cut short by a kill: the next one starts clean
+                f.write(b"\n")
+        f.write((json.dumps(record, ensure_ascii=False) + "\n").encode())
+        f.flush()
+        os.fsync(f.fileno())
 
 
-def check_run(run: Path) -> Path:
-    """A run folder is one that `start` made: it has files/ in it and is in no git repository."""
-    run = Path(os.path.abspath(run.expanduser()))
-    if not (run / "files").is_dir():
-        raise BackupError(f"{run} is not a run folder: make one with `start`")
-    repo = in_repository(run)
-    if repo:
-        raise BackupError(f"{run} is inside the git repository {repo}")
-    return run
+def _paths(path: Path) -> tuple:
+    given = Path(os.path.abspath(path.expanduser()))
+    real = Path(os.path.realpath(given))
+    return given, real, f" (reached through {given})" if real != given else ""
+
+
+def save(run: Path, path: Path) -> str:
+    """Copy one file into the run folder and return the line to print."""
+    given, real, via = _paths(path)
+    with locked(run):
+        for left in (run / "tmp").iterdir():                    # what a save that was killed left behind
+            left.unlink()
+        known = first(run, real)
+        try:
+            info = os.stat(real)
+        except FileNotFoundError:
+            info = None
+            if known is None and os.path.lexists(given):
+                raise BackupError(f"{given} is a link whose target does not exist") from None
+        if info is not None and not stat.S_ISREG(info.st_mode):
+            raise BackupError(f"{real} is not a regular file")
+        copy = place(run, "files", real)
+        record = {"v": 1, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "machine": run.parent.name,
+                  "path": str(given), "real": str(real)}
+        if known is None:
+            if os.path.lexists(copy):                           # no manifest line: a copy that was never finished
+                os.unlink(copy)
+            if info is None:
+                _note(run, {**record, "status": "new"})
+                line = f"new: {given} does not exist yet (nothing to copy; delete it to undo)"
+            else:
+                copy, made = stash(run, "files", real, info)
+                _note(run, {**record, "status": "saved", "sha256": made, "mode": f"{stat.S_IMODE(info.st_mode):04o}",
+                            "backup": str(copy), "bytes": info.st_size})
+                line = f"saved: {real}{via} → {copy}"
+        elif known.get("status") == "new":
+            line = f"new: {real}{via} did not exist before this run (nothing was copied; delete it to undo)"
+        elif not _regular(copy) or digest(copy) != known.get("sha256"):
+            raise BackupError(f"the copy of {real} from before this run is gone or no longer matches the manifest ({copy}): "
+                              "it is not replaced, because the file may have changed since. Start a new run")
+        else:
+            line = f"kept: {real}{via} already has its copy from before this run: {copy}"
+        if info is None:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(place(run, "last", real))
+        else:
+            stash(run, "last", real, info, replace=True)
+    return line
+
+
+def _lines(path: Path):
+    """A file's lines and its sha256, or (None, None) when there is no regular file."""
+    try:
+        data = inventory.read_regular(path)
+    except FileNotFoundError:
+        return None, None
+    except inventory.TooLarge:
+        raise BackupError(f"{path} is over 4 MiB: not compared") from None
+    return data.decode("utf-8", errors="replace").splitlines(), hashlib.sha256(data).hexdigest()
+
+
+def diff(run: Path, path: Path) -> str:
+    """What changed in one file since its last `save`, as text to print: changed lines only,
+    masked, or line numbers only when either side holds what looks like a secret."""
+    given, real, via = _paths(path)
+    with locked(run):
+        known = first(run, real)
+        if known is None:
+            raise BackupError(f"{real} has no copy in this run: run `save` before the change")
+        old, was = _lines(place(run, "last", real))
+        new, sha = _lines(real)
+    now = f"sha256 now: {sha}"
+    if new is None:
+        if old is None:
+            return f"no change: {real}{via} does not exist"
+        copy = f"; its copy from before this run: {known['backup']}" if known.get("backup") else ""
+        return f"removed: {real}{via} ({len(old)} lines){copy}"
+    if old == new:
+        return (f"no change: {real}{via}" if was == sha else f"changed: {real}{via} (line endings or the last line's end only)") + f"\n{now}"
+    hidden = any(inventory.secret_lines(side)[0] for side in (old or [], new))
+    out = [("changed: " if old is not None else "created: ") + f"{real}{via}" +
+           (" (content not shown: the file holds, or held before this change, what looks like a secret)" if hidden else "")]
+    for line in list(difflib.unified_diff(old or [], new, n=0, lineterm=""))[2:]:
+        if line.startswith("@@") or not hidden:
+            out.append(line)
+    return inventory.mask("\n".join(out)) + f"\n{now}"         # the output boundary: nothing leaves unmasked
 
 
 def main(argv: list) -> int:
@@ -137,14 +308,14 @@ def main(argv: list) -> int:
         if argv == ["start"]:
             print(start())
             return 0
-        if argv[:1] == ["save"] and len(argv) >= 3:
+        if argv[:1] in (["save"], ["diff"]) and len(argv) >= 3:
             run, failed = check_run(Path(argv[1])), 0
             for name in argv[2:]:
                 try:
-                    print(save(run, Path(name)))
+                    print((save if argv[0] == "save" else diff)(run, Path(name)))
                 except (BackupError, OSError) as exc:
                     failed += 1
-                    print(f"NOT SAVED: {name}: {exc}", file=sys.stderr)
+                    print(f"{'NOT SAVED' if argv[0] == 'save' else 'NOT COMPARED'}: {name}: {exc}", file=sys.stderr)
             return 1 if failed else 0
         print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
         return 2

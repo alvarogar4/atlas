@@ -22,11 +22,13 @@ The inventory reads these and nothing else. A path with no file is skipped witho
 - `~/.claude` is the folder `CLAUDE_CONFIG_DIR` names, when that variable is set.
 - "The repository" is the git working tree that holds the current folder, or the current folder when it is in no repository.
 - A file reached through a link is listed once, under the first path found, with its real file and the other paths that reach it. `~/.codex/AGENTS.md` as a link to `~/.claude/CLAUDE.md` is one file, not two.
-- A link to a folder is reported and not followed.
+- A link is followed only to a `.md` file. A link found while listing a folder (a rules file, a memory file) is followed only when its real file sits in a folder of the scope: the Claude folder, the three other agents' folders, the repository, and every folder or file the user names. In no repository, the current folder's `.claude` folder stands in for the repository.
+- A rules folder or a memory folder that is itself a link to a place outside the scope is not listed, and a link to a folder inside a listed folder is never followed.
+- Each link that was not followed is reported as `skipped-link`, with where it leads and the option that adds it. Claude Code loads rules through links, so what is behind a skipped link still reaches a session: tell the user.
 
 ## Limits
 
-- **`MEMORY.md`**: the documentation says the first 200 lines or 25KB load and the rest is dropped. The inventory counts whole lines and reads 25KB as 25,000 bytes, the stricter reading, so it never calls a line loaded that is not.
+- **`MEMORY.md`**: the documentation says the first 200 lines or 25KB load and the rest is dropped. The inventory counts whole lines and reads 25KB as 25,000 bytes, the stricter reading, so it never calls a line loaded that is not. The documentation does not say where inside a line the byte limit cuts, so the line it falls in counts as loading in part at most. An entry is marked `yes` when all its lines load, `partly` when it crosses either limit, and `no` when it starts past it.
 - **Instruction files**: the documentation advises under 200 lines per file, and says longer files are followed less well. A file over 4 MiB is skipped by Claude Code, and the inventory does not read one either.
 - **Subagents** do not get the main conversation's memory (a fork of the conversation does). A rule that a subagent needs does not belong in memory.
 
@@ -53,27 +55,33 @@ An organization's managed instruction file is not reviewed: the user cannot chan
 ## Never read
 
 - Session transcripts. They sit in each project's folder, next to its `memory/` folder. The inventory lists project names only and enters nothing but `memory/`.
-- Settings files. A memory folder moved by a setting is found by asking the user.
+- Settings files and `.env` files. A memory folder moved by a setting is found by asking the user.
+- Neither is read when `--file` names one, or when a link named like a rule leads to one: the first is reported as `refused`, the second as `skipped-link`.
 - Any file that an entry merely mentions. For a path under the home folder or next to the file, the inventory looks up whether it exists, and opens nothing.
 
 ## What the inventory prints
 
-For each file: its kind, lines, bytes, when it was last changed (UTC), how it loads, and whether it is a link. For each entry: an id, its first and last line, the section it sits under, and its first line as a quote. Entries are split on headings and top-level list items, and a run of text between them is one entry.
+For each file: its kind, lines, bytes, when it was last changed (UTC), how it loads, whether it is a link and, in the JSON, a `sha256` of its content. For each entry: an id, its first and last line, the section it sits under, and its first line as a quote. Entries are split on headings and top-level list items, and a run of text between them is one entry.
 
-An id is a letter for the kind of file (`m` memory, `i` instructions, `r` rules) and four hex digits made from the file and the entry's own text: `m-3f2a`. The same text in the same file gives the same id on every run, and editing an entry changes its id. A second entry that would get the same id is numbered, `m-3f2a-2`: that happens to the same line twice in one file and, rarely, to two different entries whose four digits collide. When the first of such a pair changes, the second loses its number. For that reason an approved item is matched by its id and its quote together.
+An id is a letter for the kind of file (`m` memory, `i` instructions, `r` rules) and six hex digits made from the file, the headings the entry sits under and the entry's own text: `m-3f2a9c`. The same text in the same place gives the same id on every run, and editing an entry or its heading changes its id. The same line under two headings gets two ids. A second entry that would get the same id is numbered, `m-3f2a9c-2`: that happens to the same line twice under one heading and, rarely, to two different entries whose six digits collide. When the first of such a pair goes, the second loses its number and takes over the id, with the same quote and the same section. For that reason an approval is checked against the file's `sha256` as well, and the inventory is run with the same options every time: numbers are given in the order the files are read.
 
-A value shaped like a token, a private key or a written-out password is replaced in everything the inventory prints. It reports the file and the line. The check knows common shapes only: read for secrets yourself as well.
+An entry names at most 20 others as the same (`same`) and 20 as nearly the same (`similar`). Further copies are counted in `same_more`.
+
+A value shaped like a secret is replaced in every field the inventory prints, paths and headings included: a private key block, a token of a known service, credentials inside a URL, what follows `Bearer`, and the value of an assignment whose name holds `password`, `passphrase`, `secret`, `token`, `pass`, `pwd`, `authorization` or a key word such as `api_key` (`DB_PASSWORD=...`, `password: ...`). The whole value goes, whatever it looks like, so a line that only says where a secret is kept is flagged too. The inventory reports the file and the line. The check knows these shapes only, and a password in a plain sentence is not one of them: read for secrets yourself as well.
 
 | Finding | Meaning |
 | --- | --- |
-| `past-load` | `MEMORY.md` has lines past the part that loads |
+| `past-load` | `MEMORY.md` has lines past the part that loads, or a line that crosses the byte limit |
 | `long` | An instruction or rules file over 200 lines |
 | `too-large` | A file over 4 MiB, not read |
-| `secret` | A line holds what looks like a secret |
+| `secret` | A line, or a file's own path, holds what looks like a secret |
 | `dead-path` | An entry names a path that does not exist |
 | `not-indexed` | A memory file that `MEMORY.md` does not link |
+| `not-reachable` | A memory file that `MEMORY.md` links only from lines that do not load whole: a session starts with no sure pointer to it |
 | `no-index` | A memory folder without a `MEMORY.md` |
 | `duplicate` | The same words in the same order in two or more entries, whatever the case, the list marker or the punctuation |
 | `similar` | Two entries in different files that share most of their words. A hint to read both, not a verdict |
-| `dangling-link`, `not-a-file`, `unreadable`, `skipped-link` | A path that could not be read as a file, and why |
+| `dangling-link`, `not-a-file`, `unreadable` | A path that could not be read as a file, and why |
+| `skipped-link` | A link that was not followed, where it leads, and the option that adds it |
+| `refused` | A transcript, a settings file or a `.env` file named with `--file`: never read |
 | `stopped` | A folder with more files or entries than the inventory handles in one run |
