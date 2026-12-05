@@ -35,7 +35,7 @@ Inside a session, once the marketplace is added: `/plugin install atlas-compound
 
 Two things, and only when you run the skill that makes them: the GitHub issue that `feedback` creates and the pull request that `improve` opens, both through `gh` in the repository of the plugin they are about. `status` and `improve` also read that repository's issues.
 
-Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok), which talk to their own services as they do in any session.
+Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok), which talk to their own services as they do in any session. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
 
 The issue and the pull request carry nothing private. A tool checks the text before anything is created and blocks on home folders, email addresses, tokens, ids, addresses and the words of your own private list; then the agent checks it against a written list. When the repository is not private, the text is shown to you first and nothing is posted until you say yes.
 
@@ -65,8 +65,9 @@ Feedback about a plugin of the first goes to the first checkout and its GitHub r
 
 ```
 <plugin source>/.local/                      per plugin, in the checkout of its source, never committed
-  feedback/<machine>/<date>-<title>.md       the private half of one feedback item
-  evals/<machine>/<run-id>/                  manifest.json, raw/, derived/, report.md
+  feedback/<machine>/<date>-<title>-<id>.md  the private half of one feedback item (the id keeps two entries apart)
+  evals/<machine>/<run-id>/                  manifest.json (with `complete`), raw/, derived/, report.md
+<checkout>/.local/feedback/<machine>/        entries about a whole checkout rather than one plugin
 <data folder>/
   logs/<machine>/<YYYY-MM>/<session>.jsonl   the session and tool-call log
   evals/<plugin>/<machine>/<run-id>/         eval runs of a plugin none of your checkouts lists
@@ -83,15 +84,15 @@ Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_
 | Recorded | Never recorded |
 | --- | --- |
 | Session start and end, the agent, the model when the agent names it, the working folder and its repository | What you typed: a prompt is its length and the command it starts with |
-| Each tool call: its name, whether it worked, how long it took, and a summary of its arguments chosen per tool (a file's path and size, a command line with secrets and heredoc bodies removed, an address without its query) | Tool output, file content, the text an edit removed or added, the prompt given to a subagent |
-| Skill loads and subagent runs, with their type and totals | Environment variables, tokens, keys and passwords, which are replaced before a line is written |
-| Searches and reads in your notes folder, when you have one configured | The transcript |
+| Each tool call: its name, whether it worked, how long it took, and a summary of its arguments chosen per tool (a file's path and size, a command line with secrets replaced and nothing kept from its first heredoc or here-string on, an address without its query) | Tool output, file content, the text an edit removed or added, the prompt given to a subagent, the error message of an MCP tool or of a tool the hook does not know |
+| Skill loads and subagent runs, with their type and totals | Environment variables. Values the redaction rules recognize (assignments, passwords, tokens, keys, header values, request bodies, an address's user part and query values) are replaced before a line is written; a secret passed as a plain word is not recognized |
+| Searches and reads in your notes folder, when you have one configured: the search phrase, redacted and capped at 300 characters, and the paths of notes inside that folder | The transcript |
 
-`skills/analytics/reference/schema.md` lists every field. The log is plain JSON lines that DuckDB reads in place, so there is no database to keep and nothing to load.
+`skills/analytics/reference/schema.md` lists every field. The log is plain JSON lines that DuckDB reads in place, so there is no database to keep and nothing to load. A query keeps its working files in a private temporary folder and removes them.
 
 | Agent | What it takes |
 | --- | --- |
-| Claude Code | Nothing more: the hook runs in the background of each event |
+| Claude Code | Nothing more: the hook runs in the background of each event, except the session end, which runs in the foreground for at most 2 seconds |
 | Codex | Codex runs a plugin's hooks only after you trust them in `/hooks`, and asks again after the plugin updates |
 | Grok | Grok runs them once the plugin is trusted, in the foreground of each event |
 
