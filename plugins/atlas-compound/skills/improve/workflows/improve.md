@@ -27,7 +27,7 @@ An `issue_only` item with `mine` false was filed by someone else, or GitHub did 
 
 Then sort out what is not an item:
 
-- A pending entry whose `issue_state` is `closed`: the change was made elsewhere. Do not redo it. Tell the user, and offer to record it with `{TOOL} mark <entry> --applied --pr <link>` when a pull request closed the issue, or `--dismissed --reason "<why>"` when it was closed without one.
+- A pending entry whose `issue_state` is `closed`: the change was made elsewhere. Do not redo it. Tell the user, and offer to record it with `{TOOL} mark <entry> --applied --pr <link>` when a merged pull request closed the issue, or `--dismissed --reason "<why>"` when it was closed without one.
 - A draft (`status` `draft`): it has no issue yet. Say so and point at `/atlas-compound:feedback` to finish it. A draft with `unlinked_issue` set has its issue already and lacks the link: `{TOOL} save --resume <entry>` links them and creates nothing, and the entry is then a pending item.
 - A legacy entry (under `.claude/learnings/feedback/`): it has no issue. Never take one up on your own. When the user points at one by path, say that it has no issue and ask whether to file one through `/atlas-compound:feedback` first. **Stop and wait.**
 - `github_error` set for a repository: GitHub could not be reached, so its issues cannot be read. Say so and skip that repository.
@@ -61,7 +61,7 @@ git -C <checkout> ls-remote --heads origin "feedback/<number>-*"
 git -C <checkout> worktree list
 ```
 
-- An open pull request that closes the issue (it is in `closedByPullRequestsReferences`, or its body has the line `Closes #<number>`): the change exists. Do not make it again. Tell the user, and when this machine has the entry, record it with `{TOOL} mark <entry> --applied --pr <link>`.
+- An open pull request that closes the issue (it is in `closedByPullRequestsReferences`, or its body has the line `Closes #<number>`): the change exists. Do not make it again. Tell the user, and when this machine has the entry, record it with `{TOOL} mark <entry> --applied --pr <link>`: the tool takes a pull request you opened from a branch of the repository, or one that is merged. Someone else's open pull request is not recorded until it is merged.
 - A branch for the issue, here or on the remote, and no pull request: find out whose it is. It is an earlier run's only when a worktree of improve's own has it checked out: one at `<folder>/change`, where `<folder>` is a temporary folder `mktemp -d` made (under `${TMPDIR:-/tmp}`), with nothing staged (`git -C <worktree> diff --cached --quiet` exits 0). Go on from that one in step 5 instead of starting a new one. Any other branch or worktree that matches, a branch no worktree has or one only on the remote included, is the user's, or a colleague's: show it (branch, worktree path, `git -C <worktree> status --short`) and ask whether to go on from it. **Stop and wait.** Without a yes, leave it alone and say so in the report.
 
 ### 3. Read the repository's rules
@@ -151,7 +151,7 @@ Then hand the branch and the pull request to the tool. It is the only way either
 {TOOL} pr --worktree "$work" --base "$base" --head <branch> --title "<pull request title>" --body-file "$tmp/pr.md" --entry <entry>
 ```
 
-Repeat `--entry` for every entry the pull request fixes. For an item without an entry on this machine, add `--issue <n>`, and when no item of the pull request has an entry here, pass `--repo <checkout>` in place of `--entry`. `push` runs its check on every commit after `origin/$base` (the message, the lines it adds, the names of the files it touches) and on the branch name, refuses a file it cannot read as text, requires the fetch address and every push address of `origin` to be the repository its url names as written, with no url rewrite rule in between, requires that repository's own `$base` to be the commit `origin/$base` names here, refuses the default branch, and pushes that one commit to that one branch: no force, no tag, no submodule. `pr` checks the title, the body (one `Closes #<n>` line per issue, no other closing keyword) and the two branch names, and opens the pull request in that repository with exactly that text. Run `pr` after `push` has said `pushed:`.
+Repeat `--entry` for every entry the pull request fixes. For an item without an entry on this machine, add `--issue <n>`, and when no item of the pull request has an entry here, pass `--repo <checkout>` in place of `--entry`. `push` runs its check on every commit after `origin/$base`, merges and root commits included (the message, the names of the files it touches, and each file it adds or changes, read whole), and on the branch name, refuses a file it cannot read as text and a commit that carries a merged signed tag, requires the fetch address and every push address of `origin` to be the repository its url names as written, with no url rewrite rule in between, and to reach GitHub itself (an ssh alias that leads to another server is refused), requires that repository's own `$base` to be the commit `origin/$base` names here, refuses the default branch, and pushes that one commit to that one branch: no force, no tag, no submodule. `pr` checks the title, the body (one `Closes #<n>` line per issue, no other closing keyword) and the two branch names, and opens the pull request in that repository with exactly that text. Run `pr` after `push` has said `pushed:`.
 
 | The tool says | Do |
 | --- | --- |
@@ -176,7 +176,7 @@ When this machine has the item's entry, in its own machine folder:
 
 An entry that came from another machine is not changed here: the tool refuses, and that machine records it later. For an item without an entry there is nothing to record: the `Closes` line links the pull request to the issue.
 
-The tool reads the pull request on GitHub first, and refuses one that is in another repository or for which GitHub lists no closing reference to the entry's issue (the `Closes #<n>` line makes one). Then the entry stays pending, and the tool says why.
+The tool reads the pull request on GitHub first, and refuses one that is in another repository, one for which GitHub lists no closing reference to the entry's issue (the `Closes #<n>` line makes one), and an open one that someone else opened or that comes from a fork. Then the entry stays pending, and the tool says why.
 
 Remove the worktree, the local branch, which now lives on the remote, and the folder this run made, in this order, each only when the one before worked. Only what improve created goes: a worktree and a branch that were the user's before this run (step 2) stay as they are, and you say so in the report.
 

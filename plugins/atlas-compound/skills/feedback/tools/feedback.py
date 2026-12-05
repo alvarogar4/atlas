@@ -9,6 +9,8 @@
         (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE]
     uv run --no-project --quiet python -I feedback.py pr --worktree DIR --base BRANCH --head BRANCH --title TEXT
         --body-file PR.md (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE | --preview]
+    uv run --no-project --quiet python -I feedback.py edit-issue --entry ENTRY --issue NUMBER [--title TEXT] [--body-file ISSUE.md]
+        [--public-ok CODE]
     uv run --no-project --quiet python -I feedback.py list [--json] [--local]
     uv run --no-project --quiet python -I feedback.py mark ENTRY (--applied --pr URL | --dismissed --reason TEXT)
     uv run --no-project --quiet python -I feedback.py check [PATH]... [--candidates] [--prepare]
@@ -31,6 +33,9 @@ pr      The gate for the pull request: the title and the body pass the scrub and
         repository, base, head, title and body (exit 3, with a code). Then it opens the pull
         request with exactly that text. Anything else ends in `NOT OPENED:`. --preview runs every
         check, prints the text and its code, and opens nothing, whatever the visibility.
+edit-issue  A recovery edit of an issue: the title and the body pass the scrub, are shown with a
+        code, and only after the user's OK to that code (asked whatever the visibility) does
+        exactly that text go to the issue. Anything else ends in `NOT EDITED:`.
 list    Entries by status for every configured checkout and the current repository, open issues
         that carry the marker and have no entry here (with who filed them), and legacy entries.
         Read-only. --local asks GitHub nothing.
@@ -1799,6 +1804,53 @@ def cmd_pr(a) -> int:
     return 0
 
 
+def cmd_edit_issue(a) -> int:
+    """A recovery edit of an issue's title or body, the one change on GitHub a recovery may make:
+    the text is read once, checked, shown with a code, and only the bytes that the code stands
+    for are sent. The user's OK is always asked, whatever the repository's visibility, and a file
+    that changed after the OK has another code and sends nothing."""
+    target, found = load_entries([a.entry])
+    entries = [(meta, private) for _, meta, private in found]
+    title = (a.title or "").strip() or None
+    if title is not None and not one_line(title):
+        raise Stop("the issue needs a title on one line", 2)
+    body = read_file(a.body_file, "issue text") if a.body_file else None
+    if title is None and body is None:
+        raise Stop("edit-issue needs --title, --body-file or both: what the issue should say", 2)
+    if not target.slug:
+        raise Stop(f"{target.root} has no GitHub remote named origin: there is no issue to edit", 2)
+    parts = ([("title", title)] if title is not None else []) + ([(None, body)] if body is not None else [])
+    blocked, review = scrub_entries(parts, target, entries, None)
+    print_hits(blocked, review)
+    if blocked:
+        raise Stop(f"the new text holds {len(blocked)} thing(s) that must not leave this computer (listed above). Nothing "
+                   "was sent: rewrite them, then run edit-issue again.", 1)
+    print(f"repository: {target.slug}\nissue: #{a.issue}")
+    if title is not None:
+        print(f"title: {title}")
+    if body is not None:
+        print("body:\n" + "\n".join(f"  {line}" for line in body.splitlines()))
+    code = approval(target.slug.lower(), "edit", str(a.issue), title or "", body or "")
+    if a.public_ok != code:
+        stale = " The code given is not the code of this text." if a.public_ok else ""
+        raise Stop(f"waiting for the user's OK: a recovery changes the issue on GitHub.{stale} Show the user the lines "
+                   f"above. After the user's OK to exactly that: edit-issue again with --public-ok {code}", 3)
+    args = ["issue", "edit", str(a.issue), "-R", target.slug]
+    with tempfile.TemporaryDirectory() as tmp:
+        if body is not None:
+            sent = Path(tmp) / "issue.md"
+            sent.write_text(body, encoding="utf-8")  # the text the code stands for, never the caller's file read again
+            args += ["--body-file", str(sent)]
+        if title is not None:
+            args += ["--title", title]
+        try:
+            gh(*args)
+        except GhError as exc:
+            raise Stop(f"issue #{a.issue} of {target.slug} could not be edited ({exc})", 1) from exc
+    print(f"edited: https://github.com/{target.slug}/issues/{a.issue}")
+    return 0
+
+
 # --- list ----------------------------------------------------------------------------------
 
 def scope() -> list:
@@ -2121,6 +2173,12 @@ def arguments() -> argparse.ArgumentParser:
     p.add_argument("--head", required=True)
     p.add_argument("--public-ok", metavar="CODE")
     p.add_argument("--preview", action="store_true")
+    p = sub.add_parser("edit-issue")
+    p.add_argument("--entry", required=True)
+    p.add_argument("--issue", type=int, required=True)
+    p.add_argument("--title")
+    p.add_argument("--body-file")
+    p.add_argument("--public-ok", metavar="CODE")
     p = sub.add_parser("list")
     p.add_argument("--json", action="store_true")
     p.add_argument("--local", action="store_true")
@@ -2143,7 +2201,7 @@ def _terminate(signum, frame):
 
 def main(argv: list) -> int:
     # `save`, `push` and `pr` answer on stdout and always say when nothing went out, whatever stopped them.
-    said = {"save": "NOT SAVED: ", "push": "NOT PUSHED: ", "pr": "NOT OPENED: "}.get(argv[0] if argv else "", "")
+    said = {"save": "NOT SAVED: ", "push": "NOT PUSHED: ", "pr": "NOT OPENED: ", "edit-issue": "NOT EDITED: "}.get(argv[0] if argv else "", "")
     try:
         a = arguments().parse_args(argv)
     except SystemExit as exc:
@@ -2157,8 +2215,8 @@ def main(argv: list) -> int:
             return cmd_scrub(a)
         if a.command == "mark" and a.applied == a.dismissed:
             raise Stop("mark needs --applied or --dismissed (one of them)", 2)
-        return {"save": cmd_save, "push": cmd_push, "pr": cmd_pr, "list": cmd_list, "mark": cmd_mark,
-                "check": cmd_check}[a.command](a)
+        return {"save": cmd_save, "push": cmd_push, "pr": cmd_pr, "edit-issue": cmd_edit_issue, "list": cmd_list,
+                "mark": cmd_mark, "check": cmd_check}[a.command](a)
     except (Stop, cc.ConfigError) as exc:
         print(said + str(exc), file=sys.stdout if said else sys.stderr)
         return exc.code if isinstance(exc, Stop) else 2

@@ -83,6 +83,13 @@ if command == "issue list":
     if state.get("flood") and found:
         found = [dict(found[0], number=1000 + n) for n in range(limit)]
     done(0, json.dumps(found[:limit]))
+if command == "issue edit":
+    for issue in state["issues"]:
+        if str(issue["number"]) == args[2] and issue["repo"] == slug:
+            issue.update({k: v for k, v in (("body", opt("--body-file") and Path(opt("--body-file")).read_text()),
+                                            ("title", opt("--title"))) if v is not None})
+            done(0, issue["url"] + "\n")
+    done(1, err="GraphQL: Could not resolve to an issue or pull request\n")
 if command == "pr create":
     number = 100 + len(state["prs"])
     url = f"https://github.com/{slug}/pull/{number}"
@@ -1034,6 +1041,30 @@ def main():
         shutil.copy(entry_of("Create fails"), older)
         check((fb.parse_entry(older)[0]["status"], older.name in run("list", "--local").stdout), ("pending", True), "an entry named the older way is listed")
         older.unlink()
+
+        # --- edit-issue: a recovery edit sends the text the user's OK stands for -------------------
+        gh_state(reset=True, issues=[{"number": 1, "title": "Old title", "body": "old text", "state": "OPEN", "repo": slug,
+                                      "url": f"https://github.com/{slug}/issues/1", "author": {"login": "tester-gh"}}])
+        edit = lambda *args: run("edit-issue", "--entry", str(applied), "--issue", "1", *args)
+        newer = tmp / "edit.md"
+        newer.write_text(f"Sort keeps nested items.\n\nSeen in {home_path}/x.md\n")
+        out = edit("--body-file", str(newer))
+        check((out.returncode, "NOT EDITED:" in out.stdout, home_path in out.stdout + out.stderr, calls("issue edit")),
+              (1, True, False, []), "edit-issue: a blocked text is not sent, and not printed")
+        newer.write_text("Sort keeps nested items.\n")
+        out = edit("--body-file", str(newer), "--title", "tidy: keep nested items")
+        first = code_of(out)
+        check((out.returncode, "  Sort keeps nested items." in out.stdout, bool(first), calls("issue edit")), (3, True, True, []),
+              "edit-issue: waits for the user's OK with the text shown and a code, whatever the visibility")
+        newer.write_text("Sort keeps nested items, and something swapped in after the OK.\n")
+        out = edit("--body-file", str(newer), "--title", "tidy: keep nested items", "--public-ok", first)
+        check((out.returncode, calls("issue edit")), (3, []), "edit-issue: a file changed after the OK has another code and sends nothing")
+        newer.write_text("Sort keeps nested items.\n")
+        out = edit("--body-file", str(newer), "--title", "tidy: keep nested items", "--public-ok", first)
+        issue_now = gh_state()["issues"][0]
+        check((out.returncode, issue_now["body"], issue_now["title"], len(calls("issue edit"))),
+              (0, "Sort keeps nested items.\n", "tidy: keep nested items", 1), "edit-issue: the OK sends exactly the text it stands for")
+        check((edit("--title", "tidy\u2028status: applied").returncode, edit().returncode), (2, 2), "edit-issue: one-line title, something to send")
 
         # --- push: the gate for an improvement's commits --------------------------------------
         # A real transport: `git@github.com:<owner>/<name>.git` reaches a local bare repository
