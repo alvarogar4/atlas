@@ -1479,6 +1479,24 @@ def test_view_names(tmp: Path):
     check(sorted(names), sorted(query.BUILT_IN), "the built-in names refused are the tables and views DuckDB has in main")
 
 
+def test_view_owner(tmp: Path):
+    """A name goes to the first definition DuckDB makes: one that does not bind reserves nothing."""
+    world = view_world(tmp, "view-owner", {"sample": {
+        "a.sql": "CREATE VIEW daily AS SELECT no_such_column FROM events;\n",
+        "b.sql": "CREATE VIEW daily AS SELECT 2 AS two;\nCREATE VIEW DAILY AS SELECT 3 AS three;\n",
+        "c.sql": "CREATE VIEW Daily AS SELECT no_such_column FROM events;\n"}})
+    done = world.run("--json", "SELECT * FROM sample.daily")
+    check((done.returncode, json.loads(done.stdout or "null")), (0, [{"two": 2}]), "the first definition that binds gets the name")
+    folder = world.repo / "plugins" / "sample" / ".compound" / "views"
+    lines = view_lines(done)
+    check([line.split(": skipped, ")[0] for line in lines],
+          [f"query.sh: views: {folder / 'a.sql'}, statement 1", f"query.sh: views: {folder / 'b.sql'}, statement 2",
+           f"query.sh: views: {folder / 'c.sql'}, statement 1"], "a line for the one that did not bind and for each later duplicate")
+    check(["no_such_column" in lines[0]] + [line.endswith(f"is already made by {folder / 'b.sql'}, statement 1") for line in lines[1:]],
+          [True, True, True], "the duplicates name the definition that got the name")
+    check([line for line in errors(done).splitlines() if not line.startswith("query.sh: views: ")], [], "nothing else on stderr")
+
+
 def main(argv: list):
     for name in ("ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG", "ATLAS_BRAIN_PATH", "ATLAS_CONFIG"):
         os.environ.pop(name, None)
@@ -1500,6 +1518,7 @@ def main(argv: list):
             test_locked_duckdb(tmp)
             test_views(tmp)
             test_view_names(tmp)
+            test_view_owner(tmp)
             test_empty(tmp, queries)
             world, other = test_generated(tmp, queries, time.time())
             test_newer(world, tmp)

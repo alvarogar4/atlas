@@ -790,7 +790,7 @@ def view_places(found: dict) -> list:
 def view_candidates(places: list) -> list:
     """Every view of the view files that passes the checks made here, in file order. What does
     not is said on stderr, with its file and statement number, and the rest still loads."""
-    found, made = [], {}
+    found = []
     for place in places:
         if place["linked"]:
             note(f"plugin {place['plugin']}: its view files are skipped, {place['skip']}")
@@ -812,12 +812,9 @@ def view_candidates(places: list) -> list:
                 key = view and (place["schema"], view["name"].casefold())
                 if view and view["name"].casefold() in BUILT_IN:
                     view, why = None, f"{place['schema']}.{view['name']} has the name of a built-in table or view"
-                elif view and key in made:
-                    view, why = None, f"{place['schema']}.{view['name']} is already made by {made[key]}"
                 if not view:
                     note(f"{path}, statement {n}: skipped, {why}")
                     continue
-                made[key] = f"{path.name}, statement {n}"
                 found.append(dict(view, schema=place["schema"], where=f"{path}, statement {n}"))
     return found
 
@@ -880,7 +877,11 @@ def checked_views(binary: str, work: Path, found: dict, rows: dict, since, views
     views = [view for k, view in enumerate(views) if k in parsed]
     if not views:
         return []
-    marks = "".join(f"SELECT error({lit(f'{token} {k}')});\n{view_sql(view)}" for k, view in enumerate(views))
+    # After each view, the number of views made so far: view k is made when it grew. A name goes to
+    # the first definition that DuckDB makes, so one that does not bind reserves nothing.
+    count = "count(*) AS m FROM duckdb_views() WHERE NOT internal AND schema_name <> 'main';\n"
+    marks = "".join(f"SELECT error({lit(f'{token} {k}')});\n{view_sql(view)}SELECT {lit(f'made-{token} {k} ')} || {count}"
+                    for k, view in enumerate(views))
     out, err = check_run(binary, work, init_sql(found, rows, since, work, shape=True), (
         "".join(f"CREATE SCHEMA {name(s)};\n" for s in dict.fromkeys(v["schema"] for v in views)) + marks
         + f"SELECT error({lit(token + ' end')});\n"
@@ -898,9 +899,16 @@ def checked_views(binary: str, work: Path, found: dict, rows: dict, since, views
             mark = found_mark.group(1)
         elif mark is not None and mark != "end" and line.strip():
             why.setdefault(int(mark), line.strip()[:300])
-    kept = []
+    counts = {int(m.group(1)): int(m.group(2)) for m in re.finditer(r"(?m)^made-" + re.escape(token) + r" (\d+) (\d+)$", out)}
+    kept, owner, before = [], {}, 0
     for k, view in enumerate(views):
-        if (view["schema"].casefold(), view["name"].casefold()) in made:
+        key = (view["schema"].casefold(), view["name"].casefold())
+        grew = counts.get(k, before) > before
+        before = counts.get(k, before)
+        if key in owner:
+            note(f"{view['where']}: skipped, {view['schema']}.{view['name']} is already made by {owner[key]}")
+        elif grew and key in made:
+            owner[key] = view["where"]
             kept.append(view)
         else:
             note(f"{view['where']}: skipped, {why.get(k, 'DuckDB could not make it')}")
