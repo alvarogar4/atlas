@@ -333,6 +333,10 @@ def main():
         (single / "reinclude" / ".gitignore").write_text("data/*\n!data/logs/\n", encoding="utf-8")
         check((run("set", "ATLAS_COMPOUND_DATA", str(single / "reinclude" / "data")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
               (1, "\n"), "cli refuses a data folder whose logs/ git would commit (the log hook asks git nothing)")
+        (single / "deeplogs").mkdir()
+        (single / "deeplogs" / ".gitignore").write_text("data/**\n!data/**/\n!data/logs/*/*/*.jsonl\n", encoding="utf-8")
+        check((run("set", "ATLAS_COMPOUND_DATA", str(single / "deeplogs" / "data")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
+              (1, "\n"), "cli refuses a data folder whose session files git would commit, below logs/<machine>/<month>/")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]

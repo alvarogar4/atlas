@@ -27,6 +27,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -535,6 +536,8 @@ def main(argv: list) -> int:
                     raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
                 ensure_ignored(Path(argv[2]).expanduser())  # refused here, before the log ever writes there: the hook starts no git
                 ensure_ignored(Path(argv[2]).expanduser() / "logs")  # a rule may ignore the folder and let its logs/ through
+                # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/
+                ensure_ignored(Path(argv[2]).expanduser() / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
             print(write_key(argv[1], argv[2], add=bool(argv[3:])))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
             print(remove_key(argv[1], argv[2] if len(argv) == 3 else None))

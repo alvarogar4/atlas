@@ -410,6 +410,11 @@ COMMAND_SECRETS = (
     ("curl --cert 'Team Files/client.pem:plain word' https://example.com", "plain word"), ("curl -U 'amy:plain word' https://e.com", "plain word"),
     ("curl https://hooks.slack-gov.com/services/T0/B0/plainword", "plainword"), ("curl HTTPS://HOOKS.SLACK.COM/services/T/B/plainword", "plainword"),
     ("echo 123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11", "ABC-DEF1234"),
+    # The next review: curl's -n and -p before -E or -U, a continued line, triple-quoted strings, a token as a URL's path.
+    ("curl -nE client.pem:plainword https://example.com", "plainword"), ("curl -pU sam:plainword https://example.com", "plainword"),
+    ("curl --proxy-user \\\n  sam:plainword https://example.com", "plainword"), ("curl -U \\\n sam:plainword https://e.com", "plainword"),
+    ("python -c 'send({\"password\": \"\"\"plain word\"\"\"})'", "plain word"), ("python -c \"f({'token': '''plain word'''})\"", "plain word"),
+    ("curl https://example.com/123456789:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789ab", "ABCdefGHI"),
 )
 # What those rules must leave alone: a port, a folder flag, a flag of another program, a URL
 # with no user part and no query, a plain command line.
@@ -548,6 +553,11 @@ def test_units(tmp: Path):
     # A secret word in a command's name is no secret (the skill load would vanish); a token's shape is.
     check([prompt(f"/{text} x").get("command") for text in ("hotkeys:list", "session-tools:recap", "auth-check", "ghp_" + "a1" * 18, "0f" * 16, "bot123456:" + "blue-" * 7)],
           ["hotkeys:list", "session-tools:recap", "auth-check", "[40 chars]", "[32 chars]", "[45 chars]"], "a command name is checked for token shapes only")
+    check(prompt("/demo:token:plainword x").get("command"), None, "a command name is `name` or `plugin:skill`, nothing longer")
+    web = lambda url: rec.web_args({"url": url}, None)["path"]
+    check([web(u) for u in ("https://hooks.slack.com/services/T00000000/B00000000/plainword",
+                            "https://example.com/123456789:ABCdef-GHIjklMNOpqrSTUvwxYZ0123456789ab/x", "https://example.com/docs/a-b")],
+          ["/services/[redacted]", "/[redacted]/x", "/docs/a-b"], "a fetched URL's path is redacted as if its host stood before it")
     # Events the log does not keep, and input that is not an event.
     for name in ("PreToolUse", "Stop", "Notification", "PreCompact", None, 5):
         check(rec.build({"hook_event_name": name, "session_id": "s"}, "box-a"), None, f"no record for {name}")

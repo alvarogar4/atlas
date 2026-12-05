@@ -23,8 +23,9 @@ WORDS = (r"(?:key|token|secret|password|passwd|pass|auth|credential|cookie|sessi
          r"|(?-i:(?<![$A-Za-z])(?:pw|PW|Pw)[dD]?|(?<=[a-z])Pw[dD]?)(?![a-z]))")  # pw, pwd: a part of a name (dbPwd), not `stepwise` or `$PWD`
 # What a rule left in place of a value: no later rule, and no second pass, takes it for a value.
 MARKED = r"\[redacted\]|\[\d+ chars\]"
-# A value: a quoted string (the quote may be escaped, as inside a shell string) or one word.
-VALUE = r"(?!" + MARKED + r""")(?:\\?"(?:[^"\\\n]|\\[^"])*\\?"|\\?'[^'\n]*\\?'|[^\s"'\\,;&|)}\]]+)"""
+# A value: a quoted string (triple-quoted too; the quote may be escaped, as inside a shell string) or one word.
+TRIPLE = r'"""[^\n]*?(?:"""|(?=\n)|\Z)|' + r"'''[^\n]*?(?:'''|(?=\n)|\Z)"  # read before '' or "" takes it for an empty string
+VALUE = r"(?!" + MARKED + r")(?:" + TRIPLE + r"""|\\?"(?:[^"\\\n]|\\[^"])*\\?"|\\?'[^'\n]*\\?'|[^\s"'\\,;&|)}\]]+)"""
 # A value in code: also a string with a prefix (r'...') or a template literal (`...`).
 CODE_VALUE = r"(?!" + MARKED + r")(?:[rRbBuUfF]{1,2}(?=\\?[\"'])|(?=`))?(?:`[^`\n]*`?|" + VALUE + ")"
 # The name of an HTTP header, with its colon.
@@ -75,7 +76,7 @@ RULES = (
     ("bearer value", r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}", r"\1" + MARK, None),
     ("-u user:password", r"(?<!\S)(-[A-Za-z]{0,8}u\s*|--user(?:=|\s+))([^\s:=-][^\s:]*)?:(\S+)", r"\1\2:" + MARK, None),
     # A cluster holds only curl's flags that take no value: `-XPUT` is a method.
-    ("proxy user or certificate of curl", r"(?<![\w-])(?:-[fsSLkvIiNORGgjJlqZ0-46#]{0,8}[UE][ \t]*|--(?:proxy-user|cert)(?:=|[ \t]+))", WORD, r"\bcurl\b"),
+    ("proxy user or certificate of curl", r"(?<![\w-])(?:-[fsSLkvIiNORGgjJlqZnpaBMV0-46#]{0,8}[UE](?:[ \t]|\\\n)*|--(?:proxy-user|cert)(?:=|(?:[ \t]|\\\n)+))", WORD, r"\bcurl\b"),
     ("flag with a secret name", r"(?i)(?<![\w-])(--?[\w-]{0,40}" + WORDS + r"[\w-]{0,40}\s+)(?!-)" + VALUE, r"\1" + MARK, None),
     ("value with a secret name", r"(?i)(?<![\w.-])([\w.-]*?" + WORDS + r"[\w.-]{0,40}(?:\\?[\"'])?\s*[:=]\s*)" + VALUE, r"\1" + MARK, None),
     ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{20,}", MARK, None),
@@ -83,7 +84,7 @@ RULES = (
     ("sk- key", r"\bsk-[A-Za-z0-9_-]{16,}", MARK, None),
     ("Slack token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}", MARK, None),
     ("Slack webhook", r"(?i)(hooks\.slack(?:-gov)?\.com/services/)[^\s\"'<>|;&)]+", r"\1" + MARK, None),
-    ("Telegram bot token", r"(/bot|(?<![\w:/-])bot|(?<![\w:/-]))\d{5,12}:[\w-]{30,}", r"\1" + MARK, None),
+    ("Telegram bot token", r"(/bot|(?<![\w:/-])bot|(?<![\w:-]))\d{5,12}:[\w-]{30,}", r"\1" + MARK, None),
     ("AWS access key id", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", MARK, None),
     ("GitLab token", r"\bglpat-[\w-]{20,}", MARK, None),
     ("Google API key", r"\bAIza[\w-]{35}", MARK, None),

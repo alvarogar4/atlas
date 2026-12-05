@@ -57,7 +57,7 @@ PATH_KEYS = ("file_path", "path", "target_file", "notebook_path", "target_notebo
 OLD_KEYS = ("old_string", "old_str")
 NEW_KEYS = ("new_string", "new_str", "new_source", "content", "contents")
 PATCH_HEADERS = ("*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ")
-COMMAND = re.compile(r"/([a-z0-9][a-z0-9:_-]{0,63})(?:\s|\Z)")  # the command a prompt starts with
+COMMAND = re.compile(r"/([a-z0-9][a-z0-9_-]{0,63}(?::[a-z0-9][a-z0-9_-]{0,63})?)(?:\s|\Z)")  # the command a prompt starts with: `name` or `plugin:skill`
 ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,%d}\Z" % (ID_MAX - 1))
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/@\[\]-]{0,%d}\Z" % (ID_MAX - 1))
 KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,39}\Z")  # the name of an argument
@@ -281,7 +281,10 @@ def web_args(data: dict, response) -> dict:
         except ValueError:
             parts, host = None, None
         if host:  # where, never the query string, the fragment or the user part
-            args.update(host=red.keep(host, TEXT_MAX), path=red.keep(parts.path, PATH_MAX))
+            # The path is redacted with its host before it: a Slack webhook's secret is in the path.
+            joined = red.redact(host + parts.path)
+            path = joined[len(host):] if joined.startswith(host) else red.MARK
+            args.update(host=red.keep(host, TEXT_MAX), path=red.keep(path, PATH_MAX))
     return args
 
 
