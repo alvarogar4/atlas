@@ -40,15 +40,15 @@ def why_not(config: Path, native: str) -> str:
         return "the log is off in the config (ATLAS_COMPOUND_LOG is not 1): turn it on first"
     if native == "OK":
         return f"the native hook ran and wrote nothing: check that the data folder {cc.log_root(env=False, path=config)} can be written"
-    python = cc.read_key("ATLAS_COMPOUND_PYTHON", env=False, path=config)
+    interpreter = cc.read_key("ATLAS_COMPOUND_PYTHON", env=False, path=config)
     hint = "record a Python 3.13 interpreter (setup's Python step), or build the native hook"
     if native == "STALE":
         hint = "build the native hook again (a plugin update left a build of other sources), or record a Python 3.13 interpreter (setup's Python step)"
-    if not python:
+    if not interpreter:
         return f"no ATLAS_COMPOUND_PYTHON in the config and no native build for this plugin version: {hint}"
-    if not (python.startswith("/") and os.path.isfile(python) and os.access(python, os.X_OK)):
+    if not (interpreter.startswith("/") and os.path.isfile(interpreter) and os.access(interpreter, os.X_OK)):
         return f"ATLAS_COMPOUND_PYTHON is not an absolute path to a program that runs: {hint}"
-    done = subprocess.run([python, "-I", "-S", "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], capture_output=True,
+    done = subprocess.run([interpreter, "-I", "-S", "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], capture_output=True,
                           text=True, timeout=30, cwd="/")
     found = done.stdout.strip() or "not a Python"
     if found != "%d.%d" % log_hook.PYTHON:

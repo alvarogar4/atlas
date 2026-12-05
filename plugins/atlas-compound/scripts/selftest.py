@@ -1762,7 +1762,7 @@ def test_delivery(tmp: Path):
     # it to Python (logged once); one that read it and failed leaves nothing (logged nowhere, no
     # wait); one that wrote it and ended 0 is not followed by Python (logged once).
     version = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
-    for label, body, want, python in (("exits 1 unread", "exit 1", 1, True), ("is killed unread", "kill -9 $$", 1, True),
+    for label, body, want, started in (("exits 1 unread", "exit 1", 1, True), ("is killed unread", "kill -9 $$", 1, True),
                                       ("reads the event and exits 2", "cat >/dev/null; exit 2", 0, True),
                                       ("exits 0", "cat >/dev/null; exit 0", 0, False)):
         box = Box(tmp, f"deliver-native-{len(label)}-{len(body)}")
@@ -1770,10 +1770,10 @@ def test_delivery(tmp: Path):
         native.parent.mkdir(parents=True)
         native.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         native.chmod(0o700)
-        started = time.monotonic()
+        clock = time.monotonic()
         box.sh(event, XDG_CACHE_HOME=str(box.root / "cache"))
-        check((len(records(box.data)), box.marker.exists(), time.monotonic() - started < 10), (want, python, True),
-              f"a native build that {label}: {want} line, Python {'started' if python else 'not started'}, no wait")
+        check((len(records(box.data)), box.marker.exists(), time.monotonic() - clock < 10), (want, started, True),
+              f"a native build that {label}: {want} line, Python {'started' if started else 'not started'}, no wait")
     # Antigravity: `{}` on stdout whatever happens, the line logged; nothing printed for the others.
     agy_event = {"conversationId": "c-deliver", "hookEventName": "PostToolUse", "cwd": "/w",
                  "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}}
