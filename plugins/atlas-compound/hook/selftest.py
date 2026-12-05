@@ -478,6 +478,7 @@ def transcripts(tmp: Path) -> list:
                                                input_tokens=-1, output_tokens=2.5), step(model=5, cache_read_tokens=None, output_tokens="3")]),
         "a3-transcript_full.jsonl": "\n".join(['{"model": "deep", "x": ' + "[" * 9998 + "]" * 9998 + "}", step(input_tokens=1)]),
         "a4-transcript_full.jsonl": "y" * 300_000 + "\n" + step(model="m-long", input_tokens=7, output_tokens=8) + "\n\xff junk",
+        "a5-transcript_full.jsonl": "\n".join([json.dumps({"cache_read_tokens": 7}), json.dumps({"cache_read_tokens": "7"}), step(input_tokens=3)]),
     })
     for name, body in bodies.items():
         (folder / name).write_bytes(body.encode("utf-8", "surrogateescape"))

@@ -607,6 +607,19 @@ def test_units(tmp: Path):
     odd.write_text(json.dumps({"input_tokens": 5, "output_tokens": -1}) + "\n" + json.dumps({"input_tokens": 2, "cache_read_tokens": 1.5}) + "\n")
     check({k: v for k, v in agy("Stop", transcriptPath=str(odd)).items() if k.startswith("tokens")},
           {}, "antigravity: an invalid count makes its total unknown (an unknown total is left out)")
+    cached = tmp / "agy-cached.jsonl"
+    cached.write_text(json.dumps({"cache_read_tokens": 7}) + "\n" + json.dumps({"input_tokens": 3}) + "\n")
+    check({k: v for k, v in agy("Stop", transcriptPath=str(cached)).items() if k.startswith("tokens")},
+          {"tokens_in": 10, "tokens_cached": 7, "tokens_out": 0}, "antigravity: a step with cached tokens only still counts")
+    real_pread = os.pread
+    try:  # a read that returns less than the file's size: no totals, never a part of them
+        os.pread = lambda fd, n, at: real_pread(fd, n, at)[:20]
+        check({k for k in agy("Stop", transcriptPath=str(big)) if k.startswith("tokens")}, set(), "antigravity: a short read gives no totals")
+    finally:
+        os.pread = real_pread
+    read = agy("PostToolUse", toolCall={"name": "view_file", "id": "r1", "args": {"AbsolutePath": "/w/a.txt"}},
+               result="Command exited with code 7.\n\nCommand output:\nnot a command")
+    check((read.get("exit"), read.get("ok")), (None, True), "antigravity: only run_command's result starts with an exit status")
     check(rec.agent_of({"hookEventName": "PostToolUse", "sessionId": "s"}), "grok", "no conversationId: not Antigravity")
     check(rec.agent_of({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": None}), "claude", "no mark at all: Claude Code")
     # Tool classes: one vocabulary.

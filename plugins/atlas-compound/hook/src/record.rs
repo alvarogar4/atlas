@@ -155,7 +155,7 @@ fn antigravity_event(event: &Dict) -> Option<Dict> {
             if let Some(V::Str(error)) = event.get("error") {
                 if !error.is_empty() { out.insert("hook_event_name", s("PostToolUseFailure")); out.insert("error", s(error.clone())) }
             }
-            if let Some(V::Str(result)) = event.get("result") {
+            if let (Some(V::Str(result)), true) = (event.get("result"), is_str(call.get("name"), "run_command")) {
                 let c = chars(result);
                 if let Some(m) = regex!(RE_AGY_EXIT).match_at(&c, 0) {
                     let mut response = Dict::new();
@@ -381,6 +381,7 @@ fn tail_lines(path: Option<&V>, limit: i64, entire: bool) -> Result<Vec<Vec<u8>>
     let mut data = vec![0u8; limit as usize];
     let Ok(n) = rustix::io::pread(&fd, &mut data, start) else { return Ok(vec![]) };
     data.truncate(n);
+    if entire && n as i64 != st.st_size as i64 { return Ok(vec![]) }
     let mut lines: Vec<&[u8]> = data.split(|&b| b == b'\n').collect();
     if start > 0 { lines.remove(0); }
     Ok(lines.into_iter().rev().filter(|l| l.iter().any(|b| !b" \t\n\r\x0b\x0c".contains(b))).map(|l| l.to_vec()).collect())
@@ -453,7 +454,7 @@ fn agy_transcript_facts(path: Option<&V>) -> Result<Dict, Abort> {
     const KEYS: [&str; 3] = ["input_tokens", "cache_read_tokens", "output_tokens"];
     const SUMS: [(usize, &[usize]); 3] = [(0, &[0, 1]), (1, &[1]), (2, &[2])];
     for line in tail_lines(path, RECORD_AGY_TRANSCRIPT, true)? {
-        if !has(&line, b"\"input_tokens\"") && !has(&line, b"\"output_tokens\"") && !has(&line, b"\"model\"") { continue }
+        if !has(&line, b"\"input_tokens\"") && !has(&line, b"\"output_tokens\"") && !has(&line, b"\"cache_read_tokens\"") && !has(&line, b"\"model\"") { continue }
         let entry = parsed(&line)?;
         if !facts.contains("model") {
             if let Some(V::Str(m)) = entry.get("model") { if !m.is_empty() { facts.insert("model", opt(label(entry.get("model")))) } }

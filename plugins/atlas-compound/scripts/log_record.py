@@ -216,7 +216,7 @@ def antigravity_event(event: dict):
         if isinstance(error, str) and error:
             out.update(hook_event_name="PostToolUseFailure", error=error)
         result = event.get("result")
-        found = AGY_EXIT.match(result) if isinstance(result, str) else None
+        found = AGY_EXIT.match(result) if isinstance(result, str) and call.get("name") == "run_command" else None
         if found:  # the status line run_command's result starts with, then the command's own output
             out["tool_response"] = {"exit_code": int(found.group(1)), "stdout": result[found.end():] if found.group(2) else None}
     return out
@@ -446,6 +446,8 @@ def tail_lines(path, limit=TAIL, entire=False):
             return []
         start = max(0, info.st_size - limit)
         data = os.pread(fd, limit, start)
+        if entire and len(data) != info.st_size:
+            return []  # a part of the file would undercount what it adds up
     except OSError:
         return []
     finally:
@@ -520,7 +522,7 @@ def agy_transcript_facts(path) -> dict:
     tokens_in counts the cached tokens too, as it does for the other harnesses."""
     facts, totals, seen = {}, {"tokens_in": 0, "tokens_cached": 0, "tokens_out": 0}, False
     for line in tail_lines(path, AGY_TRANSCRIPT, entire=True):
-        if b'"input_tokens"' not in line and b'"output_tokens"' not in line and b'"model"' not in line:
+        if b'"input_tokens"' not in line and b'"output_tokens"' not in line and b'"cache_read_tokens"' not in line and b'"model"' not in line:
             continue
         entry = parsed(line)
         model = entry.get("model")
