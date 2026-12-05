@@ -146,6 +146,7 @@ Nothing in the data folders. Each query makes a private work folder in the temp 
 - When a full disk cuts a line short while another hook appends to the same file, the other hook's line can join the cut one, and the query skips both.
 - The 2-second deadline starts once Python or the native hook runs: reading the config and starting uv and Python come first, and macOS has no `timeout` command to bound them from the shell.
 - The native hook does not look up another user's home: a path written `~name/...` in an event (a transcript path, a file a command reads) stays as written, where Python would expand it when that user exists.
+- The native hook carries a lone surrogate of an event (`\ud800` in its JSON) as a code point that no text of the event or the config holds; an event that holds every one of the 786,000 unassigned and private-use code points it could use is not logged by it.
 - The hook asks git nothing. Setup's `set ATLAS_COMPOUND_DATA` checks once that git would not commit the data folder or its `logs/` folder; a folder pinned by hand without it, or an ignore rule changed after it, is not checked again, and git could then commit the log.
 - A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one: no config key names the brain's collections.
 - Once `curl` stands in a line, the word after any later `-E` or `-U` is replaced, a later program's too (`curl … | grep -E 'a:b'` loses its pattern).

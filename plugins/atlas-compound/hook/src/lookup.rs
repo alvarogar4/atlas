@@ -3,7 +3,7 @@
 use crate::paths::{basename, exists, expanduser, isabs, isfile, join, realpath, relpath, Raise, R};
 use crate::pyjson::{str_of, Dict, V};
 use crate::pyre::{group, Regex};
-use crate::pystr::{int_of, splitlines};
+use crate::pystr::{int_of, py_lower, splitlines};
 use crate::python::{CHECKS, FILE_KEYS, HEADER_EXIT, LOOKUP_SCAN, READERS, SEARCHERS, SEPARATORS};
 use crate::shlex;
 use std::collections::{HashMap, HashSet};
@@ -129,7 +129,7 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
             events.push(e);
             continue;
         }
-        if (!brain.obsidian.is_empty() && argv[0] == brain.obsidian) || name.to_lowercase() == "obsidian" {
+        if (!brain.obsidian.is_empty() && argv[0] == brain.obsidian) || py_lower(&name) == "obsidian" {
             let sub = args.iter().find(|a| !a.contains('=') && !a.starts_with('-')).map_or("", |s| s.as_str());
             let mut opts: HashMap<&str, &str> = HashMap::new();
             for a in args.iter().filter(|a| a.contains('=')) { let (k, v) = a.split_once('=').unwrap(); opts.insert(k, v); }
@@ -184,7 +184,8 @@ fn or<'a>(d: &'a Dict, keys: &[&str]) -> Option<&'a V> { keys.iter().filter_map(
 pub fn joined(parts: &[V]) -> String { parts.iter().map(|p| shlex::quote(&str_of(p))).collect::<Vec<_>>().join(" ") }
 
 pub fn tool_events(event: &Dict, brain: &mut Brain, kind: &str) -> R<Vec<Dict>> {
-    let data = match or(event, &["tool_input", "toolInput"]) { None => return Ok(vec![]), Some(V::Dict(d)) => d, Some(_) => return Ok(vec![]) };
+    let empty = Dict::new();
+    let data = match or(event, &["tool_input", "toolInput"]) { None => &empty, Some(V::Dict(d)) => d, Some(_) => return Ok(vec![]) };
     let event_cwd = match event.get("cwd").filter(|v| v.truthy()) { Some(V::Str(s)) => Some(s.clone()), Some(_) => None, None => Some(crate::paths::getcwd()?) };
     brain.left = CHECKS;
     if kind == "shell" {

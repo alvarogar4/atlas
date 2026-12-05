@@ -3,7 +3,8 @@
 //! up to 4,300 digits, nesting up to the interpreter's recursion limit, the last of two equal
 //! keys wins in the first one's place), `json.dumps` of a record, the length of `json.dumps` of
 //! a value, and `str()` of a value.
-use crate::pystr::{candidate_bases, float_repr, repr, set_surrogate_base, stand_in, surrogate_base};
+use crate::pystr::{float_repr, note, repr, try_stand_in};
+use std::collections::HashSet;
 use std::collections::HashMap;
 
 /// Containers one json.loads may nest before Python raises RecursionError (measured on the
@@ -138,22 +139,23 @@ pub fn decode(b: &[u8]) -> Result<Vec<u32>, JErr> {
 
 // --- the parser (Python's C scanner) ---------------------------------------------------------------
 
-struct P<'a> { s: &'a [u32], i: usize, depth: usize, surrogates: bool, blocks: Vec<bool> }
+/// `stand_in`: None on the first pass, which only finds out whether the text holds a surrogate.
+struct P<'a, 'f> { s: &'a [u32], i: usize, depth: usize, surrogates: bool, stand_in: Option<&'f mut dyn FnMut(u32) -> Option<char>> }
 
 fn ws(c: u32) -> bool { c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D }
 
-impl<'a> P<'a> {
+impl P<'_, '_> {
     fn skip(&mut self) { while self.i < self.s.len() && ws(self.s[self.i]) { self.i += 1 } }
     fn at(&self, lit: &str) -> bool { lit.chars().enumerate().all(|(k, c)| self.s.get(self.i + k) == Some(&(c as u32))) }
 
-    fn push(&mut self, out: &mut String, c: u32) {
+    fn push(&mut self, out: &mut String, c: u32) -> Result<(), JErr> {
         if (0xD800..0xE000).contains(&c) {
             self.surrogates = true;
-            out.push(stand_in(c));
+            out.push(match &mut self.stand_in { Some(f) => f(c).ok_or(JErr::Value)?, None => '\u{FFFD}' });
         } else {
-            if (0x40000..0xE0000).contains(&c) { self.blocks[((c - 0x40000) / 0x800) as usize] = true }
             out.push(char::from_u32(c).unwrap());
         }
+        Ok(())
     }
 
     fn value(&mut self) -> Result<V, JErr> {
@@ -233,10 +235,10 @@ impl<'a> P<'a> {
                         }
                         _ => return Err(JErr::Value),
                     };
-                    self.push(&mut out, ch);
+                    self.push(&mut out, ch)?;
                 }
                 c if c < 0x20 => return Err(JErr::Value),
-                c => self.push(&mut out, c),
+                c => self.push(&mut out, c)?,
             }
         }
     }
@@ -282,28 +284,52 @@ impl<'a> P<'a> {
     }
 }
 
-fn parse_with(text: &[u32]) -> Result<(V, bool, Vec<bool>), JErr> {
-    let mut p = P { s: text, i: 0, depth: 0, surrogates: false, blocks: vec![false; 320] };
+fn parse_with(text: &[u32], stand_in: Option<&mut dyn FnMut(u32) -> Option<char>>) -> Result<(V, bool), JErr> {
+    let mut p = P { s: text, i: 0, depth: 0, surrogates: false, stand_in };
     p.skip();
     let v = p.value()?;
     p.skip();
     if p.i != text.len() { return Err(JErr::Value) }
-    Ok((v, p.surrogates, p.blocks))
+    Ok((v, p.surrogates))
 }
 
-/// `json.loads(b)`. The first call picks where lone surrogates are written: a block no character
-/// of this text uses (later calls, for transcript lines, reuse it).
-pub fn loads(b: &[u8], pick_block: bool) -> Result<V, JErr> {
-    let text = decode(b)?;
-    let (v, surrogates, blocks) = parse_with(&text)?;
-    let current = ((surrogate_base() - 0x40000) / 0x800) as usize;
-    if pick_block && blocks[current] {
-        // a character of the text is in the block: stand-ins go to one no character uses
-        let free = candidate_bases().find(|&b| !blocks[((b - 0x40000) / 0x800) as usize]).ok_or(JErr::Value)?;
-        set_surrogate_base(free);
-        if surrogates { return parse_with(&text).map(|r| r.0) }
+/// Every character of the text that a stand-in could be, escapes included (a pair of escapes is one).
+fn genuine(text: &[u32]) -> HashSet<u32> {
+    let mut found: HashSet<u32> = text.iter().copied().filter(|&c| c >= 0x40000).collect();
+    let hex = |k: usize| -> Option<u32> { (0..4).try_fold(0u32, |v, j| Some(v * 16 + char::from_u32(*text.get(k + j)?)?.to_digit(16)?)) };
+    for k in 0..text.len().saturating_sub(11) {
+        if text[k] == 0x5C && text[k + 1] == 0x75 && text[k + 6] == 0x5C && text[k + 7] == 0x75 {
+            if let (Some(hi), Some(lo)) = (hex(k + 2), hex(k + 8)) {
+                if (0xD800..0xDC00).contains(&hi) && (0xDC00..0xE000).contains(&lo) { found.insert(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)); }
+            }
+        }
     }
-    Ok(v)
+    found
+}
+
+/// `json.loads(b)`. `shared`: the text's strings may be written out or used as paths (the event),
+/// so its lone surrogates get the hook's stand-ins, and its characters are noted so that no later
+/// stand-in is one of them. Otherwise (a transcript line, whose strings are only compared and
+/// counted) a surrogate gets a stand-in of its own that no character of the text is.
+pub fn loads(b: &[u8], shared: bool) -> Result<V, JErr> {
+    let text = decode(b)?;
+    let (v, surrogates) = parse_with(&text, None)?;
+    let seen = genuine(&text);
+    if shared { note(seen.iter().copied()) }
+    if !surrogates { return Ok(v) }
+    if shared { return parse_with(&text, Some(&mut try_stand_in)).map(|r| r.0) }
+    let mut own: std::collections::HashMap<u32, char> = Default::default();
+    let mut next = 0x10FFFFu32;
+    let mut local = |s: u32| -> Option<char> {
+        if let Some(&c) = own.get(&s) { return Some(c) }
+        while next >= 0x40000 {
+            let c = next;
+            next -= 1;
+            if !seen.contains(&c) && !(0xE0000..0xF0000).contains(&c) { let ch = char::from_u32(c)?; own.insert(s, ch); return Some(ch) }
+        }
+        None
+    };
+    parse_with(&text, Some(&mut local)).map(|r| r.0)
 }
 
 // --- writing -------------------------------------------------------------------------------------

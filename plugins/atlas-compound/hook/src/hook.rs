@@ -66,12 +66,16 @@ fn append(dir: &OwnedFd, name: &str, line: &[u8]) -> Result<(), Abort> {
 
 pub enum Outcome { Done, Python }
 
+/// Set when the event starts to be read: until then the event can still go to Python.
+pub static READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// main(): everything Python does after its own start, in the same order.
 pub fn main(config_path: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
-    let config = Config::load(config_path).ok_or(Abort)?;
+    let config = Config::new(config_path);
     if config.read_key("ATLAS_COMPOUND_LOG")?.as_deref() != Some("1") { return Ok(Outcome::Done) }
     if config.needs_python() { return Ok(Outcome::Python) }
     let mut raw = Vec::new();
+    READING.store(true, std::sync::atomic::Ordering::SeqCst);
     input.take(INPUT_MAX as u64 + 1).read_to_end(&mut raw).map_err(|_| Abort)?;
     if raw.len() > INPUT_MAX { return Ok(Outcome::Done) }
     let Ok(V::Dict(event)) = loads(&raw, true) else { return Ok(Outcome::Done) };

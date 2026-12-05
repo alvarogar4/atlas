@@ -1,6 +1,7 @@
 //! urllib.parse.urlsplit as log_record.web_args uses it (Python 3.13): the host with its port,
 //! and the path. None where Python raises ValueError.
 use crate::pyre::Regex;
+use crate::pystr::py_lower;
 use crate::python::NETLOC_BAD;
 
 fn ipv4(s: &str) -> Option<u32> {
@@ -101,7 +102,7 @@ pub fn host_and_path(url: &str) -> Option<(String, String)> {
         None => info.split_once(':').unwrap_or((info, "")),
     };
     let mut host = if hostname.is_empty() { String::new() } else {
-        match hostname.split_once('%') { Some((h, z)) => format!("{}%{}", h.to_lowercase(), z), None => hostname.to_lowercase() }
+        match hostname.split_once('%') { Some((h, z)) => format!("{}%{}", py_lower(h), z), None => py_lower(hostname) }
     };
     if !port.is_empty() {
         if !port.bytes().all(|b| b.is_ascii_digit()) || port.len() > 4300 { return None }

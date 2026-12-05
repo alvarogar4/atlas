@@ -19,7 +19,7 @@ the same bytes. Python is right by definition: any difference is a bug of the po
      otherwise, and many native hooks appending at once keep every line whole.
    Without a build, part 2 is skipped with a note.
 
-    selftest.py [--fuzz N] [--seed S]
+    selftest.py [--fuzz N] [--seed S] [--keep-going]
 """
 import sys
 
@@ -60,11 +60,20 @@ checks = 0
 TS = re.compile(rb'"ts":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"')
 
 
+failures = []  # with --keep-going, every failed check, else the first one raises
+
+
 def check(actual, expected, label):
     global checks
     if actual != expected:
+        if failures is not None and KEEP_GOING:
+            failures.append(label.split("\n")[0][:200])
+            return
         raise AssertionError(f"{label}:\n  python: {expected!r}\n  native: {actual!r}")
     checks += 1
+
+
+KEEP_GOING = False
 
 
 def version() -> str:
@@ -88,7 +97,8 @@ def test_generated():
 ODD = ["\u212a", "\u017f", "\u0131", "\u0130", "\u00df", "\u1e9e", "\u03a3", "\u0345", "\u1fbe", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\xa0",
        "\u2028", "\u2029", "\u3000", "\u200b", "\u0663", "\u00b2", "\u2167", "\u0301", "\ufeff", "\ufffd", "\U0001f642", "\ud800", "\udc80",
        "\udfff", "\x00", "\x0b", "\x0c", "\r", "\n", "\t", "\u2047", "\uff0f", "\uff20", "\u2100", "\U00040000", "\ue000", "\u0660",
-       "\u01c5", "\u2160", "\uff21", "\u24b6", "\u1d400", "\u0391", "\u03c2"]
+       "\u01c5", "\u2160", "\uff21", "\u24b6", "\u1d400", "\u0391", "\u03c2", "\ua7cb", "\ua7cc", "\U0001e030", "\u1c89", "\U000e0000",
+       "\U0010fffd", "\U0001f1e6"]
 PIECES = ["'", '"', "`", "\\", "$", "$(", ")", "(", "{", "}", "[", "]", ",", ";", "&", "&&", "|", "||", "<", ">", "<<", "=", "==", ":",
           "//", "/", "?", "#", "@", "-", "--", "-p", "-u", "-H", "-d", "-E", "-U", "-e", " ", "  ", "\\\n", "%", "+", ".", "~", "*",
           "curl ", "mysql ", "env ", "aws configure set ", "gh secret set ", "docker login ", "sshpass ", "export ", "sh -c ",
@@ -206,6 +216,8 @@ def python_answer(task):
         return os.path.expanduser(t)
     if op == "float":
         return [repr(task["value"]), repr(round(task["value"], 6))]
+    if op == "lower":
+        return t.lower()
     raise ValueError(op)
 
 
@@ -232,6 +244,7 @@ def float_values(rng) -> list:
               2 ** 53, 9007199254740991.5, 5e-324, 1.7976931348623157e308, 0.30000000000000004, 1e22, 1e-7, 0.5, 1.5, 2.5]
     values += [rng.uniform(-1, 1) * 10 ** rng.randint(-12, 18) for _ in range(400)]
     values += [rng.randint(0, 10 ** 8) / 2 ** rng.randint(0, 30) for _ in range(200)]
+    values += [2.0 ** e for e in range(-1074, 1024)] + [-(2.0 ** e) for e in range(-60, 60)] + [5.960464477539063e-08]
     return values
 
 
@@ -329,6 +342,11 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
     compare(probe, [{"op": "url", "text": u} for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)]], "urlsplit")
     compare(probe, path_tasks(tmp), "path functions")
     compare(probe, [{"op": "float", "value": float(v)} for v in float_values(rng)], "float repr and round")
+    sigma = ["\u03a3", "a\u03a3", "a\u03a3b", "a\u03a3.", "a.\u03a3", "1\u03a3", "a\u0345\u03a3", "a\u03a3\u0345", "a\u03a3\u0345b", "\u03a3\u03a3",
+             "A\u03a3 \u03a3B", "\u02b0\u03a3", "a\u02b0\u03a3", "a\u03a3\u02b0b", "\u0130\u03a3", "x\u00ad\u03a3"]
+    every = [chr(c) for c in range(0x110000) if 0xD800 > c or c > 0xDFFF]
+    compare(probe, [{"op": "lower", "text": "".join(every[i:i + 4096])} for i in range(0, len(every), 4096)]
+            + [{"op": "lower", "text": t} for t in sigma + [mutate(rng, rng.choice(sigma)) for _ in range(300)]], "str.lower")
 
 
 # --- 2b. events ----------------------------------------------------------------------------------
@@ -336,8 +354,9 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
 class Pair:
     """Two throwaway data folders with the same config, one run by Python, one by the native hook."""
 
-    def __init__(self, tmp: Path, native: Path, extra: str = "", machine: str = "box-a"):
-        self.tmp, self.native, self.extra, self.machine = tmp, native, extra, machine
+    def __init__(self, tmp: Path, native: Path, extra: str = "", machine: str = "box-a", suffix: str = ""):
+        self.tmp, self.native, self.extra, self.machine, self.suffix = tmp, native, extra, machine, suffix
+        tmp.mkdir(parents=True, exist_ok=True)
         self.home = tmp / "home"
         self.home.mkdir(parents=True, exist_ok=True)
         self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "XDG_STATE_HOME": str(tmp / "state"), "LANG": "C.UTF-8"}
@@ -346,7 +365,7 @@ class Pair:
     def config(self, side: str) -> Path:
         cfg = self.tmp / f"{side}.env"
         machine = f"ATLAS_MACHINE={self.machine}\n" if self.machine else ""
-        cfg.write_text(f"ATLAS_COMPOUND_LOG=1\n{machine}ATLAS_COMPOUND_DATA={self.tmp / side}\n{self.extra}", encoding="utf-8")
+        cfg.write_text(f"ATLAS_COMPOUND_LOG=1\n{machine}ATLAS_COMPOUND_DATA={self.tmp / (side + self.suffix)}\n{self.extra}", encoding="utf-8")
         return cfg
 
     def python(self, data: bytes, process: bool):
@@ -382,10 +401,10 @@ class Pair:
 
     def same(self, data: bytes, label: str, process: bool = False) -> float:
         for side in ("py", "rs"):
-            shutil.rmtree(self.tmp / side, ignore_errors=True)
+            shutil.rmtree(self.tmp / (side + self.suffix), ignore_errors=True)
         self.python(data, process)
         took = self.rust(data)
-        check(tree(self.tmp / "rs"), tree(self.tmp / "py"), f"{label}: {data[:300]!r}")
+        check(tree(self.tmp / ("rs" + self.suffix)), tree(self.tmp / ("py" + self.suffix)), f"{label}: {data[:300]!r}")
         return took
 
 
@@ -512,6 +531,9 @@ def fuzz_event(rng, brain: Path, texts, made_transcripts) -> object:
     kind = rec.tool_class(tool := rng.choice(TOOLS), harness)
     event[rng.choice(["tool_name", "toolName"])] = tool if rng.random() < 0.9 else rng.choice([5, None, ["Bash"]])
     event[rng.choice(["tool_input", "toolInput"])] = tool_input(rng, kind, brain, texts)
+    if rng.random() < 0.08:
+        for key in ("tool_input", "toolInput"):
+            event.pop(key, None) if rng.random() < 0.5 else event.update({key: rng.choice([{}, [], "", None])})
     responses = [{"stdout": "a\nb\r\nc\u2028d", "exit_code": rng.choice([0, 1, 2.0, 2.5, -3, "1", None, True, 2 ** 60, float("nan")])},
                  {"output": rng.choice([list(b"x\ny\n"), [True, 10, False], [256], [], [1.0]]), "exitCode": 0},
                  {"returnCodeInterpretation": "No matches found", "stdout": ""}, {"interrupted": True, "timed_out": rng.choice([True, 1])},
@@ -579,6 +601,29 @@ def test_events(native: Path, tmp: Path, rng, count: int, captured: list):
     for path in made[3:5]:
         deep.same(json.dumps({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": path}).encode(), f"deep transcript {path}",
                   process=True)
+    found = Pair(tmp / "found", native, extra=f"ATLAS_BRAIN_PATH={brain}\n")
+    for input_ in ({}, None, [], "", {"pattern": "x"}):
+        event = {"hook_event_name": "PostToolUse", "session_id": "s", "cwd": str(brain), "tool_name": "Grep"}
+        if input_ is not None:
+            event["tool_input"] = input_
+        found.same(json.dumps(event).encode(), f"a search with the input {input_!r}")
+    unhomed = Pair(tmp / "unhomed", native, extra="ATLAS_MACHINE=~/unused\nATLAS_MACHINE=m\n", machine=None)
+    unhomed.env["HOME"] = "~"
+    unhomed.same(b'{"hook_event_name":"SessionStart","session_id":"s"}', "an earlier line whose home cannot be found")
+    Pair(tmp / "odd-data", native, suffix="\U00040000").same(b'{"hook_event_name":"SessionStart","session_id":"s","x":"\\ud800"}',
+                                                "a data folder whose name has an unassigned character")
+    every = "".join(chr(n) for n in range(0x40000, 0xE0000, 0x800)) + "".join(chr(n) for n in range(0xF0000, 0x110000, 0x800))
+    deep.same(json.dumps({"hook_event_name": "SessionStart", "session_id": "s", "pad": every}, ensure_ascii=False).encode(),
+              "an event with a character in every unassigned block")
+    deep.same(json.dumps({"hook_event_name": "SessionStart", "session_id": "s\ud800", "pad": every}, ensure_ascii=False).encode("utf-8", "surrogatepass"),
+              "the same with a lone surrogate")
+    keys = tmp / "transcripts" / "keys.jsonl"
+    keys.write_text('{"type": "cost-state", "modelUsage": {"\\ud8c0\\udc00": {"outputTokens": 2}, "\\ud800": {"outputTokens": 3}}}\n')
+    deep.same(json.dumps({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": str(keys)}).encode(),
+              "transcript keys that are a surrogate pair and a lone surrogate")
+    floats = json.dumps({"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "mcp__a__b",
+                         "tool_input": {"x": [1.2345678901234567] * 100_000, "y": 5.960464477539063e-08}}).encode()
+    check(deep.same(floats, "100,000 floats in an MCP input") < 1.0, True, "100,000 floats take the native hook under a second")
     huge = {"hook_event_name": "PostToolUse", "session_id": "huge", "cwd": "/w", "tool_name": "Write",
             "tool_input": {"file_path": "/w/big.bin", "content": "FILE-CONTENT \U0001f642\n" * 3_000_000}}
     deep.same(json.dumps(huge, ensure_ascii=False).encode(), "a 60 MB event", process=True)
@@ -706,11 +751,72 @@ def test_selection(native: Path, tmp: Path):
         logged = len(base.records(box.data))
         check((box.marker.exists(), logged), (wants_python, 0 if wants_python else 1),
               f"{label}: {'Python (the fake uv started)' if wants_python else 'the native hook, once, and no Python'}")
+    # A source that is a named pipe with no writer: no hang, the event goes to Python.
+    copy = tmp / "plugin-fifo"
+    shutil.copytree(PLUGIN, copy, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
+    (copy / "hook" / "src" / "pyre.rs").unlink()
+    os.mkfifo(copy / "hook" / "src" / "pyre.rs")
+    box = base.Box(tmp, "select-fifo")
+    target = box.root / "cache" / "atlas" / "compound" / "hook" / version() / "atlas-log-hook"
+    target.parent.mkdir(parents=True)
+    shutil.copy2(native, target)
+    started = time.monotonic()
+    try:
+        code = subprocess.run(["sh", str(copy / "scripts" / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
+                              env=box.env(fake_uv=True), capture_output=True, timeout=10, cwd=box.root).returncode
+    except subprocess.TimeoutExpired:
+        code = "hung"
+    check((code, box.marker.exists(), time.monotonic() - started < 5), (0, True, True),
+          "a source that is a named pipe: no wait, the event goes to Python")
+    # Another build of the same version, from other sources, in the place of the one that checked
+    # this folder: it checks the folder again and hands the event to Python.
+    cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+    if os.access(cargo, os.X_OK):
+        other = tmp / "plugin-other"
+        shutil.copytree(PLUGIN, other, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
+        with open(other / "hook" / "src" / "lib.rs", "a", encoding="utf-8") as f:
+            f.write("// another build\n")
+        subprocess.run([cargo, "build", "--release", "--locked", "--quiet", "--bin", "atlas-log-hook", "--manifest-path",
+                        str(other / "hook" / "Cargo.toml"), "--target-dir", str(tmp / "other-target")], check=True, timeout=900)
+        box = base.Box(tmp, "select-rebuilt")
+        target = box.root / "cache" / "atlas" / "compound" / "hook" / version() / "atlas-log-hook"
+        target.parent.mkdir(parents=True)
+        shutil.copy2(native, target)
+        run = lambda: subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
+                                     env=box.env(fake_uv=True), capture_output=True, timeout=30, cwd=box.root)
+        run()
+        check((box.marker.exists(), len(base.records(box.data))), (False, 1), "this build checks the folder and logs")
+        shutil.copy2(tmp / "other-target" / "release" / "atlas-log-hook", target)
+        run()
+        check((box.marker.exists(), len(base.records(box.data))), (True, 1), "a build of other sources in its place: the event goes to Python")
+    else:
+        print("note: no cargo: the check with a second build did not run", file=sys.stderr)
     # Without a build in the cache, the Python half runs as before.
     box = base.Box(tmp, "select-none")
     done = subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
                           env=box.env(fake_uv=True), capture_output=True, timeout=30, cwd=box.root)
     check((done.returncode, box.marker.exists()), (0, True), "no native build: the Python half")
+
+
+def test_config_swap(native: Path, tmp: Path):
+    """The config file is read again at each key, as Python does: one replaced while the event is
+    still coming in names the folder and the machine the line goes to."""
+    got = {}
+    for side, command in (("py", [sys.executable, "-I", "-S", str(SCRIPTS / "log_hook.py")]), ("rs", [str(native)])):
+        folder = tmp / f"swap-{side}"
+        folder.mkdir()
+        cfg = folder / "atlas.env"
+        cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=old\nATLAS_COMPOUND_DATA={folder / 'a'}\n", encoding="utf-8")
+        args = command + [str(cfg)] + ([str(PLUGIN)] if side == "rs" else [])
+        p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/",
+                             env={"PATH": "/usr/bin:/bin", "HOME": str(folder)})
+        time.sleep(0.5)  # past the check of the switch
+        new = folder / "new.env"
+        new.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=new\nATLAS_COMPOUND_DATA={folder / 'b'}\n", encoding="utf-8")
+        new.replace(cfg)
+        p.communicate(b'{"hook_event_name":"SessionStart","session_id":"s"}', timeout=30)
+        got[side] = {k.replace(str(folder), ""): v for k, v in tree(folder).items() if not k.endswith(".env")}
+    check(got["rs"], got["py"], "a config replaced while the event comes in")
 
 
 def test_concurrency(native: Path, tmp: Path):
@@ -730,6 +836,8 @@ def test_concurrency(native: Path, tmp: Path):
 def main(argv: list):
     fuzz = int(argv[argv.index("--fuzz") + 1]) if "--fuzz" in argv else 1500
     seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else random.randrange(10 ** 6)
+    global KEEP_GOING
+    KEEP_GOING = "--keep-going" in argv
     os.chdir("/")  # where log-hook.sh starts either half, and the probe
     test_generated()
     root = cache_root()
@@ -753,7 +861,11 @@ def main(argv: list):
         test_events(native, tmp, rng, fuzz, captured)
         test_base(native, tmp, reference)
         test_selection(native, tmp)
+        test_config_swap(native, tmp)
         test_concurrency(native, tmp)
+    if failures:
+        print("\n".join(f"FAILED: {f}" for f in failures), file=sys.stderr)
+        sys.exit(f"selftest FAILED ({len(failures)} checks failed, {checks} passed)")
     print(f"selftest ok ({checks} checks; parity: {len(captured)} base events and {fuzz} generated ones, seed {seed}, "
           f"{time.monotonic() - started:.0f} s)")
 

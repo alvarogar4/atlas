@@ -4,7 +4,7 @@ use crate::lookup::{self, Brain};
 use crate::paths::{basename, dirname, expanduser, isabs, join, normpath, Raise};
 use crate::pyjson::{dumps, dumps_len, loads, Dict, Int, JErr, V};
 use crate::pyre::{group, Regex};
-use crate::pystr::{decode_utf8, fs_bytes, int_of, len, round6, size, splitlines, strip, utf8_replace};
+use crate::pystr::{decode_utf8, fs_bytes, int_of, len, py_lower, round6, size, splitlines, strip, utf8_replace};
 use crate::python::*;
 use crate::redact::{before_heredoc, keep, redact, secret, token};
 use crate::{sha256, url};
@@ -135,7 +135,7 @@ fn repo_of(cwd: Option<&V>) -> Result<Option<String>, Abort> {
 // --- what a tool call was about ------------------------------------------------------------
 
 fn tool_class(tool: &str, agent: &str) -> &'static str {
-    let lower = tool.to_lowercase();
+    let lower = py_lower(tool);
     if let Some((_, c)) = CLASSES.iter().find(|(k, _)| *k == lower) { return c }
     if tool.starts_with("mcp__") || (agent == "grok" && tool.contains("__")) { "mcp" } else { "other" }
 }
@@ -433,7 +433,7 @@ fn tool_record(event: &Dict, agent: &str, failed: bool, brain: &mut dyn FnMut() 
 
 pub fn build(event: &Dict, machine: &str, brain: &mut dyn FnMut() -> Result<Option<Brain>, Abort>) -> Result<Option<Dict>, Abort> {
     let Some(V::Str(name)) = pick(event, &["hook_event_name", "hookEventName"]) else { return Ok(None) };
-    let folded = name.replace('_', "").to_lowercase();
+    let folded = py_lower(&name.replace('_', ""));
     let Some(&(_, kind)) = EVENTS.iter().find(|(k, _)| *k == folded) else { return Ok(None) };
     let agent = agent_of(event);
     let cwd = event.get("cwd");

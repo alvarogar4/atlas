@@ -68,6 +68,19 @@ def decimals() -> list:
     return runs
 
 
+# str.lower() writes a capital sigma as a final sigma when a cased letter stands before it and
+# none after it, case-ignorable characters skipped. Python keeps both properties to itself; they
+# are read here from what lower() does around a sigma. A character is skipped when it lets a
+# cased letter reach the sigma from either side; one that is not skipped counts as cased when it
+# makes the sigma final from before and not from after.
+def ignorable(c: str) -> bool:
+    return not 0xD800 <= ord(c) <= 0xDFFF and ("a" + c + "\u03a3").lower()[-1] == "\u03c2" and ("a\u03a3" + c).lower()[1] == "\u03c2"
+
+
+def cased(c: str) -> bool:
+    return not 0xD800 <= ord(c) <= 0xDFFF and ("a" + c + "\u03a3").lower()[-1] == "\u03c2" and ("a\u03a3" + c).lower()[1] != "\u03c2"
+
+
 def tables() -> str:
     splits = lambda c: len(("a" + c + "b").splitlines()) == 2
     lower = [(c, _sre.unicode_tolower(c)) for c in range(LAST + 1) if _sre.unicode_tolower(c) != c]
@@ -84,6 +97,10 @@ def tables() -> str:
             + table("LINEBREAK", ranges(splits))
             + "pub static DECIMAL: &[(u32, u32, u32)] = &[" + ",".join(f"({a:#x},{b:#x},{v})" for a, b, v in decimals()) + "];\n"
             + table("TOLOWER", lower)
+            + "pub static LOWER_FULL: &[(u32, &str)] = &[" + ",".join(f"({c:#x},{rs(chr(c).lower())})" for c in range(LAST + 1)
+                                                               if not 0xD800 <= c <= 0xDFFF and chr(c).lower() != chr(c)) + "];\n"
+            + table("CASE_IGNORABLE", ranges(ignorable))
+            + table("CASED", ranges(cased))
             + table("TOUPPER", upper)
             + f"pub static FIXES: &[(u32, &[u32])] = &[{fixes}];\n")
 

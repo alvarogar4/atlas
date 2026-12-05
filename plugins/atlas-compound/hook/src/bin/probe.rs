@@ -68,6 +68,7 @@ fn answer(task: &Dict) -> V {
                 Err(e) => s(format!("{e:?}")),
             }
         }
+        "lower" => s(atlas_log_hook::pystr::py_lower(&t)),
         "url" => url::host_and_path(&t).map_or(V::Null, |(h, p)| list([h, p], s)),
         "realpath" => paths::realpath(&t).map_or(s("raise"), s),
         "relpath" => paths::relpath(&t, &text(task, "start")).map_or(s("raise"), s),
@@ -86,6 +87,7 @@ fn main() {
     let mut out = std::io::stdout().lock();
     for line in stdin.lock().split(b'\n') {
         let line = line.unwrap();
+        atlas_log_hook::pystr::reset_stand_ins();
         let task = match loads(&line, true) { Ok(V::Dict(d)) => d, _ => Dict::new() };
         let mut text = String::new();
         write(&answer(&task), &mut text);
