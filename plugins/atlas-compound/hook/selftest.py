@@ -837,6 +837,21 @@ def test_concurrency(native: Path, tmp: Path):
     check(set(outputs), {(b"", b"", 0)}, "48 native hooks at once: quiet, status 0")
     logged = base.records(box.data)
     check(sorted(r["tool_use_id"] for r in logged), sorted(f"t{i}" for i in range(48)), "48 native hooks at once: 48 whole lines")
+    # Both halves at once on one file, with long lines: each takes the same flock around its look
+    # at the last byte and its write, so no writer finds another's line half copied in and adds
+    # a newline of its own (an empty line).
+    box = base.Box(tmp, "mixed-burst")
+    long = lambda i: json.dumps({"hook_event_name": "PostToolUse", "session_id": "burst", "cwd": "/w", "tool_name": "Bash",
+                                 "tool_use_id": f"m{i}", "tool_input": {"command": f"echo {i} " + "z" * 460}}).encode()
+    for _ in range(3):
+        running = [(subprocess.Popen([str(native), str(box.cfg), str(PLUGIN)] if i % 2 else
+                                     [sys.executable, "-I", str(base.HERE / "log_hook.py"), str(box.cfg)],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=box.env(), cwd="/"), long(i))
+                   for i in range(64)]
+        for p, data in running:
+            p.communicate(data, timeout=60)
+    raw = b"".join(f.read_bytes() for f in sorted(box.data.rglob("*.jsonl")))
+    check((raw.split(b"\n")[:-1].count(b""), raw.count(b"\n")), (0, 192), "native and Python hooks at once on one file: 192 lines, none empty")
 
 
 # --- main ------------------------------------------------------------------------------------------

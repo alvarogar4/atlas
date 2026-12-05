@@ -15,6 +15,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import fcntl
 import json
 import os
 import signal
@@ -41,9 +42,15 @@ def append(path, line: bytes, dir_fd=None) -> bool:
     should be must not stall the agent, and a hard link there is another file under the log's
     name. Nothing is changed or written before that is known. When the file does not end with a
     newline (a write that a full disk cut short), the line starts with one, so the cut record
-    never swallows this one."""
+    never swallows this one. The look at the last byte and the write hold an exclusive flock on
+    the file, the one the native hook takes too: without it, a writer that looks while another
+    one's line is still being copied in finds no newline at the end and adds one, which leaves
+    an empty line. The lock comes before the size is read; the deadline bounds the wait."""
     fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | CLOEXEC, 0o600, dir_fd=dir_fd)
     try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return False
+        fcntl.flock(fd, fcntl.LOCK_EX)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid():
             return False
@@ -143,3 +150,7 @@ if __name__ == "__main__":
             main(Path(sys.argv[1]), sys.stdin.buffer)
     except BaseException:  # a bad event, a config that cannot be read, a folder that cannot be made: log nothing
         pass
+    finally:
+        # Python puts the default action back on every signal while it shuts down: an alarm
+        # still pending then would end the process with SIGALRM instead of status 0.
+        signal.alarm(0)

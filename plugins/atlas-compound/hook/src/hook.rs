@@ -47,9 +47,13 @@ fn folder_below(data: &str, parts: &[&str]) -> Result<OwnedFd, Abort> {
 }
 
 /// append(): one write on an O_APPEND descriptor, into a regular file of the user's with one name.
+/// The look at the last byte and the write hold an exclusive flock on the file, the one
+/// log_hook.py takes: taken before the size is read, bounded by the deadline.
 fn append(dir: &OwnedFd, name: &str, line: &[u8]) -> Result<(), Abort> {
     let flags = OFlags::RDWR | OFlags::APPEND | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let fd = openat(dir, as_os(&os(name)?), flags, Mode::from_raw_mode(0o600)).map_err(|_| Abort)?;
+    if !FileType::from_raw_mode(fstat(&fd).map_err(|_| Abort)?.st_mode as _).is_file() { return Ok(()) }
+    rustix::fs::flock(&fd, rustix::fs::FlockOperation::LockExclusive).map_err(|_| Abort)?;
     let st = fstat(&fd).map_err(|_| Abort)?;
     if !FileType::from_raw_mode(st.st_mode as _).is_file() || st.st_nlink != 1 || st.st_uid != rustix::process::geteuid().as_raw() { return Ok(()) }
     if st.st_mode as u32 & 0o077 != 0 { fchmod(&fd, Mode::from_raw_mode(0o600)).map_err(|_| Abort)?; }
@@ -98,4 +102,36 @@ pub fn main(config_path: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
     let dir = folder_below(&root, &["logs", &machine, &month])?;
     append(&dir, &name, &line)
         .map(|_| Outcome::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Many writers appending to one file at once, as the hooks of one session do: every line
+    /// whole, none empty, the count exact (16 threads, each opening the file for every line).
+    #[test]
+    fn concurrent_appends_leave_no_empty_line() {
+        let folder = std::env::temp_dir().join(format!("atlas-hook-append-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let dir = std::sync::Arc::new(openat(CWD, &folder, FOLDER, Mode::empty()).unwrap());
+        let writers: Vec<_> = (0..16).map(|w| {
+            let dir = dir.clone();
+            std::thread::spawn(move || for seq in 0..200 {
+                let mut line = format!("{{\"w\":{w},\"seq\":{seq},\"pad\":\"").into_bytes();
+                line.resize(2900, b'x');
+                line.extend_from_slice(b"\"}\n");
+                append(&dir, "a.jsonl", &line).unwrap();
+            })
+        }).collect();
+        for w in writers { w.join().unwrap() }
+        let data = std::fs::read(folder.join("a.jsonl")).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        let lines: Vec<&[u8]> = data.split(|&b| b == b'\n').collect();
+        assert_eq!(lines.last().map(|l| l.len()), Some(0), "ends with a newline");
+        let lines = &lines[..lines.len() - 1];
+        assert_eq!(lines.iter().filter(|l| l.is_empty()).count(), 0, "no empty line");
+        assert_eq!(lines.len(), 3200, "16 writers x 200 lines");
+        assert!(lines.iter().all(|l| l.len() == 2902), "every line whole");
+    }
 }

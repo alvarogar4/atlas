@@ -1354,6 +1354,18 @@ def test_files(tmp: Path):
     held.stdin.close()
     check((code, held.stdout.read(), held.stderr.read(), took < log_hook.DEADLINE + 1.5), (0, b"", b"", True),
           "stdin held open: the hook ends at its deadline, quietly")
+    # The deadline is cancelled once the work is done: Python puts the default action back on
+    # SIGALRM while it shuts down, so an alarm still pending then ends the process with SIGALRM
+    # (seen under load: 250 hooks at once on one CPU, three ended that way).
+    box = Box(tmp, "files-alarm")
+    probe = ("import runpy, signal, sys\n"
+             f"sys.argv = [{str(HERE / 'log_hook.py')!r}, {str(box.cfg)!r}]\n"
+             "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+             "print(signal.getitimer(signal.ITIMER_REAL)[0])\n")
+    done = subprocess.run([sys.executable, "-I", "-c", probe], input=json.dumps(event).encode(), env=box.env(),
+                          capture_output=True, timeout=30, cwd=box.root)
+    check((done.returncode, done.stdout.strip(), len(records(box.data))), (0, b"0.0", 1),
+          "the deadline's alarm is cancelled when the event is written, before Python shuts down")
 
 
 def test_concurrency(tmp: Path):
@@ -1381,6 +1393,7 @@ def test_concurrency(tmp: Path):
     for name, count in plan:
         lines = (folder / name).read_bytes().split(b"\n")
         check(lines[-1], b"", f"{name}: ends with a newline")
+        check(lines[:-1].count(b""), 0, f"{name}: no empty line (a writer that looked while another's line was half written)")
         parsed = [json.loads(line) for line in lines[:-1]]  # raises on a line that two writers mixed
         check(len(parsed), count * 200, f"{name}: {count} processes x 200 records, the count is exact")
         check(len({(r["worker"], r["seq"]) for r in parsed}), count * 200, f"{name}: every record once")

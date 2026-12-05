@@ -2247,9 +2247,11 @@ def judge_checks(tmp):
     (bin_dir / "codex").write_text("""#!/bin/sh
 out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
-mode=$(stat -f %Lp "$CODEX_HOME/auth.json" 2>/dev/null || stat -c %a "$CODEX_HOME/auth.json")
+mode=$(stat -c %a "$CODEX_HOME/auth.json" 2>/dev/null || stat -f %Lp "$CODEX_HOME/auth.json")
 printf '%s\\n' "$CODEX_HOME" "$mode" "$(ls -A "$CODEX_HOME" | tr '\\n' ' ')" "$(wc -c < "$CODEX_HOME/config.toml" | tr -d ' ')" "$PWD" "$(ls -A "$PWD" | wc -l | tr -d ' ')" > "$JUDGE_LOG.codex"
 printf '%s' "$$" > "$JUDGE_LOG.pid"
+# the harness writes the child down once it has its process id and start time: wait for it (a fast start beats it)
+i=0; while ! grep -q '"child"' "$JUDGE_OUT/journal.json" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
 cp "$JUDGE_OUT/journal.json" "$JUDGE_LOG.journal"
 printf '%s' '""" + vote + """' > "$out"
 """)
