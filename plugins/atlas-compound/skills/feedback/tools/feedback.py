@@ -1670,12 +1670,13 @@ def cmd_push(a) -> int:
         names, changed, added = commit_changes(work, sha)
         messages.append((f"{short} message", message))
         content.append((f"{short} files", "\n".join(names)))
-        for name, before, after in changed:
-            label = f"{short} file {names.index(name) + 1}"
-            now = scrub_entries([(label, after)], target, entries, None)
-            then = scrub_entries([(label, before)], target, entries, None) if before else ([], [])
-            blocked += new_hits(then[0], now[0])
-            review += new_hits(then[1], now[1])
+        labels = [f"{short} file {names.index(name) + 1}" for name, _, _ in changed]
+        now = scrub_entries(list(zip(labels, [after for _, _, after in changed])), target, entries, None)
+        then = scrub_entries([(label, before) for label, (_, before, _) in zip(labels, changed) if before], target, entries, None)
+        of = lambda hits, label: [hit for hit in hits if str(hit.line).split(",")[0] == label]
+        for label in labels:  # file by file: what a file held before counts only for that file
+            blocked += new_hits(of(then[0], label), of(now[0], label))
+            review += new_hits(of(then[1], label), of(now[1], label))
         subjects.append(f"{short} {message.splitlines()[0] if message else ''}")
         files += [n for n in names if n not in files]
         people += [p for p in who if p not in people]
