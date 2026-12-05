@@ -746,22 +746,34 @@ def view_statement(text: str) -> tuple:
     return dict(name=head.group(1), body=code[head.end():]), None
 
 
+def linked(source: Path) -> bool:
+    """Whether a plugin's views folder is reached through a link, or leads outside the plugin:
+    its files would come from wherever the link points, not from the plugin."""
+    compound = source / ".compound"
+    if os.path.islink(compound) or os.path.islink(compound / "views"):
+        return True
+    return (compound / "views").is_dir() and not os.path.realpath(compound / "views").startswith(os.path.realpath(source) + os.sep)
+
+
 def view_places(found: dict) -> list:
     """Where view files are read from: each configured plugin's .compound/views/, in a schema named
     after the plugin (`-` becomes `_`), and yours, beside the config file, in `personal`. A plugin
     whose schema name is not a plain SQL name, is one DuckDB or yours has, or is another plugin's
-    too (`a-b` and `a_b`, in any case) has its views skipped: no plugin takes another's schema."""
-    places = [dict(plugin=plugin, schema=plugin.replace("-", "_"), folder=source / ".compound" / "views")
+    too (`a-b` and `a_b`, in any case) has its views skipped: no plugin takes another's schema.
+    So does a plugin whose views folder is reached through a link (see linked())."""
+    places = [dict(plugin=plugin, schema=plugin.replace("-", "_"), folder=source / ".compound" / "views", linked=linked(source))
               for plugin, source in found["plugins"].items()]
-    places.append(dict(plugin=None, schema="personal", folder=found["config"].parent / "compound" / "views"))
+    places.append(dict(plugin=None, schema="personal", folder=found["config"].parent / "compound" / "views", linked=False))
     for place in places:
         schema = place["schema"]
         others = [q["plugin"] for q in places if q is not place and q["schema"].casefold() == schema.casefold()]
-        place["files"] = sorted(place["folder"].glob("*.sql")) if place["folder"].is_dir() else []
+        place["files"] = sorted(place["folder"].glob("*.sql")) if place["folder"].is_dir() and not place["linked"] else []
         place["skip"] = None
         if place["plugin"] is None:
             continue
-        if not SCHEMA.match(schema):
+        if place["linked"]:
+            place["skip"] = "its .compound or views folder is a link, or leads outside the plugin"
+        elif not SCHEMA.match(schema):
             place["skip"] = f"its schema name `{schema}` is not a plain SQL name"
         elif schema.casefold() in RESERVED:
             place["skip"] = f"its schema name `{schema}` is one DuckDB or your own views use"
@@ -775,6 +787,9 @@ def view_candidates(places: list) -> list:
     not is said on stderr, with its file and statement number, and the rest still loads."""
     found, made = [], {}
     for place in places:
+        if place["linked"]:
+            note(f"plugin {place['plugin']}: its view files are skipped, {place['skip']}")
+            continue
         if not place["files"]:
             continue
         if place["skip"]:

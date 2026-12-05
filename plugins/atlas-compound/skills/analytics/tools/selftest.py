@@ -685,6 +685,26 @@ def test_view_units(tmp: Path):
            ("my.plugin", "my.plugin", False), ("9lives", "9lives", False), (None, "personal", True)],
           "a schema per plugin; a clash (any case), a name DuckDB keeps or one that is no plain SQL name is skipped")
     check(places[-1]["folder"], folder / "compound" / "views", "your own views sit beside the config file")
+    # A `.compound` or a `views` folder that is a link leads out of the plugin: its files are not read.
+    outside = folder / "outside"
+    (outside / "views").mkdir(parents=True)
+    (outside / "views" / "x.sql").write_text("CREATE VIEW x AS SELECT 1;\n", encoding="utf-8")
+    for plugin in ("linked-compound", "linked-views", "plain"):
+        (folder / plugin).mkdir()
+    (folder / "linked-compound" / ".compound").symlink_to(outside, target_is_directory=True)
+    (folder / "linked-views" / ".compound").mkdir()
+    (folder / "linked-views" / ".compound" / "views").symlink_to(outside / "views", target_is_directory=True)
+    (folder / "plain" / ".compound" / "views").mkdir(parents=True)
+    (folder / "plain" / ".compound" / "views" / "y.sql").write_text("CREATE VIEW y AS SELECT 1;\n", encoding="utf-8")
+    del query.NOTES[:]
+    places = query.view_places(dict(config=folder / "atlas.env", plugins={p: folder / p for p in ("linked-compound", "linked-views", "plain")}))
+    check([(p["plugin"], [f.name for f in p["files"]], p["skip"] is None) for p in places],
+          [("linked-compound", [], False), ("linked-views", [], False), ("plain", ["y.sql"], True), (None, [], True)],
+          "a views folder reached through a link is not read, and its plugin's views are skipped")
+    check([v["name"] for v in query.view_candidates(places)], ["y"], "only the plain folder's view is a candidate")
+    check([n.split(": ")[2] for n in query.NOTES], ["plugin linked-compound", "plugin linked-views"], "a line for each linked folder")
+    del query.NOTES[:]
+    query.SKIPPED.clear()
 
 
 def test_no_duckdb(tmp: Path):
