@@ -942,6 +942,20 @@ def main():
         foreign = next((mine / "feedback/tin-can-9").glob("*.md"))
         check(run("mark", str(foreign), "--dismissed", "--reason", "x").returncode, 1, "another machine's entry is not changed here")
         check(run("save", "--resume", str(foreign)).returncode, 2, "nor finished here")
+        # Two configured checkouts with one folder name share the private folder: an entry goes to the one
+        # whose repository it was written for, and when both are that repository, to neither.
+        config("box-a7", f"ATLAS_COMPOUND_REPO={other}")
+        try:
+            fb.entry_target(applied)
+            shared = None
+        except fb.Stop as exc:
+            shared = (exc.code, "more than one checkout named `market`" in str(exc))
+        check(shared, (2, True), "two checkouts named alike, one repository: the entry's target is not guessed")
+        check("configured checkouts are folders named `market`" in run("check").stdout, True, "and check warns about them")
+        git(other, "remote", "set-url", "origin", "git@github.com:someone-else/market.git")
+        check(fb.entry_target(applied).root, market, "two checkouts named alike: the entry goes to the repository it was written for")
+        git(other, "remote", "set-url", "origin", "git@github.com:example-owner/market.git")
+        config()
         # An entry with the older file name is read like any other.
         older = applied.with_name(f"{today}-an-older-name.md")
         shutil.copy(entry_of("Create fails"), older)
