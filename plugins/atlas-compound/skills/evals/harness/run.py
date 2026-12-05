@@ -26,12 +26,12 @@ import selectors
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
 import time
 import tomllib
-import urllib.parse
 import uuid
 
 sys.dont_write_bytecode = True
@@ -58,15 +58,19 @@ STAGE = ".atlas-evals-"
 LOG = logging.getLogger("evals")
 
 
-def table_span(text, group, key):
-    """Read TOML headers semantically so quoted keys survive a CLI rewrite."""
+def table_span(text, *path):
+    """Where the table with this header path starts, where its body starts and where it ends.
+    Headers are read semantically so quoted keys survive a CLI rewrite."""
+    want = {}
+    for key in reversed(path):
+        want = {key: want}
     headers = list(re.finditer(r"(?m)^[ \t]*\[.*?\][ \t]*(?:#[^\n]*)?\r?(?:\n|$)", text))
     for i, header in enumerate(headers):
         try:
             parsed = tomllib.loads(header[0])
         except tomllib.TOMLDecodeError:
             continue
-        if parsed.get(group) == {key: {}}:
+        if parsed == want:
             end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
             return header.start(), header.end(), end
     return None
@@ -113,68 +117,48 @@ def prepare_codex(source, dest, ids, bare=False):
         (dest / "AGENTS.md").symlink_to(source / "AGENTS.md")
 
 
-def trust(path, home, add, journal=None, created=False, stage=None, block=None):
-    """Edit just our table in the latest file, byte for byte: nothing else in it changes, not its
-    line endings and not a missing final newline. A link is followed and its target edited, never
-    replaced by a file. Harnesses sharing this folder take turns."""
-    if not path.parent.exists() and not add:
-        return
-    # A Grok installation owns this parent; creating it is also a reversible change.
-    if not path.parent.exists():
-        journal.add("mkdir", path=path.parent)
-        path.parent.mkdir()
-    fd = os.open(path.parent, os.O_RDONLY)
+def grok_config(text, names):
+    """The user's Grok config with these plugin names added to `[plugins] disabled`, the rest as it was."""
+    inline = ValueError("The Grok config writes `plugins` as an inline table, a dotted key or a value this harness "
+                        "cannot copy. Write it as a [plugins] table of plain values for the run")
+    span = table_span(text, "plugins")
+    if span is None:
+        if "plugins" in tomllib.loads(text):
+            raise inline
+        return (text.rstrip("\n") + "\n\n" if text.strip() else "") + "[plugins]\ndisabled = " + json.dumps(sorted(names)) + "\n"
+    _, start, end = span
+    body = tomllib.loads(text[start:end])
+    disabled = body.get("disabled", [])
+    if any(isinstance(v, dict) for v in body.values()) or not (
+            isinstance(disabled, list) and all(isinstance(n, str) for n in disabled)):
+        raise inline
+    body["disabled"] = sorted({*disabled, *names})
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        target = Path(os.path.realpath(path))
+        lines = "".join(f"{json.dumps(k)} = {json.dumps(v, allow_nan=False)}\n" for k, v in body.items())
+        result = text[:start] + lines + text[end:]
+        if not set(names) <= set(tomllib.loads(result)["plugins"]["disabled"]):
+            raise ValueError
+    except (TypeError, ValueError, tomllib.TOMLDecodeError):
+        raise inline from None
+    return result
 
-        def read():
-            return target.read_bytes().decode("utf-8", "surrogateescape") if target.exists() else ""
 
-        text = original = read()
-        span = table_span(text, "folders", str(home))
-        if add:
-            if span:
-                if not tomllib.loads(text)["folders"][str(home)].get("trusted"):
-                    raise ValueError(f"Grok trust already denied for {home}")
-                return
-            eol = "\r\n" if "\r\n" in text else "\n"
-            table = eol.join([f"[folders.{json.dumps(str(home), ensure_ascii=False)}]", "trusted = true",
-                              f"decided_at = {int(time.time())}"])
-            # A file without a final newline keeps none: the table goes after a line break of its own.
-            block = table + eol if not text or text.endswith("\n") else eol + table
-            stage = STAGE + uuid.uuid4().hex
-            journal.add("trust", path=path, home=home, created=not target.exists(), stage=stage, block=block)
-            text += block
-        else:
-            if stage:
-                (target.parent / stage).unlink(missing_ok=True)
-            if block and block in text:
-                text = text.replace(block, "", 1)  # exactly the bytes that were added
-            elif span:
-                text = text[:span[0]] + text[span[2]:]  # Grok rewrote the file: take the table out as it stands now
-            if str(home) in tomllib.loads(text).get("folders", {}):
-                raise ValueError(f"{path} still trusts {home} in a form this script can't edit")
-            if created and not text.strip():
-                target.unlink(missing_ok=True)
-                return
-            if text == original:
-                return
-        tomllib.loads(text)  # never publish a trust file Grok can't read
-        tmp = target.parent / (stage or (STAGE + uuid.uuid4().hex))
-        try:
-            fd_tmp = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd_tmp, "wb") as f:
-                f.write(text.encode("utf-8", "surrogateescape"))
-            if target.exists():
-                tmp.chmod(target.stat().st_mode & 0o777)
-            if read() != original:
-                raise ValueError(f"{path} changed while it was being edited; run --cleanup again")
-            tmp.replace(target)
-        finally:
-            tmp.unlink(missing_ok=True)
-    finally:
-        os.close(fd)
+def prepare_grok(source, dest, folder, names):
+    """A Grok home for one version: a copy of the sign-in file (deleted first on every cleanup), the
+    user's config with the plugin names switched off, a trust file that trusts the version's test
+    folder and nothing else, and the user's instructions. The user's own Grok home is never written;
+    the sessions Grok keeps go with this one."""
+    dest.mkdir(mode=0o700)
+    config = source / "config.toml"
+    (dest / "config.toml").write_text(grok_config(config.read_text() if config.is_file() else "", names))
+    (dest / "trusted_folders.toml").write_text(f"[folders.{json.dumps(str(folder), ensure_ascii=False)}]\n"
+                                               f"trusted = true\ndecided_at = {int(time.time())}\n")
+    auth = source / "auth.json"
+    if auth.is_file():
+        shutil.copyfile(auth, dest / "auth.json")
+        (dest / "auth.json").chmod(0o600)
+    if (source / "AGENTS.md").is_file():
+        (dest / "AGENTS.md").symlink_to(source / "AGENTS.md")
 
 
 def exclusive_move(src, dst):
@@ -224,13 +208,24 @@ def work_dir(out):
 
 
 def same(a, b):
-    """Whether two paths hold the same thing: the same link, the same file, or the same tree."""
-    def state(path):
-        if path.is_symlink():
+    """Whether two paths hold the same thing: the same entries (files, folders, links) at the same
+    relative paths, with the same types, modes, link targets and file bytes."""
+    def entry(path):
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode):
             return "link", os.readlink(path)
-        if path.is_dir():
-            return "tree", vs.tree_digest(path, skip=())
-        return "file", path.stat().st_mode & 0o777, hashlib.sha256(path.read_bytes()).digest()
+        if stat.S_ISREG(info.st_mode):
+            return "file", stat.S_IMODE(info.st_mode), hashlib.sha256(path.read_bytes()).digest()
+        return stat.S_IFMT(info.st_mode), stat.S_IMODE(info.st_mode)
+
+    def state(root):
+        found = {".": entry(root)}
+        if root.is_dir() and not root.is_symlink():
+            for folder, dirs, files in os.walk(root):  # a link to a folder is listed, never followed
+                for name in dirs + files:
+                    path = Path(folder) / name
+                    found[path.relative_to(root).as_posix()] = entry(path)
+        return found
     try:
         return state(a) == state(b)
     except OSError:
@@ -239,13 +234,27 @@ def same(a, b):
 
 def started(pid):
     """When a process started, as `ps` prints it; None when there is no such process. A process
-    id alone says nothing (ids are reused): the id and the start time together name one process."""
+    id alone says nothing (ids are reused): the id and the start time together name one process.
+    Raises OSError when `ps` cannot say."""
     try:
-        out = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True, timeout=10,
-                             stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C")).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+        done = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True, timeout=10,
+                              stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C"))
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise OSError(f"ps cannot say whether process {pid} runs: {exc}") from exc
+    if done.stdout.strip():
+        return done.stdout.strip()
+    if done.returncode not in (0, 1):  # exit code 1 and no line: no such process
+        raise OSError(f"ps cannot say whether process {pid} runs (exit code {done.returncode})")
+    return None
+
+
+def birth(pid):
+    """The start time to record for a child just launched; None when `ps` cannot say. A child on
+    record without one keeps a killed run's journal for as long as its process id is in use."""
+    try:
+        return started(pid)
+    except OSError:
         return None
-    return out or None
 
 
 class Journal:
@@ -254,6 +263,9 @@ class Journal:
     brings the user's files back."""
 
     def __init__(self, out, work=None):
+        """`work` is this results folder's own work area: derived from the folder, or what this
+        machine's registry recorded for it. Never a path read from the folder's own files, which
+        may have been copied from another results folder."""
         self.out = out
         self.path = out / "journal.json"
         self.entries = load_json(self.path) if self.path.exists() else []
@@ -273,17 +285,31 @@ class Journal:
             write_json(self.path, self.entries)
 
     def homes(self):
-        works = {self.work, *(Path(e["path"]) for e in self.entries if e["action"] == "work")}
-        return [home for work in works for home in work.glob("codexhome-*")]
+        """The Codex and Grok homes of this run's own work area: they hold copied credentials."""
+        return [home for pattern in ("codexhome-*", "grokhome-*") for home in self.work.glob(pattern)]
 
     def held(self):
         """(where it was, where it is kept) for every path of the user's that this run still holds."""
         return [(e["path"], e["saved"]) for e in self.entries if e["action"] == "hide" and os.path.lexists(e["saved"])]
 
     def alive(self):
-        """The agent processes this run started that are still running: same id, same start time."""
-        return [e["pid"] for e in self.entries if e["action"] == "child" and e.get("started")
-                and started(e["pid"]) == e["started"]]
+        """(running, unknown): the agent processes this run started that still run (same id, same
+        start time), and the ones whose state cannot be established (no start time on record while
+        the id is in use, or `ps` failed). Either keeps the journal."""
+        running, unknown = [], []
+        for e in self.entries:
+            if e["action"] != "child":
+                continue
+            try:
+                now_ = started(e["pid"])
+            except OSError:
+                unknown.append(e["pid"])
+                continue
+            if now_ and not e.get("started"):
+                unknown.append(e["pid"])
+            elif now_ and now_ == e["started"]:
+                running.append(e["pid"])
+        return running, unknown
 
     def undo(self):
         # Copied credentials go first, whatever else fails (a full disk can stop the journal write).
@@ -291,14 +317,22 @@ class Journal:
             try:
                 erase(home)
             except OSError as exc:
-                LOG.error("CLEANUP REQUIRED: delete %s (copied Codex credentials): %s", home, exc)
-        running = self.alive()
-        if running:
+                LOG.error("CLEANUP REQUIRED: delete %s (copied credentials): %s", home, exc)
+        running, unknown = self.alive()
+        if running or unknown:
             # Never restore files or erase folders under an agent that still works on them, and never
             # signal a process from a record: the user stops it.
-            LOG.error("CLEANUP REQUIRED: an agent of the interrupted run is still running (process %s). Stop it "
-                      "(kill %s), then run --cleanup again. Nothing was restored.",
-                      ", ".join(map(str, running)), " ".join(map(str, running)))
+            done = ("The copied credentials were deleted; nothing else was restored." if not self.homes()
+                    else "Nothing was restored, and the copied credentials could not all be deleted.")
+            if running:
+                LOG.error("CLEANUP REQUIRED: an agent of the interrupted run is still running (process %s). Stop it "
+                          "(kill %s), then run --cleanup again. %s", ", ".join(map(str, running)),
+                          " ".join(map(str, running)), done)
+            if unknown:
+                LOG.error("CLEANUP REQUIRED: cannot tell whether process %s is an agent of the interrupted run (no start "
+                          "time on record, or `ps` failed). Make sure it is not, then run --cleanup again; if it is "
+                          "another program, remove its `child` entry from %s. %s", ", ".join(map(str, unknown)),
+                          self.path, done)
             return False
         pending = []
         for entry in reversed(self.entries):
@@ -315,23 +349,11 @@ class Journal:
     def undo_one(self, e):
         action, path = e["action"], Path(e["path"])
         if action == "work":
-            if path.parent.name != "eval-work":
-                raise ValueError(f"Not a work area of this harness: {path}")
+            if path != self.work or path.parent.name != "eval-work":
+                raise ValueError(f"Not the work area of this results folder: {path}")
             erase(path)
-        elif action == "trust":
-            trust(path, Path(e["home"]), False, created=e["created"], stage=e.get("stage"), block=e.get("block"))
-        elif action == "sessions":
-            # Grok keeps one folder per working folder, named after it. Only the ones named after
-            # this run's own trial folders go.
-            works = {Path(e["work"]), Path(os.path.realpath(e["work"]))}
-            for folder in sorted(path.iterdir()) if path.is_dir() else []:
-                named = Path(urllib.parse.unquote(folder.name))
-                if named.is_absolute() and ".." not in named.parts and any(
-                        named != work and named.is_relative_to(work) for work in works):
-                    erase(folder)
-        elif action == "mkdir":
-            if path.is_dir() and not any(path.iterdir()):
-                path.rmdir()
+        elif action == "child":
+            pass  # alive() found it gone
         elif action == "index":
             if os.path.lexists(e["saved"]):
                 raise ValueError("Waiting for the hidden files to be restored")
@@ -366,6 +388,11 @@ class Journal:
                 else:
                     raise FileExistsError(f"RESTORE CONFLICT: {path} exists and differs from {saved}; kept both. "
                                           "Remove the one you do not want, then run --cleanup again")
+        else:
+            # An entry this version of the harness does not write (an earlier one edited Grok's own
+            # trust file and session folders): kept, never dropped unread.
+            raise ValueError(f"A `{action}` entry, written by an earlier version of this harness: undo it with "
+                             "the version that wrote it, or by hand, then remove it from the journal")
 
 
 def hide_paths(workspace, out, paths, journal):
@@ -418,10 +445,11 @@ def run_config(spec, workspace, dest, path=None):
     dest.write_text("".join(line + "\n" for line in lines))
 
 
-def prepare_version(work, name, version, agents, codex_source, trust_file, journal, off, plugin):
+def prepare_version(work, name, version, agents, codex_source, grok_source, off, plugin):
     """One test folder per version: a git repository of its own, the version's skills linked for
-    Codex and Grok, the plugin's own name and the installed ids switched off for Grok, and the
-    folder trusted in Grok for the run. Each trial then works in a fresh subfolder of it."""
+    Codex and Grok, and a home of its own for each of them: Codex with the installed ids switched
+    off, Grok with the plugin's own name and the installed ids switched off and the test folder
+    trusted. Each trial then works in a fresh subfolder of the test folder."""
     home = work / f"home-{name}"
     home.mkdir()
     git(home, "init", "-q")
@@ -429,13 +457,17 @@ def prepare_version(work, name, version, agents, codex_source, trust_file, journ
         folder.mkdir(parents=True)
         for skill, path in (vs.skills(version["folder"]) if version["folder"] else {}).items():
             (folder / skill).symlink_to(path)
-    names = sorted({plugin, *(i.split("@")[0] for i in off)})
-    (home / ".grok/config.toml").write_text("[plugins]\ndisabled = " + json.dumps(names) + "\n")
     if "codex" in agents:
         prepare_codex(codex_source, work / f"codexhome-{name}", off)
     if "grok" in agents:
-        trust(trust_file, home, True, journal)
+        prepare_grok(grok_source, work / f"grokhome-{name}", home, grok_names(plugin, off))
     return home
+
+
+def grok_names(plugin, off):
+    """Grok switches plugins off by name: the plugin's own, whatever is installed elsewhere, and
+    the names of the other ids to switch off."""
+    return sorted({plugin, *(i.split("@")[0] for i in off)})
 
 
 def stop_group(proc):
@@ -474,7 +506,7 @@ def capture(argv, cwd, env, base, timeout, stop, journal=None):
         except OSError as exc:
             err.write((str(exc) + "\n").encode())
         else:
-            child = journal.add("child", path=base, pid=proc.pid, started=started(proc.pid)) if journal else None
+            child = journal.add("child", path=base, pid=proc.pid, started=birth(proc.pid)) if journal else None
             with proc.stdout, selectors.DefaultSelector() as poll:
                 try:
                     poll.register(proc.stdout, selectors.EVENT_READ)
@@ -561,6 +593,8 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         env = agent_env(run.work / "atlas.env", run.env)
         if agent == "codex":
             env["CODEX_HOME"] = str(run.work / f"codexhome-{name}")
+        if agent == "grok":
+            env["GROK_HOME"] = str(run.work / f"grokhome-{name}")
         argv = command(agent, prompt, cwd, version["folder"], run.workspace, run.models.get(agent), run.settings)
         LOG.info("Starting %s", base.name)
         meta = dict(agent=agent, version=name, case=case, rep=rep, started=now(), machine=run.machine)
@@ -595,12 +629,22 @@ def planned(run):
             for rep in range(run.reps) for name in run.versions]
 
 
+def marker(path):
+    """The status a trial's marker records; None when there is none or it cannot be read (the
+    trial is then pending, and runs again)."""
+    try:
+        status = load_json(path)["status"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return status if isinstance(status, str) else None
+
+
 def counts(out, plan):
     done = Counter()
     for agent, name, case, rep in plan:
-        path = out / "raw" / "runs" / f"{agent}-{name}-{case}-r{rep}.meta.json"
-        if path.exists():
-            done[load_json(path)["status"]] += 1
+        status = marker(out / "raw" / "runs" / f"{agent}-{name}-{case}-r{rep}.meta.json")
+        if status:
+            done[status] += 1
     return dict(done)
 
 
@@ -618,8 +662,14 @@ def jobs(run, stop):
             if meta["status"] != "ok":
                 failed_smoke.add((agent, name))
                 LOG.error("SMOKE FAILED %s: %s", base.name, record["answer"] or "(empty answer)")
-    if not run.skip_smoke:
-        update(run.out, smoke={**(load_json(run.out / "manifest.json").get("smoke") or {}), **smoke})
+    earlier = load_json(run.out / "manifest.json").get("smoke") or {}
+    if run.skip_smoke:
+        # No check this time: the arms of this start keep no evidence from an earlier one.
+        arms = {f"{agent}/{name}" for agent in run.agents for name in run.versions}
+        smoke = {k: v for k, v in earlier.items() if k not in arms} or None
+        update(run.out, smoke=smoke)
+    else:
+        update(run.out, smoke={**earlier, **smoke})
 
     def paired(agent, case, rep):
         for name in run.versions:
@@ -628,10 +678,7 @@ def jobs(run, stop):
             base = run.out / "raw" / "runs" / f"{agent}-{name}-{case['id']}-r{rep}"
             path = artifact(base, ".meta.json")
             if path.exists():
-                try:
-                    previous = load_json(path)["status"]
-                except (OSError, ValueError, KeyError, TypeError):
-                    previous = None
+                previous = marker(path)
                 # A result stands when its evidence does: an `ok` marker without its stream record
                 # and its file listing is run again, like a trial that never ran.
                 if (previous == "ok" and evidence(base) is not None) or (
@@ -854,8 +901,9 @@ def plan_run(run):
         tops = {source[1]} if source else set()
         tops |= {run.source_repo} if run.source_repo else set()
         for spec in run.specs.values():
-            if spec["kind"] == "path":
-                folder = Path(spec["path"]).expanduser().resolve()
+            if spec["kind"] in ("path", "installed"):
+                folder = (Path(spec["path"]).expanduser().resolve() if spec["kind"] == "path"
+                          else vs.install_path(spec, run.plugin)[2])
                 try:
                     tops.add(Path(git(folder, "rev-parse", "--show-toplevel")).resolve())
                 except (subprocess.CalledProcessError, OSError):
@@ -863,7 +911,7 @@ def plan_run(run):
         for top in tops:
             if run.workspace.is_relative_to(top) or any(overlaps((run.workspace / h).resolve(), top) for h in run.hide):
                 raise ValueError(f"The workspace, or a path to hide, lies inside the checkout of the plugin under test "
-                                 f"({top}). Use a copy of that folder as the workspace")
+                                 f"or its installed copy ({top}). Use a copy of that folder as the workspace")
         for local in {run.workspace / cc.LOCAL, *([source[0] / cc.LOCAL] if source else [])}:
             if local.is_dir() and local.is_relative_to(run.workspace):
                 rel = local.relative_to(run.workspace)
@@ -879,6 +927,10 @@ def plan_run(run):
     run.off = vs.disabled_ids(run.plugin, run.codex_text, run.also_disable)
     if "codex" in run.agents:
         codex_config(run.codex_text, run.off)  # a config this harness cannot edit stops the run here
+    run.grok_source = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok").expanduser().resolve()
+    if "grok" in run.agents:
+        config = run.grok_source / "config.toml"
+        grok_config(config.read_text() if config.is_file() else "", grok_names(run.plugin, run.off))
     run.settings = claude_settings(run.off)
     run.machine = cc.machine()
     run.effective = {a: run.models.get(a) or DEFAULT_MODEL.get(a) or (tomllib.loads(run.codex_text).get("model")
@@ -916,7 +968,8 @@ def execute(run, journal, stop):
     journal.add("work", path=run.work)
     erase(run.work)
     run.work.mkdir(mode=0o700, parents=True)
-    run.versions = {name: vs.resolve(spec, run.plugin, run.source_repo, run.work / "versions" / name)
+    private = [run.out, *([run.workspace / h for h in run.hide] if run.workspace else [])]
+    run.versions = {name: vs.resolve(spec, run.plugin, run.source_repo, run.work / "versions" / name, private)
                     for name, spec in run.specs.items()}
     digests = {name: vs.tree_digest(v["folder"]) for name, v in run.versions.items()}
     recorded = {name: dict(vs.recorded(v), tree_sha256=digests[name]) for name, v in run.versions.items()}
@@ -957,6 +1010,11 @@ def execute(run, journal, stop):
     # The plan: the exact trials of this experiment, fixed before the first one starts. Scoring
     # reads these and nothing else.
     run.plan = [list(key) for key in planned(run)]
+    # A version whose copy changed during an earlier start has no trial that counts: they all run
+    # again. The markers go before anything else, so a kill from here on leaves them pending.
+    for agent, name, case, rep in run.plan:
+        if name in (old.get("versions_changed") or []):
+            (run.out / "raw" / "runs" / f"{agent}-{name}-{case}-r{rep}.meta.json").unlink(missing_ok=True)
     plan = [key for key in old.get("plan", []) if key[0] not in run.agents] + run.plan
     for folder in ("raw/smoke", "raw/runs", "derived"):
         (run.out / folder).mkdir(parents=True, exist_ok=True)
@@ -968,12 +1026,8 @@ def execute(run, journal, stop):
            versions_changed=None, cases_sha256_end=None, **fixed)
 
     run_config(run.spec, run.workspace, run.work / "atlas.env")
-    grok_home = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok")
-    if "grok" in run.agents:
-        journal.add("sessions", path=grok_home / "sessions", work=run.work)
     for name, version in run.versions.items():
-        prepare_version(run.work, name, version, run.agents, run.codex_source, grok_home / "trusted_folders.toml",
-                        journal, run.off, run.plugin)
+        prepare_version(run.work, name, version, run.agents, run.codex_source, run.grok_source, run.off, run.plugin)
     if run.hide:
         LOG.info("Holding %s of the workspace in %s until the run ends. If the run is killed, `--cleanup` puts "
                  "them back.", ", ".join(run.hide), run.out / "hidden")
@@ -1016,11 +1070,15 @@ def registry_lock(folder):
     return fd
 
 
+def registry_name(out):
+    return hashlib.sha256(os.fsencode(str(out))).hexdigest()[:16] + ".json"
+
+
 def register(out, work):
     """Write down that this results folder has a run in progress, for the next run to find if this
     one is killed. One writer at a time: a staging file that another process sees was left by a kill."""
     folder = registry()
-    entry = folder / (hashlib.sha256(os.fsencode(out)).hexdigest()[:16] + ".json")
+    entry = folder / registry_name(out)
     fd = registry_lock(folder)
     try:
         write_json(entry, dict(out=str(out), work=str(work)))
@@ -1030,7 +1088,7 @@ def register(out, work):
 
 
 def recover_others():
-    """Undo what a killed run left (Grok trust, credentials, hidden files, its work area),
+    """Undo what a killed run left (copied credentials, hidden files, its work area),
     whatever its results folder, and say in its manifest that it was interrupted. Returns the
     runs that could not be undone, each with the paths it still holds. Creates nothing."""
     folder = registry(create=False)
@@ -1066,7 +1124,8 @@ def recover_others():
             except OSError:
                 continue  # still running
             LOG.warning("Cleaning up an interrupted run in %s", out)
-            journal = Journal(out, data.get("work"))
+            # The work area this machine registered for that very folder (the entry is named after it).
+            journal = Journal(out, data.get("work") if entry.name == registry_name(out) else None)
             for path, saved in journal.held():
                 LOG.warning("It holds %s in %s", path, saved)
             if journal.undo():
@@ -1117,8 +1176,7 @@ def main(argv=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             sys.exit(f"Run stopped: another run is using {out}")
-        old = load_json(out / "manifest.json") if (out / "manifest.json").exists() else {}
-        journal = Journal(out, old.get("work"))
+        journal = Journal(out)  # its work area comes from the folder itself, never from a file in it
         stop = threading.Event()
 
         def interrupt(sig, frame):

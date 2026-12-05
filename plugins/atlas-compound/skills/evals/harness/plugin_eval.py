@@ -58,10 +58,30 @@ def declared(result):
     for case in cases:
         runs = case.get("runsPerCase") if isinstance(case, dict) else None
         if not (isinstance(runs, int) and runs > 0 and isinstance(case.get("name"), str) and isinstance(case.get("arms"), dict)
-                and all(isinstance(v, list) for v in case["arms"].values())):
+                and all(isinstance(v, list) and all(isinstance(r, dict) for r in v) for v in case["arms"].values())):
             return None
         total += runs * arms
     return total
+
+
+def mismatch(result):
+    """Why a result's runs do not match what it declares, or None: unique case names, the arms of
+    the ablation and no other, the declared repeats in each, and as many cases as its aggregate counts."""
+    cases = result["cases"]
+    arms = {"with", "without"} if result["suite"].get("ablation") == "with-without" else {"with"}
+    names = [c["name"] for c in cases]
+    if len(set(names)) != len(names):
+        return "two cases with one name"
+    for case in cases:
+        if set(case["arms"]) != arms:
+            return f"case {case['name']} has the arms {', '.join(sorted(case['arms'])) or 'none'}, not {', '.join(sorted(arms))}"
+        short = [arm for arm in arms if len(case["arms"][arm]) != case["runsPerCase"]]
+        if short:
+            return f"case {case['name']} declares {case['runsPerCase']} runs and arm {short[0]} holds {len(case['arms'][short[0]])}"
+    total = (result.get("aggregates") or {}).get("casesTotal")
+    if total != len(cases):
+        return f"the aggregate counts {total} cases and the result holds {len(cases)}"
+    return None
 
 
 def import_result(out, plugin, name, version, exit_code=None, started=None):
@@ -103,7 +123,7 @@ def import_result(out, plugin, name, version, exit_code=None, started=None):
     partial = bool(result.get("partial"))
     broken = sum(t["status"] != "ok" for t in trials)
     problem = (result.get("partialReason") or "the native run stopped early" if partial else
-               f"{len(trials)} arm runs in a result that declares {expected}" if len(trials) != expected else
+               mismatch(result) if mismatch(result) else
                "imported without the native command's exit code: whether it ran to its end is not known" if exit_code is None else
                f"the native command ended with exit code {exit_code}: a case scored below the threshold, or one did not "
                "load or run (the native report says which)" if exit_code else None)
@@ -204,7 +224,7 @@ def execute(args, journal):
     harness.erase(journal.work)
     journal.work.mkdir(mode=0o700, parents=True)
     # The command runs on a copy of the version, like every trial of the harness.
-    version = vs.resolve(parsed, args.plugin, repo, journal.work / "versions" / name)
+    version = vs.resolve(parsed, args.plugin, repo, journal.work / "versions" / name, [args.out])
     version["tree_sha256"] = vs.tree_digest(version["folder"])
     exit_code = None
     if not args.import_only:
@@ -212,7 +232,7 @@ def execute(args, journal):
         argv = command(version["folder"], raw, args.max_cost_usd, args.extra, args.trust_plugin)
         LOG.info("Starting %s", " ".join(argv[:4]))
         proc = subprocess.Popen(argv, cwd=journal.work, env=agent_env(journal.work / "atlas.env"), start_new_session=True)
-        child = journal.add("child", path=raw, pid=proc.pid, started=harness.started(proc.pid))
+        child = journal.add("child", path=raw, pid=proc.pid, started=harness.birth(proc.pid))
         try:
             exit_code = proc.wait()
         except BaseException:
@@ -230,6 +250,17 @@ def execute(args, journal):
     return exit_code or 0
 
 
+def unused(out, import_only):
+    """A results folder this run may write: never one of another kind, never one that holds a
+    native result already (an earlier run's evidence is never deleted or overwritten)."""
+    held = out / "manifest.json"
+    if held.exists() and load_json(held).get("suite") != SUITE:
+        raise ValueError(f"{out} holds another kind of run: use a fresh results folder")
+    if not import_only and any((out / "raw" / name).exists() for name in NATIVE):
+        raise ValueError(f"{out / 'raw'} already holds a native result: every run gets a results folder of its own "
+                         "(leave --out out, or name a new folder)")
+
+
 def main(argv=None):
     args = arguments(argv)
     os.umask(0o077)
@@ -237,13 +268,7 @@ def main(argv=None):
     harness.recover_others()
     if args.out:
         out = args.out.expanduser().resolve()
-        held = out / "manifest.json"
-        if held.exists() and load_json(held).get("suite") != SUITE:
-            raise ValueError(f"{out} holds another kind of run: use a fresh results folder")
-        if not args.import_only and any((out / "raw" / name).exists() for name in NATIVE):
-            # Never delete or overwrite the result of an earlier run.
-            raise ValueError(f"{out / 'raw'} already holds a native result: every run gets a results folder of its own "
-                             "(leave --out out, or name a new folder)")
+        unused(out, args.import_only)
         cc.ensure_ignored(out)
         out.mkdir(mode=0o700, parents=True, exist_ok=True)
     else:
@@ -255,6 +280,7 @@ def main(argv=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             sys.exit(f"Run stopped: another run is using {out}")
+        unused(out, args.import_only)  # again, with the folder to itself: another run may have filled it meanwhile
         journal = harness.Journal(out)
 
         def interrupt(sig, frame):

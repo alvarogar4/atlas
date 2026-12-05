@@ -36,7 +36,7 @@ Ways to cut a run: fewer agents (`--agents claude`), a cheaper model for a first
 - **The baseline.** The first version named is the baseline. For "is the plugin worth having", make it `none`. For "is the change better", make it the version that runs today.
 - **The workspace.** If the cases need a folder to work on, pass `--workspace`. All versions read the same folder, and the agents can write there: use a copy when the folder matters. Keep the results folder and the cases outside it, and keep the workspace outside the checkout of the plugin under test (a run with either inside is refused). A cases file inside it is moved out for the run and put back after.
 - **Other plugins.** A plugin that would change the result, log the session or send data out goes in `--also-disable name@marketplace`.
-- **Copies of the plugin's skills.** A skill of the plugin that also sits in `~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills` or `~/.grok/skills` loads in every arm. The run warns and its isolation gate fails: move the copy away first.
+- **Copies of the plugin's skills.** A skill of the plugin that also sits in `~/.claude/skills`, `~/.agents/skills` or `~/.codex/skills` loads in every arm. The run warns and its isolation gate fails: move the copy away first.
 - **The agents.** Codex and Grok load a plugin's skills and nothing else. A plugin that has no skill (commands, hooks or agents only) runs with `--agents claude`.
 - **What stays visible.** Read "Where isolation stops" in `reference/harness.md` once. If the workspace holds earlier results or an answer key, name them with `--hide`.
 
@@ -71,7 +71,7 @@ Run the same command again with the same `--out`, or with `--resume <run-id>` in
 
 ### 6. Clean up after a crash
 
-A run that was killed outright (a kill signal, a power cut) cannot put things back. Until something does, a test folder is still trusted in Grok, a copy of the Codex credentials sits in the work area, and hidden paths are still out of the workspace.
+A run that was killed outright (a kill signal, a power cut) cannot put things back. Until something does, copies of the Codex and Grok sign-in files sit in the work area, and hidden paths are still out of the workspace.
 
 ```bash
 {RUN} --cleanup

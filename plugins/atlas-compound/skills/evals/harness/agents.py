@@ -88,7 +88,8 @@ def unwrap(cmd):
         parts = shlex.split(cmd)
     except ValueError:
         return cmd
-    if len(parts) == 3 and Path(parts[0]).name in ("bash", "zsh", "sh") and parts[1] == "-lc":
+    # Codex wraps a command as `<shell> -lc '...'` or `<shell> -c '...'`.
+    if len(parts) == 3 and Path(parts[0]).name in ("bash", "zsh", "sh") and parts[1] in ("-c", "-lc"):
         return parts[2]
     return cmd
 
@@ -113,7 +114,7 @@ def parse(agent, jsonl_path, times_path):
             return
         value = unwrap(args["command"]) if isinstance(args, dict) and "command" in args else (
             json.dumps(args, ensure_ascii=False, separators=(",", ":")))
-        call = dict(i=len(by_id) + 1, t=t, t_end=None, tool=tool, input=value, output="", error=False)
+        call = dict(i=len(by_id) + 1, t=t, t_end=None, tool=tool, input=value, output="", error=False, done=False)
         by_id[key] = call
         record["calls"].append(call)
 
@@ -144,7 +145,7 @@ def parse(agent, jsonl_path, times_path):
                         start(block["id"], block["name"], block.get("input", {}), t)
                     if block.get("type") == "tool_result":
                         results[block["tool_use_id"]] = dict(output=content(block.get("content"))[:20000],
-                                                             error=bool(block.get("is_error")), t_end=t)
+                                                             error=bool(block.get("is_error")), t_end=t, done=True)
                 if kind == "result":
                     record.update(answer=event.get("result", ""), cost_usd=event.get("total_cost_usd"),
                                   usage=event.get("usage", {}), session_ok=not event.get("is_error"))
@@ -157,13 +158,13 @@ def parse(agent, jsonl_path, times_path):
                     if kind == "item.completed":
                         code = item.get("exit_code")
                         results[key] = dict(output=(item.get("aggregated_output") or "")[:20000],
-                                            exit_code=code, error=code not in (0, 1), t_end=t)
+                                            exit_code=code, error=code not in (0, 1), t_end=t, done=True)
                 elif what not in (None, *CODEX_TALK) and kind in ("item.started", "item.completed"):
                     # Every other tool Codex uses (file_change, mcp_tool_call, web_search...) is a call too.
                     key = item["id"]
                     start(key, what, {k: v for k, v in item.items() if k not in ("id", "type", "status")}, t)
                     if kind == "item.completed":
-                        results[key] = dict(output="", error=item.get("status") == "failed", t_end=t)
+                        results[key] = dict(output="", error=item.get("status") == "failed", t_end=t, done=True)
                 if kind == "item.completed" and item.get("type") == "agent_message":
                     record["answer"] = item["text"]
                 if kind == "turn.completed":
@@ -182,8 +183,10 @@ def parse(agent, jsonl_path, times_path):
                         output = content(raw) or content(event.get("content"))
                         if output or event.get("status") in ("completed", "failed"):
                             previous = results.get(key, {})
+                            # Output may arrive before the end: only a final status completes the call.
                             results[key] = dict(output=(output or previous.get("output", ""))[:20000],
-                                                error=event.get("status") == "failed", t_end=t)
+                                                error=event.get("status") == "failed", t_end=t,
+                                                done=previous.get("done", False) or event.get("status") in ("completed", "failed"))
                 if kind == "text":
                     record["answer"] += event.get("data", "")
                 if kind == "usage":
@@ -269,8 +272,9 @@ def loads_skill(call, skill):
 
 
 def succeeded(call):
-    """A shell read that exits 1 found no file: the stream parser keeps exit 1 as "no match"."""
-    return not call["error"] and call.get("exit_code") in (None, 0)
+    """A call that completed without an error. A started call with no result read nothing; a shell
+    read that exits 1 found no file (the stream parser keeps exit 1 as "no match")."""
+    return call.get("done") is True and not call["error"] and call.get("exit_code") in (None, 0)
 
 
 def write_json(path, data):

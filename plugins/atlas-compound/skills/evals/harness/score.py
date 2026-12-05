@@ -56,7 +56,7 @@ def read_runs(out, spec, workspace, plan, reparse=False):
             raise ValueError(f"{path.name} holds the result of another trial")
         rec = artifact(base, ".record.json")
         try:
-            stale = not rec.exists() or any("t_end" not in c for c in load_json(rec).get("calls", []))
+            stale = not rec.exists() or any("t_end" not in c or "done" not in c for c in load_json(rec).get("calls", []))
         except (OSError, ValueError, AttributeError, TypeError):
             stale = True
         if (reparse or stale) and artifact(base, ".jsonl").exists():
@@ -70,7 +70,8 @@ def read_runs(out, spec, workspace, plan, reparse=False):
         if proof is None:
             # Marked ok, but the stream shows no finished session or the file listing is gone:
             # nothing to grade. A missing listing is not an empty folder.
-            failed.append(dict(meta, status="error", reason="evidence"))
+            # The row is shown, never counted as a result: `synthetic` keeps it out of completion.
+            failed.append(dict(meta, status="error", reason="evidence", synthetic=True))
             continue
         record, files = proof
         metrics = module.score(record, meta, cases[meta["case"]], dict(workspace=workspace, files=files))
@@ -201,7 +202,7 @@ def gates(manifest, rows, failed, agent, pair, cases_sha):
     hashes = {manifest.get("cases_sha256"), manifest.get("cases_sha256_end"), cases_sha}
     models = {m["model"] for m in mine if m["status"] == "ok" and m.get("model")}
     machines = {m["machine"] for m in mine if m.get("machine")}
-    have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed}
+    have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed if not m.get("synthetic")}
     missing = [k for k in planned(manifest) if k not in have]
     unended = "the run did not reach its end-of-run check: resume it"
     return [
@@ -369,18 +370,30 @@ def judge_command(judge, prompt, output, settings):
             "--settings", settings, "--no-session-persistence"]
 
 
-def judge_vote(judge, prompt, env, settings, work):
-    """One vote, from an empty folder in the run's work area."""
+def judge_vote(judge, prompt, env, settings, journal):
+    """One vote, from an empty folder in the run's work area. The judge is in the journal while it
+    runs, like a trial's agent: a scoring that is killed leaves it running, and nothing is removed
+    under it."""
+    import run as harness
+    work = journal.work
     scratch = Path(tempfile.mkdtemp(prefix="judge-", dir=work))
     try:
         output = scratch / "answer"
         argv = judge_command(judge, prompt, output, settings)
         if judge == "codex":
-            subprocess.run(argv, cwd=scratch, env=dict(env, CODEX_HOME=str(work / "codexhome-judge")), check=True,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-            return load_json(output)
-        raw = subprocess.check_output(argv, cwd=scratch, env=env, stdin=subprocess.DEVNULL)
-        return json.loads(json.loads(raw)["result"])
+            env = dict(env, CODEX_HOME=str(work / "codexhome-judge"))
+        with subprocess.Popen(argv, cwd=scratch, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as proc:
+            child = journal.add("child", path=scratch, pid=proc.pid, started=harness.birth(proc.pid))
+            try:
+                raw, _ = proc.communicate()
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                journal.drop(child)
+        if proc.returncode:
+            raise subprocess.CalledProcessError(proc.returncode, argv[0])  # never the argv: it holds the prompt
+        return load_json(output) if judge == "codex" else json.loads(json.loads(raw)["result"])
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
@@ -415,7 +428,7 @@ def judges(out, manifest, cases, rows):
                     path = folder / f"{name}.json"
                     try:
                         if not path.exists():
-                            vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), env, settings, journal.work)
+                            vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), env, settings, journal)
                             mapped = {k: marks[vote[k]] for k in ("answer_winner", "trajectory_winner", "overall_winner")}
                             scores = {marks[k]: vote["answer_scores"][k] for k in "AB"}
                             write_json(path, dict(**mapped, answer_scores=scores, reason=vote["reason"], labels=marks))
@@ -456,7 +469,7 @@ def derived(out, manifest, spec, rows, failed, comparisons):
     trials = []
     for r in sorted(rows + failed, key=lambda r: (r["agent"], r["case"], r["rep"], r["version"])):
         case = cases.get(r["case"], {})
-        row = dict(head, machine=r.get("machine") or head["machine"], agent=r["agent"], version=r["version"], case=r["case"], kind=case.get("kind"),
+        row = dict(head, machine=r.get("machine") or head["machine"], agent=r["agent"], model=r.get("model"), version=r["version"], case=r["case"], kind=case.get("kind"),
                    split=case.get("split"), rep=r["rep"], status=r["status"], secs=r.get("secs"), passed=None)
         row.update(flat(r["metrics"]) if "metrics" in r else {})
         trials.append(row)
@@ -498,6 +511,15 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     cases_path = Path(cases or manifest["cases_path"])
     spec = suites.load_suite(cases_path)  # read once: the hash below is of the bytes the graders come from
     cases_sha = spec["sha256"]
+    if manifest.get("cases_sha256") and cases_sha != manifest["cases_sha256"]:
+        # Before a run is read, a row is written or a judge is asked: changed graders grade nothing.
+        raise ValueError(f"{cases_path} is not the cases file this run was planned with (its hash differs): score with "
+                         "that file, or start a fresh run")
+    if judge:
+        info = out.stat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError(f"{out} is not a private folder of yours (mode 700): the judges copy credentials next to it. "
+                             "Make it private, then score again")
     workspace = Path(workspace).absolute() if workspace else (Path(manifest["workspace"]) if manifest.get("workspace") else None)
     manifest["baseline"] = baseline or manifest.get("baseline") or next(iter(manifest["versions"]))
     manifest["primary"] = primary or manifest.get("primary") or next(iter(manifest["agents"]))
@@ -526,13 +548,16 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     markdown = "\n".join(lines)
     for path in {out / "report.md", extra_report} - {None}:
         Path(path).write_text(markdown)
-    have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed}
+    have = {(m["agent"], m["version"], m["case"], m["rep"]) for m in rows + failed if not m.get("synthetic")}
     # Complete means every planned trial has a result and the run itself recorded its end-of-run
     # verification. Scoring a run that was cut before that never promotes it.
     ended = manifest.get("versions_changed") is not None and bool(manifest.get("cases_sha256_end"))
     done = ended and all(k in have for k in planned(manifest))
     status = "complete" if done else manifest.get("status") if manifest.get("status") in ("running", "interrupted") else "failed"
+    # Counted from the results that stand, never from what the run once recorded.
+    tallies = Counter(m["status"] for m in rows + failed if not m.get("synthetic"))
     fields = dict(scored=now(), baseline=manifest["baseline"], primary=manifest["primary"], status=status, complete=done,
+                  counts=dict(tallies),
                   ended=manifest.get("ended") or (now() if status != "running" else None),
                   verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"],
                                  reason=c["reason"], wins=c["wins"], losses=c["losses"], ties=c["ties"], p=c["p"],

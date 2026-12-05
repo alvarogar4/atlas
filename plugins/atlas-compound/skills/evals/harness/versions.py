@@ -140,19 +140,27 @@ def skills(folder):
 SKIP = (".git", cc.LOCAL)
 
 
-def stage(source, dest):
+def stage(source, dest, exclude=()):
     """A copy of a plugin folder for the run: without its git folder and its `.local` data, and
     with every link replaced by what it points at. The agents get the copy, so a trial cannot
-    write into the folder it came from, and the copy's hash covers what a link leads to."""
+    write into the folder it came from, and the copy's hash covers what a link leads to. Nothing
+    that resolves into the plugin's `.local` or into an `exclude` folder (the results folder, the
+    hidden paths) is copied, whatever link or name leads there."""
+    roots = [Path(os.path.realpath(r)) for r in (Path(source) / cc.LOCAL, *exclude)]
+
+    def ignore(folder, names):
+        return {name for name in names if name in SKIP or any(
+            (real := Path(os.path.realpath(Path(folder) / name))) == root or real.is_relative_to(root) for root in roots)}
     try:
-        shutil.copytree(source, dest, symlinks=False, ignore=shutil.ignore_patterns(*SKIP))
+        shutil.copytree(source, dest, symlinks=False, ignore=ignore)
     except (shutil.Error, OSError, RecursionError) as exc:
         raise ValueError(f"Could not copy the plugin folder {source} (a broken link or a link loop?): "
                          f"{str(exc)[:300]}") from exc
     return dest
 
 
-USER_SKILLS = (".claude/skills", ".agents/skills", ".codex/skills", ".grok/skills")
+# Grok runs on a home of its own for the run, so ~/.grok/skills never loads there; it reads the other two.
+USER_SKILLS = (".claude/skills", ".agents/skills", ".codex/skills")
 
 
 def user_copies(names):
@@ -224,10 +232,46 @@ def export(repo, sha, plugin, dest):
     error = _archive(repo, sha, rel.as_posix() if rel.parts else None, dest)
     if error or not (dest / rel).is_dir():
         raise ValueError(f"Could not export {plugin} at {sha[:12]}: {error or 'its folder is not in that commit'}")
+    folder = (dest / rel).resolve()
+    # A link out of the export would let a trial write into a live folder through the copy.
+    for root, dirs, files in os.walk(folder):
+        for name in dirs + files:
+            path = Path(root) / name
+            if path.is_symlink() and not Path(os.path.realpath(path)).is_relative_to(folder):
+                raise ValueError(f"{plugin} at {sha[:12]}: {path.relative_to(folder)} is a link to {os.readlink(path)}, "
+                                 "outside the plugin's folder: an agent could write through it")
     return dest / rel
 
 
-def resolve(spec, plugin, repo, dest):
+def install_path(spec, plugin):
+    """(id, install record, folder) of the installed copy an `installed` version names. The folder
+    must be an absolute path that exists: an empty one would stage the current folder instead."""
+    found = installed(plugin)
+    ids = [spec["id"]] if spec.get("id") else sorted(found)
+    if len(ids) != 1 or ids[0] not in found or not found[ids[0]]:
+        raise ValueError(f"{plugin}: expected one installed id, found {', '.join(sorted(found)) or 'none'}; "
+                         "write installed:<name>@<marketplace>")
+    entries = found[ids[0]]
+    entry = next((e for e in entries if e.get("scope") == "user"), None) or max(
+        entries, key=lambda e: str(e.get("lastUpdated") or ""))
+    raw = entry.get("installPath")
+    if not isinstance(raw, str) or not raw or not Path(raw).expanduser().is_absolute():
+        raise ValueError(f"{ids[0]}: Claude Code's list gives no absolute install path ({raw!r})")
+    folder = Path(raw).expanduser()
+    if not folder.is_dir():
+        raise ValueError(f"{ids[0]}: the installed copy is not at {folder}")
+    return ids[0], entry, folder.resolve()
+
+
+def named(folder, plugin):
+    """The staged copy, when its plugin.json names this plugin or no plugin at all."""
+    name = manifest(folder).get("name")
+    if name and name != plugin:
+        raise ValueError(f"The folder given for {plugin} holds the plugin {name}")
+    return folder
+
+
+def resolve(spec, plugin, repo, dest, exclude=()):
     """Fill in one version: `folder` (its plugin folder, None for the no-plugin arm) and the commit
     it stands for. Every version is a copy below dest: a ref is exported there, a folder and an
     installed copy are copied there. Nothing is run from where it lives."""
@@ -251,20 +295,10 @@ def resolve(spec, plugin, repo, dest):
             dirty = bool(git(folder, "status", "--porcelain", "--", "."))
         except (subprocess.CalledProcessError, OSError):
             commit = dirty = None
-        return dict(spec, path=str(folder), folder=stage(folder, dest), commit=commit, dirty=dirty)
+        return dict(spec, path=str(folder), folder=named(stage(folder, dest, exclude), plugin), commit=commit, dirty=dirty)
     if kind == "installed":
-        found = installed(plugin)
-        ids = [spec["id"]] if spec.get("id") else sorted(found)
-        if len(ids) != 1 or ids[0] not in found or not found[ids[0]]:
-            raise ValueError(f"{plugin}: expected one installed id, found {', '.join(sorted(found)) or 'none'}; "
-                             "write installed:<name>@<marketplace>")
-        entries = found[ids[0]]
-        entry = next((e for e in entries if e.get("scope") == "user"), None) or max(
-            entries, key=lambda e: str(e.get("lastUpdated") or ""))
-        folder = Path(str(entry.get("installPath") or "")).expanduser()
-        if not folder.is_dir():
-            raise ValueError(f"{ids[0]}: the installed copy is not at {folder}")
-        return dict(spec, id=ids[0], path=str(folder.resolve()), folder=stage(folder.resolve(), dest),
+        ident, entry, folder = install_path(spec, plugin)
+        return dict(spec, id=ident, path=str(folder), folder=named(stage(folder, dest, exclude), plugin),
                     commit=entry.get("gitCommitSha"), plugin_version=entry.get("version"))
     raise ValueError(f"Unknown version kind {kind}")
 

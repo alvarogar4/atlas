@@ -17,9 +17,9 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --plugin pier
 
 | Spec | What it is | How the harness reads it |
 | --- | --- | --- |
-| `ref:<git ref>` | The plugin at a commit of its source checkout | `git archive` of that commit, unpacked in the work area. Nothing is written to the repository: no worktree, no checkout |
-| `path:<folder>` | A plugin folder, as it stands when the run starts | Copied into the work area without `.git` and `.local/`; a link is copied as the content it points at. The commit it stands on and whether it has uncommitted changes are recorded |
-| `installed` or `installed:<name>@<marketplace>` | The copy Claude Code has installed | Copied the same way from the install path in Claude Code's list of installed plugins |
+| `ref:<git ref>` | The plugin at a commit of its source checkout | `git archive` of that commit, unpacked in the work area. Nothing is written to the repository: no worktree, no checkout. A link in it that points outside the plugin's folder stops the run before any agent starts, with the link named |
+| `path:<folder>` | A plugin folder, as it stands when the run starts | Copied into the work area without `.git` and `.local/`; a link is copied as the content it points at, except a link into `.local/`, the results folder or a hidden path, which is left out. The commit it stands on and whether it has uncommitted changes are recorded. A folder whose `plugin.json` names another plugin is refused |
+| `installed` or `installed:<name>@<marketplace>` | The copy Claude Code has installed | Copied the same way from the install path in Claude Code's list of installed plugins. A record with no absolute install path is refused |
 | `none` | No plugin at all | The baseline that shows what the plugin is worth |
 | `<git ref>` | Same as `ref:` | The spelling of the first harness |
 
@@ -74,13 +74,13 @@ Only the plugin under test is controlled. Each version gets one test folder in t
 | --- | --- | --- | --- |
 | Claude Code | `--plugin-dir <version's folder>`: skills, commands, agents, hooks and MCP servers all load | Every installed id of that plugin name is switched off with `--settings '{"enabledPlugins": {...}}'` for the run. Your settings file is not edited | No session is saved, auto memory is off for the run, and `--add-dir` gives access to the workspace |
 | Codex | The version's skills, linked into the test folder's `.agents/skills/` | A Codex home of its own for the run: a copy of your config with `[plugins."<id>"] enabled = false` for every id of that plugin name, and a copy of your credentials | Your own Codex home is never written. The copy is deleted first on every cleanup |
-| Grok | The version's skills, linked into the test folder's `.grok/skills/` | The plugin's own name, and every installed id of it, switched off in the test folder's `.grok/config.toml` (Grok also loads plugins that Claude Code has installed) | The test folder is trusted for the run in Grok's trust file, by an edit that is written down first and undone after. `--no-memory` keeps memory from crossing trials |
+| Grok | The version's skills, linked into the test folder's `.grok/skills/` | A Grok home of its own for the run (`GROK_HOME`): a copy of your config with the plugin's own name, and every installed id of it, added to `[plugins] disabled` (Grok also loads plugins that Claude Code has installed), a trust file that trusts the test folder and nothing else, and a copy of your sign-in file | Your own Grok home is never written: its trust file, sessions and memory stay as they were. The copy is deleted first on every cleanup, and Grok's sessions of the run go with it. `--no-memory` keeps memory from crossing trials |
 
 **Codex and Grok get the plugin's skills only.** Its commands, agents, hooks and MCP servers are not loaded there. A suite that tests a hook or a command says something about Claude Code alone, and a plugin that has no skill cannot be measured in Codex or Grok at all: the run stops and tells you to use `--agents claude`.
 
-Claude Code's list of installed plugins is read to find the ids to switch off. A list that cannot be read stops the run: it is never taken for "nothing installed". A Codex config that defines the plugin as an inline table or a dotted key also stops the run before it starts, with the form to write instead.
+Claude Code's list of installed plugins is read to find the ids to switch off. A list that cannot be read stops the run: it is never taken for "nothing installed". A Codex config that defines the plugin as an inline table or a dotted key also stops the run before it starts, with the form to write instead, and so does a Grok config whose `plugins` is not a table of plain values.
 
-`--also-disable` ids are switched off in all three: in Claude Code's settings for the run, in the Codex config copy, and by plugin name in Grok's project config.
+`--also-disable` ids are switched off in all three: in Claude Code's settings for the run, in the Codex config copy, and by plugin name in the Grok config copy.
 
 The agents' environment is yours without any `ATLAS_*` variable and without the variables that point git at a repository (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and their kin), plus the variables the suite states in `env` and `ATLAS_CONFIG` pointing at the run's own config file. That file holds only what the suite asks for (`config`, `config_inherit`): your folders and your session log setting never reach an agent under test. Other credentials in your environment stay: the agents need them to sign in.
 
@@ -98,16 +98,15 @@ A failed check skips that agent on that version. Its planned trials are recorded
 
 Claude Code also names every plugin it loaded, with its folder, at the start of its stream. The harness reads that on every trial: a trial that loaded another copy of the plugin, or a plugin that was to be off, is recorded as an error with the reason `isolation`.
 
-A copy of one of the plugin's skills in a user-scope skill folder (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`, `~/.grok/skills`: where a skills installer puts them) loads in every arm, whatever the run switches off. The run warns at its start, and the "Plugin loaded from the version under test" gate fails with the folder named. Move the copy away for the run.
+A copy of one of the plugin's skills in a user-scope skill folder (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`: where a skills installer puts them) loads in every arm, whatever the run switches off. The run warns at its start, and the "Plugin loaded from the version under test" gate fails with the folder named. Move the copy away for the run.
 
 ### Where isolation stops
 
 - **The CLIs keep filesystem access.** They run with their permission prompts off, as you. The read-only request is in the suite's prompt, not enforced. Use a workspace you can restore, and versions you would run yourself: a plugin under test runs its hooks and MCP servers in Claude Code.
-- **Only the plugin under test is isolated.** Your other plugins, your user-level skills, your MCP servers and connectors, and your own instruction files (`CLAUDE.md`, `AGENTS.md`) still load in every arm, the same in each. An agent that finds no skill for a task goes looking with what it has: your instructions can send it to your notes or to a connected service, and what it reads there ends up in the transcript. Switch a plugin off with `--also-disable`, and for a run that must not see your setup at all, run it under a user account or a machine that has none.
+- **Only the plugin under test is isolated.** Your other plugins, your user-level skills, your MCP servers and connectors, and your own instruction files (`CLAUDE.md`, `AGENTS.md`) still load in every arm, the same in each. In Grok, what lives only in its own home (plugins and skills installed in Grok itself) does not load: the run's Grok home holds your config, your instructions and your sign-in, nothing else. An agent that finds no skill for a task goes looking with what it has: your instructions can send it to your notes or to a connected service, and what it reads there ends up in the transcript. Switch a plugin off with `--also-disable`, and for a run that must not see your setup at all, run it under a user account or a machine that has none.
 - **A `none` arm is no plugin, not no knowledge.** A user-level skill with the same name as a skill of the plugin fails the isolation gate, and can fail the smoke check for `none`. That is the check doing its job.
-- **Session residue.** Codex sessions go with its temporary home. Claude Code saves no session. Grok keeps a session folder per working folder in its home folder (`sessions/`, named after the folder): the ones named after this run's own trial folders are removed when the run ends or is cleaned up, and no other.
-- **The Grok trust file.** The entry is added and removed byte for byte: the file's line endings and a missing final newline stay as they were, and a link is edited at its target. One known limit: when two runs overlap and both start with no trust file, an empty file can remain after both have ended.
-- **Codex sign-in.** The run works on a copy of your Codex credentials. If Codex renews its sign-in during a run, the renewed token is deleted with the copy, and Codex may ask you to sign in again.
+- **Session residue.** Codex and Grok sessions, and Grok's session search index, go with their temporary homes. Claude Code saves no session.
+- **Codex and Grok sign-in.** The run works on a copy of each CLI's sign-in file. If a CLI renews its sign-in during a run, the renewed token is deleted with the copy, and that CLI may ask you to sign in again.
 - **Codex may not pass the environment on.** When its config sets `shell_environment_policy`, its shell gets only part of the environment, and a tool that reads `ATLAS_CONFIG` may then read your usual config. The prompt names the workspace either way.
 - **Search indexes.** A search tool with one index per machine indexes one folder. The suite's `config_inherit` passes such a tool on only when the run uses that folder. On any other workspace the agents search with grep and file reads.
 
@@ -115,11 +114,11 @@ A copy of one of the plugin's skills in a user-scope skill folder (`~/.claude/sk
 
 The agents must not find the answer key or earlier results.
 
-- The work area (test folders, exported versions, the temporary Codex homes) is `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/<run-id>-<hash>/`: outside every checkout and outside the results folder. It is removed when the run ends.
+- The work area (test folders, exported versions, the temporary Codex and Grok homes) is `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/<run-id>-<hash>/`: outside every checkout and outside the results folder. It is removed when the run ends.
 - A cases file inside the workspace: its folder is moved out for the run and put back after. Keep it in a subfolder of its own.
 - `--hide` moves further paths inside the workspace out for the run. Tracked files get Git's skip-worktree bit meanwhile, so the workspace's repository shows no deletion.
 - A results folder inside the workspace is refused: pass `--out` somewhere else.
-- A workspace, or a path to hide, inside the checkout of the plugin under test is refused: hiding moves files and marks them in that checkout's index. Use a copy of the folder as the workspace.
+- A workspace, or a path to hide, inside the checkout of the plugin under test or inside its installed copy (an `installed` version) is refused: hiding moves files and marks them in that checkout's index. Use a copy of the folder as the workspace.
 - A `.local/` folder inside the workspace (earlier results, feedback) is reported with a warning, not moved: other tools write there while a run is on. Use another workspace, or name it with `--hide` when nothing else is writing to it.
 
 Hidden paths wait in `<results>/hidden/` until the run ends. The run says so at its start, and `--cleanup` lists what an interrupted run still holds there. The folders are checked before anything is made: a command that is refused leaves nothing behind.
@@ -148,7 +147,7 @@ The default results folder is `<plugin source>/.local/evals/<machine>/<run-id>/`
 | --- | --- |
 | `run_id`, `machine`, `plugin`, `suite`, `scorer`, `harness` | What this run is |
 | `status` | `running`, `complete`, `interrupted` or `failed` |
-| `complete` | `true` only when every planned trial has a result, the run recorded its end-of-run check and scoring ran. The `analytics` skill reads complete runs only |
+| `complete` | `true` only when every planned trial has a result, the run recorded its end-of-run check and scoring ran. The `analytics` skill's `eval_trials` and `eval_pairs` hold complete runs only; `eval_runs`, `eval_trials_all` and `eval_pairs_all` hold every run |
 | `started`, `ended` | UTC |
 | `versions` | Name → kind, ref or source path, resolved commit, a hash of the copy the agents were handed |
 | `agents` | Name → CLI version, the model asked for (`model`) and, when the CLI's stream names it, the model id that answered (`model_id`) |
@@ -159,15 +158,15 @@ The default results folder is `<plugin source>/.local/evals/<machine>/<run-id>/`
 
 A trial's statuses: `ok`, `error` (the CLI failed, or the reason is `session`, `isolation` or `evidence`: an `ok` marker whose record or file listing is gone), `timeout`, `quota` (the provider refused for lack of balance or rate), `skipped` (its smoke check failed). Everything but `ok` is an infra failure: counted, shown, and left out of the pairs.
 
-Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `agent`, `version`, `case`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, then the scorer's metrics, cost and tokens as flat columns.
+Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `agent`, `model` (the model that answered that trial), `version`, `case`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, then the scorer's metrics, cost and tokens as flat columns.
 
 ## Resume and recovery
 
-Run the same command again with the same `--out` (or `--resume <run-id>`) to continue: finished trials are kept, skipped ones run again, and `--retry-failed` repeats the failed ones. An `ok` trial whose record or file listing is missing or corrupt runs again too.
+Run the same command again with the same `--out` (or `--resume <run-id>`) to continue: finished trials are kept, skipped ones run again, and `--retry-failed` repeats the failed ones. An `ok` trial whose record or file listing is missing or corrupt runs again too, and so does a trial whose marker cannot be read. When the end-of-run check of an earlier start found a version's copy changed, every trial of that version runs again: a fresh copy's clean check never passes trials it did not cover. A resume with `--skip-smoke` keeps no earlier smoke result for the arms it runs, so the "Smoke checks" gate says the check was not run.
 
 **A results folder holds one experiment.** The manifest stores the exact trials before the first one starts. A later start may add an agent. Anything else that differs is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, the workspace, the hidden paths, the plugins switched off, an agent's model or CLI version, the machine, the harness version. Scoring reads the planned trials and no other, and refuses a folder that holds a result outside the plan. The cases file is read once per run: the bytes that are hashed are the bytes the prompts come from, and scoring compares the hash of the file it grades with before it believes a number.
 
-Every change outside the results folder is written to a journal before it is made: the work area, the Grok trust entry, Grok's session folders, each hidden path, each created folder, each agent process. The journal is replayed backward on exit, on an interrupt, on a termination signal, when the terminal closes (a hang-up signal), and at the next start. Copied Codex credentials are deleted first, whatever else fails.
+Every change outside the results folder is written to a journal before it is made: the work area (with the Codex and Grok homes in it), each hidden path, each agent process and each judge. The journal is replayed backward on exit, on an interrupt, on a termination signal, when the terminal closes (a hang-up signal), and at the next start. Copied sign-in files are deleted first, whatever else fails. The work area is always the results folder's own: a path named in the folder's manifest or journal, which may have been copied from another results folder, is never erased. A journal entry this version does not write (an earlier version edited Grok's own trust file) is kept and reported, never dropped.
 
 A run that was killed outright cannot clean up. It stays `running` in its manifest. The next start of any run, or this command, undoes what it left and marks it `interrupted`:
 
@@ -177,11 +176,21 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --cleanup
 
 Runs are registered in `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/eval-runs/` while they are on, which is how a later run finds them. Recovery comes first, before the new run looks up its own cases file, which may be among the files the killed run holds. With nothing registered, `--cleanup` creates nothing.
 
-**An agent of the killed run may still be running.** The journal has its process id and start time. While that process is alive, cleanup deletes the copied credentials, restores nothing else, names the process and exits non-zero. Stop it yourself (`kill <pid>`), then run `--cleanup` again. The harness never signals a process from a record: the id could belong to something else by then. A new run stops while an interrupted run still holds files of its workspace.
+**An agent of the killed run may still be running.** The journal has its process id and start time. While that process is alive, cleanup deletes the copied credentials, restores nothing else, names the process and exits non-zero. The same happens when cleanup cannot tell: no start time was recorded and the id is in use, or `ps` failed. The message says how to resolve it. Stop it yourself (`kill <pid>`), then run `--cleanup` again. The harness never signals a process from a record: the id could belong to something else by then. A new run stops while an interrupted run still holds files of its workspace.
 
-If a hidden file's place was taken while it was hidden, cleanup keeps both copies and prints both paths. Move the one you do not want somewhere safe and run `--cleanup --out <results>` again. When the two copies are identical, the kept one is simply removed. Keep the results folder until cleanup succeeds: the hidden copies wait in it.
+If a hidden file's place was taken while it was hidden, cleanup keeps both copies and prints both paths. Move the one you do not want somewhere safe and run `--cleanup --out <results>` again. When the two copies are identical (the same files, folders and links at the same paths, with the same modes and bytes), the kept one is simply removed. Keep the results folder until cleanup succeeds: the hidden copies wait in it.
 
-Scoring never turns an interrupted run into a complete one. A run that was cut before its end-of-run check stays `interrupted` when you score it: resume it.
+Scoring never turns an interrupted run into a complete one. A run that was cut before its end-of-run check stays `interrupted` when you score it: resume it. Scoring stops before it reads a trial, writes a row or asks a judge when the cases file's hash differs from the one the run was planned with. An `ok` trial whose evidence is gone is shown as an `error` row with the reason `evidence`, and never counts toward completion: the counts come from the results that stand. `--judge` needs a results folder that is yours and private (mode 700), since the Codex judge works on a copy of your credentials.
+
+## Limits
+
+Known and accepted, each a rare case:
+
+- A program that already has a file open when the run hides it, across two devices, can write to the original after it was copied; that write is lost.
+- An agent or judge is recorded in the journal right after it starts. A kill in that instant leaves it unrecorded, and cleanup can restore files under it.
+- A CLI that never names its model in its stream records the model as `default`, so a change of that CLI's default between two starts goes unnoticed: pass `--model` for every agent of a run you plan to resume.
+- A results folder on a volume that is unplugged after a crash cannot be recovered until it is back, and a new run on the same workspace is not warned meanwhile.
+- The trials of a run killed before its end-of-run check are covered by the check of the start that resumes them, on a fresh copy with the same hash: a write into the killed run's copy is not seen.
 
 ## The self-test
 
@@ -189,4 +198,4 @@ Scoring never turns an interrupted run into a complete one. A run that was cut b
 uv run --no-project --quiet python -I "{SKILL_DIR}/harness/selftest.py"
 ```
 
-No model call and no network. It runs in a throwaway folder with a throwaway home, state and cache, with git pointed at a decoy repository through the environment (the decoy must come out untouched), and covers the stream parsers of the three CLIs, both scorers, the pair and case comparisons, the verdict, version specs, the export of a commit without a write to its repository, the settings that switch installed copies off, the trust-file edit, the journal, a killed run cleaned up by the next one (and refused while its agent is alive), the fixed plan and the resume rules, the judges' command lines, the manifest, the default results paths and the importer for `claude plugin eval`.
+No model call and no network. It runs in a throwaway folder with a throwaway home, state and cache, with git pointed at a decoy repository through the environment (the decoy must come out untouched), and covers the stream parsers of the three CLIs, both scorers, the pair and case comparisons, the verdict, version specs, the export of a commit without a write to its repository, the settings that switch installed copies off, the disposable Codex and Grok homes, the journal, a killed run cleaned up by the next one (and refused while its agent is alive), the fixed plan and the resume rules, the judges' command lines, the manifest, the default results paths and the importer for `claude plugin eval`.
