@@ -137,7 +137,7 @@ def skills(folder):
     return dict(sorted(found.items()))
 
 
-LOCAL = ".local"  # private data by convention: this plugin no longer keeps any there, other tools still may
+LOCAL = ".local"  # private data by convention: a checkout's .compound/.local/ holds this plugin's, other tools may keep some in a plugin folder
 SKIP = (".git", LOCAL)
 RESULTS = ".compound/evals/results"  # the summaries eval runs leave in a plugin folder: output, never what a version is
 

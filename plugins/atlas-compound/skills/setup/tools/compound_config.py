@@ -450,7 +450,8 @@ def private_base(repo: Path, env: bool = True, path: Path = None) -> Path:
     """The folder that holds the private data of a checkout's plugins (feedback entries, eval runs):
     <checkout root>/.compound/.local/, which the checkout's committed .compound/.gitignore keeps out
     of git. It lives with the code and outlives a plugin update, and is never copied: an install
-    copies a plugin folder, never the checkout root. The state folder instead,
+    copies a plugin folder, never the checkout root (checked with Claude Code 2.1.337; not for the
+    other agents). The state folder instead,
     <state folder>/repos/<folder name>-<8 hex digits of its path>/, when the checkout root is itself
     a plugin folder (a repository that is one plugin: an install would copy .compound/.local/ with
     it), or when no ATLAS_COMPOUND_REPO line names the checkout. `repo` is the main checkout."""

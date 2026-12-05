@@ -2279,15 +2279,41 @@ def summary_checks(tmp, repo):
         check(data["cases"]["tide-check"]["claude"]["new"], dict(trials=1, passed=1, pass_rate=1.0, scores={}), "per case: the pass rate")
         check({k: data["totals"]["claude"]["old"][k] for k in ("trials", "passed", "pass_rate", "cost_usd", "input_tokens", "output_tokens")},
               dict(trials=2, passed=2, pass_rate=1.0, cost_usd=0.02, input_tokens=20, output_tokens=4), "totals and cost")
-        check((f"Summary for the repository: {made}" in report, "commit it with the change" in report, manifest["summary"]),
-              (True, True, str(made)), "the report and the manifest name the file")
+        check((f"Summary for the repository: plugins/{PLUGIN}/.compound/evals/results/{made.name} in the checkout" in report,
+               "commit it with the change" in report, str(tmp) in report, manifest["summary"]),
+              (True, True, False, str(made)), "the report names the file inside the checkout, with no absolute path; the manifest by its path")
     check(git_state(repo), state, "nothing was committed or staged: the user commits the summary")
     # The scrub blocks: nothing is written, and the report says why.
     words = tmp / "summaries/words.txt"
     words.write_text("tide-check\n")
     report, manifest, made = run_with("blocked", ["tide-check"], ["plain"], "yes", scrub=words)
-    check((made.exists(), "Summary for the repository: NOT WRITTEN" in report, "on the private word list" in report,
-           manifest["summary"].startswith("NOT WRITTEN")), (False, True, True, True), "a summary the scrub blocks is not written")
+    line = next(l for l in report.splitlines() if l.startswith("Summary for the repository"))
+    check((made.exists(), line.startswith("Summary for the repository: NOT WRITTEN"), "on the private word list" in line, "tide-check" in line,
+           manifest["summary"].startswith("NOT WRITTEN")), (False, True, True, False, True),
+          "a summary the scrub blocks is not written, and the report names the rule, not the blocked text")
+    # Nothing in the summary step can cost the run its report or its complete mark.
+    with patch.dict(sys.modules, {"feedback": None}):
+        report, manifest, made = run_with("no-feedback", ["tide-check"], ["plain"], "yes")
+    check((made.exists(), "Summary for the repository: NOT WRITTEN: ModuleNotFoundError" in report, manifest["complete"], report.rstrip().splitlines()[-1][:2]),
+          (False, True, True, "**"), "the feedback tool missing: no summary, and the report and the complete mark stand")
+    with patch.object(score, "summary", side_effect=KeyError("plugin")):
+        report, manifest, made = run_with("broken", ["tide-check"], ["plain"], "yes")
+    check((made.exists(), "NOT WRITTEN: KeyError" in report, manifest["complete"]), (False, True, True), "a summary that cannot be built: the same")
+    # A scorer with columns: its scores per case, under the names the scorer gives them.
+    scored = tmp / "scoring"
+    spec = suites.load_suite(FIX / "retrieval-cases.json")
+    rows, failed = score.read_runs(scored, spec, WORKSPACE, score.planned(agents.load_json(scored / "manifest.json")))
+    data = score.summary(agents.load_json(scored / "manifest.json"), spec, rows, failed, [], {})
+    one = next(iter(next(iter(next(iter(data["cases"].values())).values())).values()))
+    check((list(one["scores"]), json.loads(json.dumps(data)) == data), ([name for name, _ in scorers.get("retrieval").COLUMNS], True),
+          "retrieval: the scorer's columns per case, and the summary is plain JSON")
+    # The summary a run wrote into a path version's folder is no change to that version.
+    source = repo / "plugins" / PLUGIN
+    (source / ".compound/evals/results").mkdir(parents=True, exist_ok=True)
+    (source / ".compound/evals/results/earlier.json").write_text("{}\n")
+    resolved = vs.resolve(dict(kind="path", path=str(source)), PLUGIN, repo, tmp / "summaries/stage")
+    check((resolved["dirty"], (resolved["folder"] / ".compound/evals/results").exists()), (False, False),
+          "a path version with a summary in it: not dirty, and the copy leaves the summaries out")
     report, manifest, made = run_with("unreadable", ["tide-check"], ["plain"], "yes", scrub=tmp / "summaries/missing.txt")
     check((made.exists(), "Summary for the repository: NOT WRITTEN" in report), (False, True), "a scrub list that cannot be read: not written")
     report, manifest, made = run_with("partial", ["tide-check"], ["plain"], "yes", complete=False)

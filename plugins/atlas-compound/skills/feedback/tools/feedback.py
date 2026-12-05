@@ -362,7 +362,8 @@ def entry_target(entry: Path) -> Target:
     if not found:
         raise Stop(f"{entry} is not a feedback entry of a checkout here: neither a configured checkout nor the one you are in "
                    f"keeps its private data in {owner}. Entries live in <checkout>/.compound/.local/<plugin>/feedback/<machine>/; "
-                   "for another checkout, add it to the Atlas config as an ATLAS_COMPOUND_REPO line", 2)
+                   "for another checkout, add it to the Atlas config as an ATLAS_COMPOUND_REPO line. An entry saved while its "
+                   "checkout had no config line sits in the state folder: move its plugin folder into <checkout>/.compound/.local/", 2)
     refuse_installed(found[0].source)
     return found[0]
 

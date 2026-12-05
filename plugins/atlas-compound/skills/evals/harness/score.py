@@ -535,41 +535,51 @@ def summary(manifest, spec, rows, failed, comparisons, checks):
                 gates={v: {name: ok for name, ok, _ in rows_} for v, rows_ in checks.items()})
 
 
-def write_summary(data):
+def write_summary(manifest, spec, rows, failed, comparisons, checks):
     """Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the configured
     checkout, after the feedback tool's scrub, which checks issue text the same way: a blocked hit,
     or a scrub that cannot run, writes nothing. Never committed or pushed: the user commits the file
-    with the change. Returns the report's line, or None for a plugin no configured checkout lists."""
-    source = cc.plugin_source(data["plugin"])
+    with the change. Returns (the report's line, the manifest's value), or None for a plugin no
+    configured checkout lists. Nothing here may stop the report: any failure is a NOT WRITTEN line,
+    and the line holds no absolute path and no blocked text."""
+    try:
+        source = cc.plugin_source(manifest["plugin"])
+    except Exception as exc:  # the report and the manifest come first
+        return f"NOT WRITTEN: {exc}", f"NOT WRITTEN: {exc}"
     if not source:
         return None
-    if not data["complete"]:
-        return "not written: the run is not complete"
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "feedback" / "tools"))
-    import feedback as fb
-    run_id = data["run_id"]
+    if not manifest.get("complete"):
+        return ("not written: the run is not complete",) * 2
+    hits = lambda found: "; ".join(f"{h.rule} ({h.why}) at {h.line if isinstance(h.line, str) else f'line {h.line}'}" for h in found)
     try:
+        data = summary(manifest, spec, rows, failed, comparisons, checks)
+        run_id = data["run_id"]
         if Path(run_id).name != run_id or run_id.startswith("."):
             raise ValueError(f"{run_id!r} is not a file name")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "feedback" / "tools"))
+        import feedback as fb
         # The machine tag is allowed in the summary, and the scrub blocks machine names: it is checked without it.
         shown = json.dumps({k: v for k, v in data.items() if k != "machine"}, indent=2)
         blocked, review = fb.scrub([(None, shown)], fb.Target(source[0], source[1], data["plugin"]))
         if blocked:
-            return "NOT WRITTEN: the feedback scrub blocks it: " + "; ".join(str(h).strip() for h in blocked)
+            note = "NOT WRITTEN: the feedback scrub blocks it: " + hits(blocked)
+            return note, note
         folder = source[0]
         for part in (".compound", "evals", "results"):
             folder = folder / part
             if folder.is_symlink():
-                raise ValueError(f"{folder} is a link")
+                raise ValueError(f"{folder.relative_to(source[1])} is a link")
             folder.mkdir(exist_ok=True)
         target = folder / f"{run_id}.json"
         with tempfile.NamedTemporaryFile("w", dir=folder, prefix=".summary-", suffix=".tmp", delete=False) as tmp:
             tmp.write(json.dumps(data, indent=2) + "\n")
         os.replace(tmp.name, target)
-    except (fb.Stop, cc.ConfigError, OSError, ValueError) as exc:
-        return f"NOT WRITTEN: {exc}"
-    note = f"{target} (no transcript, case text or path: commit it with the change; nothing commits it for you)"
-    return note + ("; check these first: " + "; ".join(str(h).strip() for h in review) if review else "")
+    except Exception as exc:  # an absent feedback skill, a scrub list that cannot be read, a full disk
+        note = f"NOT WRITTEN: {type(exc).__name__}: {str(exc).replace(str(source[1]), '<checkout>')}"
+        return note, note
+    note = (f"{target.relative_to(source[1])} in the checkout (no transcript, case text or path: commit it with the change; "
+            "nothing commits it for you)")
+    return note + ("; check these first: " + hits(review) if review else ""), str(target)
 
 
 def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline=None, primary=None,
@@ -659,10 +669,10 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
                                  flips=c["flips"]) for c in comparisons if c["agent"] == manifest["primary"]],
                   gates={v: [dict(gate=name, passed=ok, detail=detail) for name, ok, detail in rows_]
                          for v, rows_ in checks.items()})
-    note = write_summary(summary(dict(manifest, **fields), spec, rows, failed, comparisons, checks))
-    if note:
-        fields["summary"] = str(note.split(" (")[0]) if not note.startswith(("NOT", "not")) else note
-        lines += [f"Summary for the repository: {note}", ""]
+    written = write_summary(dict(manifest, **fields), spec, rows, failed, comparisons, checks)
+    if written:
+        lines += [f"Summary for the repository: {written[0]}", ""]
+        fields["summary"] = written[1]
     lines += closing(manifest, comparisons, checks)
     markdown = "\n".join(lines)
     (out / "report.md").write_text(markdown)
