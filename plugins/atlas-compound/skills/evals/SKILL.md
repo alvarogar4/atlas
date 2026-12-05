@@ -1,6 +1,6 @@
 ---
 name: evals
-description: Designs, runs, scores and decides evals for any plugin, comparing versions of it on the same cases in Claude Code, Codex and Grok with a cross-agent harness, or checking one version with Claude Code's own plugin eval. Use for "eval this plugin", "did this change make the skill better", "compare the branch with main", "write eval cases for this skill", "does the skill trigger", "score the run", "is this result real". Not for capturing one observation about how an agent behaved (the feedback skill) or for queries over many finished runs (the analytics skill).
+description: Designs, runs, scores and decides evals for any plugin, comparing versions of it on the same cases in Claude Code, Codex, Grok and Antigravity with a cross-agent harness, or checking one version with Claude Code's own plugin eval. Use for "eval this plugin", "did this change make the skill better", "compare the branch with main", "write eval cases for this skill", "does the skill trigger", "score the run", "is this result real". Not for capturing one observation about how an agent behaved (the feedback skill) or for queries over many finished runs (the analytics skill).
 ---
 
 # Evals
@@ -16,7 +16,7 @@ An eval answers one question with evidence: is this version of a plugin better t
 | | The harness | `claude plugin eval` |
 | --- | --- | --- |
 | Compares | Two or more versions of a plugin, or a version against no plugin | One version against no plugin |
-| Agents | Claude Code, Codex and Grok | Claude Code only |
+| Agents | Claude Code, Codex, Grok and Antigravity (with weaker isolation) | Claude Code only |
 | Works on | A real folder (`--workspace`) or an empty test folder | A temporary home with only the plugin |
 | Cases live in | One JSON file, public or private | The plugin's own `evals/` folder |
 | Graders | Code only: the `retrieval` and `content` scorers | Code graders, plus LLM graders |

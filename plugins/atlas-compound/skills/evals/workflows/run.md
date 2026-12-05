@@ -24,7 +24,7 @@ trials = agents × versions × cases × repeats
 smoke checks = agents × versions
 ```
 
-A planning figure per trial, from short lookups in a small folder: about $0.25 to $0.45 on Claude Code with its largest model and 15 to 90 seconds on any of the three. Codex and Grok draw on their own plans. Long tasks cost more: run the pilot from `workflows/design.md`, after the user's yes on its own budget, and use its numbers.
+A planning figure per trial, from short lookups in a small folder: about $0.25 to $0.45 on Claude Code with its largest model and 15 to 90 seconds on any of the three. Codex, Grok and Antigravity draw on their own plans. Long tasks cost more: run the pilot from `workflows/design.md`, after the user's yes on its own budget, and use its numbers.
 
 Tell the user, in one message: the number of trials, the expected cost and time, the ceiling you will stop at, and the model each agent runs on. **Stop and wait** for a yes. Nothing that calls a model runs before it.
 
@@ -36,8 +36,8 @@ Ways to cut a run: fewer agents (`--agents claude`), a cheaper model for a first
 - **The baseline.** The first version named is the baseline. For "is the plugin worth having", make it `none`. For "is the change better", make it the version that runs today.
 - **The workspace.** If the cases need a folder to work on, pass `--workspace`. All versions read the same folder, and the agents can write there: use a copy when the folder matters. Keep the results folder and the cases outside it, and keep the workspace outside the checkout of the plugin under test (a run with either inside is refused). A cases file inside it is moved out for the run and put back after.
 - **Other plugins.** A plugin that would change the result, log the session or send data out goes in `--also-disable name@marketplace`.
-- **Copies of the plugin's skills.** A skill of the plugin that also sits in `~/.claude/skills`, `~/.agents/skills` or `~/.codex/skills` loads in every arm. The run warns and its isolation gate fails: move the copy away first.
-- **The agents.** Codex and Grok load a plugin's skills and nothing else. A plugin that has no skill (commands, hooks or agents only) runs with `--agents claude`.
+- **Copies of the plugin's skills.** A skill of the plugin that also sits in `~/.claude/skills`, `~/.agents/skills` or `~/.codex/skills` (with Antigravity also `~/.gemini/config/skills`, `~/.gemini/skills`, `~/.gemini/antigravity-cli/skills` or an installed Antigravity plugin) loads in every arm. The run warns and its isolation gate fails: move the copy away first.
+- **The agents.** Codex, Grok and Antigravity load a plugin's skills and nothing else. A plugin that has no skill (commands, hooks or agents only) runs with `--agents claude`. Antigravity runs only when named (`--agents claude,antigravity`): it works on your real home, so your own skills, rules and installed plugins load in every arm, its trials are saved in `~/.gemini/antigravity-cli/`, and an installed copy of the plugin under test stays on. Tell the user before it runs, and suggest `agy plugin disable <plugin>` for the run.
 - **What stays visible.** Read "Where isolation stops" in `reference/harness.md` once. If the workspace holds earlier results or an answer key, name them with `--hide`.
 
 ### 3. Launch

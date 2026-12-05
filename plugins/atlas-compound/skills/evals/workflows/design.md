@@ -34,7 +34,7 @@ If there are no real failures to start from, say so to the user and propose a ha
 
 The two do not exclude each other: a plugin can keep a few native cases as a quick check and a harness suite for real comparisons.
 
-A plugin with no skill (commands, hooks or agents only) is measured in Claude Code alone, on either path: Codex and Grok load a plugin's skills and nothing else of it.
+A plugin with no skill (commands, hooks or agents only) is measured in Claude Code alone, on either path: Codex, Grok and Antigravity load a plugin's skills and nothing else of it.
 
 ### 4. Write the cases
 

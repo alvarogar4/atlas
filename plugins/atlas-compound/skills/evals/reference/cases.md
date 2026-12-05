@@ -84,7 +84,7 @@ Two cases make the smallest useful suite for a skill: one request that should lo
  "expect": {"skill_not_loaded": ["berth-log"], "answer_matches": ["\\b51\\b"], "files_absent": ["log/*"]}}
 ```
 
-Codex and Grok load a skill by reading its `SKILL.md`, so `skill_loaded` sees a read. Claude Code uses its Skill tool. The grader accepts both.
+Codex, Grok and Antigravity load a skill by reading its `SKILL.md`, so `skill_loaded` sees a read. Claude Code uses its Skill tool. The grader accepts both.
 
 A `none` version has no skill to load, so a case with `skill_loaded` always fails there. Against `none`, grade what the trial produced (`files_exist`, `answer_matches`), or the comparison only shows that the plugin exists.
 

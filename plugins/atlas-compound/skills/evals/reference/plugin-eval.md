@@ -12,7 +12,7 @@ Claude Code ships `claude plugin eval`. It runs the cases a plugin keeps in its 
 | Did it call the right tool, in the right order? Did it write the file? | `claude plugin eval` |
 | Is the plugin worth having at all, in Claude Code? | `claude plugin eval` (its no-plugin arm) |
 | Is version B better than version A? | The harness |
-| Does it hold in Codex and Grok? | The harness |
+| Does it hold in Codex, Grok and Antigravity? | The harness |
 | Does it work on a real folder of the user's? | The harness |
 | The cases come from real sessions and cannot sit in the plugin's repository | The harness, with private cases |
 
