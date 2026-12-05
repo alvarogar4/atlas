@@ -1436,6 +1436,34 @@ def capture_checks(tmp):
         raises(OSError, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ, tmp / "unrecorded",
                                             5, stop, journal), "a journal that cannot be written stops the trial", "disk full")
     check((len(started), gone(started[0], 1)), (1, True), "and the agent it started is gone")
+    # The same with the launch watched: the process is ended and waited for before the error goes on.
+    launched, real_popen = [], subprocess.Popen
+    def popen(*args, **kwargs):  # `ps` (the start time) goes through Popen too: only the agent's group counts
+        proc = real_popen(*args, **kwargs)
+        launched.extend([proc] if kwargs.get("start_new_session") else [])
+        return proc
+    with patch.object(run.subprocess, "Popen", side_effect=popen), patch.object(journal, "add", side_effect=OSError("disk full")):
+        raises(OSError, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ, tmp / "unrecorded2",
+                                            5, stop, journal), "a journal write that fails after the launch", "disk full")
+    check((len(launched), launched[0].returncode is not None, gone(launched[0].pid, 1)), (1, True, True),
+          "the launched process was waited for and its group is gone")
+    # An interrupt between the launch and the journal entry waits for the entry, then ends the agent like any other.
+    add, written = journal.add, []
+    def interrupted(*args, **kwargs):
+        os.kill(os.getpid(), signal.SIGINT)
+        time.sleep(.05)  # a signal that were not held back would land here
+        entry = add(*args, **kwargs)
+        written.append(entry["action"])
+        return entry
+    launched.clear()
+    with patch.object(run.subprocess, "Popen", side_effect=popen), patch.object(journal, "add", side_effect=interrupted):
+        raises(KeyboardInterrupt, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ,
+                                                      tmp / "interrupted", 5, stop, journal), "an interrupt at the launch", "")
+    check((written, len(launched), launched[0].returncode is not None, gone(launched[0].pid, 1), journal.entries, agents.load_json(journal.path)),
+          (["child"], 1, True, True, [], []), "is raised after the entry is written: the agent is ended and waited for, and its entry goes")
+    check(signal.pthread_sigmask(signal.SIG_BLOCK, ()), set(), "the harness's own signal mask is restored")
+    result = capture("mask", "import signal; print(sorted(signal.pthread_sigmask(signal.SIG_BLOCK, ())), end='')")
+    check((result["status"], (tmp / "mask.jsonl").read_text()), ("ok", "[]"), "the agent starts with no signal held back")
     # A stream with no sign that the session ended is no result, whatever the exit code; each CLI has its own sign.
     for agent, stream, ok in [
             ("claude", '{"type":"result","result":"51","usage":{}}', True), ("claude", '{"type":"assistant","message":{"content":[]}}', False),

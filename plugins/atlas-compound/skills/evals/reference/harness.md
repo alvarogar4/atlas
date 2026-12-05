@@ -201,7 +201,7 @@ Scoring never turns an interrupted run into a complete one. A run that was cut b
 Known and accepted, each a rare case:
 
 - A program that already has a file open when the run hides it, across two devices, can write to the original after it was copied; that write is lost.
-- An agent or judge is recorded in the journal right after it starts. A kill in that instant leaves it unrecorded, and its watcher still ends it; when the watcher was killed too, cleanup can restore files under it.
+- An agent or judge is recorded in the journal right after it starts. An interrupt, a termination or a hang-up in between waits for the entry, and a journal write that fails ends the agent and waits for it before the error goes on. Only a `kill -9` of the harness in that instant leaves it unrecorded: its watcher still ends it, and when the watcher was killed too, cleanup can restore files under it.
 - A CLI that never names its model in its stream records the model as `default`, so a change of that CLI's default between two starts goes unnoticed: pass `--model` for every agent of a run you plan to resume.
 - A results folder on a volume that is unplugged after a crash cannot be recovered until it is back, and a new run on the same workspace is not warned meanwhile.
 - The trials of a run killed before its end-of-run check are covered by the check of the start that resumes them, on a fresh copy with the same hash: a write into the killed run's copy is not seen.

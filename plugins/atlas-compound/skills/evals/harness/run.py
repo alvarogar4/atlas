@@ -660,6 +660,7 @@ def grok_names(plugin, off):
 # harness holds, and kills the group when that end closes: when the trial ends (a grandchild that
 # outlived the agent's CLI goes with it), and when the harness dies, a `kill -9` included.
 GUARD = """import os, signal, sys
+signal.pthread_sigmask(signal.SIG_SETMASK, ())  # the harness blocks a few signals while it starts this
 fd = int(sys.argv[1])
 if os.fork() == 0:
     try:
@@ -679,30 +680,34 @@ except OSError as exc:
     os._exit(127)
 """
 GONE = 5  # seconds the harness waits for an agent's group to be gone at the end of its trial
+HELD = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}  # held back from the start to the journal entry
 
 
 @contextlib.contextmanager
 def supervised(argv, journal=None, path=None, **popen):
-    """Start `argv` under GUARD, in a group of its own, and write it in the journal at once: the
-    watcher ends the group if anything stops the harness from here on. On the way out the group is
-    ended (the watcher's pipe is closed) and waited for, then the journal entry goes."""
+    """Start `argv` under GUARD, in a group of its own, and write it in the journal, in one scope:
+    whatever fails or stops the harness from the start on (the journal write, an interrupt), the
+    group is ended (the watcher's pipe is closed) and waited for before the error goes on. The
+    signals in HELD wait until the entry is written, so none lands between the two; the guard
+    clears the mask the agent would inherit. On the way out the journal entry goes."""
     lifeline, held = os.pipe()  # neither end is inherited: the guard gets `lifeline` by pass_fds
+    proc = child = None
+    mask = signal.pthread_sigmask(signal.SIG_BLOCK, HELD)
     try:
-        proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", GUARD, str(lifeline), *map(str, argv)],
-                                start_new_session=True, pass_fds=(lifeline,), **popen)
-    except BaseException:
-        os.close(held)
-        raise
-    finally:
-        os.close(lifeline)
-    child = None
-    try:
+        try:
+            proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", GUARD, str(lifeline), *map(str, argv)],
+                                    start_new_session=True, pass_fds=(lifeline,), **popen)
+        finally:
+            os.close(lifeline)
         child = journal.add("child", path=path, pid=proc.pid, started=birth(proc.pid)) if journal else None
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)  # a signal held back is raised here, inside the scope
         yield proc
     finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         os.close(held)
         try:
-            end_group(proc)
+            if proc is not None:
+                end_group(proc)
         finally:
             if child:
                 journal.drop(child)
