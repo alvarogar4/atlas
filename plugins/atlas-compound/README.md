@@ -57,7 +57,7 @@ Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `
 | Key | What it holds |
 | --- | --- |
 | `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout (`set ATLAS_COMPOUND_REPO <path> --add`; `set` without `--add` is refused for this key). Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it: its issues go to that checkout's GitHub remote, its private entries and eval runs to the checkout's `.compound/.local/`, which Git ignores (see below) |
-| `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: made from the host name. It never appears in an issue or a pull request |
+| `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: made from the host name. It never appears in an issue, a pull request or an eval summary |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on. Anything else, or no line, is off |
 | `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it when it turns the log on, after checking, links followed, that Git would not commit it and that it is in no plugin folder (unsetting the key is checked the same way); the log hook never starts Git. Unset: `~/.local/state/atlas/compound` |
 | `ATLAS_COMPOUND_CASES` | Optional. A folder of private eval case files |
@@ -95,7 +95,7 @@ ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
   logs/<machine>/<YYYY-MM>/<session>.jsonl   the session and tool-call log
   evals/<plugin>/<machine>/<run-id>/         eval runs of a plugin none of your checkouts lists
 ~/.config/atlas/compound/views/*.sql         your own analytics views, for every plugin
-${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/   the work area of a running eval, with the copied sign-ins; emptied when it ends
+${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/   the work area of a running eval, with the copied sign-ins; emptied when it ends. An eval refuses to start when this folder is inside a Git checkout or a plugin folder
 ```
 
 The private folder is the one of the plugin's main checkout, so its worktrees share it, and two checkouts never share one. It sits at the checkout root, never in a plugin folder: installing a plugin from a local-folder marketplace copies its untracked and Git-ignored files into the plugin cache (`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`, checked with Claude Code 2.1.337; how Codex, Grok and Antigravity install from a folder was not checked), so anything kept there would travel with every install. Two cases use the state folder instead, `repos/<checkout folder name>-<8 hex digits of its path>/`: a repository that is one plugin (its root is the plugin folder an install copies), and a checkout no `ATLAS_COMPOUND_REPO` line names. The private folder carries its own `.gitignore` (one line, `*`), written with it: nothing to commit, and no stash or branch switch lets Git see it. The tools refuse to write into a `.compound/.local/` that Git could commit, a state or data folder you placed inside a checkout, and any folder inside a plugin folder, ignored or not, since an install copies it; every check follows links. The log hook never starts Git: it writes to the data folder setup pinned and checked, or to the state folder when none is pinned.
