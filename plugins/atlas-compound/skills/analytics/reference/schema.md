@@ -22,9 +22,9 @@ The line is written by `scripts/log_hook.py`, or, when setup built it, by its na
 | `ts` | When the hook ran, in UTC with milliseconds (`2030-01-02T03:04:05.123Z`). A tool call's record is written when the call ends |
 | `machine` | This machine's tag (`ATLAS_MACHINE`, or one made from the host name). It is in the path too |
 | `agent` | `claude`, `codex`, `grok` or `antigravity`, told from the event itself |
-| `session` | The session id the agent sent, `unknown` when it sent none. An id is letters, digits and `_ . : -`, at most 120 characters, that no redaction rule reads as a secret (an undashed run of 32 or more hex digits counts as one): one that is not, and one the agent already spelled `odd-<n>-<hex>`, is written as `odd-<length>-<8 hex digits of its SHA-256>`, and so are `agent_id`, `sub_id` and `tool_use_id`, so joins still hold and two sessions never share a name. The file name is the id, with a short hash added when the id is longer than 64 characters or has a `:` |
-| `event` | `session_start`, `session_end`, `prompt`, `tool`, `subagent_start` or `subagent_stop` |
-| `cwd` | The folder the agent was working in, at most 300 characters |
+| `session` | The session id the agent sent, `unknown` when it sent none (an Antigravity subagent's conversation: its root conversation's id). An id is letters, digits and `_ . : -`, at most 120 characters, that no redaction rule reads as a secret (an undashed run of 32 or more hex digits counts as one): one that is not, and one the agent already spelled `odd-<n>-<hex>`, is written as `odd-<length>-<8 hex digits of its SHA-256>`, and so are `agent_id`, `sub_id` and `tool_use_id`, so joins still hold and two sessions never share a name. The file name is the id, with a short hash added when the id is longer than 64 characters or has a `:` |
+| `event` | `session_start`, `session_end`, `turn_end`, `prompt`, `tool`, `subagent_start` or `subagent_stop` |
+| `cwd` | The folder the agent was working in, written as a path is (below), at most 300 characters |
 | `repo` | The name of the git checkout that folder is in (a worktree gets its main checkout's name), empty outside one |
 
 ### Fields by event
@@ -32,15 +32,18 @@ The line is written by `scripts/log_hook.py`, or, when setup built it, by its na
 | Event | Fields |
 | --- | --- |
 | `session_start` | `source` (how it started: `startup`, `resume`, `new`...), `model` when the agent sends it, and `instructions` (below) |
-| `session_end` | `reason` (in Antigravity, which ends a turn and not the session, one per turn), and from the last lines of the session's transcript: `model`, `tokens_in` (cached tokens included), `tokens_cached`, `tokens_out`, `cost_usd`. A count the transcript gives that is not a whole number of zero or more leaves its field empty, never 0 |
+| `session_end` | `reason`, and from the last lines of the session's transcript: `model`, `tokens_in` (cached tokens included), `tokens_cached`, `tokens_out`, `cost_usd`. A count the transcript gives that is not a whole number of zero or more leaves its field empty, never 0 |
+| `turn_end` | Antigravity's `Stop`, which ends a turn and not the session, one per turn: the same fields as `session_end` |
 | `prompt` | `prompt_chars` (the length of what the user typed) and `command` (the name after the slash when the prompt starts with `/name` and the name is lower-case letters, digits and `: _ -`, at most 64; a name that holds a token by its shape, such as a GitHub token or a long hex run, is its length, as `[36 chars]`; a word such as `key` or `session` in a name does not count). Never the text |
 | `tool` | See the next table |
 | `subagent_start` | `agent_id`, `agent_type` |
 | `subagent_stop` | `agent_id`, `agent_type`, `model` when the subagent's transcript names it |
 
-An event that comes from inside a subagent also has `in_subagent` (true), `agent_id` and `agent_type`. A record that was too long loses its `lookup`, then its `args`, then its `instructions`, then its `error` and its `cwd`, and says so with `cut` (true); one still too long keeps only `v`, `ts`, `machine`, `agent`, `session`, `event` and `cut`.
+An event that comes from inside a subagent also has `in_subagent` (true), `agent_id` and `agent_type`. A record that was too long loses its `lookup`, then its `args`, then its `instructions`, then its `cwd`, and says so with `cut` (true); one still too long keeps only `v`, `ts`, `machine`, `agent`, `session`, `event` and `cut`.
 
-A name the agent made (a tool, a model, an agent type, a skill, `source`, `reason`, an argument's name) is kept when it reads as one, else it is replaced by its length, as `[42 chars]`; so is an argument's name that a redaction rule reads as a secret. A number is kept when it is finite and at most 2^53, else the field is empty. Every cap below counts the `…` that shows a cut.
+A name the agent made (a tool, a model, an agent type, a skill, `source`, `reason`, an argument's name) is kept when it reads as one and holds no token by its shape (as for `command` above, with the user part of an address too), else it is replaced by its length, as `[42 chars]`; so is an argument's name that a redaction rule reads as a secret. A number is kept when it is finite and at most 2^53, else the field is empty. Every cap below counts the `…` that shows a cut.
+
+A path (`cwd`, a file's `path`, a patch's `paths`, an instruction file, a lookup's paths) is written from `~` when it is in the home folder, and keeps no user's name: a path in another user's home is written `/home/*/...`, `/Users/*/...` or `~*/...`, and Claude Code's folder named after the home folder (`~/.claude/projects/-home-<name>-...`) as `~/.claude/projects/~-...`. It then goes through the redaction rules and its cap.
 
 ### A tool call
 
@@ -51,7 +54,7 @@ A name the agent made (a tool, a model, an agent type, a skill, `source`, `reaso
 | `tool_use_id` | The call's id |
 | `ok` | True when the call worked, false when it failed, empty when the agent does not say |
 | `exit` | A command's exit status, when the agent reports it |
-| `error` | When a shell command failed: the first line of the error, at most 200 characters (a blank first line gives none). When any other tool failed: the error's length alone, as `[42 chars]`, because its message can quote what the tool was given (the text of an edit) |
+| `error_chars` | When the call failed: the length of the error message. Never its text, which can quote what the tool was given (the text of an edit, a command's output) |
 | `interrupted` | True when the user stopped the call |
 | `duration_ms` | How long the call took, when the agent reports it |
 | `skill` | The skill a skill call loaded (`plugin:skill`) |
@@ -64,22 +67,22 @@ A name the agent made (a tool, a model, an agent type, a skill, `source`, `reaso
 
 | Class | Tools | What `args` holds |
 | --- | --- | --- |
-| `shell` | `Bash`, `run_terminal_command`, `shell`, `exec_command`, `run_command` | `command`: the command line, at most 500 characters, with secrets replaced (below). A command with a heredoc or a here-string keeps only what stands before its first `<<`. `command_chars`: its full length. `background` |
+| `shell` | `Bash`, `run_terminal_command`, `shell`, `exec_command`, `run_command` | `programs`: the program each simple command runs, at most 8, in order: the file name of its first word (`NAME=value` words before it skipped) and the subcommands the hook knows for it, at most two (`git commit`, `gh pr create`, `docker compose up`, `uv run`). A name that does not read as one, or holds a token by its shape, is its length; `bash -c '<script>'` (any of `bash`, `sh`, `zsh` with a `-c` flag) stands for the script's programs. `argc`: the number of words. `command_chars`: the full length. `path`: the `SKILL.md` that `cat`, `bat`, `head`, `tail`, `nl`, `less`, `more` or `sed` prints, the one path a command keeps (an agent that loads a skill by reading it shows as a skill load). `background`. Never another word of the command. A command with a heredoc or a here-string is read only up to its first `<<` |
 | `read` | `Read`, `read_file`, `hashline_read`, `view_file` | `path`, `lines` (how many came back) |
 | `write` | `Write`, `write`, `write_file`, `write_to_file` | `path`, `bytes`, `lines` |
-| `edit` | `Edit`, `MultiEdit`, `NotebookEdit`, `search_replace`, `hashline_edit`, `apply_patch`, `replace_file_content`, `multi_replace_file_content`, `notebook_edit` | `path`, `old_bytes`, `new_bytes`, `edits`, `replace_all`. A Codex patch: `paths` (the files its headers name, at most 8), `files`, `bytes` |
-| `search` | `Grep`, `Glob`, `grep`, `glob`, `hashline_grep`, `grep_search`, `find_by_name` | `pattern`, `path`, `glob` |
+| `edit` | `Edit`, `MultiEdit`, `NotebookEdit`, `search_replace`, `hashline_edit`, `apply_patch`, `replace_file_content`, `multi_replace_file_content`, `notebook_edit` | `path`, `old_bytes`, `new_bytes`, `edits`, `replace_all`. A Codex patch, also when it comes as a shell command (`["apply_patch", "<patch>"]`): `paths` (the files its headers name, at most 8), `files`, `bytes` |
+| `search` | `Grep`, `Glob`, `grep`, `glob`, `hashline_grep`, `grep_search`, `find_by_name` | `pattern_chars`, `path`, `glob_chars` |
 | `list` | `LS`, `list_dir` | `path` |
 | `skill` | `Skill` | `args_chars` |
-| `agent` | `Agent`, `Task`, `spawn_subagent`, `invoke_subagent` | `description`, `prompt_chars`, `background` |
-| `web` | `WebFetch`, `WebSearch`, `web_fetch`, `web_search`, `search_web`, `read_url_content` | `host` and `path` of the address (no query string), `query` of a search |
+| `agent` | `Agent`, `Task`, `spawn_subagent`, `invoke_subagent` | `description_chars`, `prompt_chars`, `background` |
+| `web` | `WebFetch`, `WebSearch`, `web_fetch`, `web_search`, `search_web`, `read_url_content` | `host` of an address, with its port: never its path, query string, fragment or user part. `query_chars` of a search |
 | `mcp`, `other` | A tool of an MCP server (Antigravity's `call_mcp_tool` too), or any tool not listed here | `keys`: the names of the top-level arguments and the size of each value |
 
-An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and, when the command held a single lookup, `hits` (lines of output) and `exit`. The search phrase is kept on purpose, redacted and capped: it is what a report on how agents find notes is about. A path is kept only when it resolves inside the brain: a file outside the brain is dropped. The hook does not ask QMD where a collection lives, so a `qmd://<collection>/<path>` name counts as a read of the brain when `<path>` is a file of the brain, whatever the collection. A command with a heredoc or a here-string gives no lookup at all, and only its first 4,096 characters are read.
+An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and, when the command held a single lookup, `hits` (lines of output) and `exit`. The search phrase is kept on purpose, redacted and capped: it is what a report on how agents find notes is about, and the one free text the log holds. A path is kept only when it resolves inside the brain: a file outside the brain is dropped. The hook does not ask QMD where a collection lives, so a `qmd://<collection>/<path>` name counts as a read of the brain when `<path>` is a file of the brain, whatever the collection. A command with a heredoc or a here-string gives no lookup at all, and only its first 4,096 characters are read.
 
 ### The instruction files of a session
 
-`instructions` on a `session_start` record lists the instruction files the agent loads by itself when a session starts, at most 16, in the order it loads them: for each, `kind` (`managed`, `user`, `user-rule`, `project`, `project-local`, `rule`, `memory`), `path`, `bytes` and `sha`, the first 16 hex digits of the SHA-256 of its bytes. Never a word of the file. A path is written from the root of the checkout the session is in, as `~/...` from the home folder, or else in full, and goes through the redaction rules and the 300-character cap. A link is followed (the file it leads to is hashed), except to a file whose name does not end in `.md`, which is listed by its kind and path alone; only a regular file is read, and a file reached by two paths is listed once. A file over 1 MiB has its size and no `sha`. The field is left out when no file is found.
+`instructions` on a `session_start` record lists the instruction files the agent loads by itself when a session starts, at most 16, in the order it loads them: for each, `kind` (`managed`, `user`, `user-rule`, `project`, `project-local`, `rule`, `memory`), `path`, `bytes` and `sha`, the first 16 hex digits of the SHA-256 of its bytes. Never a word of the file. A path is written from the root of the checkout the session is in, else as any path is (above), with the 300-character cap. A link is followed (the file it leads to is hashed, opened at its real path without following a link again, so a link swapped in meanwhile is not read), except to a file whose name does not end in `.md`, which is listed by its kind and path alone; only a regular file is read, and a file reached by two paths is listed once. A file over 1 MiB has its size and no `sha`. The field is left out when no file is found.
 
 Which files, from each agent's docs (checked 2026-12-05):
 
@@ -98,30 +101,37 @@ Outside a checkout, Codex, Grok and Antigravity look in the session's folder alo
 | `duration_ms` | Yes | No | Yes | No |
 | `model` | At session end, from the transcript | On every event but the session end | No | On every event |
 | Tokens and cost | Tokens and cost at session end | Tokens at session end | No | Tokens at each turn's end, from the transcript: the totals of the session so far, none once the transcript passes 8 MiB. No cost |
-| Subagents | In the parent's session, marked `in_subagent` | Not seen | In a session of their own, whose id is the subagent's id. The views fold it into the parent's | In a conversation of their own, its events marked `in_subagent` with the conversation's id as `agent_id` when its root conversation differs. Not checked against a live run |
+| Subagents | In the parent's session, marked `in_subagent` | Not seen | In a session of their own, whose id is the subagent's id. The views fold it into the parent's | In a conversation of their own, logged in its root conversation's session, its events marked `in_subagent` with the conversation's id as `agent_id`. Not checked against a live run |
 | Skill loads | The `Skill` tool, or a typed command (`/plugin:skill`) | Only as a read of the skill's `SKILL.md`, which Codex does with a shell command | Only as a read of the skill's `SKILL.md`. A skill that Grok loads another way does not show | Only as a read of the skill's `SKILL.md` |
 
 ## What is never recorded
 
-- The text of a prompt, of an answer or of a subagent's prompt or reply.
-- The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch. A shell command line is kept, though, with any text written inline in it: an `echo` or `printf` into a file, a `sed` expression, a `-c` or `-e` script, a commit message.
-- The error message of a tool, but the first line of a shell command's.
-- The body of a heredoc or a here-string in a command.
+The log keeps no free text, with one exception: the phrase an agent searched the brain with (`lookup.query`, above), redacted and capped at 300 characters. Besides that, it keeps paths, a web address's host, names that read as names, ids, counts and lengths. Never recorded:
+
+- The text of a prompt, of an answer, or of a subagent's description, prompt or reply: their length at most.
+- The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch.
+- A shell command line, but its programs, its counts and a `SKILL.md` it prints: no other argument, so no text written inline in it (an `echo` or `printf` into a file, a `sed` expression, a `-c` or `-e` script, a commit message, an address) and no heredoc or here-string.
+- The error message of a tool: its length only.
+- A search pattern or glob and a web search's query: their length only. Of a web address, only the host.
 - The value of an argument of an MCP tool or of a tool the hook does not know.
+- A name an agent made that holds a token by its shape: its length only.
+- A user's name in a path: a path in the home folder is written from `~`, and one in another user's home as `/home/*/...`. A checkout that is a home folder is named `~` or `*`.
 - A variable of the environment. The hook reads its settings from the config file, one key at a time.
 - Anything from a transcript but a model name, token counts and a cost.
 - The content of an instruction file: its size and a hash only.
 - Antigravity's `lastUserInput` (the prompt it sends with every event), but its length and a typed command on the turn's first model call.
 
-Every string that is kept (a command line, a path, a pattern, a query, an error line, a description) also goes through a list of redaction rules, in `scripts/log_redact.py`. They replace:
+`selftest.py` checks this on the line the hook writes: it puts a canary (tokens, text, this run's user name and host name, a path in another user's home) in every string of every event of each agent and tool class, and checks that none of it reaches the log, for Python and for the native hook.
+
+Every string that is kept (a path, a host, the lookup phrase) also goes through a list of redaction rules, in `scripts/log_redact.py`; a name is checked against their token shapes alone (above). They replace:
 
 - the value of every `NAME=value` assignment, whatever the name: before a command, after `export`, `env` (`env NAME==value` too), `declare` or `set`, and in `-e NAME=value` or `--env NAME=value`;
 - a password given to `-p` (attached or as the next word) for `mysql`, `mariadb`, `mysqldump`, `sshpass` and `docker login`, a `--password` value, the value of `aws configure set <name> <value>`, and the `--body` or `-b` of `gh secret set`;
 - the user part of an address (`https://user:password@`, `https://token@`), and every value of its query string (the names stay);
 - the value of every `-H` or `--header`, `-H` at the end of a cluster of short flags such as `-sH` too (the header's name stays), and the argument of `--data…`, `--form…` and `--json`, and of `-d` and `-F` when `curl` stands earlier in the line, replaced by its length;
-- a `machine … login … password …` line, private key blocks, authorization and cookie headers, bearer values, `-u user:password` (also at the end of a cluster such as `-su`, and with no user), the whole argument of `-U`, `-E`, `--proxy-user` and `--cert` when `curl` stands earlier in the line, the value of a key in a code literal whose name says one of the words below (`headers={'X-Api-Key': '...'}`, `{password: '...'}` in a one-liner), a `--flag` or a `NAME:` / `NAME=` whose name says key, token, secret, password, pw, pwd, auth, credential, cookie or session, the token forms of GitHub, GitLab, Slack, AWS, Google, Hugging Face and Stripe, the path of a Slack webhook and Telegram bot tokens, `sk-` keys and JSON web tokens, and long hex or base64 runs.
+- a `machine … login … password …` line, private key blocks, authorization and cookie headers, bearer values, `-u user:password` (also at the end of a cluster such as `-su`, with no user, and quoted with spaces, as `-u 'user:two words'`), the whole argument of `-U`, `-E`, `--proxy-user` and `--cert` when `curl` stands earlier in the line, the value of a key in a code literal whose name says one of the words below (`headers={'X-Api-Key': '...'}`, `{password: '...'}` in a one-liner), a `--flag` or a `NAME:` / `NAME=` whose name says key, token, secret, password, pw, pwd, auth, credential, cookie or session, the token forms of GitHub, GitLab, Slack, AWS, Google, Hugging Face and Stripe, the path of a Slack webhook and Telegram bot tokens, `sk-` keys and JSON web tokens, and long hex or base64 runs.
 
-What the rules do not recognize: a secret passed as a plain word, with no name, flag or shape that says what it is, such as the argument of `echo` in `echo <secret> | tool login`, a value that follows its name after a space (`config set <name> <value>`), or a password flag of a program the list above does not name (`security … -w`, `zip -P`). It is a second layer, not a guarantee. The log stays on this computer.
+The rules were written for command lines, which the log no longer keeps; they still run on every kept string. What they do not recognize: a secret written as a plain word, with no name, flag or shape that says what it is, such as a search phrase or a file name that is a password as it stands. It is a second layer, not a guarantee. The log stays on this computer.
 
 ## Tables and views
 
