@@ -31,6 +31,7 @@ Inside a session, once the marketplace is added: `/plugin install atlas-compound
 | The GitHub CLI, `gh`, logged in | `feedback`, `improve`, `status` |
 | The [DuckDB](https://duckdb.org) command line (`brew install duckdb` on macOS) | `analytics` |
 | The CLI of each agent you want to measure, signed in | A live run of `evals` |
+| Rust's `cargo` (optional) | The native build of the log hook, about a tenth of Python's time on every tool call |
 
 ## What leaves your computer
 
@@ -86,6 +87,8 @@ Every record carries the machine's tag and every path has it as a folder, so the
 
 Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_LOG=1`, and `log off` removes it. On, a hook appends one line per event to a file per session.
 
+The hook is Python. When `cargo` is there, `log on` also offers to build its native twin from the plugin's `hook/` folder (`scripts/build-hook.sh`), which writes the same lines in about a tenth of the time Python takes on every tool call. It is installed in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/<plugin version>/`, never in the plugin, and runs only while it was built from the plugin folder's own sources: after an update the events go to Python until setup builds it again. `hook/selftest.py` checks that both write the same bytes.
+
 | Recorded | Never recorded |
 | --- | --- |
 | Session start and end, the agent, the model when the agent names it, the working folder and its repository | What you typed: a prompt is its length and the command it starts with |
@@ -97,7 +100,7 @@ Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_
 
 | Agent | What it takes |
 | --- | --- |
-| Claude Code | Nothing more: the hook runs in the background of each event, except the session end, which runs in the foreground; its work stops 2 seconds after Python starts |
+| Claude Code | Nothing more: the hook runs in the background of each event, except the session end, which runs in the foreground; its work stops 2 seconds after Python or the native hook starts |
 | Codex | Codex runs a plugin's hooks only after you trust them in `/hooks`, and asks again after the plugin updates |
 | Grok | Grok runs them once the plugin is trusted, in the foreground of each event. Grok also loads a plugin that Claude Code installed, hook included, with no Grok install of its own |
 

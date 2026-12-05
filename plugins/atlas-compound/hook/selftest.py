@@ -1,0 +1,762 @@
+"""Parity checks for the native log hook: `uv run --no-project --quiet python -I selftest.py`.
+
+The Python modules in ../scripts are the reference and the native build (this folder) must write
+the same bytes. Python is right by definition: any difference is a bug of the port.
+
+1. gen.py --check: the tables and the module data the port was generated from are this Python's.
+2. With a native build (scripts/build-hook.sh made one for this plugin version) and its probe:
+   - the probe runs the port's parts (the regex engine on every pattern the hook uses, each
+     redaction rule alone, redact/keep/secret/token, the shell word splitter, json.loads with
+     str() and the length of json.dumps, urlsplit, the path functions, float repr and round) on
+     the same inputs as Python, inputs longer than the log keeps included;
+   - events: every event the base selftest builds a record from, plus generated ones (secrets,
+     odd Unicode, lone surrogates, huge and deep inputs, other encodings, malformed JSON, wrong
+     types, brain lookups, transcripts), each run by Python and by the native hook into a fresh
+     folder: the files, their bytes and their modes must be the same (the time stamp aside);
+   - the base selftest (../scripts/selftest.py) runs again with the native hook in place of the
+     Python half: all its checks must pass, and every log tree must equal the Python run's;
+   - log-hook.sh picks the native hook when it was built from this folder's sources, and Python
+     otherwise, and many native hooks appending at once keep every line whole.
+   Without a build, part 2 is skipped with a note.
+
+    selftest.py [--fuzz N] [--seed S]
+"""
+import sys
+
+sys.dont_write_bytecode = True
+
+import contextlib
+import importlib.util
+import io
+import json
+import math
+import os
+import random
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+HOOK = Path(__file__).resolve().parent
+PLUGIN = HOOK.parent
+SCRIPTS = PLUGIN / "scripts"
+sys.path[:0] = [str(SCRIPTS), str(PLUGIN / "skills" / "setup" / "tools"), str(HOOK)]
+
+import compound_config as cc  # noqa: E402
+import gen  # noqa: E402
+import log_hook  # noqa: E402
+import log_lookup  # noqa: E402
+import log_record as rec  # noqa: E402
+import log_redact as red  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("base_selftest", SCRIPTS / "selftest.py")
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+
+checks = 0
+TS = re.compile(rb'"ts":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"')
+
+
+def check(actual, expected, label):
+    global checks
+    if actual != expected:
+        raise AssertionError(f"{label}:\n  python: {expected!r}\n  native: {actual!r}")
+    checks += 1
+
+
+def version() -> str:
+    return json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+
+
+def cache_root(env=os.environ) -> Path:
+    cache = env.get("XDG_CACHE_HOME", "")
+    return Path(cache if cache.startswith("/") else env.get("HOME", "") + "/.cache") / "atlas" / "compound" / "hook"
+
+
+# --- 1. generated files ----------------------------------------------------------------------
+
+def test_generated():
+    for path, text in ((HOOK / "src" / "tables.rs", gen.tables()), (HOOK / "src" / "python.rs", gen.python())):
+        check(path.read_text(encoding="utf-8") == text, True, f"{path.name} is what gen.py makes from this Python (run gen.py)")
+
+
+# --- inputs --------------------------------------------------------------------------------------
+
+ODD = ["\u212a", "\u017f", "\u0131", "\u0130", "\u00df", "\u1e9e", "\u03a3", "\u0345", "\u1fbe", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\xa0",
+       "\u2028", "\u2029", "\u3000", "\u200b", "\u0663", "\u00b2", "\u2167", "\u0301", "\ufeff", "\ufffd", "\U0001f642", "\ud800", "\udc80",
+       "\udfff", "\x00", "\x0b", "\x0c", "\r", "\n", "\t", "\u2047", "\uff0f", "\uff20", "\u2100", "\U00040000", "\ue000", "\u0660",
+       "\u01c5", "\u2160", "\uff21", "\u24b6", "\u1d400", "\u0391", "\u03c2"]
+PIECES = ["'", '"', "`", "\\", "$", "$(", ")", "(", "{", "}", "[", "]", ",", ";", "&", "&&", "|", "||", "<", ">", "<<", "=", "==", ":",
+          "//", "/", "?", "#", "@", "-", "--", "-p", "-u", "-H", "-d", "-E", "-U", "-e", " ", "  ", "\\\n", "%", "+", ".", "~", "*",
+          "curl ", "mysql ", "env ", "aws configure set ", "gh secret set ", "docker login ", "sshpass ", "export ", "sh -c ",
+          "password", "Token", "PWD", "pw", "dbPwd", "auth", "KEY", "secret", "session", "cookie", "Authorization", "bearer ",
+          "ghp_" + "A1b2" * 6, "github_pat_" + "x1" * 12, "sk-" + "q" * 20, "xoxb-12345678901", "AKIA" + "ABCDEFGH" * 2,
+          "glpat-" + "z" * 20, "AIza" + "a" * 35, "hf_" + "B2" * 16, "sk_live_" + "c" * 16, "eyJabcdef.eyJabcdef.sig",
+          "0123456789abcdef" * 2, "QWxhZGRpbjpvcGVuIHNlc2FtZQabc123XYZabc123XYZ", "123456789:" + "AbC-d_eF" * 4,
+          "https://u:p@h.example.com:8080/a?b=c&d=e#f", "hooks.slack.com/services/T0/B0/x", "/bot1234567:" + "a" * 30,
+          "machine h login u password p", "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----",
+          "'''x y'''", '"""x y"""', '\\"\\"\\"x\\"\\"\\"', "[redacted]", "[12 chars]", "\U0001f642", "\u212a", "\u0130"]
+
+
+def seed_texts() -> list:
+    texts = []
+    for (positive, secret), plain in base.REDACTION.values():
+        texts += [positive, secret, plain]
+    texts += [t for t, _ in base.COMMAND_SECRETS] + list(base.COMMAND_PLAIN)
+    texts += ["a." * 2048, "a-" * 2048, "--" + "a" * 4000, "x" * 4096, "=" * 4096, "a=b " * 1000, "://" * 1300,
+              "-----BEGIN PRIVATE KEY-----" * 150, '"' * 4096, "key" * 1300, "curl " * 820, "curl -E" * 586, "/bot1" * 820,
+              "{" + "a" * 4095, "{token:" * 585, ",pw" * 1365, "123456:" * 585]
+    texts += [c[:4096] for c in ("A=1 " * 1024, "curl " + "-d a " * 818, "mysql " + "-p a " * 818, "a=$(" * 1024, "x=" + "(" * 4094,
+                                 "&a=" * 1365, "-H 'a:" * 682, "curl " * 819, "curl -E a" * 455, "cat " + "a.md " * 818,
+                                 "qmd query '" + "a " * 2040 + "'", "cd a; " * 682)]
+    texts += ["", " ", "x", "TOKEN=" + "a" * 600, "word " * 200, "x " * 2500, "x " * 2040 + "ghp_abcdefghijklmnopqrstuvwxyz0123456789"]
+    texts += [f"echo {c} PASSWORD{c}: v{c}al ue" for c in ODD] + [f"{c}curl -u a{c}:b{c}c x" for c in ODD]
+    texts += ["\u212aEY=x1 y", "TO\u212aEN: abc", "pa\u017f\u017fword=x", "\u0130D_TOKEN=abc", "Pa\u017fs: x", "dbP\u212ad: a b"]
+    return texts
+
+
+def mutate(rng: random.Random, text: str) -> str:
+    out = text
+    for _ in range(rng.randint(1, 6)):
+        i = rng.randint(0, len(out))
+        piece = rng.choice(PIECES) if rng.random() < 0.7 else rng.choice(ODD)
+        out = out[:i] + piece + out[i:]
+    if rng.random() < 0.1:
+        out = out * rng.randint(2, 40)
+    return out
+
+
+def corpus(rng: random.Random, n: int) -> list:
+    seeds = seed_texts()
+    made = [mutate(rng, rng.choice(seeds)[:rng.choice((60, 300, 5000))]) for _ in range(n)]
+    made += ["".join(rng.choice(PIECES + ODD) for _ in range(rng.randint(1, 40))) for _ in range(n)]
+    return seeds + made
+
+
+# --- 2a. the probe ---------------------------------------------------------------------------------
+
+PATTERNS = ([(p, True) for _, p, _, _ in red.RULES] + [(c, False) for _, _, _, c in red.RULES if isinstance(c, str)]
+            + [(red.MARKED, False), (red.INNER.pattern, False), (log_lookup.HEADER_EXIT.pattern, False), (cc.MACHINE.pattern, False)]
+            + [(getattr(rec, n).pattern, False) for n in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD")]
+            + [(p, False) for p in (r"[^A-Za-z0-9_.-]", r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", r"Exit code:? (\d{1,9})\Z",
+                                    r"^\w+=", r"^\$\{?\w+\}?$", r":\d+\Z", r"[^a-z0-9_-]+", r"\Av[a-fA-F0-9]+\..+\Z",
+                                    r"\s*(?:export\s+)?ATLAS_COMPOUND_LOG\s*=(.*)")])
+
+
+def spans(m, groups):
+    return [list(m.span(g)) if m.span(g) != (-1, -1) else None for g in range(groups + 1)]
+
+
+def python_answer(task):
+    op, t = task["op"], task.get("text", "")
+    if op == "redact":
+        return red.redact(t)
+    if op == "rule":
+        return red.COMPILED[task["index"]](t)
+    if op == "keep":
+        return red.keep(t, task["limit"])
+    if op == "secret":
+        return red.secret(t)
+    if op == "token":
+        return red.token(t)
+    if op == "regex":
+        rx = re.compile(task["pattern"], re.S if task["dotall"] else 0)
+        if task["mode"] == "match":
+            m = rx.match(t)
+            return spans(m, rx.groups) if m else None
+        if task["mode"] == "findall":
+            return [spans(m, rx.groups) for m in rx.finditer(t)]
+        return rx.sub(task["template"], t)
+    if op == "words":
+        try:
+            return list(log_lookup.words(t))
+        except ValueError:
+            return "ValueError"
+    if op == "loads":
+        try:
+            value = json.loads(bytes(task["bytes"]))
+        except RecursionError:
+            return "Depth"
+        except ValueError:
+            return "Value"
+        return {"str": str(value), "len": len(json.dumps(value, ensure_ascii=False))}
+    if op == "url":
+        try:
+            parts = rec.urlsplit(t)
+            host = (parts.hostname or "") + (f":{parts.port}" if parts.port else "")
+        except ValueError:
+            return None
+        return [host, parts.path]
+    if op == "realpath":
+        try:
+            return os.path.realpath(t)
+        except (ValueError, OSError):
+            return "raise"
+    if op == "relpath":
+        try:
+            return os.path.relpath(t, task["start"])
+        except (ValueError, OSError):
+            return "raise"
+    if op == "normpath":
+        return os.path.normpath(t)
+    if op == "expanduser":
+        return os.path.expanduser(t)
+    if op == "float":
+        return [repr(task["value"]), repr(round(task["value"], 6))]
+    raise ValueError(op)
+
+
+def run_probe(probe: Path, tasks: list) -> list:
+    data = "".join(json.dumps(t) + "\n" for t in tasks).encode()
+    done = subprocess.run([str(probe)], input=data, capture_output=True, timeout=600, cwd="/")
+    check(done.returncode, 0, "the probe ran")
+    return [json.loads(line) for line in done.stdout.decode().splitlines()]
+
+
+def compare(probe: Path, tasks: list, what: str):
+    answers = run_probe(probe, tasks)
+    check(len(answers), len(tasks), f"{what}: one answer per task")
+    for task, got in zip(tasks, answers):
+        task = json.loads(json.dumps(task))  # what the probe read: two lone surrogates side by side are one character there
+        want = python_answer(task)
+        if isinstance(want, tuple):
+            want = list(want)
+        check(got, json.loads(json.dumps(want)), f"{what}: {json.dumps(task)[:300]}")
+
+
+def float_values(rng) -> list:
+    values = [0.0, -0.0, 1.0, 0.1, 0.2809205, 1e16, 1e15, 1e-5, 1e-4, 123456789012345678.0, 2.675, 0.0078125, 0.0000005, -1e-7,
+              2 ** 53, 9007199254740991.5, 5e-324, 1.7976931348623157e308, 0.30000000000000004, 1e22, 1e-7, 0.5, 1.5, 2.5]
+    values += [rng.uniform(-1, 1) * 10 ** rng.randint(-12, 18) for _ in range(400)]
+    values += [rng.randint(0, 10 ** 8) / 2 ** rng.randint(0, 30) for _ in range(200)]
+    return values
+
+
+def byte_inputs(rng) -> list:
+    out = []
+    docs = ['{"a": 1}', '[1, 2.0, -0, -0.0, 1e400, -1e400, 1E5, 0.1e-3]', '[NaN, Infinity, -Infinity]', '{"a": 1, "a": 2, "b": 3, "a": 4}',
+            '"\\ud800"', '"\\ud83d\\ude00"', '"\\ud83d\\u0041"', '"\\udc00\\ud800"', '"\\ud800\\uZZZZ"', '"x\\u00e9\\/\\b\\f\\n\\r\\t"',
+            '{"k": "\\u0000\\u001f\\u007f"}', '1' * 4300, '1' * 4301, '-' + '1' * 4300, '9' * 30, '-9223372036854775809', '[true, false, null]',
+            '{"a": [{"b": {"c": [1, {"d": "e"}]}}]}', '  {"a" : 1 , "b":[ ] }  ', '{"a": 1,}', '[1,]', '[01]', '[1.]', '[.5]', '[1e]', '[-]',
+            '{"a" 1}', '{a: 1}', "{'a': 1}", '"unterminated', '"tab\there"', '[1] x', '', ' ', 'nul', 'NaNx', '[-Infinity1]', '"\\x"',
+            '{"\\ud800": "k"}', '[' * 9998 + ']' * 9998, '[' * 9999 + ']' * 9999, '{"a":' * 5000 + '1' + '}' * 5000,
+            json.dumps({"s": "".join(ODD)}), json.dumps({"s": "".join(ODD)}, ensure_ascii=False)]
+    for d in docs:
+        b = d.encode("utf-8", "surrogatepass")
+        out.append(b)
+    sample = json.dumps({"k": "v\u00e9\U0001f642", "n": [1, 2]})
+    for enc in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be", "utf-8-sig"):
+        out.append(sample.encode(enc))
+        out.append(sample.encode(enc)[:-1])
+    out += [b'"\xed\xa0\x80"', b'"\xed\xb2\x80"', b'"\xff"', b'"\xc0\xaf"', b'"\xf4\x90\x80\x80"', b'\xef\xbb\xbf{"a": 1}',
+            b'\xff\xfe' + '"\ud800"'.encode("utf-16-le", "surrogatepass"), '"\ud800x"'.encode("utf-16-be", "surrogatepass"),
+            b'\x00\x00\x00"', b'"\x00', b'\x00"', b"\x00\x00\x11\x00", b"\xff\xfe\x00\x00" + b"\x00\x00\x11\x00"]
+    for _ in range(300):
+        doc = json.dumps(random_value(rng, 4), ensure_ascii=rng.random() < 0.5)
+        b = doc.encode("utf-8", "surrogatepass")
+        if rng.random() < 0.3:
+            i = rng.randint(0, len(b))
+            b = b[:i] + bytes([rng.randint(0, 255)]) + b[i:]
+        out.append(b)
+    return out
+
+
+def random_value(rng, depth):
+    kind = rng.randint(0, 9 if depth > 0 else 6)
+    if kind == 0:
+        return None
+    if kind == 1:
+        return rng.random() < 0.5
+    if kind == 2:
+        return rng.choice([0, -1, 7, 2 ** 53, 2 ** 53 + 1, -2 ** 63, 2 ** 64, 10 ** 30, rng.randint(-10 ** 6, 10 ** 6)])
+    if kind == 3:
+        return rng.choice([0.5, -0.0, 1e16, 1e-7, float("nan"), float("inf"), -float("inf"), 2.0 ** 53, rng.uniform(-1e6, 1e6)])
+    if kind in (4, 5, 6):
+        return "".join(rng.choice(PIECES + ODD) for _ in range(rng.randint(0, 8)))
+    if kind in (7, 8):
+        return [random_value(rng, depth - 1) for _ in range(rng.randint(0, 4))]
+    return {"".join(rng.choice(PIECES + ODD + ["k", "key", "a_b"]) for _ in range(rng.randint(0, 3))): random_value(rng, depth - 1)
+            for _ in range(rng.randint(0, 4))}
+
+
+URLS = ["https://bob:x@docs.example.com:8443/guide/start?q=1#top", "https://hooks.slack.com/services/T000/B000/plainword", "http://[::1]:80/a",
+        "http://[::ffff:1.2.3.4]/x", "http://[1.2.3.4]/x", "http://[v1.fe]/x", "http://[vz.x]/", "http://[::1%eth0]/p", "http://[fe80::1%25en0]/",
+        "http://[::1/", "http://::1]/", "http://a[::1]/", "http://[::1]x/", "https://EXAMPLE.com/Path", "https://example.com:0/x",
+        "https://example.com:65536/x", "https://example.com:/x", "https://example.com:abc/x", "https://example.com:00080/x", "//host/p",
+        "host/p", "mailto:a@b", "https://\u2100.com/x", "https://ex\uff0fample.com/", "https://ex\u00e9mple.com/p", " \x01https://a.b/c",
+        "https://a.b/c\td\ne\rf", "https://a@b@c.com/x", "https://user:pw@[::1]:99/x", "https://1.2.3.4:8080", "file:///etc/hosts",
+        "https://a.b/123456789:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789ab/x", "https://\u0130.com/", "HTTPS://HOOKS.SLACK.COM/services/a",
+        "https://a.b:" + "0" * 5000 + "1/x", "https://[1:2:3:4:5:6:7:8]/", "https://[1:2:3:4:5:6:7:8:9]/", "https://[1::2::3]/",
+        "https://[::]/", "https://[:1::]/", "https://[1:2:3:4:5:6:7::]/", "https://[0:0:0:0:0:0:1.2.3.4]/", "https://[::1.2.3]/",
+        "https://[::01.2.3.4]/", "https://[12345::]/", "https://[::g]/", "https://ex.com%2F/x", "https://ex.com\u3002/x", ""]
+
+
+def path_tasks(tmp: Path) -> list:
+    tree = tmp / "paths"
+    (tree / "real" / "sub").mkdir(parents=True)
+    (tree / "real" / "note.md").write_text("x")
+    (tree / "link").symlink_to(tree / "real")
+    (tree / "rel-link").symlink_to("real/sub")
+    (tree / "loop-a").symlink_to(tree / "loop-b")
+    (tree / "loop-b").symlink_to(tree / "loop-a")
+    (tree / "dangling").symlink_to(tree / "nowhere")
+    (tree / "up").symlink_to("..")
+    names = ["", ".", "..", "/", "//", "///x", "//x/../y", "a/b/../c", "./a", "~", "~/x", "~x/y", "~/", "a//b/", "\x00", "a\udc80b"]
+    names += [str(tree / p) for p in ("real", "link", "link/sub/../note.md", "rel-link", "rel-link/..", "loop-a", "loop-a/x", "dangling/x",
+                                      "up/up/paths/real", "real/missing/../note.md", "link/./sub//", "a\udcffb", "a\ud800b", "nul\x00x")]
+    tasks = [{"op": op, "text": n} for n in names for op in ("realpath", "normpath", "expanduser")]
+    tasks += [{"op": "relpath", "text": n, "start": s} for n in names[-14:] for s in (str(tree), "/", str(tree / "real"))]
+    return tasks
+
+
+def test_probe(probe: Path, rng, tmp: Path, size: int):
+    texts = corpus(rng, size)
+    sample = rng.sample(texts, min(len(texts), 500))
+    compare(probe, [{"op": "redact", "text": t} for t in texts], "redact")
+    compare(probe, [{"op": "rule", "index": i, "text": t} for i in range(len(red.RULES)) for t in sample], "each rule alone")
+    compare(probe, [{"op": "keep", "text": t, "limit": lim} for t in texts for lim in (500, 120)], "keep")
+    compare(probe, [{"op": op, "text": t[:200]} for t in texts for op in ("secret", "token")], "secret and token")
+    regex = [{"op": "regex", "pattern": p, "dotall": d, "text": t, "mode": "findall"} for p, d in PATTERNS for t in sample[:250]]
+    regex += [{"op": "regex", "pattern": p, "dotall": d, "text": t, "mode": "match"} for p, d in PATTERNS for t in sample[:80]]
+    regex += [{"op": "regex", "pattern": p, "dotall": True, "text": t, "mode": "sub", "template": r} for _, p, r, _ in red.RULES
+              if isinstance(r, str) for t in sample[:120]]
+    compare(probe, regex, "the regex engine")
+    compare(probe, [{"op": "words", "text": t} for t in texts], "shell words")
+    compare(probe, [{"op": "loads", "bytes": list(b)} for b in byte_inputs(rng)], "json.loads, str() and json.dumps")
+    compare(probe, [{"op": "url", "text": u} for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)]], "urlsplit")
+    compare(probe, path_tasks(tmp), "path functions")
+    compare(probe, [{"op": "float", "value": float(v)} for v in float_values(rng)], "float repr and round")
+
+
+# --- 2b. events ----------------------------------------------------------------------------------
+
+class Pair:
+    """Two throwaway data folders with the same config, one run by Python, one by the native hook."""
+
+    def __init__(self, tmp: Path, native: Path, extra: str = "", machine: str = "box-a"):
+        self.tmp, self.native, self.extra, self.machine = tmp, native, extra, machine
+        self.home = tmp / "home"
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "XDG_STATE_HOME": str(tmp / "state"), "LANG": "C.UTF-8"}
+        self.deferred = 0
+
+    def config(self, side: str) -> Path:
+        cfg = self.tmp / f"{side}.env"
+        machine = f"ATLAS_MACHINE={self.machine}\n" if self.machine else ""
+        cfg.write_text(f"ATLAS_COMPOUND_LOG=1\n{machine}ATLAS_COMPOUND_DATA={self.tmp / side}\n{self.extra}", encoding="utf-8")
+        return cfg
+
+    def python(self, data: bytes, process: bool):
+        cfg = self.config("py")
+        if process:
+            subprocess.run([sys.executable, "-I", "-S", str(SCRIPTS / "log_hook.py"), str(cfg)], input=data, env=self.env,
+                           capture_output=True, timeout=60, cwd="/")
+            return
+        saved, here = dict(os.environ), os.getcwd()
+        os.environ.clear()
+        os.environ.update(self.env)
+        os.chdir("/")
+        try:
+            log_hook.main(cfg, io.BytesIO(data))
+        except BaseException:  # what __main__ does
+            pass
+        finally:
+            os.chdir(here)
+            os.environ.clear()
+            os.environ.update(saved)
+
+    def rust(self, data: bytes):
+        cfg = self.config("rs")
+        started = time.monotonic()
+        done = subprocess.run([str(self.native), str(cfg), str(PLUGIN)], input=data, env=self.env, capture_output=True, timeout=60, cwd="/")
+        took = time.monotonic() - started
+        check((done.stdout, done.stderr, done.returncode in (0, 3)), (b"", b"", True), "the native hook prints nothing and exits 0 or 3")
+        if done.returncode == 3:
+            self.deferred += 1
+            subprocess.run([sys.executable, "-I", "-S", str(SCRIPTS / "log_hook.py"), str(cfg)], input=data, env=self.env,
+                           capture_output=True, timeout=60, cwd="/")
+        return took
+
+    def same(self, data: bytes, label: str, process: bool = False) -> float:
+        for side in ("py", "rs"):
+            shutil.rmtree(self.tmp / side, ignore_errors=True)
+        self.python(data, process)
+        took = self.rust(data)
+        check(tree(self.tmp / "rs"), tree(self.tmp / "py"), f"{label}: {data[:300]!r}")
+        return took
+
+
+def tree(folder: Path) -> dict:
+    """Every path under a folder: its kind, mode and bytes (the time stamp of a line aside)."""
+    found = {}
+    if not folder.exists():
+        return found
+    for path in sorted(folder.rglob("*")):
+        info = path.lstat()
+        key = str(path.relative_to(folder))
+        if stat.S_ISDIR(info.st_mode):
+            found[key] = ("dir", stat.S_IMODE(info.st_mode))
+        elif stat.S_ISREG(info.st_mode):
+            found[key] = ("file", stat.S_IMODE(info.st_mode), TS.sub(b'"ts":"<ts>"', path.read_bytes()))
+        else:
+            found[key] = ("other", info.st_mode)
+    return found
+
+
+def make_brain(tmp: Path) -> Path:
+    brain = tmp / "brain"
+    for note in ("inbox/a.md", "inbox/b c.md", "projects/x/README.md", "resources/\u00e9t\u00e9.md"):
+        (brain / note).parent.mkdir(parents=True, exist_ok=True)
+        (brain / note).write_text("note\n", encoding="utf-8")
+    (brain / "linked").symlink_to(brain / "inbox")
+    repo = tmp / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "src").mkdir()
+    side = tmp / "side"
+    side.mkdir()
+    (side / ".git").write_text(f"gitdir: {repo}/.git/worktrees/side\n", encoding="utf-8")
+    odd = tmp / "odd\u00e9"
+    odd.mkdir()
+    (odd / ".git").write_bytes(b"gitdir: /x/\xff\xfename\r\n/.git/worktrees/y\n")
+    return brain
+
+
+def transcripts(tmp: Path) -> list:
+    folder = tmp / "transcripts"
+    folder.mkdir(exist_ok=True)
+    made = []
+    cost = lambda **usage: json.dumps({"type": "cost-state", "totalCostUSD": usage.pop("cost", 0.1234567), "modelUsage": usage})
+    bodies = {
+        "c1.jsonl": "\n".join([json.dumps({"type": "assistant", "message": {"model": "claude-x-1"}}), cost(m={"inputTokens": 5, "outputTokens": 7})]),
+        "c2.jsonl": "\n".join([cost(m={"inputTokens": 2 ** 52, "outputTokens": 2 ** 52, "cacheReadInputTokens": 2 ** 52}, n={"inputTokens": 2 ** 52}),
+                               json.dumps({"type": "assistant", "message": {"model": "<synthetic>"}})]),
+        "c3.jsonl": cost(cost=1e400, m={"inputTokens": 1e400, "outputTokens": -1, "cacheReadInputTokens": 2.0}),
+        "c4.jsonl": "\n".join(['{"type": "cost-state", "x": ' + "[" * 9997 + "]" * 9997 + "}", cost(m={"outputTokens": 1})]),
+        "c5.jsonl": "\n".join(['{"type": "cost-state", "x": ' + "[" * 9998 + "]" * 9998 + "}", cost(m={"outputTokens": 1})]),
+        "c6.jsonl": "x" * 300_000 + "\n" + cost(cost=0.0078125, m={"outputTokens": 3}) + "\n\n  \n",
+        "c7.jsonl": json.dumps({"type": "assistant", "message": {"model": "two words"}}) + "\n" + "\xff\xfe junk",
+        "rollout-1.jsonl": "\n".join([json.dumps({"type": "turn_context", "payload": {"model": "gpt-x"}}),
+                                      json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                                          "input_tokens": 10, "cached_input_tokens": 2.5, "output_tokens": 3}}}})]),
+        "rollout-2.jsonl": json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": None}}),
+    }
+    for name, body in bodies.items():
+        (folder / name).write_bytes(body.encode("utf-8", "surrogateescape"))
+        made.append(str(folder / name))
+    fifo = folder / "fifo.jsonl"
+    os.mkfifo(fifo)
+    return made + [str(fifo), str(folder), str(folder / "missing.jsonl"), "~/x.jsonl", "relative.jsonl", "/a\x00b", "/a\udc80b", "/a\ud800b"]
+
+
+TOOLS = list(rec.CLASSES) + ["Bash", "READ", "S\u212aILL", "mcp__a__b", "a__b", "NoteBoard", "unknown", "", "two words", "x" * 200]
+
+
+def tool_input(rng, kind, brain: Path, texts) -> object:
+    text = lambda: rng.choice(texts)[:rng.choice((40, 400, 5000))]
+    paths = [str(brain / "inbox/a.md"), str(brain / "linked/a.md"), "inbox/a.md", "../brain/inbox/a.md", "~/x.md", str(brain), "/etc/hosts",
+             "qmd://notes/inbox/a.md:3", text(), "a\x00b.md", "a\ud800.md", 5, None, ["x"]]
+    commands = [f"cat {brain}/inbox/a.md", f"cd {brain} && sed -n 1p inbox/a.md; grep -rn acme .", "qmd query 'acme price' -n 5",
+                f"/opt/q/qmd get {brain}/inbox/a.md", "obsidian vault=brain search query='x y'", f"obsidian vault=brain read file=inbox/a",
+                "git grep needle", f"find {brain} -name '*.md'", f"fd pat {brain}", f"rg -e acme {brain}/inbox", "cat 'unclosed", "echo $'a\\nb'",
+                f"cat > {brain}/n.md <<EOF\nx\nEOF", "VAR=1 cat inbox/a.md", "${QMD} search x", "cat a.md b.md c.md " * 30, text(), text()]
+    if kind == "shell":
+        command = rng.choice(commands + [[rng.choice(["bash", "-lc", 1, 2.5, True, None, {"a": [1]}, "x y", "\ud800"]) for _ in range(3)],
+                                         5, {"x": 1}, ""])
+        data = {rng.choice(["command", "cmd"]): command}
+        if rng.random() < 0.3:
+            data[rng.choice(["cwd", "workdir"])] = rng.choice([str(brain), "/", "rel", 7, ""])
+        if rng.random() < 0.2:
+            data[rng.choice(["run_in_background", "background"])] = rng.choice([True, 1, "true"])
+        return data
+    if kind in ("read", "write", "list", "search"):
+        data = {rng.choice(rec.PATH_KEYS): rng.choice(paths)}
+        data.update({k: text() for k in rng.sample(["pattern", "query", "regex", "glob", "include", "content", "contents", "new_string"], 2)})
+        return data
+    if kind == "edit":
+        if rng.random() < 0.3:
+            return {"command": "*** Begin Patch\n" + "".join(f"{rng.choice(rec.PATCH_HEADERS)}{text()[:60]}\n+x\n" for _ in range(rng.randint(0, 12)))}
+        data = {"file_path": rng.choice(paths), "old_string": text(), "new_string": text(), "replace_all": rng.choice([True, False, 1])}
+        if rng.random() < 0.3:
+            data["edits"] = [{"old_string": text(), "new_str": text()}, 5, {"new_source": "\U0001f642"}]
+        return data
+    if kind == "web":
+        return {"url": rng.choice(URLS + [mutate(rng, rng.choice(URLS))]), rng.choice(["query", "search_term", "q"]): text()}
+    if kind == "agent":
+        return {"description": text(), "prompt": text(), "subagent_type": rng.choice(["general-purpose", "", None, "a b"])}
+    if kind == "skill":
+        return {"skill": rng.choice(["demo:x", "a b", 5]), "args": text()}
+    return random_value(rng, 3) if rng.random() < 0.2 else {k: random_value(rng, 3) for k in [text()[:20] for _ in range(rng.randint(0, 25))]}
+
+
+def fuzz_event(rng, brain: Path, texts, made_transcripts) -> object:
+    harness = rng.choice(["claude", "codex", "grok"])
+    name = rng.choice(["SessionStart", "SessionEnd", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop",
+                       "PreToolUse", "Stop", "post_tool_use", "POSTTOOLUSE", "session_end", 5, None])
+    session = rng.choice(["11111111-2222-4333-8444-555555555555", "a b", "odd-3-abcdef12", "x" * 130, "ghp_" + "a" * 36, "ns:run.1", "",
+                          "\ud800", "\u00e9t\u00e9", "../x", 7, None, "z" * 64 + "-one"])
+    cwd = rng.choice([str(brain), str(brain.parent / "repo" / "src"), str(brain.parent / "side"), str(brain.parent / "odd\u00e9"), "/", "rel/x",
+                      "", None, 5, "/a\x00b", "/a\udc80b", "/a\ud800b", "/w/" + "x" * 400])
+    event = {}
+    if harness == "grok":
+        event["hookEventName"] = str(name).lower()
+    event["hook_event_name" if rng.random() < 0.9 else "hookEventName"] = name
+    event["session_id" if rng.random() < 0.8 else "sessionId"] = session
+    event["cwd"] = cwd
+    if harness == "codex":
+        event["turn_id"] = "t1"
+    if rng.random() < 0.5:
+        event[rng.choice(["transcript_path", "transcriptPath", "agent_transcript_path"])] = rng.choice(made_transcripts)
+    kind = rec.tool_class(tool := rng.choice(TOOLS), harness)
+    event[rng.choice(["tool_name", "toolName"])] = tool if rng.random() < 0.9 else rng.choice([5, None, ["Bash"]])
+    event[rng.choice(["tool_input", "toolInput"])] = tool_input(rng, kind, brain, texts)
+    responses = [{"stdout": "a\nb\r\nc\u2028d", "exit_code": rng.choice([0, 1, 2.0, 2.5, -3, "1", None, True, 2 ** 60, float("nan")])},
+                 {"output": rng.choice([list(b"x\ny\n"), [True, 10, False], [256], [], [1.0]]), "exitCode": 0},
+                 {"returnCodeInterpretation": "No matches found", "stdout": ""}, {"interrupted": True, "timed_out": rng.choice([True, 1])},
+                 "Exit code: 3\nWall time: 0\nOutput:\nx", "Process exited with code \u0663\nOutput:\n", "x" * 500 + "\nOutput:",
+                 {"file": {"numLines": rng.choice([3, 3.7, "3", None])}}, {"FileContent": {"total_lines": 9}}, None, 5,
+                 {"agentId": rng.choice(["a1", "a b", None]), "agentType": "t", "resolvedModel": "m-1", "totalTokens": 1e300,
+                  "totalToolUseCount": -2, "totalDurationMs": 1.9, "subagent_type": "x"}]
+    event[rng.choice(["tool_response", "toolResult"])] = rng.choice(responses)
+    if rng.random() < 0.4:
+        event[rng.choice(["error", "toolError"])] = rng.choice(["Exit code 1\nmore", "Exit code: 12", "Exit code \u0663", "\n second",
+                                                                 "  \t\nx", "Failed\rx", "a\u2028b", "a\x1cb", "", 5, mutate(rng, "token=abc fail")])
+    for key, values in (("duration_ms", [5, 5.9, -1, 2 ** 53 + 1, "5", True, float("inf"), 1e300]), ("durationMs", [7]),
+                        ("prompt", ["/atlas-compound:status now", "/clear", "/" + "z" * 65, "/" + "c" * 300, "hello", "/x\u2028", "/ab\x1c",
+                                    "/ghp_" + "a1" * 18 + " x", 5, mutate(rng, "/demo:x y")]),
+                        ("model", ["claude-x[1m]", "two words", "", 5]), ("source", ["startup", "a b"]), ("reason", ["other"]),
+                        ("agent_id", ["a1b2", "x/y", "", None, 3]), ("agent_type", ["general-purpose", "a b"]), ("subagentType", ["g", "", 0]),
+                        ("subagentId", ["c1"]), ("tool_use_id", ["toolu_01", "has space", 9]), ("is_interrupt", [True, 1]),
+                        ("isInterrupt", [True])):
+        if rng.random() < 0.3:
+            event[key] = rng.choice(values)
+    return event
+
+
+def encode_event(rng, event) -> bytes:
+    data = json.dumps(event).encode()
+    roll = rng.random()
+    if roll < 0.05:
+        return json.dumps(event, ensure_ascii=False).encode("utf-8", "surrogatepass")
+    if roll < 0.08:
+        return json.dumps(event).encode(rng.choice(["utf-16", "utf-16-le", "utf-32-be", "utf-8-sig"]))
+    if roll < 0.10:
+        return data[:rng.randint(0, len(data))]
+    if roll < 0.12:
+        return b'{"session_id": "dup", ' + data[1:]
+    if roll < 0.13:
+        return data + b" garbage"
+    return data
+
+
+def test_events(native: Path, tmp: Path, rng, count: int, captured: list):
+    brain = make_brain(tmp)
+    made = transcripts(tmp)
+    texts = corpus(rng, 300)
+    pair = Pair(tmp / "pair", native, extra=f"ATLAS_BRAIN_PATH={brain}\nATLAS_QMD_CMD=/opt/q/qmd\n")
+    slow = []
+    for i in range(count):
+        data = encode_event(rng, fuzz_event(rng, brain, texts, made))
+        took = pair.same(data, f"generated event {i}")
+        if took > 0.1:  # the best of five, so a busy machine does not fail the check
+            took = min([took] + [pair.rust(data) for _ in range(4)])
+        if took > 0.1:
+            slow.append((round(took, 3), data[:200]))
+    for i, (data, extra, machine) in enumerate(captured):
+        Pair(tmp / f"captured-{i % 7}", native, extra=extra, machine=machine).same(data, f"event of the base selftest {i}")
+    # Deep nesting and a command list with a deep part, with Python as a real process (its
+    # recursion limit counts from the process's own start).
+    deep = Pair(tmp / "deep", native)
+    for depth in (9996, 9997, 9998, 9999):
+        deep.same(b'{"hook_event_name":"SessionStart","session_id":"s","x":' + b"[" * depth + b"]" * depth + b"}", f"nesting {depth}", process=True)
+        deep.same(b'{"hook_event_name":"PostToolUse","session_id":"s","tool_name":"mcp__a__b","tool_input":{"k":'
+                  + b"[" * depth + b"]" * depth + b"}}", f"nesting {depth} in an MCP value", process=True)
+        part = b"[" * (depth - 3) + b"]" * (depth - 3)
+        deep.same(b'{"hook_event_name":"PostToolUse","session_id":"s","tool_name":"Bash","tool_input":{"command":["a",' + part + b"]}}",
+                  f"a command list with a part {depth - 3} deep", process=True)
+    for path in made[3:5]:
+        deep.same(json.dumps({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": path}).encode(), f"deep transcript {path}",
+                  process=True)
+    huge = {"hook_event_name": "PostToolUse", "session_id": "huge", "cwd": "/w", "tool_name": "Write",
+            "tool_input": {"file_path": "/w/big.bin", "content": "FILE-CONTENT \U0001f642\n" * 3_000_000}}
+    deep.same(json.dumps(huge, ensure_ascii=False).encode(), "a 60 MB event", process=True)
+    over = b'{"hook_event_name":"SessionStart","session_id":"s","pad":"' + b"x" * (log_hook.INPUT_MAX) + b'"}'
+    deep.same(over, "an event over the input cap", process=True)
+    check(pair.deferred, 0, "no generated event was handed to Python")
+    check(slow, [], "every generated event takes the native hook under 100 ms")
+
+
+def capture_builds() -> list:
+    """Wrap log_record.build so every event the base selftest builds a record from is kept, as
+    bytes, with the config that gives the native hook the same machine and brain."""
+    captured = []
+    real = rec.build
+
+    def build(event, machine, brain=None, now=None):
+        try:
+            data = json.dumps(event).encode()
+            found = brain() if brain is not None else None
+            extra = (f"ATLAS_BRAIN_PATH={found.root}\nATLAS_QMD_CMD={found.qmd}\nATLAS_OBSIDIAN_CMD={found.obsidian}\n" if found else "")
+            if isinstance(machine, str) and cc.MACHINE.match(machine):
+                captured.append((data, extra, machine))
+        except (TypeError, ValueError):
+            pass
+        return real(event, machine, brain, now)
+
+    rec.build = build
+    return captured, lambda: setattr(rec, "build", real)
+
+
+# --- 2c. the base selftest, again, with the native hook --------------------------------------------
+
+@contextlib.contextmanager
+def fixed(folder: Path):
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    yield str(folder)
+
+
+def log_trees(root: Path) -> dict:
+    """Every log tree a run left, by path (concurrent writers' files as sorted lines)."""
+    found = {}
+    for path in sorted(root.rglob("*")):
+        key = str(path.relative_to(root))
+        if "logs" not in path.relative_to(root).parts or ".venv" in key:
+            continue
+        info = path.lstat()
+        if stat.S_ISREG(info.st_mode):
+            body = TS.sub(b'"ts":"<ts>"', path.read_bytes())
+            if key.startswith("many"):
+                body = b"\n".join(sorted(body.split(b"\n")))
+            found[key] = (stat.S_IMODE(info.st_mode), body)
+        else:
+            found[key] = (stat.S_IMODE(info.st_mode) if stat.S_ISDIR(info.st_mode) else info.st_mode,)
+    return found
+
+
+def run_base(folder: Path, native: Path = None) -> dict:
+    """The base selftest's main, in `folder`, with the Python half or the native one."""
+    saved_env, saved = dict(os.environ), (base.Box.sh, base.Box.py, base.tempfile.TemporaryDirectory, base.checks)
+    sh, py = base.Box.sh, base.Box.py
+
+    if native:  # a cache folder outside every box, so no box sees a file it did not make
+        shared = folder.parent / "native-cache"
+        target = shared / "atlas" / "compound" / "hook" / version() / "atlas-log-hook"
+        if not target.exists():
+            target.parent.mkdir(parents=True)
+            target.symlink_to(native)
+
+    def native_sh(box, event, fake_uv=False, **more):
+        if not fake_uv:  # the fake uv probes the Python path: no native build then
+            more.setdefault("XDG_CACHE_HOME", str(shared))
+        sh(box, event, fake_uv=fake_uv, **more)
+
+    def native_py(box, event, timeout=30, **more):
+        data = event if isinstance(event, bytes) else json.dumps(event).encode()
+        done = subprocess.run([str(native), str(box.cfg), str(PLUGIN)], input=data, env=box.env(**more), capture_output=True,
+                              timeout=timeout, cwd=box.root)
+        if done.returncode == 3:
+            py(box, event, timeout=timeout, **more)
+            return
+        base.check((done.returncode, done.stdout, done.stderr), (0, b"", b""), "the native half exits 0 and prints nothing")
+
+    base.tempfile.TemporaryDirectory = lambda: fixed(folder)
+    if native:
+        base.Box.sh, base.Box.py = native_sh, native_py
+    base.checks = 0
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            base.main([])
+        return log_trees(folder)
+    finally:
+        base.Box.sh, base.Box.py, base.tempfile.TemporaryDirectory, base.checks = saved
+        os.environ.clear()
+        os.environ.update(saved_env)
+
+
+def test_base(native: Path, tmp: Path, reference: dict):
+    trees = run_base(tmp / "base", native)
+    check(sorted(trees), sorted(reference), "the base selftest with the native hook: the same log files")
+    for key in reference:
+        check(trees[key], reference[key], f"the base selftest with the native hook: {key}")
+
+
+# --- 2d. selection and concurrency ---------------------------------------------------------------
+
+def test_selection(native: Path, tmp: Path):
+    """log-hook.sh runs the native hook only when it was built from the plugin folder's sources."""
+    for label, change, wants_python in (("the same sources", None, False), ("a changed Python module", "scripts/log_redact.py", True),
+                                        ("a changed plugin.json", ".claude-plugin/plugin.json", True)):
+        copy = tmp / f"plugin-{len(label)}"
+        shutil.copytree(PLUGIN, copy, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
+        if change:
+            with open(copy / change, "a", encoding="utf-8") as f:
+                f.write("\n" if change.endswith(".json") else "# changed\n")
+        box = base.Box(tmp, f"select-{len(label)}")
+        target = box.root / "cache" / "atlas" / "compound" / "hook" / version() / "atlas-log-hook"
+        target.parent.mkdir(parents=True)
+        shutil.copy2(native, target)
+        event = {"hook_event_name": "PostToolUse", "session_id": "pick", "cwd": "/w", "tool_name": "Bash", "tool_input": {"command": "ls"}}
+        done = subprocess.run(["sh", str(copy / "scripts" / "log-hook.sh")], input=json.dumps(event).encode(), env=box.env(fake_uv=True),
+                              capture_output=True, timeout=30, cwd=box.root)
+        check((done.returncode, done.stdout, done.stderr), (0, b"", b""), f"{label}: exits 0, prints nothing")
+        logged = len(base.records(box.data))
+        check((box.marker.exists(), logged), (wants_python, 0 if wants_python else 1),
+              f"{label}: {'Python (the fake uv started)' if wants_python else 'the native hook, once, and no Python'}")
+    # Without a build in the cache, the Python half runs as before.
+    box = base.Box(tmp, "select-none")
+    done = subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
+                          env=box.env(fake_uv=True), capture_output=True, timeout=30, cwd=box.root)
+    check((done.returncode, box.marker.exists()), (0, True), "no native build: the Python half")
+
+
+def test_concurrency(native: Path, tmp: Path):
+    box = base.Box(tmp, "native-burst")
+    event = lambda i: json.dumps({"hook_event_name": "PostToolUse", "session_id": "burst", "cwd": "/w", "tool_name": "Bash",
+                                  "tool_use_id": f"t{i}", "tool_input": {"command": f"echo {i} " + "y" * 400}}).encode()
+    running = [(subprocess.Popen([str(native), str(box.cfg), str(PLUGIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, env=box.env(), cwd="/"), event(i)) for i in range(48)]
+    outputs = [p.communicate(data, timeout=60) + (p.returncode,) for p, data in running]
+    check(set(outputs), {(b"", b"", 0)}, "48 native hooks at once: quiet, status 0")
+    logged = base.records(box.data)
+    check(sorted(r["tool_use_id"] for r in logged), sorted(f"t{i}" for i in range(48)), "48 native hooks at once: 48 whole lines")
+
+
+# --- main ------------------------------------------------------------------------------------------
+
+def main(argv: list):
+    fuzz = int(argv[argv.index("--fuzz") + 1]) if "--fuzz" in argv else 1500
+    seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else random.randrange(10 ** 6)
+    os.chdir("/")  # where log-hook.sh starts either half, and the probe
+    test_generated()
+    root = cache_root()
+    native, probe = root / version() / "atlas-log-hook", root / "build" / "release" / "parity-probe"
+    if not native.is_file():
+        print(f"selftest ok ({checks} checks; parity SKIPPED: no native build at {native}, scripts/build-hook.sh makes one)")
+        return
+    done = subprocess.run([str(native), "/nonexistent/atlas.env", str(PLUGIN)], capture_output=True, timeout=30)
+    check(done.returncode, 0, f"the native build at {native} is built from these sources (3: run scripts/build-hook.sh again)")
+    rng = random.Random(seed)
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder).resolve()
+        if probe.is_file():
+            test_probe(probe, rng, tmp, 600)
+        else:
+            print(f"note: no probe at {probe}: the part-by-part checks did not run", file=sys.stderr)
+        captured, restore = capture_builds()
+        reference = run_base(tmp / "base")
+        restore()
+        test_events(native, tmp, rng, fuzz, captured)
+        test_base(native, tmp, reference)
+        test_selection(native, tmp)
+        test_concurrency(native, tmp)
+    print(f"selftest ok ({checks} checks; parity: {len(captured)} base events and {fuzz} generated ones, seed {seed}, "
+          f"{time.monotonic() - started:.0f} s)")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

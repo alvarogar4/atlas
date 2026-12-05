@@ -17,6 +17,7 @@ It writes four things, each only after the user's OK to that thing, and nothing 
 - one line, `.local/`, in the `.git/info/exclude` of a checkout the user confirmed, so that git never offers the feedback entries and eval results kept there for a commit. That file belongs to the checkout alone and is never committed;
 - the data folder the user confirmed;
 - in Claude Code, when the user asks for the status line, the one key `statusLine` in Claude Code's user settings, through `compound_config.py statusline on` (and `off` to remove it).
+- when the user says yes to the native log hook, its build in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/`, through the plugin's `scripts/build-hook.sh`.
 
 It reads the config through its own tool, the catalog and the git state of each checkout, the state of `gh`, and, to propose checkouts, the list of local marketplaces the user's Claude Code keeps. It reads no other file of an agent, apart from Claude Code's user settings when the user asks for the status line.
 

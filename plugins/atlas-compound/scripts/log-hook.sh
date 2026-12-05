@@ -44,6 +44,26 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$cfg"
 [ "$on" = 1 ] || exit 0
 
+# The native build of the same hook, when setup built one for this plugin version
+# (scripts/build-hook.sh puts it in the cache folder, one per version). It takes the event when
+# it was built from this folder's own sources; otherwise, or when the config needs something only
+# Python can look up, it exits 3 before it reads a byte, and the event goes to Python below. Any
+# other status ends here, so no event is logged twice.
+plugin=${here%/*}
+version=
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in *'"version"'*:*) version=${line#*'"version"'}; version=${version#*\"}; version=${version%%\"*}; break ;; esac
+done < "$plugin/.claude-plugin/plugin.json"
+case "$version" in ''|*[!0-9A-Za-z.+-]*) version= ;; esac
+cache=${XDG_CACHE_HOME:-}
+case "$cache" in /*) ;; *) cache="$HOME/.cache" ;; esac
+native="$cache/atlas/compound/hook/$version/atlas-log-hook"
+if [ -n "$version" ] && [ -f "$native" ] && [ -x "$native" ]; then
+  cd / || exit 0
+  "$native" "$cfg" "$plugin" >/dev/null
+  case $? in 3|126|127) ;; *) exit 0 ;; esac
+fi
+
 # The rest needs a JSON parser. It runs on every tool call, in whatever checkout the agent works
 # in, so nothing of that checkout may run with it: uv starts from /, with no virtual environment
 # named, so it never picks the checkout's .venv; Python starts with -I (no folder, no user

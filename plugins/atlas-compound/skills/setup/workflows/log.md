@@ -49,3 +49,17 @@ The switch is read by a hook of this plugin at every event, so it takes effect a
 | Grok | It runs them once the plugin is trusted, in the foreground |
 
 When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. The `analytics` skill reads the log.
+
+### 4. Offer the native hook
+
+Only when the log was turned on. The hook runs on every tool call, and its Python half adds about 70 ms to each one; a native build of the same code adds about a tenth of that. It writes the same lines; the plugin's `hook/selftest.py` checks that byte for byte. It is built here, from the plugin's own `hook/` folder, and never downloaded ready-made.
+
+Check for cargo: `command -v cargo`, else `~/.cargo/bin/cargo`. Without it, say that the log runs on Python and works as it is, and that installing Rust (rustup.rs) and running setup again gives the native hook. Do not install Rust without the user's OK.
+
+With cargo, say what a yes does: cargo builds the hook, the first time downloading the crates `hook/Cargo.lock` pins from crates.io unless cargo already has them, into `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/`, and the hook binary goes to the `<plugin version>/` folder there. Nothing is written to the plugin. **Stop and wait.** On a yes, run the script at `scripts/build-hook.sh` of the plugin's root (two folders above `{SKILL_DIR}`):
+
+```bash
+sh "{SKILL_DIR}/../../scripts/build-hook.sh"
+```
+
+It prints the binary's path. When the script is not there (the skills were installed without the plugin, so there is no hook either) or it fails, say so and that the log goes on with Python. The binary is used only while it was built from the plugin folder's own sources: after a plugin update, events go to Python until this step runs again.

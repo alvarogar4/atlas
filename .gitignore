@@ -13,4 +13,5 @@ __pycache__/
 *.pyc
 dist/
 out/
+target/
 .DS_Store
