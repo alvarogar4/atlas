@@ -5,8 +5,10 @@ bytes. Never a word of it. A path is written from the root of the checkout the s
 `~/...` from the home folder, or else as it is, and goes through the same redaction and length cap
 as every path. Links are followed (a GEMINI.md that links to a CLAUDE.md is hashed with the bytes
 it leads to), only a regular file is read, opened without waiting, and one file reached by two
-paths is recorded once. At most FILES files, and at most READ_MAX bytes of each: a longer one is
-recorded with its size and no hash.
+paths is recorded once. A link that leads to a file whose name does not end in `.md` is recorded
+by its kind and path alone: a size and a hash would fingerprint whatever it leads to. At most
+FILES files, and at most READ_MAX bytes of each: a longer one is recorded with its size and no
+hash.
 
 What each agent loads, from its docs (checked 2026-12-05):
 - Claude Code (code.claude.com/docs/en/memory): the managed CLAUDE.md, ~/.claude/CLAUDE.md, the
@@ -203,7 +205,11 @@ def found(agent: str, cwd) -> list:
         if kind in ("rule", "user-rule") and agent == "claude" and conditional(data[:4096]):
             continue
         seen.add((info.st_dev, info.st_ino))
-        entry = {"kind": kind, "path": red.keep(shown(os.path.normpath(path), root, home), PATH_MAX), "bytes": info.st_size}
+        entry = {"kind": kind, "path": red.keep(shown(os.path.normpath(path), root, home), PATH_MAX)}
+        if not os.path.realpath(path).endswith(".md"):
+            files.append(entry)  # a link to some other file (a key named CLAUDE.md): nothing of what it leads to
+            continue
+        entry["bytes"] = info.st_size
         if info.st_size <= READ_MAX and len(data) == info.st_size:
             entry["sha"] = hashlib.sha256(data).hexdigest()[:16]
         files.append(entry)

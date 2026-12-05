@@ -928,6 +928,8 @@ def test_instructions(native: Path, tmp: Path):
         with open(os.path.join(os.fsencode(home / ".gemini" / "config" / "rules"), raw), "wb") as f:
             f.write(raw)
     (home / ".gemini" / "config" / "AGENTS.md").symlink_to(home / "missing.md")
+    (home / "key").write_text("k", encoding="utf-8")
+    (home / ".codex" / "AGENTS.override.md").symlink_to(home / "key")  # a link to a file that is not a .md file
     for i in range(20):
         (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
     inner = home / "proj"  # a checkout in the home folder, with only AGENTS.md files

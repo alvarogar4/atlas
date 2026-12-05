@@ -1716,6 +1716,11 @@ def test_instructions(tmp: Path):
                                                           ("project", "sub/AGENTS.md"), ("project", "AGENTS.md"), ("rule", ".agents/rules/y.md")],
               "antigravity: the user's files and rules, then the workspace's from its folder up to the root")
         check(gemini[0]["sha"], sha(home / ".claude" / "CLAUDE.md"), "a link is followed: the bytes hashed are the ones it leads to")
+        (home / "key").write_text("not instructions", encoding="utf-8")
+        (home / ".gemini" / "AGENTS.md").symlink_to(home / "key")
+        check(li.found("antigravity", str(sub))[0], {"kind": "user", "path": "~/.gemini/AGENTS.md"},
+              "a link to a file that is not a .md file: its kind and path only, no size and no hash of what it leads to")
+        (home / ".gemini" / "AGENTS.md").unlink()
         (repo / "CLAUDE.md").unlink()
         (sub / "CLAUDE.local.md").unlink()
         check([p for k, p in listed("claude", sub) if k == "project"], ["AGENTS.md", "sub/AGENTS.md"], "claude: AGENTS.md when no CLAUDE.md is there")

@@ -196,6 +196,8 @@ pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
         let mut entry = Dict::new();
         entry.insert("kind", V::Str(kind.to_string()));
         entry.insert("path", V::Str(keep(&shown(&normpath(&path), root.as_deref(), &home), INSTR_PATH_MAX)));
+        // a link to some other file (a key named CLAUDE.md): nothing of what it leads to
+        if !crate::paths::realpath(&path).map_err(|_| Abort)?.ends_with(".md") { files.push(V::Dict(entry)); continue }
         entry.insert("bytes", V::Int(Int::Small(size as i64)));
         if size <= INSTR_READ_MAX as u64 && data.len() as u64 == size { entry.insert("sha", V::Str(crate::sha256::hex(&data)[..16].to_string())) }
         files.push(V::Dict(entry));
