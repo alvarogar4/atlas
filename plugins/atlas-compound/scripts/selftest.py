@@ -953,6 +953,14 @@ def test_off(tmp: Path):
           "antigravity: hooks.json runs log-hook.sh by its path in the plugin, on the four logged events, never on PreToolUse")
     versions = [json.loads((plugin / m / "plugin.json").read_text(encoding="utf-8"))["version"] for m in (".claude-plugin", ".antigravity-plugin")]
     check(versions[0] == versions[1], True, "antigravity: its manifest has the plugin's version")
+    # Claude Code's hooks file is named in its manifest, never at hooks/hooks.json: agy warns about that file (it never
+    # loads it), and `agy plugin validate --strict` fails on the warning. Codex and Grok read the manifest's field too.
+    named = json.loads((plugin / ".claude-plugin/plugin.json").read_text(encoding="utf-8")).get("hooks")
+    claude = json.loads((plugin / str(named)).read_text(encoding="utf-8"))["hooks"] if isinstance(named, str) else {}
+    check((named, (plugin / "hooks/hooks.json").exists(), sorted(claude)),
+          ("./hooks/claude-code.json", False, ["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "SubagentStart",
+                                               "SubagentStop", "UserPromptSubmit"]),
+          "claude code: the manifest names hooks/claude-code.json, and no hooks/hooks.json is left for agy to warn about")
     box = Box(tmp, "direct")
     done = subprocess.run([str(HOOK)], input=json.dumps(event).encode(), env=box.env(), capture_output=True, timeout=30, cwd="/")
     check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"", b"", 1), "run by its own path, from another folder")

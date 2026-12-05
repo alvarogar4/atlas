@@ -6,5 +6,6 @@
     "name": "Alvaro"
   },
   "keywords": ["feedback", "continuous-improvement", "evals", "analytics", "duckdb", "hooks", "memory", "plugins"],
-  "license": "LicenseRef-Atlas"
+  "license": "LicenseRef-Atlas",
+  "hooks": "./hooks/claude-code.json"
 }

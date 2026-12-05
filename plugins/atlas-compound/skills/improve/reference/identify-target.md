@@ -53,7 +53,7 @@ It is the right place for facts about the repository itself: its layout, the run
 | Skill | `skills/<name>/SKILL.md`, with `workflows/`, `reference/`, `templates/`, `tools/` | `.claude/skills/<name>/SKILL.md` |
 | Command | `commands/<name>.md` | `.claude/commands/<name>.md` |
 | Agent | `agents/<name>.md`, or the skill's `agents/` folder | `.claude/agents/<name>.md` |
-| Hook | `hooks/hooks.json` and the script it starts | the repository's settings |
+| Hook | `hooks/hooks.json`, or the file the `hooks` field of `.claude-plugin/plugin.json` names, and the script it starts | the repository's settings |
 | Instruction file | none | `CLAUDE.md` or `AGENTS.md` at the root |
 
 The repository's own layout wins over this table: read its instruction file first.
