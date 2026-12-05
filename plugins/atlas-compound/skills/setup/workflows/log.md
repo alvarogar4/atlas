@@ -51,6 +51,8 @@ The switch is read by a hook of this plugin at every event, so it takes effect a
 
 When the log was turned on, run `{CONFIG} copies`. It lists, per agent, the enabled copies of this plugin when an agent runs two or more (two marketplaces, a user and a project install, an old version next to a new one), and which copy logs: each event is logged once, by the newest copy, and the others step aside. When it prints a `warning`, say it to the user with the copies it lists, and suggest switching off or uninstalling the ones they do not use. Do not switch one off yourself. A copy loaded with `--plugin-dir` is not in any agent's records, so it is not listed.
 
+The copies decide each on its own, from what it reads, so a few cases still log an event twice or not at all. Say them when the user has two copies: a `--plugin-dir` copy next to an installed one logs too (twice); in Antigravity every copy in its plugin folders counts, switched on or not, because where it records that is not known, so a newer copy that is switched off but left in place silences the others (uninstall it instead); and Codex is taken to run the newest version in its cache of each marketplace.
+
 When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. The `analytics` skill reads the log.
 
 ### 4. Offer the native hook
