@@ -752,8 +752,7 @@ def identity(target, entry_text: str, entry_meta) -> tuple:
             if fold(part)[0] not in public:
                 name(part, "a part of the git user name" + (", and an ordinary word" if plain else ""), "review" if plain else "block")
 
-    tags = {cc.machine(), cc.machine_from_hostname(), socket.gethostname().split(".")[0], (entry_meta or {}).get("machine")}
-    for tag in sorted(t for t in tags if t and t.lower() not in public):  # a tag of digits only is a tag too
+    for tag in machine_tags(public, entry_meta):  # a tag of digits only is a tag too
         if re.search(r"[\d_-]", tag):   # an identifier: wherever it stands, also inside a longer name
             words.append((word_pattern(tag, strict=False), "machine", "the name of a machine", "block", False))
         else:
@@ -765,6 +764,20 @@ def identity(target, entry_text: str, entry_meta) -> tuple:
             if len(part) >= 4 and part.lower() not in public | COMMON and not part.isdigit():
                 words.append((word_pattern(part, strict=True), "folder", "a folder name of the working path", "context", True))
     return names, words
+
+
+def machine_tags(public: set, entry_meta) -> list:
+    """This machine's tags (configured, from the host name) and the one the entry records."""
+    tags = {cc.machine(), cc.machine_from_hostname(), socket.gethostname().split(".")[0], (entry_meta or {}).get("machine")}
+    return sorted(t for t in tags if t and t.lower() not in public)
+
+
+def ref_tag_hits(refs: list, target, entries: list) -> list:
+    """A machine tag that is one whole part of a branch name, split on `/`, `-`, `_` and `.`:
+    `feedback/12-laptop-fix` names the machine `laptop`, which the word rules miss there."""
+    tags = {t.lower() for meta, _ in entries or [(None, "")] for t in machine_tags(public_names(target), meta)}
+    return [Hit(label, "machine", part, "the name of a machine") for label, ref in refs
+            for part in re.split(r"[/._-]+", ref) if part.lower() in tags]
 
 
 def link_hits(where, text: str, target, blocked: list, review: list) -> None:
@@ -1476,7 +1489,7 @@ def cmd_push(a) -> int:
             + [f"    +{line}" for line in added.splitlines()]
     blocked, review = scrub_entries(messages, target, entries, [])
     more = scrub_entries(content, target, entries, None)
-    blocked, review = blocked + more[0], review + more[1]
+    blocked, review = unique(blocked + more[0] + ref_tag_hits([("branch", branch)], target, entries)), review + more[1]
     print_hits(blocked, review)
     if blocked:
         raise Stop(f"the commits hold {len(blocked)} thing(s) that must not leave this computer (listed above, by "
@@ -1552,7 +1565,7 @@ def cmd_pr(a) -> int:
     # The title and the body exactly as they are sent: each issue closed once, nothing else closed.
     blocked, review = scrub_entries([("title", title), (None, body)], target, entries, issues)
     refs = scrub_entries([("head", head), ("base", base)], target, entries, None)  # both are sent to gh too
-    blocked, review = blocked + refs[0], review + refs[1]
+    blocked, review = unique(blocked + refs[0] + ref_tag_hits([("head", head), ("base", base)], target, entries)), review + refs[1]
     print_hits(blocked, review)
     if blocked:
         raise Stop(f"the pull request text holds {len(blocked)} thing(s) that must not leave this computer or "

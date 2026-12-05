@@ -42,7 +42,7 @@ The issue, the commits and the pull request carry nothing private. A tool checks
 
 ## Configuration
 
-Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an absolute `ATLAS_CONFIG` path names; a relative one is refused): one `KEY=value` per line, no comment after a value. `/atlas-compound:setup` writes these keys, one at a time, and no instruction file or agent settings file is read or changed.
+Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `ATLAS_CONFIG` path starting with `/` names; any other, a `~` path included, is refused): one `KEY=value` per line, no comment after a value. `/atlas-compound:setup` writes these keys, one at a time, and no instruction file or agent settings file is read or changed.
 
 | Key | What it holds |
 | --- | --- |

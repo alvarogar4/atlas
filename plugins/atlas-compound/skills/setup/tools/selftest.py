@@ -99,6 +99,8 @@ def main():
             locked.chmod(0o600)
         os.environ["ATLAS_CONFIG"] = "atlas.env"
         raises(cc.ConfigError, lambda: cc.read_key("ATLAS_MACHINE"), "a relative ATLAS_CONFIG is refused, as the hook ignores it")
+        os.environ["ATLAS_CONFIG"] = "~/atlas.env"
+        raises(cc.ConfigError, lambda: cc.read_key("ATLAS_MACHINE"), "a literal ~ in ATLAS_CONFIG is refused, as the hook ignores it")
         os.environ["ATLAS_CONFIG"] = str(cfg)
 
         # Writing: one line changes, the rest stays; --add appends once.

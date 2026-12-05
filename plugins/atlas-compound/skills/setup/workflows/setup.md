@@ -62,7 +62,7 @@ When it is not set, propose the default from `show`, and offer a shorter one the
 {CONFIG} set ATLAS_MACHINE <tag>
 ```
 
-A tag is lower-case letters, digits, `-` or `_`, at most 32 characters. It never appears in an issue or a pull request. Changing it later starts a new folder: what was written under the old tag stays there.
+A tag is lower-case letters, digits, `-` or `_`, at most 32 characters. It never appears in an issue or a pull request. Give it a letter: a tag of digits only also blocks that number wherever it stands in an issue or a pull request, a `Closes #<n>` line included. Changing it later starts a new folder: what was written under the old tag stays there.
 
 ### 4. Data folder
 

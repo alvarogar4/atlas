@@ -94,3 +94,7 @@ What the tool does not guard against, because it comes from your own setup or fr
 - A merge of a signed tag: the merge commit carries the tag's text in a header the check does not read.
 - Another session that commits to a reused worktree between the push and the cleanup: the cleanup can delete the branch that holds that commit.
 - A teammate who moves the remote branch between the push and the pull request: the pull request shows the branch as it is then.
+- Another program that changes an issue body file between the user's OK and the send, in a recovery with `gh issue edit --body-file`: `gh` sends the file as it is then.
+- A worktree you made by hand at `improve`'s own temporary path (`<folder>/change` under `${TMPDIR:-/tmp}`), on a branch that matches the issue: `improve` takes it for its own, goes on from it and removes it with its branch after the push.
+- The preview before a push to a repository that is not private lists the lines each commit adds, not the lines it removes or a change of a file's mode: a commit that only does those shows its file names and no line.
+- `improve`'s first reads of `origin` (`ls-remote`, `fetch`) go to the address a `url.<base>.insteadOf` rule makes of it, before the push gate compares that address with the one written: a read, which sends nothing private.

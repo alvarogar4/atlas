@@ -43,12 +43,13 @@ class ConfigError(Exception):
 
 
 def config_path() -> Path:
-    """The config file. A relative ATLAS_CONFIG is refused: it would name another file in every
-    folder, and the log hook ignores it."""
-    path = Path(os.environ.get("ATLAS_CONFIG") or Path.home() / ".config" / "atlas" / ".env").expanduser()
-    if not path.is_absolute():
-        raise ConfigError(f"ATLAS_CONFIG={os.environ.get('ATLAS_CONFIG')!r}: use an absolute path")
-    return path
+    """The config file. An ATLAS_CONFIG that does not start with `/` is refused, a literal `~`
+    included: a relative path would name another file in every folder, and the log hook ignores
+    both."""
+    raw = os.environ.get("ATLAS_CONFIG")
+    if raw and not raw.startswith("/"):
+        raise ConfigError(f"ATLAS_CONFIG={raw!r}: use an absolute path")
+    return Path(raw) if raw else Path.home() / ".config" / "atlas" / ".env"
 
 
 def _exists(path: Path) -> bool:

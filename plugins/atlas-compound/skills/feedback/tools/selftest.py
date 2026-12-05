@@ -1159,6 +1159,13 @@ def main():
         out = run("push", "--worktree", str(wt), "--branch", "feedback/2-zeppelin-list", "--entry", str(pending), **fenv)
         git(wt, "branch", "-m", branch)
         check((out.returncode, bool(re.search(r"branch\s+word\s+zeppelin", out.stdout)), sent()), (1, True, []), "push: a private name in the branch name stops it")
+        config("kestrel")
+        git(wt, "branch", "-m", "feedback/2-kestrel-list")
+        out = run("push", "--worktree", str(wt), "--branch", "feedback/2-kestrel-list", "--entry", str(pending), **fenv)
+        git(wt, "branch", "-m", branch)
+        config()
+        check((out.returncode, bool(re.search(r"branch\s+machine\s+kestrel", out.stdout)), sent()), (1, True, []),
+              "push: a letters-only machine tag as one part of the branch name stops it")
         config()
         # A repository that is not private waits for the user's OK to exactly these commits.
         gh_state(reset=True, visibility="PUBLIC")
@@ -1205,6 +1212,13 @@ def main():
                       "--title", "tidy: keep nested items", "--body-file", str(body))
             check((out.returncode, "NOT OPENED:" in out.stdout, "machine" in out.stdout, calls()), (1, True, True, []),
                   f"pr: the machine tag in {ref} is refused before gh is called")
+        config("kestrel")  # a tag of letters only, as a part of an ordinary branch name
+        for ref, name in (("--head", "feedback/12-kestrel-fix"), ("--base", "release.KESTREL_2")):
+            out = run("pr", "--worktree", str(wt), "--base", "main", "--head", branch, ref, name, "--entry", str(pending),
+                      "--title", "tidy: keep nested items", "--body-file", str(body))
+            check((out.returncode, "NOT OPENED:" in out.stdout, "machine" in out.stdout, calls()), (1, True, True, []),
+                  f"pr: a letters-only machine tag as one part of {ref} is refused before gh is called")
+        config()
         git(market, "config", "url.git@github.com:someone-else/fork.git.insteadOf", "git@github.com:example-owner/market.git")
         out = open_pr("--entry", str(pending), "--title", "tidy: keep nested items", "--body-file", str(body))
         git(market, "config", "--remove-section", "url.git@github.com:someone-else/fork.git")
