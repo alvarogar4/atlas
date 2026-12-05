@@ -444,6 +444,16 @@ def main():
         check(json.loads(run("copies").stdout), {"copies": {}, "warning": None}, "copies: a copy switched off does not count")
         done = subprocess.run([sys.executable, "-I", str(alone / "compound_config.py"), "copies"], env=env, capture_output=True, text=True)
         check((done.returncode, json.loads(done.stdout)), (0, {"copies": {}, "warning": None}), "copies: skills alone have no hook to compare")
+        # Run from a copy in Codex's cache: its own marketplace is listed too (the hook skips only itself, setup lists all).
+        codex = tmp / "codex-home"
+        cached = codex / "plugins" / "cache" / "m1" / "atlas-compound" / mine
+        shutil.copytree(me, cached, ignore=shutil.ignore_patterns("target", "__pycache__", ".compound"))
+        shutil.copytree(newer, codex / "plugins" / "cache" / "m2" / "atlas-compound" / "99.0.0")
+        (codex / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n[plugins."atlas-compound@m2"]\nenabled = true\n')
+        done = subprocess.run([sys.executable, "-I", str(cached / "skills" / "setup" / "tools" / "compound_config.py"), "copies"],
+                              env=dict(env, CODEX_HOME=str(codex)), capture_output=True, text=True)
+        shown = json.loads(done.stdout)["copies"].get("codex", [])
+        check(sorted((c["version"], c["logs"]) for c in shown), [(mine, False), ("99.0.0", True)], "copies: from a Codex cache copy, both marketplaces")
         del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 

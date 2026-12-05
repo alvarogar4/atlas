@@ -606,10 +606,10 @@ def copies() -> dict:
         return {"copies": {}, "warning": None}
     sys.path.insert(0, str(plugin / "scripts"))
     import log_copies as lc
-    me, found = os.path.realpath(plugin), {}
+    found = {}
     for agent in ("claude", "codex", "antigravity"):
-        try:
-            listed = list(dict.fromkeys(lc.READERS[agent]({"cwd": os.getcwd()}, me)))
+        try:  # as no copy: the hook leaves out what it knows to be itself, setup lists every one
+            listed = list(dict.fromkeys(lc.READERS[agent]({"cwd": os.getcwd()}, "\0")))
         except Exception:  # what the hook cannot read counts as no copy there too
             listed = []
         if len(listed) < 2:
