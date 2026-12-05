@@ -932,6 +932,10 @@ def test_instructions(native: Path, tmp: Path):
     (home / ".codex" / "AGENTS.override.md").symlink_to(home / "key")  # a link to a file that is not a .md file
     for i in range(20):
         (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
+    for a in range(5):  # more folders than one walk lists: where it stops must match
+        for b in range(5):
+            (home / ".claude" / "rules" / "w" / f"a{a}" / f"b{b}").mkdir(parents=True)
+            (home / ".claude" / "rules" / "w" / f"a{a}" / f"b{b}" / "x.md").write_text(f"{a}{b}", encoding="utf-8")
     inner = home / "proj"  # a checkout in the home folder, with only AGENTS.md files
     (inner / ".claude").mkdir(parents=True)
     (inner / ".git").mkdir()

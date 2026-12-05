@@ -187,7 +187,7 @@ def python() -> str:
     for name in ("VERSION", "TABLE", "ENABLED"):
         const(f"RE_COPIES_{name}", "&str", rs(getattr(c, name).pattern))
     i = log_instructions
-    for name in ("FILES", "READ_MAX", "LEVELS", "LISTED", "DEPTH", "PATH_MAX"):
+    for name in ("FILES", "READ_MAX", "LEVELS", "LISTED", "DEPTH", "FOLDERS", "PATH_MAX"):
         const(f"INSTR_{name}", "usize", getattr(i, name))
     const("INSTR_MANAGED", "&[&str]", strs(i.MANAGED))
     const("RE_INSTR_POINTER", "&str", rs(i.POINTER.pattern))

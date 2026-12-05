@@ -54,8 +54,16 @@ fn walk(cwd: &str, stop: Option<&str>) -> Vec<String> {
     folders
 }
 
-/// `rules()`: the .md files of a rules folder, by name, with the folders below it to `depth` levels.
+/// `rules()`: the .md files of a rules folder, by name, with the folders below it to `depth` levels,
+/// at most INSTR_FOLDERS folders listed in all.
 fn rules(folder: &str, depth: usize) -> Vec<String> {
+    let mut budget = INSTR_FOLDERS;
+    walk_rules(folder, depth, &mut budget)
+}
+
+fn walk_rules(folder: &str, depth: usize, budget: &mut usize) -> Vec<String> {
+    if *budget == 0 { return vec![] }
+    *budget -= 1;
     let Ok(bytes) = os(folder) else { return vec![] };
     let Ok(dir) = std::fs::read_dir(as_os(&bytes)) else { return vec![] };
     let mut names: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| decode_utf8(e.file_name().as_bytes(), true)).collect();
@@ -64,7 +72,7 @@ fn rules(folder: &str, depth: usize) -> Vec<String> {
     let mut found = Vec::new();
     for name in names {
         let path = join(folder, &name);
-        if name.ends_with(".md") && isfile(&path) { found.push(path) } else if depth > 0 && isdir(&path) { found.extend(rules(&path, depth - 1)) }
+        if name.ends_with(".md") && isfile(&path) { found.push(path) } else if depth > 0 && isdir(&path) { found.extend(walk_rules(&path, depth - 1, budget)) }
     }
     found
 }

@@ -91,6 +91,7 @@ pub const INSTR_READ_MAX: usize = 1048576;
 pub const INSTR_LEVELS: usize = 64;
 pub const INSTR_LISTED: usize = 64;
 pub const INSTR_DEPTH: usize = 3;
+pub const INSTR_FOLDERS: usize = 16;
 pub const INSTR_PATH_MAX: usize = 300;
 pub const INSTR_MANAGED: &[&str] = &["/etc/claude-code/CLAUDE.md", "/Library/Application Support/ClaudeCode/CLAUDE.md"];
 pub const RE_INSTR_POINTER: &str = "gitdir:\\s*(.+?)[/\\\\]\\.git[/\\\\]worktrees[/\\\\]";

@@ -1738,6 +1738,20 @@ def test_instructions(tmp: Path):
             (repo / ".claude" / "rules" / f"n{i:02}.md").write_text(str(i), encoding="utf-8")
         check(len(li.found("claude", str(sub))), li.FILES, f"at most {li.FILES} files")
         check((li.found("claude", "relative"), li.found("nobody", str(sub)), li.found("claude", None)), ([], [], []), "no folder or no agent: nothing")
+        wide = home / "wide"  # 156 folders below a rules folder: the walk lists a few of them, not all
+        for a in range(5):
+            for b in range(5):
+                for c in range(5):
+                    (wide / ".claude" / "rules" / f"a{a}" / f"b{b}" / f"c{c}").mkdir(parents=True)
+        (wide / ".git").mkdir()
+        listed_dirs, real_listdir = [], os.listdir
+        try:
+            os.listdir = lambda path: listed_dirs.append(path) or real_listdir(path)
+            li.found("claude", str(wide))
+        finally:
+            os.listdir = real_listdir
+        check(len([d for d in listed_dirs if str(d).startswith(str(wide))]) <= li.FOLDERS, True,
+              f"a rules folder's walk lists at most {li.FOLDERS} folders")
         box = Box(tmp, "instr-hook")
         box.sh({"hook_event_name": "SessionStart", "session_id": "instr", "cwd": str(sub), "source": "startup"}, HOME=str(home))
         record = records(box.data)[0]

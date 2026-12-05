@@ -43,6 +43,7 @@ READ_MAX = 1 << 20    # bytes hashed of one file
 LEVELS = 64           # folders walked from the session's folder
 LISTED = 64           # entries of one rules folder looked at
 DEPTH = 3             # folders below a Claude Code rules folder
+FOLDERS = 16          # folders listed in the walk of one rules folder
 PATH_MAX = 300
 MANAGED = ("/etc/claude-code/CLAUDE.md", "/Library/Application Support/ClaudeCode/CLAUDE.md")
 POINTER = re.compile(r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]")
@@ -88,8 +89,13 @@ def walk(cwd: str, stop):
     return folders
 
 
-def rules(folder: str, depth: int = 0) -> list:
-    """The .md files of a rules folder, by name, with the folders below it to `depth` levels."""
+def rules(folder: str, depth: int = 0, budget: list = None) -> list:
+    """The .md files of a rules folder, by name, with the folders below it to `depth` levels, at
+    most FOLDERS folders listed in all (`budget` holds how many are left)."""
+    budget = [FOLDERS] if budget is None else budget
+    if budget[0] <= 0:
+        return []
+    budget[0] -= 1
     try:
         names = sorted(os.listdir(folder))[:LISTED]
     except (OSError, ValueError):
@@ -100,7 +106,7 @@ def rules(folder: str, depth: int = 0) -> list:
         if name.endswith(".md") and os.path.isfile(path):
             found.append(path)
         elif depth > 0 and os.path.isdir(path):
-            found += rules(path, depth - 1)
+            found += rules(path, depth - 1, budget)
     return found
 
 
