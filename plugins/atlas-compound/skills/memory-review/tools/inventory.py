@@ -7,9 +7,11 @@
 
 The default scope, and nothing else, is opened:
     global    ~/.claude/CLAUDE.md and ~/.claude/rules/**/*.md; ~/.codex/AGENTS.md, ~/.grok/AGENTS.md
-              and ~/.gemini/GEMINI.md when they exist
+              and ~/.gemini/GEMINI.md when they exist; Antigravity's ~/.gemini/AGENTS.md,
+              ~/.gemini/config/{GEMINI,AGENTS}.md and ~/.gemini/config/rules/*.md
     repo      CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md, AGENTS.md and .claude/rules/**/*.md at the
-              root of the repository that holds the current folder
+              root of the repository that holds the current folder; for Antigravity, GEMINI.md,
+              .agents/{AGENTS,GEMINI}.md, .agents/rules/*.md and .agent/rules/*.md there
     memory    ~/.claude/projects/<project>/memory/**/*.md of the current project
 
 Options (each one repeatable, except the switches):
@@ -68,6 +70,7 @@ MAX_PEERS = 20                   # other entries named next to one entry as the 
 ID_WIDTH = 6
 QUOTE = 120
 PREFIX = {"memory-index": "m", "memory": "m", "instructions": "i", "rules": "r"}
+ANTIGRAVITY_RULE = "Antigravity sessions, as the rule's `trigger` frontmatter says"
 MASK = "[secret removed]"
 
 HEADING = re.compile(r" {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
@@ -473,7 +476,7 @@ class Inventory:
         record["bytes"], record["lines"], record["sha256"] = len(data), len(lines), hashlib.sha256(data).hexdigest()
         front, body = frontmatter(lines)
         if front:
-            record["frontmatter"] = {k: v for k, v in front.items() if k in ("name", "description", "type", "modified", "paths")}
+            record["frontmatter"] = {k: v for k, v in front.items() if k in ("name", "description", "type", "modified", "paths", "trigger")}
         if record["kind"] == "rules" and "paths" in front:
             record["loads"], record["_every"] = "when a file that matches its `paths` is read", False
         part = None
@@ -568,6 +571,16 @@ class Inventory:
             self.add(path, "rules", "global", "every Claude Code session", every=True, walked=True)
         for folder, name, agent in ((".codex", "AGENTS.md", "Codex"), (".grok", "AGENTS.md", "Grok"), (".gemini", "GEMINI.md", "Gemini")):
             self.add(home() / folder / name, "instructions", "global", f"the global instruction file of {agent}")
+        # Antigravity: its other global instruction files, and its global rules, top level only.
+        gemini = home() / ".gemini"
+        for rel in ("AGENTS.md", "config/GEMINI.md", "config/AGENTS.md"):
+            self.add(gemini / rel, "instructions", "global", "every Antigravity session")
+        for path in self.top(gemini / "config" / "rules"):
+            self.add(path, "rules", "global", ANTIGRAVITY_RULE, walked=True)
+
+    def top(self, folder: Path) -> list:
+        """The .md files right inside a folder: Antigravity reads no subfolder of a rules folder."""
+        return [p for p in self.folder(folder) if p.parent == folder]
 
     def add_repo(self, root: Path, current: bool = False, named: bool = False):
         if not root.is_dir():
@@ -582,6 +595,12 @@ class Inventory:
                  ("because the repository has no CLAUDE.md" if alone else "only if the repository had no CLAUDE.md"), every=current and alone)
         for path in self.folder(root / ".claude" / "rules"):
             self.add(path, "rules", scope, loads, every=current, walked=True)
+        # Antigravity, which also reads AGENTS.md: its instruction files and rules folders (`.agent/rules` is the old name).
+        for rel in ("GEMINI.md", ".agents/AGENTS.md", ".agents/GEMINI.md"):
+            self.add(root / rel, "instructions", scope, "every Antigravity session in this repository")
+        for rules in (root / ".agents" / "rules", root / ".agent" / "rules"):
+            for path in self.top(rules):
+                self.add(path, "rules", scope, ANTIGRAVITY_RULE, walked=True)
 
     def add_memory(self, folder: Path, scope: str, current: bool = False, named: bool = False):
         if not folder.is_dir():

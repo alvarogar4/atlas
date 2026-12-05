@@ -2,7 +2,7 @@
 
 Where agents keep memory and instruction files, how much of each a session starts with, and what the inventory (`tools/inventory.py`) reads and never reads.
 
-The Claude Code facts here were checked against its documentation (`code.claude.com/docs/en/memory`, plus the pages on subagents and environment variables) on 2026-12-05, with Claude Code 2.1.337. Layouts change: when a path or a limit below no longer matches the documentation, trust the documentation and tell the user.
+The Claude Code facts here were checked against its documentation (`code.claude.com/docs/en/memory`, plus the pages on subagents and environment variables) on 2026-12-05, with Claude Code 2.1.337. The Antigravity paths come from its documentation alone (`antigravity.google/docs/rules`, checked 2026-12-05), not from a session. Layouts change: when a path or a limit below no longer matches the documentation, trust the documentation and tell the user.
 
 ## The default scope
 
@@ -13,16 +13,20 @@ The inventory reads these and nothing else. A path with no file is skipped witho
 | `~/.claude/CLAUDE.md` | instructions | Every Claude Code session |
 | `~/.claude/rules/**/*.md` | rules | Every Claude Code session. With a `paths` field in its frontmatter, only when a matching file is read |
 | `~/.codex/AGENTS.md`, `~/.grok/AGENTS.md`, `~/.gemini/GEMINI.md` | instructions | The global instruction file of that agent, listed when it exists |
+| `~/.gemini/AGENTS.md`, `~/.gemini/config/GEMINI.md`, `~/.gemini/config/AGENTS.md` | instructions | Every Antigravity session |
+| `~/.gemini/config/rules/*.md` | rules | Antigravity sessions, as the rule's `trigger` frontmatter says. Only the files at the top of the folder: Antigravity reads no subfolder. The `trigger` value is shown with the file |
 | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` at the repository's root | instructions | Every Claude Code session in that repository |
 | `AGENTS.md` at the repository's root | instructions | Other agents. Claude Code reads it only when it finds no `CLAUDE.md` |
 | `.claude/rules/**/*.md` in the repository | rules | As the global rules, in that repository |
+| `GEMINI.md`, `.agents/AGENTS.md`, `.agents/GEMINI.md` at the repository's root | instructions | Every Antigravity session in that repository |
+| `.agents/rules/*.md` and `.agent/rules/*.md` (its old name) in the repository | rules | As Antigravity's global rules, in that repository, top level only |
 | `~/.claude/projects/<project>/memory/MEMORY.md` | memory index | The first 200 lines or 25KB, whichever comes first, in every session of that project |
 | The other `.md` files in that memory folder | memory | Never by themselves: the agent opens one when the index makes it look relevant |
 
 - `~/.claude` is the folder `CLAUDE_CONFIG_DIR` names, when that variable is set.
 - "The repository" is the git working tree that holds the current folder, or the current folder when it is in no repository.
 - A file reached through a link is listed once, under the first path found, with its real file and the other paths that reach it. `~/.codex/AGENTS.md` as a link to `~/.claude/CLAUDE.md` is one file, not two.
-- A link is followed only to a `.md` file. A link found while listing a folder (a rules file, a memory file) is followed only when its real file sits in a folder of the scope: the Claude folder, the three other agents' folders, the repository, and every folder or file the user names. In no repository, the current folder's `.claude` folder stands in for the repository.
+- A link is followed only to a `.md` file. A link found while listing a folder (a rules file, a memory file) is followed only when its real file sits in a folder of the scope: the Claude folder, the three other agents' folders (`~/.gemini` holds Antigravity's), the repository, and every folder or file the user names. In no repository, the current folder's `.claude` folder stands in for the repository.
 - A rules folder or a memory folder that is itself a link to a place outside the scope is not listed, and a link to a folder inside a listed folder is never followed.
 - Each link that was not followed is reported as `skipped-link`, with where it leads and the option that adds it. Claude Code loads rules through links, so what is behind a skipped link still reaches a session: tell the user.
 

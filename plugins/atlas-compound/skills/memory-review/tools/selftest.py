@@ -315,8 +315,9 @@ def test_default_scope(at: dict):
     check({p for p in opened if p.startswith(str(at["tmp"]))}, {os.path.realpath(f["path"]) for f in result["files"]}, "files opened, by real path")
     never_opened(opened, "no link leads the inventory into a transcript, a settings file or the config")
     check({p for p in listed if p.startswith(str(at["tmp"]))},
-          {str(claude / "projects"), str(claude / "rules"), str(claude / "rules/web"), str(shop / ".claude/rules"), str(memory)},
-          "folders listed: no dot folder, no folder behind a link")
+          {str(claude / "projects"), str(claude / "rules"), str(claude / "rules/web"), str(shop / ".claude/rules"), str(memory),
+           str(at["home"] / ".gemini/config/rules"), str(shop / ".agents/rules"), str(shop / ".agent/rules")},
+          "folders listed: no dot folder, no folder behind a link (Antigravity's rules folders are looked for, and are not there)")
     text = json.dumps(result) + inv.table(result, entries=True)
     check((CANARY in text, "ATLAS_MACHINE" in text), (False, False), "nothing from outside the scope is printed")
     return result
@@ -782,6 +783,49 @@ def test_failures(at: dict):
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     check(peak < 1 << 20, True, "and holds no more of it in memory than the limit")
+
+
+def test_antigravity(at: dict):
+    """Antigravity's global and workspace instruction files and rules folders, top level only."""
+    home = at["tmp"] / "agy-home"
+    gemini = home / ".gemini"
+    write(gemini / "GEMINI.md", "- Reply in English.\n")
+    write(gemini / "AGENTS.md", "- Keep answers short.\n")
+    write(gemini / "config/GEMINI.md", "- Prefer the standard library.\n")
+    os.symlink("../AGENTS.md", gemini / "config/AGENTS.md")
+    write(gemini / "config/rules/tests.md", "---\ntrigger: always_on\n---\n- Run the tests before a commit.\n")
+    write(gemini / "config/rules/deep/nested.md", f"- {CANARY}: a rule in a subfolder, which Antigravity does not read.\n")
+    repo = home / "work/dock"
+    write(repo / "AGENTS.md", "- Build with `make`.\n")
+    write(repo / "GEMINI.md", "- The dock service listens on port 4020.\n")
+    write(repo / ".agents/AGENTS.md", "- Name branches after the ticket.\n")
+    write(repo / ".agents/GEMINI.md", "- Log in JSON.\n")
+    write(repo / ".agents/rules/style.md", "---\ntrigger: glob\n---\n- Two-space indents in YAML.\n")
+    write(repo / ".agents/rules/old/legacy.md", f"- {CANARY}: nested again.\n")
+    write(repo / ".agent/rules/release.md", "- Tag releases as vX.Y.Z.\n")
+    git(repo, "init", "-q", "-b", "main")
+    os.environ["HOME"] = str(home)
+    os.chdir(repo)
+    try:
+        result, opened, _ = collect()
+    finally:
+        os.environ["HOME"] = str(at["home"])
+    files = by_show(result)
+    check([(f["show"], f["kind"], f["loads"]) for f in result["files"]], [
+        ("~/.gemini/GEMINI.md", "instructions", "the global instruction file of Gemini"),
+        ("~/.gemini/AGENTS.md", "instructions", "every Antigravity session"),
+        ("~/.gemini/config/GEMINI.md", "instructions", "every Antigravity session"),
+        ("~/.gemini/config/rules/tests.md", "rules", inv.ANTIGRAVITY_RULE),
+        ("~/work/dock/AGENTS.md", "instructions", "other agents, and Claude Code because the repository has no CLAUDE.md"),
+        ("~/work/dock/GEMINI.md", "instructions", "every Antigravity session in this repository"),
+        ("~/work/dock/.agents/AGENTS.md", "instructions", "every Antigravity session in this repository"),
+        ("~/work/dock/.agents/GEMINI.md", "instructions", "every Antigravity session in this repository"),
+        ("~/work/dock/.agents/rules/style.md", "rules", inv.ANTIGRAVITY_RULE),
+        ("~/work/dock/.agent/rules/release.md", "rules", inv.ANTIGRAVITY_RULE)], "Antigravity's files, in order, each once")
+    check([a["show"] for a in files["~/.gemini/AGENTS.md"]["also"]], ["~/.gemini/config/AGENTS.md"], "a link between two of its files is one file")
+    check((files["~/.gemini/config/rules/tests.md"]["frontmatter"], files["~/work/dock/.agents/rules/style.md"]["frontmatter"]),
+          ({"trigger": "always_on"}, {"trigger": "glob"}), "a rule's trigger is kept")
+    check(sorted(p for p in opened if p.endswith(("nested.md", "legacy.md"))), [], "a rule in a subfolder of a rules folder is not read")
 
 
 def test_environment(at: dict):
@@ -1303,6 +1347,7 @@ def main():
             test_ids(at, first_ids)
             test_loaded_part(at)
             test_failures(at)
+            test_antigravity(at)
             test_environment(at)
             run = test_backup(at)
             test_run_folder(at, run)
