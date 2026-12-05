@@ -366,7 +366,8 @@ def entry_target(entry: Path) -> Target:
     found = []
     for root, _ in scope():
         listed = cc.catalog(root)
-        if (plugin is None or plugin in listed) and Path(os.path.realpath(cc.private_base(root))) == owner:
+        bases = {Path(os.path.realpath(base)) for base in cc.private_bases(root)}  # saved before setup named it, too
+        if (plugin is None or plugin in listed) and owner in bases:
             found.append(Target(listed[plugin] if plugin else root, root, plugin))
     if not found:
         raise Stop(f"{entry} is not a feedback entry of a checkout here: neither a configured checkout nor the one you are in "
@@ -467,7 +468,7 @@ def must_be_ignored(path: Path) -> None:
         raise OSError(f"git tracks {path}, so nothing private is written there")
     if ignored.returncode != 0:
         raise OSError(f"git does not ignore {path}, so a commit could take it: a rule of the checkout lets it through. "
-                      "Make git ignore the whole private folder (setup's .compound/.gitignore, or the state folder), then try again")
+                      "Make git ignore the whole private folder (.compound/.local/.gitignore, one line `*`, or the state folder), then try again")
 
 
 def _beside(path: Path, text: str) -> str:
@@ -1872,7 +1873,7 @@ def read_repo(root: Path, configured: bool, local: bool) -> dict:
     info = {"path": str(root), "configured": configured, "github": cc.github_repo(root), "github_error": None,
             "incomplete": False, "entries": [], "issue_only": [], "legacy": []}
     for plugin, source in targets:
-        for path in sorted(cc.private_dir(root, plugin, "feedback", create=False).glob("*/*.md")):
+        for path in sorted(p for folder in cc.private_dirs(root, plugin, "feedback") for p in folder.glob("*/*.md")):
             try:
                 meta, _, _ = parse_entry(path)
             except Stop:
@@ -2025,7 +2026,7 @@ def describe(folder: Path, prepare: bool) -> tuple:
         return lines, False
     private = cc.private_base(root)
     in_checkout = private.parent == root / ".compound"
-    where = ("in the checkout, kept out of git by .compound/.gitignore" if in_checkout else
+    where = ("in the checkout, kept out of git by its own .gitignore" if in_checkout else
              "the state folder: " + ("the checkout's root is a plugin folder" if any(f == root.resolve() for f in cc.catalog(root).values())
                                      else "no ATLAS_COMPOUND_REPO line names the checkout"))
     if prepare:  # the private folder must be one git never offers
@@ -2033,7 +2034,7 @@ def describe(folder: Path, prepare: bool) -> tuple:
             if in_checkout:
                 done = cc.prepare_local(root)
                 if done == "created":
-                    lines.append("  .compound/.gitignore written (one line, `.local/`): commit it (setup never commits)")
+                    lines.append("  .compound/.local/.gitignore written (one line, `*`): nothing to commit")
             cc.ensure_ignored(private)
             lines.append(f"  private data: {private}/ ({where})")
         except (cc.ConfigError, OSError, subprocess.SubprocessError) as exc:
@@ -2041,14 +2042,12 @@ def describe(folder: Path, prepare: bool) -> tuple:
             fine = False
     else:
         lines.append(f"  private data: {private}/ ({where})")
-        if in_checkout:
-            ignore = root / ".compound" / ".gitignore"
+        if in_checkout and private.is_dir():
             try:
                 cc.ensure_ignored(private)
             except (cc.ConfigError, OSError, subprocess.SubprocessError):
-                lines.append("  .compound/.gitignore: " + ("there, but git would still offer .local/ for a commit: it needs the line `.local/`"
-                             if ignore.is_file() else "missing (with your OK, setup writes it, one line `.local/`, for you to commit); "
-                             "feedback and evals refuse to save here until git ignores .compound/.local/"))
+                lines.append("  .compound/.local/.gitignore: git would still offer .local/ for a commit: it needs the one line `*`; "
+                             "feedback and evals refuse to save here until git ignores .compound/.local/")
     for name, source in sorted(cc.catalog(root).items()):
         if prepare and fine and not installed_copy(root):  # nothing is written for a checkout that already failed
             try:

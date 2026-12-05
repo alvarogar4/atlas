@@ -879,28 +879,34 @@ def main():
         out = run(*base, "--title", "X", ATLAS_CONFIG=str(tmp / "clients"))
         check((out.returncode, "CONFIG NOT READABLE" in out.stdout), (2, True), "a config that cannot be read stops the save")
         check((files() == before, calls()), (True, []), "none of those wrote a file or called gh")
-        out = run("save", "--repo", str(plain), "--title", "No remote here", "--body-file", str(issue), "--entry-file", str(private))
-        check((out.returncode, "NOT SAVED:" in out.stdout, ".compound/.gitignore" in out.stdout, sorted(p.name for p in plain.iterdir()), calls()),
-              (1, True, True, [".git"], []), "a configured checkout whose .compound/.local/ git would commit: NOT SAVED, nothing written")
-        check("  .compound/.gitignore: missing (with your OK, setup writes it" in run("check").stdout, True,
-              "check names the missing .compound/.gitignore of a configured checkout")
-        out = run("check", "--prepare", str(plain))
-        check((out.returncode, ".compound/.gitignore written (one line, `.local/`): commit it" in out.stdout,
-               (plain / ".compound/.gitignore").read_text(), sorted(p.name for p in (plain / ".compound").iterdir())),
-              (0, True, ".local/\n", [".gitignore"]), "check --prepare writes it, for the user to commit, and makes nothing else")
-        check("  .compound/.gitignore:" in run("check").stdout, False, "once there, check raises nothing about it")
-        (plain / ".compound/.gitignore").write_text("# emptied\n")
-        check("there, but git would still offer .local/" in run("check").stdout, True, "check names a .gitignore that does not ignore .local/")
-        check(run("check", "--prepare", str(plain)).returncode, 1, "and --prepare refuses it: NOT PREPARED")
-        (plain / ".compound/.gitignore").write_text(".local/\n")
-        gh_state(reset=True)
+        # A configured checkout with no rule for .compound/.local/: the save seals the folder itself (its own .gitignore,
+        # one line `*`), so there is nothing to commit and git sees nothing, whatever the checkout's own rules.
         out = run("save", "--repo", str(plain), "--title", "No remote here", "--body-file", str(issue), "--entry-file", str(private))
         draft = entry_of("No remote here", plain / ".compound/.local/_repo/feedback/box-a7")
-        check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"], calls()), (1, True, "draft", []),
-              "no GitHub remote: NOT SAVED, draft kept, gh never called")
         seen = subprocess.run(["git", "-C", str(plain), "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True,
                               env=cc.git_env()).stdout.splitlines()
-        check(seen, ["?? .compound/.gitignore"], "and git sees nothing of it: only the .gitignore setup wrote")
+        check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"], (plain / ".compound/.local/.gitignore").read_text(),
+               seen, calls()), (1, True, "draft", "*\n", [], []),
+              "a checkout with no ignore rule: the save seals .compound/.local/, NOT SAVED for the missing remote, the draft kept, git sees nothing")
+        check(".compound/.local/.gitignore:" in run("check").stdout, False, "check raises nothing about a sealed private folder")
+        (plain / ".compound/.local/.gitignore").write_text("# emptied\n")
+        check("git would still offer .local/" in run("check").stdout, True, "check names a .gitignore that no longer ignores .local/")
+        check(run("check", "--prepare", str(plain)).returncode, 1, "and --prepare refuses it: NOT PREPARED")
+        (plain / ".compound/.local/.gitignore").write_text("*\n")
+        # An entry saved while no config line named its checkout sits in the state folder: once the checkout is
+        # configured, `list` still shows it and the tools still take it as that checkout's.
+        later = tmp / "later"
+        later.mkdir()
+        git(later, "init", "-q", "-b", "main")
+        out = run("save", "--repo", str(later), "--title", "Saved before setup", "--body-file", str(issue), "--entry-file", str(private))
+        early = entry_of("Saved before setup", fallback(later) / "_repo/feedback/box-a7")
+        config("box-a7", f"ATLAS_COMPOUND_REPO={later}")
+        listed = json.loads(run("list", "--json", "--local").stdout)
+        paths = [e["path"] for repo in listed["repos"] if repo["path"] == str(later) for e in repo["entries"]]
+        out = run("mark", str(early), "--dismissed", "--reason", "seen")
+        check((paths, out.returncode, fb.parse_entry(early)[0]["status"]), ([str(early)], 0, "dismissed"),
+              "an entry saved before its checkout was configured: listed, and marked as that checkout's")
+        config()
         out = run("save", "--repo", str(market / "plugins"), "--title", "About the repository", "--body-file", str(issue),
                   "--entry-file", str(private))
         own = entry_of("About the repository", market / ".compound/.local/_repo/feedback/box-a7")
@@ -1667,7 +1673,7 @@ def main():
         for part in ("gh: installed and logged in to github.com", "machine: box-a7 (ATLAS_MACHINE)", f"- {market}\n  plugins: alpha, beta",
                      f"GitHub: {slug}, public (feedback shows the text and waits", f"- {lonely} (a local marketplace your Claude Code knows)",
                      f"a linked worktree of {market}", "lonely-one: no .compound/ yet", "not pinned: the state folder",
-                     f"private data: {market / '.compound/.local'}/ (in the checkout, kept out of git by .compound/.gitignore)"):
+                     f"private data: {market / '.compound/.local'}/ (in the checkout, kept out of git by its own .gitignore)"):
             check(part in text, True, f"check prints: {part[:48]}")
         check((out.returncode, str(home / "y") in text, (lonely / ".compound").exists()), (0, False, False),
               "check: read-only, and a marketplace that is not a folder is no candidate")
@@ -1703,8 +1709,8 @@ def main():
                 inside.mkdir()
             config("box-a7", f"ATLAS_COMPOUND_DATA={inside}")
             out = run("check", "--prepare", str(inside), cwd=tmp)
-            check((out.returncode, "NOT PREPARED" in out.stdout, "git does not ignore it" in out.stdout, "ready" in out.stdout), (1, True, True, False),
-                  f"check --prepare: a data folder that git would offer for a commit is refused ({name})")
+            check((out.returncode, "NOT PREPARED" in out.stdout, "inside the plugin folder" in out.stdout, "ready" in out.stdout), (1, True, True, False),
+                  f"check --prepare: a data folder in a plugin folder (a repository that is one plugin) is refused ({name})")
         config("box-a7", f"ATLAS_COMPOUND_REPO={other}")
         check("folders named" in run("check", cwd=tmp).stdout, False, "two checkouts named alike share no private folder: no warning")
         config()
