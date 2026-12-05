@@ -97,7 +97,8 @@ def gone_within(found, seconds: float) -> bool:
 
 def no_duckdb_left(folder: Path, label: str) -> None:
     """Fail when a DuckDB started from inside `folder` is still running, after killing it: no test
-    may leave one behind, passed or failed."""
+    may leave one behind, passed or failed. A watcher ends a moment after its query: 2 seconds of grace."""
+    gone_within(lambda: duckdb_left(folder), 2)
     left = duckdb_left(folder)
     for line in left:
         try:
