@@ -16,7 +16,7 @@ Two checks run before any text is posted, and they are two layers. The tool's ch
 
 ## The tool's check
 
-`feedback.py scrub <file>` runs it on any text. `save` runs it on the title and the body of the issue, and `push` on every commit of an improvement.
+`feedback.py scrub <file>` runs it on any text. `save` runs it on the title and the body of the issue, `push` on every commit of an improvement and `pr` on the title and the body of its pull request. Each checks the text exactly as it is sent, comments included.
 
 It blocks, with no flag to let an item through:
 
@@ -24,7 +24,7 @@ It blocks, with no flag to let an item through:
 | --- | --- |
 | `home-path` | A path into a home folder, in any letter case: a rooted path that starts with a `Users` or `home` folder, also under a drive mounted at `/mnt/<letter>/` and under `/var/`, then `/root/…`, `~/…`, `~name/…`, `$HOME/…`, `${HOME}/…`, `%USERPROFILE%\…`, `C:\Users\…`, a macOS temporary folder (`/var/folders/…`) and `/Volumes/…`. One path passes: `~/.config/atlas/…`, where this plugin's own config lives for everybody |
 | `email` | An email address written as one, except the reserved example domains and the one no-reply address an agent signs its commits with |
-| `secret` | Token shapes of common services (they start `ghp_`, `github_pat_`, `glpat-`, `sk-`, `sk_live_`, `sk_test_`, `xoxb-`, `AKIA`, `AIza`, `hf_`, `npm_`, `ntn_`, `ya29.`, `SG.` and the like), signed tokens, `Bearer` and `Authorization` values, private key headers, a value after a name that looks secret (`TOKEN=…`, `password: …`, `"apiKey": "…"`), a long opaque value after `KEY=` |
+| `secret` | Token shapes of common services (they start `ghp_`, `github_pat_`, `glpat-`, `sk-`, `sk_live_`, `sk_test_`, `xoxb-`, `AKIA`, `AIza`, `hf_`, `npm_`, `ntn_`, `ya29.`, `SG.` and the like), signed tokens, `Bearer` and `Authorization` values, private key headers, a value after a name that looks secret (`TOKEN=…`, `password: …`, `"apiKey": "…"`), a long opaque value after `KEY=`. A field named like a credential (a name that ends in `password`, `passwd`, `secret`, `token`, `api_key` or `credential`, or in one of them and `_key`, `_value` or `_id`) blocks with any value, however plain, when the value is quoted, when `=` follows the name with no space, or when the field stands alone on its line as YAML writes it. A number, `true`, `false`, `null`, a reference such as `${NAME}` and a placeholder such as `<your key>` or `…` are not values here |
 | `id` | A session or run id in the `8-4-4-4-12` form, a hexadecimal run of 32 characters or more such as a full commit SHA, an id that starts with `session_`, `msg_` and the like, and, with `--entry`, the session id that entry records |
 | `ip` | A network address, IPv4 or IPv6, written in full or shortened with `::`, except the loopback address. Four numbers after `v`, `version` or `release` are a version |
 | `url` | A link to anything that is not public code hosting, well-known public documentation or the one page an agent signs its pull requests with; any link that carries a user name; a link that cannot be read. A link starts with a scheme, with `www.` or with `//` |
@@ -79,7 +79,7 @@ If the generic sentence cannot be understood without the private detail, the det
 
 ## Pull requests, commits and branches
 
-The same two layers apply to everything `improve` sends out. The title and the body of the pull request go through `scrub --closes <n>`. The commits leave only through `feedback.py push`, which runs the tool's check on every commit that would be sent (its message, the lines it adds, the names of the files it touches) and on the branch name, so text that one commit adds and the next removes is still seen. It pushes only to the repository the change is for, never to its default branch and never by force, and when that repository is not private it first shows what would go out and waits for the user's OK to exactly those commits.
+The same two layers apply to everything `improve` sends out. The commits leave only through `feedback.py push`, which runs the tool's check on every commit that would be sent (its message, the lines it adds, the names of the files it touches) and on the branch name, so text that one commit adds and the next removes is still seen. A file that cannot be read as text (binary, UTF-16 or another encoding, or shown as binary by a `.gitattributes` rule) stops the push, because git would send its whole content unchecked. It pushes only to the repository the change is for, and refuses when a `url.<base>.insteadOf` or `pushInsteadOf` rule of the git configuration would send it elsewhere. It never pushes to the default branch, never by force, and sends no tag and no submodule. The pull request opens only through `feedback.py pr`, which checks its title and body, with exactly one `Closes #<n>` line per issue, and sends that text and no other. When the repository is not private, each of the two first shows what would go out and waits for the user's OK to exactly that.
 
 A commit carries the git identity the user configured, the author's and the committer's name and email, like any commit they push. The tool shows that identity before a push to a repository that is not private. It does not block it and does not change it.
 

@@ -21,6 +21,7 @@ Run `{TOOL} list --json`. It returns one object per repository (`path` is its ch
 | No argument | Every entry on this machine with `status` `pending` whose issue is open, and every `issue_only` item with `mine` true, in every repository |
 | An issue number or link | That issue. Find it in the list for its entry. A bare number that fits several repositories: ask which one |
 | The path of an entry | That entry and its issue |
+| The file name of an entry, without its folder | The entry in the list whose `path` ends with that name, and its issue. When several match (two repositories, or two machines), ask which one |
 
 An `issue_only` item with `mine` false was filed by someone else, or GitHub did not say who you are logged in as. Never take one on your own: anyone can file an issue with the marker in a public repository. Show the user each of them (number, title, who filed it, link) and ask which ones, if any, to work on. **Stop and wait.** In a team's repository a colleague's feedback arrives this way: the user picks it, and you go on with it like any other item. The same holds when the user's request names such an issue: say who filed it before you start.
 
@@ -65,7 +66,7 @@ git -C <checkout> worktree list
 
 In the checkout (`path` from the list), read what governs a change, before you propose one:
 
-- its `CLAUDE.md` or `AGENTS.md`, and `CONTRIBUTING.md` when there is one: layout, style, the checks to run before a pull request, whether a change needs a version bump;
+- its `CLAUDE.md` or `AGENTS.md`, and `CONTRIBUTING.md` when there is one: layout, style, the checks to run before a pull request, and how a plugin's version is bumped;
 - its pull request template (`.github/pull_request_template.md`), when there is one;
 - its recent history, for the form of branch names and commit messages: `git -C <checkout> log --oneline -15`.
 
@@ -98,15 +99,15 @@ work="$tmp/change"
 git -C <checkout> worktree add -b <branch> "$work" "origin/$base"
 ```
 
-`$tmp` holds everything this item needs outside the repository: the worktree and, later, the pull request text.
+`$tmp` is the folder `mktemp -d` made in this run. It holds the worktree and, later, the pull request text, and it is the only folder the cleanup in step 8 removes whole.
 
 Name the branch as the repository's history does. Without a convention there, use `feedback/<issue number>-<a few words of the issue title>`, for example `feedback/12-keep-nested-bullets`. The name comes from the issue's public text, never from the entry.
 
-When step 2 found a branch an earlier run left, use it instead of a new one:
+When step 2 found a branch an earlier run left, use it instead of a new one. Make `$tmp` with `mktemp -d` all the same, for the pull request text, then:
 
-- a worktree of that run still has the branch checked out: work there. That worktree is `$work` and the folder above it is `$tmp`;
-- the branch is local and no worktree has it: `git -C <checkout> worktree add "$work" <branch>`;
-- the branch is only on the remote: `git -C <checkout> worktree add -b <branch> "$work" "origin/<branch>"`.
+- a worktree of that run still has the branch checked out: work there. Set `$work` to its path. Never set `$tmp` to the folder above it: that folder was not made by this run and may hold other work;
+- the branch is local and no worktree has it: `git -C <checkout> worktree add "$work" <branch>`, with `work="$tmp/change"`;
+- the branch is only on the remote: `git -C <checkout> worktree add -b <branch> "$work" "origin/<branch>"`, with `work="$tmp/change"`.
 
 Read what the branch already changed (`git -C "$work" log -p "origin/$base..HEAD"` and `git -C "$work" status --short`) before you add to it.
 
@@ -118,7 +119,8 @@ Work only inside the worktree.
 2. **Remove the cause.** When the feedback is "stop doing X", delete or rewrite the lines that produce X. Do not add a "do not X" beside them.
 3. **Fix it everywhere.** Search the repository for the same instruction or pattern in other skills, commands, agents and reference files (`grep -rn "<pattern>" "$work"`), and apply the same fix to every copy. List the files you changed for this reason in the pull request.
 4. **Keep the private half out.** No quote, name, path or example from the entry goes into the change. Invent a neutral example when one is needed.
-5. **Follow the repository's rules.** When they ask for a version bump, bump each plugin's version once in each pull request that changes it, however many items that pull request holds. Run the checks the rules name. A check that fails is fixed before anything is pushed, or the item stops here and is reported as failed.
+5. **Bump the version.** Raise the patch version (`1.4.2` → `1.4.3`) of each plugin the change touches, once per pull request however many items it holds: an installed plugin updates only when its version changes. The version usually lives in the plugin's `.claude-plugin/plugin.json`. When the repository's rules say where else it lives, or that a change is not bumped, follow them.
+6. **Follow the repository's rules.** Run the checks the rules name. A check that fails is fixed before anything is pushed, or the item stops here and is reported as failed.
 
 ### 7. Check the texts, push and open the pull request
 
@@ -132,34 +134,33 @@ Closes #<n>
 
 One such line per issue this pull request fixes, and no closing keyword anywhere else in the title or the body: write `(see #<n>)` for any other reference.
 
-Check the pull request text:
+Check the pull request text first:
 
 ```bash
 {TOOL} scrub "$tmp/pr.md" --title "<pull request title>" --repo <checkout> --closes <n> [--entry <entry>]
 ```
 
-Exit code 0 is a pass, 1 means blocked items to rewrite, 2 means the check did not run and nothing may be pushed. Pass `--entry` when this machine has the entry: the check then also knows the working folder, the machine and the session the feedback came from. Judge each `check these` line. Then read the title, the body, the commit messages, the branch name and the diff (`git -C "$work" diff "origin/$base..HEAD"`) against `{SKILL_DIR}/../feedback/reference/privacy.md`, row by row.
+Exit code 0 is a pass, 1 means blocked items to rewrite, 2 means the check did not run and nothing may be pushed. Pass `--entry` when this machine has the entry, once for each entry the pull request fixes: the check then also knows the working folder, the machine and the session each one came from. Judge each `check these` line. Then read the title, the body, the commit messages, the branch name and the diff (`git -C "$work" diff "origin/$base..HEAD"`) against `{SKILL_DIR}/../feedback/reference/privacy.md`, row by row.
 
-Then hand the branch to the tool. It is the only way a branch leaves: never run `git push` yourself.
+Then hand the branch and the pull request to the tool. It is the only way either leaves: never run `git push` or `gh pr create` yourself.
 
 ```bash
 {TOOL} push --worktree "$work" --branch <branch> --entry <entry>
+{TOOL} pr --worktree "$work" --base "$base" --head <branch> --title "<pull request title>" --body-file "$tmp/pr.md" --entry <entry>
 ```
 
-Without the entry on this machine, pass `--repo <checkout> --issue <n>` in place of `--entry <entry>`. The tool runs its check on every commit after `origin/$base` (the message, the lines it adds, the names of the files it touches) and on the branch name, requires every push address of `origin` to be the repository the change is for, refuses the default branch, and pushes that one commit to that one branch, never by force.
+Repeat `--entry` for every entry the pull request fixes. For an item without an entry on this machine, add `--issue <n>`, and when no item of the pull request has an entry here, pass `--repo <checkout>` in place of `--entry`. `push` runs its check on every commit after `origin/$base` (the message, the lines it adds, the names of the files it touches) and on the branch name, refuses a file it cannot read as text, requires every push address of `origin` to be the repository the change is for, with no url rewrite rule in between, refuses the default branch, and pushes that one commit to that one branch: no force, no tag, no submodule. `pr` checks the title and the body (one `Closes #<n>` line per issue, no other closing keyword), and opens the pull request in that repository with exactly that text. Run `pr` after `push` has said `pushed:`.
 
 | The tool says | Do |
 | --- | --- |
-| `pushed:` | Open the pull request |
-| `NOT PUSHED:` with a list under `blocked` | Rewrite the commits in the worktree (`git commit --amend`, or a new branch from `origin/$base` with the clean change) and run `push` again. Every commit is sent, so a later commit that takes the text out does not help. No flag lets an item through: when one is a false alarm that the change needs as it is, show the user the line and ask how to word it. **Stop and wait.** |
-| `NOT PUSHED: waiting for the user's OK` | The repository is not private, or its visibility could not be read. Show the user what the tool printed (the repository, the branch, the commits, the files, the identity the commits carry) and the title and body of the pull request. **Stop and wait.** After their OK, run the same command with `--public-ok <code>`, the code the tool printed. The code stands for exactly those commits: after any change to them the tool prints a new one, and you show the user again |
-| Any other `NOT PUSHED:` | Nothing was pushed. Report the reason the tool gave and keep the worktree (step 8) |
+| `pushed:` | Run `pr` |
+| `opened:` with the link | Step 8 |
+| `NOT PUSHED:` or `NOT OPENED:` with a list under `blocked` | Rewrite the commits in the worktree (`git commit --amend`, or a new branch from `origin/$base` with the clean change), or the title and the body, and run the command again. Every commit is sent, so a later commit that takes the text out does not help. No flag lets an item through: when one is a false alarm that the change needs as it is, show the user the line and ask how to word it. **Stop and wait.** |
+| `NOT PUSHED: waiting for the user's OK` | The repository is not private, or its visibility could not be read. Run `pr` now, without a code: it checks the text and waits too, and prints its own code (it does not need the branch on GitHub for that). Show the user what both printed: the repository, the branch, the commits, the files, the identity the commits carry, and the title and body of the pull request. **Stop and wait.** After their OK to all of it, run `push` with `--public-ok <code>`, the code `push` printed, and then `pr` with `--public-ok <code>`, the code `pr` printed. Each code stands for exactly what was shown: after any change the tool prints a new one, and you show the user again |
+| `NOT OPENED: waiting for the user's OK` alone | The commits are pushed and the pull request text waits. Show the user the title and the body. **Stop and wait.** Then run `pr` with the code it printed |
+| Any other `NOT PUSHED:` or `NOT OPENED:` | Nothing was sent by that command. Report the reason the tool gave and keep the worktree (step 8) |
 
-Open the pull request against the default branch. Never merge it:
-
-```bash
-gh pr create -R <owner/name> --head <branch> --base "$base" --title "<title>" --body-file "$tmp/pr.md"
-```
+The pull request goes against the default branch, and nobody merges it but the user.
 
 ### 8. Record and clean up
 
@@ -171,15 +172,17 @@ When this machine has the item's entry, in its own machine folder:
 
 An entry that came from another machine is not changed here: the tool refuses, and that machine records it later. For an item without an entry there is nothing to record: the `Closes` line links the pull request to the issue.
 
-The tool reads the pull request on GitHub first, and refuses one that is in another repository or does not close the entry's issue.
+The tool reads the pull request on GitHub first, and refuses one that is in another repository or for which GitHub lists no closing reference to the entry's issue (the `Closes #<n>` line makes one). Then the entry stays pending, and the tool says why.
 
-Remove the worktree, the local branch, which now lives on the remote, and the temporary folder:
+Remove the worktree, the local branch, which now lives on the remote, and the folder this run made, in this order, each only when the one before worked:
 
 ```bash
-git -C <checkout> worktree remove "$work"
-git -C <checkout> branch -D <branch>
-rm -r "$tmp"
+git -C <checkout> worktree remove "$work" &&
+  git -C <checkout> branch -D <branch> &&
+  rm -r "$tmp"
 ```
+
+`git worktree remove` is the only way the worktree goes, a reused one included: it refuses when the worktree holds changes that are not committed. When any of the three fails, stop there. Remove nothing by hand, and tell the user what git said and the paths that are left. `rm -r` takes `$tmp`, the folder `mktemp -d` made in this run, and nothing else.
 
 When a step failed after commits were made and before they were pushed, keep the worktree and tell the user its path. Remove all three in every other case.
 
@@ -198,12 +201,12 @@ Under the table: the items you skipped and why, the version bumps, the checks yo
 A run that stopped halfway leaves a worktree in a temporary folder and a branch in the checkout. `git -C <checkout> worktree list` shows the first, `git -C <checkout> branch --list "feedback/*"` the second. Step 2 finds the branch and step 5 goes on from it. To clear them instead:
 
 ```bash
-git -C <checkout> worktree remove --force <path of the worktree>
+git -C <checkout> worktree remove <path of the worktree> &&
+  git -C <checkout> branch -D <branch>
 git -C <checkout> worktree prune
-git -C <checkout> branch -D <branch>
 ```
 
-`prune` forgets a worktree whose folder is already gone. Then remove the temporary folder that held it. A branch with commits that were never pushed holds work: ask before you delete it. **Stop and wait.**
+`git worktree remove` refuses a worktree with changes that are not committed: show the user `git -C <path of the worktree> status --short` and ask. `prune` forgets a worktree whose folder is already gone. Leave the folder that held the worktree alone: this run did not make it, and it may hold other work. A branch with commits that were never pushed holds work: ask before you delete it. **Stop and wait.**
 
 ## An item that needs no change
 

@@ -26,6 +26,8 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py
 
 A line that starts `CONFIG NOT READABLE`: report it and stop.
 
+`{CHECK}` exits non-zero when a configured line cannot be used: `NOT A CHECKOUT` (git sees no repository in that folder) or `MISSING` (the folder does not exist). Report the line, and offer to fix or remove that `ATLAS_COMPOUND_REPO` line in step 2.
+
 Tell the user what is set and what is missing, in a few lines. When everything is set, say so, and ask whether they want to change anything.
 
 ### 2. Plugin source checkouts

@@ -3,10 +3,12 @@
     uv run --no-project --quiet python -I feedback.py save (--plugin NAME | --repo PATH | both) --title TEXT
         --body-file ISSUE.md --entry-file PRIVATE.md [--category NAME] [--dry-run] [--public-ok CODE]
     uv run --no-project --quiet python -I feedback.py save --resume ENTRY [--title TEXT] [--body-file ISSUE.md] [--public-ok CODE]
-    uv run --no-project --quiet python -I feedback.py scrub FILE [--title TEXT] [--entry ENTRY]
+    uv run --no-project --quiet python -I feedback.py scrub FILE [--title TEXT] [--entry ENTRY]...
         [--plugin NAME] [--repo PATH] [--closes NUMBER]... [--no-closing]
     uv run --no-project --quiet python -I feedback.py push --worktree DIR --branch NAME
-        (--entry ENTRY | --repo PATH [--issue NUMBER]) [--public-ok CODE]
+        (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE]
+    uv run --no-project --quiet python -I feedback.py pr --worktree DIR --base BRANCH --head BRANCH --title TEXT
+        --body-file PR.md (--entry ENTRY... | --repo PATH) [--issue NUMBER]... [--public-ok CODE]
     uv run --no-project --quiet python -I feedback.py list [--json] [--local]
     uv run --no-project --quiet python -I feedback.py mark ENTRY (--applied --pr URL | --dismissed --reason TEXT)
     uv run --no-project --quiet python -I feedback.py check [PATH]... [--candidates] [--prepare]
@@ -19,9 +21,14 @@ save    Both halves or nothing counts as saved: the private entry in the target'
 scrub   The pattern check on text that is about to leave the computer. Exit 0 clean (words to
         review may be listed), 1 blocked, 2 could not run.
 push    The gate for the commits of an improvement: every commit's message, added lines and file
-        names pass the scrub, every push address is the target repository, and a repository that
-        is not private waits for the user's OK (exit 3, with a code). Then it pushes that one
-        commit to that one branch, never by force. Anything else ends in `NOT PUSHED:`.
+        names pass the scrub (a file that cannot be read as text stops it), every push address
+        is the target repository and no url rewrite rule changes it, and a repository that is
+        not private waits for the user's OK (exit 3, with a code). Then it pushes that one commit
+        to that one branch: no force, no tag, no submodule. Anything else ends in `NOT PUSHED:`.
+pr      The gate for the pull request: the title and the body pass the scrub and close each
+        issue once, and a repository that is not private waits for the user's OK to that
+        repository, base, head, title and body (exit 3, with a code). Then it opens the pull
+        request with exactly that text. Anything else ends in `NOT OPENED:`.
 list    Entries by status for every configured checkout and the current repository, open issues
         that carry the marker and have no entry here (with who filed them), and legacy entries.
         Read-only. --local asks GitHub nothing.
@@ -60,7 +67,8 @@ MARKER = "atlas-compound-feedback"
 MARKER_RE = re.compile(r"<!--\s*" + MARKER + r":\s*([0-9a-f]{8})\s*-->")
 MARKER_ANY = re.compile(r"<!--\s*" + MARKER + r"\b.*?-->", re.S)  # any form of it, to take out of a pasted text
 BODY_BEGIN, BODY_END = "<!-- issue-body:begin -->", "<!-- issue-body:end -->"
-CATEGORIES = ("missing-context", "wrong-approach", "skipped-step", "unclear-instruction", "tool-misuse", "other")
+CATEGORIES = ("missing-context", "wrong-pattern", "missing-check", "unclear-instruction", "tool-misuse", "other")
+RENAMED = {"wrong-approach": "wrong-pattern", "skipped-step": "missing-check"}  # names an entry may hold from before
 STATUSES = ("draft", "pending", "applied", "dismissed")
 FIELDS = ("id", "status", "created", "machine", "plugin", "repo", "category", "title", "issue_url", "issue_number",
           "pr", "applied", "dismissed", "reason")
@@ -387,10 +395,28 @@ def parse_entry(path: Path):
     return meta, private, issue_body
 
 
+def must_be_ignored(path: Path) -> None:
+    """Refuse a file under .local/ that git could commit: tracked, or covered by no ignore rule.
+    The folder may be ignored while a rule lets this very path through (`!.local/feedback/`), so
+    git is asked about the path itself."""
+    if not cc.inside_checkout(path):
+        return
+    ignored = git_run(path.parent, "check-ignore", "--no-index", "-q", "--", str(path))
+    tracked = git_run(path.parent, "ls-files", "--", str(path))
+    if ignored is None or ignored.returncode not in (0, 1) or tracked is None or tracked.returncode != 0:
+        raise OSError(f"git did not say whether it ignores {path}, so nothing private is written there")
+    if tracked.stdout.strip():
+        raise OSError(f"git tracks {path}, so nothing private is written there")
+    if ignored.returncode != 0:
+        raise OSError(f"git does not ignore {path}, so a commit could take it: a rule of the checkout lets it through. "
+                      f"Make git ignore all of {cc.LOCAL}/, then try again")
+
+
 def _beside(path: Path, text: str) -> str:
     """Write text to a private temp file beside `path`, synced to disk, and return its name."""
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=".entry.")
     try:
+        must_be_ignored(Path(name))
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
             f.flush()
@@ -405,6 +431,7 @@ def _beside(path: Path, text: str) -> str:
 def write_new(path: Path, text: str) -> None:
     """Create an entry whole or not at all, and never replace one that is there
     (FileExistsError): written beside it, synced, then given its name with a hard link."""
+    must_be_ignored(path)
     name = _beside(path, text)
     try:
         os.link(name, path)
@@ -414,6 +441,7 @@ def write_new(path: Path, text: str) -> None:
 
 def rewrite(path: Path, text: str) -> None:
     """Replace an entry whole: written beside it and renamed into place."""
+    must_be_ignored(path)
     name = _beside(path, text)
     try:
         os.replace(name, path)
@@ -436,6 +464,7 @@ def entry_name(meta: dict, title: str) -> str:
 def locked(folder: Path):
     """One writer at a time per machine folder: a second save, --resume or mark waits here, then
     reads the state the first one left."""
+    must_be_ignored(folder / ".lock")
     fd = os.open(folder / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -509,6 +538,20 @@ HARD = [
     ("ip", r"(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}(?![\w:])", "a network address"),
 ]
 HARD = [(rule, re.compile(pattern), why) for rule, pattern, why in HARD]
+# A field named like a credential holds a credential, whatever it looks like: a quoted key, an
+# assignment, a key that starts a line (YAML, an env file), or a key followed by a quoted value.
+QUOTED = r"(\"[^\"\n]*\"|'[^'\n]*')"
+VALUE = r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s,;}\]'\"`]+)"
+# The field's name ends with the credential word (`access_token`, `secret_key`), never with a
+# plural or a longer word (`output_tokens`, `secretary`).
+FIELD_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|credential)(?:[_-]?(?:key|value|id))?(?![A-Za-z0-9])"
+FIELD = [re.compile(p, re.I) for p in (
+    r"\b" + FIELD_NAME + r"[\"']?\s*[:=]\s*" + QUOTED,                 # "password": "…", password = "…", token: '…'
+    r"\b" + FIELD_NAME + r"=" + VALUE,                                 # password=…, as a shell or an env file writes it
+    r"^[ \t>*-]*" + FIELD_NAME + r"\s*:[ \t]*" + VALUE + r"[ \t]*$",   # password: … alone on its line, as YAML writes it
+)]
+# A number, a reference, a placeholder: not a credential (`max_tokens: 1024`, `${TOKEN}`, `<your key>`, `…`)
+NOT_LITERAL = re.compile(r"(?i)-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+")
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 VERSION_BEFORE = re.compile(r"(?i)(?:\bv|\b(?:version|ver\.?|release)\s+)\Z")
 HEX = r"[0-9A-Fa-f]{1,4}"
@@ -771,6 +814,12 @@ def line_hits(where, line: str, target, words: list, sessions: list, blocked: li
     for rule, pattern, why in HARD:
         for m in pattern.finditer(line):
             blocked.append(Hit(where, rule, m.group(), why))
+    for pattern in FIELD:
+        for m in pattern.finditer(line):
+            value = m.group(1)
+            value = (value[1:-1] if value[:1] in "\"'" and len(value) > 1 else value).strip()
+            if value and not NOT_LITERAL.fullmatch(value):
+                blocked.append(Hit(where, "secret", m.group().strip(), "a value in a field named like a credential"))
     for value in sessions:
         if value.lower() in line.lower():
             blocked.append(Hit(where, "id", value, "the session id the entry records"))
@@ -824,7 +873,6 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_met
     names, words = identity(target, entry_text, entry_meta)
     sessions = session_ids(entry_text)
     for label, text in parts:
-        text = MARKER_ANY.sub("", text)
         for number, line in enumerate(text.splitlines(), 1):
             line_hits(label or number, line, target, words, sessions, blocked, review)
         name_hits(label, text, names, private, blocked, review)
@@ -840,6 +888,16 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_met
         for ref in sorted(wanted):
             if f"Closes {ref}" not in lines or found.count(ref) != 1:
                 blocked.append(Hit("closing", "closing", ref, f"needs exactly one line `Closes {ref}`"))
+    return unique(blocked), unique(review)
+
+
+def scrub_entries(parts: list, target, entries: list, closes=None):
+    """scrub() once for each entry's private context (an empty one when there is none), the hits
+    of all together: a text that leaves for several entries is checked against each of them."""
+    blocked, review = [], []
+    for meta, private in entries or [(None, "")]:
+        more = scrub(parts, target, private, closes, meta)
+        blocked, review = blocked + more[0], review + more[1]
     return unique(blocked), unique(review)
 
 
@@ -881,6 +939,11 @@ def approval(*parts: str) -> str:
     return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()[:8]
 
 
+def sent_body(body: str, ident: str) -> str:
+    """The body of an issue exactly as it is sent: the text, then the entry's marker."""
+    return f"{body}\n\n<!-- {MARKER}: {ident} -->\n"
+
+
 def issue_text(title: str, body: str) -> tuple:
     title, body = (title or "").strip(), MARKER_ANY.sub("", body or "").strip()
     if not title or "\n" in title or not body:
@@ -890,12 +953,18 @@ def issue_text(title: str, body: str) -> tuple:
 
 def scrubbed(title: str, body: str, target: Target, private: str, meta: dict) -> list:
     """The review items of an issue text; Stop when something in it must not leave."""
-    blocked, review = scrub([("title", title), (None, body)], target, private, entry_meta=meta)
+    blocked, review = scrub([("title", title), (None, sent_body(body, meta["id"]))], target, private, entry_meta=meta)
     if blocked:
         print_hits(blocked, review)
         raise Stop(f"the issue text holds {len(blocked)} thing(s) that must not leave this computer (listed above). "
                    "Nothing was written and no issue was created. Rewrite them, then run save again.", 1)
     return review
+
+
+def observed(private: str) -> bool:
+    """Whether the private text holds an `## Observation` section with the user's words in it."""
+    said = re.search(r"(?ms)^## Observation[ \t]*\n(.*?)(?=^## |\Z)", private)
+    return bool(said and re.sub(r"[\s>*_`-]", "", said.group(1)))
 
 
 def cmd_save(a) -> int:
@@ -909,8 +978,7 @@ def cmd_save(a) -> int:
     target = resolve_target(a.plugin, a.repo)
     private = read_file(a.entry_file, "private entry")
     title, body = issue_text(a.title, read_file(a.body_file, "issue text"))
-    said = re.search(r"(?ms)^## Observation[ \t]*\n(.*?)(?=^## |\Z)", private)
-    if private.lstrip().startswith("---") or not said or not re.sub(r"[\s>*_`-]", "", said.group(1)):
+    if private.lstrip().startswith("---") or not observed(private):
         raise Stop("the private entry is the body only, with an `## Observation` section that holds the user's "
                    "words: the tool writes the frontmatter", 2)
     meta = {"id": secrets.token_hex(4), "status": "draft", "created": now(), "machine": cc.machine(),
@@ -965,13 +1033,10 @@ def resume(a) -> int:
         if not target.slug:
             raise Stop(f"{target.root} has no GitHub remote named origin, so the issue of {entry} can neither be "
                        f"created nor checked. Left behind: the entry, as it was. Add the remote, then: save --resume {entry}", 1)
-        if meta.get("repo") and meta["repo"].lower() != target.slug.lower():
-            raise Stop(f"{entry} was written for {meta['repo']}, and the checkout's origin is now {target.slug}. Nothing "
-                       "was sent. Point origin back at the repository the entry names, or save the feedback again for "
-                       "the new one.", 1)
+        same_repository(meta, entry, target, unset_ok=True)
         LEFT[:] = [f"Left behind: the entry {entry}. Run save --resume {entry} again: it looks for the issue by its id."]
         if meta.get("status") == "pending":
-            return recheck(meta, private, body, entry, target)
+            return recheck(a, meta, private, body, entry, target)
         if meta.get("status") != "draft" or not re.fullmatch(r"[0-9a-f]{8}", str(meta.get("id", ""))):
             raise Stop(f"{entry} is {meta.get('status') or 'not a draft'}: only a draft can be finished", 2)
         title, body = issue_text(a.title or meta.get("title"), read_file(a.body_file, "issue text") if a.body_file else body)
@@ -1021,7 +1086,7 @@ def create(a, meta: dict, title: str, body: str, private: str, entry: Path, targ
                    f"now. {kept} After the user's OK to exactly that: {again} --public-ok {code}", 3)
     with tempfile.TemporaryDirectory() as tmp:
         body_file = Path(tmp) / "issue.md"
-        body_file.write_text(f"{body}\n\n<!-- {MARKER}: {meta['id']} -->\n", encoding="utf-8")
+        body_file.write_text(sent_body(body, meta["id"]), encoding="utf-8")
         try:
             out = gh("issue", "create", "-R", target.slug, "--title", title, "--body-file", str(body_file))
         except GhTimeout as exc:
@@ -1072,15 +1137,20 @@ def link(meta: dict, title: str, body: str, private: str, entry: Path, target: T
     return saved(back, entry, target, "saved")
 
 
-def recheck(meta: dict, private: str, body: str, entry: Path, target: Target) -> int:
+def recheck(a, meta: dict, private: str, body: str, entry: Path, target: Target) -> int:
     """--resume on an entry that says it is saved: both halves are read again. A link that GitHub
     does not confirm is taken out, so the next --resume looks for the issue by its id."""
+    if not observed(private):
+        raise Stop(f"{entry} says it is saved, and its private half holds no `## Observation` with the user's words. "
+                   "Left behind: the entry and its issue, as they were. Write the observation into the entry, then run "
+                   f"save --resume {entry} again.", 1)
     number = str(meta.get("issue_number", ""))
-    home = ISSUE_URL.match(meta.get("issue_url") or "")
+    home = ISSUE_URL.fullmatch(meta.get("issue_url") or "")
     try:
-        if not number.isdigit() or not home or home.group(1).lower() != target.slug.lower():
-            raise Stop(f"the entry {entry} links {meta.get('issue_url') or 'nothing'}, which is no issue of {target.slug}", 1)
-        confirmed(meta, entry, target, number)
+        if not number.isdigit() or not home or home.group(1).lower() != target.slug.lower() or home.group(2) != number:
+            raise Stop(f"the entry {entry} links {meta.get('issue_url') or 'nothing'} as issue #{number or '?'}, which is "
+                       f"not that issue of {target.slug}", 1)
+        issue = confirmed(meta, entry, target, number)
     except Unreachable:
         raise
     except Stop as exc:
@@ -1089,6 +1159,11 @@ def recheck(meta: dict, private: str, body: str, entry: Path, target: Target) ->
         meta["status"] = "draft"
         rewrite(entry, render_entry(meta, private, body))
         raise Stop(f"{exc} The wrong link was taken out and the entry is a draft again.", 1) from exc
+    posted_title, posted_body = issue_text(issue.get("title"), issue.get("body"))
+    given = issue_text(a.title or posted_title, read_file(a.body_file, "issue text") if a.body_file else posted_body)
+    if given != (posted_title, posted_body):
+        raise Stop(f"{entry} is saved already, and its issue #{number} carries another text than the one given. The issue "
+                   "is what was posted, so nothing was changed. To change the wording, edit the issue on GitHub.", 1)
     return saved(meta, entry, target, "already saved")
 
 
@@ -1100,6 +1175,46 @@ def saved(meta: dict, entry: Path, target: Target, word: str) -> int:
     return 0
 
 
+def same_repository(meta: dict, entry: Path, target: Target, unset_ok: bool = False) -> None:
+    """The checkout's repository is still the one the entry was written for: an origin that now
+    names another repository never receives what belongs to the first."""
+    if not target.slug:
+        raise Stop(f"{target.root} has no GitHub remote named origin, so nothing about {entry} can be sent or checked. "
+                   "Left behind: the entry, as it was.", 1)
+    recorded = meta.get("repo") or ""
+    if (recorded or not unset_ok) and recorded.lower() != target.slug.lower():
+        raise Stop(f"{entry} was written for {recorded or 'no repository'}, and the checkout's origin is now {target.slug}. "
+                   "Nothing was sent. Point origin back at the repository the entry names, or save the feedback again "
+                   "for the new one.", 1)
+
+
+def entry_issue(meta: dict, entry: Path, target: Target) -> int:
+    """The number of the entry's issue, once its recorded link is an issue of the target with that number."""
+    number = str(meta.get("issue_number", ""))
+    home = ISSUE_URL.fullmatch(meta.get("issue_url") or "")
+    if not number.isdigit() or not home or home.group(1).lower() != target.slug.lower() or home.group(2) != number:
+        raise Stop(f"{entry} links {meta.get('issue_url') or 'no issue'} as issue #{number or '?'}, which is not that issue "
+                   f"of {target.slug}: nothing was sent. Run save --resume {entry} to check its link.", 1)
+    return int(number)
+
+
+def load_entries(values: list) -> tuple:
+    """(target, [(entry, meta, private)]) for the entries named on a command line: every one is
+    an entry of the same repository, and that repository is the one each was written for."""
+    target, found = None, []
+    for value in values:
+        entry = Path(value).expanduser().resolve()
+        here = entry_target(entry)
+        meta, private, _ = parse_entry(entry)
+        same_repository(meta, entry, here)
+        if target is not None and here.root != target.root:
+            raise Stop(f"{entry} belongs to {here.slug} ({here.root}), and {found[0][0]} to {target.slug} ({target.root}): "
+                       "one text goes to one repository", 2)
+        target = target or here
+        found.append((entry, meta, private))
+    return target, found
+
+
 # --- scrub, mark ---------------------------------------------------------------------------
 
 def cmd_scrub(a) -> int:
@@ -1109,11 +1224,14 @@ def cmd_scrub(a) -> int:
         parts = [(None, read_file(a.file, "text"))]
         if a.title:
             parts.insert(0, ("title", a.title))
-        meta, entry_text = None, ""
-        if a.entry:
-            meta, entry_text, _ = parse_entry(Path(a.entry).expanduser().resolve())
-        target = resolve_target(a.plugin, a.repo) if a.plugin or a.repo else None
-        blocked, review = scrub(parts, target, entry_text, [] if a.no_closing else a.closes, meta)
+        target, found = load_entries(a.entry) if a.entry else (None, [])
+        if a.plugin or a.repo:
+            named = resolve_target(a.plugin, a.repo)
+            if target is not None and named.root != target.root:
+                raise Stop(f"the entries belong to {target.root}, not to {named.root}", 2)
+            target = named
+        entries = [(meta, private) for _, meta, private in found]
+        blocked, review = scrub_entries(parts, target, entries, [] if a.no_closing else a.closes)
     except (Stop, cc.ConfigError) as exc:
         print(f"NOT RUN: {exc}", file=sys.stderr)
         return 2
@@ -1135,22 +1253,24 @@ def cmd_mark(a) -> int:
             m = PR_URL.match(a.pr or "")
             if not m:
                 raise Stop("--applied needs --pr with the address of the pull request (https://github.com/<owner>/<name>/pull/<n>)", 2)
-            number = str(meta.get("issue_number", ""))
-            if meta["status"] not in ("pending", "applied") or not number.isdigit():
+            if meta["status"] not in ("pending", "applied"):
                 raise Stop(f"{entry} is a {meta['status']} entry: only a pending one, with its issue, can be applied", 1)
-            if not target.slug or m.group(1).lower() != target.slug.lower():
-                raise Stop(f"that pull request is in {m.group(1)}, and this entry belongs to {target.slug or 'a checkout with no GitHub remote'}", 1)
+            same_repository(meta, entry, target)
+            number = entry_issue(meta, entry, target)
+            if m.group(1).lower() != target.slug.lower():
+                raise Stop(f"that pull request is in {m.group(1)}, and this entry belongs to {target.slug}", 1)
             try:
-                pr = json.loads(gh("pr", "view", m.group(2), "-R", target.slug, "--json", "number,url,body,closingIssuesReferences"))
-                closes = {str(ref.get("number")) for ref in pr.get("closingIssuesReferences") or []}
+                pr = json.loads(gh("pr", "view", m.group(2), "-R", target.slug, "--json", "number,url,closingIssuesReferences"))
+                closes = {str(ref.get("url") or "").lower().rstrip("/") for ref in pr.get("closingIssuesReferences") or []}
                 home = PR_URL.match(pr.get("url") or "")
             except (GhError, ValueError, AttributeError) as exc:
                 raise Stop(f"pull request #{m.group(2)} of {target.slug} could not be read ({exc}): the entry was not marked", 1) from exc
             if not home or home.group(1).lower() != target.slug.lower():
                 raise Stop(f"pull request #{m.group(2)} is not one of {target.slug}: the entry was not marked", 1)
-            if number not in closes and not re.search(rf"(?im)^[ \t]*closes #{number}[ \t]*$", pr.get("body") or ""):
-                raise Stop(f"pull request #{m.group(2)} of {target.slug} does not close issue #{number}, the issue of this "
-                           "entry: the entry was not marked", 1)
+            if meta["issue_url"].lower().rstrip("/") not in closes:
+                raise Stop(f"GitHub lists no closing reference from pull request #{m.group(2)} to issue #{number} of "
+                           f"{target.slug} ({meta['issue_url']}), the issue of this entry: the entry stays {meta['status']}. "
+                           f"The pull request needs the line `Closes #{number}` in its body.", 1)
             meta.update(status="applied", pr=home.group().rstrip("/"), applied=now())
         else:
             if not (a.reason or "").strip():
@@ -1163,33 +1283,120 @@ def cmd_mark(a) -> int:
     return 0
 
 
-# --- push: the gate for an improvement's commits -------------------------------------------
+# --- push and pr: the gates for an improvement ----------------------------------------------
 
 def masked(text: str) -> str:
     """git's own words, without a credential an address may hold."""
     return re.sub(r"://[^/@\s]*@", "://", text or "")
 
 
-def cmd_push(a) -> int:
-    work = Path(a.worktree).expanduser().resolve()
-    if git(work, "rev-parse", "--show-toplevel") is None:
-        raise Stop(f"{work} is not a git work tree", 2)
+def git_bytes(folder: Path, *args: str):
+    """The raw output of one git command, or None when it fails: file content is not always text."""
+    try:
+        out = subprocess.run(["git", "--no-optional-locks", "-C", str(folder), *args], capture_output=True, timeout=60,
+                             env=cc.git_env(), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout if out.returncode == 0 else None
+
+
+def outgoing(a) -> tuple:
+    """(target, [(meta, private)], issue numbers) for push and pr: the entries and their issues,
+    plus the issues given with --issue (items without an entry on this machine); or a
+    repository and the issues given with it."""
     if bool(a.entry) == bool(a.repo):
-        raise Stop("push needs --entry ENTRY or --repo PATH (one of them)", 2)
-    meta, private = None, ""
+        raise Stop(f"{a.command} needs --entry ENTRY (once per entry) or --repo PATH, one of them", 2)
     if a.entry:
-        entry = Path(a.entry).expanduser().resolve()
-        target = entry_target(entry)
-        meta, private, _ = parse_entry(entry)
-    else:
-        target = resolve_target(None, a.repo)
+        target, found = load_entries(a.entry)
+        issues = [entry_issue(meta, entry, target) for entry, meta, _ in found]
+        issues += [n for n in a.issue or [] if n not in issues]
+        return target, [(meta, private) for _, meta, private in found], issues
+    target = resolve_target(None, a.repo)
     if not target.slug:
-        raise Stop(f"{target.root} has no GitHub remote named origin: there is nowhere to push", 2)
+        raise Stop(f"{target.root} has no GitHub remote named origin: there is nowhere to send this", 2)
+    return target, [], list(a.issue or [])
+
+
+def work_tree(value: str, target: Target) -> Path:
+    top = git(Path(value).expanduser().resolve(), "rev-parse", "--show-toplevel")
+    if top is None:
+        raise Stop(f"{Path(value).expanduser().resolve()} is not a git work tree", 2)
+    work = Path(top)  # the top of the work tree: every path git is asked about is relative to it
     if cc.main_checkout(work) != target.root:
         raise Stop(f"{work} is not a work tree of {target.root}, the checkout this change is for", 2)
-    branch = a.branch
-    if git(work, "check-ref-format", "--branch", branch) is None or branch.startswith("-") or ":" in branch:
-        raise Stop(f"`{branch}` is not a branch name", 2)
+    return work
+
+
+def branch_name(work: Path, name: str) -> str:
+    if git(work, "check-ref-format", "--branch", name or "-") is None or name.startswith("-") or ":" in name:
+        raise Stop(f"`{name}` is not a branch name", 2)
+    return name
+
+
+def commit_changes(work: Path, sha: str) -> tuple:
+    """(file names, added lines) of one commit against its first parent. Stop when a file it
+    adds or changes cannot be read as text: git would send its whole content unchecked."""
+    short = sha[:7]
+    raw = git_bytes(work, "show", "--format=", "--raw", "-z", "--no-renames", "--no-abbrev", "-m", "--first-parent", sha)
+    if raw is None:
+        raise Stop(f"git could not show commit {short}: nothing was pushed", 1)
+    fields, names, added = raw.split(b"\0"), [], []
+    for head, path in zip(fields[0::2], fields[1::2]):
+        info = head.decode("ascii", "replace").lstrip(":").split()
+        if len(info) != 5:
+            raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
+        _, mode, _, blob, status = info
+        try:
+            name = path.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Stop(f"commit {short} touches a file whose name is not UTF-8 text ({path!r}): nothing was pushed", 1) from None
+        names.append(name)
+        if status.startswith("D"):
+            continue
+        why = None
+        content = git_bytes(work, "cat-file", "blob", blob) if mode != "160000" else None
+        if mode == "160000":
+            why = "a submodule, whose content is in another repository"
+        elif content is None:
+            why = "git could not read it"
+        elif b"\0" in content:
+            why = "binary content, or a text encoding such as UTF-16"
+        else:
+            try:
+                content.decode("utf-8")
+            except UnicodeDecodeError:
+                why = "it is not UTF-8 text"
+        if why is None:
+            patch = git_bytes(work, "-c", "core.quotePath=false", "show", "--format=", "--unified=0", "--no-color",
+                              "--no-ext-diff", "--no-textconv", "-m", "--first-parent", sha, "--", f":(top,literal){name}")
+            lines = patch.decode("utf-8", "replace").split("\n") if patch is not None else None
+            start = next((n for n, line in enumerate(lines or []) if line.startswith("@@")), None)
+            if lines is None:
+                why = "git could not show its change"
+            elif start is None and any(line.startswith(("Binary files ", "GIT binary patch")) for line in lines):
+                why = "git shows it as binary (a gitattributes rule)"
+            elif start is not None:
+                added += [line[1:] for line in lines[start:] if line.startswith("+")]  # hunk lines: `+++x` adds `++x`
+        if why:
+            raise Stop(f"commit {short} adds or changes {name}, which cannot be checked as text ({why}). Git would send "
+                       "its whole content unchecked, so nothing was pushed. Take that file out of the commits, or ask the "
+                       "user how to ship it.", 1)
+    return names, "\n".join(added)
+
+
+def rewrite_rules(work: Path) -> list:
+    """The prefixes of every url.<base>.insteadOf and pushInsteadOf rule git sees here, from
+    every scope of its configuration."""
+    out = git_run(work, "config", "-z", "--get-regexp", r"^url\..*\.(insteadof|pushinsteadof)$")
+    if out is None or out.returncode not in (0, 1):
+        raise Stop("git could not list the url rewrite rules of its configuration: nothing was pushed", 1)
+    return [item.partition("\n")[2] for item in out.stdout.split("\0") if item.partition("\n")[2]]
+
+
+def cmd_push(a) -> int:
+    target, entries, issues = outgoing(a)
+    work = work_tree(a.worktree, target)
+    branch = branch_name(work, a.branch)
     current = git(work, "branch", "--show-current") or ""
     if current not in (branch, ""):
         raise Stop(f"the work tree is on `{current}`, not on `{branch}`", 2)
@@ -1210,20 +1417,17 @@ def cmd_push(a) -> int:
     for sha in shas:
         short = sha[:7]
         message = git(work, "show", "-s", "--format=%B", sha)
-        diff = git(work, "show", "--format=", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "-m",
-                   "--first-parent", sha)
-        names = git(work, "show", "--format=", "--name-only", "-m", "--first-parent", sha)
         who = git(work, "show", "-s", "--format=author %an <%ae>%ncommitter %cn <%ce>", sha)
-        if None in (message, diff, names, who):
+        if None in (message, who):
             raise Stop(f"git could not show commit {short}: nothing was pushed", 1)
-        added = "\n".join(line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
+        names, added = commit_changes(work, sha)
         messages.append((f"{short} message", message))
-        content += [(f"{short} files", names), (f"{short} diff", added)]
+        content += [(f"{short} files", "\n".join(names)), (f"{short} diff", added)]
         subjects.append(f"{short} {message.splitlines()[0] if message else ''}")
-        files += [n for n in names.splitlines() if n and n not in files]
+        files += [n for n in names if n not in files]
         people += [p for p in who.splitlines() if p not in people]
-    blocked, review = scrub(messages, target, private, [], meta)
-    more = scrub(content, target, private, None, meta)
+    blocked, review = scrub_entries(messages, target, entries, [])
+    more = scrub_entries(content, target, entries, None)
     blocked, review = blocked + more[0], review + more[1]
     print_hits(blocked, review)
     if blocked:
@@ -1231,17 +1435,22 @@ def cmd_push(a) -> int:
                    "commit). Nothing was pushed. Every commit is sent, so a later commit that takes the text out again "
                    "does not help: rewrite the commits, then run push again.", 1)
 
-    # 2. Where it would go: every push address of origin must be the target repository.
+    # 2. Where it would go: every push address of origin is the target repository, and no rule
+    # of the git configuration turns the address handed to git push into another one.
     urls = [u for u in (git(work, "remote", "get-url", "--push", "--all", "origin") or "").splitlines() if u]
     if not urls or any((cc.github_slug(u) or "").lower() != target.slug.lower() for u in urls):
         raise Stop(f"a push address of `origin` is not {target.slug}: nothing was pushed. Look at `git remote -v` and "
                    "at pushurl and pushInsteadOf in the git configuration.", 1)
     urls = list(dict.fromkeys(urls))
+    prefixes = rewrite_rules(work)
+    if any(url.startswith(p) for url in urls for p in prefixes):
+        raise Stop(f"a url.<base>.insteadOf or pushInsteadOf rule of the git configuration rewrites the push address of "
+                   f"{target.slug}, so git would send the commits to the address that rule names. Nothing was pushed. "
+                   "Look at `git config --show-origin --get-regexp '^url\\.'`.", 1)
 
     # 3. What the user is shown, and the code that stands for their OK to exactly that.
     print(f"repository: {target.slug} ({seen})")
-    number = a.issue or (meta or {}).get("issue_number")
-    print(f"branch: {branch} (new commits after {base})" + (f", for issue #{number}" if number else ""))
+    print(f"branch: {branch} (new commits after {base})" + (f", for {', '.join(f'issue #{n}' for n in issues)}" if issues else ""))
     print("commits:\n" + "\n".join(f"  {s}" for s in subjects))
     print("files:\n" + "\n".join(f"  {f}" for f in files))
     print("identity the commits carry, as git is configured (sent with them, like any commit you push):\n"
@@ -1254,16 +1463,72 @@ def cmd_push(a) -> int:
                    f"the user may read it.{stale} Show the user the lines above. After the user's OK to exactly that: "
                    f"push again with --public-ok {code}", 3)
 
-    # 4. That commit, to that branch of that repository, and never by force.
+    # 4. That commit, to that branch of that repository: no force, no tag, no submodule.
     if git(work, "rev-parse", "--verify", "HEAD^{commit}") != head:
         raise Stop("the work tree got a new commit while it was checked: nothing was pushed. Run push again.", 1)
     LEFT[:] = [f"A push to {target.slug} had started: look at the branch `{branch}` there."]
     for url in urls:
-        out = git_run(work, "push", "--", url, f"{head}:refs/heads/{branch}", timeout=300)
+        out = git_run(work, "push", "--no-follow-tags", "--recurse-submodules=no", "--", url, f"{head}:refs/heads/{branch}",
+                      timeout=300)
         if out is None or out.returncode != 0:
             why = masked((out.stderr or out.stdout).strip().splitlines()[-1]) if out is not None and (out.stderr or out.stdout).strip() else "git did not answer"
             raise Stop(f"git push to {target.slug} failed ({why[:300]}). Nothing was forced.", 1)
     print(f"pushed: {branch} to {target.slug} ({len(shas)} commit(s), head {head[:7]})")
+    return 0
+
+
+def cmd_pr(a) -> int:
+    target, entries, issues = outgoing(a)
+    if not issues:
+        raise Stop("pr needs the issue it closes: --entry ENTRY, or --repo PATH with --issue NUMBER", 2)
+    work = work_tree(a.worktree, target)
+    base, head = branch_name(work, a.base), branch_name(work, a.head)
+    title = (a.title or "").strip()
+    if not title or "\n" in title:
+        raise Stop("the pull request needs a title on one line", 2)
+    body = read_file(a.body_file, "pull request text")
+    if head == base:
+        raise Stop(f"the pull request would merge `{head}` into itself", 2)
+
+    # The title and the body exactly as they are sent: each issue closed once, nothing else closed.
+    blocked, review = scrub_entries([("title", title), (None, body)], target, entries, issues)
+    print_hits(blocked, review)
+    if blocked:
+        raise Stop(f"the pull request text holds {len(blocked)} thing(s) that must not leave this computer or "
+                   "must change (listed above). Nothing was opened: rewrite them, then run pr again.", 1)
+    seen, default = repo_info(target.slug)
+    if not default:
+        raise Stop(f"GitHub did not name the default branch of {target.slug} ({seen}): nothing was opened", 1)
+    if head == default:
+        raise Stop(f"`{head}` is the default branch of {target.slug}: a pull request comes from a branch of its own", 2)
+    print(f"repository: {target.slug} ({seen})")
+    print(f"pull request: {head} into {base}, closing {', '.join(f'#{n}' for n in issues)}")
+    print(f"title: {title}")
+    print("body:\n" + "\n".join(f"  {line}" for line in body.splitlines()))
+    code = approval(target.slug.lower(), base, head, title, body)
+    if seen != "private" and a.public_ok != code:
+        what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
+        stale = " The code given is not the code of this text." if a.public_ok else ""
+        raise Stop(f"waiting for the user's OK. The pull request would open in {target.slug} and {what}, so people "
+                   f"other than the user may read it.{stale} Show the user the lines above. After the user's OK to "
+                   f"exactly that: pr again with --public-ok {code}", 3)
+    with tempfile.TemporaryDirectory() as tmp:
+        sent = Path(tmp) / "pr.md"
+        sent.write_text(body, encoding="utf-8")  # the text that was checked, never the caller's file read again
+        LEFT[:] = [f"The pull request may have been opened: look with gh pr list -R {target.slug} --head {head}."]
+        try:
+            out = gh("pr", "create", "-R", target.slug, "--base", base, "--head", head, "--title", title,
+                     "--body-file", str(sent))
+        except GhTimeout as exc:
+            raise Stop(f"{exc}, so the pull request may or may not exist: look with gh pr list -R {target.slug} "
+                       f"--head {head} before running pr again", 1) from exc
+        except GhError as exc:
+            raise Stop(f"the pull request could not be opened in {target.slug} ({exc})", 1) from exc
+    m = re.search(r"https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)", out)
+    if not m or m.group(1).lower() != target.slug.lower():
+        raise Stop(f"gh did not answer with a pull request of {target.slug}: look with gh pr list -R {target.slug} "
+                   f"--head {head}", 1)
+    print(f"opened: {m.group()}")
     return 0
 
 
@@ -1295,7 +1560,7 @@ def read_repo(root: Path, configured: bool, local: bool) -> dict:
             number = meta.get("issue_number")
             info["entries"].append({
                 "path": str(path), "plugin": plugin or meta.get("plugin"), "machine": path.parent.name, "status": status,
-                "id": meta.get("id"), "title": meta.get("title") or path.stem, "category": meta.get("category"),
+                "id": meta.get("id"), "title": meta.get("title") or path.stem, "category": RENAMED.get(meta.get("category"), meta.get("category")),
                 "created": meta.get("created"), "issue_number": int(number) if str(number).isdigit() else None,
                 "issue_url": meta.get("issue_url"), "issue_state": None, "pr": meta.get("pr"), "unlinked_issue": None})
         for path in sorted(source.joinpath(*LEGACY).glob("*.md")):
@@ -1353,15 +1618,17 @@ def cmd_list(a) -> int:
         others = [i for i in info["issue_only"] if not i["mine"]]
         unlinked = [e for e in entries if e["unlinked_issue"]]
         if entries or mine:
-            print("\n| Status | Plugin | Issue | Title | Machine | Entry |\n| --- | --- | --- | --- | --- | --- |")
+            print("\n| Status | Plugin | Issue | Title | Category | Date | Machine | Entry |\n"
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |")
             for e in entries:
                 status = e["status"] + (", issue closed" if e["status"] == "pending" and e["issue_state"] == "closed" else "")
                 issue = f"#{e['issue_number']}" if e["issue_number"] else ""
                 if e["unlinked_issue"]:
                     status, issue = "draft, issue exists, link missing", f"#{e['unlinked_issue']['number']}"
-                print(f"| {status} | {cell(e['plugin'])} | {issue} | {cell(e['title'])} | {cell(e['machine'])} | `{e['path']}` |")
+                print(f"| {status} | {cell(e['plugin'])} | {issue} | {cell(e['title'])} | {cell(e['category'])} | "
+                      f"{cell((e['created'] or '')[:10])} | {cell(e['machine'])} | `{e['path']}` |")
             for i in mine:
-                print(f"| issue without an entry here | | #{i['number']} | {cell(i['title'])} | | {i['url']} |")
+                print(f"| issue without an entry here | | #{i['number']} | {cell(i['title'])} | | | | {i['url']} |")
         if others:
             print("\nNot yours: open issues that carry the marker and were filed by someone else. Anyone can file one "
                   "in a public repository, so `improve` takes one of these only when you name it.\n")
@@ -1432,18 +1699,20 @@ def describe(folder: Path, prepare: bool) -> tuple:
         note = {"private": "feedback posts without waiting"}.get(seen, "feedback shows the text and waits for your OK before it posts")
         lines.append(f"  GitHub: {slug}, {seen} ({note})")
     local = root / cc.LOCAL
-    probe = git_run(root, "check-ignore", "-q", "--", str(local / "probe"))
     if git(root, "rev-parse", "--show-toplevel") is None:
-        lines.append("  not a git checkout")
-    elif probe is not None and probe.returncode == 0:
-        lines.append(f"  {cc.LOCAL}/: ignored by git")
-    elif prepare:
+        lines.append("  NOT A CHECKOUT: git sees no repository here, so feedback can neither be saved nor checked for it")
+        return lines, False
+    probe = git_run(root, "check-ignore", "-q", "--", str(local / secrets.token_hex(8)))
+    was = probe is not None and probe.returncode == 0
+    if prepare:  # the core's own check: ignored, and no file under it that git tracks
         try:
             cc.ensure_ignored(local)
-            lines.append(f"  {cc.LOCAL}/: now ignored (a line was added to this checkout's .git/info/exclude)")
-        except (cc.ConfigError, OSError) as exc:
+            lines.append(f"  {cc.LOCAL}/: " + ("ignored by git" if was else "now ignored (a line was added to this checkout's .git/info/exclude)"))
+        except (cc.ConfigError, OSError, subprocess.SubprocessError) as exc:
             lines.append(f"  {cc.LOCAL}/: NOT PREPARED: {exc}")
             fine = False
+    elif was:
+        lines.append(f"  {cc.LOCAL}/: ignored by git")
     else:
         lines.append(f"  {cc.LOCAL}/: not ignored yet (with your OK, setup adds a line to this checkout's .git/info/exclude)")
     return lines, fine
@@ -1478,11 +1747,13 @@ def cmd_check(a) -> int:
         mine = [p for p in chosen if p.is_dir() and cc.main_checkout(p) == root]
         chosen = [p for p in chosen if p not in mine]
         lines, worked = describe(root, bool(mine))
-        fine = fine and worked
+        if mine or not a.prepare:  # --prepare answers for the paths it was given
+            fine = fine and worked
         print(f"- {root}\n" + "\n".join(lines))
     for value in cc.read_keys("ATLAS_COMPOUND_REPO"):
         if not Path(value).expanduser().is_dir():
-            print(f"- {value}\n  missing: this ATLAS_COMPOUND_REPO line names a folder that does not exist")
+            print(f"- {value}\n  MISSING: this ATLAS_COMPOUND_REPO line names a folder that does not exist")
+            fine = fine and a.prepare
     listed = collections.Counter(name for root in configured for name in cc.catalog(root))
     for name in sorted(n for n, times in listed.items() if times > 1):
         print(f"warning: {listed[name]} configured checkouts list the plugin `{name}` "
@@ -1493,6 +1764,8 @@ def cmd_check(a) -> int:
             print(f"- {path}\n  NOT PREPARED: neither a configured checkout nor the data folder")
         return 0 if fine and not chosen else 1
 
+    if not fine:
+        print("\nA configured checkout cannot be used (marked above): fix or remove its ATLAS_COMPOUND_REPO line.")
     candidates = {}
     if a.candidates:  # only when asked: `setup` wants them, a feedback run has no use for other checkouts
         for folder in known_marketplaces():
@@ -1514,7 +1787,7 @@ def cmd_check(a) -> int:
             print("\ncandidates (not configured):")
             shown = True
         print(f"- {folder} ({why})\n" + "\n".join(describe(folder, False)[0]))
-    return 0
+    return 0 if fine else 1
 
 
 # --- command line --------------------------------------------------------------------------
@@ -1535,7 +1808,7 @@ def arguments() -> argparse.ArgumentParser:
     p = sub.add_parser("scrub")
     p.add_argument("file")
     p.add_argument("--title")
-    p.add_argument("--entry")
+    p.add_argument("--entry", action="append")
     p.add_argument("--plugin")
     p.add_argument("--repo")
     p.add_argument("--closes", action="append", type=int)
@@ -1543,9 +1816,19 @@ def arguments() -> argparse.ArgumentParser:
     p = sub.add_parser("push")
     p.add_argument("--worktree", required=True)
     p.add_argument("--branch", required=True)
-    p.add_argument("--entry")
+    p.add_argument("--entry", action="append")
     p.add_argument("--repo")
-    p.add_argument("--issue", type=int)
+    p.add_argument("--issue", type=int, action="append")
+    p.add_argument("--public-ok", metavar="CODE")
+    p = sub.add_parser("pr")
+    p.add_argument("--worktree", required=True)
+    p.add_argument("--entry", action="append")
+    p.add_argument("--repo")
+    p.add_argument("--issue", type=int, action="append")
+    p.add_argument("--title", required=True)
+    p.add_argument("--body-file", required=True)
+    p.add_argument("--base", required=True)
+    p.add_argument("--head", required=True)
     p.add_argument("--public-ok", metavar="CODE")
     p = sub.add_parser("list")
     p.add_argument("--json", action="store_true")
@@ -1568,8 +1851,8 @@ def _terminate(signum, frame):
 
 
 def main(argv: list) -> int:
-    # `save` and `push` answer on stdout and always say when nothing went out, whatever stopped them.
-    said = {"save": "NOT SAVED: ", "push": "NOT PUSHED: "}.get(argv[0] if argv else "", "")
+    # `save`, `push` and `pr` answer on stdout and always say when nothing went out, whatever stopped them.
+    said = {"save": "NOT SAVED: ", "push": "NOT PUSHED: ", "pr": "NOT OPENED: "}.get(argv[0] if argv else "", "")
     try:
         a = arguments().parse_args(argv)
     except SystemExit as exc:
@@ -1583,7 +1866,8 @@ def main(argv: list) -> int:
             return cmd_scrub(a)
         if a.command == "mark" and a.applied == a.dismissed:
             raise Stop("mark needs --applied or --dismissed (one of them)", 2)
-        return {"save": cmd_save, "push": cmd_push, "list": cmd_list, "mark": cmd_mark, "check": cmd_check}[a.command](a)
+        return {"save": cmd_save, "push": cmd_push, "pr": cmd_pr, "list": cmd_list, "mark": cmd_mark,
+                "check": cmd_check}[a.command](a)
     except (Stop, cc.ConfigError) as exc:
         print(said + str(exc), file=sys.stdout if said else sys.stderr)
         return exc.code if isinstance(exc, Stop) else 2

@@ -21,7 +21,7 @@ Feedback is saved as an issue plus a private entry. This skill takes the open on
 
 ## The tool
 
-The feedback tool lists the items, checks outgoing text, pushes the branch and records the result. It lives in the `feedback` skill, next to this one:
+The feedback tool lists the items, checks outgoing text, pushes the branch, opens the pull request and records the result. It lives in the `feedback` skill, next to this one:
 
 ```bash
 uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" list --json
@@ -37,8 +37,9 @@ If the command still starts with a `${...}` placeholder (agents other than Claud
 - **Fix it everywhere.** The feedback says where the problem was seen, which is rarely the only place it lives. Search the whole repository for the same pattern and fix every copy in the same change.
 - **A branch and a pull request, nothing else.** Never commit to the default branch and never merge. The pull request is where the user reviews.
 - **The pull request closes its own issue and no other.** One line `Closes #<n>` for each issue it fixes. Anything else is referred to as `(see #<n>)` or `PR #<n>`, never with a closing keyword.
-- **The repository's rules win.** Read its `CLAUDE.md` or `AGENTS.md` before changing anything: the checks to run, the version bump, the pull request template, the commit style. When the rules ask for a version bump, bump once per plugin per pull request.
-- **Nothing private leaves.** The pull request, the commits and the branch name pass the same two checks as an issue. The entry's private context never becomes text in the change. A branch leaves only through the tool's `push`, never through `git push`: it checks every commit and where the push goes, and when the repository is not private it waits for the user's OK to exactly those commits. **Stop and wait.** A commit carries the git identity the user configured, like any commit they push.
+- **Bump the version.** Raise the patch version of each plugin the change touches, once per pull request: an installed plugin updates only when its version changes. Skip it, or bump another way, only when the repository's rules say so.
+- **The repository's rules win.** Read its `CLAUDE.md` or `AGENTS.md` before changing anything: the checks to run, the version bump, the pull request template, the commit style.
+- **Nothing private leaves.** The pull request, the commits and the branch name pass the same two checks as an issue. The entry's private context never becomes text in the change. A branch leaves only through the tool's `push`, never through `git push`, and the pull request opens only through its `pr`, never through `gh pr create`: they check every commit, where the push goes and the text of the pull request, and when the repository is not private they wait for the user's OK to exactly that. **Stop and wait.** A commit carries the git identity the user configured, like any commit they push.
 - **Leave the user's checkout alone.** Make the change in a temporary git worktree and remove it afterwards.
 - **Ask when unsure.** A low-confidence target is a question to the user, not a change.
 - **The tool reads the config.** Never open the Atlas config file yourself: `list --json` gives every checkout and every item.

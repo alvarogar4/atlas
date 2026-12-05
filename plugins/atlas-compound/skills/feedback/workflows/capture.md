@@ -30,7 +30,7 @@ Work out which component misbehaved: a skill, a command, an agent or a hook, and
 
 The tool resolves a plugin to the checkout of its source, as the Atlas config lists it. Never pass the folder of an installed copy.
 
-Check that the target resolves before you write anything: `{TOOL} check` lists the configured checkouts, the plugins each one holds, its GitHub repository and whether it is private. When no checkout lists the plugin, tell the user which `ATLAS_COMPOUND_REPO` line is missing (the checkout of that plugin's source), point at `/atlas-compound:setup`, and stop: nothing is saved, and say so.
+Check that the target resolves before you write anything: `{TOOL} check` lists the configured checkouts, the plugins each one holds, its GitHub repository and whether it is private. A non-zero exit with `NOT A CHECKOUT` or `MISSING` on a line is about that configured checkout: when it is the target, point at `/atlas-compound:setup` and stop. When no checkout lists the plugin, tell the user which `ATLAS_COMPOUND_REPO` line is missing (the checkout of that plugin's source), point at `/atlas-compound:setup`, and stop: nothing is saved, and say so.
 
 ### 3. Gather the private context
 
@@ -49,8 +49,8 @@ Say why it happened, in two or three sentences, and pick the category that fits 
 | Category | The cause |
 | --- | --- |
 | `missing-context` | The instructions lacked a fact about the project or the task |
-| `wrong-approach` | The instructions led to a way of working that does not fit |
-| `skipped-step` | A step that should always happen was left out |
+| `wrong-pattern` | The instructions led to a way of working that does not fit the repository or the task |
+| `missing-check` | A step or a check that should always happen was left out |
 | `unclear-instruction` | The guidance is there and can be read two ways |
 | `tool-misuse` | The wrong tool, or the right tool with the wrong arguments |
 | `other` | None of the above |
@@ -109,7 +109,7 @@ Show the user the title, the body, and the repository the dry run named. Then sa
 | Interrupted, or the tool failed | What the message names | `{TOOL} save --resume <entry>` when it names a draft |
 | An entry with this title was already written today | The earlier entry | `--resume` it when it is a draft. A different problem needs a different title |
 
-Never run `save` a second time with the same texts to get past a failure: use `--resume`, so that one problem never gets two issues.
+Never run `save` a second time with the same texts to get past a failure: use `--resume`, so that one problem never gets two issues. One rare case still makes two: GitHub creates the issue, its answer never arrives, and more than 30 newer issues are filed in that repository before its search shows the first one, so `--resume` finds nothing and creates a second issue, which the entry then links. `status` then shows the first one as an open issue without an entry here: close it on GitHub as a duplicate of the issue the entry links.
 
 Remove the temporary folder (`rm -r <folder>`) once you leave a draft for later: the draft holds both texts, and a later rewording starts from a new file. Keep it while the user may still answer in this conversation, and keep it when nothing was written: it then holds the only copy, so tell the user its path.
 
