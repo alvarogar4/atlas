@@ -632,6 +632,40 @@ def test_loaders(tmp: Path):
           "the sweep removes a killed query's own work folder; a folder with only the name, a mark that is a link, a running query's: never")
 
 
+def test_view_units(tmp: Path):
+    """How a view file is split and read, and which plugin gets a schema: no DuckDB needed."""
+    split = lambda text: [(s.strip(), p) for s, p in query.split_sql(text)]
+    check(split("SELECT 'a;''b' AS x; SELECT \"c;\"\"d\" -- e;\n; /* f; /* g; */ h; */ SELECT 1;\n-- only a comment\n"),
+          [("SELECT 'a;''b' AS x", None), ('SELECT "c;""d"', None), ("SELECT 1", None)],
+          "split at `;` outside strings, quoted names and comments; nested comments; comments dropped; a statement of comments only is none")
+    check(split("SELECT E'\\'; x' AS e; SELECT $$;$$, $t$ $$; $t$; SELECT 'x'"),
+          [("SELECT E'\\'; x' AS e", "an E'...' string (write '...', with '' for a quote)"), ("SELECT $$;$$, $t$ $$; $t$", None), ("SELECT 'x'", None)],
+          "E'' strings split with their backslash escapes, as DuckDB reads them, and refused; $-quoted strings")
+    check(split("SELECT 1 /* /* */ ' */ ; ATTACH 'x'; -- '"), [("SELECT 1", None), ("ATTACH 'x'", None)],
+          "a quote inside a nested comment hides no `;`")
+    check([p for _, p in query.split_sql("SELECT 'open; SELECT 2")], ["a quote that is never closed"], "an open quote")
+    check([p for _, p in query.split_sql("SELECT $1; SELECT a$b$ FROM t; SELECT /* open")],
+          ["a `$` outside a string", "a `$` outside a string", "a comment that is never closed"], "a `$` that opens no string, an open comment")
+    accepted = [query.view_statement(query.split_sql(s)[0][0])[0] for s in (
+        "-- a comment\nCREATE VIEW per_agent AS\nSELECT 1", "create or replace view w as with a as (select 1) select * from a",
+        "CREATE /* c */ VIEW c AS /* c */ SELECT 1 -- end")]
+    check([(v["name"], v["body"].strip()) for v in accepted],
+          [("per_agent", "SELECT 1"), ("w", "with a as (select 1) select * from a"), ("c", "SELECT 1")], "the views accepted")
+    refused = ("COPY events TO 'x.csv'", "ATTACH 'x.db'", "PRAGMA version", "SET enable_external_access=true", "INSTALL httpfs",
+               "LOAD httpfs", "CALL pragma_version()", "CREATE VIEW main.x AS SELECT 1", 'CREATE VIEW "x" AS SELECT 1',
+               "CREATE TEMP VIEW x AS SELECT 1", "CREATE VIEW x (a) AS SELECT 1", "CREATE VIEW x AS VALUES (1)", "CREATE TABLE x AS SELECT 1",
+               "CREATE VIEW x AS SELECT 1\n.shell touch y", "DROP TABLE events", "CREATE VIEW " + "x" * 64 + " AS SELECT 1")
+    check([query.view_statement(s)[1] is not None for s in refused], [True] * len(refused), "every other statement is refused")
+    folder = tmp / "view-units"
+    found = dict(config=folder / "atlas.env", plugins={p: folder / p for p in ("atlas-core", "a-b", "A_B", "Main", "my.plugin", "9lives")})
+    places = query.view_places(found)
+    check([(p["plugin"], p["schema"], p["skip"] is None) for p in places],
+          [("atlas-core", "atlas_core", True), ("a-b", "a_b", False), ("A_B", "A_B", False), ("Main", "Main", False),
+           ("my.plugin", "my.plugin", False), ("9lives", "9lives", False), (None, "personal", True)],
+          "a schema per plugin; a clash (any case), a name DuckDB keeps or one that is no plain SQL name is skipped")
+    check(places[-1]["folder"], folder / "compound" / "views", "your own views sit beside the config file")
+
+
 def test_no_duckdb(tmp: Path):
     world = World(tmp, "no-duckdb")
     empty = world.root / "bin"
@@ -673,6 +707,84 @@ def test_locked_duckdb(tmp: Path):
                            f"sys.exit(query.run('.shell touch {marker}\\nSELECT 1;\\n', 'json', None))", str(HERE)],
                           env=world.env(), capture_output=True, text=True, timeout=120, cwd=world.root)
     check((marker.exists(), "safe" in done.stderr), (False, True), "safe mode: a shell command given to DuckDB is not run")
+
+
+def test_views(tmp: Path):
+    """Views from plugins and your own: each in its schema, loaded after the lock; what is not a
+    view, reads a file or fails is skipped with a line naming it, and the query still runs."""
+    world = World(tmp, "views")
+    secret, made = world.root / "secret.csv", [world.root / n for n in ("out.csv", "x.db", "y.db", "ran")]
+    secret.write_text("a\nSECRET-ROW-TEXT\n", encoding="utf-8")
+    plugins = ("demo-views", "a-b", "a_b", "Main")
+    (world.repo / ".claude-plugin").mkdir(parents=True)
+    (world.repo / ".claude-plugin" / "marketplace.json").write_text(json.dumps(
+        {"name": "tool-shed", "plugins": [{"name": p, "source": f"./plugins/{p}"} for p in plugins]}), encoding="utf-8")
+    subprocess.run(["git", "-C", str(world.repo), "init", "-q", "-b", "main"], check=True, capture_output=True, env=cc.git_env())
+    world.lines.append(f"ATLAS_COMPOUND_REPO={world.repo}")
+    world.write()
+    folders = {p: world.repo / "plugins" / p / ".compound" / "views" for p in plugins}
+    for folder in folders.values():
+        folder.mkdir(parents=True)
+    for p in ("a-b", "a_b", "Main"):
+        (folders[p] / "v.sql").write_text("CREATE VIEW clash AS SELECT 1 AS one;\n", encoding="utf-8")
+    (folders["demo-views"] / "10-demo.sql").write_text(
+        "-- Sessions per agent; a `;` in a comment splits nothing.\n"
+        "CREATE VIEW per_agent AS\nSELECT agent, count(*) AS n FROM sessions GROUP BY ALL;\n"
+        "create or replace view greeting as with w as (select 'it''s; fine' as t, $$a;b$$ as d, 1 as \"e;\"\"f\")\n"
+        "  select * from w /* nested /* comment; */ still */ -- a comment at the end\n;\n"
+        "CREATE VIEW bad_bind AS SELECT no_such_column FROM events;\n"
+        "CREATE VIEW after_bad AS SELECT 1 AS one;\n"
+        "CREATE VIEW budgets AS SELECT run_id, budget FROM eval_runs;\n", encoding="utf-8")
+    hostile = (f"COPY events TO '{made[0]}'", f"ATTACH '{made[1]}' AS x", "PRAGMA enable_profiling", "SET enable_external_access=true",
+               f"CREATE VIEW peek AS SELECT * FROM read_csv('{secret}')", f"CREATE VIEW peek_text AS SELECT content FROM read_text('{secret}')",
+               f"CREATE VIEW peek_json AS SELECT * FROM read_json('{secret}')",
+               f"CREATE VIEW hidden AS SELECT 1 AS h /* /* */ ' */ ; ATTACH '{made[2]}'; -- '",
+               "CREATE VIEW esc AS SELECT E'\\'' AS e; DROP TABLE events; -- '",
+               f"CREATE VIEW dotty AS SELECT 1\n.shell touch {made[3]}", "CREATE VIEW main.steal AS SELECT 1",
+               "CREATE VIEW dup AS SELECT 1", "CREATE VIEW DUP AS SELECT 2", "CREATE VIEW unclosed AS SELECT 'oops")
+    (folders["demo-views"] / "20-hostile.sql").write_text(";\n".join(hostile), encoding="utf-8")
+    personal = world.root / "compound" / "views"
+    personal.mkdir(parents=True)
+    (personal / "mine.sql").write_text("CREATE VIEW mine AS SELECT count(*) AS n FROM demo_views.after_bad;\n", encoding="utf-8")
+    eval_run(world.data / "evals" / "loose-plugin" / "laptop" / "2030-01-04-0900-views", dict(complete=True, budget=3))
+
+    def rows(sql: str) -> list:
+        """The rows of a query that runs: the lines about skipped views are expected here."""
+        done = world.run("--json", sql)
+        check((done.returncode, [line for line in errors(done).splitlines() if not line.startswith("query.sh: views: ")]), (0, []), f"it runs: {sql[:50]}")
+        return json.loads(done.stdout) if done.stdout.strip() else []
+
+    done = world.run("--json", "SELECT * FROM demo_views.greeting")
+    check((done.returncode, json.loads(done.stdout)), (0, [{"t": "it's; fine", "d": "a;b", 'e;"f': 1}]),
+          "a plugin's view is queried as <schema>.<view>, its strings and comments read as DuckDB reads them")
+    lines = [line for line in done.stderr.splitlines() if line.startswith("query.sh: views: ")]
+    demo, bad = folders["demo-views"] / "10-demo.sql", folders["demo-views"] / "20-hostile.sql"
+    skipped = sorted(int(m.group(1)) for line in lines for m in [re.match(re.escape(f"query.sh: views: {bad}, statement ") + r"(\d+):", line)] if m)
+    # 20-hostile.sql holds 16 statements: `hidden` and `esc` each hide a second one after them (the
+    # ATTACH, the DROP), a trailing `-- '` comment eats the `;` that follows, and `esc` is refused
+    # for its E'' string. `hidden` (8) and `dup` (14) load.
+    check(skipped, [n for n in range(1, 17) if n not in (8, 14)], "every statement that is not a view, reads a file or is hidden after one is skipped")
+    check(any(line.startswith(f"query.sh: views: {bad}, statement 10: skipped, an E'") for line in lines), True, "an E'' string is refused")
+    check(any(line.startswith(f"query.sh: views: {demo}, statement 3: skipped, ") and "no_such_column" in line for line in lines), True,
+          "a view that does not bind is skipped, with DuckDB's reason")
+    check(sorted(line.split("plugin ")[1].split(":")[0] for line in lines if "view file(s) are skipped" in line), ["Main", "a-b", "a_b"],
+          "plugins whose schemas clash, or take one DuckDB keeps, are skipped")
+    check(len(lines), 18, "one line per statement or plugin skipped, nothing else")
+    loaded = rows("SELECT schema_name || '.' || view_name AS v FROM duckdb_views() WHERE NOT internal AND schema_name <> 'main' ORDER BY v")
+    check([r["v"] for r in loaded], ["demo_views.after_bad", "demo_views.budgets", "demo_views.dup", "demo_views.greeting",
+                                   "demo_views.hidden", "demo_views.per_agent", "personal.mine"], "the views loaded, each in its own schema")
+    check(rows("SELECT n FROM personal.mine"), [{"n": 1}], "your own view, in `personal`, can use a plugin's")
+    check(rows("SELECT budget FROM demo_views.budgets"), [{"budget": 3}], "a view checked on empty tables sees the same columns")
+    check(rows("SELECT count(*) AS n FROM events"), [{"n": 0}], "a statement hidden after a view never ran: events is there")
+    for sql in ("SELECT * FROM demo_views.peek", f"SELECT * FROM read_csv('{secret}')", f"SELECT content FROM read_text('{secret}')"):
+        done = world.run("--json", sql)
+        check((done.returncode != 0, "SECRET-ROW-TEXT" in done.stdout + done.stderr), (True, False), f"the file is not read: {sql[:40]}")
+    check([p.exists() for p in made], [False] * 4, "no file was written, attached or run")
+    done = world.run("--json", "SELECT * FROM demo_views.greeting", "--no-views")
+    check((done.returncode != 0, "query.sh: views" in done.stderr), (True, False), "--no-views loads none and checks none")
+    found = {v["plugin"]: v for v in json.loads(world.run("--paths").stdout)["views"]}
+    check((found["demo-views"]["files"], found["a-b"]["skipped"] is not None, found[None]["schema"], found[None]["files"]),
+          ([str(demo), str(bad)], True, "personal", [str(personal / "mine.sql")]), "--paths lists the view files and the skipped plugins")
 
 
 def test_empty(tmp: Path, queries: list):
@@ -1287,11 +1399,13 @@ def main(argv: list):
         check(len(queries) >= 20, True, "the cookbook has its queries")
         test_units(tmp)
         test_loaders(tmp)
+        test_view_units(tmp)
         test_no_duckdb(tmp)
         test_refusals(tmp)
         skipped += test_pull(tmp)
         if shutil.which("duckdb"):
             test_locked_duckdb(tmp)
+            test_views(tmp)
             test_empty(tmp, queries)
             world, other = test_generated(tmp, queries, time.time())
             test_newer(world, tmp)
