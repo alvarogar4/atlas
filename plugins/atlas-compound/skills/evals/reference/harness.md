@@ -23,7 +23,7 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/harness/run.py" --plugin pier
 | `none` | No plugin at all | The baseline that shows what the plugin is worth |
 | `<git ref>` | Same as `ref:` | The spelling of the first harness |
 
-**Every version is a copy in the work area.** The agents are handed that copy and its hash is taken there. A trial cannot write into your plugin folder, results kept under the source's `.local/` never change the version, and a copy that changes during the run fails the "Versions unchanged" gate.
+**Every version is a copy in the work area.** The agents are handed that copy and its hash is taken there. A trial cannot write into your plugin folder, results written outside it never change the version, and a copy that changes during the run fails the "Versions unchanged" gate.
 
 Where the plugin sits inside a commit is read from that commit's own catalog (`.claude-plugin/marketplace.json`), so a plugin that moved between two versions is still found. A repository that is one plugin (a `.claude-plugin/plugin.json` at its root) works too. A plugin's skills are found in its `skills/` folder and in the folders its `plugin.json` names under `skills`.
 
@@ -122,7 +122,7 @@ The agents must not find the answer key or earlier results.
 - `--hide` moves further paths inside the workspace out for the run. Tracked files get Git's skip-worktree bit meanwhile, so the workspace's repository shows no deletion.
 - A results folder inside the workspace is refused: pass `--out` somewhere else.
 - A workspace, or a path to hide, inside the checkout of the plugin under test or inside its installed copy (an `installed` version) is refused: hiding moves files and marks them in that checkout's index. Use a copy of the folder as the workspace.
-- A `.local/` folder inside the workspace (earlier results, feedback) is reported with a warning, not moved: other tools write there while a run is on. Use another workspace, or name it with `--hide` when nothing else is writing to it.
+- The state folder or the data folder inside the workspace (earlier results, feedback) is reported with a warning, not moved: other tools write there while a run is on. Use another workspace, or name it with `--hide` when nothing else is writing to it.
 
 Hidden paths wait in `<results>/hidden/` until the run ends. The run says so at its start, and `--cleanup` lists what an interrupted run still holds there. The folders are checked before anything is made: a command that is refused leaves nothing behind.
 
@@ -142,7 +142,7 @@ Hiding lowers the chance that an agent stumbles on the key. It is not a sandbox:
   judge/                 only with --judge
 ```
 
-The default results folder is `<plugin source>/.local/evals/<machine>/<run-id>/` in the plugin's main checkout (a worktree resolves to it), for a plugin whose checkout is in the Atlas config. `.local/` is ignored by Git. For any other plugin it is `<data folder>/evals/<plugin>/<machine>/<run-id>/`. `--out` overrides both; inside a git checkout it is used only where git ignores it. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`: every new run gets a folder of its own, also when two start in the same second. The folder is private (mode 700): transcripts hold whatever the agents read.
+The default results folder is the plugin's private folder, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<checkout>/<plugin>/evals/<machine>/<run-id>/`, for a plugin whose checkout is in the Atlas config: `<checkout>` is the folder name of its main checkout, so a worktree shares it, and nothing is written in the checkout. For any other plugin it is `<data folder>/evals/<plugin>/<machine>/<run-id>/`. `--out` overrides both; inside a git checkout it is used only where git ignores it. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`: every new run gets a folder of its own, also when two start in the same second. The folder is private (mode 700): transcripts hold whatever the agents read.
 
 `manifest.json` is rewritten whole as trials finish. Its main keys:
 

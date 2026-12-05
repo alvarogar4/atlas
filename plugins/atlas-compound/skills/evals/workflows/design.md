@@ -29,7 +29,7 @@ If there are no real failures to start from, say so to the user and propose a ha
 
 | The question | Path |
 | --- | --- |
-| One version, Claude Code only: does the skill load, use the right tool, write the file | `claude plugin eval`, in the plugin's own `evals/` folder. Read `reference/plugin-eval.md` |
+| One version, Claude Code only: does the skill load, use the right tool, write the file | `claude plugin eval`, in the plugin's own `.compound/evals/` folder. Read `reference/plugin-eval.md` |
 | Version against version, other agents, a real folder, or private cases | The harness. Read `reference/cases.md` |
 
 The two do not exclude each other: a plugin can keep a few native cases as a quick check and a harness suite for real comparisons.
@@ -82,7 +82,7 @@ Repeats (`--reps`) do not add cases. They make each case's result steadier: two 
 
 - **Invented cases** may ship: fictional names, fictional notes, nothing from a real session. The fixtures in `{SKILL_DIR}/harness/fixtures/` are the model.
 - **Real cases stay private.** Put them in the folder named by `ATLAS_COMPOUND_CASES` in the Atlas config (the `setup` skill writes the key) and run them by suite name. Never commit them to a public repository, and never paste a real prompt into an issue or a pull request.
-- Native cases for `claude plugin eval` live in the plugin's `evals/` folder and ship with it, so they are invented by definition.
+- Native cases for `claude plugin eval` live in the plugin's `.compound/evals/` folder and ship with it, so they are invented by definition.
 
 ### 8. Pilot before the full run
 

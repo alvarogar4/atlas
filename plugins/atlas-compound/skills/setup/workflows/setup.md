@@ -22,7 +22,7 @@ uv run --no-project --quiet python -I "{SKILL_DIR}/../feedback/tools/feedback.py
 {CHECK}
 ```
 
-`show` prints, as JSON, the config file's path, the machine tag and where it comes from (`machine_from`), whether the log is on (`log`, read from the file alone), the data folder and where it comes from (`data`, `data_from`), the optional keys, and each configured checkout with its plugins. `{CHECK}` adds whether `gh` is logged in to github.com, each checkout's GitHub repository and visibility, whether its `.local/` folder is ignored by git and holds no file git tracks, and a warning for a plugin that two configured checkouts list. Both only read.
+`show` prints, as JSON, the config file's path, the machine tag and where it comes from (`machine_from`), whether the log is on (`log`, read from the file alone), the data folder and where it comes from (`data`, `data_from`), the optional keys, and each configured checkout with its plugins. `{CHECK}` adds whether `gh` is logged in to github.com, each checkout's GitHub repository and visibility, the private folder its feedback entries and eval runs go to, whether each of its plugins has a `.compound/` folder yet, and a warning for a plugin that two configured checkouts list or for two checkouts with the same folder name. Both only read.
 
 A line that starts `CONFIG NOT READABLE`: report it and stop.
 
@@ -32,7 +32,7 @@ Tell the user what is set and what is missing, in a few lines. When everything i
 
 ### 2. Plugin source checkouts
 
-Feedback, improvements and eval results for a plugin are kept in the checkout of its source repository, so each one needs a line. Candidates come from three places, and never from a scan of the home folder:
+Feedback, improvements and eval results for a plugin belong to the checkout of its source repository, so each one needs a line. The private part (feedback entries, eval runs) goes to `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<checkout folder name>/<plugin>/`, outside the checkout; only `<plugin>/.compound/` (step 5) sits in it. Candidates come from three places, and never from a scan of the home folder:
 
 - the local-folder marketplaces the user's agent already knows (in Claude Code, the directory entries of its known marketplaces);
 - the repository this session is in, when it holds a plugin catalog;
@@ -66,14 +66,11 @@ A tag is lower-case letters, digits, `-` or `_`, at most 32 characters. It never
 
 ### 4. Data folder
 
-The session log and other data that belongs to no single plugin live in one folder once it is pinned. `show` prints the folder in use as `data`. Pin it in the config, so that it does not move when a checkout is added or removed later. Until it is pinned, the log goes to the state folder whatever `show` prints: the log hook never looks for a checkout.
+The session log and other data that belongs to no single plugin (eval runs of a plugin no configured checkout lists) live in one folder. `show` prints the folder in use as `data`. Pin it in the config, so that the log and the tools agree on it whatever the shell exports.
 
-`show` says where the folder comes from in `data_from`: `ATLAS_COMPOUND_DATA` when it is pinned, otherwise one of two defaults. When it is not pinned, propose the folder `show` printed and say which default it is:
+`show` says where the folder comes from in `data_from`: `ATLAS_COMPOUND_DATA` when it is pinned, otherwise `state folder`, which is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`, the folder the log hook writes to when nothing is pinned. When it is not pinned, propose that folder: it sits outside every checkout, so git never sees it.
 
-- `atlas-compound's source`: the `.local/` folder of atlas-compound's own source, because a configured checkout lists `atlas-compound`. Recommended then: the data sits next to the plugin it belongs to and is never committed;
-- `state folder`: `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`.
-
-The user may name another absolute path. Say what a yes writes: the key, the folder itself, and, when the folder is the `.local/` of a checkout that git does not ignore yet, the line `.local/` in that checkout's `.git/info/exclude`. **Stop and wait.** Then:
+The user may name another absolute path. Say what a yes writes: the key and the folder itself. A folder inside a checkout is used only when git already ignores it: the tools never write an ignore rule. **Stop and wait.** Then:
 
 ```bash
 {CONFIG} set ATLAS_COMPOUND_DATA <absolute path>
@@ -82,15 +79,23 @@ The user may name another absolute path. Say what a yes writes: the key, the fol
 
 The first command refuses a folder that git could commit, for example one inside a checkout with no ignore rule for it. The second creates the folder and prints `ready` on its line. On an error from either, report it as it is and ask for another folder.
 
-### 5. Check the checkouts
+### 5. Prepare the checkouts
 
-Run `{CHECK}` again. For each configured checkout whose line says `.local/: not ignored yet`, tell the user what preparing it means: one line, `.local/`, is added to that checkout's own `.git/info/exclude`, never to a tracked file, so that git never offers the feedback entries and eval results kept there for a commit. Ask which of those checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
+Run `{CHECK}` again. Each plugin of a configured checkout gets a `.compound/` folder in its source, which is committed with the plugin and holds nothing private:
+
+- `README.md`: what the folder is, for anyone who reads the repository. Setup writes it from `templates/compound-readme.md`;
+- `views/*.sql`: the plugin's own analytics views, which the `analytics` skill loads;
+- `evals/<case>/`: the plugin's eval suites and the cases `claude plugin eval` runs (the `evals` skill's `reference/plugin-eval.md`).
+
+Setup writes only the README: `views/` and `evals/` come when there is something to put in them. For each configured checkout with a line `<plugin>: no .compound/ yet`, tell the user that preparing it writes `.compound/README.md` in each of its plugins, for them to review and commit; setup never commits. Ask which checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
 
 ```bash
 {CHECK} --prepare <checkout> [<checkout> ...]
 ```
 
-`--prepare` touches only the paths it is given. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. A line `.local/: TRACKED:` means git tracks files under that checkout's `.local/`, so a commit can take them and nothing private is saved there: preparing does not fix it. Tell the user which checkout, and that those files have to be moved out or untracked (`git rm --cached`) first. A checkout that is left unprepared still works: the first feedback saved there adds the same line.
+`--prepare` touches only the paths it is given, and keeps a README that is there. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. `private data: NOT PREPARED` means the state folder sits in a checkout that git does not ignore: nothing is written for that checkout until it is moved out or ignored. After a prepare, list the new `.compound/README.md` files and remind the user to commit them on a branch of that repository. A checkout that is left unprepared still works: feedback and evals do not need the README.
+
+Your own views, for every plugin, go to `~/.config/atlas/compound/views/*.sql`: the `analytics` skill loads them too. They are yours alone and never committed anywhere.
 
 Report, for each checkout:
 

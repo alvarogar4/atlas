@@ -2,7 +2,7 @@
 
 `{SKILL_DIR}` in this file is the `evals` skill's folder: the parent of this file's `reference/` folder. That skill's SKILL.md gives the real path.
 
-Claude Code ships `claude plugin eval`. It runs the cases a plugin keeps in its own `evals/` folder, each in a temporary home that holds only that plugin, and by default runs every case a second time with no plugin at all. Use it as it is where it fits. This file says where that is, what the native format looks like, and what the wrapper adds.
+Claude Code ships `claude plugin eval`. It runs the cases a plugin keeps in its `.compound/evals/` folder, each in a temporary home that holds only that plugin, and by default runs every case a second time with no plugin at all. Use it as it is where it fits. This file says where that is, what the native format looks like, and what the wrapper adds.
 
 ## When to use it, and when the harness
 
@@ -20,7 +20,9 @@ Claude Code ships `claude plugin eval`. It runs the cases a plugin keeps in its 
 
 ## The native format
 
-Cases live in the plugin: `<plugin>/evals/<case>/prompt.md` and `<plugin>/evals/<case>/graders/*.md`. `claude plugin eval init --bare <name>` writes a blank one.
+Cases live in the plugin's committed `.compound/` folder: `<plugin>/.compound/evals/<case>/prompt.md` and `<plugin>/.compound/evals/<case>/graders/*.md`. `claude plugin eval init --bare <name>` writes a blank one; move it there.
+
+Run the command with no `--eval-dir`. Checked with Claude Code 2.1.337: when the plugin has no `evals/` folder at its root, the command looks for an `evals/` folder anywhere below the plugin, so it finds `.compound/evals/`, and a case's id is then its path, `.compound/evals/<case>`. `--eval-dir .compound/evals` is refused (it takes a plain folder name only), and the manifest key `experimental.evals` pointing at another folder was not honored. A later version of Claude Code may look in the root `evals/` folder only: if a run finds no case, move the cases back to `<plugin>/evals/`. The wrapper reads the ids as the result gives them, slashes included.
 
 ```markdown
 ---
@@ -98,15 +100,15 @@ The wrapper exits with the native command's code: 0 when every case reached the 
 
 A run is filed as `complete` only when the native command ended with exit code 0, its result has the shape of a result (each arm run says whether it passed, or names the error that stopped it), and the result holds every arm run it declares (cases × arms × repeats). Anything else is filed as `failed`, with the reason in the manifest's `error`: the rows, the report and the native result are kept, and the label is No evidence. The result also has to be for the plugin you named: one that names another plugin is refused. What the result says about itself (its plugins, its root folder, the number of runs it declares) is kept in the manifest under `native`.
 
-Every version is a copy in the work area, like in the harness: a `ref:` is exported with `git archive`, a `path:` or `installed` folder is copied without `.git` and `.local/`. The native command is pointed at the copy, so it cannot write into your plugin folder, and results kept under the source's `.local/` do not change what was tested. The default command, with no `--version` and no `--out`, tests the configured source and files the results under it.
+Every version is a copy in the work area, like in the harness: a `ref:` is exported with `git archive`, a `path:` or `installed` folder is copied without `.git` and `.local/`, with its `.compound/` folder and the cases in it. The native command is pointed at the copy, so it cannot write into your plugin folder. The default command, with no `--version` and no `--out`, tests the configured source and files the results in its private folder, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<checkout>/<plugin>/evals/<machine>/<run-id>/`, outside the checkout.
 
 ## The example
 
-`{SKILL_DIR}/examples/tide-desk/` is an invented plugin with one command and a suite of two cases: a tide question that only the plugin's table can answer, and a sum that must leave the command alone. Both use code graders and one run each, on a small model, so a full run costs about a cent.
+`{SKILL_DIR}/examples/tide-desk/` is an invented plugin with one command and a suite of two cases in its `.compound/evals/`: a tide question that only the plugin's table can answer, and a sum that must leave the command alone. Both use code graders and one run each, on a small model, so a full run costs about a cent.
 
 ```bash
 uv run --no-project --quiet python -I "{SKILL_DIR}/harness/plugin_eval.py" --plugin tide-desk \
   --version example=path:"{SKILL_DIR}/examples/tide-desk" --max-cost-usd 1 --trust-plugin
 ```
 
-Copy its shape for a suite of your own, in your plugin's `evals/` folder. The example lives under `examples/` so that it is never taken for an eval of this plugin.
+Copy its shape for a suite of your own, in your plugin's `.compound/evals/` folder. The example lives under `examples/` so that it is never taken for an eval of this plugin.

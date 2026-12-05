@@ -18,7 +18,7 @@ An eval answers one question with evidence: is this version of a plugin better t
 | Compares | Two or more versions of a plugin, or a version against no plugin | One version against no plugin |
 | Agents | Claude Code, Codex, Grok and Antigravity (with weaker isolation) | Claude Code only |
 | Works on | A real folder (`--workspace`) or an empty test folder | A temporary home with only the plugin |
-| Cases live in | One JSON file, public or private | The plugin's own `evals/` folder |
+| Cases live in | One JSON file, public or private | The plugin's own `.compound/evals/` folder |
 | Graders | Code only: the `retrieval` and `content` scorers | Code graders, plus LLM graders |
 | Use it when | A change must be judged against the version before it, other agents matter, or the cases need real files | You want a quick check of one version in Claude Code: did the skill load, did it use the right tool, did it write the file |
 
@@ -58,7 +58,7 @@ If a command still starts with a `${...}` placeholder (agents other than Claude 
 
 - **A budget before a launch.** Write down the number of trials, the expected cost and a ceiling, and get the user's yes, before any command that calls a model. **Stop and wait.**
 - **Nothing is published.** Every `claude plugin eval` command carries `--no-publish`: without it the report goes to claude.ai. The wrapper adds it and refuses a flag that would undo it. Results, transcripts and reports stay on this computer.
-- **Never write to a plugin's repository or to an installed plugin.** The harness reads a version with `git archive` or copies its folder, and hands the agents the copy. Do the same by hand: no checkout, no stash, no worktree in a repository you were only asked to measure. The one exception is the results folder: for a plugin whose checkout is in the Atlas config, results go to that checkout's `.local/`, and when no rule makes Git ignore it yet, the harness adds one `.local/` line to the checkout's `.git/info/exclude` first (the same line `setup` writes).
+- **Never write to a plugin's repository or to an installed plugin.** The harness reads a version with `git archive` or copies its folder, and hands the agents the copy. Do the same by hand: no checkout, no stash, no worktree in a repository you were only asked to measure. Results never go there either: for a plugin whose checkout is in the Atlas config, they go to the plugin's private folder in `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/`, outside the checkout.
 - **Real cases stay private.** Cases made from real sessions go to the folder `ATLAS_COMPOUND_CASES` names, never into a public repository. What ships is invented.
 - **Only `passed` decides.** Seconds, calls, cost and tokens are reported and never turn a fail into a pass.
 - **Read transcripts before you believe a number.** A label is a claim about cases. Open the biggest wins and losses first.

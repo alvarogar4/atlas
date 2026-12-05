@@ -5,7 +5,7 @@ description: Captures an observation about how an agent, a skill or a plugin beh
 
 # Feedback
 
-One observation about how an agent behaved becomes two things: an issue in the repository of the plugin it is about, written so that anyone may read it, and a private entry next to that plugin's source with everything the issue leaves out. The issue is what gets fixed; the entry is what makes the fix a good one.
+One observation about how an agent behaved becomes two things: an issue in the repository of the plugin it is about, written so that anyone may read it, and a private entry on your computer, outside the plugin's checkout, with everything the issue leaves out. The issue is what gets fixed; the entry is what makes the fix a good one.
 
 **Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. The entry goes where the tool puts it, never into a note.
 
