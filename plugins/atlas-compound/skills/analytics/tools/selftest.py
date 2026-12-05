@@ -1171,8 +1171,12 @@ def test_generated(tmp: Path, queries: list, now: float):
     check(world.rows("SELECT count(*) AS n FROM sessions WHERE session = '%s'" % S0), [{"n": 1}], "without --since: the old session is there")
     done = world.run("--json", "--since", recent, f"SELECT count(*) AS n FROM sessions WHERE session = '{S0}'")
     check(json.loads(done.stdout), [{"n": 0}], "--since leaves out the months before it")
+    # query.sh starts through the plugin's launcher, which runs the interpreter the config records
+    # (setup writes ATLAS_COMPOUND_PYTHON): this one, here.
+    recorded = tmp / "with-python.env"
+    recorded.write_text(world.cfg.read_text() + f"ATLAS_COMPOUND_PYTHON={sys.executable}\n")
     done = subprocess.run(["sh", str(HERE / "query.sh"), "--json", "SELECT count(*) AS n FROM sessions"],
-                          env=dict(world.env(), UV_PYTHON=sys.executable, UV_PYTHON_DOWNLOADS="never", XDG_CACHE_HOME=str(tmp / "uv-cache")),
+                          env=dict(world.env(), ATLAS_CONFIG=str(recorded), UV_PYTHON_DOWNLOADS="never", XDG_CACHE_HOME=str(tmp / "uv-cache")),
                           capture_output=True, text=True, timeout=120, cwd="/")
     check((done.returncode, json.loads(done.stdout or "null")), (0, [{"n": 4}]), "query.sh, from another folder")
     done = world.run("SELECT nope FROM sessions")
