@@ -102,6 +102,8 @@ Report, for each checkout:
 
 Follow `workflows/log.md`: explain it in two lines, then ask on or off.
 
+When the log goes on, its step 4 offers the native build of the hook, which needs `cargo`; without it the log runs on Python.
+
 ### 7. Status line
 
 Only in Claude Code. Offer it once: a status line with how full the context window is and the session's short id, the id the log files are named by. It reads what Claude Code sends it and nothing else, and talks to no server. Say what a yes writes: one key, `statusLine`, in Claude Code's user settings. **Stop and wait.** On a yes:
