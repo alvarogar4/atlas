@@ -329,6 +329,10 @@ def main():
         check((run("set", "ATLAS_COMPOUND_DATA", str(single / "loose")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
               (1, "\n"), "cli refuses a data folder git would commit, and writes nothing")
         check(run("set", "ATLAS_COMPOUND_DATA", "relative").returncode, 1, "cli refuses a relative data folder")
+        (single / "reinclude").mkdir()
+        (single / "reinclude" / ".gitignore").write_text("data/*\n!data/logs/\n", encoding="utf-8")
+        check((run("set", "ATLAS_COMPOUND_DATA", str(single / "reinclude" / "data")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
+              (1, "\n"), "cli refuses a data folder whose logs/ git would commit (the log hook asks git nothing)")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]

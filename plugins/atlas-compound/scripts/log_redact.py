@@ -74,7 +74,8 @@ RULES = (
      r"\1\2" + MARK, None),
     ("bearer value", r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}", r"\1" + MARK, None),
     ("-u user:password", r"(?<!\S)(-[A-Za-z]{0,8}u\s*|--user(?:=|\s+))([^\s:=-][^\s:]*)?:(\S+)", r"\1\2:" + MARK, None),
-    ("proxy user or certificate of curl", r"(?<![\w-])(?:-[A-Za-z]{0,8}[UE][ \t]*|--(?:proxy-user|cert)(?:=|[ \t]+))", WORD, r"\bcurl\b"),
+    # A cluster holds only curl's flags that take no value: `-XPUT` is a method.
+    ("proxy user or certificate of curl", r"(?<![\w-])(?:-[fsSLkvIiNORGgjJlqZ0-46#]{0,8}[UE][ \t]*|--(?:proxy-user|cert)(?:=|[ \t]+))", WORD, r"\bcurl\b"),
     ("flag with a secret name", r"(?i)(?<![\w-])(--?[\w-]{0,40}" + WORDS + r"[\w-]{0,40}\s+)(?!-)" + VALUE, r"\1" + MARK, None),
     ("value with a secret name", r"(?i)(?<![\w.-])([\w.-]*?" + WORDS + r"[\w.-]{0,40}(?:\\?[\"'])?\s*[:=]\s*)" + VALUE, r"\1" + MARK, None),
     ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{20,}", MARK, None),

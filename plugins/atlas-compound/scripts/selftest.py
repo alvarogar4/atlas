@@ -403,8 +403,8 @@ COMMAND_SECRETS = (
     ("curl --cert client.pem:plainword https://example.com", "plainword"), ("curl -sE client.pem:plainword https://example.com", "plainword"),
     # What the review of that round found still kept.
     ("export 'DB_LOGIN=[\"plainword\",\"amber\"]'", "plainword"), ("env 'API_PASSWORD=[\"plainword\"]' tool", "plainword"),
-    ('node -e "const auth={password:\'plainword\'}"', "plainword"), ('python -c "o={\'password\':r\'plainword\'}"', "plainword"),
-    ('node -e "const x={dbPwd:\'plainword\'}"', "plainword"), ('node -e "f({token: `plain word`})"', "plain word"),
+    ('node -e "const auth={password:\'plainword\'}"', "plainword"), ('python -c "f({\'password\': r\'plain word\'})"', "plain word"),
+    ('node -e "f({dbPwd: \'plain word\'})"', "plain word"), ('node -e "f({token: `plain word`})"', "plain word"),
     ("curl -U bob:amber -E client.pem:plainword https://example.com", "plainword"),
     ("curl 'https://example.com/?a=1&b=2' -E client.pem:plainword", "plainword"),
     ("curl --cert 'Team Files/client.pem:plain word' https://example.com", "plain word"), ("curl -U 'amy:plain word' https://e.com", "plain word"),
@@ -417,7 +417,8 @@ COMMAND_PLAIN = ("psql -p 5432 -h db1 db", "mkdir -p a/b", "docker ps -p", "dock
                  "grep -H needle file.txt", "git clone https://example.com/o/r.git", "git log --format=%H", "ls -la src",
                  "echo x | docker login -u bob --password-stdin", "aws configure list", "test \"$a\" == \"$b\"",
                  "pytest --stepwise tests", "tool --upward 3", "cd \"$(pwd)/sub\"", "grep -rnE 'id:[0-9]+' src", "psql -U postgres db",
-                 "docker run -v \"$PWD:/work\" image", "kubectl cp default/bot1:logs/output .")
+                 "docker run -v \"$PWD:/work\" image", "kubectl cp default/bot1:logs/output .",
+                 "curl -XDELETE https://example.com/items/1", "curl -XPUT https://example.com/x")
 
 
 def test_redaction():

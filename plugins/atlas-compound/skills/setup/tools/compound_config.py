@@ -533,7 +533,8 @@ def main(argv: list) -> int:
             if argv[1] == "ATLAS_COMPOUND_DATA":
                 if not Path(argv[2]).expanduser().is_absolute():
                     raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
-                ensure_ignored(Path(argv[2]).expanduser())  # refused here, before the log ever writes there
+                ensure_ignored(Path(argv[2]).expanduser())  # refused here, before the log ever writes there: the hook starts no git
+                ensure_ignored(Path(argv[2]).expanduser() / "logs")  # a rule may ignore the folder and let its logs/ through
             print(write_key(argv[1], argv[2], add=bool(argv[3:])))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
             print(remove_key(argv[1], argv[2] if len(argv) == 3 else None))

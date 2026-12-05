@@ -66,7 +66,7 @@ A tag is lower-case letters, digits, `-` or `_`, at most 32 characters. It never
 
 ### 4. Data folder
 
-The session log and other data that belongs to no single plugin live in one folder. `show` prints the folder in use as `data`. Pin it in the config, so that it does not move when a checkout is added or removed later.
+The session log and other data that belongs to no single plugin live in one folder once it is pinned. `show` prints the folder in use as `data`. Pin it in the config, so that it does not move when a checkout is added or removed later. Until it is pinned, the log goes to the state folder whatever `show` prints: the log hook never looks for a checkout.
 
 `show` says where the folder comes from in `data_from`: `ATLAS_COMPOUND_DATA` when it is pinned, otherwise one of two defaults. When it is not pinned, propose the folder `show` printed and say which default it is:
 

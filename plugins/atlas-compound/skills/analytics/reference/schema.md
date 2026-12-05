@@ -143,7 +143,8 @@ Nothing in the data folders. Each query makes a private work folder in the temp 
 - The hook starts the first `uv` on the `PATH` it inherits: an activated environment that puts its own `uv` first runs that one, with the event on its input. That environment is yours to trust.
 - When a full disk cuts a line short while another hook appends to the same file, the other hook's line can join the cut one, and the query skips both.
 - The 2-second deadline starts once Python runs: reading the config and starting uv and Python come first, and macOS has no `timeout` command to bound them from the shell.
-- A data folder you pin by hand, without setup, is not checked: if git could commit it, it could commit the log. Pin it with setup's `set ATLAS_COMPOUND_DATA`, which refuses such a folder.
+- The hook asks git nothing. Setup's `set ATLAS_COMPOUND_DATA` checks once that git would not commit the data folder or its `logs/` folder; a folder pinned by hand without it, or an ignore rule changed after it, is not checked again, and git could then commit the log.
 - A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one: no config key names the brain's collections.
+- Once `curl` stands in a line, the word after any later `-E` or `-U` is replaced, a later program's too (`curl … | grep -E 'a:b'` loses its pattern).
 - A quoted value with a space after `-u user:` keeps the part after the space (`-u 'demo:blue marble'` keeps `marble`), and a `-u`-style flag of another program loses the text after its colon (`rg -uu status:pending` loses `pending`).
 - How the other side reads the `host:path` of a pull, and which `ssh` command `rsync` starts (`RSYNC_RSH` in your environment is honored), depends on the `rsync` build: the source is your own machine, so give it a plain path.
