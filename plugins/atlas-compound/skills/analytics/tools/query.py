@@ -661,6 +661,13 @@ HEAD = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+([A-Za-z_][A-Za-z0-9_]{0
 BODY = re.compile(r"(?:SELECT|WITH)(?![\w$])", re.I)
 DOLLAR = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
 VIEW_MAX = 256 * 1024       # bytes read of a view file
+PLACE_FILES = 64            # view files read per folder (a plugin's, or yours), in name order
+PLACE_STATEMENTS = 256      # statements read per folder
+ALL_FILES = 256             # view files read in all
+ALL_STATEMENTS = 1024       # statements read in all
+PLACE_BYTES = 1024 * 1024   # bytes of view files read per folder: each is split in Python, so the bytes cost time too
+ALL_BYTES = 4 * 1024 * 1024  # bytes of view files read in all
+CHECK_SECONDS = 20          # each check run of the views: past it, no view is loaded
 NOTES = []                  # what was not loaded of the view files, said on stderr
 ACCEPTED = "only `CREATE [OR REPLACE] VIEW <name> AS SELECT ...` (or `AS WITH ...`) is loaded, with <name> one plain name"
 
@@ -789,8 +796,10 @@ def view_places(found: dict) -> list:
 
 def view_candidates(places: list) -> list:
     """Every view of the view files that passes the checks made here, in file order. What does
-    not is said on stderr, with its file and statement number, and the rest still loads."""
-    found = []
+    not is said on stderr, with its file and statement number, and the rest still loads. The files,
+    bytes and statements read are capped, per folder and in all (every statement counts, a refused one
+    too): what is past a cap is skipped with one line, so many files cannot hold up the query."""
+    found, files, statements, read = [], 0, 0, 0
     for place in places:
         if place["linked"]:
             note(f"plugin {place['plugin']}: its view files are skipped, {place['skip']}")
@@ -800,22 +809,48 @@ def view_candidates(places: list) -> list:
         if place["skip"]:
             note(f"plugin {place['plugin']}: its {len(place['files'])} view file(s) are skipped, {place['skip']}")
             continue
-        for path in place["files"]:
+        if len(place["files"]) > PLACE_FILES:
+            who = f"plugin {place['plugin']}" if place["plugin"] else "your own views"
+            note(f"{who}: {len(place['files']) - PLACE_FILES} view file(s) are skipped, past the limit of {PLACE_FILES} files per folder")
+        own = own_bytes = 0
+        for path in place["files"][:PLACE_FILES]:
+            if files == ALL_FILES:
+                note(f"{path} and the view files after it are skipped, past the limit of {ALL_FILES} files in all")
+                return found
+            files += 1
             text = read_text(path, place["folder"], VIEW_MAX, "view file")
             if text is None:
                 continue
+            size = len(text.encode("utf-8"))
+            if read + size > ALL_BYTES:
+                note(f"{path} and the view files after it are skipped, past the limit of {ALL_BYTES:,} bytes in all")
+                return found
+            if own_bytes + size > PLACE_BYTES:
+                note(f"{path} and the folder's view files after it are skipped, past the limit of {PLACE_BYTES:,} bytes per folder")
+                break
+            read, own_bytes = read + size, own_bytes + size
             if "\0" in text:
                 note(f"{path}: skipped, it holds a NUL byte")
                 continue
             for n, (statement, problem) in enumerate(split_sql(text), 1):
+                if statements == ALL_STATEMENTS:
+                    note(f"{path}: statement {n} on, and the view files after it, are skipped, past the limit of {ALL_STATEMENTS} statements in all")
+                    return found
+                if own == PLACE_STATEMENTS:
+                    note(f"{path}: statement {n} on, and the folder's view files after it, are skipped, "
+                         f"past the limit of {PLACE_STATEMENTS} statements per folder")
+                    break
+                statements, own = statements + 1, own + 1
                 view, why = (None, problem) if problem else view_statement(statement)
-                key = view and (place["schema"], view["name"].casefold())
                 if view and view["name"].casefold() in BUILT_IN:
                     view, why = None, f"{place['schema']}.{view['name']} has the name of a built-in table or view"
                 if not view:
                     note(f"{path}, statement {n}: skipped, {why}")
                     continue
                 found.append(dict(view, schema=place["schema"], where=f"{path}, statement {n}"))
+            else:
+                continue
+            break  # the folder's statement limit: none of its later files is read
     return found
 
 
@@ -830,11 +865,15 @@ def views_sql(views: list) -> str:
 
 
 def check_run(binary: str, work: Path, init: str, sql: str) -> tuple:
-    """(stdout, stderr) of a throwaway DuckDB that runs `init`, then `sql` without stopping at an error."""
+    """(stdout, stderr) of a throwaway DuckDB that runs `init`, then `sql` without stopping at an
+    error. One that runs past CHECK_SECONDS is stopped, with nothing on stdout: no view loads."""
     path = work / "check.sql"
     path.write_text(init, encoding="utf-8")
-    done = subprocess.run([binary, "-init", str(path), "-list", ":memory:"], input=sql, env=child_env(work), cwd=work,
-                          capture_output=True, encoding="utf-8", errors="replace")
+    try:
+        done = subprocess.run([binary, "-init", str(path), "-list", ":memory:"], input=sql, env=child_env(work), cwd=work,
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=CHECK_SECONDS)
+    except subprocess.TimeoutExpired:
+        return "", f"the check took over {CHECK_SECONDS} second(s)"
     return done.stdout, done.stderr
 
 

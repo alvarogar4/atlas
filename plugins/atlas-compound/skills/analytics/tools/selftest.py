@@ -705,6 +705,38 @@ def test_view_units(tmp: Path):
     check([n.split(": ")[2] for n in query.NOTES], ["plugin linked-compound", "plugin linked-views"], "a line for each linked folder")
     del query.NOTES[:]
     query.SKIPPED.clear()
+    # The view files read are capped, per plugin and in all, so a plugin with too many cannot
+    # hold up the query: the files are taken in name order, and each cap hit is one line.
+    def capped(title: str, plugins: int, files: int, statements: int, pad: int = 0) -> tuple:
+        found = dict(config=folder / title / "atlas.env", plugins={})
+        for p in range(plugins):
+            views = folder / title / f"p{p}" / ".compound" / "views"
+            views.mkdir(parents=True)
+            found["plugins"][f"p{p}"] = views.parents[1]
+            for f in range(files):
+                (views / f"{f:03}.sql").write_text("".join(f"CREATE VIEW v{f}_{s} AS SELECT {s};\n" for s in range(statements)) + "-- " + "x" * pad, encoding="utf-8")
+        del query.NOTES[:]
+        views = query.view_candidates(query.view_places(found))
+        short = lambda text: text.replace("query.sh: views: ", "").replace(f"{folder / title}{os.sep}", "")
+        notes = [short(n) for n in query.NOTES]
+        del query.NOTES[:]
+        return len(views), short(views[-1]["where"]), notes
+    check(capped("cap-files", 1, 70, 1), (64, "p0/.compound/views/063.sql, statement 1",
+          ["plugin p0: 6 view file(s) are skipped, past the limit of 64 files per folder"]), "at most 64 view files per plugin")
+    check(capped("cap-statements", 1, 2, 200), (256, "p0/.compound/views/001.sql, statement 56",
+          ["p0/.compound/views/001.sql: statement 57 on, and the folder's view files after it, are skipped, past the limit of 256 statements per folder"]),
+          "at most 256 statements per plugin")
+    check(capped("cap-all-files", 5, 64, 1), (256, "p3/.compound/views/063.sql, statement 1",
+          ["p4/.compound/views/000.sql and the view files after it are skipped, past the limit of 256 files in all"]), "at most 256 view files in all")
+    check(capped("cap-all-statements", 5, 1, 256), (1024, "p3/.compound/views/000.sql, statement 256",
+          ["p4/.compound/views/000.sql: statement 1 on, and the view files after it, are skipped, past the limit of 1024 statements in all"]),
+          "at most 1024 statements in all")
+    check(capped("cap-bytes", 1, 6, 1, 250_000), (4, "p0/.compound/views/003.sql, statement 1",
+          ["p0/.compound/views/004.sql and the folder's view files after it are skipped, past the limit of 1,048,576 bytes per folder"]),
+          "at most 1 MiB of view files per folder")
+    check(capped("cap-all-bytes", 5, 4, 1, 250_000), (16, "p3/.compound/views/003.sql, statement 1",
+          ["p4/.compound/views/000.sql and the view files after it are skipped, past the limit of 4,194,304 bytes in all"]),
+          "at most 4 MiB of view files in all")
 
 
 def test_no_duckdb(tmp: Path):
@@ -1497,6 +1529,25 @@ def test_view_owner(tmp: Path):
     check([line for line in errors(done).splitlines() if not line.startswith("query.sh: views: ")], [], "nothing else on stderr")
 
 
+def test_view_deadline(tmp: Path):
+    """A check of the view files that runs too long loads no view, and the query still runs."""
+    world = view_world(tmp, "view-deadline", {"slow": {"a.sql": "CREATE VIEW a AS SELECT 1 AS one;\n"}})
+    bin_dir = world.root / "slow-bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "duckdb"  # the check runs sleep; the query itself is the real DuckDB
+    fake.write_text(f'#!/bin/sh\ncase "$*" in *check.sql*) exec sleep 30 ;; esac\nexec {shutil.which("duckdb")} "$@"\n', encoding="utf-8")
+    fake.chmod(0o755)
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import query; query.CHECK_SECONDS = 1; "
+                           "sys.exit(query.run('SELECT count(*) AS n FROM events', 'json', None))", str(HERE)],
+                          env=world.env(path=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"), capture_output=True, text=True,
+                          timeout=120, cwd=world.root)
+    check((done.returncode, json.loads(done.stdout or "null"), time.monotonic() - started < 20), (0, [{"n": 0}], True),
+          "the built-in tables answer when the check of the views runs out of time")
+    check(view_lines(done), ["query.sh: views: DuckDB could not check the view files, so none is loaded: the check took over 1 second(s)"],
+          "one line says why no view is loaded")
+
+
 def main(argv: list):
     for name in ("ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG", "ATLAS_BRAIN_PATH", "ATLAS_CONFIG"):
         os.environ.pop(name, None)
@@ -1519,6 +1570,7 @@ def main(argv: list):
             test_views(tmp)
             test_view_names(tmp)
             test_view_owner(tmp)
+            test_view_deadline(tmp)
             test_empty(tmp, queries)
             world, other = test_generated(tmp, queries, time.time())
             test_newer(world, tmp)
