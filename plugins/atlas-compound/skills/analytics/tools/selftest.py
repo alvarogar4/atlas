@@ -616,6 +616,15 @@ def test_loaders(tmp: Path):
     (place / "laptop" / "cut-short" / "derived" / "trials.jsonl").open("a").write('{"agent": "claude", "ca\n')
     eval_run(place / "laptop" / "odd-text", claimed, trials=[dict(agent="claude", case="a")])
     (place / "laptop" / "odd-text" / "derived" / "trials.jsonl").open("a").write('{"agent": "claude", "case": "\\ud800"}\n')
+    # A complete run whose trials.jsonl lacks a planned trial (a copy cut at a line's end), and one
+    # whose pairs.jsonl has fewer rows than the manifest counts: neither is whole.
+    plan = [["claude", "base", "a", 1], ["claude", "new", "a", 1]]
+    both = [dict(agent="claude", version=v, case="a", rep=1) for v in ("base", "new")]
+    eval_run(place / "laptop" / "planned", dict(claimed, plan=plan, derived_rows=dict(trials=2, pairs=1)), trials=both,
+             pairs=[dict(level="case", case="a")])
+    eval_run(place / "laptop" / "short-plan", dict(claimed, plan=plan), trials=both[:1], pairs=[dict(level="case", case="a")])
+    eval_run(place / "laptop" / "short-pairs", dict(claimed, plan=plan, derived_rows=dict(trials=2, pairs=3)), trials=both,
+             pairs=[dict(level="case", case="a")])
     (place / "laptop" / "running").mkdir(parents=True)
     (place / "laptop" / "running" / "manifest.json").write_text(json.dumps(dict(claimed, complete=False, status="running")), encoding="utf-8")
     (place / "laptop" / "folder-named" / "manifest.json").mkdir(parents=True)
@@ -626,14 +635,18 @@ def test_loaders(tmp: Path):
     runs, trials, pairs = query.eval_rows([where])
     check([(r["run_id"], r["machine"], r["complete"], r["loaded"]) for r in runs],
           [("cut-short", "laptop", True, False), ("no-pairs", "laptop", True, False), ("odd-text", "laptop", True, False),
-           ("running", "laptop", False, False), ("sound", "laptop", True, True)],
-          "eval runs: loaded only with both derived files whole; machine and run id from the folder, whatever the manifest says")
+           ("planned", "laptop", True, True), ("running", "laptop", False, False), ("short-pairs", "laptop", True, False),
+           ("short-plan", "laptop", True, False), ("sound", "laptop", True, True)],
+          "eval runs: loaded only with both derived files whole, every planned trial and the rows the manifest counts; "
+          "machine and run id from the folder, whatever the manifest says")
     check([(r.get("run_id"), r.get("machine"), r["loaded"]) for r in trials if "sound" in r["folder"]] +
-          [(r.get("run_id"), r["loaded"]) for r in pairs],
+          [(r.get("run_id"), r["loaded"]) for r in pairs if "sound" in r["folder"]],
           [("sound", "laptop", True), ("sound", True)], "a derived row's machine and run id are its folder's too")
-    check((where["runs"], where["complete"], where["not_loaded"], where["unreadable"]), (5, 4, 4, 2), "eval runs counted per place")
+    check((where["runs"], where["complete"], where["not_loaded"], where["unreadable"]), (8, 7, 6, 2), "eval runs counted per place")
     check(sorted((reason, count) for reason, (count, _) in query.SKIPPED.items()), sorted([
         (f"derived file of an eval run marked complete: missing, so {query.PARTIAL}", 1),
+        (f"eval run marked complete: derived/trials.jsonl lacks a planned trial, so {query.PARTIAL}", 1),
+        (f"eval run marked complete: derived/pairs.jsonl does not have the rows its manifest counts, so {query.PARTIAL}", 1),
         (f"derived file of an eval run: a line that is not a JSON object, or {query.UNSOUND}, so {query.PARTIAL}", 2),
         ("eval manifest: not a regular file", 1), (f"eval manifest: {query.UNSOUND}", 1)]),
           "each input left out is said, with why; a run still going is not missing anything")
@@ -678,7 +691,8 @@ def test_loaders(tmp: Path):
            ("demo-plugin", private(state, second_repo, "demo-plugin", "feedback"))],
           "feedback is read from the private folder of the plugin in every checkout that lists it, each folder once")
     check([(f["plugin"], f["folder"]) for f in found["evals"] if f["place"] == "plugin"],
-          [("demo-plugin", private(state, world.repo, "demo-plugin", "evals"))], "eval runs of a plugin: from its private folder")
+          [("demo-plugin", private(state, world.repo, "demo-plugin", "evals")), ("demo-plugin", private(state, second_repo, "demo-plugin", "evals"))],
+          "eval runs of a plugin: from its private folder in every checkout that lists it (each keeps the runs that measured it)")
     check([f["folder"] for f in found["evals"] + found["feedback"]
            if f["folder"].is_relative_to(world.repo) and not f["folder"].is_relative_to(world.repo / ".compound" / ".local")], [],
           "nothing is read from inside a checkout but its private .compound/.local/")

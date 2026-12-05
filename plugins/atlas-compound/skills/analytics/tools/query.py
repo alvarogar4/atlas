@@ -289,8 +289,10 @@ def sources() -> dict:
         machine = cc.machine(env=False)  # as the log hook reads it: an ATLAS_MACHINE exported in a shell is not this machine's tag
     except cc.ConfigError as exc:
         raise Stop(f"The Atlas config cannot be used: {exc}") from exc
-    evals = [dict(plugin=plugin, place="plugin", folder=cc.private_dir(repo, plugin, "evals", create=False), depth=2)
-             for plugin, (_, repo) in sorted(plugins.items())]
+    # Runs sit in the private folder of the checkout they measured: every checkout that lists a
+    # plugin is read, not only the first (two clones of one marketplace each keep their own runs).
+    evals = {cc.private_dir(root, plugin, "evals", create=False): plugin for root in repos for plugin in sorted(cc.catalog(root))}
+    evals = [dict(plugin=plugin, place="plugin", folder=folder, depth=2) for folder, plugin in evals.items()]
     evals.append(dict(plugin=None, place="data", folder=runs / "evals", depth=3))  # runs of a plugin with no configured source
     # Entries sit in the private folder of each checkout: about the checkout as a whole in its
     # own folder, about a plugin in the plugin's, for every checkout that lists it (the feedback
@@ -373,6 +375,27 @@ def json_lines(path: Path, root: Path, needed: bool) -> tuple:
     return rows, not bad
 
 
+def whole_run(path: Path, manifest: dict, derived: dict) -> bool:
+    """Whether the derived files of a run marked complete hold all of it: a row of trials.jsonl
+    for every trial of the manifest's `plan`, and as many rows in each file as the manifest's
+    `derived_rows` says the scorer wrote, when it says so. A copy cut at a line's end reads as
+    JSON Lines, so only this tells it from the whole."""
+    plan = manifest.get("plan")
+    if isinstance(plan, list):
+        keys = {tuple(k) for k in plan if isinstance(k, list) and len(k) == 4 and all(isinstance(x, (str, int)) for x in k)}
+        have = {(r.get("agent"), r.get("version"), r.get("case"), r.get("rep")) for r in derived["trials.jsonl"][0]}
+        if len(keys) != len(plan) or keys - have:
+            skip(path, f"eval run marked complete: derived/trials.jsonl lacks a planned trial, so {PARTIAL}")
+            return False
+    counts = manifest.get("derived_rows")
+    if isinstance(counts, dict):
+        for name, file in (("trials", "trials.jsonl"), ("pairs", "pairs.jsonl")):
+            if name in counts and counts[name] != len(derived[file][0]):
+                skip(path, f"eval run marked complete: derived/{file} does not have the rows its manifest counts, so {PARTIAL}")
+                return False
+    return True
+
+
 def eval_rows(places: list):
     """(runs, trials, pairs) as rows, and per place what was found. A run is a folder with a
     manifest.json that parses; its trials and pairs carry the run's `complete` flag, and `loaded`:
@@ -401,6 +424,8 @@ def eval_rows(places: list):
             complete = manifest.get("complete") is True
             derived = {file: json_lines(folder / "derived" / file, place["folder"], complete) for file in ("trials.jsonl", "pairs.jsonl")}
             loaded = all(whole for _, whole in derived.values())
+            if complete and loaded:
+                loaded = whole_run(path, manifest, derived)
             owner = dict(run_id=folder.name, machine=folder.parent.name)
             manifest.update(owner, complete=complete, loaded=loaded, place=place["place"], folder=str(folder))
             manifest.setdefault("plugin", place["plugin"] or folder.parent.parent.name)
