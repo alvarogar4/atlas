@@ -1,6 +1,6 @@
 # What the log holds and what you can query
 
-`{SKILL_DIR}` is the `analytics` skill's folder. This file has five parts: the log record the hook writes, what is never recorded, the tables and views `{SKILL_DIR}/tools/query.sh` builds for a query, what a query writes, and the limits of the checks.
+`{SKILL_DIR}` is the `analytics` skill's folder. This file has six parts: the log record the hook writes, what is never recorded, the tables and views `{SKILL_DIR}/tools/query.sh` builds for a query, the views a plugin or you can add, what a query writes, and the limits of the checks.
 
 ## The log record
 
@@ -134,6 +134,36 @@ Feedback entries are read from `<source>/.local/feedback/<machine>/*.md` (the fe
 
 An input file that is not a regular file inside the folder it is read from (a link, a named pipe, a folder with an input's name), that is larger than its limit (8 MiB for a manifest or a derived file, 256 KiB for an entry), that does not parse or that holds text no UTF-8 file can hold (a lone surrogate written as `\ud800` in its JSON) is left out, and so is a log file not named the way the hook names one. The query still runs; `query.sh` says on stderr how many it left out and why, with one of them, and `--paths` lists them under `skipped`.
 
+## Views of plugins and your own
+
+Beside the tables and views above, `query.sh` loads views from SQL files, so a plugin can ship the queries its users ask most and you can keep your own.
+
+| Files | Schema | Query a view as |
+| --- | --- | --- |
+| `<plugin source>/.compound/views/*.sql`, for every plugin of the configured checkouts (the first checkout that lists a plugin wins) | The plugin's name with each `-` turned into `_` | `atlas_core.<view>` for `atlas-core` |
+| `compound/views/*.sql` in the folder of the Atlas config file: `~/.config/atlas/compound/views/` by default, and `ATLAS_CONFIG` moves it with the file | `personal` | `personal.<view>` |
+
+Plugins load in name order and your own views last, each folder's files in name order, so a view can use the built-in relations and any view loaded before it. The built-in relations stay in `main`, and the loader puts every view in its own schema itself: no plugin overwrites another plugin's views or the built-in ones. A plugin is skipped, with a line on stderr, when its schema name is another plugin's too (`a-b` and `a_b`, in any case), is one DuckDB has (`main`, `temp`, `system`, `information_schema`, `pg_catalog`, `memory`) or `personal`, or is not a plain SQL name (a `.` in the plugin's name, a leading digit).
+
+A view file is SQL from a repository, so only this is loaded, one or more per file:
+
+```sql
+CREATE [OR REPLACE] VIEW <name> AS SELECT ...;
+CREATE [OR REPLACE] VIEW <name> AS WITH ... SELECT ...;
+```
+
+`<name>` is one plain name (letters, digits and `_`, up to 63 characters): not `schema.name`, and not a quoted name. `WITH` is accepted because DuckDB takes only a query after `AS` in a view. The file is split at each `;` outside a string (`'it''s'`, `$$...$$`, `$tag$...$tag$`), a quoted name or a comment (`--`, `/* */`, nested too), and comments are dropped. Anything else is skipped, statement by statement, with a line on stderr that names the file and the statement number, and the other statements and files still load:
+
+- every other statement: `COPY`, `ATTACH`, `PRAGMA`, `SET`, `INSTALL`, `LOAD`, `CALL`, a table, a temporary view, a view with a column list;
+- a second statement after a view, however it is hidden in comments;
+- a line that starts with a dot (a command of the DuckDB shell), a `$` outside a string, a quote or a comment that is never closed;
+- an `E'...'` string: the DuckDB shell's reader does not know its `\'` and would split the file there. Write `'...'`, with `''` for a quote;
+- a view whose name a file of the same schema already made.
+
+Then the views go through two throwaway DuckDB runs, locked as the query is. In the first, DuckDB's own parser must read what follows `AS` as exactly one `SELECT`. In the second, each view is made over empty tables with the query's columns. A view that fails (a column that does not exist, a file it tries to read) is skipped with DuckDB's reason on stderr, and the query runs without it. `--no-views` loads no view file. `--paths` lists, under `views`, each plugin's folder and files, and the reason a plugin is skipped.
+
+**The lock.** The views are made after DuckDB is locked: `SET enable_external_access=false`, then the shell's `.safe_mode`, which also locks the configuration. Your query has always run under that lock. So a view reads only the loaded tables: `read_csv`, `read_text`, `read_json`, `glob` or an `ATTACH` of a file fails when the view is made, and the view is skipped. Nothing is traded for it: the built-in relations are tables loaded before the lock and views over them, and your own SQL never could read a file. On DuckDB 2.0.1, `SET enable_external_access=true` fails on a running database, and so does any change to the configuration after the lock.
+
 ## What a query writes
 
 Nothing in the data folders. Each query makes a private work folder in the temp folder (`atlas-analytics-<process id>-...`) for the rows it loads, and DuckDB's home and temp files go there too. The folder is removed when the query ends, also when a signal ends it, and the next query removes one that a killed query left: only a folder of yours, named after a process that has ended, that holds the mark file a query writes first in its own folder. A folder that only has the name is never removed. `pull.sh` writes only when the user asks for a pull: it copies another machine's files with `rsync`, over `ssh` when the source names a host.
@@ -141,6 +171,7 @@ Nothing in the data folders. Each query makes a private work folder in the temp 
 ## Limits
 
 - A file that another process of yours swaps inside your own data folders between the check and DuckDB's read is read as it then is, and so is a folder the config names (the data folder, a plugin's `.local/`) that is itself a link: the checks keep odd files out of a query, not changes you make to those folders while it runs.
+- A query with view files starts DuckDB three times, not once: the two checks load no rows, so they add little. A view file is read up to 256 KiB.
 - The 8 MiB limit bounds each file, not the work of loading it: a derived file whose rows carry many different metric names gets a column per name in every row, so a large one of those makes every query slow to start.
 - The hook starts the first `uv` on the `PATH` it inherits: an activated environment that puts its own `uv` first runs that one, with the event on its input. That environment is yours to trust.
 - When a full disk cuts a line short while another hook appends to the same file, the other hook's line can join the cut one, and the query skips both.

@@ -18,6 +18,7 @@ The session log, the eval runs and the feedback entries are plain files on this 
 | An answer from the log, the eval runs or the feedback | `reference/queries.md`: a cookbook of tested queries, each under the question it answers |
 | What a table or a column means, and what the log never holds | `reference/schema.md` |
 | The log, runs or feedback of another machine | `reference/machines.md` |
+| A view a plugin ships or the user keeps, or adding one | `reference/schema.md`, "Views of plugins and your own" |
 
 ## The tool
 
@@ -32,7 +33,8 @@ If the command still starts with a `${...}` placeholder (agents other than Claud
 | --- | --- |
 | `query.sh "<SQL>"` | Runs the SQL and prints a Markdown table. `--json` prints the rows as JSON, `--csv` as CSV. `-` in place of the SQL reads it from standard input |
 | `query.sh --since 2030-01 "<SQL>"` | Reads the log from that month on. Use it when a large log makes queries slow |
-| `query.sh --paths` | Prints what is read, as JSON: the config, this machine's tag, the log's folder with its machines and months, every folder of eval runs and of feedback, the input files left out and why, and whether DuckDB is installed |
+| `query.sh --paths` | Prints what is read, as JSON: the config, this machine's tag, the log's folder with its machines and months, every folder of eval runs and of feedback, the view files of each plugin and the user's own, the input files left out and why, and whether DuckDB is installed |
+| `query.sh --no-views "<SQL>"` | Runs the SQL without the views of plugins and of the user (`<schema>.<view>`, from `.compound/views/*.sql`). Use it when a view file gets in the way |
 | `uv run --no-project --quiet python -I "${CLAUDE_SKILL_DIR}/tools/newer.py" [--days 7]` | Missed newer notes: reruns this machine's logged brain searches through QMD (read-only, at most `--max-queries`, default 20, `--delay` seconds apart) and lists each newer note on the same topic that the session never read. Needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH` in the Atlas config |
 
 ## How to answer a question
