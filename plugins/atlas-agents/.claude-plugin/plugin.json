@@ -1,0 +1,10 @@
+{
+  "name": "atlas-agents",
+  "description": "Reviews, adversarial reviews and tasks on another coding agent (Codex, Claude Code, Grok, Antigravity), from any of them, in parallel and in the background.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Alvaro"
+  },
+  "keywords": ["agents", "codex", "claude-code", "grok", "antigravity", "code-review", "delegation"],
+  "license": "LicenseRef-Atlas"
+}
