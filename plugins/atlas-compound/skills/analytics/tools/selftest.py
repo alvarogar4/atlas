@@ -80,7 +80,7 @@ def check(actual, expected, label):
 
 def duckdb_left(folder: Path) -> list:
     """The processes still running whose command line names DuckDB and a path inside `folder`:
-    a DuckDB (or its watcher) that a query run from this folder left behind."""
+    a DuckDB that a query run from this folder left behind."""
     listed = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,args="], capture_output=True, text=True, errors="replace", timeout=30).stdout
     return [line.strip()[:300] for line in listed.splitlines() if "duckdb" in line and f"{folder}{os.sep}" in line]
 
@@ -97,7 +97,7 @@ def gone_within(found, seconds: float) -> bool:
 
 def no_duckdb_left(folder: Path, label: str) -> None:
     """Fail when a DuckDB started from inside `folder` is still running, after killing it: no test
-    may leave one behind, passed or failed. A watcher ends a moment after its query: 2 seconds of grace."""
+    may leave one behind, passed or failed. A DuckDB ends a moment after its query: 2 seconds of grace."""
     gone_within(lambda: duckdb_left(folder), 2)
     left = duckdb_left(folder)
     for line in left:
@@ -705,26 +705,6 @@ def test_loaders(tmp: Path):
     check([f["folder"] for f in found["evals"] + found["feedback"]
            if f["folder"].is_relative_to(world.repo) and not f["folder"].is_relative_to(world.repo / ".compound" / ".local")], [],
           "nothing is read from inside a checkout but its private .compound/.local/")
-
-    # The sweep: a stale work folder is removed only when it holds the mark its query wrote.
-    temp = tmp / "sweep"
-    temp.mkdir()
-    made = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import query; from pathlib import Path; "
-                           "w = query.make_work(Path(sys.argv[2])); (w / 'rows.jsonl').write_text('x')", str(HERE), str(temp)],
-                          capture_output=True, text=True, timeout=60)
-    check(made.returncode, 0, "a work folder made by a process that ended")
-    gone = subprocess.Popen([sys.executable, "-I", "-c", "pass"])
-    gone.wait()
-    hand, linked, live, other = (temp / f"{query.WORK}{gone.pid}-x1", temp / f"{query.WORK}{gone.pid}-x2",
-                                 temp / f"{query.WORK}{os.getpid()}-x3", temp / f"{query.WORK}old-x4")
-    for folder in (hand, linked, live, other):
-        folder.mkdir()
-    (hand / "kept.txt").write_text("a copy someone keeps\n", encoding="utf-8")
-    (linked / query.MARK).symlink_to(hand / "kept.txt")
-    (live / query.MARK).write_text("")
-    query.sweep(temp)
-    check(sorted(p.name for p in temp.iterdir()), sorted(p.name for p in (hand, linked, live, other)),
-          "the sweep removes a killed query's own work folder; a folder with only the name, a mark that is a link, a running query's: never")
 
 
 def test_view_units(tmp: Path):
@@ -1642,31 +1622,24 @@ def test_eval_machines(tmp: Path, queries: list):
 
 
 def test_work(tmp: Path):
-    """A query's own files: a private work folder in the temp folder, removed whatever ends it,
-    and removed by the next query when a killed one left it (the sweep is checked in test_loaders)."""
+    """A query's own files: a private work folder in the temp folder, removed when the query ends,
+    also when a signal ends it, and its DuckDB with it."""
     world = World(tmp, "work")
-    made = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import query; from pathlib import Path; "
-                           "query.make_work(Path(sys.argv[2]))", str(HERE), str(world.temp)], capture_output=True, text=True, timeout=60)
-    check((made.returncode, len(list(world.temp.iterdir()))), (0, 1), "a work folder a killed query left")
     where = world.rows("SELECT current_setting('temp_directory') AS t")[0]["t"]
-    check((where.startswith(str(world.temp / query.WORK)), where.endswith("/tmp"), Path(where).exists()), (True, True, False),
+    check((where.startswith(str(world.temp / "atlas-analytics-")), where.endswith("/tmp"), Path(where).exists()), (True, True, False),
           "DuckDB's temp files go to the query's work folder, removed at the end")
-    check(list(world.temp.iterdir()), [], "a query removes the work folder a killed query left, and its own")
-    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGKILL):
+    check(list(world.temp.iterdir()), [], "a query removes its work folder")
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         slow = subprocess.Popen([sys.executable, "-I", str(HERE / "query.py"), "SELECT sum(hash(i)) FROM range(1000000000000) t(i)"],
                                 env=world.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=world.root)
         until = time.monotonic() + 60
-        while not list(world.temp.glob(f"{query.WORK}{slow.pid}-*/init.sql")) and time.monotonic() < until:
+        while not duckdb_left(world.temp) and time.monotonic() < until:
             time.sleep(0.05)
         time.sleep(0.5)
         slow.send_signal(signum)
         status = slow.wait(timeout=60)
-        if signum != signal.SIGKILL:  # a killed query cannot clean up: the next query's sweep does
-            check((status, list(world.temp.glob(f"{query.WORK}{slow.pid}-*"))), (128 + signum, []),
-                  f"a query ended by signal {signum} removes its work folder")
+        check((status, list(world.temp.iterdir())), (128 + signum, []), f"a query ended by signal {signum} removes its work folder")
         check(gone_within(lambda: duckdb_left(world.temp), 10), True, f"and its DuckDB ends with it (signal {signum})")
-    world.rows("SELECT 1")  # its sweep removes the killed query's work folder
-    check(list(world.temp.iterdir()), [], "the next query removes the folder a killed query left")
 
 
 def test_timeout(tmp: Path):
@@ -1690,29 +1663,6 @@ def test_timeout(tmp: Path):
     check((list(world.temp.iterdir()), duckdb_left(world.temp)), ([], []), "nothing of it is left: no work folder, no DuckDB")
     check(world.run("--timeout", "0", "SELECT 1").returncode, 2, "--timeout wants a number of seconds above 0")
     check(world.rows("SELECT 1 AS one"), [{"one": 1}], "a query within its deadline answers")
-
-
-def test_sweep_duckdb(tmp: Path):
-    """The next query's sweep removes a stale marked work folder and signals no process: a process
-    whose command line names that folder's init file (a DuckDB a killed query left, or any other
-    program, such as a pager showing the file) keeps running. Each DuckDB has its own watcher."""
-    world = World(tmp, "sweep-duckdb")
-    gone = subprocess.Popen([sys.executable, "-I", "-c", "pass"])
-    gone.wait()
-    marked = world.temp / f"{query.WORK}{gone.pid}-x1"
-    marked.mkdir()
-    (marked / "init.sql").write_text("", encoding="utf-8")
-    (marked / query.MARK).write_text("")
-    bystander = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)", "-init", str(marked / "init.sql")],
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        time.sleep(0.3)
-        world.rows("SELECT 1")
-        check((bystander.poll(), list(world.temp.iterdir())), (None, []),
-              "the sweep removes a stale marked work folder and leaves a process that names its init file running")
-    finally:
-        bystander.kill()
-        bystander.wait()
 
 
 def replay_captures(folder: Path, tmp: Path, queries: list):
@@ -1912,7 +1862,7 @@ def main(argv: list):
                 guarded(tmp, test_edges, tmp, queries)
                 guarded(tmp, test_new_record, tmp)
                 guarded(tmp, test_before_configured, tmp)
-                for test in (test_broken, test_timeout, test_sweep_duckdb, test_since_local):
+                for test in (test_broken, test_timeout, test_since_local):
                     guarded(tmp, test, tmp)
                 guarded(tmp, test_eval_machines, tmp, queries)
                 guarded(tmp, test_work, tmp)

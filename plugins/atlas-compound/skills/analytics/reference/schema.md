@@ -174,7 +174,7 @@ Then the views go through two throwaway DuckDB runs, locked as the query is. In 
 
 ## What a query writes
 
-Nothing in the data folders. Each query makes a private work folder in the temp folder (`atlas-analytics-<process id>-...`) for the rows it loads, and DuckDB's home and temp files go there too. The folder is removed when the query ends, also when a signal ends it, and the next query removes one that a killed query left: only a folder of yours, named after a process that has ended, that holds the mark file a query writes first in its own folder. A folder that only has the name is never removed. DuckDB runs in a process group of its own, with a watcher that kills the group when the query ends, however it ends (Ctrl-C, a signal, an error, a `kill -9`). A query whose DuckDB runs past `--timeout` seconds (300 by default) is stopped with status 124 and one line on stderr. The next query looks for no process and signals none: the watcher alone stops a DuckDB. `pull.sh` writes only when the user asks for a pull: it copies another machine's files with `rsync`, over `ssh` when the source names a host.
+Nothing in the data folders. Each query makes a private work folder in the temp folder (`atlas-analytics-...`) for the rows it loads, and DuckDB's home and temp files go there too. The folder is removed and DuckDB stopped when the query ends, also when an error, Ctrl-C or a signal ends it. A query whose DuckDB runs past `--timeout` seconds (300 by default) is stopped with status 124 and one line on stderr. `pull.sh` writes only when the user asks for a pull: it copies another machine's files with `rsync`, over `ssh` when the source names a host.
 
 ## Limits
 
