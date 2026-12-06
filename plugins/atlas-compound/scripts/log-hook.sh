@@ -7,8 +7,9 @@
 # Python never starts and nothing is written. On, the event goes to the native build of the hook
 # when setup made one, else to log_hook.py on the Python 3.13 interpreter setup recorded
 # (ATLAS_COMPOUND_PYTHON). Either appends one line about it to
-# <data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl: what happened, never what was said (no
-# prompt, no tool output, no file content, no environment value). Nothing leaves this computer.
+# <data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl: what happened, the text cut short and with
+# credentials redacted (no tool output, no file content, no environment value). Nothing leaves this
+# computer.
 #
 # It prints nothing (Grok shows a PostToolUse hook's output to the model; Claude Code and Codex
 # add a SessionStart or UserPromptSubmit hook's output to the conversation) and always exits 0.

@@ -2,12 +2,12 @@
 //! raises an exception nothing catches: the hook then logs nothing.
 use crate::lookup::{self, Brain};
 use crate::paths::{basename, dirname, isabs, join, normpath, Raise};
-use crate::pyjson::{dumps, dumps_len, Dict, Int, V};
+use crate::pyjson::{dumps, Dict, Int, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::{decode_utf8, fs_bytes, int_of, len, py_lower, size, splitlines, strip, utf8_replace};
 use crate::python::*;
-use crate::redact::{home_path, keep, place, secret, token};
-use crate::{sha256, url};
+use crate::redact::keep;
+use crate::sha256;
 use std::sync::OnceLock;
 
 #[derive(Debug)]
@@ -31,15 +31,23 @@ pub fn pick<'a>(d: &'a Dict, names: &[&str]) -> Option<&'a V> { names.iter().fil
 
 pub fn digest(text: &str) -> String { sha256::hex(&utf8_replace(text))[..8].to_string() }
 
+/// `ident(value)`: an id or a name a harness sent, cut at ID_MAX.
 pub fn ident(v: Option<&V>) -> Option<String> {
     let t = v?.str().filter(|t| !t.is_empty())?;
-    Some(if matches(regex!(RE_ID), t) && !matches(regex!(RE_ODD), t) && !secret(t) { t.to_string() } else { format!("odd-{}-{}", len(t), digest(t)) })
+    Some(t.chars().take(RECORD_ID_MAX as usize).collect())
 }
 
-pub fn label(v: Option<&V>) -> Option<String> {
-    let t = v?.str().filter(|t| !t.is_empty())?;
-    let named = matches(regex!(RE_NAME), t) && !token(t) && !t.contains(":/") && !home_path(t);
-    Some(if named { t.to_string() } else { format!("[{} chars]", len(t)) })
+/// `text(data, names, limit)`: the first of `names` that is a string, through keep().
+fn text(data: &Dict, names: &[&str], limit: usize) -> V { opt(first_text(data, names).map(|t| keep(t, limit))) }
+
+/// `place(path, limit)`: a path from `~` when it is in the home folder, then keep().
+pub fn place(path: &str, limit: usize) -> String {
+    let home = crate::paths::expanduser("~");
+    let home = home.trim_end_matches('/');
+    if home.starts_with('/') && (path == home || path.starts_with(&format!("{home}/"))) {
+        return keep(&format!("~{}", &path[home.len()..]), limit);
+    }
+    keep(path, limit)
 }
 
 pub fn stem(session: &str) -> String {
@@ -195,7 +203,6 @@ fn repo_of(cwd: Option<&V>) -> Result<Option<String>, Abort> {
                     folder = main.trim_end_matches(['/', '\\']).to_string();
                 }
             }
-            // named as its path is written: a checkout that is a home folder is `~` or `*`, never a user's name
             let k = keep(basename(&place(&folder, RECORD_PATH_MAX as usize)), RECORD_ID_MAX as usize);
             return Ok(Some(k).filter(|k| !k.is_empty()));
         }
@@ -214,50 +221,6 @@ fn tool_class(tool: &str, agent: &str) -> &'static str {
     if tool.starts_with("mcp__") || (agent == "grok" && tool.contains("__")) { "mcp" } else { "other" }
 }
 
-/// `program(argv)`: the program's file name, then the subcommands SUBCOMMANDS lists, at most two.
-fn program(argv: &[String]) -> String {
-    let mut name = basename(&argv[0]).to_string();
-    if !matches(regex!(RE_PROGRAM), &name) || token(&name) { return format!("[{} chars]", len(&name)) }
-    for word in argv.iter().skip(1).take(2) {
-        let known = SUBCOMMANDS.iter().find(|(k, _)| *k == name).map_or(&[][..], |(_, v)| *v);
-        if !known.contains(&word.as_str()) { break }
-        name = format!("{name} {word}");
-    }
-    name
-}
-
-/// `programs(command, inline)`: (the programs of the simple commands, at most PROGRAMS; their words).
-fn programs(command: &str, inline: bool) -> (Vec<String>, i64) {
-    let (mut found, mut count) = (vec![], 0i64);
-    for argv in lookup::commands(command) {
-        let skip = argv.iter().take_while(|a| regex!(RE_ASSIGNED).match_at(&chars(a), 0).is_some()).count();
-        let argv = &argv[skip..];
-        if argv.is_empty() { continue }
-        if inline && argv.len() >= 3 && SHELLS.contains(&basename(&argv[0])) && matches(regex!(RE_INLINE), &argv[1]) {
-            let (inner, words) = programs(&argv[2], false);
-            found.extend(inner);
-            count += words;
-            continue;
-        }
-        found.push(program(argv));
-        count += argv.len() as i64;
-    }
-    found.truncate(RECORD_PROGRAMS as usize);
-    (found, count)
-}
-
-/// `programs(command)`, for the parity probe.
-pub fn programs_for_probe(command: &str) -> (Vec<String>, i64) { programs(command, true) }
-
-/// `inline(command)`: the script of a command line that is only a shell started with one.
-fn inline(command: &str) -> Option<String> {
-    let found = lookup::commands(command);
-    match found.as_slice() {
-        [argv] if argv.len() == 3 && SHELLS.contains(&basename(&argv[0])) && matches(regex!(RE_INLINE), &argv[1]) => Some(argv[2].clone()),
-        _ => None,
-    }
-}
-
 fn shell_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
     let command = match pick(data, &["command", "cmd"]) {
@@ -265,19 +228,8 @@ fn shell_args(data: &Dict) -> Dict {
         Some(V::Str(c)) => c.clone(),
         _ => return args,
     };
-    let (found, count) = programs(&command, true);
-    args.insert("programs", V::List(found.into_iter().map(V::Str).collect()));
-    args.insert("argc", int(count));
+    args.insert("command", s(keep(&command, RECORD_COMMAND_MAX as usize)));
     args.insert("command_chars", int(len(&command) as i64));
-    let script = inline(&command);
-    let text = script.as_deref().unwrap_or(&command);
-    let head: Vec<char> = text.find("<<").map_or(text, |i| &text[..i]).chars().take(RECORD_SKILL_SCAN as usize).collect();
-    if let Some(m) = regex!(RE_SHELL_READ).match_at(&head, 0) {
-        if regex!(RE_SED_SCRIPT).match_at(&head, 0).is_none() {
-            let file: String = group(&head, &m, 1).unwrap().iter().collect();
-            args.insert("path", s(place(&file, RECORD_PATH_MAX as usize)));
-        }
-    }
     if matches!(pick(data, &["run_in_background", "background"]), Some(V::Bool(true))) { args.insert("background", V::Bool(true)) }
     args
 }
@@ -336,20 +288,17 @@ fn edit_args(data: &Dict) -> Dict {
     args
 }
 
-/// `length(data, names)`: the length of the first of `names` that is a string.
-fn length(data: &Dict, names: &[&str]) -> V { opt_int(first_text(data, names).map(|t| len(t) as i64)) }
-
 fn search_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
-    args.insert("pattern_chars", length(data, &["pattern", "query", "regex"]));
+    args.insert("pattern", text(data, &["pattern", "query", "regex"], RECORD_TEXT_MAX as usize));
     args.insert("path", path_of(data));
-    args.insert("glob_chars", length(data, &["glob", "include"]));
+    args.insert("glob", text(data, &["glob", "include"], RECORD_TEXT_MAX as usize));
     args
 }
 
 fn agent_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
-    args.insert("description_chars", length(data, &["description"]));
+    args.insert("description", text(data, &["description"], RECORD_TEXT_MAX as usize));
     if let Some(V::Str(p)) = data.get("prompt") { args.insert("prompt_chars", int(len(p) as i64)) }
     if matches!(pick(data, &["run_in_background", "background"]), Some(V::Bool(true))) { args.insert("background", V::Bool(true)) }
     args
@@ -357,27 +306,15 @@ fn agent_args(data: &Dict) -> Dict {
 
 fn web_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
-    args.insert("query_chars", length(data, &["query", "search_term", "q"]));
-    if let Some(V::Str(u)) = data.get("url") {
-        let head: String = u.chars().take(SCAN).collect();  // only the start of an address is read
-        let mut found = url::parts(&head);
-        if u.chars().count() > SCAN {  // the authority must end inside what was read: else the "host" can be the user part
-            let more: String = u.chars().take(SCAN + 1).collect();
-            if url::parts(&more).map(|(n, _, _)| n) != found.as_ref().map(|(n, _, _)| n.clone()) { found = None }
-        }
-        if let Some((_, host, _)) = found.filter(|(_, h, _)| !h.is_empty()) {
-            args.insert("host", s(keep(&host, RECORD_TEXT_MAX as usize)));
-        }
-    }
+    args.insert("query", text(data, &["query", "search_term", "q"], RECORD_TEXT_MAX as usize));
+    args.insert("url", text(data, &["url"], RECORD_TEXT_MAX as usize));
     args
 }
 
 fn key_args(data: &Dict) -> Dict {
     let mut keys = Dict::new();
     for (name, value) in data.iter().take(20) {
-        let length = match value { V::Str(t) => len(t), _ => dumps_len(value) };
-        let ok = matches(regex!(RE_KEY), name) && !secret(name);
-        keys.insert(if ok { name.clone() } else { format!("[{} chars]", len(name)) }, int(length as i64));
+        keys.insert(name.clone(), match value { V::Str(t) => int(len(t) as i64), _ => V::Null });
     }
     let mut args = Dict::new();
     args.insert("keys", V::Dict(keys));
@@ -389,7 +326,7 @@ fn summary(kind: &str, data: &Dict, response: Option<&V>) -> Dict {
         "shell" => shell_args(data), "read" => read_args(data, response), "write" => write_args(data), "edit" => edit_args(data),
         "search" => search_args(data),
         "list" => { let mut a = Dict::new(); a.insert("path", path_of(data)); a }
-        "skill" => { let mut a = Dict::new(); if let Some(V::Str(t)) = data.get("args") { a.insert("args_chars", int(len(t) as i64)) } a }
+        "skill" => { let mut a = Dict::new(); a.insert("args", text(data, &["args"], RECORD_TEXT_MAX as usize)); a }
         "agent" => agent_args(data), "web" => web_args(data),
         _ => key_args(data),
     }
@@ -403,7 +340,10 @@ fn outcome(event: &Dict, agent: &str, failed: bool, kind: &str) -> Dict {
         facts.insert("ok", V::Bool(false));
         let error = pick(event, &["error", "toolError"]);
         let text = error.and_then(|v| v.str());
-        if let Some(e) = text.filter(|e| !e.is_empty()) { facts.insert("error_chars", int(len(e) as i64)) }
+        if let Some(e) = text.filter(|e| !e.is_empty()) {
+            facts.insert("error", s(keep(e, RECORD_TEXT_MAX as usize)));
+            facts.insert("error_chars", int(len(e) as i64));
+        }
         if let Some(e) = text.filter(|_| kind == "shell") {
             if let Some(first) = splitlines(crate::pystr::head(e, SCAN + 1)).first() {
                 let l = chars(strip(first));
@@ -447,21 +387,21 @@ fn tool_record(event: &Dict, agent: &str, failed: bool, brain: &mut dyn FnMut() 
         data = Dict::new();
         data.insert("command", s(patch));
     }
-    let tool_label = label(Some(&V::Str(tool.clone())));
+    let tool_label = ident(Some(&V::Str(tool.clone())));
     let mut fields = Dict::new();
     fields.insert("tool", opt(tool_label.clone()));
     fields.insert("tool_class", s(kind));
     fields.insert("tool_use_id", opt(ident(pick(event, &["tool_use_id", "toolUseId"]))));
     for (k, v) in outcome(event, agent, failed, kind).iter() { fields.insert(k.clone(), v.clone()) }
     fields.insert("duration_ms", opt_int(whole(pick(event, &["duration_ms", "durationMs"]))));
-    if kind == "skill" { fields.insert("skill", opt(label(data.get("skill")))) }
+    if kind == "skill" { fields.insert("skill", opt(ident(data.get("skill")))) }
     if kind == "agent" {
         let empty = Dict::new();
         let result = response.and_then(|r| r.dict()).unwrap_or(&empty);
         let sub_type = pick(&data, &["subagent_type"]).filter(|v| v.truthy()).or_else(|| pick(result, &["subagent_type", "agentType"]));
-        fields.insert("subagent_type", opt(label(sub_type)));
+        fields.insert("subagent_type", opt(ident(sub_type)));
         fields.insert("sub_id", opt(ident(pick(result, &["agentId", "subagent_id"]))));
-        fields.insert("sub_model", opt(label(result.get("resolvedModel"))));
+        fields.insert("sub_model", opt(ident(result.get("resolvedModel"))));
         fields.insert("sub_tokens", opt_int(whole(result.get("totalTokens"))));
         fields.insert("sub_tool_calls", opt_int(whole(pick(result, &["totalToolUseCount", "tool_calls"]))));
         fields.insert("sub_duration_ms", opt_int(whole(pick(result, &["totalDurationMs", "duration_ms"]))));
@@ -483,7 +423,7 @@ fn tool_record(event: &Dict, agent: &str, failed: bool, brain: &mut dyn FnMut() 
             let mut out = Vec::new();
             for mut item in lookups {
                 if kind != "shell" { item.insert("tool", opt(tool_label.clone())) }
-                if let Some(V::Str(q)) = item.get("query") { let q = crate::redact::query(q, QUERY_MAX); item.insert("query", s(q)) }
+                if let Some(V::Str(q)) = item.get("query") { let q = keep(q, QUERY_MAX); item.insert("query", s(q)) }
                 if let Some(V::List(p)) = item.get("paths") {
                     let p: Vec<V> = p.iter().take(RECORD_LOOKUPS as usize).map(|x| s(place(x.str().unwrap_or(""), RECORD_PATH_MAX as usize))).collect();
                     item.insert("paths", V::List(p));
@@ -547,14 +487,15 @@ pub fn build(event: &Dict, machine: &str, brain: &mut dyn FnMut() -> Result<Opti
                 let mut start: Vec<char> = prompt.chars().take(200).collect();
                 if start.len() == 200 && len(prompt) > 200 { start.push('\0') }
                 let command = regex!(RE_COMMAND).match_at(&start, 0).map(|m| group(&start, &m, 1).unwrap().iter().collect::<String>());
+                fields.insert("prompt", s(keep(prompt, RECORD_TEXT_MAX as usize)));
                 fields.insert("prompt_chars", int(len(prompt) as i64));
-                fields.insert("command", opt(command.map(|c| if token(&c) { format!("[{} chars]", len(&c)) } else { c })));
+                fields.insert("command", opt(command));
             }
-            fields.insert("model", opt(label(event.get("model"))));
+            fields.insert("model", opt(ident(event.get("model"))));
         }
         "tool" => {
             for (k, v) in tool_record(event, agent, failed, brain)?.iter() { fields.insert(k.clone(), v.clone()) }
-            fields.insert("model", opt(label(event.get("model"))));
+            fields.insert("model", opt(ident(event.get("model"))));
         }
         _ => return Err(Abort),
     }
@@ -565,7 +506,7 @@ pub fn build(event: &Dict, machine: &str, brain: &mut dyn FnMut() -> Result<Opti
         fields.insert("in_subagent", V::Bool(true));
         fields.insert("agent_id", s(inside));
     }
-    if !fields.contains("agent_type") { fields.insert("agent_type", opt(label(pick(event, &["agent_type", "subagentType"])))) }
+    if !fields.contains("agent_type") { fields.insert("agent_type", opt(ident(pick(event, &["agent_type", "subagentType"])))) }
     for (k, v) in fields.iter() { if !v.is_null() { record.insert(k.clone(), v.clone()) } }
     Ok(Some(record))
 }

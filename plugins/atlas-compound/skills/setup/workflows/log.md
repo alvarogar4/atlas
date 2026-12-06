@@ -14,8 +14,8 @@ sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/tools/compound_config.py"
 
 Explain the log in these two lines, then ask:
 
-- It records, in files on this computer, that a session started and ended and each tool call: which tool, whether it worked, how long it took and a summary of its arguments with no free text in it (a file's path, a command's program and subcommand with its length, the length of a search pattern or of an error), plus the length of each prompt and the name of a typed command; with a notes folder configured, also the phrases searched in it, redacted, and the paths of the notes read.
-- It never records the text of a prompt, a command's arguments, a tool's output or error, a file's content, an environment value or the transcript, and nothing is uploaded.
+- It records, in files on this computer, that a session started and ended, each prompt and each tool call: which tool, whether it worked, how long it took and its arguments (a shell command, a file's path, a search pattern, the start of an error), each piece cut short and with every credential replaced by `[redacted]`; with a notes folder configured, also the phrases searched in it and the paths of the notes read.
+- It never records a tool's output, a file's content, an environment value or the transcript, and nothing is uploaded.
 
 ## Process
 

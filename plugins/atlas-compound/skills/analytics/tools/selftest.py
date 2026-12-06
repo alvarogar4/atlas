@@ -1005,17 +1005,18 @@ def test_generated(tmp: Path, queries: list, now: float):
            (S2, "demo", None, "demo", "read"), (S3, "demo", None, "demo", "read")],
           "skill_loads: the Skill tool, a typed command, a read of SKILL.md")
 
-    runs = world.rows("SELECT agent, session, agent_id, subagent_type, description_chars, prompt_chars, launched, started IS NOT NULL AS started, "
+    runs = world.rows("SELECT agent, session, agent_id, subagent_type, description, prompt_chars, launched, started IS NOT NULL AS started, "
                       "stopped IS NOT NULL AS stopped, model, tokens, reported_tool_calls, reported_ms, tool_calls, failed_calls "
                       "FROM agent_runs ORDER BY ts")
     check([tuple(r.values()) for r in runs],
-          [("claude", S1, "sub1", "Explore", 11, 40, True, True, True, "claude-test-1", 1000, 2, 3000, 2, 1),
-           ("grok", S3, S3_CHILD, "general-purpose", 11, 30, True, True, True, None, None, 1, 4008, 1, 0)],
-          "agent_runs: the launch joined to what the log saw of the subagent; of its description, the length")
+          [("claude", S1, "sub1", "Explore", "Look around", 40, True, True, True, "claude-test-1", 1000, 2, 3000, 2, 1),
+           ("grok", S3, S3_CHILD, "general-purpose", "Look around", 30, True, True, True, None, None, 1, 4008, 1, 0)],
+          "agent_runs: the launch joined to what the log saw of the subagent")
 
-    check([tuple(r.values()) for r in world.rows("SELECT session, prompt_chars, command, in_subagent FROM prompts ORDER BY ts")],
-          [(S1, 24, "demo-plugin:demo", False), (S1, 6, None, False), (S2, 10, "typed", False), (S3, 12, None, False),
-           (S3, 11, None, True)], "prompts: a length and a command, never the text")
+    check([tuple(r.values()) for r in world.rows("SELECT session, prompt, prompt_chars, command, in_subagent FROM prompts ORDER BY ts")],
+          [(S1, "/demo-plugin:demo run it", 24, "demo-plugin:demo", False), (S1, "thanks", 6, None, False),
+           (S2, "/typed now", 10, "typed", False), (S3, "do the thing", 12, None, False), (S3, "look around", 11, None, True)],
+          "prompts: the text, its length and a command")
 
     looks = world.rows("SELECT agent, kind, tool, via, query, paths, hits, \"exit\" FROM lookups ORDER BY ts, n")
     check([tuple(r.values()) for r in looks],
@@ -1403,20 +1404,23 @@ def test_edges(tmp: Path, queries: list):
              ("PostToolUseFailure", "Bash", {"command": "cat /x/skills/cat-failed/SKILL.md"}, None),
              ("PostToolUse", "Bash", {"command": "cd /x && cat skills/after-cd/SKILL.md"}, {"stdout": ""}),
              ("PostToolUse", "Bash", {"command": "cat /x/notes.txt /x/skills/second-file/SKILL.md | head -5"}, {"stdout": ""}),
-             ("PostToolUse", "Bash", {"command": "sed 's|.*| /x/skills/replacement/SKILL.md |' /x/other.txt"}, {"stdout": ""}),
-             ("PostToolUse", "Bash", {"command": "sed s#a#/x/skills/in-script/SKILL.md# /x/other.txt"}, {"stdout": ""}),
-             ("PostToolUse", "Bash", {"command": "sed -f /x/skills/sed-script/SKILL.md /x/other.txt"}, {"stdout": ""}),
              ("PostToolUse", "Bash", {"command": "cat /x/other.txt; echo /x/skills/later-word/SKILL.md"}, {"stdout": ""}),
              ("PostToolUse", "Bash", {"command": "cat /x/other.txt > /x/skills/written/SKILL.md"}, {"stdout": ""}),
-             ("PostToolUse", "Bash", {"command": "cat --label=/x/skills/option-value/SKILL.md /x/other.txt"}, {"stdout": ""})]
+             ("PostToolUse", "Bash", {"command": "cat ~/.codex/skills/home-dir/SKILL.md"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "head -40 skills/headed/SKILL.md | tail -3"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "bash -lc 'cat skills/wrapped/SKILL.md'"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "cat skills/backup/SKILL.md.bak"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "cat skills/readme/README.md"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "true || cat skills/after-or/SKILL.md"}, {"stdout": ""}),
+             ("PostToolUse", "Bash", {"command": "echo hi | cat skills/piped-into/SKILL.md"}, {"stdout": ""})]
     s6 = "66666666-aaaa-4bbb-8ccc-000000000007"
     for n, (event, tool, args, response) in enumerate(calls):
         more = dict(tool_response=response) if response is not None else dict(error="Exit code 1")
         log.add(now + 10 + n, codex(s5, event, "/w", tool_name=tool, tool_use_id=f"k-{n}", tool_input=args, **more))
         log.add(now + 10 + n, claude(s6, event, "/w", tool_name=tool, tool_use_id=f"c-{n}", duration_ms=1, tool_input=args, **more))
     check([r["name"] for r in world.rows(f"SELECT name FROM skill_loads WHERE how = 'read' AND session = '{s5}' ORDER BY name")],
-          ["after-cd", "printed", "read-ok", "second-file"],
-          "a skill load is a read of SKILL.md that did not fail, the file a word of the reader's own; naming the file is not one")
+          ["after-cd", "headed", "home-dir", "printed", "read-ok", "second-file", "wrapped"],
+          "a skill load is a read of SKILL.md that did not fail, by a reader that starts the command; naming the file is not one")
     check(world.rows(f"SELECT name FROM skill_loads WHERE session = '{s6}'"), [],
           "in Claude Code a read of a SKILL.md is no load: it reports its loads through the Skill tool")
 
@@ -1477,26 +1481,29 @@ def test_before_configured(tmp: Path):
 
 
 def test_new_record(tmp: Path):
-    """The views over the record the hook writes now: a shell call is its programs and counts, an
-    error its length, a description, a pattern or a web query its length; a failed Skill call and
-    Claude Code's read of a SKILL.md are no load; an Antigravity session is turns, never closed,
-    its child conversation folded in. And no text of the events reaches a table or a view."""
+    """The views over the record the hook writes now: a shell call keeps its command and the
+    program it starts with, a failure its error, a pattern, a URL, a web query, a description and a
+    prompt their text, credentials redacted; a failed Skill call and Claude Code's read of a SKILL.md
+    are no load; an Antigravity session is turns, never closed, its child conversation folded in. And
+    no planted credential reaches a table or a view."""
     world = World(tmp, "new-record")
     source = world.marketplace(skills=("demo",))
     log, now = Log(world.data, "laptop"), time.time() - DAY
     work = str(world.repo)
-    marks = ["COMMIT-TEXT-Q7", "PIPE-WORD-Q7", "ERROR-LINE-Q7", "PATTERN-Q7", "GLOB-Q7", "URL-PATH-Q7", "URL-QUERY-Q7",
-             "WEB-QUERY-Q7", "DESCRIPTION-Q7", "PROMPT-Q7", "SKILL-ERROR-Q7"]
+    marks = ["COMMIT-TEXT-Q7", "PATTERN-Q7", "GLOB-Q7", "URL-PATH-Q7", "WEB-QUERY-Q7", "DESCRIPTION-Q7", "PROMPT-Q7", "SKILL-ERROR-Q7"]
+    token, key, password = "ghp_" + "a1" * 18, "sk-" + "b2" * 12, "Hunter2-Secret-Q7"
     cc_s = "77777777-aaaa-4bbb-8ccc-000000000007"
     call = lambda t, event, n, tool, args, **more: log.add(now + t, claude(cc_s, event, work, tool_name=tool, tool_use_id=f"n-{n}",
                                                                            duration_ms=1, tool_input=args, **more))
     log.add(now, claude(cc_s, "SessionStart", work, source="startup"))
+    log.add(now + 0.5, claude(cc_s, "UserPromptSubmit", work, prompt=f"connect with password: {password} please"))
     call(1, "PostToolUse", 1, "Bash", {"command": "git commit -m 'COMMIT-TEXT-Q7 more words'"}, tool_response={"stdout": ""})
-    call(2, "PostToolUseFailure", 2, "Bash", {"command": "cat missing.txt | grep -c PIPE-WORD-Q7"}, error="Exit code 1\nERROR-LINE-Q7")
+    call(2, "PostToolUseFailure", 2, "Bash", {"command": f"GITHUB_TOKEN={token} gh api user | grep -c login"},
+         error=f"Exit code 1\ntoken {token} rejected")
     call(3, "PostToolUseFailure", 3, "Skill", {"skill": "demo-plugin:demo"}, error="SKILL-ERROR-Q7 unknown skill")
     call(4, "PostToolUse", 4, "Read", {"file_path": str(source / "skills" / "demo" / "SKILL.md")}, tool_response={"file": {"numLines": 3}})
     call(5, "PostToolUse", 5, "Grep", {"pattern": "PATTERN-Q7", "glob": "*.GLOB-Q7", "path": work}, tool_response={"numFiles": 0})
-    call(6, "PostToolUse", 6, "WebFetch", {"url": "https://docs.example.test/URL-PATH-Q7?k=URL-QUERY-Q7", "prompt": "x"},
+    call(6, "PostToolUse", 6, "WebFetch", {"url": f"https://docs.example.test/URL-PATH-Q7?key={key}", "prompt": "x"},
          tool_response={"code": 200})
     call(7, "PostToolUse", 7, "WebSearch", {"query": "WEB-QUERY-Q7 now"}, tool_response={"results": []})
     call(8, "PostToolUse", 8, "Agent", {"description": "DESCRIPTION-Q7", "prompt": "p" * 12, "subagent_type": "Explore"},
@@ -1523,19 +1530,21 @@ def test_new_record(tmp: Path):
     agy(30, hookEventName="PreInvocation", invocationNum=0, initialNumSteps=5)
     agy(31, hookEventName="Stop", terminationReason="NO_TOOL_CALL", error="")
 
-    calls = world.rows(f"SELECT tool_use_id, tool, programs, argc, command_chars, error_chars, ok, \"exit\" FROM tool_calls "
+    calls = world.rows(f"SELECT tool_use_id, program, command, error, ok, \"exit\" FROM tool_calls "
                        f"WHERE session = '{cc_s}' AND tool_class = 'shell' ORDER BY ts")
-    check([(r["tool_use_id"], r["programs"], r["argc"], r["command_chars"], r["ok"], r["exit"]) for r in calls],
-          [("n-1", ["git commit"], 4, len("git commit -m 'COMMIT-TEXT-Q7 more words'"), True, None),
-           ("n-2", ["cat", "grep"], 5, len("cat missing.txt | grep -c PIPE-WORD-Q7"), False, 1)],
-          "tool_calls: a shell call is its programs (with a known subcommand), words and characters")
-    check([isinstance(r["error_chars"], int) and r["error_chars"] > 0 for r in calls], [False, True], "tool_calls: an error is its length")
+    check([tuple(r.values()) for r in calls],
+          [("n-1", "git", "git commit -m 'COMMIT-TEXT-Q7 more words'", None, True, None),
+           ("n-2", "gh", "GITHUB_TOKEN=[redacted] gh api user | grep -c login", "Exit code 1\ntoken [redacted] rejected", False, 1)],
+          "tool_calls: a shell call is its command and the program it starts with, a failure its error, credentials redacted")
     args = {r["tool"]: json.loads(r["a"]) for r in world.rows(f"SELECT tool, CAST(args AS VARCHAR) AS a FROM tool_calls "
-                                                               f"WHERE session = '{cc_s}' AND tool IN ('Grep', 'WebFetch', 'WebSearch', 'Agent')")}
-    check((sorted(args["Grep"]), sorted(args["WebFetch"]), sorted(args["WebSearch"])),
-          (["glob_chars", "path", "pattern_chars"], ["host"], ["query_chars"]), "tool_calls: a pattern, a glob and a web query are lengths")
-    check(world.rows(f"SELECT description_chars, prompt_chars FROM agent_runs WHERE session = '{cc_s}'"),
-          [{"description_chars": 14, "prompt_chars": 12}], "agent_runs: the description's length")
+                                                               f"WHERE session = '{cc_s}' AND tool IN ('Grep', 'WebFetch', 'WebSearch')")}
+    check((args["Grep"].get("pattern"), args["Grep"].get("glob"), args["WebFetch"].get("url"), args["WebSearch"].get("query")),
+          ("PATTERN-Q7", "*.GLOB-Q7", "https://docs.example.test/URL-PATH-Q7?key=[redacted]", "WEB-QUERY-Q7 now"),
+          "tool_calls: a pattern, a glob, a URL and a web query are kept, credentials redacted")
+    check(world.rows(f"SELECT description, prompt_chars FROM agent_runs WHERE session = '{cc_s}'"),
+          [{"description": "DESCRIPTION-Q7", "prompt_chars": 12}], "agent_runs: the description")
+    check(world.rows(f"SELECT prompt FROM prompts WHERE session = '{cc_s}'"), [{"prompt": "connect with password: [redacted] please"}],
+          "prompts: the text, credentials redacted")
     check(world.rows(f"SELECT how, name FROM skill_loads WHERE session = '{cc_s}'"), [],
           "skill_loads: a failed Skill call and Claude Code's read of a SKILL.md are no load")
 
@@ -1550,8 +1559,8 @@ def test_new_record(tmp: Path):
     text = world.run("--csv", "SELECT CAST(to_json(e) AS VARCHAR) AS row FROM events e").stdout
     text += "".join(world.run("--csv", f"SELECT CAST(to_json(t) AS VARCHAR) AS row FROM {view} t").stdout
                     for view in ("tool_calls", "sessions", "skill_loads", "agent_runs", "prompts", "lookups"))
-    check([mark for mark in marks if mark in text], [], "no text of an event reaches a table or a view: commands, errors, patterns, "
-          "queries, descriptions, prompts")
+    check([secret for secret in (token, key, password) if secret in text], [], "no planted credential reaches a table or a view")
+    check([mark for mark in marks if mark not in text], [], "the text around them does")
 
 
 def test_broken(tmp: Path):

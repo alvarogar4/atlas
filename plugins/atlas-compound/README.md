@@ -108,14 +108,15 @@ Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_
 
 The hook is Python, run with the interpreter setup recorded (`ATLAS_COMPOUND_PYTHON`), never with a `uv` or a `python` found on the agent's `PATH`. When `cargo` is there, `log on` also offers to build its native twin from the plugin's `hook/` folder (`scripts/build-hook.sh`), which writes the same lines in about a tenth of the time Python takes on every tool call. It is installed in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/<plugin version>/`, never in the plugin: after an update the events go to Python until setup builds it again (`build-hook.sh --check` says whether the build matches the plugin's sources). `hook/selftest.py` checks that both write the same bytes. After `log on`, setup sends one test event through the hook and checks that a line arrived.
 
-The log keeps no free text: no argument of a command, no message, no pattern, no query, no description. The one exception is a search of your notes folder, whose phrase is kept, redacted and capped, because the retrieval evals measure it.
+The log stays on this computer and keeps the text you would want to search, with every credential in it replaced by `[redacted]` (`skills/setup/tools/redact.py` holds the rules) and each piece cut to a fixed length.
 
 | Recorded | Never recorded |
 | --- | --- |
-| Session start and end, the agent, the model when the agent names it, the working folder and its repository. A path inside a checkout or your notes is written from its root, one under your home as `~/...`, and another user's home loses its name | What you typed: a prompt is its length and the command it starts with |
-| Each tool call: its name, whether it worked, its exit status, how long it took, and a summary per tool: a file's path and size; for a shell command, the programs it runs with their subcommand from a fixed list (`git commit`, `docker compose up`), its word count and its length; for a web fetch, the host; the path of a skill's `SKILL.md` that a shell command prints | Tool output, file content, the text of an edit or a patch, the arguments of a shell command and any text written in it, a search pattern, a web search, the path and query of a fetched address, a subagent's prompt and description, and the message of any error: each of those is its length at most |
-| Skill loads and subagent runs, with their type and totals. A name (a tool, a skill, a model, a program) is kept when it reads as a name and no secret rule matches it, else as its length | Environment variables. The search phrase of a notes search goes through the redaction rules first: do not search your notes for a secret |
-| Searches and reads in your notes folder, when you have one configured: the search phrase, redacted and capped at 300 characters, and the paths of notes inside that folder | The transcript |
+| Session start and end, the agent, the model when the agent names it, the working folder and its repository. A path inside a checkout or your notes is written from its root, one under your home as `~/...` | Tool output and file content: each is its size |
+| Each prompt: its text up to 500 characters and the command it starts with | The text of an edit or a patch: its size |
+| Each tool call: its name, whether it worked, its exit status, how long it took, and its arguments: a shell command up to 2,000 characters, a file's path, a search pattern, a web query or address, a subagent's description, and the start of any error | A subagent's prompt: its length |
+| Skill loads and subagent runs, with their type and totals | Environment variables and the transcript |
+| Searches and reads in your notes folder, when you have one configured: the search phrase and the paths of notes inside that folder | |
 
 `skills/analytics/reference/schema.md` lists every field. The log is plain JSON lines that DuckDB reads in place, so there is no database to keep and nothing to load. A query keeps its working files in a private temporary folder and removes them.
 

@@ -1,12 +1,10 @@
 """Checks for the session and tool-call log hook: `uv run --no-project --quiet python -I selftest.py`.
 
-Feeds events in the shapes Claude Code, Codex and Grok send to the real hook (log-hook.sh and
-log_hook.py) and checks what lands in the log, and above all what never does. Everything runs in
-a throwaway folder with a throwaway config, home and state folder: the real config, the real
-home and the network are never touched. Every id, path and name below is invented.
-
-    selftest.py --captures FOLDER   also replay real hook events (FOLDER/claude.jsonl,
-                                    codex.jsonl, grok.jsonl, one event per line) and check them
+Feeds events in the shapes Claude Code, Codex, Grok and Antigravity send to the real hook
+(log-hook.sh and log_hook.py) and checks what lands in the log, and above all that no credential
+does. Everything runs in a throwaway folder with a throwaway config, home and state folder: the
+real config, the real home and the network are never touched. Every id, path and name below is
+invented.
 """
 import sys
 
@@ -43,10 +41,15 @@ REAL_USER = pwd.getpwuid(os.getuid()).pw_name
 REAL_HOME = pwd.getpwuid(os.getuid()).pw_dir.rstrip("/") or "/"
 REAL_HOST = socket.gethostname().split(".")[0]
 
-# Text that stands for what the log must never hold. Each marker sits in a place the hook is
-# given and must not copy: a prompt, a tool's output, a file's content, and so on.
-NEVER = {
+# Text the log keeps, through the redaction rules: a prompt, a skill's arguments, an error.
+KEPT = {
     "prompt": "PROMPT-TEXT fix the flaky test in the billing module",
+    "skill_args": "SKILL-ARGS-TEXT",
+    "error": "ERROR-TEXT of a failed call",
+}
+# Text that stands for what the log must never hold. Each marker sits in a place the hook is
+# given and must not copy: a tool's output, a file's content, and so on.
+NEVER = {
     "output": "OUTPUT-TEXT of a command",
     "file": "FILE-CONTENT line one",
     "old": "OLD-CONTENT to replace",
@@ -60,7 +63,6 @@ NEVER = {
     "patch": "PATCH-BODY-TEXT",
     "query_string": "QUERY-STRING-TEXT",
     "fetch_prompt": "FETCH-PROMPT-TEXT",
-    "skill_args": "SKILL-ARGS-TEXT",
     "env": "ENV-VALUE-TEXT",
     "transcript": "TRANSCRIPT-TEXT of an answer",
     "secret": "hunter2-SECRET-VALUE",
@@ -158,14 +160,14 @@ def claude_events(work: str, transcript: str, agent_transcript: str) -> list:
                    "run_in_background": False}
     return [
         dict(base, hook_event_name="SessionStart", source="startup"),
-        dict(turn, hook_event_name="UserPromptSubmit", prompt=NEVER["prompt"]),
+        dict(turn, hook_event_name="UserPromptSubmit", prompt=KEPT["prompt"]),
         dict(turn, hook_event_name="PreToolUse", tool_name="Bash", tool_input={"command": "echo hi"}, tool_use_id="toolu_01"),
         dict(turn, hook_event_name="PostToolUse", tool_name="Bash", tool_use_id="toolu_01", duration_ms=697,
              tool_input={"command": "echo hi", "description": NEVER["description"]},
              tool_response={"stdout": NEVER["output"], "stderr": "", "interrupted": False, "isImage": False}),
         dict(turn, hook_event_name="PostToolUseFailure", tool_name="Bash", tool_use_id="toolu_02", duration_ms=17,
              tool_input={"command": "ls /nowhere-zzz"}, is_interrupt=False,
-             error=f"Exit code 1\nls: /nowhere-zzz: {NEVER['output']}"),
+             error=f"Exit code 1\nls: /nowhere-zzz: {KEPT['error']}"),
         dict(turn, hook_event_name="PostToolUse", tool_name="Read", tool_use_id="toolu_03", duration_ms=4,
              tool_input={"file_path": f"{work}/note.txt"},
              tool_response={"type": "text", "file": {"filePath": f"{work}/note.txt", "content": NEVER["file"], "numLines": 2,
@@ -177,7 +179,7 @@ def claude_events(work: str, transcript: str, agent_transcript: str) -> list:
              tool_input={"file_path": f"{work}/new.txt", "old_string": NEVER["old"], "new_string": NEVER["file"], "replace_all": True},
              tool_response={"filePath": f"{work}/new.txt", "oldString": NEVER["old"], "newString": NEVER["file"]}),
         dict(turn, hook_event_name="PostToolUse", tool_name="Skill", tool_use_id="toolu_06", duration_ms=7,
-             tool_input={"skill": "demo-plugin:demo", "args": NEVER["skill_args"]},
+             tool_input={"skill": "demo-plugin:demo", "args": KEPT["skill_args"]},
              tool_response={"success": True, "commandName": "demo-plugin:demo"}),
         dict(base, prompt_id=turn["prompt_id"], hook_event_name="SubagentStart", agent_id=sub["agent_id"], agent_type="general-purpose"),
         dict(sub, hook_event_name="PostToolUse", tool_name="Bash", tool_use_id="toolu_07", duration_ms=13,
@@ -217,7 +219,7 @@ def codex_events(work: str, transcript: str) -> list:
             f" *** Add File: not-a-header.txt\n*** Move to: src/main.txt\n*** Delete File: old.txt\n*** End Patch"
     return [
         dict(base, hook_event_name="SessionStart", model="gpt-test-1", permission_mode="bypassPermissions", source="startup"),
-        dict(turn, hook_event_name="UserPromptSubmit", prompt=NEVER["prompt"]),
+        dict(turn, hook_event_name="UserPromptSubmit", prompt=KEPT["prompt"]),
         dict(turn, hook_event_name="PreToolUse", tool_name="Bash", tool_input={"command": "echo hi"}, tool_use_id="exec-01"),
         dict(turn, hook_event_name="PostToolUse", tool_name="Bash", tool_input={"command": "echo hi"}, tool_use_id="exec-01",
              tool_response=NEVER["output"] + "\n"),
@@ -252,7 +254,7 @@ def grok_events(work: str) -> list:
     spawn = {"description": "Check the parser", "prompt": NEVER["agent_prompt"], "background": False}
     return [
         grok("session_start", "SessionStart", source="new", sessionId=parent, cwd=work, workspaceRoot=work),
-        grok("user_prompt_submit", "UserPromptSubmit", prompt=NEVER["prompt"], promptId="p-1", sessionId=parent, cwd=work),
+        grok("user_prompt_submit", "UserPromptSubmit", prompt=KEPT["prompt"], promptId="p-1", sessionId=parent, cwd=work),
         grok("pre_tool_use", "PreToolUse", toolName="run_terminal_command", toolUseId="call-01", toolInput={"command": "echo hi"}, **main),
         grok("post_tool_use", "PostToolUse", toolName="run_terminal_command", toolUseId="call-01", durationMs=135,
              toolInput={"command": "echo hi", "description": NEVER["description"]}, toolResult=shell("echo hi", 0), **main),
@@ -264,9 +266,9 @@ def grok_events(work: str) -> list:
         grok("post_tool_use", "PostToolUse", toolName="notes__create_page", toolUseId="call-04", durationMs=30,
              toolInput={"title": NEVER["mcp"]}, toolResult=NEVER["output"], **main),
         grok("post_tool_use_failure", "PostToolUseFailure", toolName="grep", toolUseId="call-05", toolInput={"pattern": "x("},
-             error=f"Tool `grep` failed to start\n{NEVER['output']}", **main),
+             error=f"Tool `grep` failed to start\n{KEPT['error']}", **main),
         grok("subagent_start", "SubagentStart", subagentId=child, subagentType="general-purpose", description="Check the parser", **main),
-        grok("user_prompt_submit", "UserPromptSubmit", prompt=NEVER["agent_prompt"], promptId="p-2", **kid),
+        grok("user_prompt_submit", "UserPromptSubmit", prompt=KEPT["prompt"], promptId="p-2", **kid),
         grok("post_tool_use", "PostToolUse", toolName="run_terminal_command", toolUseId="call-06", durationMs=126,
              toolInput={"command": "echo sub"}, toolResult=shell("echo sub", 0), **kid),
         grok("subagent_stop", "SubagentStop", subagentId=child, phase="gate", stopHookActive=False, lastAssistantMessage=NEVER["last"], **kid),
@@ -286,7 +288,7 @@ def agy_events(work: str, transcript: str) -> list:
     """An Antigravity session in the shape agy 1.5.25 sends (synthetic: names and texts made up)."""
     base = {"conversationId": AGY_PARENT, "rootConversationId": AGY_PARENT, "cwd": work, "workspacePaths": [work],
             "modelName": "gemini-test-high", "transcriptPath": transcript, "artifactDirectoryPath": f"{work}/.artifacts",
-            "lastUserInput": NEVER["prompt"]}
+            "lastUserInput": KEPT["prompt"]}
     kid = dict(base, conversationId=AGY_CHILD)
     call = lambda name, args, ident, **more: dict(base, hookEventName="PostToolUse", stepIdx=2,
                                                   toolCall={"args": args, "id": ident, "name": name}, **more)
@@ -304,7 +306,7 @@ def agy_events(work: str, transcript: str) -> list:
         call("replace_file_content", {"TargetFile": f"{work}/note.txt", "Instruction": NEVER["description"],
                                       "ReplacementChunks": [{"TargetContent": NEVER["old"], "ReplacementContent": NEVER["file"]}]},
              "call_04", error="", result=NEVER["output"]),
-        call("grep_search", {"SearchPath": work, "Query": "def main"}, "call_05", error=f"grep failed\n{NEVER['output']}", result=""),
+        call("grep_search", {"SearchPath": work, "Query": "def main"}, "call_05", error=f"grep failed\n{KEPT['error']}", result=""),
         call("call_mcp_tool", {"ServerName": "notes", "ToolName": "create_page", "Arguments": {"title": NEVER["mcp"]}}, "call_06",
              error="", result=NEVER["output"]),
         dict(kid, hookEventName="PostToolUse", toolCall={"args": {"CommandLine": "echo sub"}, "id": "call_07", "name": "run_command"},
@@ -319,7 +321,7 @@ def agy_transcript(path: Path) -> None:
     step = lambda i, kind, **more: json.dumps(dict({"step_index": i, "source": "MODEL", "type": kind, "status": "DONE",
                                                     "created_at": "2030-01-02T03:04:05Z"}, **more))
     path.write_text("\n".join([
-        json.dumps({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "content": NEVER["prompt"]}),
+        json.dumps({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "content": KEPT["prompt"]}),
         step(1, "PLANNER_RESPONSE", model="gemini-test-low", input_tokens=14000, cache_read_tokens=0, output_tokens=200,
              thinking=NEVER["transcript"], tool_calls=[{"name": "run_command", "args": {"CommandLine": "echo hi"}}]),
         step(2, "GENERIC", status="ERROR", error=NEVER["output"]),
@@ -579,63 +581,20 @@ def test_redaction():
     check(took < 0.1, True, "the lookup parser reads only the start of a long command")
 
 
-def test_heredocs():
-    shell = lambda command: rec.shell_args({"command": command}, None)
-    for command, programs in ((f"cat > note.md <<'EOF'\n{NEVER['heredoc']}\nEOF\necho done", ["cat"]),
-                              (f"cat <<END\n  END\n{NEVER['heredoc']}\nEND", ["cat"]),
-                              (f"cat <<< $'a b {NEVER['herestring']}'", ["cat"]),
-                              (f'wc -c <<< "{NEVER["herestring"]}"; ls', ["wc"]),
-                              # a shift in `$((..))` reads as a heredoc: the reading stops there
-                              ("echo $((1 << 3)) && ls", ["echo"]),
-                              (f"git commit -m \"$(cat <<'EOF'\n{NEVER['heredoc']}\nEOF\n)\"", ["git commit"])):
-        args = shell(command)
-        check((args["programs"], args["command_chars"]), (programs, len(command)), f"a heredoc: the programs before it, the full length: {command[:14]!r}")
-        check((NEVER["heredoc"] in json.dumps(args), NEVER["herestring"] in json.dumps(args)), (False, False), "no word of a heredoc")
-
-
 def test_shell_words():
-    """A shell command is the programs it runs and its counts: no other word of it."""
+    """A shell command keeps its text, redacted and capped, and its length."""
     shell = lambda command, **more: rec.shell_args(dict({"command": command}, **more), None)
-    check(shell("ls -la"), {"programs": ["ls"], "argc": 2, "command_chars": 6}, "a plain command")
-    for command, programs in (("cd /x && git status && echo plainword > note.txt", ["cd", "git status", "echo"]),
-                              ("FOO=plainword ./scripts/run.sh --flag plainword", ["run.sh"]),
-                              ("docker compose up -d && gh pr create --title plainword", ["docker compose up", "gh pr create"]),
-                              ("git checkout plainword", ["git checkout"]), ("git plainword", ["git"]), ("git stash pop plainword", ["git stash pop"]),
-                              ("uv run --no-project python -I x.py", ["uv run"]), ("bash -lc 'cd x && uv run pytest -q'", ["cd", "uv run"]),
-                              ("sh -c 'bash -c \"git push\"'", ["bash"]), ("$VAR plainword", ["[4 chars]"]), ("'two words' x", ["[9 chars]"]),
-                              ("echo plainword | ghp_abcdefghijklmnopqrstuvwxyz0123456789", ["echo", "[40 chars]"]),
-                              ("a; b; c; d; e; f; g; h; i; j", ["a", "b", "c", "d", "e", "f", "g", "h"]),
-                              ("git commit -m 'unclosed plainword", ["git commit"]), ("echo plainword \\", ["echo"]),
-                              ("curl -u 'demo:blue plainword' https://plainword.example.com/x?y=plainword", ["curl"]),
-                              # a `(` starts a command; the words after its `)` are the outer command's; `$((..))` and `=(..)` run nothing
-                              ("echo $(date) plainword", ["echo", "date"]), ("echo a$(pwd)plainword plainword", ["echo", "pwd"]),
-                              ("echo $((plainword + (plainword * 2))) plainword", ["echo"]), ("names=(plainword plainword); ls", ["ls"]),
-                              ("(cd /x && make) > plainword.log || ls", ["cd", "make", "ls"]), ("x=$(git log plainword); echo plainword", ["git log", "echo"]),
-                              ("diff <(ls plainword) plainword", ["diff", "ls"]), ("echo \"$(plainword) plainword\"", ["echo"]),
-                              ("echo $(ghp_" + "a1" * 18 + ") plainword", ["echo", "[40 chars]"])):
-        args = shell(command)
-        check((args["programs"], "plainword" in json.dumps(args)), (programs, False), f"the programs of {command[:30]!r}, no other word")
-    # A program's name is kept as it is written when it reads as a name: a script named after a client shows.
-    check(shell("echo x; ./plainword.sh")["programs"], ["echo", "plainword.sh"], "a program's name is kept")
+    check(shell("ls -la"), {"command": "ls -la", "command_chars": 6}, "a plain command")
+    for text, secret in COMMAND_SECRETS:
+        args = shell(text)
+        check((secret in args["command"], args["command_chars"]), (False, len(text)), f"a command keeps no credential: {text[:40]!r}")
+    for text in COMMAND_PLAIN:
+        check(shell(text)["command"], text, f"a plain command is kept as written: {text[:40]!r}")
     check(rec.shell_args({"command": ["bash", "-lc", "git log --oneline | head -3"]}, None),
-          {"programs": ["git log", "head"], "argc": 5, "command_chars": 38}, "codex: a shell's script stands for the shell")
+          {"command": "bash -lc 'git log --oneline | head -3'", "command_chars": 38}, "codex: the words of a command, joined as a shell reads them")
     check(shell("sleep 9", run_in_background=True)["background"], True, "a command in the background")
-    # A skill's SKILL.md printed by a reader is the one path a shell command keeps, as the read tool's path.
-    for command, path in (("cat ~/.codex/skills/demo/SKILL.md", "~/.codex/skills/demo/SKILL.md"),
-                          ("cd /w && sed -n 1,80p 'plugins/demo/skills/evals/SKILL.md'", "plugins/demo/skills/evals/SKILL.md"),
-                          ("head -40 skills/x/SKILL.md | tail -3", "skills/x/SKILL.md"),
-                          ("ls skills/x/SKILL.md", None), ("grep -n a skills/x/SKILL.md", None), ("echo hi | cat skills/x/SKILL.md", None),
-                          ("sed -f skills/x/SKILL.md in.txt", None), ("sed 's/skills\\/x\\/SKILL.md/y/' f", None),
-                          ("cat skills/x/SKILL.md.bak", None), ("cat skills/x/README.md", None),
-                          # a shell started with the read as its script (Codex), a comment, a read that never runs
-                          ("bash -lc 'cat skills/x/SKILL.md'", "skills/x/SKILL.md"), ("cat /dev/null # skills/x/SKILL.md", None),
-                          ("true || cat skills/x/SKILL.md", None), ("bash -lc 'true || cat skills/x/SKILL.md'", None),
-                          ("cat <<< skills/x/SKILL.md", None), ("bash -lc 'cat skills/x/SKILL.md'; ls", None)):
-        check(shell(command).get("path"), path, f"a printed SKILL.md: {command}")
-    check(rec.shell_args({"command": ["bash", "-lc", "cat skills/x/SKILL.md"]}, None).get("path"), "skills/x/SKILL.md",
-          "a printed SKILL.md: Codex's argv form of a shell with a script")
-    home = os.path.expanduser("~")
-    check(shell(f"cat {home}/.claude/skills/a/SKILL.md")["path"], "~/.claude/skills/a/SKILL.md", "a SKILL.md path from ~")
+    long = shell("echo " + "word " * 1000)
+    check((len(long["command"]), long["command"][-1], long["command_chars"]), (rec.COMMAND_MAX, "…", 5005), "a long command is cut, its length kept")
     # A Codex patch sent as a shell command is an edit, by its headers.
     patch = f"*** Begin Patch\n*** Update File: a.py\n@@\n-x\n+{NEVER['patch']}\n*** End Patch"
     record = rec.build({"hook_event_name": "PostToolUse", "session_id": "s", "turn_id": "t", "tool_name": "shell",
@@ -644,231 +603,76 @@ def test_shell_words():
           ("edit", {"paths": ["a.py"], "files": 1, "bytes": len(patch)}, 0, False), "codex: apply_patch under a shell tool is an edit")
 
 
-POSITIONS = (  # a word that is no program, in each shape the shell reads that way (the canary: CANARYWORD)
-    ("printf '%s' ';' CANARYWORD", ["printf"]), ("printf '%s ' '|' CANARYWORD > draft.txt", ["printf"]),
-    ("git status # docs; CANARYWORD here", ["git status"]), ("# CANARYWORD is the password\nls -la", ["ls"]),
-    ("mysql -u root -p \\\n  CANARYWORD", ["mysql"]), ("git add \\\n  src/CANARYWORD.ts \\\n  docs/CANARYWORD.md", ["git add"]),
-    ("echo a \\\r\n CANARYWORD", ["echo"]), ("find . -exec grep -l x {} \\; CANARYWORD", ["find"]),
-    ("echo one \\&\\& CANARYWORD two", ["echo"]), ("echo \\| CANARYWORD", ["echo"]),
-    ("case $x in a|CANARYWORD) echo y ;; esac", ["case"]), ("if true; then case $x in a|CANARYWORD) ;; esac; fi", ["if", "then"]),
-    ("[[ -f x && CANARYWORD == y ]] && ls", ["[2 chars]", "ls"]), ("[[ x == ']]' || CANARYWORD ]]", ["[2 chars]"]),
-    ("cmd >&CANARYWORD", ["cmd"]), ("cmd 2>&1 | tail -3", ["cmd", "tail"]), ("ls &>CANARYWORD; pwd", ["ls", "pwd"]),
-    ("echo x >| CANARYWORD; pwd", ["echo", "pwd"]), ("echo a#b ${v#CANARYWORD}; ls", ["echo", "ls"]),
-    ("echo $'a\\'CANARYWORD'; ls", ["echo", "ls"]), ('echo "a \\\n CANARYWORD"; ls', ["echo", "ls"]),
-    ("bash -lc 'echo \\\n  CANARYWORD'", ["echo"]), ("bash -lc 'printf \"%s\" \";\" CANARYWORD'", ["printf"]),
-)
-
-
-def test_positions(tmp: Path):
-    """A word that is not in a command's place (quoted or escaped operators, comments, a line that
-    goes on, case patterns, a test's && and ||, redirections) is never logged as a program, in
-    the four agents' shapes and in both of Codex's."""
-    for command, programs in POSITIONS:
-        args = rec.shell_args({"command": command}, None)
-        check((args["programs"], "CANARYWORD" in json.dumps(args)), (programs, False), f"the programs of {command[:40]!r}, no other word")
-    box = Box(tmp, "positions")
-    for i, (command, _) in enumerate(POSITIONS):
-        for event in (dict(hook_event_name="PostToolUse", session_id="p", cwd="/w", tool_name="Bash", tool_input={"command": command}),
-                      dict(hook_event_name="PostToolUse", session_id="p", turn_id="t", cwd="/w", tool_name="Bash", tool_input={"command": command},
-                           tool_response="Exit code: 0\nWall time: 0 seconds\nOutput:\n"),
-                      dict(hook_event_name="PostToolUse", session_id="p", turn_id="t", cwd="/w", tool_name="shell",
-                           tool_input={"command": ["bash", "-lc", command]}, tool_response="x"),
-                      dict(hookEventName="post_tool_use", hook_event_name="PostToolUse", sessionId="p", session_id="p", cwd="/w",
-                           toolName="run_terminal_command", tool_name="run_terminal_command", toolInput={"command": command},
-                           tool_input={"command": command}, toolResult={"exit_code": 0, "output": [104]})):
-            box.sh(event)
-        box.sh(dict(conversationId="p", hookEventName="PostToolUse", cwd="/w", toolCall={"name": "run_command", "id": f"c{i}",
-                                                                                       "args": {"CommandLine": command}},
-                    error="", result="Command exited with code 0.\n\nCommand output:\nx"), shell="sh")
-    text = log_text(box.data)
-    check((text.count("\n"), "CANARYWORD" in text), (5 * len(POSITIONS), False), "every shape is logged, and no such word is")
-
-
-def test_lookup_evidence(tmp: Path):
-    """A brain search keeps its phrase only when the search is the brain's for sure: a QMD search
-    names the brain's collection, a grep names a folder in the brain or runs in it (never a
-    same-named folder found by guessing), and the phrase loses every home folder and local name."""
-    brain = tmp / "evidence" / "brain"
-    (brain / "inbox").mkdir(parents=True)
-    (brain / "inbox" / "a.md").write_text("note\n", encoding="utf-8")
-    away = tmp / "evidence-away"
-    away.mkdir()
-    box = Box(tmp, "evidence-box", extra=f"ATLAS_BRAIN_PATH={brain}\nATLAS_QMD_CMD=/opt/q/qmd\n")
-    login, host = REAL_USER, REAL_HOST
-
-    def bash(command, cwd=str(away)):
-        return dict(hook_event_name="PostToolUse", session_id="ev", cwd=cwd, tool_name="Bash", tool_input=dict(command=command))
-
-    none = [bash("cd /etc && grep -r 'CANARYPHRASE one' inbox"), bash("grep -r 'CANARYPHRASE two' inbox"),
-            bash("qmd query 'CANARYPHRASE three'", cwd=str(brain)), bash("/opt/q/qmd query 'CANARYPHRASE four' -n 5"),
-            bash("/opt/q/qmd search 'CANARYPHRASE five' -c other"), bash("/opt/q/qmd query 'CANARYPHRASE six' -c brain -c other"),
-            dict(hook_event_name="PostToolUse", session_id="ev", cwd=str(away), tool_name="Grep", tool_input=dict(pattern="CANARYPHRASE seven", path="inbox")),
-            bash(f"printf '%s ' rg 'CANARYPHRASE eight' {brain}")]
-    for event in none:
-        box.sh(event)
-    check((len(records(box.data)), "CANARYPHRASE" in log_text(box.data)), (len(none), False),
-          "no evidence that a search is the brain's: no lookup, no phrase")
-    kept = Box(tmp, "evidence-kept", extra=f"ATLAS_BRAIN_PATH={brain}\nATLAS_QMD_CMD=/opt/q/qmd\n")
-    phrase = f"kept {login} at {REAL_HOME}/notes /home/{login}/x /System/Volumes/Data/Users/{login}/y /users/{login}/z ~{login}/w on {host}"
-    for event in (bash(f"/opt/q/qmd query '{phrase}' -c brain"), bash(f"qmd search '{phrase}' --collection=brain", cwd=str(brain)),
-                  bash(f"grep -rn '{phrase}' {brain}"), bash(f"cd {brain} && rg '{phrase}' inbox"),
-                  dict(conversationId="ev", hookEventName="PostToolUse", cwd=str(away),
-                       toolCall={"name": "grep_search", "id": "g1", "args": {"SearchPath": str(brain), "Query": phrase}}, error="", result="x")):
-        kept.sh(event, shell="sh")
-    queries = [item["query"] for r in records(kept.data) for item in r.get("lookup", [])]
-    check((len(queries), all(q.startswith("kept ") for q in queries)), (5, True), "a search that is the brain's keeps its phrase, Antigravity's too")
-    for q in queries:
-        for what, marker in (("the login name", login), ("the host name", host), ("the home folder", REAL_HOME)):
-            if len(marker) >= 3:
-                check(marker.lower() in q.lower(), False, f"a kept phrase holds no {what}")
-        check([x in q for x in ("/home/*/x", "/System/Volumes/Data/Users/*/y", "/users/*/z", "~*/w")], [True] * 4,
-              "a kept phrase: every other home folder loses its name, and only that")
-
-
 def test_places():
-    """A path keeps no user's name past `~`."""
+    """A path is written from `~` when it is in the home folder; an id or a name as sent, cut."""
     home = os.path.expanduser("~").rstrip("/")
-    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
-    for path, want in ((f"{home}/x/y.md", "~/x/y.md"), (home, "~"), ("/home/someone/a/b", "/home/*/a/b"), ("/Users/someone", "/Users/*"),
-                       ("~someone/x", "~*/x"), ("~someone", "~*"), ("~/a", "~/a"), ("/tmp/x", "/tmp/x"), ("/home/", "/home/"), ("rel/a", "rel/a"),
-                       (f"{home}/.claude/projects/{slug}-Code-app/memory/MEMORY.md", "~/.claude/projects/~-Code-app/memory/MEMORY.md"),
-                       (f"/tmp/.claude/projects/{slug}/memory/MEMORY.md", "/tmp/.claude/projects/~/memory/MEMORY.md"),
-                       (f"/tmp/projects/{slug}x/y", f"/tmp/projects/{slug}x/y"),
-                       # the folder of an agent's task output, named after the home folder too
-                       (f"/tmp/claude-1000/{slug}-Code-app/tasks/b1.output", "/tmp/claude-1000/~-Code-app/tasks/b1.output"),
-                       (f"/tmp/a{slug}/x", f"/tmp/a{slug}/x"),
-                       # another user's home as macOS also shows it, in any letter case
-                       ("/System/Volumes/Data/Users/someone/x.md", "/System/Volumes/Data/Users/*/x.md"), ("/users/someone/x", "/users/*/x"),
-                       ("/Volumes/Backup/Users/someone/x.md", "/Volumes/Backup/Users/*/x.md"), ("/HOME/Some One/x", "/HOME/*/x")):
-        check(red.place(path, 300), want, f"a path from ~, no user's name: {path[-30:]}")
-    check(red.place(None, 300), None, "only strings")
+    for path, want in ((f"{home}/x/y.md", "~/x/y.md"), (home, "~"), (f"{home}x/y", f"{home}x/y"), ("/home/someone/a/b", "/home/someone/a/b"),
+                       ("~/a", "~/a"), ("/tmp/x", "/tmp/x"), ("rel/a", "rel/a"), ("/tmp/ghp_" + "a1" * 18 + "/x", "/tmp/[redacted]/x")):
+        check(rec.place(path), want, f"a path from ~, redacted: {path[-30:]}")
+    check(rec.place(None), None, "only strings")
     (Path(home) / ".git").mkdir()
     try:
-        check(rec.repo_of(f"{home}/a/b"), "~", "a checkout that is the home folder is named ~, never by the user's name")
+        check(rec.repo_of(f"{home}/a/b"), "~", "a checkout that is the home folder is named ~")
     finally:
         (Path(home) / ".git").rmdir()
-    # Names: a secret's shape in a tool, a skill or a model name makes it its length; a secret word does not.
-    for name in ("ghp_" + "a1" * 18, "x-" + "0f" * 16, "https://tok@example.com"):
-        check(rec.label(name), f"[{len(name)} chars]", f"a name that holds a token is its length: {name[:10]}")
-    for name in ("session-tools:recap", "mcp__auth__get_token", "claude-opus-4-5"):
-        check(rec.label(name), name, f"a secret word in a name is no secret: {name}")
-    failed = rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "error": "Unknown skill",
-                        "tool_input": {"skill": "ghp_" + "a1" * 18}}, "box-a")
-    check((failed["skill"], "a1a1a1" in json.dumps(failed)), ("[40 chars]", False), "a failed Skill call with a token for a name")
-    # A path or an address is no name: its length.
-    for name in ("file:/Users/reviewer/notes", "skills/home/reviewer/x", "https://docs.example.com/x"):
-        check(rec.label(name), f"[{len(name)} chars]", f"a name that holds a path or an address is its length: {name[:12]}")
-    failed = rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "error": "Unknown skill",
-                        "tool_input": {"skill": "file:/Users/reviewer/notes"}}, "box-a")
-    check((failed["skill"], "reviewer" in json.dumps(failed)), ("[26 chars]", False), "a failed Skill call with a path for a name")
+    check((rec.ident("x" * 500), rec.ident(""), rec.ident(7), rec.ident("session-tools:recap")), ("x" * rec.ID_MAX, None, None, "session-tools:recap"),
+          "an id or a name is kept as sent, cut")
 
 
-# Keys whose value says what the event is, or names a file the hook reads (a transcript, the
-# session's folder): the privacy test leaves them as the fixture has them, in the throwaway home.
+# Keys whose value says what the event is, names a file the hook reads, or is an id or a name a
+# harness makes (kept as sent): the privacy test leaves them as the fixture has them.
 UNPLANTED = ("hook_event_name", "hookEventName", "tool_name", "toolName", "name", "cwd", "transcript_path", "transcriptPath",
-             "agent_transcript_path")
+             "agent_transcript_path", "session_id", "sessionId", "conversationId", "rootConversationId", "tool_use_id", "toolUseId", "id",
+             "agent_id", "agentId", "subagentId", "subagent_id", "model", "modelName", "resolvedModel", "skill", "subagent_type",
+             "agentType", "agent_type", "subagentType", "source", "reason", "terminationReason")
 
 
-def planted(value, key: str, canary: str, path: str):
-    """`value` with a canary in every other string: `path` where a path stands, a patch that adds
-    `path` with the canary where a patch stands, a command line with the canary in every place
-    but a program's where a command stands, the canary itself anywhere else."""
-    patch = f"*** Begin Patch\n*** Add File: {path}\n+{canary}\n*** End Patch"
-    # after a `$(..)`, inside `$((..))` and `name=(..)`, after a subshell: none of it runs a program
-    command = (f"echo {canary} $(date) {canary} && echo $(({canary})) {canary} && names=({canary}) && (true) > {canary} "
-               f"&& echo a$(pwd){canary} {canary} > {path}")
+def planted(value, key: str, canary: str):
+    """`value` with the canary in every other string, as a patch where a patch stands and as a
+    shell's script where Codex sends a command as words."""
     if isinstance(value, dict):
-        return {k: v if k in UNPLANTED else planted(v, k, canary, path) for k, v in value.items()}
+        return {k: v if k in UNPLANTED else planted(v, k, canary) for k, v in value.items()}
     if isinstance(value, list):
         if key in ("command", "cmd") and value and all(isinstance(v, str) for v in value):
-            return ["apply_patch", patch] if value[0] == "apply_patch" else ["bash", "-lc", command]
-        return [planted(v, key, canary, path) for v in value]
-    if not isinstance(value, str):
-        return value
-    if key in ("command", "cmd", "CommandLine"):
-        return patch if value.startswith("*** Begin Patch") else command
-    if any(part in key for part in ("path", "Path", "file", "File", "dir", "Dir")):
-        return path
-    if key == "url":  # the host is kept: the canary goes in every other part
-        return f"https://{quote(canary, safe='')}@example.com/{quote(canary)}?q={quote(canary, safe='')}#{quote(canary)}"
-    return canary
+            return ["apply_patch", f"*** Begin Patch\n*** Add File: {canary}\n+{canary}\n*** End Patch"] if value[0] == "apply_patch" \
+                else ["bash", "-lc", canary]
+        return [planted(v, key, canary) for v in value]
+    return canary if isinstance(value, str) else value
 
 
 def test_privacy(tmp: Path):
-    """Every string of every event, for each agent and each tool class, holds a canary: fuzzed
-    tokens, text, the user's name, this computer's name, a path in another user's home. None of
-    it may reach the log, but a path, written from `~` and with no user's name, and the phrase of a
-    brain search, the one free text the log keeps. The user's name, the computer's name and the
-    home folder are this run's own, never written down here."""
-    user, host = REAL_USER, REAL_HOST
+    """A credential in every string of every event, for each agent and each tool class, never
+    reaches the log: tokens by their shape, a `password=` value, a user part, a brain search."""
     rng = random.Random(20261205)
     pick = lambda chars, n: "".join(rng.choice(chars) for _ in range(n))
     alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     tokens = ["ghp_" + pick(alnum, 36), "github_pat_" + pick(alnum, 30), "sk-" + pick(alnum, 30), "AKIA" + pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 16),
-              "xoxb-" + pick("0123456789", 12) + "-" + pick(alnum, 20), "glpat-" + pick(alnum, 24), pick("0123456789abcdef", 40),
+              "xoxb-" + pick("0123456789", 12) + "-" + pick(alnum, 20), "glpat-" + pick(alnum, 24), "hf_" + pick(alnum, 34),
               "eyJ" + pick(alnum, 20) + "." + pick(alnum, 20) + "." + pick(alnum, 20)]
-    canary = f"PRIVATE-TEXT draft for {host} by {user} at {REAL_HOME}/notes and /home/{user}/notes {' '.join(tokens)}"
+    words = ["plainpass" + pick("0123456789", 6), "userpart" + pick("0123456789", 6)]
+    canary = f"run {tokens[0]} --password {words[0]} https://{words[1]}@example.com/x " + " ".join(tokens[1:])
     box = Box(tmp, "privacy")
-    home = box.root / "home"
-    (home / "proj").mkdir()
-    work = str(home / "proj")
-    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in str(home))
-    # paths in another user's home, in the three ways one is written, and a folder named after this
-    # home as an agent names its task output, each with a token as its file name; none exists
-    paths = [f"/home/{user}/.atlas-selftest-none/{{}}.md", f"/Users/{user}/.atlas-selftest-none/{{}}.md", f"~{user}/.atlas-selftest-none/{{}}.md",
-             f"/tmp/claude-1000/{slug}-proj/tasks/{{}}.output"]
+    work = str(box.root / "home" / "proj")
     events = (claude_events(work, f"{work}/t.jsonl", f"{work}/a.jsonl") + codex_events(work, f"{work}/rollout-1.jsonl")
               + grok_events(work) + agy_events(work, f"{work}/t.jsonl"))
     events += [{"hook_event_name": "PostToolUse", "session_id": "s", "turn_id": "t", "tool_name": "shell", "cwd": work,
                 "tool_input": {"command": ["apply_patch", "*** Begin Patch\n*** End Patch"]}},
                {"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "LS", "tool_input": {"path": "x"}},
-               {"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "NotebookEdit", "tool_input": {"notebook_path": "x", "new_source": "y"}},
                {"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "tool_input": {"skill": "x"}, "error": "e"}]
-    for i, event in enumerate(events):
-        box.sh(planted(event, "", canary, paths[i % 4].format(tokens[i % 8])))
-    text = log_text(box.data)
-    check(text.count("\n"), sum(rec.build(event, "box-a") is not None for event in events), "privacy: a planted event is logged as the plain one is")
-    # The brain: the phrase of a search is kept (redacted, capped), in `lookup.query` alone.
-    looked = Box(tmp, "privacy-brain", extra=f"ATLAS_BRAIN_PATH={tmp / 'privacy-brain' / 'home' / 'notes'}\nATLAS_QMD_CMD=/opt/q/qmd\n")
+    for event in events:
+        box.sh(planted(event, "", canary))
+    looked = Box(tmp, "privacy-brain", extra=f"ATLAS_BRAIN_PATH={tmp / 'privacy-brain' / 'home' / 'notes'}\n")
     brain = looked.root / "home" / "notes"
     (brain / "inbox").mkdir(parents=True)
-    for event in (dict(hook_event_name="PostToolUse", session_id="b", cwd=str(brain), tool_name="Bash",
-                       tool_input={"command": f"cd {brain} && qmd query '{canary}' -c notes -n 5"}, tool_response={"stdout": canary}),
-                  dict(hook_event_name="PostToolUse", session_id="b", cwd=str(looked.root / "home"), tool_name="Bash",
-                       tool_input={"command": f"grep -rn '{canary}' {brain}"}, tool_response={"stdout": canary}),
-                  dict(hook_event_name="PostToolUse", session_id="b", turn_id="t", cwd=str(brain), tool_name="Bash",
-                       tool_input={"command": f"qmd search '{canary}' -c notes"}, tool_response=canary)):
-        looked.sh(event)
-    found = records(looked.data)
-    check(sum(bool(r.get("lookup")) for r in found), 3, "privacy: the brain searches were logged as lookups")
-    check(all("PRIVATE-TEXT" in item["query"] for r in found for item in r["lookup"]), True, "privacy: a brain search keeps its phrase")
-    phrases = "\n".join(item["query"] for r in found for item in r["lookup"])
-    for marker, what in ((f"/home/{user}", "another home with the name"), (f"/Users/{user}", "another home with the name"),
-                         (REAL_HOME, "the user's home folder")):
-        check(marker in phrases, False, f"privacy: a kept phrase: {what} never reaches the log")
-    if len(user) >= 3:
-        check(user.lower() in phrases.lower(), False, "privacy: a kept phrase: the user's name never reaches the log")
-    if len(host) >= 3:
-        check(host.lower() in phrases.lower(), False, "privacy: a kept phrase: this computer's name never reaches the log")
-    outside = "\n".join(text for r in found for field, text in leaves(r) if not field.startswith("lookup.query"))
-    texts = {"the events": text, "the brain searches": log_text(looked.data), "a brain search but its phrase": outside}
-    for where, logged in texts.items():
-        for token in tokens:
-            check(token in logged, False, f"privacy: {where}: a token never reaches the log: {token[:6]}...")
-    for where, logged, own in (("the events", texts["the events"], home), ("a brain search but its phrase", outside, looked.root / "home")):
-        for marker, what in (("PRIVATE-TEXT", "free text"), ("draft for", "free text"), (f"/home/{user}", "another home with the name"),
-                             (f"/Users/{user}", "another home with the name"), (f"~{user}", "another home with the name"),
-                             (REAL_HOME, "the user's home folder"), (str(own), "the home folder's absolute path"),
-                             ("".join(c if c.isascii() and c.isalnum() else "-" for c in str(own)), "the home folder as a name")):
-            check(marker in logged, False, f"privacy: {where}: {what} never reaches the log")
-        # a failure shows the lines with the name, the name itself masked
-        if len(user) >= 4:
-            check([line.replace(user, "<user>") for line in logged.splitlines() if user in line], [], f"privacy: {where}: the user's name never reaches the log")
-        if len(host) >= 4:
-            check([line.replace(host, "<host>") for line in logged.splitlines() if host in line], [], f"privacy: {where}: this computer's name never reaches the log")
-    for written in ('"~/proj"', "/home/*/.atlas-selftest-none/[redacted].md", "/Users/*/.atlas-selftest-none/[redacted].md",
-                    "~*/.atlas-selftest-none/[redacted].md", "/tmp/claude-1000/~-proj/tasks/[redacted].output"):
-        check(written in text, True, f"privacy: a path is written from ~ and with no user's name: {written}")
+    looked.sh(dict(hook_event_name="PostToolUse", session_id="b", cwd=str(brain), tool_name="Bash",
+                   tool_input={"command": f"grep -rn '{canary}' {brain}"}, tool_response={"stdout": canary}))
+    text = log_text(box.data)
+    check(text.count("\n"), sum(rec.build(event, "box-a") is not None for event in events), "privacy: a planted event is logged as the plain one is")
+    check(text.count("run [redacted] --password [redacted]") > 10, True, "privacy: the text around a credential is kept")
+    check(len(records(looked.data)[0].get("lookup", [])), 1, "privacy: the brain search is logged as a lookup")
+    for where, logged in (("the events", text), ("a brain search", log_text(looked.data))):
+        for secret in tokens + words:
+            check(secret in logged, False, f"privacy: {where}: a credential never reaches the log: {secret[:6]}...")
 
 
 def test_antigravity_turns():
@@ -894,11 +698,11 @@ def test_units(tmp: Path):
         check({rec.agent_of(event) for event in events}, {name}, f"every {name} event is told as {name}")
     # Antigravity: only its own event names count, and only the first model call of a turn is a prompt.
     agy = lambda name, **more: rec.build(dict({"conversationId": "c1", "hookEventName": name, "cwd": "/w",
-                                               "lastUserInput": NEVER["prompt"]}, **more), "box-a", now=0)
+                                               "lastUserInput": KEPT["prompt"]}, **more), "box-a", now=0)
     check([agy(name) for name in ("PreToolUse", "PostInvocation", "UserPromptSubmit", "SessionEnd", "SubagentStop")], [None] * 5,
           "antigravity: an event it does not log, or another harness's name for one, gives no record")
     check([(agy("PreInvocation", invocationNum=n) or {}).get("prompt_chars") for n in (0, 0.0, None, 1, "0", False)],
-          [len(NEVER["prompt"])] * 2 + [None] * 4, "antigravity: a prompt at the first model call of a turn only, when it says so")
+          [len(KEPT["prompt"])] * 2 + [None] * 4, "antigravity: a prompt at the first model call of a turn only, when it says so")
     check([agy(name)["event"] for name in ("SessionStart", "Stop", "post_tool_use", "STOP")], ["session_start", "turn_end", "tool", "turn_end"],
           "antigravity: its names, with case and underscores dropped; a Stop ends a turn")
     big = tmp / "agy-big.jsonl"
@@ -958,29 +762,26 @@ def test_units(tmp: Path):
     check((rec.repo_of(str(main)), rec.repo_of(str(main / "src" / "deep")), rec.repo_of(str(side / "pkg")), rec.repo_of(str(sub)),
            rec.repo_of(str(tmp)), rec.repo_of("relative/path"), rec.repo_of(None)),
           ("tool-shed", "tool-shed", "tool-shed", "lib", None, None, None), "repo of a folder")
-    # A prompt: its length and the command it starts with, never its text.
+    # A prompt: its text, redacted and capped, its length and the command it starts with.
     prompt = lambda text: rec.build({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": text}, "box-a")
     check((prompt("/atlas-compound:status now").get("command"), prompt("/clear").get("command"), prompt("/work/x is broken").get("command"),
            prompt("hello /status").get("command"), prompt("/atlas-compound:status now")["prompt_chars"]),
           ("atlas-compound:status", "clear", None, None, 26), "the command a prompt starts with")
-    # A secret word in a command's name is no secret (the skill load would vanish); a token's shape is.
-    check([prompt(f"/{text} x").get("command") for text in ("hotkeys:list", "session-tools:recap", "auth-check", "ghp_" + "a1" * 18, "0f" * 16, "bot123456:" + "blue-" * 7)],
-          ["hotkeys:list", "session-tools:recap", "auth-check", "[40 chars]", "[32 chars]", "[45 chars]"], "a command name is checked for token shapes only")
+    check([prompt(f"/{text} x").get("command") for text in ("hotkeys:list", "session-tools:recap", "auth-check")],
+          ["hotkeys:list", "session-tools:recap", "auth-check"], "a command name is kept as typed")
     check(prompt("/demo:token:plainword x").get("command"), None, "a command name is `name` or `plugin:skill`, nothing longer")
-    web = lambda url: {k: v for k, v in rec.web_args({"url": url}, None).items() if v is not None}
-    check([web(u) for u in ("https://hooks.slack.com/services/T00000000/B00000000/plainword", "https://bob:pw@example.com:8443/a?b=c#d",
-                            "https://" + "a" * 5000, "not a url", "https://[::1/x")],
-          [{"host": "hooks.slack.com"}, {"host": "example.com:8443"}, {}, {}, {}],
-          "a fetched address is its host: never its path, query, fragment or user part")
-    # An address read only in part: the host only when the whole authority (user part and host) was read.
+    said = prompt("deploy with password=plainword and ghp_" + "a1" * 18 + " please " + "x" * 600)
+    check((said["prompt"][:46], len(said["prompt"]), said["prompt_chars"]),
+          ("deploy with password=[redacted] and [redacted]", rec.TEXT_MAX, 683), "a prompt is kept redacted and capped, with its length")
+    web = lambda **data: {k: v for k, v in rec.web_args(data, None).items() if v is not None}
+    check(web(url="https://bob:pw@example.com:8443/a?b=c#d", query="posix append"),
+          {"query": "posix append", "url": "https://[redacted]@example.com:8443/a?b=[redacted]#d"},
+          "a fetched address and a search are kept, the user part and the query values redacted")
     long = ["https://" + "plainword" * 456 + "@example.invalid/x", "https://plainword:" + "a1" * 2100 + "@example.invalid/x",
-            "https://" + "u" * 4000 + "@example.invalid/x", "https://example.com/" + "p" * 5000, "https://example.com?" + "q" * 5000,
-            "https://" + "u" * 4087 + "@example.invalid", "https://" + "h" * 4088 + "/x"]
-    check([web(u).get("host", "")[:15] for u in long], ["", "", "example.invalid", "example.com", "example.com", "", "hhhhhhhhhhhhhhh"],
-          "a cut address: a host only when its whole authority was read, to the character")
+            "https://" + "u" * 4000 + "@example.invalid/x", "https://example.com/" + "p" * 5000, "https://example.com?" + "q" * 5000]
     for u in long:  # through the record too, so the native hook is compared on them
         check("plainword" in json.dumps(rec.build({"hook_event_name": "PostToolUse", "session_id": "w", "tool_name": "WebFetch",
-                                                   "tool_input": {"url": u}}, "box-a")), False, "a cut address keeps no part of its user part")
+                                                   "tool_input": {"url": u}}, "box-a")), False, "a long address keeps no part of its user part")
     # Events the log does not keep, and input that is not an event.
     for name in ("PreToolUse", "Stop", "Notification", "PreCompact", None, 5):
         check(rec.build({"hook_event_name": name, "session_id": "s"}, "box-a"), None, f"no record for {name}")
@@ -1003,7 +804,7 @@ def test_records(tmp: Path):
                                                          "content": [{"type": "text", "text": NEVER["transcript"]}],
                                                          "usage": {"input_tokens": 3, "output_tokens": 9}}}),
             json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "<synthetic>", "content": []}}),
-            json.dumps({"type": "last-prompt", "lastPrompt": NEVER["prompt"]}),
+            json.dumps({"type": "last-prompt", "lastPrompt": KEPT["prompt"]}),
             json.dumps({"type": "cost-state", "totalCostUSD": 0.2809205, "totalDuration": 10491, "modelUsage": {
                 "claude-test-9": {"inputTokens": 18, "outputTokens": 564, "cacheReadInputTokens": 232405, "cacheCreationInputTokens": 76009},
                 "claude-test-small": {"inputTokens": 2, "outputTokens": 36, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0}}}),
@@ -1049,25 +850,28 @@ def test_records(tmp: Path):
     text = log_text(box.data)
     for what, marker in NEVER.items():
         check(marker in text, False, f"never in the log: {what}")
-    for banned in ("OUTPUT", "CONTENT", "PROMPT-TEXT", "last_assistant_message", "tool_response", "toolResult", "output_for_prompt"):
+    for banned in ("OUTPUT", "CONTENT", "last_assistant_message", "tool_response", "toolResult", "output_for_prompt"):
         check(banned in text, False, f"never in the log: {banned}")
-    check(max(len(line) for line in text.encode().splitlines(keepends=True)) <= 3000, True, "no line is over 3,000 bytes, newline included")
+    for what, marker in KEPT.items():
+        check(marker in text, True, f"kept in the log: {what}")
 
     by = lambda agent, **match: [r for r in logged if r["agent"] == agent and all(r.get(k) == v for k, v in match.items())]
     only = lambda agent, **match: (by(agent, **match) + [{}])[0] if len(by(agent, **match)) == 1 else {"not one": by(agent, **match)}
     # Claude Code
     check(only("claude", event="session_start").get("source"), "startup", "claude: session start")
-    check(only("claude", event="prompt").get("prompt_chars"), len(NEVER["prompt"]), "claude: a prompt is a length")
-    check(only("claude", tool_use_id="toolu_01")["args"], {"programs": ["echo"], "argc": 2, "command_chars": 7}, "claude: shell arguments")
-    check((only("claude", tool_use_id="toolu_02").get("error_chars"), only("claude", tool_use_id="toolu_02").get("exit")),
-          (len(f"Exit code 1\nls: /nowhere-zzz: {NEVER['output']}"), 1), "claude: the length of an error, and its exit code")
+    said = only("claude", event="prompt")
+    check((said.get("prompt"), said.get("prompt_chars")), (KEPT["prompt"], len(KEPT["prompt"])), "claude: a prompt and its length")
+    check(only("claude", tool_use_id="toolu_01")["args"], {"command": "echo hi", "command_chars": 7}, "claude: shell arguments")
+    error = f"Exit code 1\nls: /nowhere-zzz: {KEPT['error']}"
+    check({k: only("claude", tool_use_id="toolu_02").get(k) for k in ("error", "error_chars", "exit")},
+          {"error": error, "error_chars": len(error), "exit": 1}, "claude: an error, its length and its exit code")
     check(only("claude", tool_use_id="toolu_03")["args"], {"path": f"{work}/note.txt", "lines": 2}, "claude: a read is a path and a line count")
     check(only("claude", tool_use_id="toolu_04")["args"], {"path": f"{work}/new.txt", "bytes": len(NEVER["file"]) + 10, "lines": 2},
           "claude: a write is a path and sizes")
     check(only("claude", tool_use_id="toolu_05")["args"], {"path": f"{work}/new.txt", "old_bytes": len(NEVER["old"]),
                                                           "new_bytes": len(NEVER["file"]), "replace_all": True}, "claude: an edit is a path and sizes")
     skill = only("claude", tool_use_id="toolu_06")
-    check((skill.get("skill"), skill.get("args")), ("demo-plugin:demo", {"args_chars": len(NEVER["skill_args"])}), "claude: a skill load")
+    check((skill.get("skill"), skill.get("args")), ("demo-plugin:demo", {"args": KEPT["skill_args"]}), "claude: a skill load")
     inside = only("claude", tool_use_id="toolu_07")
     check((inside.get("in_subagent"), inside.get("agent_id"), inside.get("agent_type")), (True, "a1b2c3d4e5f6a7b8c", "general-purpose"),
           "claude: a call made inside a subagent")
@@ -1078,14 +882,15 @@ def test_records(tmp: Path):
     launch = only("claude", tool_use_id="toolu_08")
     check({k: launch.get(k) for k in ("subagent_type", "sub_id", "sub_model", "sub_tokens", "sub_tool_calls", "sub_duration_ms", "args")},
           {"subagent_type": "general-purpose", "sub_id": "a1b2c3d4e5f6a7b8c", "sub_model": "claude-test-1", "sub_tokens": 34694,
-           "sub_tool_calls": 1, "sub_duration_ms": 1568, "args": {"description_chars": len("Check the parser"),
+           "sub_tool_calls": 1, "sub_duration_ms": 1568, "args": {"description": "Check the parser",
                                                                   "prompt_chars": len(NEVER["agent_prompt"])}},
-          "claude: an agent launch has its type, the length of its description and totals")
-    check(only("claude", tool_use_id="toolu_09")["args"], {"pattern_chars": len("def main"), "path": f"{work}/src", "glob_chars": 5},
-          "claude: a search is its path and the lengths of its pattern and glob")
-    check(only("claude", tool_use_id="toolu_11")["args"], {"host": "docs.example.com:8443"}, "claude: a fetch is a host")
-    check(only("claude", tool_use_id="toolu_12")["args"], {"query_chars": len("posix append atomic")}, "claude: a web search is its length")
-    check(only("claude", tool_use_id="toolu_13")["args"], {"keys": {"title": len(NEVER["mcp"]), "body": 3 * len(NEVER["mcp"]), "tags": 10, "draft": 4}},
+          "claude: an agent launch has its type, its description and totals")
+    check(only("claude", tool_use_id="toolu_09")["args"], {"pattern": "def main", "path": f"{work}/src", "glob": "*.txt"},
+          "claude: a search is its pattern, path and glob")
+    check(only("claude", tool_use_id="toolu_11")["args"], {"url": "https://[redacted]@docs.example.com:8443/guide/start?q=[redacted]#top"},
+          "claude: a fetch is its address, the user part and the query values redacted")
+    check(only("claude", tool_use_id="toolu_12")["args"], {"query": "posix append atomic"}, "claude: a web search")
+    check(only("claude", tool_use_id="toolu_13")["args"], {"keys": {"title": len(NEVER["mcp"]), "body": 3 * len(NEVER["mcp"]), "tags": None, "draft": None}},
           "claude: an MCP tool is key names and sizes")
     check(list(only("claude", tool_use_id="toolu_14")["args"]["keys"]), ["items"], "claude: an unknown tool is key names and sizes")
     end = only("claude", event="session_end")
@@ -1105,8 +910,9 @@ def test_records(tmp: Path):
     check(only("grok", event="session_start").get("source"), "new", "grok: session start")
     check(only("grok", tool_use_id="call-03")["args"], {"path": "./note.txt", "lines": 1}, "grok: a read")
     check(only("grok", tool_use_id="call-04")["args"], {"keys": {"title": len(NEVER["mcp"])}}, "grok: an MCP tool")
-    check(only("grok", tool_use_id="call-05").get("error_chars"), len('Tool `grep` failed to start') + 1 + len(NEVER['output']),
-          "grok: a failed search keeps the length of its error, never the text")
+    error = f"Tool `grep` failed to start\n{KEPT['error']}"
+    check((only("grok", tool_use_id="call-05").get("error"), only("grok", tool_use_id="call-05").get("error_chars")), (error, len(error)),
+          "grok: a failed search keeps its error and its length")
     child = by("grok", session="0bbbbbbb-5555-7666-8777-888888888888")
     check(([r["event"] for r in child], {r.get("in_subagent") for r in child}, {r.get("agent_id") for r in child}, {r.get("agent_type") for r in child}),
           (["prompt", "tool", "subagent_stop", "session_end"], {True}, {"0bbbbbbb-5555-7666-8777-888888888888"}, {"general-purpose"}),
@@ -1121,15 +927,15 @@ def test_records(tmp: Path):
     check({r.get("model") for r in by("grok")}, {None}, "grok: no model id")
     # Antigravity
     check(({r.get("model") for r in by("antigravity")}, len(by("antigravity", event="prompt")), only("antigravity", event="prompt").get("prompt_chars")),
-          ({"gemini-test-high"}, 1, len(NEVER["prompt"])), "antigravity: the model on every event, one prompt a turn, its length only")
-    check(only("antigravity", tool_use_id="call_01")["args"], {"programs": ["echo"], "argc": 2, "command_chars": 7}, "antigravity: shell arguments")
+          ({"gemini-test-high"}, 1, len(KEPT["prompt"])), "antigravity: the model on every event, one prompt a turn")
+    check(only("antigravity", tool_use_id="call_01")["args"], {"command": "echo hi", "command_chars": 7}, "antigravity: shell arguments")
     check(only("antigravity", tool_use_id="call_03")["args"], {"path": f"{work}/note.txt"}, "antigravity: a read is its path")
     check(only("antigravity", tool_use_id="call_04")["args"], {"path": f"{work}/note.txt", "old_bytes": len(NEVER["old"]),
                                                               "new_bytes": len(NEVER["file"]), "edits": 1}, "antigravity: an edit is a path and sizes")
     failed = only("antigravity", tool_use_id="call_05")
-    check((failed["args"], failed.get("error_chars")), ({"pattern_chars": len("def main"), "path": str(work)}, len('grep failed') + 1 + len(NEVER['output'])),
-          "antigravity: a failed search keeps its arguments and the length of its error")
-    check(only("antigravity", tool_use_id="call_06")["args"], {"keys": {"ServerName": 5, "ToolName": 11, "Arguments": len(json.dumps({"title": NEVER["mcp"]}))}},
+    check((failed["args"], failed.get("error")), ({"pattern": "def main", "path": str(work)}, f"grep failed\n{KEPT['error']}"),
+          "antigravity: a failed search keeps its arguments and its error")
+    check(only("antigravity", tool_use_id="call_06")["args"], {"keys": {"ServerName": 5, "ToolName": 11, "Arguments": None}},
           "antigravity: an MCP call is key names and sizes")
     inside = only("antigravity", tool_use_id="call_07")
     check((inside["session"], inside.get("in_subagent"), inside.get("agent_id")), (AGY_PARENT, True, AGY_CHILD),
@@ -1252,10 +1058,10 @@ def test_where(tmp: Path):
     month = time.strftime("%Y-%m", time.gmtime())
     box = Box(tmp, "where-pinned", machine="box-b")
     box.py(event)
-    odd = rec.ident("where/../odd id")
-    check((odd[:7], len(odd)), ("odd-15-", 15), "an id that does not read as one is its length and a hash")
-    check(sorted(files_under(box.data)), [f"logs/box-b/{month}/{odd}.jsonl"], "pinned: an odd session id never reaches the file name")
-    check(records(box.data)[0]["session"], odd, "the record holds the same replacement, so the views still join")
+    stem = rec.stem("where/../odd id")
+    check((stem.startswith("where-..-odd-id-"), "/" in stem), (True, False), "an id that is no file name: its start and a hash")
+    check(sorted(files_under(box.data)), [f"logs/box-b/{month}/{stem}.jsonl"], "pinned: an odd session id never reaches the file name as it is")
+    check(records(box.data)[0]["session"], "where/../odd id", "the record holds the id as sent")
     # Unpinned, with two configured checkouts, one of which lists atlas-compound.
     git = shutil.which("git")
     check(bool(git), True, "git is needed for this check")
@@ -1273,7 +1079,7 @@ def test_where(tmp: Path):
     before = files_under(market)
     box.py(event)
     check((files_under(market) - before, sorted(files_under(box.root / "state" / "atlas" / "compound"))),
-          (set(), [f"logs/box-b/{month}/{odd}.jsonl"]),
+          (set(), [f"logs/box-b/{month}/{stem}.jsonl"]),
           "unpinned: the state folder, never a configured checkout (setup pins the folder when it turns the log on)")
     # The hook never starts git, on any event: a git first on the PATH counts its calls, through
     # the whole path (sh, then Python), unpinned with configured checkouts, pinned inside a
@@ -1302,7 +1108,7 @@ def test_where(tmp: Path):
     box.cfg.write_text("ATLAS_COMPOUND_LOG=1\n", encoding="utf-8")
     box.py(event)
     tag = (box.root / "state" / "atlas" / "compound" / cc.MACHINE_ID).read_text().strip()
-    check(sorted(files_under(box.root / "state")), [f"atlas/compound/logs/{tag}/{month}/{odd}.jsonl", f"atlas/compound/{cc.MACHINE_ID}"],
+    check(sorted(files_under(box.root / "state")), [f"atlas/compound/logs/{tag}/{month}/{stem}.jsonl", f"atlas/compound/{cc.MACHINE_ID}"],
           "no checkout, nothing pinned: the state folder, under the random machine tag kept there")
     check([bit for bit in {REAL_HOST.lower(), cc.machine_from_hostname()} if len(bit) >= 3 and bit in tag], [],
           "the default machine tag holds no host name")
@@ -1381,10 +1187,9 @@ def test_lookups(tmp: Path):
     sub = [r for r in logged if r.get("in_subagent")]
     check((len(sub), sub[0]["agent_type"], sub[0]["duration_ms"], sub[0]["lookup"][0]["tool"]), (1, "general-purpose", 4, "Read"),
           "a lookup made inside a subagent")
-    text = log_text(box.data)
-    check((NEVER["heredoc"] in text, "heredoc phrase" in text, "heredoc one" in text), (False, False, False),
-          "a heredoc logs nothing from its body, in a lookup or in the command line")
     lookups = json.dumps([r.get("lookup") for r in logged])
+    check((NEVER["heredoc"] in lookups, "heredoc phrase" in lookups, "heredoc one" in lookups), (False, False, False),
+          "a heredoc's body is never a lookup")
     check(("other vault" in lookups, "other index" in lookups), (False, False), "another vault's Obsidian or QMD call is not a lookup")
     check([r.get("lookup") for r in claude[2:6]], [None] * 4, "no lookup: a heredoc, another vault, another index, files outside the brain")
     # A path is kept only when it resolves inside the brain: a `get` or a `file=` that names
@@ -1461,44 +1266,44 @@ def test_caps(tmp: Path):
         box.py(event)
     lines = log_text(box.data).splitlines()
     check(len(lines), len(events), "every oversized event still gives one record")
-    check(max(len(line) for line in log_text(box.data).encode().splitlines(keepends=True)) <= 3000, True, "no line over 3,000 bytes, newline included")
+    check(max(len(line) for line in log_text(box.data).encode().splitlines(keepends=True)) <= rec.LINE_MAX, True, "no line over the cap, newline included")
     logged = [json.loads(line) for line in lines]
     by_tool = {r.get("tool", r["event"])[:5]: r for r in logged}
     shell = [r for r in logged if r.get("tool") == "Bash"]
-    check((shell[0]["args"]["programs"], shell[0]["args"]["command_chars"] > 300_000, len(shell[0]["cwd"]), shell[0]["tool_use_id"]),
-          (["echo"], True, rec.PATH_MAX, rec.ident("t" * 5000)), "a command is its programs and length, a folder is cut; a long id is replaced")
-    check((shell[1]["args"]["programs"], shell[1]["args"]["argc"] < 1500, shell[1]["args"]["command_chars"]), (["echo"], True, len(emoji)),
-          "an emoji command: only its first 4,096 characters are read")
+    check((len(shell[0]["args"]["command"]), shell[0]["args"]["command_chars"] > 300_000, len(shell[0]["cwd"]), shell[0]["tool_use_id"]),
+          (rec.COMMAND_MAX, True, rec.PATH_MAX, "t" * rec.ID_MAX), "a command and a folder are cut, the length kept; an id is cut")
+    check((len(shell[1]["args"]["command"]) <= rec.COMMAND_MAX, shell[1]["args"]["command_chars"]), (True, len(emoji)), "an emoji command is cut")
     check(len(by_tool["Write"]["args"]["path"]), rec.PATH_MAX, "a path is cut")
     check(by_tool["Write"]["args"]["bytes"], 200_000, "a size is a number")
     check((len(shell[2]["lookup"]) <= rec.LOOKUPS, max(len(item["paths"]) for item in shell[2]["lookup"]) <= rec.LOOKUPS), (True, True),
           "lookups and their paths are bounded")
     failure = [r for r in logged if r["event"] == "tool" and r.get("ok") is False][0]
-    check((failure["tool"], failure.get("error_chars"), set(failure["args"]["keys"])), ("[900 chars]", 9000, {"[95 chars]", "[96 chars]"}),
-          "a tool name and key names that do not read as names are their length; an error is its length")
+    check((failure["tool"], len(failure["error"]), failure["error_chars"], len(failure["args"]["keys"])), ("M" * rec.ID_MAX, rec.TEXT_MAX, 9000, 20),
+          "a tool name is cut, an error is cut with its length kept, at most 20 key names")
     check((len(by_tool["apply"]["args"]["paths"]), by_tool["apply"]["args"]["files"]), (rec.LOOKUPS, 80), "a patch lists a few paths and counts them all")
-    check((by_tool["Agent"]["args"]["description_chars"], by_tool["Agent"]["subagent_type"]), (5000, "[3000 chars]"), "an agent launch is its lengths")
-    check((by_tool["promp"]["session"], "command" in by_tool["promp"], by_tool["promp"]["prompt_chars"]), (rec.ident("s" * 5000), False, 5001),
-          "a session id too long to be one is replaced; a command name too long to be one is not kept")
-    # The line cap is the literal 3,000 bytes of the serialized line, its newline included.
+    check((len(by_tool["Agent"]["args"]["description"]), by_tool["Agent"]["subagent_type"]), (rec.TEXT_MAX, "S" * rec.ID_MAX), "an agent launch is cut")
+    check((by_tool["promp"]["session"], "command" in by_tool["promp"], by_tool["promp"]["prompt_chars"]), ("s" * rec.ID_MAX, False, 5001),
+          "a session id is cut; a command name too long to be one is not kept")
+    # The line cap is the literal LINE_MAX bytes of the serialized line, its newline included.
     edge = {"v": 1, "session": "s", "pad": ""}
-    edge["pad"] = "p" * (3000 - len(json.dumps(edge, separators=(",", ":"))) - 1)
-    check((len(rec.encode(dict(edge))), rec.encode(dict(edge)).endswith(b"\n")), (3000, True), "a line of exactly 3,000 bytes, newline included, is kept whole")
+    edge["pad"] = "p" * (rec.LINE_MAX - len(json.dumps(edge, separators=(",", ":"))) - 1)
+    check((len(rec.encode(dict(edge))), rec.encode(dict(edge)).endswith(b"\n")), (rec.LINE_MAX, True), "a line of exactly the cap is kept whole")
     edge["pad"] += "p"
     check(json.loads(rec.encode(dict(edge))), {"v": 1, "session": "s", "cut": True}, "one byte more: the record is cut")
     # encode() drops parts in order when a record is still too long, and says so.
+    big = rec.LINE_MAX
     fat = {"v": 1, "ts": "2030-01-02T03:04:05.000Z", "machine": "box-a", "agent": "claude", "session": "s", "event": "tool",
-           "cwd": "c" * 100, "error_chars": 100, "args": {"path": "a" * 2500}, "lookup": [{"query": "q" * 2500}]}
+           "cwd": "c" * 100, "error_chars": 100, "args": {"path": "a" * (big // 2)}, "lookup": [{"query": "q" * (big // 2)}]}
     line = json.loads(rec.encode(dict(fat)))
     check((sorted(line), line["cut"]), (sorted(["args", "cut", "cwd", "error_chars", "session", "v", "ts", "machine", "agent", "event"]), True),
           "too long: the lookups go first")
-    fat["args"] = {"path": "a" * 3500}
+    fat["args"] = {"path": "a" * big}
     check("args" in json.loads(rec.encode(dict(fat))), False, "then the arguments")
-    fat["tool"] = "x" * 3500
+    fat["tool"] = "x" * big
     check(json.loads(rec.encode(dict(fat))), {"v": 1, "ts": fat["ts"], "machine": "box-a", "agent": "claude", "session": "s",
                                               "event": "tool", "cut": True},
           "still too long after every part was dropped: the event alone, as a valid record")
-    check(rec.encode({"session": "s" * 4000}), None, "a record that cannot be made to fit at all is not written")
+    check(rec.encode({"session": "s" * big}), None, "a record that cannot be made to fit at all is not written")
     check(rec.encode({"x": "\ud83d"}), b'{"x":"?"}\n', "a broken character does not break the line")
 
 
@@ -1576,61 +1381,13 @@ def test_launch(tmp: Path):
 
 
 def test_fields(tmp: Path):
-    """Ids, names, numbers and errors: only what reads as one is kept."""
+    """Errors, numbers and file names."""
     build = lambda **event: rec.build(dict({"hook_event_name": "PostToolUse", "session_id": "s", "cwd": "/w"}, **event), "box-a", now=0)
-    # Ids: kept when they read as one; any other becomes its length and a hash, the same for the same id.
-    for good in ("11111111-2222-4333-8444-555555555555", "toolu_01ABC", "call-07", "z" * 120, "ns:run.1"):
-        check(rec.ident(good), good, f"an id that reads as one is kept: {good[:20]}")
-    for bad in ("a b", "a/b", "../x", "x\nPROMPT", "a" * 121, "ä", ".hidden"):
-        got = rec.ident(bad)
-        check((got.startswith(f"odd-{len(bad)}-"), len(got.rsplit("-", 1)[1]), rec.ident(bad) == got, bad in got),
-              (True, 8, True, False), f"an id that does not read as one: {bad[:12]!r}")
-    check(rec.ident("a b") != rec.ident("a c"), True, "two odd ids of one length stay apart")
-    for kind, pascal in (("post_tool_use", "PostToolUse"), ("subagent_stop", "SubagentStop")):
-        inside = rec.build(grok(kind, pascal, sessionId="a b", subagentId="a b", subagentType="general-purpose", toolName="read_file",
-                                toolInput={}), "box-a")
-        check((inside["session"], inside["agent_id"], inside.get("in_subagent")), (rec.ident("a b"), rec.ident("a b"), True),
-              f"grok: a subagent's odd session id and its agent id stay one id ({kind})")
-    check(rec.ident("0123456789abcdef" * 2)[:7], "odd-32-", "an undashed run of 32 hex digits reads as a key: replaced (schema.md says so)")
-    token = "ghp_" + "abcdefghijklmnopqrstuvwxyzabcdef"
-    check((rec.ident(token), rec.ident("sk-" + "a" * 20)), (f"odd-36-{rec.digest(token)}", f"odd-23-{rec.digest('sk-' + 'a' * 20)}"),
-          "an id that reads as a secret is replaced too")
-    record = build(session_id=token, tool_name="Agent", tool_use_id=token, agent_id=token, tool_response={"agentId": token},
-                   tool_input={"description": "d"})
-    check(([record[k] for k in ("session", "tool_use_id", "agent_id", "sub_id")], token in json.dumps(record)),
-          ([rec.ident(token)] * 4, False), "session, tool call, agent and subagent ids: none keeps a token")
-    keys = build(tool_name="NoteBoard", tool_input={token: 1, "plain": 2})["args"]["keys"]
-    check(keys, {"[36 chars]": 1, "plain": 1}, "an argument name that reads as a secret is its length")
-    # Namespace: a literal id spelled like a replaced one is replaced itself, so two sessions never share a name.
-    literal = rec.ident("a b")
-    check((rec.ident(literal) != literal, rec.ident(literal).startswith(f"odd-{len(literal)}-"), rec.ident("odd-3-c8687a08") != rec.ident("a b")),
-          (True, True, True), "a literal `odd-<n>-<hex>` id is replaced, never taken for another id's replacement")
-    check((rec.ident(""), rec.ident(None), rec.ident(5)), (None, None, None), "no id")
-    record = build(tool_name="Bash", tool_use_id="has space", agent_id="x/y", tool_input={"command": "ls"})
-    check((record["tool_use_id"], record["agent_id"]), (rec.ident("has space"), rec.ident("x/y")), "every id field goes through the one function")
-    # Names: kept when they read as one, else their length alone.
-    for good in ("Bash", "mcp__notes__create_page", "demo-plugin:demo", "claude-test-9[1m]", "gpt-5.1-codex"):
-        check(rec.label(good), good, f"a name is kept: {good}")
-    for bad in ("two words", "x" * 121, "a\nb", "<synthetic>", "{json}"):
-        check(rec.label(bad), f"[{len(bad)} chars]", f"not a name: {bad[:12]!r}")
-    record = rec.build({"hook_event_name": "SessionStart", "session_id": "s", "source": "start up", "model": "the model\nPROMPT"}, "box-a")
-    check((record["source"], record["model"]), ("[8 chars]", "[16 chars]"), "a source and a model that are not names")
-    record = build(tool_name="Skill", tool_input={"skill": "my skill PROMPT"})
-    check(record["skill"], "[15 chars]", "a skill name that is not one")
-    keys = build(tool_name="NoteBoard", tool_input={**{f"k{i}": i for i in range(30)}, "two words": 1})["args"]["keys"]
-    check((len(keys), "k0" in keys, "two words" in keys), (20, True, False), "at most 20 keys; a key that is not a name is its length")
-    # A prompt's command: a slash command or nothing.
-    command = lambda text: rec.build({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": text}, "box-a").get("command")
-    check([command(text) for text in ("/atlas-compound:status now", "/clear", "/Secret-Word x", "/" + "z" * 64, "/" + "z" * 65, "/a.b",
-                                      "/work/x is broken", " /clear", "/clear\nPROMPT", f"/{token} x")],
-          ["atlas-compound:status", "clear", None, "z" * 64, None, None, None, None, "clear", "[36 chars]"], "the command a prompt starts with")
-    # Errors: their length only, of every tool; a shell command's exit status from a first line that is only that.
+    # Errors: their start, redacted, and their length; a shell command's exit status from a first line that is only that.
     fail = lambda tool, error: rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": tool, "error": error},
                                          "box-a")
-    for error in ("String not found\nPROMPT-TEXT the rest", "\nPROMPT-TEXT on the second line", "Failed\rPROMPT-TEXT", "token=abc123 was refused"):
-        record = fail("Bash", error)
-        check((record.get("error_chars"), "error" in record, "PROMPT" in json.dumps(record), "abc123" in json.dumps(record)),
-              (len(error), False, False, False), f"a shell error is its length: {error[:12]!r}")
+    record = fail("Bash", "token=abc123 was refused\nmore")
+    check((record["error"], record["error_chars"]), ("token=[redacted] was refused\nmore", 29), "an error is kept redacted, with its length")
     check(fail("Bash", "").get("error_chars"), None, "an empty error has no length")
     check(fail("Bash", "Exit code 2\nout").get("exit"), 2, "an exit code in the first line")
     check(fail("Bash", "Exit code 2 PROMPT\nout").get("exit"), None, "only a first line that is the exit code alone")
@@ -1639,9 +1396,7 @@ def test_fields(tmp: Path):
         record = build(turn_id="t", tool_name=tool, tool_input={}, tool_response=framed)
         check((record.get("exit"), record.get("ok")), (None, None), f"codex: a text result of {tool} gives no exit status")
     for tool in ("Edit", "Read", "Write", "Grep", "WebFetch", "Agent", "mcp__notes__create_page", "NoteBoard"):
-        record = fail(tool, f"Could not find: {NEVER['mcp']}\nmore")
-        check((record["ok"], record.get("error_chars"), NEVER["mcp"] in json.dumps(record)), (False, len(NEVER['mcp']) + 21, False),
-              f"{tool}: ok false and the error's length, never its text")
+        check(fail(tool, "Could not find: x\nmore")["ok"], False, f"{tool}: a failure is ok false")
     # Numbers: finite and bounded, or nothing; a record is still written.
     for value in (float("inf"), float("-inf"), float("nan"), 10 ** 3200, 2 ** 53 + 1, True, "5", None):
         check(rec.number(value), None, f"not a number the log keeps: {str(value)[:12]}")
@@ -2081,9 +1836,13 @@ def test_instructions(tmp: Path):
         for i in range(16):
             (long / f"{'y' * 60}{i:02}.md").write_text("z", encoding="utf-8")
         record = rec.build({"hook_event_name": "SessionStart", "session_id": "s", "cwd": str(sub)}, "box-a", now=0)
-        line = rec.encode(record)
-        check((len(line) <= rec.LINE_MAX, "instructions" in json.loads(line), json.loads(line).get("cut")), (True, False, True),
-              "a list too long for one line is dropped, and the record says it was cut")
+        saved, rec.LINE_MAX = rec.LINE_MAX, len(rec.encode(record)) - 1
+        try:
+            line = rec.encode(record)
+            check((len(line) <= rec.LINE_MAX, "instructions" in json.loads(line), json.loads(line).get("cut")), (True, False, True),
+                  "a list too long for one line is dropped, and the record says it was cut")
+        finally:
+            rec.LINE_MAX = saved
     finally:
         os.environ["HOME"] = old_home
 
@@ -2143,117 +1902,6 @@ def test_statusline(tmp: Path):
     check(show({"session_id": "ab"}, tmp / "sl-cwd"), "session ab", "status line: nothing from the working folder is run")
 
 
-def leaves(value, path=""):
-    """(field path, string) for every string in a decoded record or event, dict keys included as `<path>{}`."""
-    if isinstance(value, str):
-        yield path, value
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            yield f"{path}{{}}", str(key)
-            yield from leaves(item, f"{path}.{key}" if path else str(key))
-    elif isinstance(value, list):
-        if value and all(isinstance(b, int) and 0 <= b < 256 for b in value):  # Grok's output: byte values
-            yield path, bytes(value).decode("utf-8", "replace")
-        for item in value:
-            yield from leaves(item, path)
-
-
-def source_text(event: dict, field: str) -> str:
-    """What the event gives the record's `field`, as one text."""
-    found = []
-    for spec in SOURCES.get(field, ()):
-        name, _, how = spec.partition(":")
-        value = event
-        for part in name.split("."):
-            value = value.get(part) if isinstance(value, dict) else None
-        if how == "keys":
-            found += [str(key) for key in value] if isinstance(value, dict) else []
-        elif isinstance(value, str):
-            lines = value.split("\n")
-            found += {"word": value.split()[:1], "headers": [line for line in lines if line.startswith("*** ")]}.get(how, [value])
-    return "\n".join(found)
-
-
-def private_pieces(event: dict) -> set:
-    """The lines of what an event carried that the log may not hold: a prompt, a reply, a tool's
-    output or error, file content, the body of a patch. Lines of at least 3 characters."""
-    found = set()
-    data = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
-    for key in ("prompt", "last_assistant_message", "lastAssistantMessage", "tool_response", "toolResult", "error"):
-        found |= {text for _, text in leaves(event.get(key))}
-    for key in ("prompt", "content", "contents", "old_string", "new_string", "edits"):
-        found |= {text for _, text in leaves(data.get(key))}
-    if event.get("tool_name") == "apply_patch" and isinstance(data.get("command"), str):
-        found.add(data["command"])  # the body; its header lines are the source of `paths`
-    return {piece.strip() for text in found for piece in text.split("\n") if len(piece.strip()) >= 3}
-
-
-def replay_captures(folder: Path, tmp: Path):
-    """Real hook events, kept outside the repository: replay them in a throwaway home and check,
-    field by field, that nothing private they carried reaches the log."""
-    box = Box(tmp, "captures")
-    home = box.root / "home"
-    planted = {"claude": ('{"type": "assistant", "message": {"model": "planted-model-1"}}\n'
-                          '{"type": "cost-state", "modelUsage": {"m": {"inputTokens": 11, "outputTokens": 22}}}\n'),
-               "codex": ('{"type": "turn_context", "payload": {"model": "planted-model-2"}}\n'
-                         '{"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": '
-                         '{"input_tokens": 33, "cached_input_tokens": 0, "output_tokens": 44}}}}\n')}
-    total = 0
-    for name in ("claude", "codex", "grok"):
-        raw = (folder / f"{name}.jsonl").read_text(encoding="utf-8")
-        # The real home is what stands before the agent's own folder in a captured path. Every
-        # path under it is moved under the throwaway home, so the hook never reads the real one.
-        texts = [text for _, text in leaves([json.loads(line) for line in raw.splitlines() if line.strip()])]
-        homes = {text.split(marker)[0] for text in texts for marker in ("/.claude/", "/.codex/", "/.grok/") if marker in text and text.startswith("/")}
-        check(len(homes) <= 1, True, f"captures: {name}: one home in the captured paths")
-        for real in homes:
-            raw = raw.replace(json.dumps(real)[1:-1], json.dumps(str(home))[1:-1])
-        # A transcript or a working folder somewhere else (an agent started with a home of its
-        # own) is moved under the throwaway home too, with its file name kept.
-        events = [json.loads(line) for line in raw.splitlines() if line.strip()]
-        elsewhere = {event[key] for event in events for key in ("transcript_path", "transcriptPath", "agent_transcript_path", "cwd")
-                     if isinstance(event.get(key), str) and event[key].startswith("/") and not event[key].startswith(str(home))}
-        for path in sorted(elsewhere, key=len, reverse=True):
-            raw = raw.replace(json.dumps(path)[1:-1], json.dumps(f"{home}/elsewhere{path}")[1:-1])
-        events = [json.loads(line) for line in raw.splitlines() if line.strip()]
-        texts = [text for _, text in leaves(events)]
-        check(any(real in text for real in homes for text in texts), False, f"captures: {name}: no path into the real home is left")
-        for event in events:
-            for key in ("transcript_path", "agent_transcript_path"):
-                if isinstance(event.get(key), str) and name in planted:
-                    check(event[key].startswith(str(home)), True, f"captures: {name}: {key} is in the throwaway home")
-                    Path(event[key]).parent.mkdir(parents=True, exist_ok=True)
-                    Path(event[key]).write_text(planted[name], encoding="utf-8")
-        got = []
-        for event in events:
-            before = records(box.data)
-            box.sh(event)
-            new = added(box.data, before)
-            kept = rec.EVENTS.get(str(event.get("hook_event_name")).replace("_", "").lower())
-            check(len(new), 1 if kept else 0, f"captures: {name}: one record per kept event, none for another")
-            for record in new:
-                got.append(record)
-                pieces = private_pieces(event)
-                for field, text in leaves(record):
-                    if field.endswith("{}") and field != "args.keys{}":
-                        continue  # the record's own field names
-                    field = field.split(".")[0] if not field.startswith(("args.", "lookup.")) else field
-                    allowed = source_text(event, field)
-                    leaked = sorted(piece for piece in pieces if piece in text and piece not in allowed)
-                    check(leaked, [], f"captures: {name}: `{field}` holds nothing private of its event")
-        check({r["agent"] for r in got}, {name}, f"captures: {name}: told as {name} on every event")
-        ends = [r for r in got if r["event"] == "session_end" and r.get("tokens_out") is not None]
-        if name in planted:
-            check(bool(ends) and all(r["tokens_out"] == (22 if name == "claude" else 44) for r in ends), True,
-                  f"captures: {name}: the transcript read at session end is the planted one")
-        if name == "claude":
-            stops = [r for r in got if r["event"] == "subagent_stop"]
-            check({r.get("model") for r in stops}, {"planted-model-1"} if stops else set(), "captures: claude: a subagent's transcript is the planted one")
-        total += len(events)
-    check(max(len(line) for line in log_text(box.data).encode().splitlines(keepends=True)) <= 3000, True, "captures: no line over 3,000 bytes, newline included")
-    return total
-
-
 def main(argv: list):
     for name in ("ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG", "ATLAS_BRAIN_PATH", "ATLAS_CONFIG"):
         os.environ.pop(name, None)
@@ -2263,7 +1911,6 @@ def main(argv: list):
                           ATLAS_CONFIG=str(tmp / "none.env"))
         (tmp / "home").mkdir()
         test_redaction()
-        test_heredocs()
         test_shell_words()
         test_places()
         test_antigravity_turns()
@@ -2272,8 +1919,6 @@ def main(argv: list):
         test_off(tmp)
         test_where(tmp)
         test_lookups(tmp)
-        test_positions(tmp)
-        test_lookup_evidence(tmp)
         test_caps(tmp)
         test_launch(tmp)
         test_fields(tmp)
@@ -2286,11 +1931,8 @@ def main(argv: list):
         test_machines(tmp)
         test_statusline(tmp)
         test_privacy(tmp)
-        replayed = None
-        if argv[:1] == ["--captures"] and len(argv) == 2:
-            replayed = replay_captures(Path(argv[1]).resolve(), tmp)
         check(files_under(tmp / "home"), set(), "nothing was written to the home folder")
-    print(f"selftest ok ({checks} checks" + (f", {replayed} captured events replayed)" if replayed is not None else ")"))
+    print(f"selftest ok ({checks} checks)")
 
 
 if __name__ == "__main__":

@@ -4,9 +4,8 @@ When a tool call searched or read the brain (the folder ATLAS_BRAIN_PATH names),
 gets a `lookup` list, one item per search or read: kind (qmd_query, qmd_search, grep, obsidian,
 read), the tool, the query or pattern, brain-relative paths, and the exit status and hit count
 when the agent gives them. The search phrase is kept on purpose: it is what the report on how
-agents find notes is about. A path is kept only when it resolves inside the brain. What never
-goes in: the command line a lookup was found in (a heredoc or a here-string can carry a whole
-note: a command with one yields no lookup at all) or the tool's output.
+agents find notes is about. A path is kept only when it resolves inside the brain. The tool's
+output never goes in.
 """
 import os
 import re
@@ -14,7 +13,6 @@ import shlex
 
 QUERY_MAX = 300  # characters kept of a search phrase, the mark of a cut included
 SCAN = 4096      # characters of a command line the parser reads
-CHECKS = 64      # paths of one tool call that are looked up in the brain
 FILE_KEYS = ("file_path", "target_file", "path")  # where a read tool names its file
 SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "find", "fd"}
 READERS = {"cat", "sed", "head", "tail", "less", "more", "bat", "nl", "awk", "wc"}
@@ -31,16 +29,11 @@ class Brain:
         self.qmd = qmd
         self.obsidian = obsidian
         self.vaults = {os.path.basename(self.root), os.path.basename(path.rstrip("/"))}
-        self.left = CHECKS
 
     def rel(self, path: str, cwd: str, guess: bool = True):
-        """Brain-relative path, or None when the path is outside the brain. Each call asks the
-        file system: after CHECKS of them for one tool call the answer is None. `guess` takes a
+        """Brain-relative path, or None when the path is outside the brain. `guess` takes a
         relative path that names nothing in `cwd` and a file of the brain as the brain's (a read
         only: a search keeps its phrase, so it needs the path itself to be in the brain)."""
-        if self.left <= 0:
-            return None
-        self.left -= 1
         if path.startswith("qmd://"):
             # QMD's own name for a note, qmd://<collection>/<path>. The collection's name says
             # nothing here: the note is the brain's when that path is a file in the brain.
@@ -144,9 +137,8 @@ def lex(command: str, partial: bool = False) -> list:
 
 
 def commands(command: str, partial: bool = True) -> list:
-    """The simple commands of a command line as shell words, for the programs it runs and its
-    lookups: what stands before its first `<<` (a heredoc or a here-string carries text), read up
-    to an unclosed quote (with `partial`; else that raises ValueError). A `(` starts a command of
+    """The simple commands of a command line as shell words, for its lookups: what stands before
+    its first `<<` (a heredoc or a here-string carries text), read up to an unclosed quote (with `partial`; else that raises ValueError). A `(` starts a command of
     its own (a subshell, `$(..)`, `<(..)`) and the words after its `)` go on with the command it
     stood in; `((..))` and `name=(..)` hold no command, and their words are dropped. Inside
     `[[ .. ]]` an operator is a word of the test. The reading stops at a `case`: its patterns
@@ -183,12 +175,6 @@ def commands(command: str, partial: bool = True) -> list:
     return [argv for argv in found if argv]
 
 
-def words(command: str) -> list:
-    """Shell words of a command, split into simple commands, for its lookups; nothing for a
-    command with a heredoc or a here-string: it carries text (often a note being written)."""
-    return [] if "<<" in command else commands(command, partial=False)
-
-
 def first_operand(args, takes_value=("-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type")):
     skip = False
     for i, a in enumerate(args):
@@ -215,10 +201,10 @@ def shell_events(command: str, cwd: str, brain: Brain):
         return folders[here]
 
     try:
-        commands = list(words(command))
+        simple = commands(command, partial=False)
     except ValueError:
         return events
-    for argv in commands:
+    for argv in simple:
         first = 0
         while first < len(argv) and re.match(r"^\w+=", argv[first], re.A):
             first += 1  # VAR=value prefixes
@@ -304,7 +290,6 @@ def tool_events(event: dict, brain: Brain, kind: str):
     cwd = event.get("cwd") or os.getcwd()
     if not isinstance(data, dict):
         return []
-    brain.left = CHECKS
     if kind == "shell":
         command = data.get("command") or data.get("cmd") or ""
         if isinstance(command, list):

@@ -31,8 +31,7 @@ DESCRIBE tool_calls;
 ```sql
 WITH latest AS (SELECT machine, agent, session FROM sessions ORDER BY started DESC LIMIT 1)
 SELECT e.ts, e.machine, e.event, e.tool, e.ok, e.duration_ms, e.in_subagent,
-       COALESCE(e.args->>'path', array_to_string(TRY_CAST(e.args->'programs' AS VARCHAR[]), '; '), e.skill, e.subagent_type,
-                e.command) AS what
+       COALESCE(e.args->>'path', e.args->>'command', e.skill, e.subagent_type, e.command) AS what
 FROM events_rooted e
 JOIN latest l ON e.machine = l.machine AND e.agent = l.agent AND e.root = l.session
 ORDER BY e.ts;
@@ -104,11 +103,11 @@ ORDER BY failed DESC, calls DESC, agent, tool;
 
 ### Which failures come back most often?
 
-The log keeps no error message, only its length: a failure is told by its tool, the programs a shell command ran or the file a call was given, and the exit status.
+A failure is told by its tool, the program a shell command ran or the file a call was given, and the exit status. `error` shows the start of the latest error, credentials redacted.
 
 ```sql
-SELECT agent, tool, COALESCE(array_to_string(programs, '; '), path) AS what, "exit", count(*) AS times,
-       round(median(error_chars)) AS median_error_chars, max(ts) AS last_seen
+SELECT agent, tool, COALESCE(program, path) AS what, "exit", count(*) AS times,
+       arg_max(error, ts) AS latest_error, max(ts) AS last_seen
 FROM tool_calls
 WHERE ok = false
 GROUP BY agent, tool, what, "exit"
@@ -118,12 +117,12 @@ LIMIT 20;
 
 ### Which programs do I run in the shell?
 
-A shell command is kept as the programs it runs, with a subcommand for the programs that have known ones (`git commit`, `uv run`, `docker compose up`), never its arguments.
+`program` is the first word of a shell command; the whole command is in `command`, so a program after `|` or `&&` is found by searching it.
 
 ```sql
 SELECT program, count(*) AS runs, count(DISTINCT (machine, agent, session)) AS sessions,
        count(*) FILTER (WHERE ok = false) AS failed, string_agg(DISTINCT agent, ', ' ORDER BY agent) AS agents
-FROM (SELECT unnest(programs) AS program, machine, agent, session, ok FROM tool_calls WHERE tool_class = 'shell')
+FROM tool_calls WHERE tool_class = 'shell' AND program IS NOT NULL
 GROUP BY ALL
 ORDER BY runs DESC, program
 LIMIT 30;
@@ -147,7 +146,7 @@ LIMIT 20;
 ### Which single calls took longest?
 
 ```sql
-SELECT ts, agent, tool, duration_ms, COALESCE(array_to_string(programs, '; '), path, skill) AS what, session
+SELECT ts, agent, tool, duration_ms, COALESCE(command, path, skill) AS what, session
 FROM tool_calls
 WHERE duration_ms IS NOT NULL AND tool_class <> 'agent'
 ORDER BY duration_ms DESC

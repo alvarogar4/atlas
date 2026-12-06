@@ -230,7 +230,7 @@ def found(agent: str, cwd) -> list:
         if kind in ("rule", "user-rule") and agent == "claude" and conditional(data[:4096]):
             continue
         seen.add((info.st_dev, info.st_ino))
-        entry = {"kind": kind, "path": red.place(shown(os.path.normpath(path), root, home), PATH_MAX)}
+        entry = {"kind": kind, "path": red.keep(shown(os.path.normpath(path), root, home), PATH_MAX)}
         if not real.endswith(".md") or not within(path, real, roots):
             files.append(entry)  # a link to some other file (a key named CLAUDE.md), or out of its folder: nothing of what it leads to
             continue

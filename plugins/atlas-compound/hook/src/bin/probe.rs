@@ -4,7 +4,7 @@
 use atlas_log_hook::pyjson::{loads, Dict, Int, V};
 use atlas_log_hook::pyre::Regex;
 use atlas_log_hook::pystr::{float_repr, round6, surrogate_of};
-use atlas_log_hook::{lookup, paths, record, redact, url};
+use atlas_log_hook::{lookup, paths, record, redact};
 use std::io::{BufRead, Write};
 
 fn esc(s: &str, out: &mut String) {
@@ -50,8 +50,6 @@ fn answer(task: &Dict) -> V {
             s(redact::apply_rule(i, &t))
         }
         "keep" => s(redact::keep(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
-        "secret" => V::Bool(redact::secret(&t)),
-        "token" => V::Bool(redact::token(&t)),
         "regex" => {
             let re = Regex::new(&text(task, "pattern"), matches!(task.get("dotall"), Some(V::Bool(true))));
             match text(task, "mode").as_str() {
@@ -61,11 +59,7 @@ fn answer(task: &Dict) -> V {
             }
         }
         "words" => match lookup::words_for_probe(&t) { Ok(w) => list(w, |c| list(c, s)), Err(_) => s("ValueError") },
-        "commands" => list(lookup::commands(&t), |c| list(c, s)),
-        "programs" => { let (found, count) = record::programs_for_probe(&t); V::List(vec![list(found, s), V::Int(Int::Small(count))]) }
-        "place" => s(redact::place(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
-        "query" => s(redact::query(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
-        "url" => url::host_and_path(&t).map_or(V::Null, |(h, p)| list([h, p], s)),
+        "place" => s(record::place(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
         "realpath" => paths::realpath(&t).map_or(s("raise"), s),
         "relpath" => paths::relpath(&t, &text(task, "start")).map_or(s("raise"), s),
         "normpath" => s(paths::normpath(&t)),

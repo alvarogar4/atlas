@@ -7,10 +7,7 @@ or a pattern that must stand earlier in the text (the program whose flag it is: 
 for some programs and a port for others). The last NET rules are the net: they catch token shapes
 nobody listed, and also commit hashes and checksums. redact(text, net=False) skips them.
 """
-import os
-import pwd
 import re
-import socket
 
 MARK = "[redacted]"
 SCAN = 4096  # characters of a string the rules look at; nothing kept is longer than a fraction of this
@@ -132,99 +129,3 @@ def keep(text, limit: int):
 def size(value) -> int:
     """Bytes of a string as UTF-8."""
     return len(value.encode("utf-8", "replace"))
-
-
-# --- what the log record still screens, until it keeps text -----------------------------------
-
-TOKENS = [rule[0] for rule in RULES].index("GitHub token")  # the rules from here on know a token by its shape
-USER_PART = [rule[0] for rule in RULES].index("user part of a URL")
-
-
-def token(text: str) -> bool:
-    """Whether a name (a typed command, a tool, a skill, a model, a program) holds a secret: a rule
-    finds a token by its shape in it, or the user part of an address. A secret word in a name
-    (`/hotkeys:list`, `session-tools:recap`) is no secret."""
-    out = COMPILED[USER_PART](text)
-    for apply in COMPILED[TOKENS:]:
-        out = apply(out)
-    return out != text
-
-
-def secret(text: str) -> bool:
-    """Whether a rule finds a secret in a short string the log would keep as it is (an id, a name)."""
-    return redact(text) != text
-
-
-# Another user's home folder, whose name the log does not keep: /home/<name> and /Users/<name> in
-# any letter case, also as macOS shows them on the data volume or on another disk. The name, the
-# second group, runs to the next `/`.
-OTHER_HOME = re.compile(r"(?i)((?:/system/volumes/data|/volumes/[^/]+)?/(?:home|users)/)([^/]+)", re.A)
-TILDE_USER = re.compile(r"(?<![^\s'\"=:(])~[A-Za-z_][A-Za-z0-9_.-]*", re.A)  # `~name`: another user's home folder
-LOCAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{2,}\Z", re.A)  # a login or host name that identity() looks for as a word
-
-
-def place(path, limit: int):
-    """A path as the log may hold it: from `~` under the home folder, with no user's name past it,
-    then keep(). Another user's home folder (`/home/<name>`, `/Users/<name>`, `~<name>`) loses the
-    name to `*`. A folder named after the home folder as Claude Code names a project's folder
-    (every character but a letter or a digit made `-`, as in `~/.claude/projects/-home-<name>-x`)
-    starts with `~` in its place."""
-    if not isinstance(path, str):
-        return None
-    home = os.path.expanduser("~").rstrip("/")
-    if home.startswith("/") and (path == home or path.startswith(home + "/")):
-        path = "~" + path[len(home):]
-    elif path.startswith("~") and path != "~" and not path.startswith("~/"):
-        slash = path.find("/")
-        path = "~*" + (path[slash:] if slash >= 0 else "")
-    elif other := OTHER_HOME.match(path):
-        path = other.group(1) + "*" + path[other.end():]
-    if home.startswith("/"):
-        # a folder named after the home folder, `/` made `-` (Claude Code's projects/, its task output)
-        slug = "/" + "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
-        out, i = [], 0
-        while (found := path.find(slug, i)) >= 0:
-            after = found + len(slug)
-            out.append(path[i:found])
-            out.append("/~" if after == len(path) or path[after] in "-/" else slug)
-            i = after
-        path = "".join(out) + path[i:]
-    return keep(path, limit)
-
-
-def identity(text: str) -> str:
-    """`text` with no name of a user of this computer: the home folder becomes `~`, another home
-    folder (OTHER_HOME, `~name`) loses its name to `*`, and the login name (the password
-    database's, for this process's user) and the first label of the host name, as words in any
-    letter case, become `*`. For a brain lookup's search phrase, the one free text the log keeps."""
-    home = os.path.expanduser("~").rstrip("/")
-    if home.startswith("/"):
-        out, i = [], 0
-        while (found := text.find(home, i)) >= 0:
-            after = found + len(home)
-            out.append(text[i:found])
-            out.append("~" if after == len(text) or not (text[after].isascii() and (text[after].isalnum() or text[after] in "_.-")) else home)
-            i = after
-        text = "".join(out) + text[i:]
-    text = OTHER_HOME.sub(lambda m: m.group(1) + "*", text)
-    text = TILDE_USER.sub("~*", text)
-    try:
-        login = pwd.getpwuid(os.getuid()).pw_name
-    except KeyError:
-        login = ""
-    for name in sorted((login, socket.gethostname().split(".")[0]), key=len, reverse=True):  # a longer name may hold the other
-        if LOCAL_NAME.match(name):
-            word = name.replace(".", "\\.").replace("-", "\\-")
-            text = re.sub(r"(?i)(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", "*", text, flags=re.A)
-    return text
-
-
-def query(text, limit: int):
-    """A brain lookup's search phrase as the log may hold it: keep() of identity(). A phrase longer
-    than SCAN is cut first, as keep() cuts it, and shows the cut."""
-    if not isinstance(text, str):
-        return None
-    if len(text) > SCAN:
-        text = text[:SCAN]
-        text = text[:max(text.rfind(" "), text.rfind("\n"), text.rfind("\t")) + 1] + "…"
-    return keep(identity(text), limit)

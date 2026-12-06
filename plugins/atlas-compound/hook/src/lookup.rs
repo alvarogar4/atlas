@@ -4,7 +4,7 @@ use crate::paths::{basename, exists, expand_user, isabs, isfile, join, realpath,
 use crate::pyjson::{str_of, Dict, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::{int_of, py_lower, splitlines};
-use crate::python::{CHECKS, FILE_KEYS, HEADER_EXIT, LOOKUP_SCAN, READERS, SEARCHERS};
+use crate::python::{FILE_KEYS, HEADER_EXIT, LOOKUP_SCAN, READERS, SEARCHERS};
 use crate::shlex::{self, Kind};
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -12,21 +12,19 @@ use std::sync::OnceLock;
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex { cell.get_or_init(|| Regex::new(pattern, false)) }
 fn chars(s: &str) -> Vec<char> { s.chars().collect() }
 
-pub struct Brain { pub root: String, qmd: String, obsidian: String, vaults: HashSet<String>, left: i64 }
+pub struct Brain { pub root: String, qmd: String, obsidian: String, vaults: HashSet<String> }
 
 impl Brain {
     pub fn new(path: &str, qmd: &str, obsidian: &str) -> R<Brain> {
         let root = realpath(path)?;
         let vaults = [basename(&root).to_string(), basename(path.trim_end_matches('/')).to_string()].into_iter().collect();
-        Ok(Brain { root, qmd: qmd.into(), obsidian: obsidian.into(), vaults, left: CHECKS })
+        Ok(Brain { root, qmd: qmd.into(), obsidian: obsidian.into(), vaults })
     }
 
     fn inside(&self, p: &str) -> bool { p.starts_with(&format!("{}/", self.root)) }
 
     /// `rel(path, cwd, guess)`; `cwd` is None when the event gave a folder that is not a string.
     pub fn rel(&mut self, path: &str, cwd: Option<&str>, guess: bool) -> R<Option<String>> {
-        if self.left <= 0 { return Ok(None) }
-        self.left -= 1;
         if let Some(rest) = path.strip_prefix("qmd://") {
             let tail = rest.split_once('/').map_or("", |(_, t)| t);
             let inside = realpath(&join(&self.root, tail))?;
@@ -53,15 +51,6 @@ fn lex(command: &str, partial: bool) -> Result<Vec<(String, Kind)>, shlex::Unclo
     }
     shlex::lex(&c, partial)
 }
-
-/// `words(command)`: the simple commands, for the lookups; none for a heredoc or a here-string.
-fn words(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
-    if command.contains("<<") { return Ok(vec![]) }
-    commands_of(command, false)
-}
-
-/// `commands(command)`: the simple commands before the first `<<`, read up to an unclosed quote.
-pub fn commands(command: &str) -> Vec<Vec<String>> { commands_of(command, true).unwrap_or_default() }
 
 /// `commands(command, partial)`: a `(` starts a command of its own; the words of `((..))` and
 /// `name=(..)` dropped; an operator inside `[[ .. ]]` a word; the reading stops at a `case`.
@@ -133,7 +122,7 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
     let mut events = vec![];
     let mut here = cwd;
     let mut folders: HashMap<Option<String>, bool> = HashMap::new();
-    let commands = match words(command) { Ok(c) => c, Err(_) => return Ok(events) };
+    let commands = match commands_of(command, false) { Ok(c) => c, Err(_) => return Ok(events) };
     for argv in commands {
         let skip = argv.iter().take_while(|a| re(&ASSIGN, r"^\w+=").match_at(&chars(a), 0).is_some()).count();
         let argv = &argv[skip..];
@@ -233,7 +222,6 @@ pub fn tool_events(event: &Dict, brain: &mut Brain, kind: &str) -> R<Vec<Dict>> 
     let empty = Dict::new();
     let data = match or(event, &["tool_input", "toolInput"]) { None => &empty, Some(V::Dict(d)) => d, Some(_) => return Ok(vec![]) };
     let event_cwd = match event.get("cwd").filter(|v| v.truthy()) { Some(V::Str(s)) => Some(s.clone()), Some(_) => None, None => Some(crate::paths::getcwd()?) };
-    brain.left = CHECKS;
     if kind == "shell" {
         let command = match or(data, &["command", "cmd"]) {
             None => String::new(),
@@ -302,5 +290,5 @@ pub fn outcome(event: &Dict) -> (Option<V>, Option<i64>) {
     (code, text.map(|t| splitlines(&t).len() as i64))
 }
 
-/// words(), for the parity probe.
-pub fn words_for_probe(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> { words(command) }
+/// The simple commands of a command line, for the parity probe.
+pub fn words_for_probe(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> { commands_of(command, false) }

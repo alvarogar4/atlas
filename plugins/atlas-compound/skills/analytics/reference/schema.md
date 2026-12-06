@@ -10,7 +10,7 @@ The hook (`scripts/log-hook.sh` at the plugin's root) is off unless the Atlas co
 <data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl
 ```
 
-The log goes to the `logs/` folder of `ATLAS_COMPOUND_DATA` when it is set, else of `${XDG_STATE_HOME:-~/.local/state}/atlas/compound` (a relative `XDG_STATE_HOME` is ignored). The hook never looks for a checkout and never starts git: setup pins `ATLAS_COMPOUND_DATA` when it turns the log on and checks then that git would not commit that folder. Keep that folder out of every checkout: after you move it or change an ignore rule near it, run setup's `set ATLAS_COMPOUND_DATA` again. Other data that belongs to no single plugin (eval runs of a plugin no configured checkout holds) goes to `ATLAS_COMPOUND_DATA` too, else to the state folder. `--paths` prints the folders in use. Files are private to the user (mode 600, folders 700), a line is at most 3,000 bytes with its newline, and each line is written under an exclusive lock on the file, so sessions that write at the same moment never mix. The folders below the data folder are opened one by one and never through a link, and a line goes only into a regular file of the user's that has one name. Every check is made on the folder that really gets the line, with every link on the way to the data folder followed. A write cut short is finished under the lock and a failed one is truncated back; a line that still ends cut (the hook stopped mid-write) is followed by one on a line of its own, and the query skips the cut one.
+The log goes to the `logs/` folder of `ATLAS_COMPOUND_DATA` when it is set, else of `${XDG_STATE_HOME:-~/.local/state}/atlas/compound` (a relative `XDG_STATE_HOME` is ignored). The hook never looks for a checkout and never starts git: setup pins `ATLAS_COMPOUND_DATA` when it turns the log on and checks then that git would not commit that folder. Keep that folder out of every checkout: after you move it or change an ignore rule near it, run setup's `set ATLAS_COMPOUND_DATA` again. Other data that belongs to no single plugin (eval runs of a plugin no configured checkout holds) goes to `ATLAS_COMPOUND_DATA` too, else to the state folder. `--paths` prints the folders in use. Files are private to the user (mode 600, folders 700), a line is at most 16,384 bytes with its newline, and each line is appended under an exclusive lock on the file, so sessions that write at the same moment never mix. A line left cut (the hook stopped mid-write) is skipped by the query.
 
 The line is written by `scripts/log_hook.py`, or, when setup built it, by its native twin (`hook/` at the plugin's root, installed in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/<plugin version>/`). The twin ports the Python modules line for line and writes the same bytes (`hook/selftest.py` compares the two on the base selftest's events and thousands of generated ones). It runs only while it was built from the plugin folder's own sources (it reads them once, then keeps their file stamps in a file next to itself, the one other file it writes), and hands the event to Python, unread, when they differ, or when `ATLAS_COMPOUND_DATA` starts with `~name`, which only Python looks up.
 
@@ -22,7 +22,7 @@ The line is written by `scripts/log_hook.py`, or, when setup built it, by its na
 | `ts` | When the hook ran, in UTC with milliseconds (`2030-01-02T03:04:05.123Z`). A tool call's record is written when the call ends |
 | `machine` | This machine's tag (`ATLAS_MACHINE`, or a random one kept in the state folder's `machine-id`). It is in the path too |
 | `agent` | `claude`, `codex`, `grok` or `antigravity`, told from the event itself |
-| `session` | The session id the agent sent, `unknown` when it sent none (an Antigravity subagent's conversation: its root conversation's id). An id is letters, digits and `_ . : -`, at most 120 characters, that no redaction rule reads as a secret (an undashed run of 32 or more hex digits counts as one): one that is not, and one the agent already spelled `odd-<n>-<hex>`, is written as `odd-<length>-<8 hex digits of its SHA-256>`, and so are `agent_id`, `sub_id` and `tool_use_id`, so joins still hold and two sessions never share a name. The file name is the id, with a short hash added when the id is longer than 64 characters or has a `:` |
+| `session` | The session id the agent sent, `unknown` when it sent none (an Antigravity subagent's conversation: its root conversation's id), at most 120 characters, as are `agent_id`, `sub_id` and `tool_use_id`. The file name is the id, with a short hash added when the id is longer than 64 characters or holds a character other than letters, digits and `_ . -` |
 | `event` | `session_start`, `session_end`, `turn_end`, `prompt`, `tool`, `subagent_start` or `subagent_stop` |
 | `cwd` | The folder the agent was working in, written as a path is (below), at most 300 characters |
 | `repo` | The name of the git checkout that folder is in (a worktree gets its main checkout's name), empty outside one |
@@ -34,16 +34,16 @@ The line is written by `scripts/log_hook.py`, or, when setup built it, by its na
 | `session_start` | `source` (how it started: `startup`, `resume`, `new`...), `model` when the agent sends it, and `instructions` (below) |
 | `session_end` | `reason`, and from the last lines of the session's transcript: `model`, `tokens_in` (cached tokens included), `tokens_cached`, `tokens_out`, `cost_usd`. A count the transcript gives that is not a whole number of zero or more leaves its field empty, never 0 |
 | `turn_end` | Antigravity's `Stop`, which ends a turn and not the session, one per turn: the same fields as `session_end` |
-| `prompt` | `prompt_chars` (the length of what the user typed) and `command` (the name after the slash when the prompt starts with `/name` and the name is lower-case letters, digits and `: _ -`, at most 64; a name that holds a token by its shape, such as a GitHub token or a long hex run, is its length, as `[36 chars]`; a word such as `key` or `session` in a name does not count). Never the text |
+| `prompt` | `prompt` (what the user typed, at most 500 characters), `prompt_chars` (its full length) and `command` (the name after the slash when the prompt starts with `/name` and the name is lower-case letters, digits and `: _ -`, at most 64) |
 | `tool` | See the next table |
 | `subagent_start` | `agent_id`, `agent_type` |
 | `subagent_stop` | `agent_id`, `agent_type`, `model` when the subagent's transcript names it |
 
 An event that comes from inside a subagent also has `in_subagent` (true), `agent_id` and `agent_type`. A record that was too long loses its `lookup`, then its `args`, then its `instructions`, then its `cwd`, and says so with `cut` (true); one still too long keeps only `v`, `ts`, `machine`, `agent`, `session`, `event` and `cut`.
 
-A name the agent made (a tool, a model, an agent type, a skill, `source`, `reason`, an argument's name) is kept when it reads as one and holds no token by its shape (as for `command` above, with the user part of an address too), no `:/` (an address, a `file:` path) and no home folder, else it is replaced by its length, as `[42 chars]`; so is an argument's name that a redaction rule reads as a secret. A number is kept when it is finite and at most 2^53, else the field is empty. Every cap below counts the `…` that shows a cut.
+A name the agent made (a tool, a model, an agent type, a skill, `source`, `reason`) is kept as sent, at most 120 characters. A number is kept when it is finite and at most 2^53, else the field is empty.
 
-A path (`cwd`, a file's `path`, a patch's `paths`, an instruction file, a lookup's paths) is written from `~` when it is in the home folder, and keeps no user's name: a path in another user's home is written `/home/*/...`, `/Users/*/...` or `~*/...`, and a folder named after the home folder as Claude Code names one (`~/.claude/projects/-home-<name>-...`, an agent's task output folder) starts with `~` in its place (`~/.claude/projects/~-...`). It then goes through the redaction rules and its cap.
+Every text the record keeps (a prompt, a command, a pattern, an address, a description, an error, a path, a lookup's phrase) goes through the redaction rules in `skills/setup/tools/redact.py`, which replace each credential they find with `[redacted]`, and then its cap. Every cap counts the `…` that shows a cut. A path (`cwd`, a file's `path`, a patch's `paths`, an instruction file, a lookup's paths) is written from `~` when it is in the home folder.
 
 ### A tool call
 
@@ -54,12 +54,12 @@ A path (`cwd`, a file's `path`, a patch's `paths`, an instruction file, a lookup
 | `tool_use_id` | The call's id |
 | `ok` | True when the call worked, false when it failed, empty when the agent does not say |
 | `exit` | A command's exit status, when the agent reports it |
-| `error_chars` | When the call failed: the length of the error message. Never its text, which can quote what the tool was given (the text of an edit, a command's output) |
+| `error`, `error_chars` | When the call failed: the error message, at most 500 characters, and its full length |
 | `interrupted` | True when the user stopped the call |
 | `duration_ms` | How long the call took, when the agent reports it |
 | `skill` | The skill a skill call loaded (`plugin:skill`) |
 | `subagent_type`, `sub_id`, `sub_model`, `sub_tokens`, `sub_tool_calls`, `sub_duration_ms` | For a call that started a subagent: its type, and what the agent reported when it returned |
-| `args` | A summary of the arguments, by tool class (below). Never the arguments themselves |
+| `args` | The arguments, by tool class (below) |
 | `lookup` | When the call searched or read the brain: a list, one item per search or read |
 | `model` | The model, when the agent sends it with the event |
 
@@ -67,18 +67,18 @@ A path (`cwd`, a file's `path`, a patch's `paths`, an instruction file, a lookup
 
 | Class | Tools | What `args` holds |
 | --- | --- | --- |
-| `shell` | `Bash`, `run_terminal_command`, `shell`, `exec_command`, `run_command` | `programs`: the program each simple command runs, at most 8, in order: the file name of its first word (`NAME=value` words before it skipped) and the subcommands the hook knows for it, at most two (`git commit`, `gh pr create`, `docker compose up`, `uv run`). A name that does not read as one, or holds a token by its shape, is its length; `bash -c '<script>'` (any of `bash`, `sh`, `zsh` with a `-c` flag) stands for the script's programs, a `$(..)` or a subshell starts a command of its own, and `$((..))` or `name=(..)` runs none. A program's name is kept as it is written when it reads as one, so a script named after a client shows. `argc`: the number of words. `command_chars`: the full length. `path`: the `SKILL.md` that `cat`, `bat`, `head`, `tail`, `nl`, `less`, `more` or `sed` prints, the one path a command keeps (an agent that loads a skill by reading it shows as a skill load). `background`. Never another word of the command. A command with a heredoc or a here-string is read only up to its first `<<` |
+| `shell` | `Bash`, `run_terminal_command`, `shell`, `exec_command`, `run_command` | `command` (at most 2,000 characters; Codex's list of words joined as a shell would read them), `command_chars` (its full length), `background` |
 | `read` | `Read`, `read_file`, `hashline_read`, `view_file` | `path`, `lines` (how many came back) |
 | `write` | `Write`, `write`, `write_file`, `write_to_file` | `path`, `bytes`, `lines` |
 | `edit` | `Edit`, `MultiEdit`, `NotebookEdit`, `search_replace`, `hashline_edit`, `apply_patch`, `replace_file_content`, `multi_replace_file_content`, `notebook_edit` | `path`, `old_bytes`, `new_bytes`, `edits`, `replace_all`. A Codex patch, also when it comes as a shell command (`["apply_patch", "<patch>"]`): `paths` (the files its headers name, at most 8), `files`, `bytes` |
-| `search` | `Grep`, `Glob`, `grep`, `glob`, `hashline_grep`, `grep_search`, `find_by_name` | `pattern_chars`, `path`, `glob_chars` |
+| `search` | `Grep`, `Glob`, `grep`, `glob`, `hashline_grep`, `grep_search`, `find_by_name` | `pattern`, `path`, `glob` |
 | `list` | `LS`, `list_dir` | `path` |
-| `skill` | `Skill` | `args_chars` |
-| `agent` | `Agent`, `Task`, `spawn_subagent`, `invoke_subagent` | `description_chars`, `prompt_chars`, `background` |
-| `web` | `WebFetch`, `WebSearch`, `web_fetch`, `web_search`, `search_web`, `read_url_content` | `host` of an address, with its port: never its path, query string, fragment or user part. `query_chars` of a search |
-| `mcp`, `other` | A tool of an MCP server (Antigravity's `call_mcp_tool` too), or any tool not listed here | `keys`: the names of the top-level arguments and the size of each value |
+| `skill` | `Skill` | `args` |
+| `agent` | `Agent`, `Task`, `spawn_subagent`, `invoke_subagent` | `description`, `prompt_chars` (the subagent's prompt is its length), `background` |
+| `web` | `WebFetch`, `WebSearch`, `web_fetch`, `web_search`, `search_web`, `read_url_content` | `url` of a fetch, `query` of a search |
+| `mcp`, `other` | A tool of an MCP server (Antigravity's `call_mcp_tool` too), or any tool not listed here | `keys`: the names of the top-level arguments, at most 20, and the length of each string value |
 
-An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and, when the command held a single lookup, `hits` (lines of output) and `exit`. The search phrase is kept on purpose, redacted and capped: it is what a report on how agents find notes is about, and the one free text the log holds. A search counts only on evidence that it searched the brain: a QMD search names the brain's collection (`-c` or `--collection` with the brain folder's name), and a `grep`, `rg` or editor search names a folder inside the brain, as written or from a `cd` into it. A path is kept only when it resolves inside the brain: a file outside the brain is dropped. The hook does not ask QMD where a collection lives, so a `qmd://<collection>/<path>` name counts as a read of the brain when `<path>` is a file of the brain, whatever the collection. A command with a heredoc or a here-string gives no lookup at all, and only its first 4,096 characters are read.
+An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and, when the command held a single lookup, `hits` (lines of output) and `exit`. A search counts only on evidence that it searched the brain: a QMD search names the brain's collection (`-c` or `--collection` with the brain folder's name), and a `grep`, `rg` or editor search names a folder inside the brain, as written or from a `cd` into it. A path is kept only when it resolves inside the brain: a file outside the brain is dropped. The hook does not ask QMD where a collection lives, so a `qmd://<collection>/<path>` name counts as a read of the brain when `<path>` is a file of the brain, whatever the collection. A command with a heredoc or a here-string gives no lookup at all, and only its first 4,096 characters are read.
 
 ### The instruction files of a session
 
@@ -106,30 +106,12 @@ Outside a checkout, Codex, Grok and Antigravity look in the session's folder alo
 
 ## What is never recorded
 
-The log keeps no free text, with one exception: the phrase an agent searched the brain with (`lookup.query`, above), redacted and capped at 300 characters. Besides that, it keeps paths, a web address's host, names that read as names, ids, counts and lengths. Never recorded:
-
-- The text of a prompt, of an answer, or of a subagent's description, prompt or reply: their length at most.
-- The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch.
-- A shell command line, but its programs, its counts and a `SKILL.md` it prints: no other argument, so no text written inline in it (an `echo` or `printf` into a file, a `sed` expression, a `-c` or `-e` script, a commit message, an address) and no heredoc or here-string.
-- The error message of a tool: its length only.
-- A search pattern or glob and a web search's query: their length only. Of a web address, only the host.
-- The value of an argument of an MCP tool or of a tool the hook does not know.
-- A name an agent made that holds a token by its shape: its length only.
-- A user's name in a path: a path in the home folder is written from `~`, and one in another user's home as `/home/*/...`. A checkout that is a home folder is named `~` or `*`.
+- The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch, a subagent's prompt and reply: their size at most.
+- The value of an argument of an MCP tool or of a tool the hook does not know: its length.
 - A variable of the environment. The hook reads its settings from the config file, one key at a time.
 - Anything from a transcript but a model name, token counts and a cost.
 - The content of an instruction file: its size and a hash only.
-- Antigravity's `lastUserInput` (the prompt it sends with every event), but its length and a typed command on the turn's first model call.
-
-`selftest.py` checks this on the line the hook writes: it puts a canary (tokens, text, this run's user name and host name, a path in another user's home) in every string of every event of each agent and tool class, and checks that none of it reaches the log, for Python and for the native hook.
-
-Every string that is kept (a path, a host, the lookup phrase) also goes through a list of redaction rules, in `skills/setup/tools/redact.py`; a name is checked against their token shapes alone (above). They replace:
-
-- a password given to `-p` (attached or as the next word) for `mysql`, `mariadb`, `mysqldump`, `sshpass` and `docker login`, a `--password` value, the value of `aws configure set <name> <value>`, and the `--body` or `-b` of `gh secret set`;
-- the user part of an address (`https://user:password@`, `https://token@`), and every value of its query string (the names stay);
-- a `machine … login … password …` line, private key blocks, authorization and cookie headers, bearer values, `-u user:password` (also at the end of a cluster such as `-su`, with no user, and quoted with spaces, as `-u 'user:two words'`), the whole argument of `-U`, `-E`, `--proxy-user` and `--cert` when `curl` stands earlier in the line, the value of a key in a code literal whose name says one of the words below (`headers={'X-Api-Key': '...'}`, `{password: '...'}` in a one-liner), a `--flag` or a `NAME:` / `NAME=` whose name says key, token, secret, password, pw, pwd, auth, credential, cookie or session, the token forms of GitHub, GitLab, Slack, AWS, Google, Hugging Face and Stripe, the path of a Slack webhook and Telegram bot tokens, `sk-` keys and JSON web tokens, and long hex or base64 runs.
-
-The rules were written for command lines, which the log no longer keeps; they still run on every kept string. They replace what a name, a flag or a shape marks as a secret: keep secrets out of note searches and file names. The log stays on this computer.
+- A credential the redaction rules find in a kept text: `[redacted]` stands in its place. The rules replace what a name, a flag or a shape marks as a secret (a `--password` value, an `Authorization` header, a `NAME=` whose name says key, token, secret or password, the token forms of the main providers, long hex and base64 runs); `selftest.py` holds one case per rule. Keep other secrets out of prompts and commands: the log stays on this computer, but it holds what they say.
 
 ## Tables and views
 
@@ -140,10 +122,10 @@ The rules were written for command lines, which the log no longer keeps; they st
 | `events` | Log record | Every field above as a column, plus `filename`. `args` is JSON: read a part with `args->>'path'`. `machine` is the machine folder the file sits in, whatever the record says. A line that is not a record is skipped |
 | `events_rooted` | Log record | `events` plus `root`: the session the record belongs to, which differs from `session` only for a Grok subagent (a subagent's subagent too, up to 16 levels down) |
 | `sessions` | Session (machine, agent, session) | `started`, `ended`, `seconds`, `repo`, `cwd`, `model`, `source`, `reason`, `closed` (it ended: never for Antigravity, which ends turns only), `turns` (Antigravity's ended turns), `prompts`, `tool_calls`, `failed_calls`, `subagent_calls`, `skill_calls`, `subagents`, `tokens_in`, `tokens_cached`, `tokens_out`, `cost_usd` (from the last session end, or in Antigravity the last turn's end: the totals so far) |
-| `tool_calls` | Tool call | The tool fields (`error_chars`, never an error's text), `in_subagent`, `agent_id`, `agent_type`, and taken out of `args`: `programs` (a shell command's programs, as `git commit`), `argc`, `command_chars` and `path` (a file's path, or the `SKILL.md` a shell command printed) |
-| `skill_loads` | Skill load | `skill` as seen, `plugin` when known, `name` (the skill without its plugin: use it to group across agents), `how`: `tool` (the agent's skill tool, a call that did not fail), `command` (typed by the user) or `read` (in Codex, Grok and Antigravity, a read of `.../skills/<name>/SKILL.md` that did not fail: the read tool, or a shell command the hook saw print the file, its `path`; the hook's rule for that is in the log record's `shell` row above). A typed command counts when it names a plugin (`plugin:skill`) or a skill of `plugin_skills`. Only Claude Code reports a load as such, so its reads of a `SKILL.md` (to edit one, say) are no load; in Codex, Grok and Antigravity a load is known from the read alone |
-| `agent_runs` | Subagent | The launch joined to the subagent's start, stop and own tool calls: `subagent_type`, `description_chars`, `prompt_chars`, `background`, `launched`, `started`, `stopped`, `ok`, `duration_ms`, `model`, `tokens`, `reported_tool_calls`, `reported_ms`, `tool_calls`, `failed_calls`. A launch that did not report the subagent's id and that subagent's start are two rows |
-| `prompts` | Prompt | `prompt_chars`, `command`, `in_subagent` |
+| `tool_calls` | Tool call | The tool fields (`error`, `error_chars`), `in_subagent`, `agent_id`, `agent_type`, and taken out of `args`: `command`, `program` (the first word of a shell command, after an optional `bash -c '`, `NAME=value` words and a folder), `command_chars` and `path` |
+| `skill_loads` | Skill load | `skill` as seen, `plugin` when known, `name` (the skill without its plugin: use it to group across agents), `how`: `tool` (the agent's skill tool, a call that did not fail), `command` (typed by the user) or `read` (in Codex, Grok and Antigravity, a read of `.../skills/<name>/SKILL.md` that did not fail: the read tool, or a shell command that starts with `cat`, `bat`, `head`, `tail`, `nl`, `less`, `more` or `sed` and prints the file, after an optional `cd <folder> &&` or a `bash -lc '` that wraps it). A typed command counts when it names a plugin (`plugin:skill`) or a skill of `plugin_skills`. Only Claude Code reports a load as such, so its reads of a `SKILL.md` (to edit one, say) are no load; in Codex, Grok and Antigravity a load is known from the read alone |
+| `agent_runs` | Subagent | The launch joined to the subagent's start, stop and own tool calls: `subagent_type`, `description`, `prompt_chars`, `background`, `launched`, `started`, `stopped`, `ok`, `duration_ms`, `model`, `tokens`, `reported_tool_calls`, `reported_ms`, `tool_calls`, `failed_calls`. A launch that did not report the subagent's id and that subagent's start are two rows |
+| `prompts` | Prompt | `prompt`, `prompt_chars`, `command`, `in_subagent` |
 | `lookups` | Search or read of the brain | `kind`, `tool`, `query`, `paths`, `hits`, `exit`, `via` (the agent's tool that ran it), `n` (its place in the call) |
 | `instruction_files` | Instruction file a session loaded at its start | `session`, `repo`, `cwd`, `in_subagent`, `n` (its place in the list), `kind`, `path`, `bytes`, `sha`: the `instructions` lists, unnested |
 | `plugin_skills` | Skill of a configured plugin | `plugin`, `skill` |
@@ -197,17 +179,16 @@ Nothing in the data folders. Each query makes a private work folder in the temp 
 ## Limits
 
 - The 8 MiB limit bounds each file, not the work of loading it: a derived file whose rows carry many different metric names gets a column per name in every row, so a large one of those makes every query slow to start.
-- A line stays cut short only when the hook ends in the middle of its write (its 2-second deadline, the agent's own timeout) or cannot truncate a failed write back: the next line starts on a line of its own, and the query skips the cut one.
+- A line cut short by a hook that ended in the middle of its write (its 2-second deadline, the agent's own timeout) is skipped by the query.
 - The hook starts the Python 3.13 interpreter setup recorded (`ATLAS_COMPOUND_PYTHON`) by its path; with neither it nor a native build, nothing is logged.
 - The 2-second deadline starts once Python or the native hook runs: reading the config and starting Python come first, and macOS has no `timeout` command to bound them from the shell.
 - Codex and Antigravity copies all log: two enabled copies log each event twice.
 - The native hook carries a lone surrogate of an event (`\ud800` in its JSON) as a code point that no text of the event or the config holds; an event that holds every one of the 786,000 unassigned and private-use code points it could use is not logged by it.
-- A `<<` in a shell command ends what the hook reads of it, also when it is an arithmetic shift (`$((1 << 4))`): the programs after it are not listed. Nothing more is kept for it, only less.
-- A Codex command sent as `bash -lc '<script>'` gives its programs, but no brain lookup.
+- A Codex command sent as `bash -lc '<script>'` gives no brain lookup.
 - Keep the data folder out of every Git checkout. The hook asks git nothing: setup's `set ATLAS_COMPOUND_DATA` checks that git would not commit the folder or its `logs/` folder. After you pin a folder by hand, or change an ignore rule above it, run that `set` again.
 - A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one: no config key names the brain's collections.
 - A QMD search with no `-c`, or one whose collection has another name than the brain folder, is no lookup, even when it searched the brain: no config key names the brain's collections.
 - Once `curl` stands in a line, the word after any later `-E` or `-U` is replaced, a later program's too (`curl … | grep -E 'a:b'` loses its pattern).
 - `pull.sh` starts `rsync` with your environment (`RSYNC_RSH` is honored). Name a pull's source as a plain path.
 - A query starts DuckDB twice, and four times with view files: the run that reads the lock and the two checks load no rows, so they add little. A view file is read up to 256 KiB.
-- Log lines, eval manifests and derived files written by an earlier version are read as they are, never rewritten to the current shape: an Antigravity stop logged then still counts as a `session_end`, and a manifest without `derived_rows` is taken as complete when its planned trials are there. A log line written before the log kept no free text holds its command line: to drop those lines, delete their month folders under `logs/<machine>/`.
+- Log lines, eval manifests and derived files written by an earlier version are read as they are, never rewritten to the current shape: an Antigravity stop logged then still counts as a `session_end`, and a manifest without `derived_rows` is taken as complete when its planned trials are there.

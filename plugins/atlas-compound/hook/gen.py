@@ -16,7 +16,6 @@ sys.dont_write_bytecode = True
 if sys.version_info[:2] != (3, 13):  # the tables are this Python's, and the hook runs on 3.13
     sys.exit(f"gen.py: run it with Python 3.13, not {sys.version_info[0]}.{sys.version_info[1]}: uv run --no-project --no-config --python 3.13 --quiet python -I gen.py")
 
-import unicodedata
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parent
@@ -29,9 +28,6 @@ import log_instructions  # noqa: E402
 import log_lookup  # noqa: E402
 import log_record  # noqa: E402
 import redact  # noqa: E402
-
-LAST = 0x10FFFF
-
 
 def rs(text: str) -> str:
     """A Rust string literal."""
@@ -69,30 +65,22 @@ def python() -> str:
         rules.append(f"    ({rs(name)}, {rs(pattern)}, {rs(replacement)}, {chk}),")
     lines += ["pub static RULES: &[(&str, &str, &str, Check)] = &[", *rules, "];"]
     const("NET", "usize", redact.NET)
-    const("TOKENS", "usize", redact.TOKENS)
-    const("USER_PART", "usize", redact.USER_PART)
-    for name in ("OTHER_HOME", "TILDE_USER", "LOCAL_NAME"):
-        const(f"RE_{name}", "&str", rs(getattr(redact, name).pattern))
     const("SCAN", "usize", redact.SCAN)
     r = log_record
-    for name in ("V", "LINE_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "TAIL", "AGY_TRANSCRIPT", "LOOKUPS",
-                 "PROGRAMS", "SKILL_SCAN"):
+    for name in ("V", "LINE_MAX", "COMMAND_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "TAIL", "AGY_TRANSCRIPT",
+                 "LOOKUPS"):
         const(f"RECORD_{name}", "i64", getattr(r, name))
-    const("SHELLS", "&[&str]", strs(r.SHELLS))
-    lines.append("pub static SUBCOMMANDS: &[(&str, &[&str])] = &["
-                 + ", ".join(f"({rs(k)}, {strs(v)})" for k, v in r.SUBCOMMANDS.items()) + "];")
     lines.append("pub static EVENTS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.EVENTS.items()) + "];")
     lines.append("pub static CLASSES: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.CLASSES.items()) + "];")
     lines.append("pub static AGY_EVENTS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.AGY_EVENTS.items()) + "];")
     lines.append("pub static AGY_KEYS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.AGY_KEYS.items()) + "];")
     for name in ("PATH_KEYS", "OLD_KEYS", "NEW_KEYS", "PATCH_HEADERS"):
         const(name, "&[&str]", strs(getattr(r, name)))
-    for name in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD", "AGY_EXIT", "PROGRAM", "ASSIGNED", "INLINE", "SHELL_READ", "SED_SCRIPT"):
+    for name in ("COMMAND", "STEM", "AGY_EXIT"):
         const(f"RE_{name}", "&str", rs(getattr(r, name).pattern))
     k = log_lookup
     const("QUERY_MAX", "usize", k.QUERY_MAX)
     const("LOOKUP_SCAN", "usize", k.SCAN)
-    const("CHECKS", "i64", k.CHECKS)
     const("FILE_KEYS", "&[&str]", strs(k.FILE_KEYS))
     const("SEARCHERS", "&[&str]", strs(sorted(k.SEARCHERS)))
     const("READERS", "&[&str]", strs(sorted(k.READERS)))
@@ -100,9 +88,6 @@ def python() -> str:
     const("HEADER_EXIT", "&str", rs(k.HEADER_EXIT.pattern))
     const("MACHINE", "&str", rs(cc.MACHINE.pattern))
     const("MACHINE_ID", "&str", rs(cc.MACHINE_ID))
-    # urllib.parse refuses a netloc that NFKC normalization would give one of these characters
-    bad = [c for c in range(0x80, LAST + 1) if any(x in unicodedata.normalize("NFKC", chr(c)) for x in "/?#@:")]
-    lines.append("pub static NETLOC_BAD: &[u32] = &[" + ",".join(f"{c:#x}" for c in bad) + "];")
     i = log_instructions
     for name in ("FILES", "READ_MAX", "LEVELS", "LISTED", "DEPTH", "FOLDERS", "PATH_MAX"):
         const(f"INSTR_{name}", "usize", getattr(i, name))
