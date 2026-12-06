@@ -1471,24 +1471,8 @@ def test_copies(tmp: Path):
 
 
 def test_delivery(tmp: Path):
-    """The native half's exit status, Antigravity's answer, the build script and setup's check after `log on`."""
+    """Antigravity's answer and setup's check after `log on`."""
     event = {"hook_event_name": "UserPromptSubmit", "session_id": "deliver", "cwd": "/w", "prompt": "hi"}
-    # The native half: any status but 0 goes on to Python. One that did not read the event leaves
-    # it to Python (logged once); one that read it and failed leaves nothing (logged nowhere, no
-    # wait); one that wrote it and ended 0 is not followed by Python (logged once).
-    version = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
-    for label, body, want, started in (("exits 1 unread", "exit 1", 1, True),
-                                      ("reads the event and exits 2", "cat >/dev/null; exit 2", 0, True),
-                                      ("exits 0", "cat >/dev/null; exit 0", 0, False)):
-        box = Box(tmp, f"deliver-native-{len(label)}-{len(body)}")
-        native = box.root / "cache" / "atlas" / "compound" / "hook" / version / "atlas-log-hook"
-        native.parent.mkdir(parents=True)
-        native.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
-        native.chmod(0o700)
-        clock = time.monotonic()
-        box.sh(event, XDG_CACHE_HOME=str(box.root / "cache"))
-        check((len(records(box.data)), box.marker.exists(), time.monotonic() - clock < 10), (want, started, True),
-              f"a native build that {label}: {want} line, Python {'started' if started else 'not started'}, no wait")
     # Antigravity: `{}` on stdout whatever happens, the line logged; nothing printed for the others.
     agy_event = {"conversationId": "c-deliver", "hookEventName": "PostToolUse", "cwd": "/w",
                  "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}}
@@ -1498,27 +1482,8 @@ def test_delivery(tmp: Path):
                               capture_output=True, timeout=30, cwd="/")
         check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"{}\n", b"", 1 if log == "1" else 0),
               f"antigravity, log {label}: `{{}}` on stdout, nothing on stderr")
-    # build-hook.sh: --check tells a build of these sources from a stale one and from none; a
-    # build removes the build folder and keeps other versions' binaries.
-    fake = tmp / "deliver-cargo"
-    fake.mkdir()
-    (fake / "cargo").write_text(
-        "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --target-dir ] && target=$2; shift; done\n"
-        "mkdir -p \"$target/release/deps\"\nprintf '#!/bin/sh\\nexit 0\\n' > \"$target/release/atlas-log-hook\"\n"
-        "chmod 755 \"$target/release/atlas-log-hook\"\n", encoding="utf-8")
-    (fake / "cargo").chmod(0o755)
-    cache = tmp / "deliver-cache"
-    hooks = cache / "atlas" / "compound" / "hook"
-    env = {"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp / "deliver-home"), "XDG_CACHE_HOME": str(cache)}
-    build = lambda *args: subprocess.run(["sh", str(HERE / "build-hook.sh"), *args], env=env, capture_output=True, text=True, timeout=60)
-    check(build("--check").stdout, "NATIVE NONE\n", "build-hook.sh --check: no build yet")
-    done = build()
-    check((done.returncode, done.stdout.strip()), (0, str(hooks / version / "atlas-log-hook")), "build-hook.sh builds and prints the path")
-    check(build("--check").stdout, f"NATIVE OK {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: built from these sources")
-    (hooks / version / "sources.cksum").write_text("0 0 scripts/log_hook.py\n", encoding="utf-8")
-    check(build("--check").stdout, f"NATIVE STALE {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: a build of other sources")
     # Setup's check after `log on`: one made-up event through the hook, its file removed after.
-    for label, line, log, want in (("an interpreter recorded", None, "1", "LOGGED (native build: NONE)"),
+    for label, line, log, want in (("an interpreter recorded", None, "1", "LOGGED"),
                                    ("no interpreter, no build", "", "1", "NOT LOGGED: no ATLAS_COMPOUND_PYTHON"),
                                    ("the log off", None, "0", "NOT LOGGED: the log is off")):
         box = Box(tmp, f"deliver-check-{len(label)}", log=log)
