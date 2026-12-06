@@ -29,7 +29,7 @@ export const REDACTION: Record<string, [[string, string], string]> = {
   "Stripe webhook secret": [["echo whsec_" + "abcdefghij0123456789ABCDEF", "abcdefghij0123"], "echo whsec_short"],
   "Docker token": [["echo dckr_pat_" + "abcdefghij0123456789AB", "abcdefghij0123"], "echo dckr_pat_x"],
   "PyPI token": [["echo pypi-" + "AgEIcHlwaS5vcmc".repeat(4), "cHlwaS5vcmc"], "pip install pypi-simple"],
-  "npm token": [["echo npm_" + "abcdefghij0123456789abcdefghij0123", "abcdefghij0123"], "echo npm_config_cache"],
+  "npm_ token": [["echo npm_" + "abcdefghij0123456789abcdefghij0123", "abcdefghij0123"], "echo npm_config_cache"],
   "Notion token": [["echo ntn_" + "abcdefghij0123456789abcdefghij0123456789ab", "abcdefghij0123"], "echo ntn_short secret_word"],
   "SendGrid key": [["echo SG." + "abcdefghij0123456789" + ".klmnopqrst0123456789", "klmnopqrst"], "echo SG.short.x"],
   "Google OAuth token or client secret": [["echo GOCSPX-" + "abcdefghij0123456789abcd", "abcdefghij0123"], "echo ya29.short 1//comment"],

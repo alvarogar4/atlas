@@ -12,7 +12,7 @@ This repo is a Claude Code plugin marketplace with six plugins. It holds method 
 | `plugins/atlas-marketing` | `brand`, `editorial`, `content`, `content-review`; agent `content_reviewer`. Depends on `atlas-writing` |
 | `plugins/atlas-media` | `images`, `diagrams`, `video` |
 | `plugins/atlas-customers` | `calls`, `customer-success`, `sales` |
-| `plugins/atlas-compound` | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review`; the session and tool-call log hook, on Bun (`scripts/log/`). Works on any plugin, and its Python tools share `skills/setup/tools/compound_config.py` |
+| `plugins/atlas-compound` | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review`; the session and tool-call log hook (`scripts/log/`). Works on any plugin; its tools and hook run on Bun and share `skills/setup/tools/config.ts` and `redact.ts` |
 | `scripts/` | Repo checks. Nothing here ships in a plugin |
 
 ## Rules for skills

@@ -3,7 +3,7 @@
 `{SKILL_DIR}` in this file is the `setup` skill's folder. `{CONFIG}` is:
 
 ```bash
-sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/tools/compound_config.py"
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/config.ts"
 ```
 
 The log is off until the user turns it on. Explain it in two lines before asking:
@@ -25,7 +25,7 @@ The log is off until the user turns it on. Explain it in two lines before asking
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off
 ```
 
-The hook runs on Bun. `set` refuses when there is none on PATH or in `~/.bun/bin`: say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
+`set` refuses without Bun (on PATH, in `~/.bun/bin` or Homebrew's folders): say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
 
 Before turning it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
 
@@ -36,7 +36,7 @@ Confirm with `{CONFIG} show`, never `get`, which also reads exported variables.
 When the log went on, send one made-up event through the hook and look for it:
 
 ```bash
-sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../../scripts/check_hook.py"
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/../../scripts/check-hook.ts"
 ```
 
 `LOGGED` means it works. `NOT LOGGED: <why>` says what to do: do it when it is a step here, then check again. When the script is missing (skills installed without the plugin, so no hook), say the log needs the plugin.
@@ -48,7 +48,7 @@ sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../../scripts/check_hook.py"
 | Grok | The plugin trusted; hooks run in the foreground |
 | Antigravity | The plugin installed and enabled in a terminal (`agy plugin install <atlas-compound folder of a clone>`, `agy plugin enable atlas-compound`, or `agy plugin import`); hooks run in the foreground. Commands from its docs (checked 2026-12-05), not tried here |
 
-An app started from the macOS Dock finds Bun only in `~/.bun/bin` or on its own PATH. When the check passes in a terminal and an app logs nothing, say so.
+A macOS app started from the Dock finds Bun only on its own PATH, in `~/.bun/bin` or Homebrew's folders. If the check passes in a terminal and an app logs nothing, say so.
 
 Then run `{CONFIG} copies`. A `warning` means an agent runs two copies of this plugin (Codex and Antigravity then log each event twice): name the copies and suggest switching off the unused ones. Do not switch one off yourself.
 

@@ -195,7 +195,7 @@ pattern: \bdckr_(?:pat|oat)_[A-Za-z0-9_-]{20,}
 rule: PyPI token
 pattern: \bpypi-[A-Za-z0-9_-]{50,}
 
-rule: npm token
+rule: npm_ token
 pattern: \bnpm_[A-Za-z0-9]{30,}
 
 rule: Notion token
