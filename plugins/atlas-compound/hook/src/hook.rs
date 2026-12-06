@@ -82,7 +82,8 @@ pub fn main(config_path: &str, plugin: &std::ffi::OsStr, py: Option<&std::ffi::O
         let obsidian = config.read_key("ATLAS_OBSIDIAN_CMD")?.unwrap_or_default();
         Ok(Some(Brain::new(&folder, &qmd, &obsidian)?))
     };
-    // Everything that can find text only Python reads the same way runs before UNSURE is read.
+    // Building the record, encoding it and finding the data folder can each set UNSURE: all
+    // three run before it is read.
     let built = build(&event, &machine, &mut brain);
     let line = built.as_ref().ok().and_then(|r| r.as_ref()).and_then(encode);
     let root = config.log_root();

@@ -44,10 +44,9 @@ impl Config {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
             Err(_) => return None,
         };
-        let mut raw: Vec<&[u8]> = data.split(|&b| b == b'\n').collect();
-        if raw.last() == Some(&&b""[..]) { raw.pop(); }
-        let lines: Vec<String> = raw.iter().map(|l| decode_utf8(l, false).trim_end_matches('\r').to_string()).collect();
-        Some(lines)
+        // a line feed ends any bad sequence, so one lossy decode reads each line as Python does
+        let text = decode_utf8(&data, false);
+        Some(text.strip_suffix('\n').unwrap_or(&text).split('\n').map(|l| l.trim_end_matches('\r').to_string()).collect())
     }
 
     /// `read_key(name, env=False)`: every line that sets the key is read in order (a value that
