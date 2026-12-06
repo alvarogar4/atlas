@@ -48,16 +48,13 @@ The GitHub CLI is `gh` unless ATLAS_COMPOUND_GH names another binary. Standard l
 """
 import argparse
 import collections
-import contextlib
 import datetime
-import fcntl
 import getpass
 import hashlib
 import json
 import os
 import re
 import secrets
-import signal
 import socket
 import subprocess
 import sys
@@ -84,7 +81,6 @@ ISSUE_URL = re.compile(r"https://github\.com/([^/\s]+/[^/\s]+)/issues/(\d+)\b")
 PR_URL = re.compile(r"https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)/?\Z")
 LIMIT = 500  # how many marked issues one `list` reads
 ISSUE_FIELDS = "number,title,url,state,body,author"
-LEFT = []  # what is on disk so far, for the message of an interrupted save
 
 
 class Stop(Exception):
@@ -93,14 +89,6 @@ class Stop(Exception):
     def __init__(self, message: str, code: int = 1):
         super().__init__(message)
         self.code = code
-
-
-class Unreachable(Stop):
-    """GitHub did not answer, so nothing is known about the issue: the entry stays as it is."""
-
-
-class Interrupted(BaseException):
-    """The process was told to end (SIGTERM)."""
 
 
 def now() -> str:
@@ -126,30 +114,26 @@ def git(folder: Path, *args: str):
 # --- GitHub, through one function ----------------------------------------------------------
 
 class GhError(Exception):
-    """gh could not be started, or one of its commands failed."""
+    """gh could not be started (`missing`), did not answer in time (`timeout`), or a command failed."""
 
-
-class GhMissing(GhError):
-    """gh cannot be started at all."""
-
-
-class GhTimeout(GhError):
-    """gh was started and did not answer in time: what it did is not known."""
+    def __init__(self, message: str, kind: str = "failed"):
+        super().__init__(message)
+        self.kind = kind
 
 
 def gh(*args: str) -> str:
     """Run the GitHub CLI and return its output. Every call names its repository, so the folder
-    the tool runs in never decides where something goes, and the host is always github.com."""
+    the tool runs in never decides where something goes."""
     binary = os.environ.get("ATLAS_COMPOUND_GH") or "gh"
     env = {k: v for k, v in os.environ.items() if k not in ("GH_REPO", "CLICOLOR_FORCE", "GH_FORCE_TTY")}  # these color JSON despite NO_COLOR
-    env.update(GH_PROMPT_DISABLED="1", NO_COLOR="1", GH_HOST="github.com")
+    env.update(GH_PROMPT_DISABLED="1", NO_COLOR="1")
     try:
         out = subprocess.run([binary, *args], capture_output=True, text=True, timeout=90, env=env,
                              stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired as exc:
-        raise GhTimeout(f"the GitHub CLI ({binary}) did not answer within 90 seconds") from exc
+        raise GhError(f"the GitHub CLI ({binary}) did not answer within 90 seconds", "timeout") from exc
     except (OSError, subprocess.SubprocessError) as exc:
-        raise GhMissing(f"the GitHub CLI ({binary}) is not installed or cannot be started") from exc
+        raise GhError(f"the GitHub CLI ({binary}) is not installed or cannot be started", "missing") from exc
     if out.returncode != 0:
         lines = (out.stderr or out.stdout).strip().splitlines()
         raise GhError(lines[0][:300] if lines else f"gh exited with {out.returncode}")
@@ -157,16 +141,12 @@ def gh(*args: str) -> str:
 
 
 def gh_state() -> str:
-    """`ok`, `not logged in`, `not installed` or `not answering`, for github.com alone."""
+    """`ok`, `not logged in`, `not installed` or `not answering`, for github.com."""
     try:
         gh("auth", "status", "-h", "github.com")
         return "ok"
-    except GhMissing:
-        return "not installed"
-    except GhTimeout:
-        return "not answering"
-    except GhError:
-        return "not logged in"
+    except GhError as exc:
+        return {"missing": "not installed", "timeout": "not answering"}.get(exc.kind, "not logged in")
 
 
 _login = []
@@ -234,40 +214,14 @@ def marked_issues(slug: str) -> tuple:
 
 
 def find_issue(slug: str, ident: str):
-    """The one issue that carries an entry's id, or None when there is none. The search index
-    runs a few seconds behind a new issue, so the newest issues are also read directly. The id
-    is public once its issue exists, so anyone can file a second issue with it: only a single
-    issue filed by the login gh works as is taken. GhError when GitHub did not answer."""
-    found = {}
+    """The issue the login gh works as filed with an entry's id, or None. The search index runs a
+    few seconds behind a new issue, so the newest issues are read too. GhError when GitHub did
+    not answer."""
     for args in (("--search", f"{ident} in:body", "--limit", "20"), ("--limit", "30")):
         for issue in read_issues(slug, *args):
-            if ident in issue_ids(issue.get("body")):
-                found[issue["number"]] = issue
-    if not found:
-        return None
-    numbers = ", ".join(f"#{n}" for n in sorted(found))
-    if len(found) > 1:
-        raise Stop(f"{len(found)} issues of {slug} carry this entry's id ({numbers}): one of them is not the entry's. "
-                   "Nothing was linked, nothing was created and the draft is unchanged. Look at them on GitHub and "
-                   f"delete the line <!-- {MARKER}: {ident} --> from the body of each one that is wrong (closing it is "
-                   "not enough: closed issues are read too), then run save --resume again.", 1)
-    issue = next(iter(found.values()))
-    if not issue["mine"]:
-        who = f"by {issue['author']}" if issue["author"] else "by an unknown author"
-        me = f"not by the login gh works as ({gh_login()})" if gh_login() else "and gh did not say which login it works as"
-        raise Stop(f"issue {numbers} of {slug} carries this entry's id and was filed {who}, {me}: it is not taken as "
-                   "this entry's. Nothing was linked, nothing was created and the draft is unchanged.", 1)
-    return issue
-
-
-def view_issue(slug: str, number) -> dict:
-    try:
-        issue = json.loads(gh("issue", "view", str(number), "-R", slug, "--json", ISSUE_FIELDS))
-    except ValueError as exc:
-        raise GhError("gh did not answer with an issue") from exc
-    if not isinstance(issue, dict):
-        raise GhError("gh did not answer with an issue")
-    return issue
+            if issue["mine"] and ident in issue_ids(issue.get("body")):
+                return issue
+    return None
 
 
 # --- the target: where an entry and its issue go -------------------------------------------
@@ -283,19 +237,10 @@ class Target:
 
 
 def installed_copy(path: Path) -> bool:
-    """True for a folder inside an agent's own plugin store: a dot-folder's `plugins/`, or
-    anything under the folder CLAUDE_CONFIG_DIR, CODEX_HOME or GROK_HOME names. Those copies are
-    replaced on every update, so nothing is ever kept there."""
+    """True for a folder inside an agent's own plugin store, a dot-folder's `plugins/`: those
+    copies are replaced on every update, so nothing is ever kept there."""
     parts = path.parts
-    if any(a.startswith(".") and len(a) > 1 and b == "plugins" for a, b in zip(parts, parts[1:])):
-        return True
-    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME"):
-        store = os.environ.get(name)
-        if store:
-            root = Path(store).expanduser().resolve()
-            if path == root or root in path.parents:
-                return True
-    return False
+    return any(a.startswith(".") and len(a) > 1 and b == "plugins" for a, b in zip(parts, parts[1:]))
 
 
 def refuse_installed(folder: Path) -> None:
@@ -437,59 +382,14 @@ def parse_entry_text(text: str, path="the entry"):
     return meta, private, issue_body
 
 
-def must_be_ignored(path: Path) -> None:
-    """Refuse a private file that git could commit, when its folder sits in a checkout (a state
-    folder placed in one): tracked, or covered by no ignore rule. The folder may be ignored while
-    a rule lets this very path through (`!state/**/feedback/`), so git is asked about the path itself."""
-    if not cc.inside_checkout(path):
-        return
-    ignored = git_run(path.parent, "check-ignore", "--no-index", "-q", "--", str(path))
-    tracked = git_run(path.parent, "ls-files", "--", str(path))
-    if ignored is None or ignored.returncode not in (0, 1) or tracked is None or tracked.returncode != 0:
-        raise OSError(f"git did not say whether it ignores {path}, so nothing private is written there")
-    if tracked.stdout.strip():
-        raise OSError(f"git tracks {path}, so nothing private is written there")
-    if ignored.returncode != 0:
-        raise OSError(f"git does not ignore {path}, so a commit could take it: a rule of the checkout lets it through. "
-                      "Make git ignore the whole private folder (.compound/.local/.gitignore, one line `*`, or the state folder), then try again")
-
-
-def _beside(path: Path, text: str) -> str:
-    """Write text to a private temp file beside `path`, synced to disk, and return its name."""
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".entry.")
-    try:
-        must_be_ignored(Path(name))
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(name, 0o600)
-    except BaseException:
-        os.unlink(name)
-        raise
-    return name
-
-
 def write_new(path: Path, text: str) -> None:
-    """Create an entry whole or not at all, and never replace one that is there
-    (FileExistsError): written beside it, synced, then given its name with a hard link."""
-    must_be_ignored(path)
-    name = _beside(path, text)
-    try:
-        os.link(name, path)
-    finally:
-        os.unlink(name)
+    """Create an entry, readable by its owner alone, never over one that is there (FileExistsError)."""
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        f.write(text)
 
 
 def rewrite(path: Path, text: str) -> None:
-    """Replace an entry whole: written beside it and renamed into place."""
-    must_be_ignored(path)
-    name = _beside(path, text)
-    try:
-        os.replace(name, path)
-    except BaseException:
-        os.unlink(name)
-        raise
+    path.write_text(text, encoding="utf-8")
 
 
 def slugify(title: str) -> str:
@@ -500,19 +400,6 @@ def entry_name(meta: dict, title: str) -> str:
     """<date>-<words of the title>-<id>.md: the id keeps two titles with the same words apart,
     and the entries of two machines that share a tag."""
     return f"{meta['created'][:10]}-{slugify(title)}-{meta['id']}.md"
-
-
-@contextlib.contextmanager
-def locked(folder: Path):
-    """One writer at a time per machine folder: a second save, --resume or mark waits here, then
-    reads the state the first one left."""
-    must_be_ignored(folder / ".lock")
-    fd = os.open(folder / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
 
 
 def same_title(folder: Path, title: str, day: str):
@@ -1133,72 +1020,54 @@ def cmd_save(a) -> int:
             raise Stop(f"dry run: {target.root} has no GitHub remote named origin, so no issue can be created there", 1)
         return 0
 
-    # 1. The private half first: after this the context is on disk whatever GitHub does. The
-    # lock is held until the issue is linked, so a --resume of this draft waits and creates nothing.
-    with contextlib.ExitStack() as held:
-        try:
-            folder = cc.private_dir(target.root, target.plugin, "feedback", meta["machine"])
-            held.enter_context(locked(folder))
-            twin = same_title(folder, title, meta["created"][:10])
-            if twin:
-                raise Stop(f"an entry with this title was already written today: {twin}. If it is a draft, finish it "
-                           f"with save --resume {twin}; a different problem needs a different title. No issue was "
-                           "created.", 2)
-            write_new(entry, render_entry(meta, private, body))
-        except (OSError, cc.ConfigError, subprocess.SubprocessError) as exc:
-            left = f"Left behind: {entry}." if entry.exists() else "Nothing is left behind."
-            raise Stop(f"the private entry could not be written ({exc}). No issue was created. {left}", 1) from exc
-        LEFT[:] = [f"Left behind: the draft {entry}. If the issue was already created, save --resume {entry} finds it "
-                   "by its id; otherwise it creates it."]
-        print_hits([], review)
-        return create(a, meta, title, body, private, entry, target)
+    # 1. The private half first: after this the context is on disk whatever GitHub does.
+    try:
+        folder = cc.private_dir(target.root, target.plugin, "feedback", meta["machine"])
+        twin = same_title(folder, title, meta["created"][:10])
+        if twin:
+            raise Stop(f"an entry with this title was already written today: {twin}. If it is a draft, finish it "
+                       f"with save --resume {twin}; a different problem needs a different title. No issue was "
+                       "created.", 2)
+        write_new(entry, render_entry(meta, private, body))
+    except (OSError, cc.ConfigError, subprocess.SubprocessError) as exc:
+        left = f"Left behind: {entry}." if entry.exists() else "Nothing is left behind."
+        raise Stop(f"the private entry could not be written ({exc}). No issue was created. {left}", 1) from exc
+    print_hits([], review)
+    return create(a, meta, title, body, private, entry, target)
 
 
 def resume(a) -> int:
     entry = Path(a.resume).expanduser().resolve()
     target = entry_target(entry)
     own_entry(entry, "finish")
-    with locked(entry.parent):
-        meta, private, body = parse_entry(entry)
-        if meta.get("machine") not in cc.own_machines():
-            raise Stop(f"{entry} was written by the machine `{meta.get('machine')}`: finish it there", 2)
-        if not target.slug:
-            raise Stop(f"{target.root} has no GitHub remote named origin, so the issue of {entry} can neither be "
-                       f"created nor checked. Left behind: the entry, as it was. Add the remote, then: save --resume {entry}", 1)
-        same_repository(meta, entry, target, unset_ok=True)
-        LEFT[:] = [f"Left behind: the entry {entry}. Run save --resume {entry} again: it looks for the issue by its id."]
-        if meta.get("status") == "pending":
-            return recheck(a, meta, private, body, entry, target)
-        if meta.get("status") != "draft" or not re.fullmatch(r"[0-9a-f]{8}", str(meta.get("id", ""))):
-            raise Stop(f"{entry} is {meta.get('status') or 'not a draft'}: only a draft can be finished", 2)
-        if not observed(private):
-            raise Stop(f"{entry} holds no `## Observation` with the user's words, so it is not a whole entry. Nothing was "
-                       "looked up or created on GitHub, and the draft is unchanged. Write the observation into the entry, "
-                       f"then run save --resume {entry} again.", 1)
-        title, body = issue_text(a.title or meta.get("title"), read_file(a.body_file, "issue text") if a.body_file else body)
-        review = scrubbed(title, body, target, private, meta)
-        kept = f"Left behind: the draft {entry}, unchanged."
-        try:
-            issue = find_issue(target.slug, meta["id"])
-        except GhError as exc:
-            raise Stop(f"GitHub did not say whether an issue with this entry's id exists ({exc}), so none was created: "
-                       f"a second one would be a duplicate. {kept} Try again: save --resume {entry}", 1) from exc
-        print_hits([], review)
-        if issue is not None:
-            posted_title, posted_body = issue_text(issue.get("title"), issue.get("body"))
-            if (a.title and title != posted_title) or (a.body_file and body != posted_body):
-                raise Stop(f"issue #{issue['number']} of {target.slug} already carries this entry's id, with another "
-                           f"text than the one given. The issue is what was posted, so nothing was changed. {kept} To "
-                           f"link it as it is: save --resume {entry}, without --title and --body-file. To change the "
-                           "wording, edit the issue on GitHub.", 1)
-            if (title, body) != (posted_title, posted_body):
-                print("the entry's issue text differed from the issue: the entry now holds the text as it was posted")
-            print(f"found issue #{issue['number']} with this entry's id: linking it instead of creating another")
-            return link(meta, posted_title, posted_body, private, entry, target, issue["number"])
-        if a.title or a.body_file:
-            meta["title"] = title
-            rewrite(entry, render_entry(meta, private, body))
-        return create(a, meta, title, body, private, entry, target)
+    meta, private, body = parse_entry(entry)
+    if meta.get("status") == "pending":
+        return saved(meta, entry, target, "already saved")
+    if meta.get("status") != "draft" or not re.fullmatch(r"[0-9a-f]{8}", str(meta.get("id", ""))):
+        raise Stop(f"{entry} is {meta.get('status') or 'not a draft'}: only a draft can be finished", 2)
+    kept = f"Left behind: the draft {entry}, unchanged."
+    if not target.slug:
+        raise Stop(f"{target.root} has no GitHub remote named origin, so no issue can be created. {kept} Add the remote, "
+                   f"then: save --resume {entry}", 1)
+    if not observed(private):
+        raise Stop(f"{entry} holds no `## Observation` with the user's words, so it is not a whole entry. Nothing was "
+                   f"created on GitHub. {kept} Write the observation into the entry, then run save --resume {entry} again.", 1)
+    title, body = issue_text(a.title or meta.get("title"), read_file(a.body_file, "issue text") if a.body_file else body)
+    review = scrubbed(title, body, target, private, meta)
+    try:
+        issue = find_issue(target.slug, meta["id"])
+    except GhError as exc:
+        raise Stop(f"GitHub did not say whether an issue with this entry's id exists ({exc}), so none was created: "
+                   f"a second one would be a duplicate. {kept} Try again: save --resume {entry}", 1) from exc
+    print_hits([], review)
+    if issue is not None:  # created before: linked with the text it was posted with
+        print(f"found issue #{issue['number']} with this entry's id: linking it instead of creating another")
+        posted_title, posted_body = issue_text(issue.get("title"), issue.get("body"))
+        return link(meta, posted_title, posted_body, private, entry, target, issue["number"], issue["url"])
+    if a.title or a.body_file:
+        meta["title"] = title
+        rewrite(entry, render_entry(meta, private, body))
+    return create(a, meta, title, body, private, entry, target)
 
 
 def create(a, meta: dict, title: str, body: str, private: str, entry: Path, target: Target) -> int:
@@ -1227,82 +1096,25 @@ def create(a, meta: dict, title: str, body: str, private: str, entry: Path, targ
         body_file.write_text(sent, encoding="utf-8")
         try:
             out = gh("issue", "create", "-R", target.slug, "--title", title, "--body-file", str(body_file))
-        except GhTimeout as exc:
-            raise Stop(f"{exc}, so the issue may or may not exist in {target.slug}. {kept} To link or create it: "
-                       f"{again} (it looks for the id {meta['id']} first)", 1) from exc
         except GhError as exc:
-            raise Stop(f"the issue could not be created in {target.slug} ({exc}). {kept} Once gh works: {again}", 1) from exc
+            raise Stop(f"the issue could not be created in {target.slug} ({exc}). {kept} To link or create it: {again} "
+                       f"(it looks for the id {meta['id']} first)", 1) from exc
     m = ISSUE_URL.search(out)
-    if not m:
-        raise Stop(f"gh did not answer with the address of the new issue, so it may or may not exist in {target.slug}. "
+    if not m or m.group(1).lower() != target.slug.lower():
+        raise Stop(f"gh did not answer with the address of a new issue of {target.slug}, so it may or may not exist. "
                    f"{kept} To link or create it: {again} (it looks for the id {meta['id']} first)", 1)
-    if m.group(1).lower() != target.slug.lower():
-        raise Stop(f"gh answered with an issue of {m.group(1)}, and this entry belongs to {target.slug}: nothing was "
-                   f"linked. {kept} Look at {m.group()}: if it carries the id {meta['id']}, it was created in the wrong "
-                   f"place. Then: {again}", 1)
-    return link(meta, title, body, private, entry, target, int(m.group(2)))
+    return link(meta, title, body, private, entry, target, int(m.group(2)), m.group())
 
 
-def confirmed(meta: dict, entry: Path, target: Target, number) -> dict:
-    """The issue as GitHub has it now, in the target repository and with this entry's id and no
-    other; Stop when GitHub does not confirm that."""
-    again = f"save --resume {entry}"
-    try:
-        issue = view_issue(target.slug, number)
-    except GhError as exc:
-        raise Unreachable(f"issue #{number} of {target.slug} could not be confirmed on GitHub ({exc}). Left behind: the "
-                          f"entry {entry} as it was and, if GitHub has it, the issue. To check again: {again}", 1) from exc
-    home = ISSUE_URL.match(issue.get("url") or "")
-    if set(issue_ids(issue.get("body"))) != {meta.get("id")} or not home or home.group(1).lower() != target.slug.lower():
-        raise Stop(f"issue #{number} of {target.slug} does not carry the id of the entry {entry} ({meta.get('id')}), "
-                   f"and that id alone: it is not this entry's issue. Nothing was changed on GitHub. To look for the "
-                   f"right one by its id: {again}", 1)
-    return issue
-
-
-def link(meta: dict, title: str, body: str, private: str, entry: Path, target: Target, number) -> int:
-    """Confirm the issue, then write its link: an entry is `pending` only with a link GitHub confirmed."""
-    issue = confirmed(meta, entry, target, number)
-    meta.update(status="pending", title=title, repo=target.slug, issue_url=issue["url"], issue_number=int(number))
+def link(meta: dict, title: str, body: str, private: str, entry: Path, target: Target, number, url: str) -> int:
+    """Write the issue's link into the entry: from here it is `pending`."""
+    meta.update(status="pending", title=title, repo=target.slug, issue_url=url, issue_number=int(number))
     try:
         rewrite(entry, render_entry(meta, private, body))
-        back = parse_entry(entry)[0]
-    except (OSError, Stop) as exc:
-        raise Stop(f"the issue {issue['url']} exists but its link could not be written to the entry ({exc}). Left "
+    except OSError as exc:
+        raise Stop(f"the issue {url} exists but its link could not be written to the entry ({exc}). Left "
                    f"behind: the issue, and the draft {entry} without the link. To link them: save --resume {entry}", 1) from exc
-    if back.get("status") != "pending" or str(back.get("issue_number")) != str(number):
-        raise Stop(f"the entry {entry} does not hold its issue link after the write. To link them: save --resume {entry}", 1)
-    return saved(back, entry, target, "saved")
-
-
-def recheck(a, meta: dict, private: str, body: str, entry: Path, target: Target) -> int:
-    """--resume on an entry that says it is saved: both halves are read again. A link that GitHub
-    does not confirm is taken out, so the next --resume looks for the issue by its id."""
-    if not observed(private):
-        raise Stop(f"{entry} says it is saved, and its private half holds no `## Observation` with the user's words. "
-                   "Left behind: the entry and its issue, as they were. Write the observation into the entry, then run "
-                   f"save --resume {entry} again.", 1)
-    number = str(meta.get("issue_number", ""))
-    home = ISSUE_URL.fullmatch(meta.get("issue_url") or "")
-    try:
-        if not number.isdigit() or not home or home.group(1).lower() != target.slug.lower() or home.group(2) != number:
-            raise Stop(f"the entry {entry} links {meta.get('issue_url') or 'nothing'} as issue #{number or '?'}, which is "
-                       f"not that issue of {target.slug}", 1)
-        issue = confirmed(meta, entry, target, number)
-    except Unreachable:
-        raise
-    except Stop as exc:
-        for key in ("issue_url", "issue_number"):
-            meta.pop(key, None)
-        meta["status"] = "draft"
-        rewrite(entry, render_entry(meta, private, body))
-        raise Stop(f"{exc} The wrong link was taken out and the entry is a draft again.", 1) from exc
-    posted_title, posted_body = issue_text(issue.get("title"), issue.get("body"))
-    given = issue_text(a.title or posted_title, read_file(a.body_file, "issue text") if a.body_file else posted_body)
-    if given != (posted_title, posted_body):
-        raise Stop(f"{entry} is saved already, and its issue #{number} carries another text than the one given. The issue "
-                   "is what was posted, so nothing was changed. To change the wording, edit the issue on GitHub.", 1)
-    return saved(meta, entry, target, "already saved")
+    return saved(meta, entry, target, "saved")
 
 
 def saved(meta: dict, entry: Path, target: Target, word: str) -> int:
@@ -1313,26 +1125,11 @@ def saved(meta: dict, entry: Path, target: Target, word: str) -> int:
     return 0
 
 
-def same_repository(meta: dict, entry: Path, target: Target, unset_ok: bool = False) -> None:
-    """The checkout's repository is still the one the entry was written for: an origin that now
-    names another repository never receives what belongs to the first."""
-    if not target.slug:
-        raise Stop(f"{target.root} has no GitHub remote named origin, so nothing about {entry} can be sent or checked. "
-                   "Left behind: the entry, as it was.", 1)
-    recorded = meta.get("repo") or ""
-    if (recorded or not unset_ok) and recorded.lower() != target.slug.lower():
-        raise Stop(f"{entry} was written for {recorded or 'no repository'}, and the checkout's origin is now {target.slug}. "
-                   "Nothing was sent. Point origin back at the repository the entry names, or save the feedback again "
-                   "for the new one.", 1)
-
-
-def entry_issue(meta: dict, entry: Path, target: Target) -> int:
-    """The number of the entry's issue, once its recorded link is an issue of the target with that number."""
+def entry_issue(meta: dict, entry: Path) -> int:
+    """The number of the issue an entry links."""
     number = str(meta.get("issue_number", ""))
-    home = ISSUE_URL.fullmatch(meta.get("issue_url") or "")
-    if not number.isdigit() or not home or home.group(1).lower() != target.slug.lower() or home.group(2) != number:
-        raise Stop(f"{entry} links {meta.get('issue_url') or 'no issue'} as issue #{number or '?'}, which is not that issue "
-                   f"of {target.slug}: nothing was sent. Run save --resume {entry} to check its link.", 1)
+    if not number.isdigit():
+        raise Stop(f"{entry} links no issue: nothing was sent. Run save --resume {entry} first.", 1)
     return int(number)
 
 
@@ -1344,7 +1141,6 @@ def load_entries(values: list) -> tuple:
         entry = Path(value).expanduser().resolve()
         here = entry_target(entry)
         meta, private, _ = parse_entry(entry)
-        same_repository(meta, entry, here)
         if target is not None and here.root != target.root:
             raise Stop(f"{entry} belongs to {here.slug} ({here.root}), and {found[0][0]} to {target.slug} ({target.root}): "
                        "one text goes to one repository", 2)
@@ -1383,52 +1179,25 @@ def cmd_mark(a) -> int:
     entry = Path(a.entry).expanduser().resolve()
     target = entry_target(entry)
     own_entry(entry, "mark")
-    with locked(entry.parent):
-        meta, private, body = parse_entry(entry)
-        if meta.get("status") not in STATUSES:
-            raise Stop(f"{entry} has no known status", 1)
-        if a.applied:
-            m = PR_URL.match(a.pr or "")
-            if not m:
-                raise Stop("--applied needs --pr with the address of the pull request (https://github.com/<owner>/<name>/pull/<n>)", 2)
-            if meta["status"] not in ("pending", "applied"):
-                raise Stop(f"{entry} is a {meta['status']} entry: only a pending one, with its issue, can be applied", 1)
-            same_repository(meta, entry, target)
-            number = entry_issue(meta, entry, target)
-            if m.group(1).lower() != target.slug.lower():
-                raise Stop(f"that pull request is in {m.group(1)}, and this entry belongs to {target.slug}", 1)
-            try:
-                pr = json.loads(gh("pr", "view", m.group(2), "-R", target.slug, "--json",
-                                   "number,url,closingIssuesReferences,author,isCrossRepository,state"))
-                closes = {str(ref.get("url") or "").lower().rstrip("/") for ref in pr.get("closingIssuesReferences") or []}
-                home = PR_URL.match(pr.get("url") or "")
-                author = str((pr.get("author") or {}).get("login") or "")
-                merged = pr.get("state") == "MERGED"
-                ours = (pr.get("state") == "OPEN" and pr.get("isCrossRepository") is False and author
-                        and author.lower() == (gh_login() or "").lower())
-            except (GhError, ValueError, AttributeError) as exc:
-                raise Stop(f"pull request #{m.group(2)} of {target.slug} could not be read ({exc}): the entry was not marked", 1) from exc
-            if not home or home.group(1).lower() != target.slug.lower():
-                raise Stop(f"pull request #{m.group(2)} is not one of {target.slug}: the entry was not marked", 1)
-            # Anyone can write `Closes #<n>` in a pull request. One counts when it was merged, or when it is
-            # yours, open, from a branch of the repository itself, as improve opens it: a stranger's open pull
-            # request, from a fork or not, is no change made, and nor is one closed without a merge.
-            if not (merged or ours):
-                raise Stop(f"pull request #{m.group(2)} is not merged, and is not an open pull request you "
-                           f"({gh_login() or 'gh did not say who you are'}) opened from a branch of {target.slug}: the entry "
-                           f"stays {meta['status']}. Mark it applied once a pull request that closes its issue is open or merged.", 1)
-            if meta["issue_url"].lower().rstrip("/") not in closes:
-                raise Stop(f"GitHub lists no closing reference from pull request #{m.group(2)} to issue #{number} of "
-                           f"{target.slug} ({meta['issue_url']}), the issue of this entry: the entry stays {meta['status']}. "
-                           f"The pull request needs the line `Closes #{number}` in its body.", 1)
-            meta.update(status="applied", pr=home.group().rstrip("/"), applied=now())
-        else:
-            if not (a.reason or "").strip():
-                raise Stop("--dismissed needs --reason", 2)
-            if meta["status"] not in ("draft", "pending", "dismissed"):
-                raise Stop(f"{entry} is already applied", 1)
-            meta.update(status="dismissed", reason=" ".join(a.reason.split()), dismissed=now())
-        rewrite(entry, render_entry(meta, private, body))
+    meta, private, body = parse_entry(entry)
+    if meta.get("status") not in STATUSES:
+        raise Stop(f"{entry} has no known status", 1)
+    if a.applied:
+        m = PR_URL.match(a.pr or "")
+        if not m:
+            raise Stop("--applied needs --pr with the address of the pull request (https://github.com/<owner>/<name>/pull/<n>)", 2)
+        if meta["status"] not in ("pending", "applied"):
+            raise Stop(f"{entry} is a {meta['status']} entry: only a pending one, with its issue, can be applied", 1)
+        if m.group(1).lower() != (target.slug or "").lower():
+            raise Stop(f"that pull request is in {m.group(1)}, and this entry belongs to {target.slug}", 1)
+        meta.update(status="applied", pr=m.group().rstrip("/"), applied=now())
+    else:
+        if not (a.reason or "").strip():
+            raise Stop("--dismissed needs --reason", 2)
+        if meta["status"] not in ("draft", "pending", "dismissed"):
+            raise Stop(f"{entry} is already applied", 1)
+        meta.update(status="dismissed", reason=" ".join(a.reason.split()), dismissed=now())
+    rewrite(entry, render_entry(meta, private, body))
     print(f"{meta['status']}: {entry}")
     return 0
 
@@ -1458,7 +1227,7 @@ def outgoing(a) -> tuple:
         raise Stop(f"{a.command} needs --entry ENTRY (once per entry) or --repo PATH, one of them", 2)
     if a.entry:
         target, found = load_entries(a.entry)
-        issues = [entry_issue(meta, entry, target) for entry, meta, _ in found]
+        issues = [entry_issue(meta, entry) for entry, meta, _ in found]
         issues += [n for n in a.issue or [] if n not in issues]
         return target, [(meta, private) for _, meta, private in found], issues
     target = resolve_target(None, a.repo)
@@ -1569,7 +1338,6 @@ def cmd_push(a) -> int:
                    f"push again with --public-ok {code}", 3)
 
     # 3. That commit, to that branch of origin: no force, no tag, no submodule.
-    LEFT[:] = [f"A push to {target.slug} had started: look at the branch `{branch}` there."]
     out = git_run(work, "push", "--no-follow-tags", "--recurse-submodules=no", "--", "origin", f"{head}:refs/heads/{branch}",
                   timeout=300)
     if out is None or out.returncode != 0:
@@ -1623,18 +1391,15 @@ def cmd_pr(a) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         sent = Path(tmp) / "pr.md"
         sent.write_text(body, encoding="utf-8")  # the text that was checked, never the caller's file read again
-        LEFT[:] = [f"The pull request may have been opened: look with GH_HOST=github.com gh pr list -R {target.slug} --head {head}."]
         try:
             out = gh("pr", "create", "-R", target.slug, "--base", base, "--head", head, "--title", title,
                      "--body-file", str(sent))
-        except GhTimeout as exc:
-            raise Stop(f"{exc}, so the pull request may or may not exist: look with GH_HOST=github.com gh pr list -R {target.slug} "
-                       f"--head {head} before running pr again", 1) from exc
         except GhError as exc:
-            raise Stop(f"the pull request could not be opened in {target.slug} ({exc})", 1) from exc
+            raise Stop(f"the pull request could not be opened in {target.slug} ({exc}): it may exist all the same. Look "
+                       f"with gh pr list -R {target.slug} --head {head} before running pr again", 1) from exc
     m = re.search(r"https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)", out)
     if not m or m.group(1).lower() != target.slug.lower():
-        raise Stop(f"gh did not answer with a pull request of {target.slug}: look with GH_HOST=github.com gh pr list -R {target.slug} "
+        raise Stop(f"gh did not answer with a pull request of {target.slug}: look with gh pr list -R {target.slug} "
                    f"--head {head}", 1)
     print(f"opened: {m.group()}")
     return 0
@@ -1698,11 +1463,10 @@ def cmd_edit_issue(a) -> int:
     print(f"edited: https://github.com/{target.slug}/issues/{a.issue}")
     if own:  # the entry's copy of the issue follows what was sent
         try:
-            with locked(entry.parent):
-                meta, private, old = parse_entry(entry)
-                if title is not None:
-                    meta["title"] = title
-                rewrite(entry, render_entry(meta, private, kept if kept is not None else old))
+            meta, private, old = parse_entry(entry)
+            if title is not None:
+                meta["title"] = title
+            rewrite(entry, render_entry(meta, private, kept if kept is not None else old))
         except (OSError, Stop) as exc:
             raise Stop(f"the issue was edited, with the entry's marker, and the entry {entry} still holds the text from before "
                        f"({exc}). Its link and the issue are right: only the entry's copy of the text is old.", 1) from exc
@@ -1883,25 +1647,14 @@ def describe(folder: Path, prepare: bool) -> tuple:
     where = ("in the checkout, kept out of git by its own .gitignore" if in_checkout else
              "the state folder: " + ("the checkout's root is a plugin folder" if any(f == root.resolve() for f in cc.catalog(root).values())
                                      else "no ATLAS_COMPOUND_REPO line names the checkout"))
-    if prepare:  # the private folder must be one git never offers
+    if prepare and in_checkout:  # the private folder seals itself: its own .gitignore holds `*`
         try:
-            if in_checkout:
-                done = cc.prepare_local(root)
-                if done == "created":
-                    lines.append("  .compound/.local/.gitignore written (one line, `*`): nothing to commit")
-            cc.ensure_ignored(private)
-            lines.append(f"  private data: {private}/ ({where})")
-        except (cc.ConfigError, OSError, subprocess.SubprocessError) as exc:
+            if cc.prepare_local(root) == "created":
+                lines.append("  .compound/.local/.gitignore written (one line, `*`): nothing to commit")
+        except (cc.ConfigError, OSError) as exc:
             lines.append(f"  private data: NOT PREPARED: {exc}")
             fine = False
-    else:
-        lines.append(f"  private data: {private}/ ({where})")
-        if in_checkout and private.is_dir():
-            try:
-                cc.ensure_ignored(private)
-            except (cc.ConfigError, OSError, subprocess.SubprocessError):
-                lines.append("  .compound/.local/.gitignore: git would still offer .local/ for a commit: it needs the one line `*`; "
-                             "feedback and evals refuse to save here until git ignores .compound/.local/")
+    lines.append(f"  private data: {private}/ ({where})")
     for name, source in sorted(cc.catalog(root).items()):
         if prepare and fine and not installed_copy(root):  # nothing is written for a checkout that already failed
             try:
@@ -2052,10 +1805,6 @@ def arguments() -> argparse.ArgumentParser:
     return parser
 
 
-def _terminate(signum, frame):
-    raise Interrupted()
-
-
 def main(argv: list) -> int:
     # `save`, `push` and `pr` answer on stdout and always say when nothing went out, whatever stopped them.
     said = {"save": "NOT SAVED: ", "push": "NOT PUSHED: ", "pr": "NOT OPENED: ", "edit-issue": "NOT EDITED: "}.get(argv[0] if argv else "", "")
@@ -2065,8 +1814,6 @@ def main(argv: list) -> int:
         if said and exc.code not in (0, None):
             print(f"{said}the command line is wrong (the reason is above). Nothing was written and nothing was sent.")
         return exc.code if isinstance(exc.code, int) else 2
-    if said:
-        signal.signal(signal.SIGTERM, _terminate)
     try:
         if a.command == "scrub":
             return cmd_scrub(a)
@@ -2077,16 +1824,15 @@ def main(argv: list) -> int:
     except (Stop, cc.ConfigError) as exc:
         print(said + str(exc), file=sys.stdout if said else sys.stderr)
         return exc.code if isinstance(exc, Stop) else 2
-    except (KeyboardInterrupt, Interrupted):
+    except KeyboardInterrupt:
         if not said:
             raise
-        print(f"{said}interrupted. " + (" ".join(LEFT) if LEFT else "Nothing had been written and nothing had been sent."))
+        print(f"{said}interrupted. Look for a draft with `list --local`, and on GitHub, before running it again.")
         return 130
     except Exception as exc:  # a bug must not look like a save or a push
         if not said:
             raise
-        print(f"{said}the tool failed ({type(exc).__name__}: {exc}). " + (" ".join(LEFT) if LEFT else
-              "Look for a draft with `list --local` before running it again."))
+        print(f"{said}the tool failed ({type(exc).__name__}: {exc}). Look for a draft with `list --local` before running it again.")
         return 1
 
 
