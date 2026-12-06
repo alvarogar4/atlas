@@ -196,6 +196,10 @@ def test_events(native: Path, tmp: Path, captured: list):
                 + b"[" * depth + b"]" * depth + b"}}", f"nesting {depth}", process=True)
     handed.same(b'{"hook_event_name":"SessionStart","session_id":"s","source":"startup","cwd":"/w"}', "a session start")
     handed.same(b'{"hook_event_name":"SessionEnd","session_id":"s","reason":"other","cwd":"/w"}', "a session end")
+    odd = tmp / "odd"
+    odd.mkdir()
+    (odd / ".git").write_bytes(b"gitdir: /x/\xff\xfename\r\n/.git/worktrees/y\n")
+    handed.same(json.dumps(dict(tool, cwd=str(odd), tool_input={"command": "ls"})).encode(), "a checkout whose name is not UTF-8")
     over = b'{"hook_event_name":"PostToolUse","session_id":"s","pad":"' + b"x" * log_hook.INPUT_MAX + b'"}'
     handed.same(over, "an event over the input cap")
 

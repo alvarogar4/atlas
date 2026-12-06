@@ -1,7 +1,7 @@
 //! JSON as Python's json module reads and writes it: `json.loads` of an event in UTF-8 (the last
 //! of two equal keys wins in the first one's place; anything else Python reads differently is
 //! JErr::Unsure), `json.dumps` of a record, and `str()` of a value.
-use crate::pystr::{float_repr, note, repr};
+use crate::pystr::{float_repr, repr};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
@@ -210,8 +210,7 @@ impl P<'_> {
     }
 }
 
-/// `json.loads(b)` of an event. Its characters past U+3FFFF are noted, so that no stand-in for a
-/// file name the hook reads later is one of them.
+/// `json.loads(b)` of an event.
 pub fn loads(b: &[u8]) -> Result<V, JErr> {
     let text = decode(b)?;
     let mut p = P { s: &text, i: 0, depth: 0 };
@@ -219,7 +218,6 @@ pub fn loads(b: &[u8]) -> Result<V, JErr> {
     let v = p.value()?;
     p.skip();
     if p.i != text.len() { return Err(JErr::Value) }
-    note(text.iter().copied().filter(|&c| c >= 0x40000));
     Ok(v)
 }
 

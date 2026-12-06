@@ -3,7 +3,7 @@
 //! last line that sets a key wins, an empty value is no value.
 use crate::paths::{home, isabs, realpath};
 use crate::pyre::{group, Regex};
-use crate::pystr::{decode_utf8, note, strip};
+use crate::pystr::{decode_utf8, strip};
 use crate::python::{MACHINE, MACHINE_ID};
 use crate::record::Abort;
 
@@ -38,7 +38,6 @@ impl Config {
         let mut raw: Vec<&[u8]> = data.split(|&b| b == b'\n').collect();
         if raw.last() == Some(&&b""[..]) { raw.pop(); }
         let lines: Vec<String> = raw.iter().map(|l| decode_utf8(l, false).trim_end_matches('\r').to_string()).collect();
-        note(lines.iter().flat_map(|l| l.chars().map(|c| c as u32)));
         Some(lines)
     }
 

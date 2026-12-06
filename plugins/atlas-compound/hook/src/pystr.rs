@@ -3,11 +3,7 @@
 //! ASCII; strip() and splitlines() keep Python's own sets, written out below.
 //!
 //! A string here is a Rust String. Python strings can also hold lone surrogates (an undecodable
-//! byte in a file name). Each is written as a stand-in, a code point the hook never reads
-//! otherwise (see `Registry`); it turns back into what Python makes of a surrogate where text
-//! becomes bytes.
-use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+//! byte in a file name): text that would hold one sets UNSURE, and the event goes to Python.
 
 /// What `\w`, `\s` and `\d` match under re.ASCII.
 pub fn is_word(c: char) -> bool { c.is_ascii_alphanumeric() || c == '_' }
@@ -25,102 +21,27 @@ pub fn is_linebreak(c: char) -> bool { matches!(c as u32, 0x0a..=0x0d | 0x1c..=0
 
 fn unsure() { crate::paths::UNSURE.store(true, std::sync::atomic::Ordering::SeqCst) }
 
-// --- lone surrogates ---------------------------------------------------------------------------
-
-/// Which character stands for which surrogate. A stand-in is a code point no table says anything
-/// about (planes 4 to 13, unassigned, and the private-use planes 15 and 16), as for a surrogate,
-/// and one that no text the hook has read holds: the event, the config and every name the file
-/// system gave are noted before a stand-in is picked, from the top of plane 16 down.
-struct Registry { used: HashSet<u32>, by_surrogate: HashMap<u32, char>, by_char: HashMap<char, u32>, next: u32 }
-
-static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
-const FIRST: u32 = 0x40000; // nothing below holds a stand-in
-
-fn candidate(c: u32) -> bool { (FIRST..0xE0000).contains(&c) || (0xF0000..=0x10FFFF).contains(&c) }
-
-fn with<T>(f: impl FnOnce(&mut Registry) -> T) -> T {
-    let mut guard = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
-    f(guard.get_or_insert_with(|| Registry { used: HashSet::new(), by_surrogate: HashMap::new(), by_char: HashMap::new(), next: 0x10FFFF }))
-}
-
-/// Characters a text holds that a stand-in must not be.
-pub fn note(codes: impl IntoIterator<Item = u32>) {
-    let codes: Vec<u32> = codes.into_iter().filter(|&c| candidate(c)).collect();
-    if !codes.is_empty() { with(|r| r.used.extend(codes)) }
-}
-
-/// The stand-in of a surrogate, or None when every candidate is taken.
-pub fn try_stand_in(surrogate: u32) -> Option<char> {
-    with(|r| {
-        if let Some(&c) = r.by_surrogate.get(&surrogate) { return Some(c) }
-        while r.next >= FIRST {
-            let c = r.next;
-            r.next -= 1;
-            if candidate(c) && !r.used.contains(&c) {
-                let ch = char::from_u32(c)?;
-                r.by_surrogate.insert(surrogate, ch);
-                r.by_char.insert(ch, surrogate);
-                return Some(ch);
-            }
-        }
-        None
-    })
-}
-
-pub fn stand_in(surrogate: u32) -> char { try_stand_in(surrogate).unwrap_or('\u{FFFD}') }
-
-/// The surrogate a character stands for, when it is a stand-in.
-pub fn surrogate_of(c: char) -> Option<u32> {
-    if (c as u32) < FIRST { return None }
-    with(|r| r.by_char.get(&c).copied())
-}
-
 /// `str.lower()` of ASCII text; any other text goes to Python (UNSURE).
 pub fn py_lower(text: &str) -> String {
     if !text.is_ascii() { unsure() }
     text.to_ascii_lowercase()
 }
 
-/// `text.encode("utf-8", "replace")`: a surrogate becomes `?`.
-pub fn utf8_replace(text: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    for c in text.chars() {
-        if surrogate_of(c).is_some() { out.push(b'?') } else { let mut b = [0; 4]; out.extend_from_slice(c.encode_utf8(&mut b).as_bytes()) }
-    }
-    out
-}
+/// `text.encode("utf-8", "replace")`.
+pub fn utf8_replace(text: &str) -> Vec<u8> { text.as_bytes().to_vec() }
 
 /// `len(text.encode("utf-8", "replace"))`.
-pub fn size(text: &str) -> usize { text.chars().map(|c| if surrogate_of(c).is_some() { 1 } else { c.len_utf8() }).sum() }
+pub fn size(text: &str) -> usize { text.len() }
 
-/// `bytes.decode("utf-8", "replace")`, or with "surrogateescape" (a bad byte becomes U+DC80+byte).
+/// `bytes.decode("utf-8", "replace")`; with `escape` ("surrogateescape", a bad byte becomes a
+/// lone surrogate) a bad byte sets UNSURE instead.
 pub fn decode_utf8(bytes: &[u8], escape: bool) -> String {
-    let mut out = String::with_capacity(bytes.len());
-    for chunk in bytes.utf8_chunks() {
-        out.push_str(chunk.valid());
-        if escape {
-            for &b in chunk.invalid() { out.push(stand_in(0xDC00 + b as u32)) }
-        } else if !chunk.invalid().is_empty() {
-            out.push('\u{FFFD}');
-        }
-    }
-    out
+    if escape && std::str::from_utf8(bytes).is_err() { unsure() }
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
-/// A Python str as the bytes of a file name (os.fsencode): None when Python raises (a NUL, a
-/// surrogate that surrogateescape cannot map back).
-pub fn fs_bytes(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len());
-    for c in text.chars() {
-        if c == '\0' { return None }
-        match surrogate_of(c) {
-            Some(s) if (0xDC80..=0xDCFF).contains(&s) => out.push((s - 0xDC00) as u8),
-            Some(_) => return None,
-            None => { let mut b = [0; 4]; out.extend_from_slice(c.encode_utf8(&mut b).as_bytes()) }
-        }
-    }
-    Some(out)
-}
+/// A Python str as the bytes of a file name (os.fsencode): None when Python raises (a NUL).
+pub fn fs_bytes(text: &str) -> Option<Vec<u8>> { if text.contains('\0') { None } else { Some(text.as_bytes().to_vec()) } }
 
 // --- str methods ---------------------------------------------------------------------------------
 
@@ -156,17 +77,14 @@ pub fn repr(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push(quote);
     for c in text.chars() {
-        let code = surrogate_of(c).unwrap_or(c as u32);
+        let code = c as u32;
         if c == quote || c == '\\' { out.push('\\'); out.push(c) }
         else if c == '\t' { out.push_str("\\t") }
         else if c == '\n' { out.push_str("\\n") }
         else if c == '\r' { out.push_str("\\r") }
         else if code < 0x20 || code == 0x7f { out.push_str(&format!("\\x{:02x}", code)) }
         else if code < 0x7f { out.push(c) }
-        else if surrogate_of(c).is_none() { unsure(); out.push(c) }  // str.isprintable() is Python's
-        else if code <= 0xff { out.push_str(&format!("\\x{:02x}", code)) }
-        else if code <= 0xffff { out.push_str(&format!("\\u{:04x}", code)) }
-        else { out.push_str(&format!("\\U{:08x}", code)) }
+        else { unsure(); out.push(c) }  // str.isprintable() is Python's
     }
     out.push(quote);
     out
