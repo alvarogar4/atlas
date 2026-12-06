@@ -342,7 +342,7 @@ def main():
         (tmp / "rel" / "bin" / "bun").chmod(0o755)
         shadow = subprocess.run([sys.executable, "-I", tool, "set", "ATLAS_COMPOUND_LOG", "1"], cwd=tmp / "rel", capture_output=True, text=True,
                                 env=dict(env, PATH="bin:/usr/bin:/bin", HOME=str(tmp / "no-bun-home")))
-        check(shadow.returncode, 1, "cli looks for Bun as the hook does, from /: a relative PATH folder does not count")
+        check(shadow.returncode, 1, "cli looks for Bun as the hook does: a relative PATH folder does not count")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]
