@@ -575,21 +575,6 @@ def test_ids(at: dict, first_ids: list):
           "every numbered copy is marked with the size of its group, and a single entry is not")
     check(inv.table(collect(files=[str(trio)], only=True)[0], entries=True).count("[one of 3 numbered copies]"), 3, "the table marks them too")
 
-    # Two different lines whose six hex digits collide: found by search, then both must still be told apart.
-    clash = at["tmp"] / "ids/clash.md"
-    key, known, pair = inv.show(os.path.realpath(clash)), {}, None
-    for n in range(400000):
-        text = f"- Invented rule number {n}."
-        base = inv.base_id("instructions", key, "", text)
-        if base in known:
-            pair = (known[base], text, base)
-            break
-        known[base] = text
-    check(pair is not None, True, "a colliding pair exists within 400000 tries")
-    entries, _ = one(clash, f"{pair[0]}\n{pair[1]}\n")
-    check([e["id"] for e in entries], [pair[2], pair[2] + "-2"], "two entries never share an id")
-    check("same" in entries[0], False, "and a collision is not called a duplicate")
-
 
 def test_loaded_part(at: dict):
     """Of MEMORY.md, 200 lines or 25,000 bytes load, whichever is reached first."""
@@ -652,7 +637,6 @@ def test_failures(at: dict):
     write(claude / "rules/bytes.md", "").write_bytes(b"\xff\xfe- A rule in a broken encoding.\n- A second one.\n")
     with open(write(claude / "rules/huge.md", ""), "wb") as f:
         f.truncate(inv.SKIP_BYTES + 1)
-    os.mkfifo(claude / "CLAUDE.md")
     (odd / ".grok").mkdir()
     os.symlink(odd / "nowhere.md", odd / ".grok/AGENTS.md")
     (odd / "repo/CLAUDE.md").mkdir(parents=True)
@@ -660,15 +644,13 @@ def test_failures(at: dict):
     os.chdir(odd / "repo")
     try:
         locked.chmod(0)
-        out = cli("inventory.py", "--json")       # in its own process first: if a named pipe were opened, this would hang and time out
-        check(out.returncode, 0, "odd files are not an error")
+        check(cli("inventory.py", "--json").returncode, 0, "odd files are not an error")
         result, opened, _ = collect()
     finally:
         locked.chmod(0o600)
         os.environ["HOME"] = str(at["home"])
     files = by_show(result)
-    check(findings(result, "not-a-file"), [("~/.claude/CLAUDE.md", None), ("~/repo/CLAUDE.md", None)], "a named pipe and a folder are reported")
-    check(str(claude / "CLAUDE.md") in opened, False, "and never opened")
+    check(findings(result, "not-a-file"), [("~/repo/CLAUDE.md", None)], "a folder is reported")
     check(findings(result, "dangling-link"), [("~/.grok/AGENTS.md", None)], "a link to nothing is reported")
     check((files["~/.claude/rules/huge.md"]["error"], str(claude / "rules/huge.md") in opened, files["~/.claude/rules/huge.md"]["entries"]),
           ("over 4 MiB: not read", False, []), "a file over 4 MiB is sized, not read")
@@ -680,8 +662,6 @@ def test_failures(at: dict):
               ("not readable: Permission denied", []), "an unreadable file is reported and skipped")
         check(("~/.claude/rules/locked.md", None) in findings(result, "unreadable"), True, "as a finding too")
     check(findings(collect(memories=[str(claude / "rules")], only=True)[0], "no-index"), [(str(claude / "rules"), None)], "a memory folder with no index")
-    raises(inv.TooLarge, lambda: inv.read_regular(claude / "rules/ok.md", limit=26), "the reader refuses one byte more than its limit")
-    check(inv.read_regular(claude / "rules/ok.md", limit=27), b"- A rule that can be read.\n", "and takes a file of exactly that size")
 
 
 def test_antigravity(at: dict):

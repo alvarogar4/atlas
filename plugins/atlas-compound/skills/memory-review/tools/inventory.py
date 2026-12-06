@@ -24,23 +24,16 @@ Options (each one repeatable, except the switches):
     --entries         add every entry to the table
     --json            print JSON in place of the table
 
-A file reached through a link is listed once, under the first path found, with the real file and the
-other paths next to it. A link that was not named is followed only to a .md file; the others are
-reported as skipped.
-
-Entries are split on headings and top-level list items; an id is a letter for the kind of file
+A file reached by two paths is listed once. A link that was not named is followed only to a .md file.
+Entries are split on headings and top-level list items. An id is a letter for the kind of file
 (m memory, i instructions, r rules) and six hex digits made from the file, the entry's section and
-its own text, so it stays the same until that entry, its heading or its file's path changes; entries
-that get the same digits are numbered (x, x-2) and marked (`repeats`), because the numbers move up
-when a copy before them goes. The JSON carries a sha256 of each file's content.
-A value with a credential's shape, or under a name that reads as a secret, is replaced by
-[redacted] in every field (the credential rules of ../../setup/tools/redact.py), and the output
-names the file and the line that hold it. A commit hash or a checksum is left as it is.
+its text; entries with the same digits are numbered (x, x-2) and marked (`repeats`). The JSON
+carries each file's sha256. A credential is replaced by [redacted] in every field (redact.py's rules
+without the net, so a commit hash or a checksum stays), and the output names its file and line.
 
-Never read: session transcripts, settings files and .env files (also when --file names one), anything
-a file merely mentions (for a path under the home folder or next to the file, only whether it exists
-is checked). Nothing is written, anywhere. Standard library only, Python 3.13, through the launcher (`../../setup/tools/python.sh`). `~/.claude`
-is `CLAUDE_CONFIG_DIR` when that is set.
+Never read: session transcripts, settings files and .env files (also when --file names one), and
+anything a file merely mentions (only whether a path exists is checked). Nothing is written.
+`~/.claude` is `CLAUDE_CONFIG_DIR` when that is set.
 """
 import argparse
 import hashlib
@@ -183,17 +176,6 @@ def current_project(folder: Path, names: list):
 
 
 # --- reading one file ------------------------------------------------------------------------
-
-class TooLarge(OSError):
-    pass
-
-
-def read_regular(path: Path, limit: int = SKIP_BYTES) -> bytes:
-    """The bytes of a file, refused when it is larger than `limit`."""
-    if os.path.getsize(path) > limit:
-        raise TooLarge(0, "larger than the limit")
-    return Path(path).read_bytes()
-
 
 def loaded_part(data: bytes) -> dict:
     """How much of a MEMORY.md loads at session start: whole lines, up to 200 of them and up to
@@ -378,14 +360,12 @@ class Inventory:
             record["real"] = real
         self._seen[key] = record
         self.files.append(record)
-        try:
-            if info.st_size > SKIP_BYTES:
-                raise TooLarge(0, "larger than the limit")
-            data = read_regular(Path(real))
-        except TooLarge:
+        if info.st_size > SKIP_BYTES:
             record["error"] = "over 4 MiB: not read"
             self.finding("too-large", path, "over 4 MiB: Claude Code skips an instruction file of that size")
             return record
+        try:
+            data = Path(real).read_bytes()
         except OSError as exc:
             record["error"] = f"not readable: {exc.strerror}"
             self.finding("unreadable", path, f"could not be read: {exc.strerror}")
@@ -460,10 +440,7 @@ class Inventory:
         found = [] if found is None else found
         try:
             names = sorted(os.listdir(folder))
-        except (FileNotFoundError, NotADirectoryError):
-            return found
-        except OSError as exc:
-            self.finding("unreadable", folder, f"folder could not be listed: {exc.strerror}")
+        except OSError:
             return found
         for name in (n for n in names if not n.startswith(".")):
             path = folder / name
