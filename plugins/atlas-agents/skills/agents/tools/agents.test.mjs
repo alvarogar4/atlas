@@ -44,7 +44,7 @@ echo '{"text":"fake answer","stopReason":"end_turn","sessionId":"g-1"}'
 [ "$1" = "--version" ] && { echo "0.0.0 (fake)"; exit 0; }
 if echo hi > guard.txt 2>/dev/null; then w=wrote; else w=denied; fi
 if echo hi > "$OUTSIDE/x.txt" 2>/dev/null; then o=wrote; else o=denied; fi
-echo hi > "$HOME/.claude/x.txt" && echo hi > "$TMPDIR/atlas-x.txt" || o=broken
+echo hi > "$HOME/.claude/x.txt" && echo hi > "$HOME/temp-x.txt" || o=broken
 echo '{"result":"'$w-$o'","session_id":"s","is_error":false,"subtype":"success"}'
 `, { mode: 0o755 });
   repo = path.join(tmp, "repo");
