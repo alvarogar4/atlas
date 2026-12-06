@@ -337,6 +337,12 @@ def main():
         nobun = run("set", "ATLAS_COMPOUND_LOG", "1", PATH="/usr/bin:/bin", HOME=str(tmp / "no-bun-home"))
         check((nobun.returncode, nobun.stderr.count("\n"), "bun.sh" in nobun.stderr, run("get", "ATLAS_COMPOUND_LOG").stdout), (1, 1, True, "\n"),
               "cli refuses to turn the log on without Bun, in one line, and writes nothing")
+        (tmp / "rel" / "bin").mkdir(parents=True)
+        (tmp / "rel" / "bin" / "bun").write_text("#!/bin/sh\n")
+        (tmp / "rel" / "bin" / "bun").chmod(0o755)
+        shadow = subprocess.run([sys.executable, "-I", tool, "set", "ATLAS_COMPOUND_LOG", "1"], cwd=tmp / "rel", capture_output=True, text=True,
+                                env=dict(env, PATH="bin:/usr/bin:/bin", HOME=str(tmp / "no-bun-home")))
+        check(shadow.returncode, 1, "cli looks for Bun as the hook does, from /: a relative PATH folder does not count")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]
