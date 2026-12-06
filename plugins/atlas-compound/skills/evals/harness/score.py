@@ -377,7 +377,8 @@ def judge_command(judge, prompt, output, settings):
     read, and loads no config, rule or instruction file (its home holds the sign-in alone); Claude
     Code runs in safe mode (no CLAUDE.md, skill, plugin, hook, MCP server, custom agent or output
     style; the sign-in works as usual), gets no tool and keeps no session. Both run with
-    agents.judge_env, so no gateway or provider variable of yours sends the evidence elsewhere."""
+    agents.judge_env, so no gateway or provider variable of yours sends the evidence elsewhere,
+    and neither gets the other provider's credentials."""
     if judge == "codex":
         return ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check",
                 "-o", str(output), prompt]
@@ -424,7 +425,7 @@ def judges(out, manifest, cases, rows):
         source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
         harness.prepare_codex(source, work / "codexhome-judge", [], bare=True)
         (work / "atlas.env").write_text("")
-        env = agents.judge_env(work / "atlas.env")
+        envs = {name: agents.judge_env(work / "atlas.env", name) for name in ("codex", "sonnet")}
         settings = claude_settings(sorted({*vs.inventory(), *manifest.get("disabled", [])}))  # every plugin off
         for x, y in combinations(manifest["versions"], 2):
             votes = {name: Counter() for name in ("codex", "sonnet")}
@@ -442,7 +443,7 @@ def judges(out, manifest, cases, rows):
                     path = folder / f"{name}.json"
                     try:
                         if not path.exists():
-                            vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), env, settings, work)
+                            vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), envs[name], settings, work)
                             mapped = {k: marks[vote[k]] for k in ("answer_winner", "trajectory_winner", "overall_winner")}
                             scores = {marks[k]: vote["answer_scores"][k] for k in "AB"}
                             write_json(path, dict(**mapped, answer_scores=scores, reason=vote["reason"], labels=marks))

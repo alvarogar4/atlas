@@ -2380,12 +2380,14 @@ printf '%s' '""" + json.dumps(dict(result=vote)) + """'
     work = run.work_dir(out)
     gateway = {"ANTHROPIC_BASE_URL": "https://gateway.example.invalid", "OPENAI_BASE_URL": "https://gateway.example.invalid",
                "CLAUDE_CODE_USE_BEDROCK": "1", "ANTHROPIC_MODEL": "other", "JUDGE_CANARY": "kestrel" + "4417"}
-    with patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", **gateway}):
+    keys = {"OPENAI_API_KEY": "sample-openai", "ANTHROPIC_API_KEY": "sample-anthropic", "CLAUDE_CODE_OAUTH_TOKEN": "sample-oauth"}
+    with patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", **gateway, **keys}):
         score.finish(out, cases=shared, workspace=WORKSPACE, judge=True)
-    for name in ("codex", "claude"):
+    for name, own in (("codex", ["OPENAI_API_KEY"]), ("claude", ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"])):
         seen_env = dict(line.split("=", 1) for line in Path(f"{log}.{name}-env").read_text().splitlines() if "=" in line)
         check(([k for k in gateway if k in seen_env], "HOME" in seen_env, "PATH" in seen_env), ([], True, True),
               f"the {name} judge gets no gateway, provider or other variable of yours, only where its sign-in and programs are")
+        check(sorted(k for k in keys if k in seen_env), own, f"the {name} judge gets its own provider's keys and no other provider's key")
     home, mode, held, config, cwd, files = Path(f"{log}.codex").read_text().splitlines()
     check((home, mode, held.split(), config, Path(cwd).parent, files), (str(work / "codexhome-judge"), "600", ["auth.json", "config.toml"], "0", work, "0"),
           "the Codex judge signs in from a copy of the credentials in a home of its own: no config, no plugin, an empty folder")

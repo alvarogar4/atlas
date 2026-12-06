@@ -61,14 +61,17 @@ def agent_env(config, extra=None):
 # that changes where the evidence goes (ANTHROPIC_BASE_URL, OPENAI_BASE_URL, a cloud provider
 # switch) or what the judge reads besides it.
 JUDGE_ENV = ("HOME", "USER", "LOGNAME", "PATH", "SHELL", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
-             "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "CLAUDE_CONFIG_DIR",
-             "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy",
+             "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR",
+             "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy",
              "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS")
+# Each judge gets its own provider's sign-in variables and no other's.
+JUDGE_KEYS = {"codex": ("OPENAI_API_KEY",), "sonnet": ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR")}
 
 
-def judge_env(config):
-    """The judges' environment: JUDGE_ENV from yours and the run's own empty config, no other variable."""
-    env = {k: v for k, v in os.environ.items() if k in JUDGE_ENV}
+def judge_env(config, judge):
+    """One judge's environment: JUDGE_ENV and its JUDGE_KEYS from yours, and the run's own empty
+    config, no other variable."""
+    env = {k: v for k, v in os.environ.items() if k in JUDGE_ENV or k in JUDGE_KEYS[judge]}
     env["ATLAS_CONFIG"] = str(config)
     return env
 

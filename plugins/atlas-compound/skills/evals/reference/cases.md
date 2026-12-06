@@ -120,7 +120,7 @@ Trial pairs are ranked on found, then latest, then seconds to the first relevant
 
 ## The invented fixtures
 
-`{SKILL_DIR}/harness/fixtures/` holds a small invented vault of notes, a retrieval suite for it (`retrieval-cases.json`, which shows `prompt_suffix` and `env` at work) and a content suite (`content-cases.json`). They are what the self-test runs on, and a safe first run for a new setup.
+`{SKILL_DIR}/harness/fixtures/` holds a small invented vault of notes, a retrieval suite for it (`retrieval-cases.json`, which shows `prompt_suffix` and `env` at work) and a content suite (`content-cases.json`). The self-test reads the two suites and never the vault. The vault with its retrieval suite is a safe first run for a new setup.
 
 ## Private cases
 
