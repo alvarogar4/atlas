@@ -518,6 +518,30 @@ def private_dirs(repo: Path, plugin, *parts: str, env: bool = True, path: Path =
     return [base.joinpath(*steps) for base in private_bases(repo, env, path)]
 
 
+def eval_roots(env: bool = True, path: Path = None) -> list:
+    """Every folder that holds eval runs, as (plugin name or None, folder): the one list that the
+    eval writer's folders all sit in, that analytics reads and that a resume by run id searches.
+    Each configured checkout's plugins (private_dirs: the folder in use and the one from before
+    the checkout was configured), <state folder>/repos/<checkout>/<plugin>/evals for any checkout
+    (the runs of a --repo no ATLAS_COMPOUND_REPO line names), and <data folder>/evals, whose runs
+    sit one folder deeper, under the plugin's name (plugin None). Never through a link."""
+    found = {}
+    for root in repos(env, path):
+        for plugin in sorted(catalog(root)):
+            for folder in private_dirs(root, plugin, "evals", env=env, path=path):
+                found.setdefault(folder, plugin)
+    held = state_dir() / "repos"
+    if held.is_dir() and not held.is_symlink():
+        for base in sorted(held.iterdir()):
+            if base.is_dir() and not base.is_symlink():
+                for plugin in sorted(base.iterdir()):
+                    folder = plugin / "evals"
+                    if PLUGIN.match(plugin.name) and not plugin.is_symlink() and folder.is_dir() and not folder.is_symlink():
+                        found.setdefault(folder, plugin.name)
+    found.setdefault(data_dir(env, path, create=False) / "evals", None)
+    return [(plugin, folder) for folder, plugin in found.items()]
+
+
 def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
     """<private base>/<plugin>/<parts...>: the one folder that holds what the loop produces for a
     plugin (feedback entries, eval runs), private_base() above. `plugin` is the plugin's name, or

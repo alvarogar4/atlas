@@ -2434,6 +2434,20 @@ def results_paths(tmp, repo, base, env):
     check((result.returncode != 0, "holds a run of another checkout" in result.stderr, agents.load_json(made / "manifest.json")["checkout"],
            set((repo / "plugins/pier-notes/.compound").rglob("*")) != kept),
           (True, True, str(fork), False), f"a retry that names another checkout is refused, and the run keeps its own: {result.stderr[-400:]}")
+    # A --repo the config does not name: the run goes to the state folder, analytics lists that folder, and once the
+    # checkout is configured a resume by id still finds it there (one list of run folders for all three).
+    config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
+    result = subprocess.run(cmd + ["--repo", fork], cwd=tmp, env=env, capture_output=True, text=True)
+    held = [p for p in (cc.state_dir() / "repos").glob("fork-repo-*/pier-notes/evals")]
+    made, = held[0].joinpath("box-a").iterdir()
+    sys.path.insert(0, str(HERE.parents[1] / "analytics" / "tools"))
+    import query
+    check((result.returncode, len(held), (PLUGIN, held[0]) in cc.eval_roots(), any(p["folder"] == held[0] and p["depth"] == 2 for p in query.sources()["evals"])),
+          (0, 1, True, True), f"a run of an unconfigured --repo lands in the state folder, and analytics reads that folder: {result.stderr[-300:]}")
+    config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_COMPOUND_REPO={fork}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
+    result = subprocess.run(cmd + ["--repo", fork, "--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, result.stderr.count("Starting ")), (0, 2), f"--resume finds it there once the checkout is configured: {result.stderr[-300:]}")
+    shutil.rmtree(held[0].parent.parent)
     shutil.rmtree(fork)
     config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
     # The configured source itself as a path version: the

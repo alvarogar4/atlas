@@ -1087,9 +1087,17 @@ def default_out(plugin, suite=None, run_id=None, checkout=None):
         if Path(run_id).name != run_id or run_id in (".", ".."):
             raise ValueError(f"Not a run id: {run_id}")
         folder = results_root(plugin, False, checkout) / run_id
-        if not folder.is_dir():
+        if folder.is_dir():
+            return folder
+        # Not in the measured checkout's folder: any folder that holds eval runs (cc.eval_roots), such
+        # as the state folder's runs of a --repo that was not configured then.
+        found = {place.resolve(): place for name, root in cc.eval_roots() if name in (plugin, None)
+                 if (place := root.joinpath(*([] if name else [cc.safe_name(plugin)]), cc.machine(), run_id)).is_dir()}
+        if len(found) > 1:
+            raise ValueError(f"Run {run_id} is in more than one folder: {', '.join(map(str, found.values()))}. Pass --repo")
+        if not found:
             raise ValueError(f"No run {run_id} at {folder}")
-        return folder
+        return next(iter(found.values()))
     root = results_root(plugin, True, checkout)
     for _ in range(50):
         folder = root / f"{time.strftime('%Y-%m-%d-%H%M%S')}-{suite}-{secrets.token_hex(2)}"

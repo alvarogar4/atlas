@@ -277,20 +277,18 @@ def sources() -> dict:
     try:
         data = cc.data_dir(env=False, create=False)
         logs = cc.log_root(env=False)  # where the log hook writes: it reads the file only, and never a checkout's folder
-        runs = cc.data_dir(create=False)  # where the eval writer puts runs of an unconfigured plugin: an exported value counts
         plugins = cc.plugins()
         repos = cc.repos()
         machine = cc.machine(env=False)  # as the log hook reads it: an ATLAS_MACHINE exported in a shell is not this machine's tag
+        # Runs sit in the private folder of the checkout they measured: every checkout that lists a
+        # plugin is read, not only the first (two clones of one marketplace each keep their own runs),
+        # with the folder from before it was configured, the state folder's runs of a --repo no line
+        # names, and the data folder's runs of a plugin with no configured source (one folder deeper):
+        # the list the eval writer and its resume use too (an exported value counts).
+        roots = cc.eval_roots()
     except cc.ConfigError as exc:
         raise Stop(f"The Atlas config cannot be used: {exc}") from exc
-    # Runs sit in the private folder of the checkout they measured: every checkout that lists a
-    # plugin is read, not only the first (two clones of one marketplace each keep their own runs).
-    # A checkout has the private folder in use and may have another, from before it was configured
-    # (the state folder) or before it became one plugin (.compound/.local): both are read.
-    evals = {folder: plugin for root in repos for plugin in sorted(cc.catalog(root))
-             for folder in cc.private_dirs(root, plugin, "evals")}
-    evals = [dict(plugin=plugin, place="plugin", folder=folder, depth=2) for folder, plugin in evals.items()]
-    evals.append(dict(plugin=None, place="data", folder=runs / "evals", depth=3))  # runs of a plugin with no configured source
+    evals = [dict(plugin=plugin, place="plugin" if plugin else "data", folder=folder, depth=2 if plugin else 3) for plugin, folder in roots]
     # Entries sit in the private folders of each checkout: about the checkout as a whole in its
     # own folder, about a plugin in the plugin's, for every checkout that lists it (the feedback
     # tool may write to any of them). Two checkouts with one folder name share it: listed once.
