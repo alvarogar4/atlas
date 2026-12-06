@@ -49,7 +49,7 @@ Ways to cut a run: fewer agents (`--agents claude`), a cheaper model for a first
 
 Run it in the background for anything beyond a few trials, and note the results folder it prints. Every new run gets a folder of its own. When the run hides paths of the workspace, its first lines say where they are held (`<results>/hidden/`).
 
-The run starts with the smoke checks. Each agent, on each version, must load one skill of the plugin from the version under test and from nowhere else, and on `none` must find no such skill. A plugin with no skill is checked in Claude Code by the CLI's own plugin list. **A failed smoke check is the finding.** That agent and version is skipped: its trials are recorded as `skipped`, and the run still ends `complete`, with the gate failed. Do not work around it with `--skip-smoke`: read the answer in `raw/smoke/`, fix what leaked (usually an installed copy or a user-level skill with the same name) and start again.
+The run starts with the smoke checks. Each agent, on each version, must load one skill of the plugin from the version under test (it repeats a marker the harness writes into that copy), and on `none` must load no such skill. A plugin with no skill is checked in Claude Code by the CLI's own plugin list. **A failed smoke check is the finding.** That agent and version is skipped: its trials are recorded as `skipped`, and the run still ends `complete`, with the gate failed. Do not work around it with `--skip-smoke`: read the answer in `raw/smoke/`, fix what leaked (usually an installed copy or a user-level skill with the same name) and start again.
 
 ### 4. Watch
 

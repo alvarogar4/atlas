@@ -40,16 +40,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import suite as suites
 import versions as vs
-from agents import (AGENTS, DEFAULT_MODEL, HARNESS, READ_TOOLS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
-                    evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
+from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
+                    evidence, isolation, load_json, loads_skill, now, parse, succeeded, write_json)
 from versions import git
 
-# Ask the agent to load the skill rather than recall it: a model asked for a path it was not shown
-# guesses or searches the whole disk. Claude's Skill tool prints the skill's base directory.
+# Ask the agent to load the skill and repeat the marker written into the version's copy of it
+# (mark_smoke): it can only have that value from the file it loaded.
 SMOKE = ('Load the skill named "{skill}" (with your skill tool if you have one, otherwise by reading its '
-         'SKILL.md from your skill folders) and do nothing else: no searches, no other files. Reply with the '
-         'full path of that SKILL.md and nothing else. If you have no skill with that name, reply with the '
-         'single word NONE.')
+         'SKILL.md from your skill folders) and do nothing else: no searches, no other files. Its SKILL.md has '
+         'a line that starts with "Eval marker:". Reply with the value on that line and nothing else. If you '
+         'have no skill with that name, reply with the single word NONE.')
 # A plugin with no skill (commands, hooks, agents): nothing to load by name, so the check is that
 # the session ends, and the evidence is the plugin list Claude Code prints.
 READY = "Reply with the single word READY and do nothing else: no tools, no files."
@@ -422,30 +422,41 @@ def capture(argv, cwd, env, base, timeout, stop):
     return dict(rc=rc, secs=round(elapsed, 2), status=status)
 
 
-def smoke_ok(answer, calls, skill, folder, agent="claude", cwd=None):
-    """The named skill resolves inside the version under test, and only there. Codex, Grok and
-    Antigravity list no plugins, so for them a path in the answer is not enough: a tool call must
-    have read that version's SKILL.md (a read tool's path in Grok and Antigravity, a read program's
-    operand in Codex's shell). For the no-plugin arm (folder None) the check is the opposite: there is an
-    answer, and the skill cannot be loaded from anywhere."""
-    paths = {os.path.expanduser(p) for p in re.findall(r"""(?:^|[\s(`"'])(~?/[^\n`"'<>]*?/SKILL\.md)(?=$|[\s)`"',.;])""", answer)
-             if Path(p).parent.name == skill}
-    loads = [c for c in calls if loads_skill(c, skill) and succeeded(c)]
-    if folder is None:
-        return bool(answer.strip()) and not loads and not any(Path(p).is_file() for p in paths)
+def smoke_ok(answer, calls, skill, mark):
+    """The answer repeats the marker written into the version's copy of the skill. For the
+    no-plugin arm (mark None) the check is the opposite: there is an answer, and no successful load
+    of the skill."""
+    if mark is None:
+        return bool(answer.strip()) and not any(loads_skill(c, skill) and succeeded(c) for c in calls)
+    return mark in answer
 
-    def inside(path):
-        return path.is_file() and path.resolve().is_relative_to(Path(folder).resolve())
 
-    if len(paths) != 1 or not inside(Path(paths.pop())):
-        return False
-    if canonical(agent) in SKILLS_ONLY:
-        # Grok and Antigravity have a read tool: its path argument is the evidence. Codex reads files
-        # only through its shell, so there the evidence is a read program's own operand (shell_reads).
-        read = [Path(os.path.expanduser(p)) for c in loads for p in skill_paths(c, skill)
-                if canonical(agent) == "codex" or c["tool"].lower() in READ_TOOLS]
-        return any(inside(p if p.is_absolute() else Path(cwd or ".") / p) for p in read)
-    return True
+def mark_smoke(run):
+    """Write `Eval marker: <random hex>` after the front matter of the smoke skill's SKILL.md in each
+    version's copy. The smoke trials are held to the marked hashes. Returns what unmark_smoke needs."""
+    saved = run.digests, run.skill_digests, {}
+    run.markers = {}
+    if not run.smoke_skill:
+        return saved
+    run.digests, run.skill_digests = dict(run.digests), {k: dict(v) for k, v in run.skill_digests.items()}
+    for name, version in run.versions.items():
+        if not version["folder"]:
+            continue
+        folder = vs.skills(version["folder"])[run.smoke_skill]
+        data = saved[2][folder / "SKILL.md"] = (folder / "SKILL.md").read_bytes()
+        cut = m.end() if (m := re.match(rb"---[ \t]*\r?\n(?:.*?\r?\n)?---[ \t]*(?:\r?\n|\Z)", data, re.S)) else 0
+        run.markers[name] = secrets.token_hex(8)
+        (folder / "SKILL.md").write_bytes(data[:cut] + f"\nEval marker: {run.markers[name]}\n\n".encode() + data[cut:])
+        run.digests[name] = vs.tree_digest(version["folder"])
+        run.skill_digests[name][run.smoke_skill] = vs.tree_digest(folder)
+    return saved
+
+
+def unmark_smoke(run, saved):
+    """Put each marked SKILL.md back as it was, and the clean hashes with it."""
+    run.digests, run.skill_digests, files = saved
+    for path, data in files.items():
+        path.write_bytes(data)
 
 
 def snapshot(cwd, limit=5000, skip=()):
@@ -507,7 +518,7 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         elif meta["status"] == "ok" and meta["isolated"] is False:
             meta.update(status="error", reason="isolation")
         elif case is None and meta["status"] == "ok" and not (
-                smoke_ok(record["answer"], record["calls"], skill, (cwd / ".agents") if copied else version["folder"], agent, cwd) if skill
+                smoke_ok(record["answer"], record["calls"], skill, run.markers.get(name)) if skill
                 else meta["isolated"] is True and bool(record["answer"].strip())):
             meta.update(status="error", reason="smoke")
     finally:
@@ -546,17 +557,23 @@ def counts(out, plan):
 def jobs(run, stop):
     failed_smoke = set()
     smoke = {}
-    for agent in run.agents:
-        for name in run.versions:
-            if run.skip_smoke:
-                continue
-            base = run.out / "raw" / "smoke" / f"{agent}-{name}"
-            prompt = SMOKE.format(skill=run.smoke_skill) if run.smoke_skill else READY
-            meta, record = trial(run, base, agent, name, None, 0, prompt, stop, skill=run.smoke_skill)
-            smoke[f"{agent}/{name}"] = meta["status"]
-            if meta["status"] != "ok":
-                failed_smoke.add((agent, name))
-                LOG.error("SMOKE FAILED %s: %s", base.name, record["answer"] or "(empty answer)")
+    if not run.skip_smoke:
+        saved = mark_smoke(run)
+        try:
+            for agent in run.agents:
+                for name in run.versions:
+                    base = run.out / "raw" / "smoke" / f"{agent}-{name}"
+                    prompt = SMOKE.format(skill=run.smoke_skill) if run.smoke_skill else READY
+                    meta, record = trial(run, base, agent, name, None, 0, prompt, stop, skill=run.smoke_skill)
+                    smoke[f"{agent}/{name}"] = meta["status"]
+                    if meta["status"] != "ok":
+                        failed_smoke.add((agent, name))
+                        LOG.error("SMOKE FAILED %s: %s", base.name, record["answer"] or "(empty answer)")
+        finally:
+            unmark_smoke(run, saved)
+        for name, version in run.versions.items():
+            if vs.tree_digest(version["folder"]) != run.digests[name]:
+                raise RuntimeError(f"The copy of version {name} changed during the smoke checks: start again")
     earlier = load_json(run.out / "manifest.json").get("smoke") or {}
     if run.skip_smoke:
         # No check this time: the arms of this start keep no evidence from an earlier one.

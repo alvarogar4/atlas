@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import random
 import re
 import shutil
@@ -979,58 +980,33 @@ def config_checks(tmp, new):
     with patch.object(run.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "codex-cli 9.9\n", "")) as probe:
         check((run.cli_version("codex", work / "probe"), probe.call_args.kwargs["env"]["CODEX_HOME"]), ("codex-cli 9.9", str(work / "probe")),
               "the Codex version is read with a throwaway home")
+    # The smoke check: the answer repeats the marker written after the front matter of the version's copy of the skill.
+    skill_md = new["folder"] / "skills/tally/SKILL.md"
+    clean = skill_md.read_bytes()
+    skill_md.write_bytes(b"---\nname: tally\n---\n# tally\n")
+    marked = SimpleNamespace(versions={"new": new, "zero": dict(kind="none", folder=None)}, smoke_skill="tally",
+                             digests={"new": vs.tree_digest(new["folder"]), "zero": None},
+                             skill_digests={"new": {k: vs.tree_digest(p) for k, p in vs.skills(new["folder"]).items()}, "zero": {}})
+    saved = run.mark_smoke(marked)
+    mark = marked.markers["new"]
+    check((sorted(marked.markers), len(mark), skill_md.read_bytes(), marked.digests["new"] == vs.tree_digest(new["folder"]) != saved[0]["new"],
+           marked.skill_digests["new"]["tally"] == vs.tree_digest(skill_md.parent)),
+          (["new"], 16, f"---\nname: tally\n---\n\nEval marker: {mark}\n\n# tally\n".encode(), True, True),
+          "a random marker after the front matter of the version's copy; the smoke trials are held to the marked hashes")
+    check(run.smoke_ok(mark, [], "tally", mark), True, "the marker comes back: the skill was loaded from the version")
+    for answer in (str(home / ".agents/skills/tally/SKILL.md"), "NONE", "", "0123456789abcdef"):
+        check(run.smoke_ok(answer, [], "tally", mark), False, f"no marker in {answer!r}")
+    run.unmark_smoke(marked, saved)
+    check((skill_md.read_bytes(), marked.digests["new"] == vs.tree_digest(new["folder"])), (b"---\nname: tally\n---\n# tally\n", True),
+          "the copy is put back, with its clean hash")
+    skill_md.write_bytes(clean)
+    # The no-plugin arm has no marker: an answer, and no successful load of the skill.
     linked = home / ".agents/skills/tally/SKILL.md"
-    check(run.smoke_ok(str(linked), [], "tally", new["folder"]), True, "isolated skill")
-    # Codex and Grok list no plugins: a path in the answer is not enough, a tool call must have read the version's SKILL.md.
-    (home / "trial").mkdir()
-    for agent, tool, text in [("codex", "command_execution", f"/bin/zsh -lc 'cat {linked}'"), ("grok", "read_file", json.dumps(dict(target_file=str(linked)))),
-                              ("codex", "command_execution", "cat ../.agents/skills/tally/SKILL.md")]:
-        check(run.smoke_ok(str(linked), [], "tally", new["folder"], agent, home / "trial"), False, f"{agent}: a path with no tool call is no evidence")
-        check(run.smoke_ok(str(linked), [call(tool, text, exit_code=0)], "tally", new["folder"], agent, home / "trial"), True, f"{agent}: a read of the version's SKILL.md")
-    check(run.smoke_ok(str(linked), [call("command_execution", f"ls {linked}", exit_code=0)], "tally", new["folder"], "codex", home / "trial"), False,
-          "codex: a listing of the path reads nothing")
-    check(run.smoke_ok(str(linked), [call("command_execution", f"cat {linked}", exit_code=1)], "tally", new["folder"], "codex", home / "trial"), False,
-          "codex: a read that failed")
-    check(run.smoke_ok(str(linked), [call("command_execution", f"cat {tmp}/repo/skills/tally/SKILL.md", exit_code=0)], "tally", new["folder"], "codex", home / "trial"), False,
-          "codex: a read of another copy")
-    # Only a real read counts: not a comment, an output redirection, sed's script, another program's quoted text, or a word
-    # beside a read tool's own path. Grok and Antigravity have a read tool: a shell line is no evidence there.
-    for agent, tool, text in [
-            ("codex", "command_execution", f"cat /dev/null # {linked}"), ("codex", "command_execution", f"cat /dev/null > {linked}"),
-            ("codex", "command_execution", f"sed -n '{linked}' /dev/null"), ("codex", "command_execution", f"python3 -c 'print(\"{linked}\")'"),
-            ("codex", "command_execution", f"head -n 1 /dev/null; echo {linked}"), ("codex", "command_execution", f"cat /dev/null\necho {linked}"),
-            ("codex", "command_execution", f"cat /dev/null 2>&1 >{linked}"), ("codex", "command_execution", f"/bin/zsh -lc 'cat /dev/null # {linked}'"),
-            ("codex", "command_execution", f"true || cat {linked}"), ("codex", "command_execution", f"cat <<< {linked}"),
-            ("codex", "command_execution", f"cat <<'EOF'\ncat {linked}\nEOF"), ("codex", "command_execution", f"cat <<EOF\n{linked}\nEOF"),
-            ("codex", "command_execution", f"false && cat {linked} || true"), ("codex", "command_execution", f"cd / && cat {linked}; true"),
-            ("codex", "command_execution", f"/bin/bash -lc 'true || cat {linked}'"),
-            ("grok", "run_terminal_command", f"cat {linked}"), ("antigravity", "run_command", f"cat {linked}"),
-            ("grok", "read_file", json.dumps(dict(target_file="/dev/null", note=str(linked))))]:
-        check(run.smoke_ok(str(linked), [call(tool, text, exit_code=0)], "tally", new["folder"], agent, home / "trial"), False,
-              f"{agent}: no read of the file in {text!r}")
-    for text in [f"cat < {linked}", f"cd {linked.parent.parent} && sed -n 1,80p tally/SKILL.md", f"head -n 5 {linked} 2>/dev/null | tail -1",
-                 f"sed -e 1p -- {linked}", f"true; cat {linked}", f"false || true; cat {linked}"]:
-        check(run.smoke_ok(str(linked), [call("command_execution", text, exit_code=0)], "tally", new["folder"], "codex", home / "trial"), True,
-              f"codex: a read of the version's SKILL.md in {text!r}")
-    check(run.smoke_ok(str(linked), [call("read_file", json.dumps(dict(Path=str(linked))), exit_code=0)], "tally", new["folder"], "antigravity",
-                       home / "trial"), True, "antigravity: its read tool on the version's SKILL.md")
-    check(run.smoke_ok("", [], "tally", None), False, "no plugin: an empty answer is no evidence of anything")
-    stray = tmp / "home/.agents/skills/tally"
-    stray.mkdir(parents=True)
-    (stray / "SKILL.md").write_text("# a loose copy\n")
-    check(run.smoke_ok("~/.agents/skills/tally/SKILL.md", [], "tally", None), False, "no plugin, yet a copy in the user's own skill folder answers")
-    shutil.rmtree(tmp / "home/.agents")
-    check(run.smoke_ok("~/.agents/skills/tally/SKILL.md", [], "tally", None), True, "no plugin: a home path that does not exist is a guess")
-    check(run.smoke_ok(f"`{linked}`", [], "tally", new["folder"]), True, "path in backticks")
-    check(run.smoke_ok(str(tmp / "repo/skills/tally/SKILL.md"), [], "tally", new["folder"]), False, "leaked skill: the decoy outside the plugin")
-    check(run.smoke_ok(str(linked) + "\n" + str(tmp / "repo/skills/tally/SKILL.md"), [], "tally", new["folder"]), False, "two skills")
-    check(run.smoke_ok(str(home / ".agents/skills/berth-log/SKILL.md"), [], "tally", new["folder"]), False, "another skill of the plugin")
-    check(run.smoke_ok("NONE", [], "tally", new["folder"]), False, "a version that cannot load its skill")
     check(run.smoke_ok("NONE", [], "tally", None), True, "no plugin: nothing to load")
+    check(run.smoke_ok("", [], "tally", None), False, "no plugin: an empty answer is no evidence of anything")
     check(run.smoke_ok("NONE", [call("Skill", '{"skill":"tally"}', error=True)], "tally", None), True, "no plugin: a refused load")
-    check(run.smoke_ok(str(linked), [], "tally", None), False, "no plugin, yet the skill is on disk for the agent")
     check(run.smoke_ok("NONE", [call("Skill", '{"skill":"pier-notes:tally"}')], "tally", None), False, "no plugin, yet the skill loaded")
-    check(run.smoke_ok("/nowhere/tally/SKILL.md", [], "tally", None), True, "no plugin: a path that does not exist is a guess")
+    check(run.smoke_ok("NONE", [call("command_execution", f"cat {linked}", exit_code=0)], "tally", None), False, "no plugin, yet Codex read the skill")
     run.erase(work)
     check((work.exists(), (tmp / "home/.grok").exists()), (False, False), "work area and both homes gone; nothing in the user's home")
 
@@ -1309,17 +1285,21 @@ if (gate / "hang").exists():
 loaded = [] if plugin_dir == "None" else [dict(name=plugin, path=plugin_dir, source=plugin + "@inline")]
 calls = []  # (tool, input, output) in Claude Code's terms; shell commands for the other two
 answer = "Both screens run v2.1.4. areas/log/2030-03-11.md"
+if plugin_dir != "None" and not prompt.startswith("Load the skill"):
+    assert not [p for p in Path(plugin_dir).rglob("SKILL.md") if "Eval marker" in p.read_text()], "the trials get the version as it is"
 if prompt.startswith("Load the skill"):
     assert here() == [], "a fresh working folder"
     skill = prompt.split('"')[1]
-    path = str((Path.cwd() if agent == "antigravity" else Path.cwd().parent) / ".agents/skills" / skill / "SKILL.md")
-    answer = "NONE" if plugin_dir == "None" else path
-    if plugin_dir != "None" and agent != "claude" and not (gate / "unread").exists():
-        # Codex reads with its shell; Grok and Antigravity with their read tool.
-        calls.append(("Bash", "cat " + path, "# skill") if agent == "codex" else
-                     ("read_file", dict(target_file=path) if agent == "grok" else dict(Path=path), "# skill"))
+    path = (Path(plugin_dir) / "skills" if agent == "claude" else (Path.cwd() if agent == "antigravity" else Path.cwd().parent) / ".agents/skills") / skill / "SKILL.md"
+    answer = "NONE" if plugin_dir == "None" else str(path)
+    if plugin_dir != "None" and not (gate / "unread").exists():
+        # The marker, from the file the agent loaded. Codex reads with its shell; Grok and Antigravity with their read tool.
+        answer = path.read_text().split("Eval marker: ")[1].split()[0]
+        if agent != "claude":
+            calls.append(("Bash", f"cat {path}", "# skill") if agent == "codex" else
+                         ("read_file", dict(target_file=str(path)) if agent == "grok" else dict(Path=str(path)), "# skill"))
     if (gate / "smoke").exists() and version == "pr":
-        answer = f"/tmp/foreign/{skill}/SKILL.md"
+        answer = "0123456789abcdef"
 elif prompt.startswith("Reply with the single word READY"):
     answer = "READY"
     if (gate / "unlisted").exists():
@@ -1866,7 +1846,7 @@ def killed_run(tmp, base, env, cases, gate):
     after = agents.load_json(dead / "manifest.json")
     check((result.returncode, result.stderr.count("Starting "), sorted(after["agents"]), after["planned"], after["counts"], after["complete"], after["primary"]),
           (0, 1, ["claude", "codex", "grok"], 3, dict(ok=3), True, "codex"), f"an agent added to a finished run: {result.stderr}")
-    # A smoke check on Codex and Grok needs a tool call that read the version's SKILL.md: a path in the answer is not enough.
+    # A smoke check needs the marker from the version's SKILL.md: a path in the answer is not enough.
     (gate / "unread").touch()
     for rc, smoke in [(1, "error"), (0, "ok")]:
         result = subprocess.run(base + ["--cases", FIX / "content-cases.json", "--only-cases", "n01", "--reps", "1", "--versions", "new=ref:HEAD",

@@ -87,11 +87,12 @@ The agents' environment is yours without any `ATLAS_*` variable and without the 
 
 ### The smoke check
 
-Before any trial, each agent on each version is asked to load one named skill and reply with the path of its `SKILL.md`. The check passes when:
+Before any trial, each agent on each version is asked to load one named skill and repeat a marker from it. The harness writes `Eval marker: <random hex>` after the front matter of that skill's `SKILL.md` in the version's copy, a new value for each version on each start, and puts the file back as it was when the smoke checks end, before any trial. The check passes when:
 
-- one path comes back, and it resolves inside the version under test;
-- on Codex, Grok and Antigravity, which list no plugins, a tool call also read that file. A path in the answer alone is not evidence. In Grok and Antigravity the evidence is their read tool with that file as its path; a shell command does not count there. Codex reads files only through its shell, so there it is a command that prints the file (`cat`, `head`, `tail`, `less`, `more`, `bat`, `nl`, `sed`) with the file as one of its own operands, the line split as the shell splits it: a comment, an output redirection's target, `sed`'s script, an option's value or the text of another program (`echo`, `perl -e`) is no read. A read tool or command that failed does not count;
-- for `none`, the opposite holds: there is an answer, no skill was loaded, and no path that exists came back (a path under `~` counts).
+- the answer holds that version's marker, which the agent can only have from the file it loaded;
+- for `none`, there is an answer and no skill was loaded.
+
+A smoke check's copy is held to its marked hash. The hash the run records for a version, and resumes with, is the clean one.
 
 A plugin with no skill (commands, hooks or agents only) is checked in Claude Code by the CLI's own plugin list: the check passes when the list names the plugin from the version's folder, and for `none` when it does not name it.
 
