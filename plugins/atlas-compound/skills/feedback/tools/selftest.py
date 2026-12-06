@@ -301,7 +301,7 @@ def main():
                      "mysql -u root -p mydb", "mysql -P 3306 -h db", "sshpass -p $SSHPASS ssh box", "docker login -u demo -p $TOKEN",
                      "the bypass = true flag", "compass = north", "pwd = os.getcwd()", "self.pwd = path", "Cookie: <name>=<value>",
                      "the passphrase: a phrase you pick", "passphrase: ${PASSPHRASE}", "PASS=1",
-                     "redis-cli -h db -p 6379", "mongosh --port 27017", "echo $TOKEN | docker login -u demo --password-stdin",
+                     "redis-cli -h db -p 6379", "mongosh --port 27017", 'Click Reset password "Confirm new" to finish', "echo $TOKEN | docker login -u demo --password-stdin",
                      "gh secret set NAME < key.txt", "git config set core.editor vim", "set -x PATH /usr/bin", "the password field is required",
                      "see https://api.example.com/search?q=sorting&page=2", "https://github.com/o/r?tab=readme-ov-file"]:
             check(rules(text), [], f"scrub passes: {text[:36]!r}")

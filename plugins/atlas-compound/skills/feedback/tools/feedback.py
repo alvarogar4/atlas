@@ -338,7 +338,7 @@ def one_line(text: str) -> bool:
 def render_entry(meta: dict, private: str, issue_body: str) -> str:
     keys = [k for k in FIELDS if meta.get(k) not in (None, "")] + sorted(k for k in meta if k not in FIELDS)
     head = "\n".join(f"{k}: {encode(meta[k])}" for k in keys)
-    return (f"---\n{head}\n---\n\n{redact.redact(private.strip())}\n\n## Issue as filed\n\n{BODY_BEGIN}\n{issue_body.strip()}\n"
+    return (f"---\n{head}\n---\n\n{redact.redact(private.strip(), net=False)}\n\n## Issue as filed\n\n{BODY_BEGIN}\n{issue_body.strip()}\n"
             f"{BODY_END}\n")
 
 
@@ -456,7 +456,7 @@ HARD = [
     ("secret", r"(?<![\w-])(?:mongo(?:sh|dump|restore|export|import)?\b[^\n|;&]*?[ \t]-p|redis-cli\b[^\n|;&]*?[ \t]-a"
      r"|(?:sqlcmd|zip)\b[^\n|;&]*?[ \t]-P|ldap\w{3,8}\b[^\n|;&]*?[ \t]-w)[ \t]*['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`]+",
      "a password given to a short flag"),
-    ("secret", r"(?i)(?<![\"'\w])(?:password|identified[ \t]+by)(?:[ \t]+|[ \t]*\([ \t]*)['\"]" + NO_PLACEHOLDER + r"[^'\"\n]{4,}['\"]", "a password in SQL"),
+    ("secret", r"(?i)\b(?:(?:role|user)\b[^'\"\n;]{0,80}\bpassword[ \t]+|identified[ \t]+by[ \t]+|password[ \t]*\([ \t]*)['\"]" + NO_PLACEHOLDER + r"[^'\"\n]{4,}['\"]", "a password in SQL"),
     ("secret", r"(?i)(?:--password-stdin|--with-token|\bgh[ \t]+secret[ \t]+set\b[^<\n]*|\bchpasswd\b[^<\n]*)[ \t]*<<<[ \t]*['\"]?"
      + NO_PLACEHOLDER + r"[^\s'\"`]+|\b(?:echo|printf)[ \t]+['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`|]+['\"]?[ \t]*\|[^|\n]*"
      r"(?:--password-stdin|--with-token|\bsudo\b[^|\n]*[ \t]-S\b|\bchpasswd\b)", "a secret given on standard input"),
