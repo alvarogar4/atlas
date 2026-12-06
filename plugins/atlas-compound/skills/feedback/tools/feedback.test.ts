@@ -980,7 +980,7 @@ describe("push", () => {
         git(market, "config", "--replace-all", "remote.origin.url", "git@github.com:example-owner/market.git");
         rmSync(rules, { force: true });
       }
-      git(market, "config", "remote.origin.pushurl", "git@github.com:example-owner/market.git"); // the same address: sent
+      git(market, "config", "remote.origin.pushurl", "git@github.com:example-owner/market.git");
       expect([push(["--entry", pending]).code, sent().length]).toEqual([0, 1]);
     } finally {
       spawnSync("git", ["-C", market, "config", "--unset-all", "remote.origin.pushurl"], { env });
