@@ -33,18 +33,13 @@ To get the real paths, run this on each machine. It prints the data folder, the 
 "{SKILL_DIR}/tools/pull.sh" server:Code/tool-shed/.compound/.local/demo-plugin/evals/server ~/Code/tool-shed/.compound/.local/demo-plugin/evals
 ```
 
-The first argument is the other machine's folder, the one named after its tag: `host:path` copies over `ssh`, a plain path copies from this computer. The second is the folder on this machine that holds one folder per machine, one of the folders `--paths` lists. The tool runs `rsync -a --update --no-links --no-devices --no-specials` from the first into `<second>/<tag>/`, by the real path of that folder, and prints the files that arrived. Only regular files and folders are copied: a link, a device or a named pipe on the other side stays there. `--dry-run` shows what would arrive and copies nothing. Run it again later: only what is new or has grown is copied, and a file that is newer here than on the other side is kept.
+The first argument is the other machine's folder, the one named after its tag: `host:path` copies over `ssh`, a plain path copies from this computer. The second is the folder on this machine that holds one folder per machine, one of the folders `--paths` lists. The tool runs `rsync -a --update --no-links --no-devices --no-specials` from the first into `<second>/<tag>/` and prints the files that arrived. Only regular files and folders are copied: a link, a device or a named pipe on the other side stays there. `--dry-run` shows what would arrive and copies nothing. Run it again later: only what is new or has grown is copied, and a file that is newer here than on the other side is kept.
 
 It refuses:
 
 - any `rsync` option, so there is never a `--delete`;
-- a source in `rsync`'s daemon syntax (`host::path`, `rsync://`);
-- a source whose last folder is this machine's own tag, or is not a tag at all. This machine's tag is the one in the Atlas config file (or the random one in the state folder's `machine-id`), as the log hook reads it; with no tag in the config, the tag that earlier versions made from the host name counts as this machine's too;
-- a shell that exports an `ATLAS_MACHINE` other than the config file's: the feedback and eval tools run from that shell write this machine's records under the exported tag. Unset it, or set the same tag in the config file;
-- a local source with a link anywhere in its path: give its real path;
-- a local folder that analytics does not read, that is itself one machine's folder, or that is reached through a link below the data folder, a checkout's root (a `.compound/.local` that is a link to a shared folder too) or the state folder;
-- a tag folder here that is a link, or that is not yours;
-- inside a git checkout (a checkout's `.compound/.local/`, or a data or state folder placed in one), a tag folder that git does not ignore or that holds a file git tracks (also one deleted from the disk, which the copy would bring back);
+- a source whose last folder is this machine's own tag (the one in the Atlas config file, as the log hook reads it), or is not a tag at all;
+- a local folder that analytics does not read, or that is itself one machine's folder;
 - two sides that are not the same kind of folder (a source under `logs/` into a local `evals/`).
 
 ## The same by hand

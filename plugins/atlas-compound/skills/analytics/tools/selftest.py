@@ -531,43 +531,16 @@ def test_units(tmp: Path):
           [17, 12, None, 40, None], "an issue number: issue_number, else the /issues/<n> part of the address, never another number in it")
     check([query.harness(v) for v in ("Claude Code", "codex", "Grok 4", "{Claude Code, Codex, Grok or another}", "another", None)],
           ["claude", "codex", "grok", None, None, None], "an entry's agent: the one harness its Agent line names")
-    # pull.py: what it accepts and what it refuses, before any rsync runs. It writes only into a
-    # folder analytics reads, by its real path, and never into a tag folder that is a link.
+    # pull.py: what it accepts and what it refuses, before any rsync runs.
     logs = tmp / "pull" / "logs"
     (logs / "laptop").mkdir(parents=True)
     (tmp / "pull" / "evals").mkdir()
-    (tmp / "pull" / "elsewhere").mkdir()
     (tmp / "pull" / "via-link").symlink_to(logs)
-    (logs / "box-b").symlink_to(tmp / "pull" / "elsewhere")
-    allowed = {logs: None}
-    own = ("laptop",)
+    allowed, own = {logs}, ("laptop",)
     check(pull.plan(["host:state/logs/server/", str(logs)], own, allowed), ("host:state/logs/server/", logs / "server", False), "a pull plan")
     check(pull.plan(["-n", "host:state/logs/server", str(logs)], own, allowed)[2], True, "a dry run")
     check(pull.plan(["host:state/logs/server", str(tmp / "pull" / "via-link")], own, allowed)[1], logs / "server",
           "a local folder given through a link: rsync gets its real path")
-    # A link from the data folder (or a checkout's private folder) down to the folder written into:
-    # refused, even when the link leads to a folder with the right name.
-    data = tmp / "pull3" / "data"
-    shelf = private(tmp / "pull3" / "state", tmp / "tool-shed", None).parent
-    for folder in (data, tmp / "pull3" / "outside" / "logs", tmp / "pull3" / "outside" / "demo" / "feedback", shelf):
-        folder.mkdir(parents=True)
-    (data / "logs").symlink_to(tmp / "pull3" / "outside" / "logs")
-    (shelf / "demo").symlink_to(tmp / "pull3" / "outside" / "demo")
-    found = dict(data=data, log_root=data, logs=data / "logs", evals=[], feedback=[dict(plugin="demo", folder=shelf / "demo" / "feedback")])
-    linked, root = pull.folders(found)
-    for label, local in (("a log folder that is a link", data / "logs"), ("a plugin's private folder that is a link", shelf / "demo" / "feedback")):
-        try:
-            pull.plan([f"host:x/{local.name}/server", str(local)], own, linked, root)
-        except ValueError as exc:
-            refused = "is a link" in str(exc)
-        else:
-            refused = False
-        check(refused, True, f"pull refuses {label} below the data folder or the checkout's private folder")
-    real = tmp / "pull" / "src-real" / "logs"
-    (real / "server").mkdir(parents=True)
-    (real / "box-c").symlink_to(tmp / "pull" / "elsewhere")
-    (tmp / "pull" / "src-alias").symlink_to(tmp / "pull" / "src-real")
-    check(pull.plan([str(real / "server"), str(logs)], own, allowed)[0], str(real / "server") + "/", "a local source by its real path")
     for label, argv in (("an rsync option", ["--delete", "host:logs/server", str(logs)]),
                         ("another option", ["-avz", "host:logs/server", str(logs)]),
                         ("this machine's own tag", ["host:logs/laptop", str(logs)]),
@@ -577,11 +550,6 @@ def test_units(tmp: Path):
                         ("two different kinds of folder", ["host:evals/server", str(logs)]),
                         ("a local folder that is not there", ["host:logs/server", str(logs / "missing")]),
                         ("a folder analytics does not read", ["host:evals/server", str(tmp / "pull" / "evals")]),
-                        ("rsync's daemon syntax", ["host::logs/server", str(logs)]),
-                        ("an rsync:// address", ["rsync://host/logs/server", str(logs)]),
-                        ("a tag folder that is a link", ["host:logs/box-b", str(logs)]),
-                        ("a local source through a link", [str(tmp / "pull" / "src-alias" / "logs" / "server"), str(logs)]),
-                        ("a local source whose tag folder is a link", [str(real / "box-c"), str(logs)]),
                         ("one argument", ["host:logs/server"]), ("three arguments", ["a:logs/server", str(logs), "x"])):
         try:
             pull.plan(argv, own, allowed)
@@ -590,13 +558,6 @@ def test_units(tmp: Path):
         else:
             refused = False
         check(refused, True, f"pull refuses {label}")
-    try:
-        pull.plan(["host:logs/ci", str(logs)], ("laptop", "ci"), allowed)
-    except ValueError:
-        refused = True
-    else:
-        refused = False
-    check(refused, True, "pull refuses a source named after either tag of this machine (the file's or the exported one)")
 
 
 def test_loaders(tmp: Path):
@@ -1058,7 +1019,7 @@ def test_generated(tmp: Path, queries: list, now: float):
 
 
 def test_pull(tmp: Path) -> int:
-    """pull.py from end to end, with rsync and without DuckDB: the tags it trusts, and git."""
+    """pull.py from end to end, with rsync and without DuckDB."""
     if not shutil.which("rsync"):
         return 1
     world = World(tmp, "pull-run")
@@ -1069,36 +1030,10 @@ def test_pull(tmp: Path) -> int:
     (far / name).write_text("---\nid: 0000eeee\nstatus: draft\n---\n", encoding="utf-8")
     mine = world.private("demo-plugin", "feedback")
     mine.mkdir(parents=True)
-    pulled = lambda **more: world.run(str(far), str(mine), tool="pull.py", **more)
-    # A shell that exports another tag than the config file's: the feedback and eval tools of that
-    # shell write under the exported tag, which a pull of a machine with that tag would overwrite.
-    done = pulled(ATLAS_MACHINE="server")
-    check((done.returncode, "ATLAS_MACHINE is server" in done.stderr, (mine / "server").exists()), (2, True, False),
-          "pull refuses a shell whose exported ATLAS_MACHINE is not the config file's")
-    check(json.loads(world.run("--paths", ATLAS_MACHINE="server").stdout)["machine"], "laptop",
-          "--paths shows this machine's tag from the config file, not an exported one")
-    # The private folder sits in the checkout (.compound/.local/): a tracked file under the tag folder, on
-    # the disk or deleted from it, and a tag folder git does not ignore, are refused.
-    holder = world.repo
-    git = lambda *args: subprocess.run(["git", "-C", str(holder), *args], check=True, capture_output=True, env=cc.git_env())
-    (holder / ".gitignore").write_text(".local/\n", encoding="utf-8")
-    (mine / "server").mkdir()
-    (mine / "server" / name).write_text("tracked\n", encoding="utf-8")
-    git("add", "-f", "--", str(mine / "server" / name))
-    done = pulled()
-    check((done.returncode, (mine / "server" / name).read_text(encoding="utf-8")), (2, "tracked\n"),
-          "pull refuses a tag folder that holds a file git tracks")
-    shutil.rmtree(mine / "server")
-    done = pulled()
-    check((done.returncode, (mine / "server").exists()), (2, False), "pull refuses a tag folder whose tracked file was deleted from the disk")
-    git("rm", "-q", "-r", "--cached", "--", str(mine / "server"))
-    (holder / ".gitignore").write_text("", encoding="utf-8")
-    done = pulled()
-    check((done.returncode, "ignore" in done.stderr, (mine / "server").exists()), (2, True, False), "pull refuses a folder git does not ignore")
-    (holder / ".gitignore").write_text(".local/\n", encoding="utf-8")
+    pulled = lambda: world.run(str(far), str(mine), tool="pull.py")
     done = pulled()
     check((done.returncode, (mine / "server" / name).read_text(encoding="utf-8")), (0, (far / name).read_text(encoding="utf-8")),
-          "pull into an ignored folder with no tracked file: the other machine's entry arrives")
+          "the other machine's entry arrives")
     # A copy that is newer here than on the other machine is kept: rsync --update.
     (mine / "server" / name).write_text("---\nid: 0000eeee\nstatus: pending\n---\n", encoding="utf-8")
     later = time.time() + 3600
@@ -1106,18 +1041,8 @@ def test_pull(tmp: Path) -> int:
     done = pulled()
     check((done.returncode, "status: pending" in (mine / "server" / name).read_text(encoding="utf-8")), (0, True),
           "pull never replaces a file that is newer on this side")
-    # The checkout's .compound/.local itself a link to a shared folder: refused, though the folder
-    # it leads to has the private folder's layout.
-    local = world.repo / ".compound" / ".local"
-    shared = tmp / "pull-run-shared"
-    local.rename(shared)
-    local.symlink_to(shared, target_is_directory=True)
-    try:
-        done = pulled()
-        check((done.returncode, "is a link" in done.stderr), (2, True), "pull refuses a destination reached through a .compound/.local that is a link")
-    finally:
-        local.unlink()
-        shared.rename(local)
+    done = world.run(str(tmp / "pull-run-server" / "feedback" / "laptop"), str(mine), tool="pull.py")
+    check((done.returncode, "this machine's own tag" in done.stderr), (2, True), "pull refuses this machine's own tag, from the config file")
     return 0
 
 

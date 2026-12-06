@@ -1,6 +1,6 @@
 # What the log holds and what you can query
 
-`{SKILL_DIR}` is the `analytics` skill's folder. This file has six parts: the log record the hook writes, what is never recorded, the tables and views `{SKILL_DIR}/tools/query.sh` builds for a query, the views a plugin or you can add, what a query writes, and the limits of the checks.
+`{SKILL_DIR}` is the `analytics` skill's folder. This file has six parts: the log record the hook writes, what is never recorded, the tables and views `{SKILL_DIR}/tools/query.sh` builds for a query, the views a plugin or you can add, what a query writes, and notes on what the log can tell.
 
 ## The log record
 
@@ -166,18 +166,13 @@ A file with a line that starts with a dot (a command of the DuckDB shell) is ski
 
 Nothing in the data folders. Each query makes a private work folder in the temp folder (`atlas-analytics-...`) for the rows it loads, and DuckDB's home and temp files go there too. The folder is removed and DuckDB stopped when the query ends, also when an error, Ctrl-C or a signal ends it. A query whose DuckDB runs past `--timeout` seconds (300 by default) is stopped with status 124 and one line on stderr. `pull.sh` writes only when the user asks for a pull: it copies another machine's files with `rsync`, over `ssh` when the source names a host.
 
-## Limits
+## Notes
 
 - A line cut short by a hook that ended in the middle of its write (its 2-second deadline, the agent's own timeout) is skipped by the query.
-- The hook starts the Python 3.13 interpreter setup recorded (`ATLAS_COMPOUND_PYTHON`) by its path; with neither it nor a native build, nothing is logged.
-- The 2-second deadline starts once Python or the native hook runs: reading the config and starting Python come first, and macOS has no `timeout` command to bound them from the shell.
+- The hook starts the Python interpreter setup recorded (`ATLAS_COMPOUND_PYTHON`) by its path; with neither it nor a native build, nothing is logged.
 - Codex and Antigravity copies all log: two enabled copies log each event twice.
-- The native hook carries a lone surrogate of an event (`\ud800` in its JSON) as a code point that no text of the event or the config holds; an event that holds every one of the 786,000 unassigned and private-use code points it could use is not logged by it.
 - A Codex command sent as `bash -lc '<script>'` gives no brain lookup.
 - Keep the data folder out of every Git checkout. The hook asks git nothing: setup's `set ATLAS_COMPOUND_DATA` checks that git would not commit the folder or its `logs/` folder. After you pin a folder by hand, or change an ignore rule above it, run that `set` again.
-- A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one: no config key names the brain's collections.
-- A QMD search with no `-c`, or one whose collection has another name than the brain folder, is no lookup, even when it searched the brain: no config key names the brain's collections.
+- A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one, and a QMD search with no `-c`, or one whose collection has another name than the brain folder, is no lookup: no config key names the brain's collections.
 - Once `curl` stands in a line, the word after any later `-E` or `-U` is replaced, a later program's too (`curl … | grep -E 'a:b'` loses its pattern).
-- `pull.sh` starts `rsync` with your environment (`RSYNC_RSH` is honored). Name a pull's source as a plain path.
-- A query starts DuckDB twice: the run that reads the lock loads no rows, so it adds little.
 - Log lines, eval manifests and derived files written by an earlier version are read as they are, never rewritten to the current shape: an Antigravity stop logged then still counts as a `session_end`.
