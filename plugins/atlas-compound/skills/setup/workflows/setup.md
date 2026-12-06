@@ -58,7 +58,7 @@ Keep the list of the checkouts the user confirmed in this run: step 6 asks about
 
 ### 3. Machine tag
 
-Every record and every path carries the machine's tag, so that the data of several machines can be copied into one place without a collision. `show` prints the current tag and whether it is set or made from the host name.
+Every record and every path carries the machine's tag, so that the data of several machines can be copied into one place without a collision. `show` prints the current tag and whether it is set or the random one kept in the state folder (`machine-id`). Records and folders written under the earlier tag made from the host name keep being read as this machine's.
 
 When it is not set, propose the default from `show`, and offer a shorter one the user would recognize (`laptop`, `server`). **Stop and wait.** Then:
 

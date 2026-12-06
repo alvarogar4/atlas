@@ -20,7 +20,7 @@ The line is written by `scripts/log_hook.py`, or, when setup built it, by its na
 | --- | --- |
 | `v` | The schema version: 1 |
 | `ts` | When the hook ran, in UTC with milliseconds (`2030-01-02T03:04:05.123Z`). A tool call's record is written when the call ends |
-| `machine` | This machine's tag (`ATLAS_MACHINE`, or one made from the host name). It is in the path too |
+| `machine` | This machine's tag (`ATLAS_MACHINE`, or a random one kept in the state folder's `machine-id`). It is in the path too |
 | `agent` | `claude`, `codex`, `grok` or `antigravity`, told from the event itself |
 | `session` | The session id the agent sent, `unknown` when it sent none (an Antigravity subagent's conversation: its root conversation's id). An id is letters, digits and `_ . : -`, at most 120 characters, that no redaction rule reads as a secret (an undashed run of 32 or more hex digits counts as one): one that is not, and one the agent already spelled `odd-<n>-<hex>`, is written as `odd-<length>-<8 hex digits of its SHA-256>`, and so are `agent_id`, `sub_id` and `tool_use_id`, so joins still hold and two sessions never share a name. The file name is the id, with a short hash added when the id is longer than 64 characters or has a `:` |
 | `event` | `session_start`, `session_end`, `turn_end`, `prompt`, `tool`, `subagent_start` or `subagent_stop` |

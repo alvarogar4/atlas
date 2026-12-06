@@ -90,6 +90,7 @@ pub const READERS: &[&str] = &["awk", "bat", "cat", "head", "less", "more", "nl"
 pub const OPERATOR: &str = ";&|()\n";
 pub const HEADER_EXIT: &str = "(?:Exit code|Process exited with code)[: ]+(\\d{1,9})\\b";
 pub const MACHINE: &str = "[a-z0-9][a-z0-9_-]{0,31}\\Z";
+pub const MACHINE_ID: &str = "machine-id";
 pub static NETLOC_BAD: &[u32] = &[0x2047,0x2048,0x2049,0x2100,0x2101,0x2105,0x2106,0x2a74,0xfe13,0xfe16,0xfe55,0xfe56,0xfe5f,0xfe6b,0xff03,0xff0f,0xff1a,0xff1f,0xff20];
 pub const INSTR_FILES: usize = 16;
 pub const INSTR_READ_MAX: usize = 1048576;

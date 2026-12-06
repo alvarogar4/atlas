@@ -153,12 +153,50 @@ def main():
         cc.write_key("ATLAS_MACHINE", "box-d", path=fresh)
         check((fresh.read_text(), fresh.stat().st_mode & 0o777), ("ATLAS_MACHINE=box-d\n", 0o600), "new file is private")
 
-        # Machine tag: configured, refused when not a path segment, else from the host name.
+        # Machine tag: configured, refused when not a path segment, else a random one kept in the
+        # state folder, never the host name.
         check(cc.machine(), "box-c", "configured machine")
+        check(cc.own_machines(), ["box-c"], "a configured tag is this machine's only tag")
         cc.write_key("ATLAS_MACHINE", "Bad/Name")
         raises(cc.ConfigError, cc.machine, "a tag that is not a path segment is refused")
         cc.remove_key("ATLAS_MACHINE")
-        check(cc.machine(), cc.machine_from_hostname(), "default comes from the host name")
+        kept = tmp / "state" / "atlas" / "compound" / cc.MACHINE_ID
+        check(kept.exists(), False, "no machine id before it is needed")
+        tag = cc.machine()
+        check((bool(re.fullmatch(r"machine-[0-9a-f]{8}", tag)), kept.read_text(), kept.stat().st_mode & 0o777),
+              (True, tag + "\n", 0o600), "default: a random tag, kept private in the state folder")
+        check((cc.machine(), cc.machine(env=False)), (tag, tag), "the same tag every time")
+        check(sorted(p.name for p in kept.parent.iterdir() if p.name.startswith(f".{cc.MACHINE_ID}")), [], "no temporary file left")
+        host = cc.machine_from_hostname()
+        check(host in tag or tag in host, False, "the default tag is not the host name")
+        check(cc.own_machines(), [tag, host], "readers also take the tag made from the host name before")
+        racers = tmp / "racers"
+        racers.mkdir()
+        made = [subprocess.Popen([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import compound_config as cc; print(cc.machine())",
+                                  str(Path(cc.__file__).parent)], stdout=subprocess.PIPE, text=True,
+                                 env={**os.environ, "XDG_STATE_HOME": str(racers)}) for _ in range(8)]
+        tags = {p.communicate(timeout=60)[0].strip() for p in made}
+        check((len(tags), (racers / "atlas/compound" / cc.MACHINE_ID).read_text().strip() in tags), (1, True),
+              "eight processes making the tag at once agree on one")
+        for label, make in (("a file holding no tag", lambda: kept.write_text("Not A Tag\n")),
+                            ("an empty file", lambda: kept.write_text("")),
+                            ("a folder", lambda: kept.mkdir()),
+                            ("a named pipe", lambda: os.mkfifo(kept))):
+            kept.unlink()
+            make()
+            raises(cc.ConfigError, cc.machine, f"{label} in place of the machine id: refused, not replaced")
+            check(kept.exists() or kept.is_dir(), True, f"{label} is left as it is")
+            if kept.is_dir():
+                kept.rmdir()
+                kept.touch()
+        kept.unlink()
+        if os.geteuid() != 0:
+            kept.parent.chmod(0o500)
+            try:
+                raises(cc.ConfigError, cc.machine, "a state folder that cannot be written: a config error, not a crash")
+            finally:
+                kept.parent.chmod(0o700)
+        check(cc.machine() != tag, True, "a removed machine id is made again, a new one")
         check(cc.machine_from_hostname("Reading-Room 2.local"), "reading-room-2", "host name made safe")
         check(cc.machine_from_hostname("..."), "machine", "empty host name")
         check(bool(cc.MACHINE.match(cc.machine_from_hostname("X" * 80 + ".lan"))), True, "long host name still a valid tag")

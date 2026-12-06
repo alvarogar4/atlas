@@ -57,7 +57,7 @@ Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an `
 | Key | What it holds |
 | --- | --- |
 | `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout (`set ATLAS_COMPOUND_REPO <path> --add`; `set` without `--add` is refused for this key). Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it: its issues go to that checkout's GitHub remote, its private entries and eval runs to the checkout's `.compound/.local/`, which Git ignores (see below) |
-| `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: made from the host name. It never appears in an issue, a pull request or an eval summary |
+| `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: a random tag (`machine-` and 8 hex digits) made once and kept in the state folder, in `machine-id`. It never appears in an issue, a pull request or an eval summary |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on. Anything else, or no line, is off |
 | `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup pins it when it turns the log on, after checking, links followed, that Git would not commit it and that it is in no plugin folder (unsetting the key is checked the same way); the log hook never starts Git. Unset: `~/.local/state/atlas/compound` |
 | `ATLAS_COMPOUND_CASES` | Optional. A folder of private eval case files |

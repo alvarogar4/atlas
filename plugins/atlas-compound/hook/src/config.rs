@@ -3,8 +3,8 @@
 //! are allowed, the last line that sets a key wins, an empty value is no value.
 use crate::paths::{home, isabs, realpath};
 use crate::pyre::{group, Regex};
-use crate::pystr::{decode_utf8, note, py_lower, strip};
-use crate::python::MACHINE;
+use crate::pystr::{decode_utf8, note, strip};
+use crate::python::{MACHINE, MACHINE_ID};
 use crate::record::Abort;
 
 /// The config file, by its path: read again for every key, as compound_config does, so a file
@@ -65,18 +65,34 @@ impl Config {
         Ok(last.filter(|v| !v.is_empty()))
     }
 
-    /// The machine tag: ATLAS_MACHINE, else one made from the host name.
-    pub fn machine(&self) -> Result<String, Abort> {
-        if let Some(tag) = self.read_key("ATLAS_MACHINE")? {
+    /// The machine tag: ATLAS_MACHINE, else the one kept in <state folder>/machine-id
+    /// (compound_config.machine_id), read as Python reads it: opened without waiting, a regular
+    /// file only, its first 64 bytes. None when that file does not exist yet: only Python makes
+    /// it, so the event goes to Python. Anything else that is not a tag: nothing is logged.
+    pub fn machine(&self) -> Result<Option<String>, Abort> {
+        use rustix::fs::{fstat, open, FileType, Mode, OFlags};
+        use std::io::Read;
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        let valid = |tag: String| {
             let c: Vec<char> = tag.chars().collect();
-            return if Regex::new(MACHINE, false).match_at(&c, 0).is_some() { Ok(tag) } else { Err(Abort) };
-        }
-        let host = decode_utf8(rustix::system::uname().nodename().to_bytes(), true);
-        let first: Vec<char> = py_lower(host.split('.').next().unwrap_or("")).chars().collect();
-        let tag: String = Regex::new("[^a-z0-9_-]+", false).sub(&first, "-").into_iter().collect();
-        let tag: String = tag.trim_matches(['-', '_']).chars().take(32).collect();
-        let tag = tag.trim_end_matches(['-', '_']);
-        Ok(if tag.is_empty() { "machine".into() } else { tag.into() })
+            if Regex::new(MACHINE, false).match_at(&c, 0).is_some() { Ok(Some(tag)) } else { Err(Abort) }
+        };
+        if let Some(tag) = self.read_key("ATLAS_MACHINE")? { return valid(tag) }
+        let mut path = match std::env::var_os("XDG_STATE_HOME").filter(|x| x.as_bytes().starts_with(b"/")) {
+            Some(x) => x.into_vec(),
+            None => format!("{}/.local/state", path_home().ok_or(Abort)?).into_bytes(),
+        };
+        path.extend_from_slice(format!("/atlas/compound/{MACHINE_ID}").as_bytes());
+        let fd = match open(std::ffi::OsStr::from_bytes(&path), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty()) {
+            Ok(fd) => fd,
+            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            Err(_) => return Err(Abort),
+        };
+        if FileType::from_raw_mode(fstat(&fd).map_err(|_| Abort)?.st_mode) != FileType::RegularFile { return Err(Abort) }
+        let mut bytes = Vec::new();
+        std::fs::File::from(fd).take(64).read_to_end(&mut bytes).map_err(|_| Abort)?;
+        let text: String = bytes.iter().map(|&b| if b < 0x80 { b as char } else { '\u{fffd}' }).collect();
+        valid(strip(&text).to_string())
     }
 
     /// The data folder's `ATLAS_COMPOUND_DATA` when it names another user's home (`~name/...`):

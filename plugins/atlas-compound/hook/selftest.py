@@ -772,16 +772,20 @@ def fixed(folder: Path):
     yield str(folder)
 
 
+RANDOM_TAG, RANDOM_TAG_BYTES = re.compile(r"machine-[0-9a-f]{8}"), re.compile(rb"machine-[0-9a-f]{8}")
+
+
 def log_trees(root: Path) -> dict:
-    """Every log tree a run left, by path (concurrent writers' files as sorted lines)."""
+    """Every log tree a run left, by path (concurrent writers' files as sorted lines). A random
+    machine tag (compound_config.machine_id) differs from run to run: it reads as `machine-<id>`."""
     found = {}
     for path in sorted(root.rglob("*")):
-        key = str(path.relative_to(root))
+        key = RANDOM_TAG.sub("machine-<id>", str(path.relative_to(root)))
         if "logs" not in path.relative_to(root).parts or ".venv" in key:
             continue
         info = path.lstat()
         if stat.S_ISREG(info.st_mode):
-            body = TS.sub(b'"ts":"<ts>"', path.read_bytes())
+            body = RANDOM_TAG_BYTES.sub(b"machine-<id>", TS.sub(b'"ts":"<ts>"', path.read_bytes()))
             if key.startswith("many"):
                 body = b"\n".join(sorted(body.split(b"\n")))
             found[key] = (stat.S_IMODE(info.st_mode), body)
@@ -1023,6 +1027,44 @@ def test_relative_state(native: Path, tmp: Path):
               f"{side}: a relative XDG_STATE_HOME is ignored, the log goes to ~/.local/state")
 
 
+def test_machine_id(native: Path, tmp: Path):
+    """With no ATLAS_MACHINE the tag is the one kept in the state folder's machine-id. Only Python
+    makes it: the native hook leaves the event to Python before it reads it, then writes under the
+    kept tag. A machine-id that is no tag, or no regular file, stops both sides; ATLAS_MACHINE wins."""
+    pair = Pair(tmp / "machine-id", native, machine=None)
+    kept = tmp / "machine-id" / "state" / "atlas" / "compound" / cc.MACHINE_ID
+    event = b'{"hook_event_name":"SessionStart","session_id":"s"}'
+    waiting = subprocess.Popen([str(native), str(pair.config("rs")), str(PLUGIN)], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=pair.env, cwd="/")
+    try:
+        out, err = waiting.communicate(timeout=10)  # stdin stays open: a hook that read it would wait
+    except subprocess.TimeoutExpired:
+        waiting.kill()
+        out, err = waiting.communicate()
+    check((waiting.returncode, out, err, kept.exists()), (3, b"", b"", False),
+          "no machine id yet: the native hook hands the event over unread and makes nothing")
+    pair.rust(event)
+    check((pair.deferred, kept.is_file()), (1, True), "no machine id yet: Python logs the event and makes the id")
+    tag = kept.read_text().strip()
+    check(cc.machine_from_hostname() in tag, False, "the kept tag is not the host name")
+    pair.same(event, "the native hook writes under the kept machine id")
+    check((pair.deferred, sorted(p.name for p in (tmp / "machine-id" / "rs" / "logs").iterdir())), (1, [tag]),
+          "the second event: native, under the kept tag")
+    for label, make in (("holds no tag", lambda: kept.write_text("Not A Tag\n")), ("is empty", lambda: kept.write_text("")),
+                        ("is a folder", kept.mkdir), ("is a named pipe", lambda: os.mkfifo(kept))):
+        if kept.is_dir():
+            kept.rmdir()
+        else:
+            kept.unlink()
+        make()
+        pair.same(event, f"a machine id that {label}")
+        check(tree(tmp / "machine-id" / "rs"), {}, f"a machine id that {label}: nothing is logged")
+    os.unlink(kept)
+    kept.write_text(tag + "\n")
+    Pair(tmp / "machine-id", native, machine="box-b").same(event, "ATLAS_MACHINE and a kept machine id")
+    check(sorted(p.name for p in (tmp / "machine-id" / "rs" / "logs").iterdir()), ["box-b"], "ATLAS_MACHINE wins over the kept id")
+
+
 def test_copies(native: Path, tmp: Path):
     """Two enabled copies in Claude Code's records, one newer, and two Codex marketplaces: every
     copy run writes, natively as in Python (no copy steps aside for another)."""
@@ -1084,6 +1126,7 @@ def main(argv: list):
         test_concurrency(native, tmp)
         test_copies(native, tmp)
         test_relative_state(native, tmp)
+        test_machine_id(native, tmp)
         test_instructions(native, tmp)
     if failures:
         print("\n".join(f"FAILED: {f}" for f in failures), file=sys.stderr)

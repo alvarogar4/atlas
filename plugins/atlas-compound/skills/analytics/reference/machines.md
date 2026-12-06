@@ -2,7 +2,7 @@
 
 `{SKILL_DIR}` is the `analytics` skill's folder. Use this when the user works on more than one computer and wants one answer across them.
 
-Every machine has a tag (`ATLAS_MACHINE` in the Atlas config, or one made from the host name), and the tag is in every path and in every record. So one machine's files never have the name of another's, and bringing them together is a plain copy: nothing is overwritten, nothing has to be loaded, and the next query sees both machines.
+Every machine has a tag (`ATLAS_MACHINE` in the Atlas config, or a random one kept in the state folder's `machine-id`), and the tag is in every path and in every record. So one machine's files never have the name of another's, and bringing them together is a plain copy: nothing is overwritten, nothing has to be loaded, and the next query sees both machines.
 
 **Copy only when the user asks.** The copy moves the user's data between two of their own machines, over their own `ssh`. Nothing else in this plugin moves data anywhere.
 
@@ -39,7 +39,7 @@ It refuses:
 
 - any `rsync` option, so there is never a `--delete`;
 - a source in `rsync`'s daemon syntax (`host::path`, `rsync://`);
-- a source whose last folder is this machine's own tag, or is not a tag at all. This machine's tag is the one in the Atlas config file (or made from the host name), as the log hook reads it;
+- a source whose last folder is this machine's own tag, or is not a tag at all. This machine's tag is the one in the Atlas config file (or the random one in the state folder's `machine-id`), as the log hook reads it; with no tag in the config, the tag that earlier versions made from the host name counts as this machine's too;
 - a shell that exports an `ATLAS_MACHINE` other than the config file's: the feedback and eval tools run from that shell write this machine's records under the exported tag. Unset it, or set the same tag in the config file;
 - a local source with a link anywhere in its path: give its real path;
 - a local folder that analytics does not read, that is itself one machine's folder, or that is reached through a link below the data folder, a checkout's root (a `.compound/.local` that is a link to a shared folder too) or the state folder;

@@ -116,13 +116,14 @@ def missed_newer(sessions: dict, qmd: Qmd, brain: str, max_queries: int) -> tupl
     return flags, checked
 
 
-def lookups(days: int, machine: str) -> list:
+def lookups(days: int, machines: list) -> list:
     """This machine's lookups of the last `days` days, in order, through query.py. The days are
     this computer's: the start is its local midnight, and query.py reads the log folders that
     moment falls in (they are named in UTC)."""
     since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=days - 1), dt.time()).astimezone()
+    tags = ", ".join(f"'{m}'" for m in machines)  # tags are letters, digits, - and _ only (cc.MACHINE)
     sql = (f"SELECT agent, session, CAST(ts AS VARCHAR) AS ts, kind, query, paths FROM lookups "
-           f"WHERE machine = '{machine}' AND ts >= CAST('{since.isoformat()}' AS TIMESTAMPTZ) "
+           f"WHERE machine IN ({tags}) AND ts >= CAST('{since.isoformat()}' AS TIMESTAMPTZ) "
            f"ORDER BY agent, session, ts, tool_use_id, n")
     done = subprocess.run([sys.executable, "-I", str(HERE / "query.py"), "--json", "--since", since.strftime("%Y-%m"), sql],
                           capture_output=True, text=True, encoding="utf-8", timeout=600)
@@ -139,7 +140,7 @@ def main(argv: list) -> int:
     p.add_argument("--delay", type=float, default=1.0, help="seconds between QMD calls")
     a = p.parse_args(argv)
     try:
-        qmd, brain, machine = cc.read_key("ATLAS_QMD_CMD") or "", cc.read_key("ATLAS_BRAIN_PATH") or "", cc.machine()
+        qmd, brain, machines = cc.read_key("ATLAS_QMD_CMD") or "", cc.read_key("ATLAS_BRAIN_PATH") or "", cc.own_machines()
     except cc.ConfigError as exc:
         print(exc, file=sys.stderr)
         return 1
@@ -148,7 +149,7 @@ def main(argv: list) -> int:
         print("This needs ATLAS_QMD_CMD (an absolute path) and ATLAS_BRAIN_PATH in the Atlas config", file=sys.stderr)
         return 1
     sessions = {}
-    for row in lookups(max(a.days, 1), machine):
+    for row in lookups(max(a.days, 1), machines):
         sessions.setdefault((row["agent"], row["session"]), []).append(row)
     flags, checked = missed_newer(sessions, Qmd(qmd, brain, a.delay), os.path.realpath(brain), a.max_queries)
     print(f"## Missed newer notes ({len(flags)} in {checked} queries rechecked)\n")

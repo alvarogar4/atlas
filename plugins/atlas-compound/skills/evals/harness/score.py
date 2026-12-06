@@ -534,7 +534,7 @@ def public_names(manifest, spec):
 def summary(manifest, spec, rows, failed, comparisons, checks):
     """The run as a repository may keep it: names, pass rates, scores and cost, and each agent's
     verdict with the gates of that agent's own trials (`gates` is the primary agent's). Never a transcript,
-    an answer, a case's text, a path, a commit or the machine (its tag comes from the host name), and
+    an answer, a case's text, a path, a commit or the machine tag, and
     the id of a case or the name of a suite only when the cases file says they are not private
     (public_names)."""
     module = scorers.get(spec["scorer"])

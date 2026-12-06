@@ -1344,9 +1344,11 @@ def test_where(tmp: Path):
     box = Box(tmp, "where-state", machine=None)
     box.cfg.write_text("ATLAS_COMPOUND_LOG=1\n", encoding="utf-8")
     box.py(event)
-    host = cc.machine_from_hostname()
-    check(sorted(files_under(box.root / "state")), [f"atlas/compound/logs/{host}/{month}/{odd}.jsonl"],
-          "no checkout, nothing pinned: the state folder, under a machine tag made from the host name")
+    tag = (box.root / "state" / "atlas" / "compound" / cc.MACHINE_ID).read_text().strip()
+    check(sorted(files_under(box.root / "state")), [f"atlas/compound/logs/{tag}/{month}/{odd}.jsonl", f"atlas/compound/{cc.MACHINE_ID}"],
+          "no checkout, nothing pinned: the state folder, under the random machine tag kept there")
+    check([bit for bit in {REAL_HOST.lower(), cc.machine_from_hostname()} if len(bit) >= 3 and bit in tag], [],
+          "the default machine tag holds no host name")
     check(files_under(box.root / "home"), set(), "nothing in the home folder")
     # A config that cannot be used: log nothing, say nothing.
     for label, lines in (("a data folder that is not absolute", "ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_DATA=relative/data\n"),
@@ -1355,7 +1357,8 @@ def test_where(tmp: Path):
         box.cfg.write_text(lines, encoding="utf-8")
         before = files_under(box.root)
         box.py(event)
-        check(files_under(box.root) - before, set(), f"{label}: nothing is logged")
+        # with no tag in the config, the machine id is made first: this machine's tag, no record
+        check(files_under(box.root) - before - {f"state/atlas/compound/{cc.MACHINE_ID}"}, set(), f"{label}: nothing is logged")
     if os.geteuid() != 0:
         box = Box(tmp, "where-readonly")
         box.data.mkdir()

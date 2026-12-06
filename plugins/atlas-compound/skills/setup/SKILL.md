@@ -46,7 +46,7 @@ If a command still starts with a `${...}` placeholder (agents other than Claude 
 | Key | What it holds |
 | --- | --- |
 | `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository. One line per checkout, each added with `set ... --add`. Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it; their private part is kept in the checkout's `.compound/.local/`, which Git ignores |
-| `ATLAS_MACHINE` | The tag of this machine in every record and path. Default: made from the host name |
+| `ATLAS_MACHINE` | The tag of this machine in every record and path. Default: a random tag kept in the state folder's `machine-id` |
 | `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin are kept |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on |
 | `ATLAS_COMPOUND_PYTHON` | The Python 3.13 interpreter the tools and the log hook run, as `compound_config.py find-python` names it |

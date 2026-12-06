@@ -381,7 +381,7 @@ def entry_target(entry: Path) -> Target:
 def own_entry(entry: Path, verb: str) -> None:
     """Each machine writes only in its own folder, so trees of several machines never overwrite
     each other."""
-    if entry.parent.name != cc.machine():
+    if entry.parent.name not in cc.own_machines():
         raise Stop(f"{entry} belongs to the machine `{entry.parent.name}`: {verb} it there. This machine writes only "
                    f"under feedback/{cc.machine()}/", 2 if verb == "finish" else 1)
 
@@ -1172,7 +1172,7 @@ def resume(a) -> int:
     own_entry(entry, "finish")
     with locked(entry.parent):
         meta, private, body = parse_entry(entry)
-        if meta.get("machine") != cc.machine():
+        if meta.get("machine") not in cc.own_machines():
             raise Stop(f"{entry} was written by the machine `{meta.get('machine')}`: finish it there", 2)
         if not target.slug:
             raise Stop(f"{target.root} has no GitHub remote named origin, so the issue of {entry} can neither be "
@@ -2228,7 +2228,7 @@ def cmd_check(a) -> int:
                     "not installed": "not installed (feedback cannot open issues without it)",
                     "not answering": "installed, and it did not answer in time"}[state])
     print(f"config: {cc.config_path()}" + ("" if cc.config_path().is_file() else " (no file yet)"))
-    print(f"machine: {cc.machine()} ({'ATLAS_MACHINE' if cc.read_key('ATLAS_MACHINE') else 'from the host name, not set'})")
+    print(f"machine: {cc.machine()} ({'ATLAS_MACHINE' if cc.read_key('ATLAS_MACHINE') else 'not set: the random tag kept in the state folder'})")
     try:
         data, origin = cc.data_source()
         note = "pinned by ATLAS_COMPOUND_DATA" if origin == "ATLAS_COMPOUND_DATA" else "not pinned: the state folder"

@@ -155,13 +155,13 @@ def main(config: Path, stream) -> None:
         return  # setup records a 3.13 interpreter; its check after `log on` says when none logs
     if cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=config) != "1":
         return  # log-hook.sh checked this already; a direct call gets the same answer
+    machine = cc.machine(env=False, path=config)  # before the event, as the native hook reads it: it makes none
     raw = stream.read(INPUT_MAX + 1)
     if len(raw) > INPUT_MAX:
         return
     event = json.loads(raw)
     if not isinstance(event, dict):
         return
-    machine = cc.machine(env=False, path=config)
     record = log_record.build(event, machine, brain=lambda: brain_of(config))
     line = log_record.encode(record) if record else None
     found = log_file(config, machine, record) if line else None

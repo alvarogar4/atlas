@@ -139,7 +139,7 @@ def main(argv: list) -> int:
                              f"records under {exported}, so a pull could overwrite them. Unset it, or set the same tag in "
                              "the config file, then pull")
         allowed, evals_root = folders(query.sources())
-        source, target, dry = plan(argv, (own, exported), allowed, evals_root)
+        source, target, dry = plan(argv, (*cc.own_machines(env=False), exported), allowed, evals_root)
         untracked(target)
     except (ValueError, cc.ConfigError, query.Stop) as exc:
         print(exc, file=sys.stderr)

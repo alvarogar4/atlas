@@ -39,6 +39,10 @@ def why_not(config: Path, native: str) -> str:
     """What stopped the line, in the order the hook meets it."""
     if cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=config) != "1":
         return "the log is off in the config (ATLAS_COMPOUND_LOG is not 1): turn it on first"
+    try:
+        cc.machine(env=False, path=config)
+    except cc.ConfigError as exc:
+        return f"this machine's tag cannot be read: {exc}"
     if native == "OK":
         return f"the native hook ran and wrote nothing: check that the data folder {cc.log_root(env=False, path=config)} can be written"
     interpreter = cc.read_key("ATLAS_COMPOUND_PYTHON", env=False, path=config)

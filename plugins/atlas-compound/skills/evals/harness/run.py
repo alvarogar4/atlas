@@ -1091,9 +1091,10 @@ def default_out(plugin, suite=None, run_id=None, checkout=None):
         if folder.is_dir():
             return folder
         # Not in the measured checkout's folder: any folder that holds eval runs (cc.eval_roots), such
-        # as the state folder's runs of a --repo that was not configured then.
-        found = {place.resolve(): place for name, root in cc.eval_roots() if name in (plugin, None)
-                 if (place := root.joinpath(*([] if name else [cc.safe_name(plugin)]), cc.machine(), run_id)).is_dir()}
+        # as the state folder's runs of a --repo that was not configured then, under any tag of this
+        # machine (cc.own_machines: also the one from before the machine id).
+        found = {place.resolve(): place for name, root in cc.eval_roots() if name in (plugin, None) for tag in cc.own_machines()
+                 if (place := root.joinpath(*([] if name else [cc.safe_name(plugin)]), tag, run_id)).is_dir()}
         if len(found) > 1:
             raise ValueError(f"Run {run_id} is in more than one folder: {', '.join(map(str, found.values()))}. Pass --repo")
         if not found:
@@ -1375,6 +1376,8 @@ def execute(run, journal, stop):
                              f"{'--repo ' + before if before else 'no --repo and no configured checkout that lists the plugin'}, "
                              "or use a fresh results folder")
         checkout = before
+        if old.get("machine") in cc.own_machines():  # a run started under this machine's earlier tag goes on under it
+            run.machine = fixed["machine"] = old["machine"]
         same_setup(old, fixed, recorded, described)
     run.baseline = run.baseline or old.get("baseline") or next(iter(run.specs))
     agents = {**old.get("agents", {}), **described}

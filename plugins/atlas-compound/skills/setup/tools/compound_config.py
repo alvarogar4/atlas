@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import stat
@@ -221,23 +222,83 @@ def remove_key(name: str, value: str = None, path: Path = None) -> int:
 
 # --- machine tag -------------------------------------------------------------------------
 
+MACHINE_ID = "machine-id"  # <state folder>/machine-id: this machine's tag when the config sets no ATLAS_MACHINE
+
+
 def machine_from_hostname(host: str = None) -> str:
-    """A tag from the host name: its first label, lower case, anything odd as a dash."""
+    """The tag versions before the machine id made from the host name: its first label, lower
+    case, anything odd as a dash. Records of this machine from then carry it, so the readers
+    count it as this machine's (own_machines), and the feedback scrub blocks it."""
     host = (host if host is not None else socket.gethostname()) or ""
     tag = re.sub(r"[^a-z0-9_-]+", "-", host.split(".")[0].lower()).strip("-_")[:32].rstrip("-_")
     return tag or "machine"
 
 
+def machine_id() -> str:
+    """This machine's tag when the config sets no ATLAS_MACHINE: `machine-` and 8 random hex
+    digits, made the first time it is needed and kept in <state folder>/machine-id. Random, so it
+    says nothing about the machine or its owner; in the state folder, so a data folder that several
+    machines share never shares it. Two processes that make it at once agree: each writes a file of
+    its own and links it in place, and the one that finds a file there reads that one. A file that
+    is not a regular file holding one tag is never replaced, and nothing falls back to the host
+    name: the tools stop and the hook logs nothing."""
+    path = state_dir() / MACHINE_ID
+    for _ in range(2):
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)  # a named pipe there must not stall the hook
+        except FileNotFoundError:
+            try:
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                mine = path.with_name(f".{MACHINE_ID}.{os.getpid()}.{secrets.token_hex(4)}")
+                fd = os.open(mine, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                try:
+                    os.write(fd, f"machine-{secrets.token_hex(4)}\n".encode())
+                finally:
+                    os.close(fd)
+                try:
+                    os.link(mine, path)
+                except FileExistsError:
+                    pass  # another process made it first: its tag is the one
+                finally:
+                    os.unlink(mine)
+            except OSError as exc:
+                raise ConfigError(f"{path} could not be made: {exc.strerror}. Set ATLAS_MACHINE, or make the folder writable") from None
+            continue
+        except OSError as exc:
+            raise ConfigError(f"{path}: {exc.strerror}") from None
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ConfigError(f"{path} is not a regular file: remove it (a new tag is made), or set ATLAS_MACHINE")
+            tag = os.read(fd, 64).decode("ascii", "replace").strip()
+        finally:
+            os.close(fd)
+        if not MACHINE.match(tag):
+            raise ConfigError(f"{path} holds no machine tag: remove it (a new tag is made), or set ATLAS_MACHINE")
+        return tag
+    raise ConfigError(f"{path} could not be made")
+
+
 def machine(env: bool = True, path: Path = None) -> str:
-    """The tag every record and path of this machine carries: ATLAS_MACHINE, or one made from
-    the host name. It is a path segment, so a configured value that is not one is refused."""
+    """The tag every record and path of this machine carries: ATLAS_MACHINE, or the random one
+    kept in the state folder (machine_id). It is a path segment, so a configured value that is not
+    one is refused."""
     configured = read_key("ATLAS_MACHINE", env, path)
     if configured is None:
-        return machine_from_hostname()
+        return machine_id()
     if not MACHINE.match(configured):
         raise ConfigError(f"ATLAS_MACHINE={configured!r}: use lower-case letters, digits, - or _, at most 32, "
                           "starting with a letter or a digit")
     return configured
+
+
+def own_machines(env: bool = True, path: Path = None) -> list:
+    """Every tag this machine's records can carry, machine() first: with no ATLAS_MACHINE set, also
+    the one made from the host name, which versions before the machine id wrote under. Readers
+    use it; writers use machine()."""
+    tags = [machine(env, path)]
+    if read_key("ATLAS_MACHINE", env, path) is None and machine_from_hostname() not in tags:
+        tags.append(machine_from_hostname())
+    return tags
 
 
 # --- plugin sources ----------------------------------------------------------------------
@@ -787,7 +848,7 @@ def show() -> dict:
     data, data_from = data_source(env=False)
     interpreter = read_key("ATLAS_COMPOUND_PYTHON", env=False)
     info = {"config": str(cfg), "config_exists": cfg.is_file(), "machine": machine(env=False),
-            "machine_from": "ATLAS_MACHINE" if read_key("ATLAS_MACHINE", env=False) else "host name",
+            "machine_from": "ATLAS_MACHINE" if read_key("ATLAS_MACHINE", env=False) else MACHINE_ID,
             "log": read_key("ATLAS_COMPOUND_LOG", env=False) == "1",
             "data": str(data), "data_from": data_from,
             "python": interpreter, "python_problem": python_problem(interpreter) if interpreter else None,

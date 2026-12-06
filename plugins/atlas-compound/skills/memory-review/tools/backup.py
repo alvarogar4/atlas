@@ -83,9 +83,9 @@ class BackupError(Exception):
     pass
 
 
-def root() -> Path:
+def root(tag: str = None) -> Path:
     """Where this machine's run folders live, as a real path."""
-    return Path(os.path.realpath(cc.state_dir() / "memory-review")) / cc.machine()
+    return Path(os.path.realpath(cc.state_dir() / "memory-review")) / (tag or cc.machine())
 
 
 def start() -> Path:
@@ -123,7 +123,7 @@ def check_run(run: Path) -> Path:
     folders, and with no link in place of a folder or of the manifest."""
     real = Path(os.path.realpath(os.path.abspath(run.expanduser())))
     base = root()
-    if real.parent != base:
+    if real.parent not in [root(tag) for tag in cc.own_machines()]:  # also the folder of this machine's earlier tag
         raise BackupError(f"{run} is not a run folder of this machine: `start` makes one under {base}")
     if cc.inside_checkout(real):
         raise BackupError(f"{real} is inside a git checkout")

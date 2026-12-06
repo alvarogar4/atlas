@@ -184,6 +184,7 @@ def python() -> str:
     const("OPERATOR", "&str", rs(k.OPERATOR))
     const("HEADER_EXIT", "&str", rs(k.HEADER_EXIT.pattern))
     const("MACHINE", "&str", rs(cc.MACHINE.pattern))
+    const("MACHINE_ID", "&str", rs(cc.MACHINE_ID))
     # urllib.parse refuses a netloc that NFKC normalization would give one of these characters
     bad = [c for c in range(0x80, LAST + 1) if any(x in unicodedata.normalize("NFKC", chr(c)) for x in "/?#@:")]
     lines.append("pub static NETLOC_BAD: &[u32] = &[" + ",".join(f"{c:#x}" for c in bad) + "];")
