@@ -2391,9 +2391,10 @@ def results_paths(tmp, repo, base, env):
     lines = lambda name: len((made / "derived" / name).read_text().splitlines())
     check((manifest["planned"], len(manifest["plan"]), manifest["derived_rows"]), (2, 2, dict(trials=2, pairs=lines("pairs.jsonl"))),
           "the manifest says how many trials were planned, and how many rows each derived file has")
-    summary = repo / "plugins/pier-notes/.compound/evals/results" / f"{made.name}.json"
+    public = made.name.replace("-berth-log-", "-private-")  # the suite's cases are private: so is its name
+    summary = repo / "plugins/pier-notes/.compound/evals/results" / f"{public}.json"
     check((run.git(repo, "status", "--porcelain", "--untracked-files=all", "--", "plugins"), agents.load_json(summary)["run_id"]),
-          (f"?? plugins/pier-notes/.compound/evals/results/{made.name}.json", made.name),
+          (f"?? plugins/pier-notes/.compound/evals/results/{public}.json", public),
           "and the checkout shows one new file, the run's summary, left for the user to commit")
     shutil.rmtree(repo / "plugins/pier-notes/.compound")
     result = subprocess.run(cmd + ["--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
@@ -2413,7 +2414,8 @@ def results_paths(tmp, repo, base, env):
     manifest = agents.load_json(made / "manifest.json")
     check((result.returncode, manifest["checkout"], manifest["complete"], set(root.iterdir()) == before,
            set((repo / "plugins/pier-notes/.compound").rglob("*")) != kept,
-           (fork / "plugins/pier-notes/.compound/evals/results" / f"{made.name}.json").is_file()), (0, str(fork), True, True, False, True),
+           (fork / "plugins/pier-notes/.compound/evals/results" / f"{made.name.replace('-berth-log-', '-private-')}.json").is_file()),
+          (0, str(fork), True, True, False, True),
           f"the fork's run and summary go to the fork, nothing to the first checkout: {result.stderr[-300:]}")
     result = subprocess.run(cmd + ["--repo", fork, "--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
     check((result.returncode, result.stderr.count("Starting ")), (0, 2), "--resume with --repo finds the run in that checkout")
@@ -2444,24 +2446,25 @@ def summary_checks(tmp, repo):
     folder = repo / "plugins" / PLUGIN / ".compound/evals/results"
     rng = random.Random(4242)
 
-    def run_with(name, case_ids, texts, answer, scrub=None, complete=True):
+    def run_with(name, case_ids, texts, answer, scrub=None, complete=True, shared=(), answers=None):
         out = tmp / "summaries" / name
         (out / "raw/runs").mkdir(parents=True)
         (out / "raw/smoke").mkdir()
         cases = tmp / "summaries" / f"{name}-cases.json"
-        agents.write_json(cases, dict(suite="pier", scorer="content", cases=[
-            dict(id=c, kind="k", prompt=texts[i], facts=texts[i], expect=dict(answer_matches=["yes"])) for i, c in enumerate(case_ids)]))
+        agents.write_json(cases, dict(suite="quaysecret", scorer="content", cases=[
+            dict(id=c, kind="k", prompt=texts[i], facts=texts[i], expect=dict(answer_matches=["yes"]), **(
+                dict(private=False) if c in shared else {})) for i, c in enumerate(case_ids)]))
         for c in case_ids:
             for v in ("old", "new"):
                 base = out / "raw/runs" / f"claude-{v}-{c}-r1"
                 agents.write_json(agents.artifact(base, ".meta.json"), dict(agent="claude", version=v, case=c, rep=1, rc=0, secs=1.0,
                                   status="ok", isolated=True))
-                agents.write_json(agents.artifact(base, ".record.json"), dict(agent="claude", answer=answer, calls=[], usage=dict(
+                agents.write_json(agents.artifact(base, ".record.json"), dict(agent="claude", answer=(answers or {}).get(v, answer), calls=[], usage=dict(
                                   input_tokens=10, output_tokens=2), cost_usd=0.01, session_ok=True))
                 agents.write_json(agents.artifact(base, ".files.json"), [])
         sha = hashlib.sha256(cases.read_bytes()).hexdigest()
         agents.write_json(out / "manifest.json", dict(
-            run_id=name, machine="box-a", plugin=PLUGIN, suite="pier", scorer="content", status="running", complete=False,
+            run_id=name, machine="box-a", plugin=PLUGIN, suite="quaysecret", scorer="content", status="running", complete=False,
             started="2030-03-14T09:00:00Z", harness="atlas-compound-evals/2",
             versions=dict(old=dict(kind="ref", ref="origin/main", commit="a" * 40), new=dict(kind="path", path=str(tmp / "secret-place"),
                           commit="b" * 40, dirty=True)), workspace=str(tmp / "ws"), work=str(tmp / "work"),
@@ -2488,21 +2491,40 @@ def summary_checks(tmp, repo):
         check(set(data), {"format", "run_id", "date", "plugin", "suite", "harness", "status", "complete", "reps", "baseline",
                           "primary", "versions", "agents", "cases", "totals", "verdicts", "gates"}, "the summary has the fields it may have, no other")
         leaked = [bit for bit in (secret, path, str(tmp), "secret-place", "Read ", "notes.md", "yes,", "a" * 40, "b" * 40, "/ws", "/work",
-                                  "box-a", *PERSONAL) if bit in text]
-        check(leaked, [], f"no case text, answer, path, commit, machine tag, host or user name in the summary (round {round_})")
+                                  "box-a", "tide-check", "no-trigger", "quaysecret", *PERSONAL) if bit in text]
+        check(leaked, [], f"no case text, answer, path, commit, machine tag, host or user name, private case id or suite name in the summary "
+                          f"(round {round_})")
+        check((data["suite"], sorted(data["cases"]), data["run_id"]), ("private", ["#1", "#2"], f"fuzz-{round_}"),
+              "cases not marked private: false by their place in the file, the suite as private")
         check((data["versions"], data["agents"]), (dict(old=dict(kind="ref", ref="origin/main"),
               new=dict(kind="path", dirty=True)), dict(claude=dict(cli="2.1.0", model="m-1"))), "the versions and agents, by name")
-        check(data["cases"]["tide-check"]["claude"]["new"], dict(trials=1, passed=1, pass_rate=1.0, scores={}), "per case: the pass rate")
+        check(data["cases"]["#1"]["claude"]["new"], dict(trials=1, passed=1, pass_rate=1.0, scores={}), "per case: the pass rate")
         check({k: data["totals"]["claude"]["old"][k] for k in ("trials", "passed", "pass_rate", "cost_usd", "input_tokens", "output_tokens")},
               dict(trials=2, passed=2, pass_rate=1.0, cost_usd=0.02, input_tokens=20, output_tokens=4), "totals and cost")
         check((f"Summary for the repository: plugins/{PLUGIN}/.compound/evals/results/{made.name} in the checkout" in report,
                "commit it with the change" in report, str(tmp) in report, manifest["summary"]),
               (True, True, False, str(made)), "the report names the file inside the checkout, with no absolute path; the manifest by its path")
     check(git_state(repo), state, "nothing was committed or staged: the user commits the summary")
+    # A run id the harness made holds the suite: its part becomes `private` in the summary and its file name.
+    stamp = "2030-03-14-090000-quaysecret-ab12"
+    report, manifest, made = run_with(stamp, ["tide-check", "quay-secret-case"], ["plain", "plain"], "yes", answers=dict(new="no"))
+    data = json.loads(folder.joinpath("2030-03-14-090000-private-ab12.json").read_text())
+    check((made.exists(), data["run_id"], data["suite"], [sorted(v["flips"]) for v in data["verdicts"]],
+           [bit for bit in ("tide-check", "quay") if bit in json.dumps(data)]),
+          (False, "2030-03-14-090000-private-ab12", "private", [["#1", "#2"]], []),
+          "a private suite's name leaves the run id and the file name; a flipped case is named by its place too")
+    # A suite whose every case says `"private": false` keeps its names; a mixed one keeps only the shared ids.
+    report, manifest, made = run_with("shared", ["tide-check", "no-trigger"], ["plain", "plain"], "yes", shared=("tide-check", "no-trigger"))
+    data = json.loads(made.read_text())
+    check((data["suite"], sorted(data["cases"]), data["run_id"]), ("quaysecret", ["no-trigger", "tide-check"], "shared"), "a public suite keeps its names")
+    report, manifest, made = run_with("mixed", ["tide-check", "no-trigger"], ["plain", "plain"], "yes", shared=("no-trigger",))
+    data = json.loads(made.read_text())
+    check((data["suite"], sorted(data["cases"]), "tide-check" in made.read_text()), ("private", ["#1", "no-trigger"], False),
+          "a mixed suite: the shared id stays, the private one is its place, the suite is private")
     # The scrub blocks: nothing is written, and the report says why.
     words = tmp / "summaries/words.txt"
     words.write_text("tide-check\n")
-    report, manifest, made = run_with("blocked", ["tide-check"], ["plain"], "yes", scrub=words)
+    report, manifest, made = run_with("blocked", ["tide-check"], ["plain"], "yes", scrub=words, shared=("tide-check",))
     line = next(l for l in report.splitlines() if l.startswith("Summary for the repository"))
     check((made.exists(), line.startswith("Summary for the repository: NOT WRITTEN"), "on the private word list" in line, "tide-check" in line,
            manifest["summary"].startswith("NOT WRITTEN")), (False, True, True, False, True),

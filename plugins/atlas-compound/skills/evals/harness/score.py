@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import shutil
 import signal
 import subprocess
@@ -506,14 +507,37 @@ SUMMARY = "atlas-compound-eval-summary/1"
 VERSION_KEYS = ("kind", "ref", "id", "plugin_version", "dirty")  # never a path, nor a commit: the scrub reads a commit as an id
 
 
+def public_names(manifest, spec):
+    """(case id → the name the summary gives it, suite, run id). A case keeps its id only when the
+    cases file marks it `"private": false`; any other is `#<its place in the file>` (no id has a
+    `#`), never a hash, which a short id's guess would match. The suite keeps its name only when
+    every case of the file is marked so; any other is `private`, and so is the suite's part of a
+    run id the harness made (`<date>-<time>-<suite>-<4 hex digits>`)."""
+    order = {c["id"]: i for i, c in enumerate(spec["cases"], 1)}
+    shared = {c["id"] for c in spec["cases"] if c.get("private", True) is False}
+    names = {case: case if case in shared else f"#{i}" for case, i in order.items()}
+    public = bool(spec["cases"]) and len(shared) == len(spec["cases"])
+    suite, run_id = manifest.get("suite"), manifest["run_id"]
+    made = re.fullmatch(r"(\d{4}-\d\d-\d\d-\d{6})-(.+)-([0-9a-f]{4})", run_id)
+    if not public:
+        if made and made.group(2) == suite:
+            run_id = f"{made.group(1)}-private-{made.group(3)}"
+        suite = "private"
+    return names, suite, run_id
+
+
 def summary(manifest, spec, rows, failed, comparisons, checks):
     """The run as a repository may keep it: names, pass rates, scores and cost, and each agent's
     verdict with the gates of that agent's own trials (`gates` is the primary agent's). Never a transcript,
-    an answer, a case's text, a path, a commit or the machine (its tag comes from the host name)."""
+    an answer, a case's text, a path, a commit or the machine (its tag comes from the host name), and
+    the id of a case or the name of a suite only when the cases file says they are not private
+    (public_names)."""
     module = scorers.get(spec["scorer"])
+    names, suite, run_id = public_names(manifest, spec)
+    name = lambda case: names.setdefault(case, f"#{len(names) + 1}")
     by_case, by_version = defaultdict(list), defaultdict(list)
     for r in rows:
-        by_case[(r["case"], r["agent"], r["version"])].append(r["metrics"])
+        by_case[(name(r["case"]), r["agent"], r["version"])].append(r["metrics"])
         by_version[(r["agent"], r["version"])].append(r["metrics"])
     errors = Counter((r["agent"], r["version"]) for r in failed)
     rate = lambda group: round(sum(bool(m["passed"]) for m in group) / len(group), 4)
@@ -529,15 +553,15 @@ def summary(manifest, spec, rows, failed, comparisons, checks):
                                       errors=errors[(agent, version)], cost_usd=round(sum(costs), 4) if costs else None,
                                       input_tokens=sum(u.get("input_tokens", 0) for u in usage),
                                       output_tokens=sum(u.get("output_tokens", 0) for u in usage))
-    return dict(format=SUMMARY, run_id=manifest["run_id"], date=manifest.get("started"), plugin=manifest["plugin"],
-                suite=manifest.get("suite"), harness=manifest.get("harness"),
+    return dict(format=SUMMARY, run_id=run_id, date=manifest.get("started"), plugin=manifest["plugin"],
+                suite=suite, harness=manifest.get("harness"),
                 status=manifest.get("status"), complete=manifest.get("complete"), reps=manifest.get("reps"),
                 baseline=manifest["baseline"], primary=manifest["primary"],
                 versions={name: {k: v[k] for k in VERSION_KEYS if v.get(k) is not None} for name, v in manifest["versions"].items()},
                 agents={name: dict(cli=a.get("cli"), model=a.get("model")) for name, a in manifest["agents"].items()},
                 cases=json.loads(json.dumps(cases)), totals=json.loads(json.dumps(totals)),
                 verdicts=[dict(agent=c["agent"], baseline=c["baseline"], version=c["version"], label=c["label"], wins=c["wins"],
-                               losses=c["losses"], ties=c["ties"], p=c["p"], flips=c["flips"],
+                               losses=c["losses"], ties=c["ties"], p=c["p"], flips=[name(f) for f in c["flips"]],
                                gates={name: ok for name, ok, _ in c["gates"]}) for c in comparisons],
                 gates={v: {name: ok for name, ok, _ in rows_} for v, rows_ in checks.items()})
 
