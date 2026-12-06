@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import * as run from "./run.ts";
 import { loadJson, parse, parseLines, wholeMessages, writeJson } from "./agents.ts";
+import { LineSink } from "./child.ts";
 import { sources } from "../../analytics/tools/query.ts";
 import { evalRoots } from "../../setup/tools/config.ts";
 import { loadSuite } from "./suite.ts";
@@ -434,6 +435,19 @@ describe("streams", () => {
       expect(pieces.slice(agent === "grok" ? 1 : 0).slice(1).every((x) => x === "")).toBe(true);
       expect(parseLines(agent, kept, times(lines))).toEqual(parseLines(agent, lines, times(lines)));
     }
+  });
+
+  test("a stream cut partway through a line keeps that last line open, with each message before it whole", () => {
+    const t = token();
+    const path = join(tmp, "cut.jsonl");
+    const sink = new LineSink(path, run.streamLine, join(tmp, "cut.times"));
+    const text = `${grok([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]).slice(0, -1).join("\n")}\n{"type":"te`;
+    for (let at = 0; at < text.length; at += 7) sink.push(Buffer.from(text.slice(at, at + 7)), at / 100);
+    sink.end();
+    run.keepWhole("grok", path, sink.lines);
+    const kept = readFileSync(path, "utf8");
+    expect([kept.split("\n").length, kept.endsWith('\n{"type":"te'), kept.includes(t.slice(0, 20)), kept.includes(t.slice(20))]).toEqual([sink.lines.length, true, false, false]);
+    expect(parse("grok", path, join(tmp, "cut.times"))).toEqual(parseLines("grok", sink.lines, sink.offsets));
   });
 
   test("a message whose pieces redact as its whole text does, and Claude Code's and Codex's streams, stay as they came", () => {
