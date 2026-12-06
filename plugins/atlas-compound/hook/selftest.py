@@ -56,7 +56,7 @@ import gen  # noqa: E402
 import log_hook  # noqa: E402
 import log_lookup  # noqa: E402
 import log_record as rec  # noqa: E402
-import log_redact as red  # noqa: E402
+import redact as red  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("base_selftest", SCRIPTS / "selftest.py")
 base = importlib.util.module_from_spec(spec)
@@ -156,7 +156,7 @@ def corpus(rng: random.Random, n: int) -> list:
 # --- 2a. the probe ---------------------------------------------------------------------------------
 
 PATTERNS = ([(p, True) for _, p, _, _ in red.RULES] + [(c, False) for _, _, _, c in red.RULES if isinstance(c, str)]
-            + [(red.MARKED, False), (red.INNER.pattern, False), (log_lookup.HEADER_EXIT.pattern, False), (cc.MACHINE.pattern, False)]
+            + [(red.MARKED, False), (log_lookup.HEADER_EXIT.pattern, False), (cc.MACHINE.pattern, False)]
             + [(red.OTHER_HOME.pattern, False), (red.TILDE_USER.pattern, False), (red.LOCAL_NAME.pattern, False)]
             + [(getattr(rec, n).pattern, False) for n in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD")]
             + [(p, False) for p in (r"[^A-Za-z0-9_.-]", r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", r"Exit code:? (\d{1,9})\Z",
@@ -171,7 +171,7 @@ def spans(m, groups):
 def python_answer(task):
     op, t = task["op"], task.get("text", "")
     if op == "redact":
-        return red.redact(t)
+        return red.redact(t, task.get("net", True))
     if op == "rule":
         return red.COMPILED[task["index"]](t)
     if op == "keep":
@@ -365,6 +365,7 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
     texts = corpus(rng, size)
     sample = rng.sample(texts, min(len(texts), 500))
     compare(probe, [{"op": "redact", "text": t} for t in texts], "redact")
+    compare(probe, [{"op": "redact", "text": t, "net": False} for t in sample], "redact without the net")
     compare(probe, [{"op": "rule", "index": i, "text": t} for i in range(len(red.RULES)) for t in sample], "each rule alone")
     compare(probe, [{"op": "keep", "text": t, "limit": lim} for t in texts for lim in (500, 120)], "keep")
     compare(probe, [{"op": op, "text": t[:200]} for t in texts for op in ("secret", "token")], "secret and token")
@@ -877,7 +878,7 @@ def test_selection(native: Path, tmp: Path):
     check_out = lambda plugin: subprocess.run(["sh", str(plugin / "scripts" / "build-hook.sh"), "--check"], capture_output=True,
                                               text=True, timeout=30, env=dict(os.environ, XDG_CACHE_HOME=str(cache_root().parents[2])))
     check(check_out(copy).stdout.split()[:2], ["NATIVE", "OK"], "build-hook.sh --check: a copy of the same sources is OK")
-    with open(copy / "scripts" / "log_redact.py", "a", encoding="utf-8") as f:
+    with open(copy / "skills" / "setup" / "tools" / "redact.py", "a", encoding="utf-8") as f:
         f.write("# changed\n")
     check(check_out(copy).stdout.split()[:2], ["NATIVE", "STALE"], "build-hook.sh --check: a changed source is STALE")
 

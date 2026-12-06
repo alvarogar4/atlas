@@ -123,12 +123,10 @@ The log keeps no free text, with one exception: the phrase an agent searched the
 
 `selftest.py` checks this on the line the hook writes: it puts a canary (tokens, text, this run's user name and host name, a path in another user's home) in every string of every event of each agent and tool class, and checks that none of it reaches the log, for Python and for the native hook.
 
-Every string that is kept (a path, a host, the lookup phrase) also goes through a list of redaction rules, in `scripts/log_redact.py`; a name is checked against their token shapes alone (above). They replace:
+Every string that is kept (a path, a host, the lookup phrase) also goes through a list of redaction rules, in `skills/setup/tools/redact.py`; a name is checked against their token shapes alone (above). They replace:
 
-- the value of every `NAME=value` assignment, whatever the name: before a command, after `export`, `env` (`env NAME==value` too), `declare` or `set`, and in `-e NAME=value` or `--env NAME=value`;
 - a password given to `-p` (attached or as the next word) for `mysql`, `mariadb`, `mysqldump`, `sshpass` and `docker login`, a `--password` value, the value of `aws configure set <name> <value>`, and the `--body` or `-b` of `gh secret set`;
 - the user part of an address (`https://user:password@`, `https://token@`), and every value of its query string (the names stay);
-- the value of every `-H` or `--header`, `-H` at the end of a cluster of short flags such as `-sH` too (the header's name stays), and the argument of `--data…`, `--form…` and `--json`, and of `-d` and `-F` when `curl` stands earlier in the line, replaced by its length;
 - a `machine … login … password …` line, private key blocks, authorization and cookie headers, bearer values, `-u user:password` (also at the end of a cluster such as `-su`, with no user, and quoted with spaces, as `-u 'user:two words'`), the whole argument of `-U`, `-E`, `--proxy-user` and `--cert` when `curl` stands earlier in the line, the value of a key in a code literal whose name says one of the words below (`headers={'X-Api-Key': '...'}`, `{password: '...'}` in a one-liner), a `--flag` or a `NAME:` / `NAME=` whose name says key, token, secret, password, pw, pwd, auth, credential, cookie or session, the token forms of GitHub, GitLab, Slack, AWS, Google, Hugging Face and Stripe, the path of a Slack webhook and Telegram bot tokens, `sk-` keys and JSON web tokens, and long hex or base64 runs.
 
 The rules were written for command lines, which the log no longer keeps; they still run on every kept string. They replace what a name, a flag or a shape marks as a secret: keep secrets out of note searches and file names. The log stays on this computer.

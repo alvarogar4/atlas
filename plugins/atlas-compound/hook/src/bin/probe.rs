@@ -44,7 +44,7 @@ fn answer(task: &Dict) -> V {
     let t = text(task, "text");
     let chars: Vec<char> = t.chars().collect();
     match op.as_str() {
-        "redact" => s(redact::redact(&t)),
+        "redact" => s(redact::redact(&t, !matches!(task.get("net"), Some(V::Bool(false))))),
         "rule" => {
             let i = match task.get("index") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 };
             s(redact::apply_rule(i, &t))

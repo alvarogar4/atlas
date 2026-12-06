@@ -1,10 +1,9 @@
-//! log_redact.py: what the log may keep of a string. The rules themselves are in python.rs,
-//! generated from log_redact.RULES; this file is the code around them, line for line.
-use crate::pyre::{expand, group, Caps, Regex};
-use crate::python::{BREAKS, INNER, MARK, MARKED, QUOTES, RE_LOCAL_NAME, RE_OTHER_HOME, RE_TILDE_USER, RULES, SCAN, TOKENS, USER_PART};
+//! redact.py (skills/setup/tools): credentials out of a string. The rules themselves are in
+//! python.rs, generated from redact.RULES; this file is the code around them, line for line.
+use crate::pyre::{expand, group, Regex};
+use crate::python::{NET, RE_LOCAL_NAME, RE_OTHER_HOME, RE_TILDE_USER, RULES, SCAN, TOKENS, USER_PART};
 use std::sync::OnceLock;
 
-pub enum Repl { Text(&'static str), Header, Word, Size }
 pub enum Check { None, Mixed, Opaque, Needs(&'static str) }
 
 type S = Vec<char>;
@@ -24,120 +23,40 @@ pub fn opaque(t: &[char]) -> bool {
     } else { run(p) })
 }
 
-fn header(text: &[char], m: &Caps) -> S {
-    let g = |i| group(text, m, i).filter(|g: &&[char]| !g.is_empty());
-    let quote = g(2).or(g(4)).or(g(6)).unwrap_or(&[]);
-    let mut out: S = group(text, m, 1).unwrap_or(&[]).to_vec();
-    out.extend_from_slice(quote);
-    out.extend_from_slice(g(3).or(g(5)).or(g(7)).or(g(8)).unwrap_or(&[]));
-    if !quote.is_empty() { out.push(' ') }
-    out.extend(MARK.chars());
-    out.extend_from_slice(quote);
-    out
-}
-
-fn quoting(text: &[char]) -> Vec<char> {
-    // '\0' stands for "no quote"
-    let (mut inside, mut state, mut escapes, mut skip, mut last) = (Vec::with_capacity(text.len()), '\0', false, false, '\0');
-    for &c in text {
-        inside.push(state);
-        if skip { skip = false }
-        else if c == '\\' && (state != '\'' || escapes) { skip = true }
-        else if state != '\0' { if c == state { state = '\0' } }
-        else if QUOTES.contains(c) { state = c; escapes = last == '$' }
-        last = c;
-    }
-    inside
-}
-
-fn starts(text: &[char], i: usize, what: &[char]) -> bool { text.len() >= i + what.len() && &text[i..i + what.len()] == what }
-
-fn word_end(text: &[char], start: usize, outer: char, whole: bool) -> usize {
-    let n = text.len();
-    let (mut i, mut outer, mut quote, mut escapes, mut depth, mut closed): (usize, char, S, bool, usize, isize) = (start, outer, vec![], false, 0, -2);
-    while i < n {
-        let c = text[i];
-        if !quote.is_empty() {
-            if starts(text, i, &quote) { i += quote.len(); quote.clear() }
-            else if outer != '\0' && c == outer { closed = i as isize; i += 1; quote.clear(); outer = '\0' }
-            else { i += if c == '\\' && (quote != ['\''] || escapes || outer == '"') { 2 } else { 1 } }
-        } else if c == '\\' {
-            if outer == '"' && starts(text, i, &['\\', '"']) { quote = vec!['\\', '"'] }
-            i += 2;
-        } else if outer != '\0' && c == outer { closed = i as isize; i += 1; outer = '\0' }
-        else if QUOTES.contains(c) { quote = vec![c]; escapes = i > start && text[i - 1] == '$'; i += 1 }
-        else if c == '(' && (depth > 0 || i == start || text[i - 1] == '$') { depth += 1; i += 1 }
-        else if c == ')' && depth > 0 { depth -= 1; i += 1 }
-        else if BREAKS.contains(c) && depth == 0 && !(whole && outer != '\0') { break }
-        else { i += 1 }
-    }
-    let i = i.min(n);
-    if i as isize == closed + 1 { closed as usize } else { i }
-}
-
-struct Words { re: Regex, size: bool, needs: Option<Regex> }
-
-fn is_marked() -> &'static Regex { static R: OnceLock<Regex> = OnceLock::new(); R.get_or_init(|| Regex::new(MARKED, false)) }
-fn inner() -> &'static Regex { static R: OnceLock<Regex> = OnceLock::new(); R.get_or_init(|| Regex::new(INNER, false)) }
-
-impl Words {
-    fn apply(&self, text: S) -> S {
-        let first = self.needs.as_ref().map(|n| n.search(&text, 0, false));
-        if matches!(first, Some(None)) || self.re.search(&text, 0, false).is_none() { return text }
-        let first_end = first.flatten().map(|c| c[0].unwrap().1);
-        let inside = quoting(&text);
-        let (mut out, mut last): (S, usize) = (Vec::new(), 0);
-        for m in self.re.find_all(&text) {
-            let (mstart, start) = m[0].unwrap();
-            if mstart < last || start >= text.len() || first_end.is_some_and(|e| mstart < e) || is_marked().match_at(&text, start).is_some() { continue }
-            let outer = inside[start];
-            let whole = outer != '\0' && mstart >= 1 && text[mstart - 1] == outer && inside[mstart - 1] == '\0'
-                && !inner().is_match(&text[(mstart - 1).saturating_sub(8)..mstart - 1]);
-            let end = word_end(&text, start, outer, whole);
-            if end > start {
-                out.extend_from_slice(&text[last..start]);
-                if self.size { out.extend(format!("[{} chars]", end - start).chars()) } else { out.extend(MARK.chars()) }
-                last = end;
-            }
-        }
-        out.extend_from_slice(&text[last..]);
-        out
-    }
-}
-
-enum Rule { Sub(Regex, &'static Repl, &'static Check), Words(Words) }
+struct Rule { re: Regex, repl: &'static str, check: &'static Check, needs: Option<Regex> }
 
 fn compiled() -> &'static Vec<Rule> {
     static C: OnceLock<Vec<Rule>> = OnceLock::new();
-    C.get_or_init(|| RULES.iter().map(|(_, pattern, repl, check)| {
-        let re = Regex::new(pattern, true);
-        match repl {
-            Repl::Word | Repl::Size => Rule::Words(Words { re, size: matches!(repl, Repl::Size), needs: match check { Check::Needs(p) => Some(Regex::new(p, false)), _ => None } }),
-            _ => Rule::Sub(re, repl, check),
-        }
+    C.get_or_init(|| RULES.iter().map(|(_, pattern, repl, check)| Rule {
+        re: Regex::new(pattern, true), repl: *repl, check,
+        needs: match check { Check::Needs(p) => Some(Regex::new(p, false)), _ => None },
     }).collect())
 }
 
 fn apply(rule: &Rule, text: S) -> S {
-    match rule {
-        Rule::Words(w) => w.apply(text),
-        Rule::Sub(re, repl, check) => re.sub_with(&text, |m| {
-            let whole = || group(&text, m, 0).unwrap().to_vec();
-            if let Repl::Header = repl { return header(&text, m) }
-            let Repl::Text(t) = repl else { unreachable!() };
-            let checked = group(&text, m, re.groups).unwrap_or(&[]);
-            let ok = match check { Check::Mixed => mixed(checked), Check::Opaque => opaque(checked), _ => true };
-            if ok { expand(&text, m, t) } else { whole() }
-        }),
-    }
+    // A `needs` rule replaces only after the first place its program stands.
+    let first_end = match &rule.needs {
+        Some(needs) => match needs.search(&text, 0, false) { Some(c) => c[0].unwrap().1, None => return text },
+        None => 0,
+    };
+    rule.re.sub_with(&text, |m| {
+        let ok = match rule.check {
+            Check::Mixed => mixed(group(&text, m, rule.re.groups).unwrap_or(&[])),
+            Check::Opaque => opaque(group(&text, m, rule.re.groups).unwrap_or(&[])),
+            Check::Needs(_) => m[0].unwrap().0 >= first_end,
+            Check::None => true,
+        };
+        if ok { expand(&text, m, rule.repl) } else { group(&text, m, 0).unwrap().to_vec() }
+    })
 }
 
-pub fn redact_chars(mut text: S) -> S {
-    for rule in compiled() { text = apply(rule, text) }
+pub fn redact_chars(mut text: S, net: bool) -> S {
+    let rules = compiled();
+    for rule in if net { &rules[..] } else { &rules[..rules.len() - NET] } { text = apply(rule, text) }
     text
 }
 
-pub fn redact(text: &str) -> String { redact_chars(chars(text)).into_iter().collect() }
+pub fn redact(text: &str, net: bool) -> String { redact_chars(chars(text), net).into_iter().collect() }
 
 /// Whether a name holds a secret: a rule that knows a token by its shape finds one, or the user
 /// part of an address.
@@ -148,7 +67,7 @@ pub fn token(text: &str) -> bool {
     out != original
 }
 
-pub fn secret(text: &str) -> bool { let c = chars(text); redact_chars(c.clone()) != c }
+pub fn secret(text: &str) -> bool { let c = chars(text); redact_chars(c.clone(), true) != c }
 
 /// `keep(text, limit)` for a string.
 pub fn keep(text: &str, limit: usize) -> String {
@@ -159,7 +78,7 @@ pub fn keep(text: &str, limit: usize) -> String {
         let k = t.iter().rposition(|&c| c == ' ' || c == '\n' || c == '\t').map_or(0, |k| k + 1);
         t.truncate(k);
     }
-    let t = redact_chars(t);
+    let t = redact_chars(t, true);
     if cut || t.len() > limit {
         let mut out: String = t[..t.len().min(limit.saturating_sub(1))].iter().collect();
         out.push('…');

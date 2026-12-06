@@ -33,7 +33,7 @@ import compound_config as cc
 import log_hook
 import log_lookup
 import log_record as rec
-import log_redact as red
+import redact as red
 
 HOOK = HERE / "log-hook.sh"
 checks = 0
@@ -399,16 +399,10 @@ REDACTION = {
     "private key block": (("echo '-----BEGIN RSA PRIVATE KEY-----\nMIIEow1\nabc2\n-----END RSA PRIVATE KEY-----' > k", "MIIEow1"),
                           "cat key.pem && echo '-----BEGIN CERTIFICATE-----'"),
     "user part of a URL": (("git remote set-url origin https://tok@example.com/o/r.git", "tok@"), "git clone https://example.com/o/r.git"),
-    "header value": (("curl -H 'X-Custom: a b c' https://example.com", "a b c"), "grep -H needle file.txt"),
-    "data argument": (("curl --data-raw '{\"pin\": \"1234\"}' https://example.com", "1234"), "tool --data-dir /srv/data --format json"),
-    "-d or -F of curl": (("curl -d '{\"pin\": \"1234\"}' https://example.com", "1234"), "cut -d , -f 1 file.csv && docker run -d img"),
     "secret key in a code literal": (("node -e \"login({user: 'bob', password: 'a b'})\"", "a b"), "jq '{name: .user, id: .id}' f.json"),
-    "assignment": (("env NAME=plainword ./run.sh", "plainword"), "git log --format=%H && test \"$a\" == \"$b\""),
-    "assignment after env": (("env FORMULA==plainword tool", "plainword"), "tool add pkg==1.2 && test \"$a\" == \"$b\""),
     "-p password": (("mysql -uroot -phunter2 db", "hunter2"), "psql -p 5432 db && mkdir -p a/b"),
     "aws configure set": (("aws configure set region_key plainword --profile x", "plainword"), "aws configure list; aws configure get region"),
     "gh secret set body": (("gh secret set DEPLOY_KEY --body plainword", "plainword"), "gh pr create -b notes --body text"),
-    "query-string value": (("curl 'https://example.com/cb?ticket=abc123&x=1#top'", "abc123"), "curl 'https://example.com/a?x' -X GET"),
     "machine login password": (("echo 'machine example.com login bob password hunter2' >> ~/.netrc", "hunter2"),
                                "Fix the login form password validation"),
     "authorization or cookie header": (("printf 'Authorization: Basic YWxhZGRpbg' > h.txt", "YWxhZGRpbg"), "grep -rn Authorization src/"),
@@ -430,6 +424,7 @@ REDACTION = {
     "Hugging Face token": (("echo hf_abcdefghijklmnopqrstuvwxyz01234", "hf_abcdefghij"), "echo hf_short && cat hf_config.json"),
     "Stripe key": (("echo sk_live_abcdefghij0123456789", "sk_live_abcdef"), "echo sk_live_ && pk_test_x"),
     "JSON web token": (("echo eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcDEF123", "eyJhbGciOiJIUzI1NiJ9"), "echo eyJhbGci"),
+    "query-string value": (("curl 'https://example.com/cb?ticket=abc123&x=1#top'", "abc123"), "curl 'https://example.com/a?x' -X GET"),
     "assignment with a long opaque value": (("RELEASE=a1b2c3d4e5f6g7h8i9j0k1l2m3 ./run.sh", "a1b2c3d4e5f6"),
                                             "echo a1b2c3d4e5f6g7h8i9j0k1l2m3"),
     "long hex run": (("git show 0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123"),
@@ -440,49 +435,55 @@ REDACTION = {
                         "/home/someone/code/toolShed2/plugins/demoPlugin3/skills/x.md "
                         "~/.claude/projects/-Users-sam-Code-tide-desk-v2-Workspace-Repo/memory/MEMORY.md"),
 }
-# The command-line forms the log must not keep a value of (the brief of the review round): what
-# must be gone from each. Short plain words on purpose: no name or shape says they are secrets.
+# Command lines with a credential in each common place, and in awkward spellings: what must be
+# gone from each. The values are plain words on purpose: only the place says they are secrets.
 COMMAND_SECRETS = (
-    ("FOO=plainword ./run.sh", "plainword"), ("export FOO=plainword", "plainword"), ("env FOO=plainword ./run.sh", "plainword"),
-    ("declare -x FOO=plainword", "plainword"), ("set FOO=plainword", "plainword"), ("docker run -e FOO=plainword img", "plainword"),
-    ("docker run -eFOO=plainword img", "plainword"), ("docker run --env FOO=plainword img", "plainword"),
-    ("docker run --env=FOO=plainword img", "plainword"), ("FOO='two words' ./run.sh", "two words"),
-    ('export "FOO=two words" && run', "two words"), ("bash -lc 'FOO=plainword cmd'", "plainword"),
+    # The common places.
+    ("export API_TOKEN=plainword", "plainword"), ("export GITHUB_TOKEN='two words' && ./run.sh", "two words"),
+    ('export DB_PASSWORD="two words"', "two words"), ("API_KEY=plainword ./run.sh", "plainword"),
+    ("docker run -e DB_PASSWORD=plainword img", "plainword"), ("docker run --env API_SECRET=plainword img", "plainword"),
+    ("bash -lc 'API_TOKEN=plainword cmd'", "plainword"),
+    ("curl -H 'Authorization: Basic plainword' https://example.com", "plainword"),
+    ('curl -H "Authorization: Bearer plain.word-1" https://example.com', "plain.word-1"),
+    ("curl -H 'X-Api-Key: plainword' https://example.com", "plainword"), ('curl -H "X-Api-Key: plainword" https://example.com', "plainword"),
+    ("curl --header 'Cookie: sid=plainword' https://example.com", "plainword"),
+    ("curl -u alice:plainword https://example.com", "plainword"), ("curl --user alice:plainword https://example.com", "plainword"),
     ("mysql -uroot -pplainword db", "plainword"), ("mysql -u root -p plainword db", "plainword"), ("mariadb -pplainword", "plainword"),
     ("mysqldump -p plainword db", "plainword"), ("sshpass -p plainword ssh host", "plainword"),
-    ("docker login -u bob -p plainword registry.example.com", "plainword"), ("tool --password plainword", "plainword"),
-    ("tool --password=plainword", "plainword"), ("aws configure set aws_secret_access_key plainword", "plainword"),
+    ("psql postgres://bob:plainword@db.example.com/app", "plainword"), ("git clone https://bob:plainword@example.com/o/r.git", "plainword"),
     ("git remote set-url origin https://plainword@example.com/o/r.git", "plainword"),
-    ("git clone https://bob:plainword@example.com/o/r.git", "plainword"), ("curl 'https://example.com/a?ticket=plainword'", "plainword"),
-    ("curl https://example.com/a?x=1&pin=plainword", "plainword"), ("curl -H 'X-Custom: plainword' https://example.com", "plainword"),
-    ('curl -H "X-Custom: plainword" https://example.com', "plainword"), ("curl --header 'X-Custom: plainword' https://example.com", "plainword"),
-    ("curl -d '{\"pin\": \"plainword\"}' https://example.com", "plainword"), ("curl -dpin=plainword https://example.com", "plainword"),
-    ("curl --data 'pin=plainword' https://example.com", "plainword"), ("curl --data-urlencode pin=plainword https://example.com", "plainword"),
-    ("curl --form pin=plainword https://example.com", "plainword"), ("curl -F pin=plainword https://example.com", "plainword"),
-    ("curl --json '{\"pin\": \"plainword\"}' https://example.com", "plainword"),
+    ("docker login -u bob -p plainword registry.example.com", "plainword"),
+    ("gh secret set NAME --body plainword", "plainword"), ("gh secret set NAME -b plainword", "plainword"),
+    ("gh secret set NAME --body=plainword", "plainword"), ("gh secret set NAME --body 'two words'", "two words"),
+    ("aws configure set aws_secret_access_key plainword", "plainword"),
+    ("curl -d '{\"password\": \"plainword\", \"user\": \"bob\"}' https://example.com", "plainword"),
+    ('curl -d "{\\"password\\": \\"two words\\"}" https://example.com', "two words"),
+    ("curl --data 'password=plainword&user=bob' https://example.com", "plainword"), ("curl -dtoken=plainword https://example.com", "plainword"),
+    ("curl -F token=plainword https://example.com", "plainword"), ("curl --json '{\"token\": \"plainword\"}' https://example.com", "plainword"),
     ("echo 'machine example.com login bob password plainword' >> ~/.netrc", "plainword"),
-    # A short flag that carries a header at the end of a cluster, and `env NAME==value`: as their plain forms.
-    ("curl -sH 'X-Trace: plain word' https://example.com", "plain word"), ("curl -sH'X-Trace: plain word' https://example.com", "plain word"),
-    ('curl -fsSLH "X-Trace: plain word" https://example.com', "plain word"), ("curl -sHX-Trace:plainword https://example.com", "plainword"),
-    ("env FORMULA==plainword tool", "=plainword"), ("env -i FORMULA==plainword tool", "plainword"),
-    # A user and password after a cluster of short flags, or with no user; a gh secret's value; hex after `_`.
+    ("cat > key.pem <<'EOF'\n-----BEGIN OPENSSH PRIVATE KEY-----\nplainword\n-----END OPENSSH PRIVATE KEY-----\nEOF", "plainword"),
+    ("curl 'https://example.com/a?ticket=plainword'", "plainword"), ("curl https://example.com/a?x=1&pin=plainword", "plainword"),
+    # Awkward spellings: a comma, quotes with spaces, a JSON body, after export.
+    ("tool --password=ab,cd", ",cd"), ("tool --password=ab,cd --verbose", "ab,cd"), ("tool --password 'two words'", "two words"),
+    ('tool --password "two words"', "two words"), ("tool --password plainword", "plainword"), ("tool --password=plainword", "plainword"),
+    ('{"password":"plainword","user":"bob"}', "plainword"), ("export PASSWORD=plainword", "plainword"),
+    ("tool --token=a,b}c]d --verbose", "b}c]d"), ("echo {token: plainword}", "plainword"),
+    # A user and password after a cluster of short flags, or with no user; hex after `_`.
     ("curl -su alice:plainword https://example.com", "plainword"), ("curl -fsSLu me:plainword https://example.com", "plainword"),
     ("curl -u :plainword https://example.com", "plainword"), ("curl -u 'demo:blue marble' https://example.com", "marble"),
-    ('curl -u "demo:blue marble" https://example.com', "blue"), ("gh secret set NAME -b plainword", "plainword"),
-    ("gh secret set NAME --body=plainword", "plainword"), ("gh secret set NAME --body 'two words'", "two words"),
+    ('curl -u "demo:blue marble" https://example.com', "blue"),
     ("doctl auth init -t dop_v1_0123456789abcdef0123456789abcdef", "0123456789abcdef0123"),
-    # A secret in a code one-liner, after a `NAME=` that opens a literal; pw and pwd; curl's other user and certificate flags.
+    # A secret in a code one-liner; pw and pwd; curl's other user and certificate flags.
     ('python -c "import requests; requests.get(u, headers={\'X-Api-Key\': \'plainword\'})"', "plainword"),
     ('node -e "const o={password: \'plainword\'}; login(o)"', "plainword"), ("python -c 'd=[{\"token\": \"plainword\"}]'", "plainword"),
     ("python -c 'h={\"Authorization\": \"Basic plainword\"}'", "plainword"), ("tool --db-pw plainword", "plainword"),
     ('node -e "connect({pwd: \'plain word\'})"', "plain word"), ("echo PW: plainword", "plainword"),
     ("curl -U bob:plainword https://example.com", "plainword"), ("curl --proxy-user bob:plainword https://example.com", "plainword"),
     ("curl --cert client.pem:plainword https://example.com", "plainword"), ("curl -sE client.pem:plainword https://example.com", "plainword"),
-    # More forms of a named value, a certificate password and a webhook token.
-    ("export 'DB_LOGIN=[\"plainword\",\"amber\"]'", "plainword"), ("env 'API_PASSWORD=[\"plainword\"]' tool", "plainword"),
     ('node -e "const auth={password:\'plainword\'}"', "plainword"), ('python -c "f({\'password\': r\'plain word\'})"', "plain word"),
     ('node -e "f({dbPwd: \'plain word\'})"', "plain word"), ('node -e "f({token: `plain word`})"', "plain word"),
     ("curl -U bob:amber -E client.pem:plainword https://example.com", "plainword"),
+    ("curl -E client.pem:amber -U bob:plainword https://example.com", "plainword"),
     ("curl 'https://example.com/?a=1&b=2' -E client.pem:plainword", "plainword"),
     ("curl --cert 'Team Files/client.pem:plain word' https://example.com", "plain word"), ("curl -U 'amy:plain word' https://e.com", "plain word"),
     ("curl https://hooks.slack-gov.com/services/T0/B0/plainword", "plainword"), ("curl HTTPS://HOOKS.SLACK.COM/services/T/B/plainword", "plainword"),
@@ -494,14 +495,15 @@ COMMAND_SECRETS = (
     ("python -c \"send({'password': \\\"\\\"\\\"plain word\\\"\\\"\\\"})\"", "plain word"),
     ("curl https://example.com/123456789:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789ab", "ABCdefGHI"),
 )
-# What those rules must leave alone: a port, a folder flag, a flag of another program, a URL
-# with no user part and no query, a plain command line.
+# What the rules must leave alone, byte for byte: a port, a folder flag, a flag of another
+# program, a plain assignment, a URL with no user part and no query, a plain command line.
 COMMAND_PLAIN = ("psql -p 5432 -h db1 db", "mkdir -p a/b", "docker ps -p", "docker run -d img", "cut -d , -f 1 file.csv",
-                 "grep -H needle file.txt", "git clone https://example.com/o/r.git", "git log --format=%H", "ls -la src",
-                 "echo x | docker login -u bob --password-stdin", "aws configure list", "test \"$a\" == \"$b\"",
-                 "pytest --stepwise tests", "tool --upward 3", "cd \"$(pwd)/sub\"", "grep -rnE 'id:[0-9]+' src", "psql -U postgres db",
-                 "docker run -v \"$PWD:/work\" image", "kubectl cp default/bot1:logs/output .",
-                 "curl -XDELETE https://example.com/items/1", "curl -XPUT https://example.com/x")
+                 "FOO=bar make", "export PATH=/usr/local/bin:$PATH", "docker run -e MODE=fast img", "curl -H 'Accept: application/json' u",
+                 "curl -d '{\"name\": \"bob\"}' https://example.com", "grep -H needle file.txt", "git clone https://example.com/o/r.git",
+                 "git log --format=%H", "ls -la src", "echo x | docker login -u bob --password-stdin", "aws configure list",
+                 "test \"$a\" == \"$b\"", "pytest --stepwise tests", "tool --upward 3", "cd \"$(pwd)/sub\"", "grep -rnE 'id:[0-9]+' src",
+                 "psql -U postgres db", "docker run -v \"$PWD:/work\" image", "kubectl cp default/bot1:logs/output .",
+                 "curl -XDELETE https://example.com/items/1", "curl -XPUT https://example.com/x", "echo plainword | tool login")
 
 
 def test_redaction():
@@ -509,9 +511,10 @@ def test_redaction():
     for index, (name, _, _, _) in enumerate(red.RULES):
         (text, secret), plain = REDACTION[name]
         alone = red.COMPILED[index](text)
-        check((secret in alone, red.MARK in alone or "chars]" in alone), (False, True), f"rule `{name}` replaces its secret")
+        check((secret in alone, red.MARK in alone), (False, True), f"rule `{name}` replaces its secret")
         check(red.COMPILED[index](plain), plain, f"rule `{name}` leaves a plain text alone")
         check(secret in red.redact(text), False, f"`{name}`: gone after all rules")
+        check(red.redact(plain), plain, f"`{name}`: its plain text survives all rules")
     # Claude Code names a project's folder by its path with every other character than a letter or a
     # digit made `-`: in ~/.claude/projects/ such a name is read as path segments, not as one opaque
     # run. Anywhere else, and for a name that does not start with `-`, a token stays a token.
@@ -520,32 +523,22 @@ def test_redaction():
     token = "AbCdEf0123456789-GhIjKlMnOpQrStUvWxYz98765"
     for text in (f"~/.claude/projects/{token}/memory/MEMORY.md", f"~/.claude/notes/-{token}/x.md", f"cat /tmp/-{token}"):
         check(token[-20:] in red.redact(text), False, f"a token stays redacted: {text[:24]}...")
-        check(red.redact(plain), plain, f"`{name}`: its plain text survives all rules")
     for text, secret in COMMAND_SECRETS:
         check(secret in red.redact(text), False, f"redacted: {text}")
     for text in COMMAND_PLAIN:
         check(red.redact(text), text, f"left alone: {text}")
-    check(red.redact("curl -H 'X-Custom: plainword' https://example.com"), "curl -H 'X-Custom: [redacted]' https://example.com",
+    check(red.redact("curl -H 'X-Api-Key: plainword' https://example.com"), "curl -H 'X-Api-Key: [redacted]' https://example.com",
           "a header keeps its name")
-    for plain, combined in (("curl -H 'X-Trace: blue iris' u", "curl -sH 'X-Trace: blue iris' u"), ("curl -HX: v u", "curl -sHX: v u"),
-                            ("curl -HX-Trace:blue u", "curl -sHX-Trace:blue u")):
-        check(red.redact(combined).replace(" -sH", " -H"), red.redact(plain), f"a combined short flag is redacted as its plain form: {combined}")
-    check(red.redact("env FORMULA==1+2 tool"), red.redact("env FORMULA=1+2 tool"), "`env NAME==value` is redacted as `env NAME=value`")
-    check(red.redact("curl -d 'a=1&b=2' https://example.com"), "curl -d [9 chars] https://example.com", "a request body is its length")
+    check(red.redact("tool --password=ab,cd --verbose"), "tool --password=[redacted] --verbose", "a value runs to the next space")
     check(red.redact("curl 'https://example.com/a?ticket=x1&page=2'"), "curl 'https://example.com/a?ticket=[redacted]&page=[redacted]'",
           "every query-string value goes, its name stays")
-    # An ordinary word stays as written.
-    check(red.redact("echo plainword | tool login"), "echo plainword | tool login", "an ordinary word stays as written")
-    # Forms the named-value rules must cover, and text that is already redacted stays as it is.
-    for text, secret in (("tool --token=abc123 --verbose", "abc123"), ("tool --api-key 'a b c' run", "a b c"),
-                         ('curl -d \'{"password": "x y z", "user": "bob"}\' https://example.com', "x y z"),
-                         ('curl -d "{\\"password\\": \\"x y z\\"}" https://example.com', "x y z"),
-                         ("curl 'https://example.com/cb?token=abc123&x=1'", "abc123"),
-                         ('curl -H "X-Api-Key: zzz111" https://example.com', "zzz111"),
-                         ("curl -H 'Authorization: Bearer abc.def-123' https://example.com", "abc.def-123"),
-                         ('export GITHUB_TOKEN="a b c" && ./run.sh', "a b c"), ("PASSWORD: hunter2", "hunter2")):
-        check(secret in red.redact(text), False, f"redacted: {text}")
-    once = red.redact("curl -H 'Authorization: Bearer abc.def-123' -u bob:pw https://bob:pw@example.com TOKEN=abc -d x=1 'https://e.com/?a=b'")
+    # Without the net, a commit hash, a checksum and a query string stay; a credential still goes.
+    plain = "git show 0123456789abcdef0123456789abcdef01234567 && curl 'https://example.com/a?page=2' sha256:" + "ab" * 32
+    check(red.redact(plain, net=False), plain, "without the net: a hash, a checksum and a query string stay")
+    check(red.redact(plain) == plain, False, "with the net: they go")
+    for text, secret in COMMAND_SECRETS[:30]:
+        check(secret in red.redact(text, net=False), False, f"without the net, still redacted: {text}")
+    once = red.redact("curl -H 'Authorization: Bearer abc.def-123' -u bob:pw https://bob:pw@example.com TOKEN=abc 'https://e.com/?a=b'")
     check(red.redact(once), once, "redacting twice changes nothing")
     check(once.count("[redacted]]") + once.count("[[redacted]"), 0, "no rule eats part of another rule's mark")
     # Caps: redaction comes first, a cut keeps within the cap with its mark, and a string longer
@@ -1548,7 +1541,7 @@ def test_launch(tmp: Path):
         (work / "bin" / name).chmod(0o755)
     planted = work / "planted"
     planted.mkdir()
-    for module in ("log_record", "log_redact", "json", "compound_config"):  # what a PYTHONPATH would import first
+    for module in ("log_record", "redact", "json", "compound_config"):  # what a PYTHONPATH would import first
         (planted / f"{module}.py").write_text(f"open({str(mark)!r}, 'a').write('{module}\\n')\n", encoding="utf-8")
     (planted / "zz_probe.pth").write_text(f"import os; open({str(mark)!r}, 'a').write('pth')\n", encoding="utf-8")
     box = Box(tmp, "launch")
@@ -1565,7 +1558,7 @@ def test_launch(tmp: Path):
           "the recorded interpreter, from /, with -I -S")
     # The hook's own modules need nothing from site: imported under -I -S, every one of them loads.
     done = subprocess.run([sys.executable, "-I", "-S", "-c", "import sys; sys.dont_write_bytecode = True; "
-                           f"sys.path[:0] = [{str(HERE)!r}]; import log_hook, log_record, log_redact, log_lookup; "
+                           f"sys.path[:0] = [{str(HERE)!r}]; import log_hook, log_record, redact, log_lookup; "
                            "import hashlib, json, signal, shlex, uuid, subprocess, socket, urllib.parse"],
                           capture_output=True, timeout=30, cwd="/")
     check((done.returncode, done.stderr), (0, b""), "every import of the hook works without site")

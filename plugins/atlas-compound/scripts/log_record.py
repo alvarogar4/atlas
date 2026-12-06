@@ -9,7 +9,7 @@ a transcript but a model id and token counts. A tool's arguments are summarized 
 per tool class (SUMMARIES): paths, counts and lengths; of a shell command, the programs it runs
 with their subcommands from a fixed list (SUBCOMMANDS). A tool this module does not know gets the
 names of its input keys and the size of each value. The one free text kept is the search phrase of
-a brain lookup (log_lookup), redacted and capped. A path goes through log_redact.place(); an id
+a brain lookup (log_lookup), redacted and capped. A path goes through redact.place(); an id
 or a name a harness made is kept only when it reads as one (ident, label); a number only when it
 is finite and of a sane size (number).
 """
@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 
 import log_instructions
 import log_lookup as lookup
-import log_redact as red
+import redact as red
 
 V = 1
 LINE_MAX = 3000    # bytes of one record: one write on an O_APPEND file, far under 4 KiB
@@ -194,7 +194,7 @@ def ident(value):
 
 def label(value):
     """A name a harness made (a tool, a model, an agent type, a skill): kept when it reads as a
-    name and holds no token (log_redact.token), no address or path after a scheme (`:/`) and no
+    name and holds no token (redact.token), no address or path after a scheme (`:/`) and no
     home folder, else replaced by its length."""
     if not isinstance(value, str) or not value:
         return None

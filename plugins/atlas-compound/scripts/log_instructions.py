@@ -39,7 +39,7 @@ import os
 import re
 import stat
 
-import log_redact as red
+import redact as red
 
 FILES = 16            # files recorded for one session
 READ_MAX = 1 << 20    # bytes hashed of one file
