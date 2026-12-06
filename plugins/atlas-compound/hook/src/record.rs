@@ -2,7 +2,7 @@
 //! raises an exception nothing catches: the hook then logs nothing.
 use crate::lookup::{self, Brain};
 use crate::paths::{basename, dirname, isabs, join, normpath, Raise};
-use crate::pyjson::{dumps, Dict, Int, V};
+use crate::pyjson::{dumps, Dict, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::{decode_utf8, fs_bytes, int_of, len, py_lower, size, splitlines, strip, utf8_replace};
 use crate::python::*;
@@ -22,7 +22,7 @@ fn chars(s: &str) -> Vec<char> { s.chars().collect() }
 fn matches(re: &Regex, s: &str) -> bool { re.match_at(&chars(s), 0).is_some() }
 fn s(x: impl Into<String>) -> V { V::Str(x.into()) }
 fn opt(x: Option<String>) -> V { x.map_or(V::Null, V::Str) }
-fn int(n: i64) -> V { V::Int(Int::Small(n)) }
+fn int(n: i64) -> V { V::Int(n) }
 fn opt_int(n: Option<i64>) -> V { n.map_or(V::Null, int) }
 
 // --- small readers -------------------------------------------------------------------------
@@ -62,7 +62,7 @@ enum Num { I(i64), F(f64) }
 
 fn number(v: Option<&V>) -> Option<Num> {
     match v? {
-        V::Int(Int::Small(n)) if n.unsigned_abs() <= RECORD_BIG as u64 => Some(Num::I(*n)),
+        V::Int(n) if n.unsigned_abs() <= RECORD_BIG as u64 => Some(Num::I(*n)),
         V::Float(f) if !f.is_nan() && f.abs() <= RECORD_BIG as f64 => Some(Num::F(*f)),
         _ => None,
     }

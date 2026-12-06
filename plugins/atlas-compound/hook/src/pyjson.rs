@@ -1,15 +1,11 @@
 //! JSON as Python's json module reads and writes it: `json.loads` of an event in UTF-8 (the last
 //! of two equal keys wins in the first one's place; anything else Python reads differently is
-//! JErr::Unsure), `json.dumps` of a record, the length of `json.dumps` of a value, and `str()` of
-//! a value.
+//! JErr::Unsure), `json.dumps` of a record, and `str()` of a value.
 use crate::pystr::{float_repr, note, repr};
 use std::collections::HashMap;
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Int { Small(i64), Big(bool, String) }
-
 #[derive(Clone, Debug)]
-pub enum V { Null, Bool(bool), Int(Int), Float(f64), Str(String), List(Vec<V>), Dict(Dict) }
+pub enum V { Null, Bool(bool), Int(i64), Float(f64), Str(String), List(Vec<V>), Dict(Dict) }
 
 #[derive(Clone, Debug, Default)]
 pub struct Dict { items: Vec<(String, V)>, index: Option<HashMap<String, usize>> }
@@ -53,7 +49,7 @@ impl V {
     /// Python truthiness.
     pub fn truthy(&self) -> bool {
         match self {
-            V::Null => false, V::Bool(b) => *b, V::Int(Int::Small(n)) => *n != 0, V::Int(Int::Big(..)) => true,
+            V::Null => false, V::Bool(b) => *b, V::Int(n) => *n != 0,
             V::Float(f) => *f != 0.0, V::Str(s) => !s.is_empty(), V::List(l) => !l.is_empty(), V::Dict(d) => !d.is_empty(),
         }
     }
@@ -132,7 +128,7 @@ impl P<'_> {
             let f: f64 = text.parse().map_err(|_| JErr::Value)?;
             return if f.is_finite() { Ok(V::Float(f)) } else { Err(JErr::Unsure) };
         }
-        Ok(V::Int(Int::Small(text.parse::<i64>().map_err(|_| JErr::Unsure)?)))
+        Ok(V::Int(text.parse::<i64>().map_err(|_| JErr::Unsure)?))
     }
 
     fn hex4(&self, at: usize) -> Result<u32, JErr> {
@@ -242,8 +238,6 @@ fn escape_into(out: &mut String, s: &str) {
     out.push('"');
 }
 
-fn int_text(n: &Int) -> String { match n { Int::Small(v) => v.to_string(), Int::Big(neg, d) => format!("{}{}", if *neg { "-" } else { "" }, d) } }
-
 fn float_json(f: f64) -> String {
     if f.is_nan() { "NaN".into() } else if f.is_infinite() { if f > 0.0 { "Infinity".into() } else { "-Infinity".into() } } else { float_repr(f) }
 }
@@ -252,7 +246,7 @@ fn float_json(f: f64) -> String {
 pub fn dumps(v: &V, out: &mut String) {
     match v {
         V::Null => out.push_str("null"), V::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        V::Int(n) => out.push_str(&int_text(n)), V::Float(f) => out.push_str(&float_json(*f)),
+        V::Int(n) => out.push_str(&n.to_string()), V::Float(f) => out.push_str(&float_json(*f)),
         V::Str(s) => escape_into(out, s),
         V::List(l) => {
             out.push('[');
@@ -264,20 +258,6 @@ pub fn dumps(v: &V, out: &mut String) {
             for (i, (k, x)) in d.iter().enumerate() { if i > 0 { out.push(',') } escape_into(out, k); out.push(':'); dumps(x, out) }
             out.push('}');
         }
-    }
-}
-
-fn str_len(s: &str) -> usize {
-    2 + s.chars().map(|c| match c { '"' | '\\' | '\n' | '\r' | '\t' | '\x08' | '\x0c' => 2, c if (c as u32) < 0x20 => 6, _ => 1 }).sum::<usize>()
-}
-
-/// `len(json.dumps(v, ensure_ascii=False))`, with the default separators `, ` and `: `.
-pub fn dumps_len(v: &V) -> usize {
-    match v {
-        V::Null => 4, V::Bool(b) => if *b { 4 } else { 5 }, V::Int(n) => int_text(n).len(), V::Float(f) => float_json(*f).len(),
-        V::Str(s) => str_len(s),
-        V::List(l) => 2 + l.iter().map(dumps_len).sum::<usize>() + 2 * l.len().saturating_sub(1),
-        V::Dict(d) => 2 + d.iter().map(|(k, x)| str_len(k) + 2 + dumps_len(x)).sum::<usize>() + 2 * d.len().saturating_sub(1),
     }
 }
 
@@ -295,7 +275,7 @@ pub fn repr_of(v: &V) -> String {
 pub fn str_of(v: &V) -> String {
     match v {
         V::Null => "None".into(), V::Bool(b) => if *b { "True".into() } else { "False".into() },
-        V::Int(n) => int_text(n), V::Float(f) => float_repr(*f), V::Str(s) => s.clone(),
+        V::Int(n) => n.to_string(), V::Float(f) => float_repr(*f), V::Str(s) => s.clone(),
         _ => repr_of(v),
     }
 }

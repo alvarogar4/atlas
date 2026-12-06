@@ -1,11 +1,11 @@
 """Writes the generated file of the native hook from the Python it ports.
 
-    uv run --no-project --no-config --python 3.13 --quiet python -I gen.py           write src/python.rs
-    uv run --no-project --no-config --python 3.13 --quiet python -I gen.py --check   exit 1 when it differs
+    uv run --no-project --no-config --quiet python -I gen.py           write src/python.rs
+    uv run --no-project --no-config --quiet python -I gen.py --check   exit 1 when it differs
 
 src/python.rs holds the data of the Python modules themselves, taken from the imported modules
 rather than copied by hand: the redaction rules (every pattern as the regex engine sees it), the
-patterns, caps and name lists of log_record, log_lookup, log_instructions, compound_config and log_hook.
+patterns, caps and name lists of log_record, log_lookup, compound_config and log_hook.
 
 The parity selftest runs --check, so a change to the Python modules that was not carried over
 is noticed.
@@ -13,8 +13,6 @@ is noticed.
 import sys
 
 sys.dont_write_bytecode = True
-if sys.version_info[:2] != (3, 13):  # the tables are this Python's, and the hook runs on 3.13
-    sys.exit(f"gen.py: run it with Python 3.13, not {sys.version_info[0]}.{sys.version_info[1]}: uv run --no-project --no-config --python 3.13 --quiet python -I gen.py")
 
 from pathlib import Path
 
@@ -24,7 +22,6 @@ sys.path[:0] = [str(PLUGIN / "scripts"), str(PLUGIN / "skills" / "setup" / "tool
 
 import compound_config as cc  # noqa: E402
 import log_hook  # noqa: E402
-import log_instructions  # noqa: E402
 import log_lookup  # noqa: E402
 import log_record  # noqa: E402
 import redact  # noqa: E402
@@ -67,8 +64,7 @@ def python() -> str:
     const("NET", "usize", redact.NET)
     const("SCAN", "usize", redact.SCAN)
     r = log_record
-    for name in ("V", "LINE_MAX", "COMMAND_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "TAIL", "AGY_TRANSCRIPT",
-                 "LOOKUPS"):
+    for name in ("V", "LINE_MAX", "COMMAND_MAX", "PATH_MAX", "TEXT_MAX", "ID_MAX", "STEM_MAX", "BIG", "LOOKUPS"):
         const(f"RECORD_{name}", "i64", getattr(r, name))
     lines.append("pub static EVENTS: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.EVENTS.items()) + "];")
     lines.append("pub static CLASSES: &[(&str, &str)] = &[" + ", ".join(f"({rs(k)}, {rs(v)})" for k, v in r.CLASSES.items()) + "];")
@@ -88,12 +84,6 @@ def python() -> str:
     const("HEADER_EXIT", "&str", rs(k.HEADER_EXIT.pattern))
     const("MACHINE", "&str", rs(cc.MACHINE.pattern))
     const("MACHINE_ID", "&str", rs(cc.MACHINE_ID))
-    i = log_instructions
-    for name in ("FILES", "READ_MAX", "LEVELS", "LISTED", "DEPTH", "FOLDERS", "PATH_MAX"):
-        const(f"INSTR_{name}", "usize", getattr(i, name))
-    const("INSTR_MANAGED", "&[&str]", strs(i.MANAGED))
-    const("RE_INSTR_POINTER", "&str", rs(i.POINTER.pattern))
-    const("RE_INSTR_SLUG", "&str", rs(i.SLUG.pattern))
     const("INPUT_MAX", "usize", log_hook.INPUT_MAX)
     const("DEADLINE", "u64", log_hook.DEADLINE)
     const("OPEN_TRIES", "usize", log_hook.OPEN_TRIES)

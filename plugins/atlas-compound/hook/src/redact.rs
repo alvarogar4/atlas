@@ -77,5 +77,3 @@ pub fn keep(text: &str, limit: usize) -> String {
     }
 }
 
-/// One rule alone, for the parity probe.
-pub fn apply_rule(index: usize, text: &str) -> String { apply(&compiled()[index], chars(text)).into_iter().collect() }

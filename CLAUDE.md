@@ -49,7 +49,7 @@ scripts/check-brain-contract.sh
 scripts/check-style.sh
 plugins/atlas-writing/skills/humanizer/tools/lint.sh --self-check
 plugins/atlas-writing/skills/translator/tools/check.sh --self-check
-plugins/atlas-compound/scripts/build-hook.sh --keep-build  # the native log hook and its parity probe, for the check below
+plugins/atlas-compound/scripts/build-hook.sh --keep-build  # the native log hook, for the check below
 for t in $(find plugins/atlas-compound -name selftest.py | sort); do ATLAS_COMPOUND_REQUIRE_NATIVE=1 uv run --no-project --no-config --python 3.13 --quiet python -I "$t" || echo "FAILED $t"; done
 ```
 

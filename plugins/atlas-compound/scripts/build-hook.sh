@@ -37,7 +37,7 @@ root="$cache/atlas/compound/hook"
 binary="$root/$version/atlas-log-hook"
 
 # The checksum of every file the build is made from, by its path in the plugin folder.
-sums() { (cd "$plugin" && cksum .claude-plugin/plugin.json hook/Cargo.toml hook/Cargo.lock hook/gen.py hook/src/*.rs hook/src/bin/*.rs \
+sums() { (cd "$plugin" && cksum .claude-plugin/plugin.json hook/Cargo.toml hook/Cargo.lock hook/gen.py hook/src/*.rs \
   scripts/log_*.py skills/setup/tools/compound_config.py skills/setup/tools/redact.py); }
 
 if [ "$mode" = check ]; then

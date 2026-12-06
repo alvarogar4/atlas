@@ -14,10 +14,6 @@ rustix = { version = "1", default-features = false, features = ["std", "fs", "pr
 name = "atlas-log-hook"
 path = "src/main.rs"
 
-[[bin]]
-name = "parity-probe"
-path = "src/bin/probe.rs"
-
 [profile.release]
 opt-level = 3
 lto = true

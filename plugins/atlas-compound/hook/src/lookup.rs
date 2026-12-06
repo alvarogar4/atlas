@@ -273,13 +273,13 @@ pub fn outcome(event: &Dict) -> (Option<V>, Option<i64>) {
     let Some(V::Dict(r)) = response else { return (None, None) };
     let get = |a: &str, b: &str| r.get(a).or_else(|| r.get(b)).cloned();
     let mut code = get("exit_code", "exitCode");
-    if r.get("returnCodeInterpretation").and_then(|v| v.str()) == Some("No matches found") { code = Some(V::Int(crate::pyjson::Int::Small(1))) }
+    if r.get("returnCodeInterpretation").and_then(|v| v.str()) == Some("No matches found") { code = Some(V::Int(1)) }
     let out = get("stdout", "output");
     let text = match &out {
         Some(V::List(items)) => {
             let bytes: Option<Vec<u8>> = items.iter().map(|b| match b {
                 V::Bool(x) => Some(*x as u8),
-                V::Int(crate::pyjson::Int::Small(n)) if (0..256).contains(n) => Some(*n as u8),
+                V::Int(n) if (0..256).contains(n) => Some(*n as u8),
                 _ => None,
             }).collect();
             bytes.map(|b| crate::pystr::decode_utf8(&b, false))
@@ -290,5 +290,3 @@ pub fn outcome(event: &Dict) -> (Option<V>, Option<i64>) {
     (code, text.map(|t| splitlines(&t).len() as i64))
 }
 
-/// The simple commands of a command line, for the parity probe.
-pub fn words_for_probe(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> { commands_of(command, false) }

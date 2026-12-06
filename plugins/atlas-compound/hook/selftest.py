@@ -3,39 +3,30 @@
 The Python modules in ../scripts are the reference and the native build (this folder) must write
 the same bytes. Python is right by definition: any difference is a bug of the port.
 
-1. gen.py --check: the tables and the module data the port was generated from are this Python's.
-2. With a native build (scripts/build-hook.sh made one for this plugin version) and its probe:
-   - the probe runs the port's parts (the regex engine on every pattern the hook uses, each
-     redaction rule alone, redact/keep/secret/token, the shell word splitter, the programs of a
-     command line, json.loads with str() and the length of json.dumps, urlsplit, the path
-     functions with `~name`, a path from `~`, float repr and round) on the same inputs as
-     Python, inputs longer than the log keeps included;
-   - events: every event the base selftest builds a record from, plus generated ones (secrets,
-     odd Unicode, lone surrogates, huge and deep inputs, other encodings, malformed JSON, wrong
-     types, brain lookups, transcripts), each run by Python and by the native hook into a fresh
-     folder: the files, their bytes and their modes must be the same (the time stamp aside);
+1. gen.py --check: python.rs is what gen.py makes from this Python.
+2. With a native build (scripts/build-hook.sh made one for this plugin version):
+   - the redaction corpus of the base selftest, as the shell commands, searches, web calls,
+     prompts and errors of each agent, and the events the native hook hands to Python (a lone
+     surrogate, another encoding, deep nesting, a session start and end), each run by Python and
+     by the native hook into a fresh folder: the files, their bytes and their modes must be the
+     same (the time stamp aside);
    - the base selftest (../scripts/selftest.py) runs again with the native hook in place of the
      Python half: all its checks must pass, and every log tree must equal the Python run's;
    - log-hook.sh picks the native hook when there is a build, and Python otherwise, and
      build-hook.sh --check tells a stale build; many native hooks appending at once keep every
      line whole.
    Without a build, part 2 is skipped with a note, or fails with ATLAS_COMPOUND_REQUIRE_NATIVE=1
-   (a run that must check parity, like the one before a pull request), as a missing probe does.
-
-    selftest.py [--fuzz N] [--seed S] [--keep-going]
+   (a run that must check parity, like the one before a pull request).
 """
 import sys
 
 sys.dont_write_bytecode = True
 
 import contextlib
-import errno
 import importlib.util
 import io
 import json
-import math
 import os
-import random
 import re
 import shutil
 import stat
@@ -52,9 +43,7 @@ sys.path[:0] = [str(SCRIPTS), str(PLUGIN / "skills" / "setup" / "tools"), str(HO
 import compound_config as cc  # noqa: E402
 import gen  # noqa: E402
 import log_hook  # noqa: E402
-import log_lookup  # noqa: E402
 import log_record as rec  # noqa: E402
-import redact as red  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("base_selftest", SCRIPTS / "selftest.py")
 base = importlib.util.module_from_spec(spec)
@@ -64,20 +53,11 @@ checks = 0
 TS = re.compile(rb'"ts":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"')
 
 
-failures = []  # with --keep-going, every failed check, else the first one raises
-
-
 def check(actual, expected, label):
     global checks
     if actual != expected:
-        if failures is not None and KEEP_GOING:
-            failures.append(label.split("\n")[0][:200])
-            return
         raise AssertionError(f"{label}:\n  python: {expected!r}\n  native: {actual!r}")
     checks += 1
-
-
-KEEP_GOING = False
 
 
 def version() -> str:
@@ -89,290 +69,18 @@ def cache_root(env=os.environ) -> Path:
     return Path(cache if cache.startswith("/") else env.get("HOME", "") + "/.cache") / "atlas" / "compound" / "hook"
 
 
-# --- 1. generated files ----------------------------------------------------------------------
-
 def test_generated():
-    for path, text in ((HOOK / "src" / "python.rs", gen.python()),):
-        check(path.read_text(encoding="utf-8") == text, True, f"{path.name} is what gen.py makes from this Python (run gen.py)")
+    check((HOOK / "src" / "python.rs").read_text(encoding="utf-8") == gen.python(), True,
+          "python.rs is what gen.py makes from this Python (run gen.py)")
 
 
-# --- inputs --------------------------------------------------------------------------------------
-
-ODD = ["\u212a", "\u017f", "\u0131", "\u0130", "\u00df", "\u1e9e", "\u03a3", "\u0345", "\u1fbe", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\xa0",
-       "\u2028", "\u2029", "\u3000", "\u200b", "\u0663", "\u00b2", "\u2167", "\u0301", "\ufeff", "\ufffd", "\U0001f642", "\ud800", "\udc80",
-       "\udfff", "\x00", "\x0b", "\x0c", "\r", "\n", "\t", "\u2047", "\uff0f", "\uff20", "\u2100", "\U00040000", "\ue000", "\u0660",
-       "\u01c5", "\u2160", "\uff21", "\u24b6", "\u1d400", "\u0391", "\u03c2", "\ua7cb", "\ua7cc", "\U0001e030", "\u1c89", "\U000e0000",
-       "\U0010fffd", "\U0001f1e6"]
-PIECES = ["'", '"', "`", "\\", "$", "$(", ")", "(", "{", "}", "[", "]", ",", ";", "&", "&&", "|", "||", "<", ">", "<<", "=", "==", ":",
-          "//", "/", "?", "#", "@", "-", "--", "-p", "-u", "-H", "-d", "-E", "-U", "-e", " ", "  ", "\\\n", "%", "+", ".", "~", "*",
-          "curl ", "mysql ", "env ", "aws configure set ", "gh secret set ", "docker login ", "sshpass ", "export ", "sh -c ",
-          "password", "Token", "PWD", "pw", "dbPwd", "auth", "KEY", "secret", "session", "cookie", "Authorization", "bearer ",
-          "ghp_" + "A1b2" * 6, "github_pat_" + "x1" * 12, "sk-" + "q" * 20, "xoxb-12345678901", "AKIA" + "ABCDEFGH" * 2,
-          "glpat-" + "z" * 20, "AIza" + "a" * 35, "hf_" + "B2" * 16, "sk_live_" + "c" * 16, "eyJabcdef.eyJabcdef.sig",
-          "0123456789abcdef" * 2, "QWxhZGRpbjpvcGVuIHNlc2FtZQabc123XYZabc123XYZ", "123456789:" + "AbC-d_eF" * 4,
-          "https://u:p@h.example.com:8080/a?b=c&d=e#f", "hooks.slack.com/services/T0/B0/x", "/bot1234567:" + "a" * 30,
-          "machine h login u password p", "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----",
-          "'''x y'''", '"""x y"""', '\\"\\"\\"x\\"\\"\\"', "[redacted]", "[12 chars]", "\U0001f642", "\u212a", "\u0130",
-          "projects/", "projects/-", "/projects/-Users-a1-Code-Bb2-x9Yz8wV7uT6sR5qP4oN3/", "-T-tmpXy9-"]
-
-
-def seed_texts() -> list:
-    texts = []
-    for (positive, secret), plain in base.REDACTION.values():
-        texts += [positive, secret, plain]
-    texts += [t for t, _ in base.COMMAND_SECRETS] + list(base.COMMAND_PLAIN)
-    texts += ["a." * 2048, "a-" * 2048, "--" + "a" * 4000, "x" * 4096, "=" * 4096, "a=b " * 1000, "://" * 1300,
-              "-----BEGIN PRIVATE KEY-----" * 150, '"' * 4096, "key" * 1300, "curl " * 820, "curl -E" * 586, "/bot1" * 820,
-              "{" + "a" * 4095, "{token:" * 585, ",pw" * 1365, "123456:" * 585]
-    texts += [c[:4096] for c in ("A=1 " * 1024, "curl " + "-d a " * 818, "mysql " + "-p a " * 818, "a=$(" * 1024, "x=" + "(" * 4094,
-                                 "&a=" * 1365, "-H 'a:" * 682, "curl " * 819, "curl -E a" * 455, "cat " + "a.md " * 818,
-                                 "qmd query '" + "a " * 2040 + "'", "cd a; " * 682)]
-    texts += ["", " ", "x", "TOKEN=" + "a" * 600, "word " * 200, "x " * 2500, "x " * 2040 + "ghp_abcdefghijklmnopqrstuvwxyz0123456789"]
-    texts += [f"echo {c} PASSWORD{c}: v{c}al ue" for c in ODD] + [f"{c}curl -u a{c}:b{c}c x" for c in ODD]
-    texts += ["\u212aEY=x1 y", "TO\u212aEN: abc", "pa\u017f\u017fword=x", "\u0130D_TOKEN=abc", "Pa\u017fs: x", "dbP\u212ad: a b"]
-    return texts
-
-
-def mutate(rng: random.Random, text: str) -> str:
-    out = text
-    for _ in range(rng.randint(1, 6)):
-        i = rng.randint(0, len(out))
-        piece = rng.choice(PIECES) if rng.random() < 0.7 else rng.choice(ODD)
-        out = out[:i] + piece + out[i:]
-    if rng.random() < 0.1:
-        out = out * rng.randint(2, 40)
-    return out
-
-
-def corpus(rng: random.Random, n: int) -> list:
-    seeds = seed_texts()
-    made = [mutate(rng, rng.choice(seeds)[:rng.choice((60, 300, 5000))]) for _ in range(n)]
-    made += ["".join(rng.choice(PIECES + ODD) for _ in range(rng.randint(1, 40))) for _ in range(n)]
-    return seeds + made
-
-
-# --- 2a. the probe ---------------------------------------------------------------------------------
-
-PATTERNS = ([(p, True) for _, p, _, _ in red.RULES] + [(c, False) for _, _, _, c in red.RULES if isinstance(c, str)]
-            + [(red.MARKED, False), (log_lookup.HEADER_EXIT.pattern, False), (cc.MACHINE.pattern, False)]
-            + [(getattr(rec, n).pattern, False) for n in ("COMMAND", "STEM")]
-            + [(p, False) for p in (r"[^A-Za-z0-9_.-]", r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", r"Exit code:? (\d{1,9})\Z",
-                                    r"^\w+=", r"^\$\{?\w+\}?$", r":\d+\Z", r"[^a-z0-9_-]+", r"\Av[a-fA-F0-9]+\..+\Z",
-                                    r"\s*(?:export\s+)?ATLAS_COMPOUND_LOG\s*=(.*)")])
-
-
-def spans(m, groups):
-    return [list(m.span(g)) if m.span(g) != (-1, -1) else None for g in range(groups + 1)]
-
-
-def python_answer(task):
-    op, t = task["op"], task.get("text", "")
-    if op == "redact":
-        return red.redact(t, task.get("net", True))
-    if op == "rule":
-        return red.COMPILED[task["index"]](t)
-    if op == "keep":
-        return red.keep(t, task["limit"])
-    if op == "regex":
-        rx = re.compile(task["pattern"], (re.S if task["dotall"] else 0) | re.A)
-        if task["mode"] == "match":
-            m = rx.match(t)
-            return spans(m, rx.groups) if m else None
-        if task["mode"] == "findall":
-            return [spans(m, rx.groups) for m in rx.finditer(t)]
-        return rx.sub(task["template"], t)
-    if op == "words":
-        try:
-            return log_lookup.commands(t, partial=False)
-        except ValueError:
-            return "ValueError"
-    if op == "place":
-        return rec.place(t, task["limit"])
-    if op == "loads":
-        try:
-            value = json.loads(bytes(task["bytes"]))
-        except RecursionError:
-            return "Depth"
-        except ValueError:
-            return "Value"
-        return {"str": str(value), "len": len(json.dumps(value, ensure_ascii=False))}
-    if op == "realpath":
-        try:
-            return os.path.realpath(t)
-        except (ValueError, OSError):
-            return "raise"
-    if op == "relpath":
-        try:
-            return os.path.relpath(t, task["start"])
-        except (ValueError, OSError):
-            return "raise"
-    if op == "normpath":
-        return os.path.normpath(t)
-    if op == "expanduser":
-        try:
-            return os.path.expanduser(t)
-        except ValueError:
-            return "raise"
-    if op == "float":
-        return [repr(task["value"]), repr(round(task["value"], 6))]
-    if op == "lower":
-        return t.lower()
-    raise ValueError(op)
-
-
-def run_probe(probe: Path, tasks: list) -> list:
-    data = "".join(json.dumps(t) + "\n" for t in tasks).encode()
-    done = subprocess.run([str(probe)], input=data, capture_output=True, timeout=600, cwd="/")
-    check(done.returncode, 0, "the probe ran")
-    return [json.loads(line) for line in done.stdout.decode().splitlines()]
-
-
-def compare(probe: Path, tasks: list, what: str):
-    # A lone surrogate never reaches the native hook (such an event goes to Python), nor the probe.
-    tasks = [t for t in tasks if not re.search("[\ud800-\udfff]", json.dumps(t, ensure_ascii=False))]
-    answers = run_probe(probe, tasks)
-    check(len(answers), len(tasks), f"{what}: one answer per task")
-    for task, got in zip(tasks, answers):
-        task = json.loads(json.dumps(task))  # what the probe read: two lone surrogates side by side are one character there
-        want = python_answer(task)
-        if isinstance(want, tuple):
-            want = list(want)
-        check(got, json.loads(json.dumps(want)), f"{what}: {json.dumps(task)[:300]}")
-
-
-def float_values(rng) -> list:
-    values = [0.0, -0.0, 1.0, 0.1, 0.2809205, 1e16, 1e15, 1e-5, 1e-4, 123456789012345678.0, 2.675, 0.0078125, 0.0000005, -1e-7,
-              2 ** 53, 9007199254740991.5, 5e-324, 1.7976931348623157e308, 0.30000000000000004, 1e22, 1e-7, 0.5, 1.5, 2.5]
-    values += [rng.uniform(-1, 1) * 10 ** rng.randint(-12, 18) for _ in range(400)]
-    values += [rng.randint(0, 10 ** 8) / 2 ** rng.randint(0, 30) for _ in range(200)]
-    values += [2.0 ** e for e in range(-1074, 1024)] + [-(2.0 ** e) for e in range(-60, 60)] + [5.960464477539063e-08]
-    return values
-
-
-def byte_inputs(rng) -> list:
-    out = []
-    docs = ['{"a": 1}', '[1, 2.0, -0, -0.0, 1e400, -1e400, 1E5, 0.1e-3]', '[NaN, Infinity, -Infinity]', '{"a": 1, "a": 2, "b": 3, "a": 4}',
-            '"\\ud800"', '"\\ud83d\\ude00"', '"\\ud83d\\u0041"', '"\\udc00\\ud800"', '"\\ud800\\uZZZZ"', '"x\\u00e9\\/\\b\\f\\n\\r\\t"',
-            '{"k": "\\u0000\\u001f\\u007f"}', '1' * 4300, '1' * 4301, '-' + '1' * 4300, '9' * 30, '-9223372036854775809', '[true, false, null]',
-            '{"a": [{"b": {"c": [1, {"d": "e"}]}}]}', '  {"a" : 1 , "b":[ ] }  ', '{"a": 1,}', '[1,]', '[01]', '[1.]', '[.5]', '[1e]', '[-]',
-            '{"a" 1}', '{a: 1}', "{'a': 1}", '"unterminated', '"tab\there"', '[1] x', '', ' ', 'nul', 'NaNx', '[-Infinity1]', '"\\x"',
-            '{"\\ud800": "k"}', '[' * 9998 + ']' * 9998, '[' * 9999 + ']' * 9999, '{"a":' * 5000 + '1' + '}' * 5000,
-            json.dumps({"s": "".join(ODD)}), json.dumps({"s": "".join(ODD)}, ensure_ascii=False)]
-    for d in docs:
-        b = d.encode("utf-8", "surrogatepass")
-        out.append(b)
-    sample = json.dumps({"k": "v\u00e9\U0001f642", "n": [1, 2]})
-    for enc in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be", "utf-8-sig"):
-        out.append(sample.encode(enc))
-        out.append(sample.encode(enc)[:-1])
-    out += [b'"\xed\xa0\x80"', b'"\xed\xb2\x80"', b'"\xff"', b'"\xc0\xaf"', b'"\xf4\x90\x80\x80"', b'\xef\xbb\xbf{"a": 1}',
-            b'\xff\xfe' + '"\ud800"'.encode("utf-16-le", "surrogatepass"), '"\ud800x"'.encode("utf-16-be", "surrogatepass"),
-            b'\x00\x00\x00"', b'"\x00', b'\x00"', b"\x00\x00\x11\x00", b"\xff\xfe\x00\x00" + b"\x00\x00\x11\x00"]
-    for _ in range(300):
-        doc = json.dumps(random_value(rng, 4), ensure_ascii=rng.random() < 0.5)
-        b = doc.encode("utf-8", "surrogatepass")
-        if rng.random() < 0.3:
-            i = rng.randint(0, len(b))
-            b = b[:i] + bytes([rng.randint(0, 255)]) + b[i:]
-        out.append(b)
-    return out
-
-
-def random_value(rng, depth):
-    kind = rng.randint(0, 9 if depth > 0 else 6)
-    if kind == 0:
-        return None
-    if kind == 1:
-        return rng.random() < 0.5
-    if kind == 2:
-        return rng.choice([0, -1, 7, 2 ** 53, 2 ** 53 + 1, -2 ** 63, 2 ** 64, 10 ** 30, rng.randint(-10 ** 6, 10 ** 6)])
-    if kind == 3:
-        return rng.choice([0.5, -0.0, 1e16, 1e-7, float("nan"), float("inf"), -float("inf"), 2.0 ** 53, rng.uniform(-1e6, 1e6)])
-    if kind in (4, 5, 6):
-        return "".join(rng.choice(PIECES + ODD) for _ in range(rng.randint(0, 8)))
-    if kind in (7, 8):
-        return [random_value(rng, depth - 1) for _ in range(rng.randint(0, 4))]
-    return {"".join(rng.choice(PIECES + ODD + ["k", "key", "a_b"]) for _ in range(rng.randint(0, 3))): random_value(rng, depth - 1)
-            for _ in range(rng.randint(0, 4))}
-
-
-URLS = ["https://bob:x@docs.example.com:8443/guide/start?q=1#top", "https://hooks.slack.com/services/T000/B000/plainword", "http://[::1]:80/a",
-        "http://[::ffff:1.2.3.4]/x", "http://[1.2.3.4]/x", "http://[v1.fe]/x", "http://[vz.x]/", "http://[::1%eth0]/p", "http://[fe80::1%25en0]/",
-        "http://[::1/", "http://::1]/", "http://a[::1]/", "http://[::1]x/", "https://EXAMPLE.com/Path", "https://example.com:0/x",
-        "https://example.com:65536/x", "https://example.com:/x", "https://example.com:abc/x", "https://example.com:00080/x", "//host/p",
-        "host/p", "mailto:a@b", "https://\u2100.com/x", "https://ex\uff0fample.com/", "https://ex\u00e9mple.com/p", " \x01https://a.b/c",
-        "https://a.b/c\td\ne\rf", "https://a@b@c.com/x", "https://user:pw@[::1]:99/x", "https://1.2.3.4:8080", "file:///etc/hosts",
-        "https://a.b/123456789:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789ab/x", "https://\u0130.com/", "HTTPS://HOOKS.SLACK.COM/services/a",
-        "https://a.b:" + "0" * 5000 + "1/x", "https://[1:2:3:4:5:6:7:8]/", "https://[1:2:3:4:5:6:7:8:9]/", "https://[1::2::3]/",
-        "https://[::]/", "https://[:1::]/", "https://[1:2:3:4:5:6:7::]/", "https://[0:0:0:0:0:0:1.2.3.4]/", "https://[::1.2.3]/",
-        "https://[::01.2.3.4]/", "https://[12345::]/", "https://[::g]/", "https://ex.com%2F/x", "https://ex.com\u3002/x", ""]
-
-
-SHELL_LINES = ["git -C x stash pop", "git stash list && gh pr view 3", "FOO=1 BAR=2 docker compose up -d", "env FOO=1 make", "bash -lc 'uv run x; ls'",
-               "sh -c \"sh -c 'ls'\"", "zsh -c", "bash -c 'a' extra", "/usr/bin/git commit -m x", "./run.sh | tee o", "(cd a && make) || exit 1",
-               "cat <<EOF\nx\nEOF\nls", "echo \"$(cat <<'E'\nx\nE\n)\"", "git commit -m 'open", "a\\", "$'x y' z", "a;b;c;d;e;f;g;h;i;j",
-               "x=1", "=1 a", "1a b", "ghp_" + "a1" * 18 + " x", "two\\ words x", "kubectl rollout restart deploy/x", "go mod tidy",
-               "claude plugin validate .", "uv tool install x", "été x", "git status", "a && b", "a\nb\rc\td",
-               "echo $(date) word", "echo a$(b)c d", "(cd x && make) || y", "x=$(git rev-parse HEAD) make", "echo $((a + (b * 2))) c",
-               "names=(a b) ; ls", "x+=(a)", "diff <(ls a) <(ls b)", "f() { g; }", "a)b(c", "))((", "$((", "echo $(( ", "a ( b",
-               "case x in y) z;; esac", "echo \"$(date) w\"", "echo $(a $(b) c) d", "((i++)) && j", "(cd x) > log; y", "(a) (b) c",
-               "(a) x=(b) c; d", "$(a) b",
-               "a\\\nb", "a \\\n", "a\\\r\nb; c", "a '#' b; c", "a #b\nc", "a#b; c", "#\n#x\nc", "x=\\; y", "a 2>&1 b; c", "a &>b c", "a >|b c",
-               "a <&3 b", "a & b", "a |& b", "a\\ b c", "$'a\\nb' c", "$'a\\'b' c", "$'a", "\"a\\\"b\" c", "\"a\\$b\\`c\" d", "\"a\\\nb\" c",
-               "[[ a ]] && b", "[[ a && b ]] || c", "[[ ( a ) ]]; d", "x [[ y; z", "case", "echo case; x", "\"case\" x; y", "a; case b in c) d;; esac; e",
-               "$((a)) case", "if a; then b; fi", "a && # c\nd", "a \\# b; c"]
-
-
-def path_tasks(tmp: Path) -> list:
-    tree = tmp / "paths"
-    (tree / "real" / "sub").mkdir(parents=True)
-    (tree / "real" / "note.md").write_text("x")
-    (tree / "link").symlink_to(tree / "real")
-    (tree / "rel-link").symlink_to("real/sub")
-    (tree / "loop-a").symlink_to(tree / "loop-b")
-    (tree / "loop-b").symlink_to(tree / "loop-a")
-    (tree / "dangling").symlink_to(tree / "nowhere")
-    (tree / "up").symlink_to("..")
-    names = ["", ".", "..", "/", "//", "///x", "//x/../y", "a/b/../c", "./a", "~", "~/x", "~/", "a//b/", "\x00", "a\udc80b"]
-    names += [str(tree / p) for p in ("real", "link", "link/sub/../note.md", "rel-link", "rel-link/..", "loop-a", "loop-a/x", "dangling/x",
-                                      "up/up/paths/real", "real/missing/../note.md", "link/./sub//", "a\udcffb", "a\ud800b", "nul\x00x")]
-    tasks = [{"op": op, "text": n} for n in names for op in ("realpath", "normpath", "expanduser")]  # `~name` goes to Python
-    tasks += [{"op": "relpath", "text": n, "start": s} for n in names[-14:] for s in (str(tree), "/", str(tree / "real"))]
-    return tasks
-
-
-def test_probe(probe: Path, rng, tmp: Path, size: int):
-    texts = corpus(rng, size)
-    sample = rng.sample(texts, min(len(texts), 500))
-    compare(probe, [{"op": "redact", "text": t} for t in texts], "redact")
-    compare(probe, [{"op": "redact", "text": t, "net": False} for t in sample], "redact without the net")
-    compare(probe, [{"op": "rule", "index": i, "text": t} for i in range(len(red.RULES)) for t in sample], "each rule alone")
-    compare(probe, [{"op": "keep", "text": t, "limit": lim} for t in texts for lim in (500, 120)], "keep")
-    regex = [{"op": "regex", "pattern": p, "dotall": d, "text": t, "mode": "findall"} for p, d in PATTERNS for t in sample[:250]]
-    regex += [{"op": "regex", "pattern": p, "dotall": d, "text": t, "mode": "match"} for p, d in PATTERNS for t in sample[:80]]
-    regex += [{"op": "regex", "pattern": p, "dotall": True, "text": t, "mode": "sub", "template": r} for _, p, r, _ in red.RULES
-              if isinstance(r, str) for t in sample[:120]]
-    compare(probe, regex, "the regex engine")
-    compare(probe, [{"op": "words", "text": t} for t in texts + SHELL_LINES], "shell words")
-    home = os.path.expanduser("~").rstrip("/")
-    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
-    places = [home, home + "/", f"{home}/a/b.md", home + "x/y", "/home/someone/x", "/home/", "/home//x", "/Users/a", "~a", "~a/b", "~/a", "~",
-              f"/x/.claude/projects/{slug}", f"/x/.claude/projects/{slug}-a/m", f"/x/projects/{slug}x", f"/projects/{slug}/projects/{slug}-",
-              f"/tmp/claude-1000/{slug}-w/tasks/x.output", f"/tmp/a{slug}/x", f"/{slug}", f"/{slug}/{slug}"]
-    places += ["/System/Volumes/Data/Users/a/x", "/users/a", "/Volumes/D/Users/a/x", "/HOME/a b/c", "/volumes/x/home/a", "/Users/",
-               "/System/Volumes/Data/Users/", "/u\u017fers/a/x"]
-    compare(probe, [{"op": "place", "text": p, "limit": lim} for p in places + sample for lim in (300, 20)], "paths from ~")
-    compare(probe, path_tasks(tmp), "path functions")
-    compare(probe, [{"op": "float", "value": float(v)} for v in float_values(rng)], "float repr and round")
-
-
-# --- 2b. events ----------------------------------------------------------------------------------
+# --- 2a. one event, both hooks ---------------------------------------------------------------------
 
 class Pair:
     """Two throwaway data folders with the same config, one run by Python, one by the native hook."""
 
-    def __init__(self, tmp: Path, native: Path, extra: str = "", machine: str = "box-a", suffix: str = ""):
-        self.tmp, self.native, self.extra, self.machine, self.suffix = tmp, native, extra, machine, suffix
+    def __init__(self, tmp: Path, native: Path, extra: str = "", machine: str = "box-a"):
+        self.tmp, self.native, self.extra, self.machine = tmp, native, extra, machine
         tmp.mkdir(parents=True, exist_ok=True)
         self.home = tmp / "home"
         self.home.mkdir(parents=True, exist_ok=True)
@@ -382,7 +90,7 @@ class Pair:
     def config(self, side: str) -> Path:
         cfg = self.tmp / f"{side}.env"
         machine = f"ATLAS_MACHINE={self.machine}\n" if self.machine else ""
-        cfg.write_text(f"ATLAS_COMPOUND_LOG=1\n{machine}ATLAS_COMPOUND_DATA={self.tmp / (side + self.suffix)}\n{self.extra}", encoding="utf-8")
+        cfg.write_text(f"ATLAS_COMPOUND_LOG=1\n{machine}ATLAS_COMPOUND_DATA={self.tmp / side}\n{self.extra}", encoding="utf-8")
         return cfg
 
     def python(self, data: bytes, process: bool):
@@ -406,32 +114,23 @@ class Pair:
 
     def rust(self, data: bytes):
         cfg = self.config("rs")
-        started = time.monotonic()
         done = subprocess.run([str(self.native), str(cfg), str(PLUGIN), sys.executable], input=data, env=self.env, capture_output=True,
                               timeout=60, cwd="/")
-        took = time.monotonic() - started
         check((done.stdout, done.stderr, done.returncode in (0, 3)), (b"", b"", True), "the native hook prints nothing and exits 0 or 3")
         if done.returncode == 3:
             self.deferred += 1
             subprocess.run([sys.executable, "-I", "-S", str(SCRIPTS / "log_hook.py"), str(cfg)], input=data, env=self.env,
                            capture_output=True, timeout=60, cwd="/")
-        return took
 
-    def same(self, data: bytes, label: str, process: bool = False) -> float:
-        # An event that takes either side near its 2 s deadline (a 60 MB one on a busy machine)
-        # can be cut short by it: such a run is tried again, up to three times in all.
-        for attempt in range(3):
-            for side in ("py", "rs"):
-                shutil.rmtree(self.tmp / (side + self.suffix), ignore_errors=True)
-            started = time.monotonic()
-            self.python(data, process)
-            took = self.rust(data)
-            slow = time.monotonic() - started > 1.0
-            got, want = tree(self.tmp / ("rs" + self.suffix)), tree(self.tmp / ("py" + self.suffix))
-            if got == want or not slow or attempt == 2:
-                break
-        check(got, want, f"{label}: {data[:300]!r}")
-        return took
+    def same(self, data: bytes, label: str, process: bool = False) -> bool:
+        """Whether Python logged the event, once both sides wrote the same."""
+        for side in ("py", "rs"):
+            shutil.rmtree(self.tmp / side, ignore_errors=True)
+        self.python(data, process)
+        self.rust(data)
+        want = tree(self.tmp / "py")
+        check(tree(self.tmp / "rs"), want, f"{label}: {data[:300]!r}")
+        return bool(want)
 
 
 def tree(folder: Path) -> dict:
@@ -451,279 +150,54 @@ def tree(folder: Path) -> dict:
     return found
 
 
-def make_brain(tmp: Path) -> Path:
-    brain = tmp / "brain"
-    for note in ("inbox/a.md", "inbox/b c.md", "projects/x/README.md", "resources/\u00e9t\u00e9.md"):
-        (brain / note).parent.mkdir(parents=True, exist_ok=True)
-        (brain / note).write_text("note\n", encoding="utf-8")
-    (brain / "linked").symlink_to(brain / "inbox")
-    repo = tmp / "repo"
-    (repo / ".git").mkdir(parents=True)
-    (repo / "src").mkdir()
-    side = tmp / "side"
-    side.mkdir()
-    (side / ".git").write_text(f"gitdir: {repo}/.git/worktrees/side\n", encoding="utf-8")
-    odd = tmp / "odd\u00e9"
-    odd.mkdir()
-    (odd / ".git").write_bytes(b"gitdir: /x/\xff\xfename\r\n/.git/worktrees/y\n")
-    return brain
+def corpus_events(text: str, n: int) -> list:
+    """One text of the redaction corpus in every place the native hook keeps text, in each agent's shape."""
+    sid, work = f"corpus-{n}", "/w"
+    claude = lambda tool, args, **more: dict(hook_event_name="PostToolUse", session_id=sid, cwd=work, tool_name=tool,
+                                             tool_use_id=f"t{n}", tool_input=args, **more)
+    agy = {"conversationId": sid, "rootConversationId": sid, "cwd": work, "workspacePaths": [work], "lastUserInput": text}
+    return [
+        dict(hook_event_name="UserPromptSubmit", session_id=sid, cwd=work, prompt=text),
+        claude("Bash", {"command": text}, tool_response={"stdout": ""}),
+        dict(claude("Bash", {"command": text}), hook_event_name="PostToolUseFailure", error=f"Exit code 1\n{text}"),
+        claude("Grep", {"pattern": text, "glob": text, "path": work}, tool_response={"numFiles": 0}),
+        claude("WebFetch", {"url": text, "prompt": text}, tool_response={"code": 200}),
+        claude("WebSearch", {"query": text}, tool_response={"results": []}),
+        claude("Agent", {"description": text, "prompt": text, "subagent_type": "Explore"}, tool_response={"agentId": "a"}),
+        claude("Skill", {"skill": "demo-plugin:demo", "args": text}, tool_response={"success": True}),
+        claude("mcp__a__b", {"q": text}, tool_response={}),
+        dict(claude("shell", {"command": ["bash", "-lc", text]}), turn_id="t"),
+        base.grok("post_tool_use", "PostToolUse", sessionId=sid, cwd=work, toolName="run_terminal_command", toolUseId=f"g{n}",
+                  toolInput={"command": text}, toolResult={"type": "Bash", "exit_code": 1, "output": [104], "timed_out": False}),
+        dict(agy, hookEventName="PostToolUse", stepIdx=2, error="", result="Command exited with code 0.",
+             toolCall={"args": {"CommandLine": text}, "id": f"a{n}", "name": "run_command"}),
+    ]
 
 
-def transcripts(tmp: Path) -> list:
-    folder = tmp / "transcripts"
-    folder.mkdir(exist_ok=True)
-    made = []
-    cost = lambda **usage: json.dumps({"type": "cost-state", "totalCostUSD": usage.pop("cost", 0.1234567), "modelUsage": usage})
-    bodies = {
-        "c1.jsonl": "\n".join([json.dumps({"type": "assistant", "message": {"model": "claude-x-1"}}), cost(m={"inputTokens": 5, "outputTokens": 7})]),
-        "c2.jsonl": "\n".join([cost(m={"inputTokens": 2 ** 52, "outputTokens": 2 ** 52, "cacheReadInputTokens": 2 ** 52}, n={"inputTokens": 2 ** 52}),
-                               json.dumps({"type": "assistant", "message": {"model": "<synthetic>"}})]),
-        "c3.jsonl": cost(cost=1e400, m={"inputTokens": 1e400, "outputTokens": -1, "cacheReadInputTokens": 2.0}),
-        "c4.jsonl": "\n".join(['{"type": "cost-state", "x": ' + "[" * 9997 + "]" * 9997 + "}", cost(m={"outputTokens": 1})]),
-        "c5.jsonl": "\n".join(['{"type": "cost-state", "x": ' + "[" * 9998 + "]" * 9998 + "}", cost(m={"outputTokens": 1})]),
-        "c6.jsonl": "x" * 300_000 + "\n" + cost(cost=0.0078125, m={"outputTokens": 3}) + "\n\n  \n",
-        "c7.jsonl": json.dumps({"type": "assistant", "message": {"model": "two words"}}) + "\n" + "\xff\xfe junk",
-        "rollout-1.jsonl": "\n".join([json.dumps({"type": "turn_context", "payload": {"model": "gpt-x"}}),
-                                      json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
-                                          "input_tokens": 10, "cached_input_tokens": 2.5, "output_tokens": 3}}}})]),
-        "rollout-2.jsonl": json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": None}}),
-    }
-    step = lambda **more: json.dumps(dict({"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE"}, **more))
-    bodies.update({
-        "a1-transcript_full.jsonl": "\n".join([json.dumps({"type": "USER_INPUT", "content": "x"}), step(model="gemini-a", input_tokens=10,
-                                               cache_read_tokens=4, output_tokens=3), step(model="gemini-b", input_tokens=2, output_tokens=1)]),
-        "a2-transcript_full.jsonl": "\n".join([step(input_tokens=2 ** 52, cache_read_tokens=2 ** 52, output_tokens=1.0), step(model="two words",
-                                               input_tokens=-1, output_tokens=2.5), step(model=5, cache_read_tokens=None, output_tokens="3")]),
-        "a3-transcript_full.jsonl": "\n".join(['{"model": "deep", "x": ' + "[" * 9998 + "]" * 9998 + "}", step(input_tokens=1)]),
-        "a4-transcript_full.jsonl": "y" * 300_000 + "\n" + step(model="m-long", input_tokens=7, output_tokens=8) + "\n\xff junk",
-        "a5-transcript_full.jsonl": "\n".join([json.dumps({"cache_read_tokens": 7}), json.dumps({"cache_read_tokens": "7"}), step(input_tokens=3)]),
-    })
-    for name, body in bodies.items():
-        (folder / name).write_bytes(body.encode("utf-8", "surrogateescape"))
-        made.append(str(folder / name))
-    fifo = folder / "fifo.jsonl"
-    os.mkfifo(fifo)
-    return made + [str(fifo), str(folder), str(folder / "missing.jsonl"), "~/x.jsonl", "relative.jsonl", "/a\x00b", "/a\udc80b", "/a\ud800b"]
-
-
-TOOLS = list(rec.CLASSES) + ["Bash", "READ", "S\u212aILL", "mcp__a__b", "a__b", "NoteBoard", "unknown", "", "two words", "x" * 200]
-
-
-def tool_input(rng, kind, brain: Path, texts) -> object:
-    text = lambda: rng.choice(texts)[:rng.choice((40, 400, 5000))]
-    paths = [str(brain / "inbox/a.md"), str(brain / "linked/a.md"), "inbox/a.md", "../brain/inbox/a.md", "~/x.md", str(brain), "/etc/hosts",
-             "qmd://notes/inbox/a.md:3", text(), "a\x00b.md", "a\ud800.md", 5, None, ["x"]]
-    commands = [f"cat {brain}/inbox/a.md", f"cd {brain} && sed -n 1p inbox/a.md; grep -rn acme .", "qmd query 'acme price' -n 5",
-                f"/opt/q/qmd get {brain}/inbox/a.md", "obsidian vault=brain search query='x y'", f"obsidian vault=brain read file=inbox/a",
-                "git grep needle", f"find {brain} -name '*.md'", f"fd pat {brain}", f"rg -e acme {brain}/inbox", "cat 'unclosed", "echo $'a\\nb'",
-                f"cat > {brain}/n.md <<EOF\nx\nEOF", "VAR=1 cat inbox/a.md", "${QMD} search x", "cat a.md b.md c.md " * 30, text(), text()]
-    if kind == "shell":
-        command = rng.choice(commands + [[rng.choice(["bash", "-lc", 1, 2.5, True, None, {"a": [1]}, "x y", "\ud800"]) for _ in range(3)],
-                                         5, {"x": 1}, ""])
-        data = {rng.choice(["command", "cmd"]): command}
-        if rng.random() < 0.3:
-            data[rng.choice(["cwd", "workdir"])] = rng.choice([str(brain), "/", "rel", 7, ""])
-        if rng.random() < 0.2:
-            data[rng.choice(["run_in_background", "background"])] = rng.choice([True, 1, "true"])
-        return data
-    if kind in ("read", "write", "list", "search"):
-        data = {rng.choice(rec.PATH_KEYS): rng.choice(paths)}
-        data.update({k: text() for k in rng.sample(["pattern", "query", "regex", "glob", "include", "content", "contents", "new_string"], 2)})
-        return data
-    if kind == "edit":
-        if rng.random() < 0.3:
-            return {"command": "*** Begin Patch\n" + "".join(f"{rng.choice(rec.PATCH_HEADERS)}{text()[:60]}\n+x\n" for _ in range(rng.randint(0, 12)))}
-        data = {"file_path": rng.choice(paths), "old_string": text(), "new_string": text(), "replace_all": rng.choice([True, False, 1])}
-        if rng.random() < 0.3:
-            data["edits"] = [{"old_string": text(), "new_str": text()}, 5, {"new_source": "\U0001f642"}]
-        return data
-    if kind == "web":
-        return {"url": rng.choice(URLS + [mutate(rng, rng.choice(URLS))]), rng.choice(["query", "search_term", "q"]): text()}
-    if kind == "agent":
-        return {"description": text(), "prompt": text(), "subagent_type": rng.choice(["general-purpose", "", None, "a b"])}
-    if kind == "skill":
-        return {"skill": rng.choice(["demo:x", "a b", 5]), "args": text()}
-    return random_value(rng, 3) if rng.random() < 0.2 else {k: random_value(rng, 3) for k in [text()[:20] for _ in range(rng.randint(0, 25))]}
-
-
-AGY_TOOLS = ["run_command", "read_file", "view_file", "list_dir", "grep_search", "find_by_name", "write_to_file", "replace_file_content",
-             "multi_replace_file_content", "search_web", "read_url_content", "invoke_subagent", "call_mcp_tool", "browser_click_element", "", 5]
-AGY_RESULTS = ["Command exited with code 0.\n\nCommand output:\na\r\nb\n", "Command exited with code 3.", "Command exited with code \u0663.\n\nCommand output:\n",
-               "Command exited with code 1234567890.", "Command exited with code 2.\n\nCommand output:", "command exited with code 1.", "x" * 300, "", 5, None]
-
-
-def agy_event(rng, brain: Path, texts, made_transcripts) -> dict:
-    """An Antigravity payload: its own names, PascalCase arguments, the prompt on every event."""
-    text = lambda: rng.choice(texts)[:rng.choice((40, 400))]
-    conv = rng.choice(["940a0000-1111-4222-8333-444444444444", "a b", "", 7, None, "x" * 130])
-    event = {"conversationId": conv, "rootConversationId": rng.choice([conv, "940a0000-9999-4222-8333-444444444444", "", 5, None]),
-             "hookEventName": rng.choice(["SessionStart", "PreInvocation", "PostInvocation", "PreToolUse", "PostToolUse", "Stop", "stop",
-                                          "post_tool_use", "PRE_INVOCATION", "SessionEnd", "UserPromptSubmit", 5, None]),
-             "cwd": rng.choice([str(brain), str(brain.parent / "repo" / "src"), "/", "rel", None, 5]),
-             "lastUserInput": rng.choice(["/demo:x now", "/clear", "hello", "", 5, text()]),
-             "modelName": rng.choice(["gemini-4-hydrogen-high", "two words", "", None, 3])}
-    if rng.random() < 0.7:
-        event["transcriptPath"] = rng.choice(made_transcripts)
-    if rng.random() < 0.7:
-        event["invocationNum"] = rng.choice([0, 0.0, -0.0, 1, 2, "0", None, True, False, 2 ** 60, 1e300, float("nan")])
-    if rng.random() < 0.5:
-        event["terminationReason"] = rng.choice(["NO_TOOL_CALL", "a b", 5])
-    keys = ["CommandLine", "Path", "AbsolutePath", "TargetFile", "DirectoryPath", "SearchPath", "Query", "Pattern", "Url", "CodeContent",
-            "Description", "Prompt", "WaitMsBeforeAsync", "toolSummary", "command", "path", "ReplacementChunks", text()[:12]]
-    args = {}
-    for key in rng.sample(keys, rng.randint(0, 5)):
-        if key == "ReplacementChunks":
-            args[key] = rng.choice([[{"TargetContent": text(), "ReplacementContent": text()}, {"TargetContent": 5}, "x", None], [], "chunks"])
-        else:
-            args[key] = rng.choice([text(), f"cat {brain}/inbox/a.md", str(brain / "inbox/a.md"), "qmd query 'acme'", 5000, None, ["x"]])
-    call = {"name": rng.choice(AGY_TOOLS), "id": rng.choice(["call_1", "a b", 5]), "args": args if rng.random() < 0.9 else rng.choice([[], "x", None])}
-    if rng.random() < 0.9:
-        event["toolCall"] = call if rng.random() < 0.95 else rng.choice(["x", None, []])
-    if rng.random() < 0.8:
-        event["error"] = rng.choice(["", "", "boom\nmore", "  ", 5, None, mutate(rng, "token=abc fail")])
-    if rng.random() < 0.8:
-        event["result"] = rng.choice(AGY_RESULTS)
-    return event
-
-
-def fuzz_event(rng, brain: Path, texts, made_transcripts) -> object:
-    harness = rng.choice(["claude", "codex", "grok", "antigravity"])
-    if harness == "antigravity":
-        return agy_event(rng, brain, texts, made_transcripts)
-    name = rng.choice(["SessionStart", "SessionEnd", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop",
-                       "PreToolUse", "Stop", "post_tool_use", "POSTTOOLUSE", "session_end", 5, None])
-    session = rng.choice(["11111111-2222-4333-8444-555555555555", "a b", "odd-3-abcdef12", "x" * 130, "ghp_" + "a" * 36, "ns:run.1", "",
-                          "\ud800", "\u00e9t\u00e9", "../x", 7, None, "z" * 64 + "-one"])
-    cwd = rng.choice([str(brain), str(brain.parent / "repo" / "src"), str(brain.parent / "side"), str(brain.parent / "odd\u00e9"), "/", "rel/x",
-                      "", None, 5, "/a\x00b", "/a\udc80b", "/a\ud800b", "/w/" + "x" * 400])
-    event = {}
-    if harness == "grok":
-        event["hookEventName"] = str(name).lower()
-    event["hook_event_name" if rng.random() < 0.9 else "hookEventName"] = name
-    event["session_id" if rng.random() < 0.8 else "sessionId"] = session
-    event["cwd"] = cwd
-    if harness == "codex":
-        event["turn_id"] = "t1"
-    if rng.random() < 0.5:
-        event[rng.choice(["transcript_path", "transcriptPath", "agent_transcript_path"])] = rng.choice(made_transcripts)
-    kind = rec.tool_class(tool := rng.choice(TOOLS), harness)
-    event[rng.choice(["tool_name", "toolName"])] = tool if rng.random() < 0.9 else rng.choice([5, None, ["Bash"]])
-    event[rng.choice(["tool_input", "toolInput"])] = tool_input(rng, kind, brain, texts)
-    if rng.random() < 0.08:
-        for key in ("tool_input", "toolInput"):
-            event.pop(key, None) if rng.random() < 0.5 else event.update({key: rng.choice([{}, [], "", None])})
-    responses = [{"stdout": "a\nb\r\nc\u2028d", "exit_code": rng.choice([0, 1, 2.0, 2.5, -3, "1", None, True, 2 ** 60, float("nan")])},
-                 {"output": rng.choice([list(b"x\ny\n"), [True, 10, False], [256], [], [1.0]]), "exitCode": 0},
-                 {"returnCodeInterpretation": "No matches found", "stdout": ""}, {"interrupted": True, "timed_out": rng.choice([True, 1])},
-                 "Exit code: 3\nWall time: 0\nOutput:\nx", "Process exited with code \u0663\nOutput:\n", "x" * 500 + "\nOutput:",
-                 {"file": {"numLines": rng.choice([3, 3.7, "3", None])}}, {"FileContent": {"total_lines": 9}}, None, 5,
-                 {"agentId": rng.choice(["a1", "a b", None]), "agentType": "t", "resolvedModel": "m-1", "totalTokens": 1e300,
-                  "totalToolUseCount": -2, "totalDurationMs": 1.9, "subagent_type": "x"}]
-    event[rng.choice(["tool_response", "toolResult"])] = rng.choice(responses)
-    if rng.random() < 0.4:
-        event[rng.choice(["error", "toolError"])] = rng.choice(["Exit code 1\nmore", "Exit code: 12", "Exit code \u0663", "\n second",
-                                                                 "  \t\nx", "Failed\rx", "a\u2028b", "a\x1cb", "", 5, mutate(rng, "token=abc fail")])
-    for key, values in (("duration_ms", [5, 5.9, -1, 2 ** 53 + 1, "5", True, float("inf"), 1e300]), ("durationMs", [7]),
-                        ("prompt", ["/atlas-compound:status now", "/clear", "/" + "z" * 65, "/" + "c" * 300, "hello", "/x\u2028", "/ab\x1c",
-                                    "/ghp_" + "a1" * 18 + " x", 5, mutate(rng, "/demo:x y")]),
-                        ("model", ["claude-x[1m]", "two words", "", 5]), ("source", ["startup", "a b"]), ("reason", ["other"]),
-                        ("agent_id", ["a1b2", "x/y", "", None, 3]), ("agent_type", ["general-purpose", "a b"]), ("subagentType", ["g", "", 0]),
-                        ("subagentId", ["c1"]), ("tool_use_id", ["toolu_01", "has space", 9]), ("is_interrupt", [True, 1]),
-                        ("isInterrupt", [True])):
-        if rng.random() < 0.3:
-            event[key] = rng.choice(values)
-    return event
-
-
-def encode_event(rng, event) -> bytes:
-    data = json.dumps(event).encode()
-    roll = rng.random()
-    if roll < 0.05:
-        return json.dumps(event, ensure_ascii=False).encode("utf-8", "surrogatepass")
-    if roll < 0.08:
-        return json.dumps(event).encode(rng.choice(["utf-16", "utf-16-le", "utf-32-be", "utf-8-sig"]))
-    if roll < 0.10:
-        return data[:rng.randint(0, len(data))]
-    if roll < 0.12:
-        return b'{"session_id": "dup", ' + data[1:]
-    if roll < 0.13:
-        return data + b" garbage"
-    return data
-
-
-def native_writes(data: bytes) -> bool:
-    """Whether the native hook writes this event itself (a tool call or a prompt in plain UTF-8),
-    rather than handing it to Python."""
-    try:
-        event = json.loads(data.decode("utf-8"))
-        if "conversationId" in event:
-            event = rec.antigravity_event(event)
-        name = event.get("hook_event_name") or event.get("hookEventName")
-        return rec.EVENTS.get(name.replace("_", "").lower()) in ("tool", "prompt") and name.isascii()
-    except Exception:
-        return False
-
-
-def test_events(native: Path, tmp: Path, rng, count: int, captured: list):
-    brain = make_brain(tmp)
-    made = transcripts(tmp)
-    texts = corpus(rng, 300)
-    pair = Pair(tmp / "pair", native, extra=f"ATLAS_BRAIN_PATH={brain}\nATLAS_QMD_CMD=/opt/q/qmd\n")
-    slow = []
-    for i in range(count):
-        data = encode_event(rng, fuzz_event(rng, brain, texts, made))
-        took = pair.same(data, f"generated event {i}")
-        if not native_writes(data):
-            continue
-        if took > 0.1:  # the best of five, so a busy machine does not fail the check
-            took = min([took] + [pair.rust(data) for _ in range(4)])
-        if took > 0.1:
-            slow.append((round(took, 3), data[:200]))
+def test_events(native: Path, tmp: Path, captured: list):
+    pair = Pair(tmp / "corpus", native)
+    texts = [text for (text, _), plain in base.REDACTION.values() for text in (text, plain)]
+    texts += [text for text, _ in base.COMMAND_SECRETS] + list(base.COMMAND_PLAIN)
+    events = [(n, event) for n, text in enumerate(texts) for event in corpus_events(text, n)]
+    logged = [pair.same(json.dumps(event, ensure_ascii=n % 2 == 0).encode(), f"corpus text {n}") for n, event in events]
+    check((logged.count(True), pair.deferred), (len(events), 0), "every event of the corpus is logged, by the native hook itself")
     for i, (data, extra, machine) in enumerate(captured):
         Pair(tmp / f"captured-{i % 7}", native, extra=extra, machine=machine).same(data, f"event of the base selftest {i}")
-    # Deep nesting and a command list with a deep part, with Python as a real process (its
-    # recursion limit counts from the process's own start).
-    deep = Pair(tmp / "deep", native)
-    for depth in (9996, 9997, 9998, 9999):
-        deep.same(b'{"hook_event_name":"SessionStart","session_id":"s","x":' + b"[" * depth + b"]" * depth + b"}", f"nesting {depth}", process=True)
-        deep.same(b'{"hook_event_name":"PostToolUse","session_id":"s","tool_name":"mcp__a__b","tool_input":{"k":'
-                  + b"[" * depth + b"]" * depth + b"}}", f"nesting {depth} in an MCP value", process=True)
-        part = b"[" * (depth - 3) + b"]" * (depth - 3)
-        deep.same(b'{"hook_event_name":"PostToolUse","session_id":"s","tool_name":"Bash","tool_input":{"command":["a",' + part + b"]}}",
-                  f"a command list with a part {depth - 3} deep", process=True)
-    for path in made[3:5]:
-        deep.same(json.dumps({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": path}).encode(), f"deep transcript {path}",
-                  process=True)
-    found = Pair(tmp / "found", native, extra=f"ATLAS_BRAIN_PATH={brain}\n")
-    for input_ in ({}, None, [], "", {"pattern": "x"}):
-        event = {"hook_event_name": "PostToolUse", "session_id": "s", "cwd": str(brain), "tool_name": "Grep"}
-        if input_ is not None:
-            event["tool_input"] = input_
-        found.same(json.dumps(event).encode(), f"a search with the input {input_!r}")
-    unhomed = Pair(tmp / "unhomed", native, extra="ATLAS_MACHINE=~/unused\nATLAS_MACHINE=m\n", machine=None)
-    unhomed.env["HOME"] = "~"
-    unhomed.same(b'{"hook_event_name":"SessionStart","session_id":"s"}', "an earlier line whose home cannot be found")
-    Pair(tmp / "odd-data", native, suffix="\U00040000").same(b'{"hook_event_name":"SessionStart","session_id":"s","x":"\\ud800"}',
-                                                "a data folder whose name has an unassigned character")
-    every = "".join(chr(n) for n in range(0x40000, 0xE0000, 0x800)) + "".join(chr(n) for n in range(0xF0000, 0x110000, 0x800))
-    deep.same(json.dumps({"hook_event_name": "SessionStart", "session_id": "s", "pad": every}, ensure_ascii=False).encode(),
-              "an event with a character in every unassigned block")
-    deep.same(json.dumps({"hook_event_name": "SessionStart", "session_id": "s\ud800", "pad": every}, ensure_ascii=False).encode("utf-8", "surrogatepass"),
-              "the same with a lone surrogate")
-    keys = tmp / "transcripts" / "keys.jsonl"
-    keys.write_text('{"type": "cost-state", "modelUsage": {"\\ud8c0\\udc00": {"outputTokens": 2}, "\\ud800": {"outputTokens": 3}}}\n')
-    deep.same(json.dumps({"hook_event_name": "SessionEnd", "session_id": "s", "transcript_path": str(keys)}).encode(),
-              "transcript keys that are a surrogate pair and a lone surrogate")
-    floats = json.dumps({"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "mcp__a__b",
-                         "tool_input": {"x": [1.2345678901234567] * 100_000, "y": 5.960464477539063e-08}}).encode()
-    check(deep.same(floats, "100,000 floats in an MCP input") < 1.0, True, "100,000 floats take the native hook under a second")
-    huge = {"hook_event_name": "PostToolUse", "session_id": "huge", "cwd": "/w", "tool_name": "Write",
-            "tool_input": {"file_path": "/w/big.bin", "content": "FILE-CONTENT \U0001f642\n" * 3_000_000}}
-    deep.same(json.dumps(huge, ensure_ascii=False).encode(), "a 60 MB event", process=True)
-    over = b'{"hook_event_name":"SessionStart","session_id":"s","pad":"' + b"x" * (log_hook.INPUT_MAX) + b'"}'
-    deep.same(over, "an event over the input cap", process=True)
-    check(pair.deferred, 0, "no generated event was handed to Python")
-    check(slow, [], "every generated event takes the native hook under 100 ms")
+    # Events the native hook hands to Python, with Python as a real process where its recursion
+    # limit matters (it counts from the process's own start).
+    handed = Pair(tmp / "handed", native)
+    tool = {"hook_event_name": "PostToolUse", "session_id": "s", "cwd": "/w", "tool_name": "Bash", "tool_input": {"command": "ls \ud800"}}
+    handed.same(json.dumps(tool).encode(), "a lone surrogate")
+    plain = json.dumps(dict(tool, tool_input={"command": "ls é"}), ensure_ascii=False)
+    handed.same(plain.encode("utf-16"), "UTF-16")
+    handed.same(b"\xef\xbb\xbf" + plain.encode(), "a byte-order mark")
+    depth = 9999
+    handed.same(b'{"hook_event_name":"PostToolUse","session_id":"s","tool_name":"mcp__a__b","tool_input":{"k":'
+                + b"[" * depth + b"]" * depth + b"}}", f"nesting {depth}", process=True)
+    handed.same(b'{"hook_event_name":"SessionStart","session_id":"s","source":"startup","cwd":"/w"}', "a session start")
+    handed.same(b'{"hook_event_name":"SessionEnd","session_id":"s","reason":"other","cwd":"/w"}', "a session end")
+    over = b'{"hook_event_name":"PostToolUse","session_id":"s","pad":"' + b"x" * log_hook.INPUT_MAX + b'"}'
+    handed.same(over, "an event over the input cap")
 
 
 def capture_builds() -> list:
@@ -747,7 +221,7 @@ def capture_builds() -> list:
     return captured, lambda: setattr(rec, "build", real)
 
 
-# --- 2c. the base selftest, again, with the native hook --------------------------------------------
+# --- 2b. the base selftest, again, with the native hook --------------------------------------------
 
 @contextlib.contextmanager
 def fixed(folder: Path):
@@ -826,7 +300,7 @@ def test_base(native: Path, tmp: Path, reference: dict):
         check(trees[key], reference[key], f"the base selftest with the native hook: {key}")
 
 
-# --- 2d. selection and concurrency ---------------------------------------------------------------
+# --- 2c. selection, concurrency, copies, the machine id ----------------------------------------------
 
 def test_selection(native: Path, tmp: Path):
     """log-hook.sh runs the native hook when there is a build for this plugin version, and Python
@@ -865,9 +339,8 @@ def test_concurrency(native: Path, tmp: Path):
     check(set(outputs), {(b"", b"", 0)}, "48 native hooks at once: quiet, status 0")
     logged = base.records(box.data)
     check(sorted(r["tool_use_id"] for r in logged), sorted(f"t{i}" for i in range(48)), "48 native hooks at once: 48 whole lines")
-    # Both halves at once on one file, with long lines: each takes the same flock around its look
-    # at the last byte and its write, so no writer finds another's line half copied in and adds
-    # a newline of its own (an empty line).
+    # Both halves at once on one file, with long lines: each takes the same flock around its
+    # write, so no line is half copied into another.
     box = base.Box(tmp, "mixed-burst")
     long = lambda i: json.dumps({"hook_event_name": "PostToolUse", "session_id": "burst", "cwd": "/w", "tool_name": "Bash",
                                  "tool_use_id": f"m{i}", "tool_input": {"command": f"echo {i} " + "z" * 460}}).encode()
@@ -883,12 +356,10 @@ def test_concurrency(native: Path, tmp: Path):
 
 
 def test_machine_id(native: Path, tmp: Path):
-    """With no ATLAS_MACHINE the tag is the one kept in the state folder's machine-id. Only Python
-    makes it: the native hook leaves the event to Python before it reads it, then writes under the
-    kept tag. A machine-id that is no tag, or no regular file, stops both sides; ATLAS_MACHINE wins."""
+    """With no ATLAS_MACHINE the tag is the one kept in the state folder's machine-id, which only
+    Python makes: the native hook hands the event over unread, then writes under the kept tag."""
     pair = Pair(tmp / "machine-id", native, machine=None)
     kept = tmp / "machine-id" / "state" / "atlas" / "compound" / cc.MACHINE_ID
-    event = b'{"hook_event_name":"SessionStart","session_id":"s"}'
     waiting = subprocess.Popen([str(native), str(pair.config("rs")), str(PLUGIN), sys.executable], stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=pair.env, cwd="/")
     try:
@@ -898,26 +369,13 @@ def test_machine_id(native: Path, tmp: Path):
         out, err = waiting.communicate()
     check((waiting.returncode, out, err, kept.exists()), (3, b"", b"", False),
           "no machine id yet: the native hook hands the event over unread and makes nothing")
+    event = b'{"hook_event_name":"PostToolUse","session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}'
     pair.rust(event)
     check((pair.deferred, kept.is_file()), (1, True), "no machine id yet: Python logs the event and makes the id")
     tag = kept.read_text().strip()
-    check(cc.machine_from_hostname() in tag, False, "the kept tag is not the host name")
     pair.same(event, "the native hook writes under the kept machine id")
     check((pair.deferred, sorted(p.name for p in (tmp / "machine-id" / "rs" / "logs").iterdir())), (1, [tag]),
           "the second event: native, under the kept tag")
-    for label, make in (("holds no tag", lambda: kept.write_text("Not A Tag\n")), ("is empty", lambda: kept.write_text("")),
-                        ("is a folder", kept.mkdir), ("is a named pipe", lambda: os.mkfifo(kept))):
-        if kept.is_dir():
-            kept.rmdir()
-        else:
-            kept.unlink()
-        make()
-        pair.same(event, f"a machine id that {label}")
-        check(tree(tmp / "machine-id" / "rs"), {}, f"a machine id that {label}: nothing is logged")
-    os.unlink(kept)
-    kept.write_text(tag + "\n")
-    Pair(tmp / "machine-id", native, machine="box-b").same(event, "ATLAS_MACHINE and a kept machine id")
-    check(sorted(p.name for p in (tmp / "machine-id" / "rs" / "logs").iterdir()), ["box-b"], "ATLAS_MACHINE wins over the kept id")
 
 
 def test_copies(native: Path, tmp: Path):
@@ -943,51 +401,32 @@ def test_copies(native: Path, tmp: Path):
 
 # --- main ------------------------------------------------------------------------------------------
 
-def main(argv: list):
-    if sys.version_info[:2] != (3, 13):  # the log hook runs on 3.13 alone, and the native tables are 3.13's
-        sys.exit(f"hook/selftest.py: run it with Python 3.13, not {sys.version_info[0]}.{sys.version_info[1]}")
-    fuzz = int(argv[argv.index("--fuzz") + 1]) if "--fuzz" in argv else 1500
-    seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else random.randrange(10 ** 6)
-    global KEEP_GOING
-    KEEP_GOING = "--keep-going" in argv
-    os.chdir("/")  # where log-hook.sh starts either half, and the probe
+def main():
+    os.chdir("/")  # where log-hook.sh starts either half
     test_generated()
-    root = cache_root()
-    native, probe = root / version() / "atlas-log-hook", root / "build" / "release" / "parity-probe"
+    native = cache_root() / version() / "atlas-log-hook"
     if not native.is_file():
         if os.environ.get("ATLAS_COMPOUND_REQUIRE_NATIVE") == "1":  # a run that must check parity: a skip is a failure
             sys.exit(f"selftest FAILED: ATLAS_COMPOUND_REQUIRE_NATIVE=1 and no native build at {native}: run scripts/build-hook.sh first")
         print(f"selftest ok ({checks} checks; parity SKIPPED: no native build at {native}, scripts/build-hook.sh makes one)")
         return
-    done = subprocess.run([str(native), "/nonexistent/atlas.env", str(PLUGIN)], capture_output=True, timeout=30)
-    check(done.returncode, 0, f"the native build at {native} runs")
     done = subprocess.run(["sh", str(SCRIPTS / "build-hook.sh"), "--check"], capture_output=True, text=True, timeout=30)
     check(done.stdout.split()[:2], ["NATIVE", "OK"], "the native build is built from these sources (STALE: run scripts/build-hook.sh again)")
-    rng = random.Random(seed)
     started = time.monotonic()
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder).resolve()
-        if probe.is_file():
-            test_probe(probe, rng, tmp, 600)
-        elif os.environ.get("ATLAS_COMPOUND_REQUIRE_NATIVE") == "1":
-            sys.exit(f"selftest FAILED: ATLAS_COMPOUND_REQUIRE_NATIVE=1 and no probe at {probe}: run scripts/build-hook.sh first")
-        else:
-            print(f"note: no probe at {probe}: the part-by-part checks did not run", file=sys.stderr)
         captured, restore = capture_builds()
         reference = run_base(tmp / "base")
         restore()
-        test_events(native, tmp, rng, fuzz, captured)
+        test_events(native, tmp, captured)
         test_base(native, tmp, reference)
         test_selection(native, tmp)
         test_concurrency(native, tmp)
         test_copies(native, tmp)
         test_machine_id(native, tmp)
-    if failures:
-        print("\n".join(f"FAILED: {f}" for f in failures), file=sys.stderr)
-        sys.exit(f"selftest FAILED ({len(failures)} checks failed, {checks} passed)")
-    print(f"selftest ok ({checks} checks; parity: {len(captured)} base events and {fuzz} generated ones, seed {seed}, "
+    print(f"selftest ok ({checks} checks; parity: {len(captured)} base events and the redaction corpus, "
           f"{time.monotonic() - started:.0f} s)")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    main()

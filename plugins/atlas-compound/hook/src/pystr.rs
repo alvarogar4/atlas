@@ -43,9 +43,6 @@ fn with<T>(f: impl FnOnce(&mut Registry) -> T) -> T {
     f(guard.get_or_insert_with(|| Registry { used: HashSet::new(), by_surrogate: HashMap::new(), by_char: HashMap::new(), next: 0x10FFFF }))
 }
 
-/// Forget every stand-in: for the parity probe, whose tasks are each one hook run.
-pub fn reset_stand_ins() { *REGISTRY.lock().unwrap_or_else(|e| e.into_inner()) = None }
-
 /// Characters a text holds that a stand-in must not be.
 pub fn note(codes: impl IntoIterator<Item = u32>) {
     let codes: Vec<u32> = codes.into_iter().filter(|&c| candidate(c)).collect();
@@ -76,12 +73,6 @@ pub fn stand_in(surrogate: u32) -> char { try_stand_in(surrogate).unwrap_or('\u{
 pub fn surrogate_of(c: char) -> Option<u32> {
     if (c as u32) < FIRST { return None }
     with(|r| r.by_char.get(&c).copied())
-}
-
-/// How Python orders two strings: code point by code point, a stand-in as the surrogate it stands for.
-pub fn py_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let code = |c: char| surrogate_of(c).unwrap_or(c as u32);
-    a.chars().map(code).cmp(b.chars().map(code))
 }
 
 /// `str.lower()` of ASCII text; any other text goes to Python (UNSURE).
@@ -242,30 +233,4 @@ pub fn float_repr(x: f64) -> String {
         out.push_str(&format!("e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs()));
     }
     out
-}
-
-/// `round(x, 6)` for a finite float: the correctly rounded decimal (ties to even), read back.
-pub fn round6(x: f64) -> f64 {
-    let exact = format!("{:.1100}", x); // every finite double is exact in this many places
-    let neg = exact.starts_with('-');
-    let body = exact.trim_start_matches('-');
-    let (int, frac) = body.split_once('.').unwrap();
-    let (keep, rest) = frac.split_at(6);
-    let mut digits: Vec<u8> = int.bytes().chain(keep.bytes()).map(|b| b - b'0').collect();
-    let first = rest.as_bytes()[0] - b'0';
-    let beyond = rest[1..].bytes().any(|b| b != b'0');
-    let up = first > 5 || (first == 5 && (beyond || digits.last().map_or(false, |d| d % 2 == 1)));
-    if up {
-        let mut i = digits.len();
-        loop {
-            if i == 0 { digits.insert(0, 1); break }
-            i -= 1;
-            if digits[i] == 9 { digits[i] = 0 } else { digits[i] += 1; break }
-        }
-    }
-    let n = digits.len();
-    let text: String = digits[..n - 6].iter().map(|d| (b'0' + d) as char).collect::<String>() + "."
-        + &digits[n - 6..].iter().map(|d| (b'0' + d) as char).collect::<String>();
-    let value: f64 = text.parse().unwrap();
-    if neg { -value } else { value }
 }
