@@ -356,8 +356,8 @@ def judge_prompt(pair, case, manifest):
                   f"{c['tool']} {c['input']} -> {c['output']}"[:260]] for c in rec["calls"][:40]]
         trials[mark] = dict(seconds=row["secs"], calls=calls, errors=sum(c["error"] for c in rec["calls"]),
                             answer=rec["answer"])
-    data = json.dumps(clean(dict(task=case["prompt"], expect=gold(case), facts=case.get("facts", ""),
-                                 trials=trials)), ensure_ascii=False)
+    data = json.dumps(dict(task=case["prompt"], expect=gold(case), facts=case.get("facts", ""),
+                           trials=clean(trials)), ensure_ascii=False)
     # A path that names the version would unblind the judge.
     work = manifest.get("work") or ""
     for row in pair:

@@ -1074,6 +1074,8 @@ def capture_checks(tmp):
     check(len(offsets), 2, "offset count")
     check(float(offsets[1]) - float(offsets[0]) >= .08, True, "arrival offsets")
     token = "ghp_" + "a1B2" * 9
+    check(agents.clean({"input": {"password": "Hunter2 Q7", "max_tokens": "1024", "env": {"API_KEY": "x1"}}}),
+          {"input": {"password": "[redacted]", "max_tokens": "1024", "env": {"API_KEY": "[redacted]"}}}, "a value under a key named like a credential")
     capture("secret", "import json, sys; print(json.dumps({'output': 'password=Hunter2-Q7 and %s'})); print('plain'); "
                       "print('token %s', file=sys.stderr)" % (token, token))
     stream = (tmp / "secret.jsonl").read_text().split("\n")

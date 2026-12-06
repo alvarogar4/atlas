@@ -503,15 +503,20 @@ def write_text(path, text):
     Path(path).write_text(text, encoding="utf-8")
 
 
+SECRET_KEY = re.compile(r"(?i)(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential"
+                        r"|authorization|cookie)(?:[_-]?(?:key|value))?\Z")
+
+
 def clean(value):
     """`value` with credentials redacted in every string it holds (redact.py, without the net, so
-    a commit hash or a checksum in an answer stays)."""
+    a commit hash or a checksum in an answer stays), and the whole string under a key named like
+    a credential (`password`, `api_key`, not `max_tokens`)."""
     if isinstance(value, str):
         return redact.redact(value, net=False)
     if isinstance(value, list):
         return [clean(v) for v in value]
     if isinstance(value, dict):
-        return {k: clean(v) for k, v in value.items()}
+        return {k: redact.MARK if isinstance(v, str) and v and SECRET_KEY.search(str(k)) else clean(v) for k, v in value.items()}
     return value
 
 

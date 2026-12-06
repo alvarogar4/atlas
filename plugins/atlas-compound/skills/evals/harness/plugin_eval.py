@@ -243,7 +243,7 @@ def execute(args, work):
         if vs.tree_digest(version["folder"]) != version["tree_sha256"]:
             raise ValueError(f"The copy of the plugin changed during the run: {version['folder']}")
     for path in sorted(raw.rglob("*")):
-        if path.is_file():
+        if path.is_file() and b"\0" not in path.read_bytes()[:8192]:
             redact_file(path)
     manifest = import_result(args.out, args.plugin, name, version, exit_code, started)
     LOG.info("Report: %s", args.out / "report.md")
