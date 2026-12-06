@@ -648,9 +648,9 @@ const HARD_SOURCE: [string, string, string][] = [
 ];
 const HARD = HARD_SOURCE.map(([rule, pattern, why]) => [rule, rx(pattern), why] as const);
 
-// A password stated in a sentence ("the password is …", "password: …"): blocked when the value reads as
+// A password stated in a sentence ("the password for the box is …", "password: …"): blocked when the value reads as
 // one (a digit, a sign, or a capital inside it), so "the password is required" passes.
-const PROSE = rx(`(?i)\\b(?:password|passphrase|passwd|pwd)(?:[${WS}]+(?:is|was)[${WS}]+(?:set[${WS}]+to[${WS}]+|now[${WS}]+)?|[ \\t]*:[ \\t]*)`
+const PROSE = rx(`(?i)\\b(?:password|passphrase|passwd|pwd)(?:(?:[${WS}]+(?:for|of|to|on)\\b[^\\n.:;=]{0,60}?)?[${WS}]+(?:is|was)[${WS}]+(?:set[${WS}]+to[${WS}]+|now[${WS}]+)?|[ \\t]*:[ \\t]*)`
   + `['"]?(${NOPH}${VAL}{4,})`);
 const looksSecret = (value: string) => {
   const v = value.replace(/[.,;:!?)\]]+$/, "");

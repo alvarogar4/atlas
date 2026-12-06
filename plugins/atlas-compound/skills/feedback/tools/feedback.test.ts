@@ -286,7 +286,7 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   "redis-cli -h db -p 6379", "mongosh --port 27017", 'Click Reset password "Confirm new" to finish', "echo $TOKEN | docker login -u demo --password-stdin",
   "gh secret set NAME < key.txt", "git config set core.editor vim", "set -x PATH /usr/bin", "the password field is required",
   "see https://api.example.com/search?q=sorting&page=2", "https://github.com/o/r?tab=readme-ov-file",
-  "https://example.com/#/users/42", "https://docs.github.com/x?next=/home/y", "the password is required", "the password is case-sensitive",
+  "https://example.com/#/users/42", "https://docs.github.com/x?next=/home/y", "the password is required", "the password is case-sensitive", "the password for the box is required",
   "curl -H 'Content-Type: application/json' https://api.example.com", "az login --use-device-code",
   "printf '%s\\n' \"$PW\" | docker login --password-stdin", "kubectl get secret db -o yaml", "- name: LOG_LEVEL\n  value: debug\n"];
 
@@ -307,6 +307,7 @@ const CREDENTIALS: [string, string][] = [
   ["a numeric JSON password", '{"username": "bob", "password": 482913}'],
   ["a Docker registry auth", `{"auths": {"registry.example.com": {"auth": "${basic}"}}}`],
   ["a password in a sentence", "The password is Hunter2Pass for the staging box."],
+  ["a password for a named thing in a sentence", "The password for the staging database is Hunter2Pass."],
   ["a multiline SQL role password", "CREATE ROLE app WITH\n  LOGIN\n  PASSWORD 'Hunter2Pass';"],
   ["a Kubernetes env password", "env:\n  - name: DB_PASSWORD\n    value: Hunter2Pass\n"],
   ["a HAR Authorization header", `{\n  "name": "Authorization",\n  "value": "Basic ${basic}"\n}`],
