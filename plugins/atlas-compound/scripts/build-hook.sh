@@ -12,8 +12,9 @@
 # and the hook then goes on with Python.
 #
 # Once the new binary is in place, the build removes what it made before and no longer needs:
-# the binaries of other plugin versions, the file stamps the old binary kept, and the build
-# folder (about 20 MB; --keep-build leaves it, with the parity probe hook/selftest.py uses).
+# the file stamps the old binary of this version kept, and the build folder (about 20 MB;
+# --keep-build leaves it, with the parity probe hook/selftest.py uses). Other versions' folders
+# stay: a copy of another version that an agent still runs uses its own binary.
 #
 #   build-hook.sh --check   builds nothing: prints NATIVE OK <path> (built from this folder's
 #                           sources), NATIVE STALE <path> (built from other sources: a plugin
@@ -69,13 +70,6 @@ if ! fresh; then
   echo "the build does not match $plugin; the log hook goes on with Python" >&2
   exit 1
 fi
-# What earlier builds left: other versions' folders (only one that holds a binary of this
-# script's name), and the build folder.
-for old in "$root"/*/; do
-  old=${old%/}
-  case "${old##*/}" in "$version"|build) continue ;; esac
-  if [ -f "$old/atlas-log-hook" ]; then rm -rf "$old"; fi
-done
 rm -f "$root/$version"/.atlas-log-hook.*
 [ -n "$keep" ] || rm -rf "$root/build"
 echo "$binary"

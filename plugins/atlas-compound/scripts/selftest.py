@@ -2066,7 +2066,7 @@ def test_delivery(tmp: Path):
         check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"{}\n", b"", 1 if log == "1" else 0),
               f"antigravity, log {label}: `{{}}` on stdout, nothing on stderr")
     # build-hook.sh: --check tells a build of these sources from a stale one and from none; a
-    # build removes the other versions' binaries, the old stamps and the build folder.
+    # build removes its own version's old stamps and the build folder, and keeps other versions' binaries.
     fake = tmp / "deliver-cargo"
     fake.mkdir()
     (fake / "cargo").write_text(
@@ -2085,8 +2085,9 @@ def test_delivery(tmp: Path):
         (hooks / path).write_text(text, encoding="utf-8")
     done = build()
     check((done.returncode, done.stdout.strip()), (0, str(hooks / version / "atlas-log-hook")), "build-hook.sh builds and prints the path")
-    check(sorted(str(p.relative_to(hooks)) for p in hooks.rglob("*") if p.is_file()), [f"{version}/atlas-log-hook", "not-ours/keep"],
-          "a build removes other versions' binaries, old stamps and the build folder, and nothing it did not make")
+    check(sorted(str(p.relative_to(hooks)) for p in hooks.rglob("*") if p.is_file()),
+          sorted(["0.9.0/atlas-log-hook", "0.9.0/sources-aa", f"{version}/atlas-log-hook", "not-ours/keep"]),
+          "a build removes this version's old stamps and the build folder, and keeps another version's binary and stamps")
     check(build("--check").stdout, f"NATIVE OK {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: built from these sources")
     (hooks / version / "atlas-log-hook").write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
     check(build("--check").stdout, f"NATIVE STALE {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: a build of other sources")
