@@ -1,38 +1,47 @@
 ---
 name: status
-description: Lists the saved feedback of every configured plugin checkout and of the current repository, one table per repository, with what is pending, applied or dismissed, drafts that were never saved, open issues with no entry on this machine, who filed them, and older entries. Use for "feedback status", "what feedback is pending", "show the open feedback", "which feedback has no pull request yet". Not for saving an observation (the feedback skill) or for making the fix (the improve skill).
+description: Lists where every saved feedback item stands, per repository (pending, applied, dismissed, unsaved drafts, open issues and who filed them). Use for "feedback status", "what feedback is pending", "show the open feedback", "which feedback has no pull request yet". Not for saving an observation (the feedback skill) or making the fix (the improve skill).
 ---
 
 # Status
 
-Where every piece of feedback stands, per repository. This skill reads and reports. It changes nothing.
+**Brain level: none.** Do not load `second-brain` for it.
 
-**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. It reads the checkouts the Atlas config lists and the repository you are in.
+Read-only: never save, mark, close or file anything from here, never file an issue for a legacy entry, and never open the Atlas config yourself. Name the command and let the user start it.
 
-**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
-
-## What to read
-
-| What the user wants | Read |
-| --- | --- |
-| The state of the feedback, for every repository or for one | `workflows/status.md` |
-
-## The tool
-
-The list comes from the feedback tool, which lives in the `feedback` skill next to this one:
+### 1. Run the list
 
 ```bash
 sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" list
 ```
 
-If the command still starts with a `${...}` placeholder (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place.
+Where an agent leaves `${CLAUDE_SKILL_DIR}` unfilled, use the folder this SKILL.md was loaded from. Add `--local` to skip GitHub: the issue columns then show what the entries recorded.
 
-## Rules
+It prints one section per repository (every configured checkout, then the current repository when it is not configured): entries from every machine folder plus open feedback issues the user filed that have no entry here, a "Not yours" table, a count line and notes.
 
-- **Read-only.** Never save, mark, close or file anything from here, and never create an issue for an older entry. Say which command does it and let the user start it.
-- **The tool reads the config.** Never open the Atlas config file yourself.
-- **Report what the tool printed.** Do not recount the entries yourself and do not drop a line. When GitHub could not be reached or was not asked, say that the issue columns are incomplete.
+- No checkout configured: point at `/atlas-compound:setup` and stop.
+- `CONFIG NOT READABLE`: say the Atlas config cannot be read and stop.
 
-## Outside Claude Code
+### 2. Show it
 
-Names such as `/atlas-compound:improve` are Claude Code names: elsewhere, use the skill after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Show each section as printed, every row, and do not recount. For one repository or plugin, show that part only. When GitHub was not reached or not asked, say the issue columns are incomplete.
+
+### 3. Say what comes next
+
+Only the lines that apply:
+
+| The list shows | Next |
+| --- | --- |
+| Pending entries | `/atlas-compound:improve`, or `/atlas-compound:improve <issue number>` for one |
+| A pending entry marked `issue closed` | Fixed elsewhere: `/atlas-compound:improve <entry path>` records the pull request |
+| Unsaved drafts | `/atlas-compound:feedback` with the entry's path |
+| A draft marked `issue exists, link missing` | `/atlas-compound:feedback` with the entry's path links them |
+| Open issues without an entry here | Filed from another machine: `/atlas-compound:improve <issue link>` |
+| Issues under "Not yours" | Filed by someone else. `improve` takes one only when the user names it: `/atlas-compound:improve <issue link>` |
+| Legacy entries | An older format with no issue, kept until the user decides. `/atlas-compound:improve <path>` asks before filing |
+| GitHub could not be reached | Unlinked and closed issues are missing. Run the list again when `gh` works |
+| The list may be incomplete | GitHub returned one query's maximum of marked issues: older ones may be missing |
+| No GitHub remote | Feedback cannot open issues for that checkout until it has one |
+| Nothing at all | `/atlas-compound:feedback <observation>` saves the first one |
+
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.
