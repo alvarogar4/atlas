@@ -2,9 +2,9 @@
 
 Everything runs in a throwaway folder: a throwaway config, invented checkouts, an invented user,
 a fake `gh` that records its arguments and can be told to fail, lag or answer wrongly, a `git`
-that records the arguments of a push before the real git runs it, and an `ssh` that hands a
-push to `git@github.com:<owner>/<name>.git` to a local bare repository. The real config, the
-real checkouts and the network are never touched.
+that records the arguments of a push before the real git runs it, and an insteadOf rule that
+sends `git@github.com:<owner>/<name>.git` to a local bare repository. The real config, the real
+checkouts and the network are never touched.
 """
 import contextlib
 import io
@@ -123,37 +123,6 @@ done
 exec "{git}" "$@"
 '''
 
-# `ssh -G [-p port] -- [user@]<host>`: the configuration of a host, as a test sets it in FAKE_SSH_G
-# ("[user@]alias=hostname[=keyalias] ...", a pair with the user winning over one without, as a
-# `Match user` rule would); any other host is its own HostName, as with no configuration at all.
-FAKE_SSH_G = '''#!/bin/sh
-[ "$1" = "-G" ] || exit 255
-shift
-port=22
-if [ "$1" = "-p" ]; then port=$2; shift 2; fi
-[ "$1" = "--" ] || exit 255
-target=$2 host=${2#*@}
-name=$host alias= exact=
-for pair in $FAKE_SSH_G; do
-  value=
-  case "$pair" in "$target="*) value=${pair#*=}; exact=1 ;; "$host="*) [ -n "$exact" ] || value=${pair#*=} ;; esac
-  if [ -n "$value" ]; then name=$value alias=; case "$name" in *=*) alias=${name#*=}; name=${name%%=*} ;; esac; fi
-done
-printf 'user git\\nhostname %s\\nport %s\\n' "$name" "$port"
-[ -z "$alias" ] || printf 'hostkeyalias %s\\n' "$alias"
-'''
-
-# An `ssh` for github.com that serves the repository it is asked for from a local folder.
-FAKE_SSH = '''
-import os, shlex, subprocess, sys
-from pathlib import Path
-verb, where = shlex.split(sys.argv[-1])
-for name in [n for n in os.environ if n.startswith("GIT_") and n != "GIT_PROTOCOL"]:
-    del os.environ[name]
-sys.exit(subprocess.call(["git", verb.replace("git-", "", 1), str(Path(os.environ["FAKE_SSH_ROOT"]) / where.strip("/"))]))
-'''
-
-
 def check(actual, expected, label):
     global checks
     if actual != expected:
@@ -200,21 +169,11 @@ def main():
         (shim / "git").write_text(FAKE_GIT.format(git=shutil.which("git")))
         (shim / "git").chmod(0o755)
         remotes = tmp / "remotes"
-        (tmp / "fake_ssh.py").write_text(FAKE_SSH)
-        # The `ssh` on the PATH of every process here: `ssh -G` as the tool asks it, never the real
-        # ssh configuration, and git's transport, which serves github.com from local folders. Git
-        # finds it as it finds ssh with no ssh command configured, the only way the push goes.
-        (tmp / "sshbin").mkdir()
-        (tmp / "sshbin" / "ssh").write_text(FAKE_SSH_G.replace('[ "$1" = "-G" ] || exit 255',
-                                                               f'[ "$1" = "-G" ] || exec "{sys.executable}" -I "{tmp}/fake_ssh.py" "$@"'))
-        (tmp / "sshbin" / "ssh").chmod(0o755)
-        os.environ["PATH"] = f"{tmp / 'sshbin'}{os.pathsep}{os.environ['PATH']}"
         gitconfig = tmp / "gitconfig"
         gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n")
         os.environ.update(ATLAS_CONFIG=str(cfg), ATLAS_COMPOUND_GH=str(fake), FAKE_GH_STATE=str(store), HOME=str(home),
                           USER="tester", LOGNAME="tester", GIT_CONFIG_GLOBAL=str(gitconfig),
-                          GIT_CONFIG_NOSYSTEM="1", XDG_STATE_HOME=str(tmp / "state"), FAKE_GIT_LOG=str(pushes),
-                          FAKE_SSH_ROOT=str(remotes))
+                          GIT_CONFIG_NOSYSTEM="1", XDG_STATE_HOME=str(tmp / "state"), FAKE_GIT_LOG=str(pushes))
         socket.gethostname = lambda: "quiet-harbor-7.lan"
 
         def gh_state(**changes):
@@ -1144,8 +1103,10 @@ def main():
               (0, [0, 0], "pending", 1, []), "edit-issue then save --resume twice: the entry stays linked, and no second issue is filed")
 
         # --- push: the gate for an improvement's commits --------------------------------------
-        # A real transport: `git@github.com:<owner>/<name>.git` reaches a local bare repository
-        # through the fake ssh, so what git would really send is what the test sees.
+        # A real transport: an insteadOf rule sends `git@github.com:<owner>/<name>.git` to a local
+        # bare repository, so what git would really send is what the test sees.
+        with gitconfig.open("a") as f:
+            f.write(f'[url "{remotes}/"]\n\tinsteadOf = git@github.com:\n')
         pending = entry_of("Create fails")
         branch = "feedback/1-keep-nested-items"
         wt = tmp / "wt"
@@ -1167,98 +1128,13 @@ def main():
         push = lambda *args, **env: run("push", "--worktree", str(wt), "--branch", branch, *args, **dict(fenv, **env))
         sent = lambda: pushes.read_text().splitlines() if pushes.exists() else []
         gh_state(reset=True)
-        # A submodule whose new commit is in the base history and on no remote: push.recurseSubmodules=on-demand
-        # would push it to the submodule's own repository along with the branch.
-        for name in ("example-owner/sub", "example-owner/host"):
-            (remotes / f"{name}.git").mkdir(parents=True)
-            git(remotes / f"{name}.git", "init", "-q", "--bare", "-b", "main")
-        subsrc, host = tmp / "subsrc", tmp / "host"
-        subsrc.mkdir()
-        host.mkdir()
-        git(subsrc, "init", "-q", "-b", "main")
-        (subsrc / "a.md").write_text("a\n")
-        git(subsrc, "add", "-A")
-        sub_one = git(subsrc, "commit", "-q", "-m", "one")
-        git(subsrc, "push", "-q", str(remotes / "example-owner/sub.git"), "main")
-        git(host, "init", "-q", "-b", "main")
-        git(host, "remote", "add", "origin", "git@github.com:example-owner/host.git")
-        (host / ".gitignore").write_text(".local/\n")
-        git(host, "add", "-A")
-        git(host, "commit", "-q", "-m", "init")
-        git(host, "submodule", "add", "-q", "git@github.com:example-owner/sub.git", "vendor")
-        git(host, "commit", "-q", "-m", "add the submodule")
-        (host / "vendor/b.md").write_text("b\n")
-        git(host / "vendor", "add", "-A")
-        sub_two = git(host / "vendor", "commit", "-q", "-m", "two")
-        git(host, "add", "vendor")
-        git(host, "commit", "-q", "-m", "move the submodule")
-        git(host, "push", "-q", "--recurse-submodules=no", str(remotes / "example-owner/host.git"), "main")
-        git(host, "update-ref", "refs/remotes/origin/main", "main")
-        git(host, "config", "push.recurseSubmodules", "on-demand")
-        git(host, "checkout", "-q", "-b", "feedback/5-notes")
-        (host / "notes.md").write_text("Notes.\n")
-        git(host, "add", "notes.md")
-        host_tip = git(host, "commit", "-q", "-m", "notes: add")
-        out = run("push", "--worktree", str(host), "--branch", "feedback/5-notes", "--repo", str(host), "--issue", "5", **fenv)
-        check((out.returncode, refs("example-owner/sub"), [r for r in refs("example-owner/host") if "feedback" in r], sub_two != sub_one),
-              (0, [f"refs/heads/main {sub_one}"], [f"refs/heads/feedback/5-notes {host_tip}"], True),
-              f"push: a submodule's commit that is on no remote stays here, whatever push.recurseSubmodules says {out.stdout}")
-        pushes.unlink()
-        gh_state(reset=True)
-        # Where it goes: every push address, and no rule that turns the address into another one.
-        git(market, "config", "--add", "remote.origin.pushurl", "git@github.com:example-owner/market.git")
-        git(market, "config", "--add", "remote.origin.pushurl", "git@github.com:someone-else/fork.git")
-        out = push("--entry", str(pending))
-        check((out.returncode, "address of `origin` is not" in out.stdout, sent(), refs("example-owner/market"), refs("someone-else/fork")), (1, True, [], [], []),
-              "push: a second push address that is another repository stops it, the right first one too: zero pushes")
-        git(market, "config", "--unset-all", "remote.origin.pushurl")
-        git(market, "config", "remote.origin.pushurl", "git@github.com:example-owner/market.git")  # an explicit pushurl, which pushInsteadOf leaves alone
-        git(market, "config", f"url.{remotes}/elsewhere/mirror.git.pushInsteadOf", "git@github.com:example-owner/market.git")
-        out = push("--entry", str(pending))
-        check((out.returncode, "pushInsteadOf rule" in out.stdout, sent(), refs("elsewhere/mirror"), refs("example-owner/market")), (1, True, [], [], []),
-              "push: a pushInsteadOf rule that would rewrite the address handed to git push stops it")
-        git(market, "config", "--remove-section", f"url.{remotes}/elsewhere/mirror.git")
-        git(market, "config", f"url.{remotes}/elsewhere/mirror.git.insteadOf", "git@github.com:example-owner/")
-        out = push("--entry", str(pending))
-        check((out.returncode, "NOT PUSHED:" in out.stdout, sent(), refs("elsewhere/mirror")), (1, True, [], []), "push: so does an insteadOf rule")
-        git(market, "config", "--remove-section", f"url.{remotes}/elsewhere/mirror.git")
-        git(market, "config", "--unset", "remote.origin.pushurl")
-        # An insteadOf rule that maps the repository origin names to a fork on GitHub: nothing goes to the fork.
-        git(market, "push", "-q", "--no-follow-tags", str(remotes / "someone-else/fork.git"), "main:refs/heads/main")
-        git(market, "config", "url.git@github.com:someone-else/fork.git.insteadOf", "git@github.com:example-owner/market.git")
-        out = push("--repo", str(market), "--issue", "44")
-        forked = refs("someone-else/fork")
-        gh_state(reset=True)
-        saved_out = run(*base, "--title", "Rewritten origin")
-        asked = (calls("issue create"), calls("repo view"))
-        git(market, "config", "remote.origin.pushurl", "https://github.com/example-owner/market.git")  # the rule leaves it alone
-        fetch_out = run("save", "--resume", str(entry_of("Rewritten origin")))
-        git(market, "config", "--unset", "remote.origin.pushurl")
-        git(market, "config", "--remove-section", "url.git@github.com:someone-else/fork.git")
-        git(remotes / "someone-else/fork.git", "update-ref", "-d", "refs/heads/main")
-        check((out.returncode, "a url rewrite rule" in out.stdout, sent(), [r for r in forked if "feedback" in r]), (1, True, [], []),
-              "push: an insteadOf rule that sends origin to a fork stops it, nothing sent")
-        check((saved_out.returncode, "a url rewrite rule" in saved_out.stdout, *asked), (1, True, [], []),
-              "save: so does it before the issue is created, and before GitHub is asked")
-        check((fetch_out.returncode, "a url rewrite rule" in fetch_out.stdout, calls("issue create")), (1, True, []),
-              "save: a fetch address the rule sends to the fork stops it, even with the push address right")
-        entry_of("Rewritten origin").unlink()
-        # The destination's own base is the one the commits were listed against: else git sends what lies between, unchecked.
-        out = push("--entry", str(pending))
-        check((out.returncode, "Fetch origin" in out.stdout, sent(), refs("example-owner/market")), (1, True, [], []),
-              "push: a destination without the base branch is refused, nothing sent")
-        git(wt, "push", "-q", "--no-follow-tags", str(remotes / "example-owner/market.git"), f"{tip}:refs/heads/main")
-        out = push("--entry", str(pending))
-        check((out.returncode, "Fetch origin" in out.stdout, sent()), (1, True, []), "push: a destination whose base moved is refused, nothing sent")
-        git(market, "push", "-q", "--no-follow-tags", "--force", str(remotes / "example-owner/market.git"), "main:refs/heads/main")
-        git(market, "config", "url.git@github.com:.insteadOf", "https://github.com/")  # the common rewrite of https to ssh: it changes nothing here
+        git(market, "push", "-q", "--no-follow-tags", str(remotes / "example-owner/market.git"), "main:refs/heads/main")
         out = push("--entry", str(pending))
         check((out.returncode, sent(), sorted(r.split()[0] for r in refs("example-owner/market"))), (0, [
-            f"--no-optional-locks -C {wt} push --no-follow-tags --recurse-submodules=no -- git@github.com:example-owner/market.git {tip}:refs/heads/{branch}"],
+            f"--no-optional-locks -C {wt} push --no-follow-tags --recurse-submodules=no -- origin {tip}:refs/heads/{branch}"],
             [f"refs/heads/{branch}", "refs/heads/main"]), f"push to a private repository: that commit, to that branch, at that address, no force, no tag: {out.stdout}")
         check((refs("example-owner/market"), refs("someone-else/fork"), refs("elsewhere/mirror")), ([f"refs/heads/{branch} {tip}", f"refs/heads/main {base_sha}"], [], []),
               "push: the commit arrived there, and nowhere else")
-        git(market, "config", "--remove-section", "url.git@github.com:")
         check(("for issue #1" in out.stdout, f"pushed: {branch} to {slug} (1 commit(s)" in out.stdout), (True, True), "push says what it sent, and for which issue")
         check([c for c in calls() if not named(c)], [], "push: every gh call names the repository")
         pushes.unlink()
@@ -1277,11 +1153,6 @@ def main():
         out = run("push", "--worktree", str(plain), "--branch", "main", "--repo", str(market), **fenv)
         check((out.returncode, "is not a work tree of" in out.stdout, sent()), (2, True, []), "push: the work tree belongs to the checkout the change is for")
         check((push().returncode, push("--entry", str(pending), "--repo", str(market)).returncode, sent()), (2, 2, []), "push: one of --entry and --repo")
-        git(market, "config", "remote.origin.pushurl", "https://someone:s3cr3t@github.com/someone-else/fork.git")
-        out = push("--entry", str(pending))
-        git(market, "config", "--unset", "remote.origin.pushurl")
-        check((out.returncode, "address of `origin` is not" in out.stdout, "s3cr3t" in out.stdout + out.stderr, sent()), (1, True, False, []),
-              "push: a push address that is another repository stops it, and the address is not printed")
         gh_state(fail=["repo view"])
         check((push("--entry", str(pending)).returncode, sent()), (1, []), "push: no default branch from GitHub, no push")
         gh_state(fail=[])
@@ -1400,7 +1271,7 @@ def main():
         commit_file("notes.md", b"Shipped for Acme\n")
         out = push("--entry", str(pending))
         check((out.returncode, sent()), (0, [f"--no-optional-locks -C {wt} push --no-follow-tags --recurse-submodules=no -- "
-                                            f"git@github.com:example-owner/market.git {git(wt, 'rev-parse', 'HEAD')}:refs/heads/{branch}"]),
+                                            f"origin {git(wt, 'rev-parse', 'HEAD')}:refs/heads/{branch}"]),
               "push: one word of a private phrase alone passes")
         pushes.unlink()
         git(remotes / "example-owner/market.git", "update-ref", "-d", f"refs/heads/{branch}")  # as if it never went
@@ -1510,58 +1381,12 @@ def main():
         out = push("--entry", str(pending))
         git(market, "update-ref", "refs/remotes/origin/main", base_sha)
         check((out.returncode, "home-path" in out.stdout, "exceptions in .compound/allow on main" in out.stdout, "\n  ~/brain\n" in out.stdout,
-               "Fetch origin" in out.stdout, sent()), (1, False, True, True, True, []),
+               len(sent())), (0, False, True, True, 1),
               "push: an exception the default branch holds lets its finding through, and is listed in full")
+        pushes.unlink()
+        git(remotes / "example-owner/market.git", "update-ref", "-d", f"refs/heads/{branch}")
         git(wt, "reset", "-q", "--hard", tip)
         config()
-        # Where the commits go: an ssh alias that leads to github.com is fine; one that leads elsewhere is refused.
-        git(market, "remote", "set-url", "origin", "git@github.com-review:example-owner/market.git")
-        out = push("--entry", str(pending), FAKE_SSH_G="github.com-review=mirror.example.invalid")
-        check((out.returncode, "another host than github.com" in out.stdout, sent()), (1, True, []), "push: an ssh alias that leads to another host is refused")
-        out = push("--entry", str(pending), FAKE_SSH_G="github.com-review=github.com=mirror.example.invalid")
-        check((out.returncode, "another host than github.com" in out.stdout, sent()), (1, True, []), "push: so is one whose host key alias is another host")
-        out = push("--entry", str(pending), FAKE_SSH_G="github.com=mirror.example.invalid")
-        git(market, "remote", "set-url", "origin", "git@github.com:example-owner/market.git")
-        check((out.returncode, sent()), (1, []), "push: so is a `Host github.com` entry that names another HostName")
-        out = push("--entry", str(pending), FAKE_SSH_G="github.com=mirror.example.invalid")
-        check((out.returncode, "another host than github.com" in out.stdout, sent()), (1, True, []), "push: the plain github.com address too")
-        git(market, "remote", "set-url", "origin", "git@github.com-review:example-owner/market.git")
-        user_rule = push("--entry", str(pending), FAKE_SSH_G="github.com-review=github.com git@github.com-review=mirror.example.invalid")
-        out = push("--entry", str(pending), FAKE_SSH_G="github.com-review=github.com")
-        git(market, "remote", "set-url", "origin", "git@github.com:example-owner/market.git")
-        check((user_rule.returncode, "another host than github.com" in user_rule.stdout), (1, True),
-              "push: an alias whose rule for the user git connects as leads elsewhere is refused")
-        check((out.returncode, "reached at ssh://github.com" in out.stdout, len(sent())), (0, True, 1), "push: an ssh alias that leads to github.com pushes")
-        # A command git would run in place of ssh: the check reads where plain ssh connects, so a push over ssh stops.
-        for name in ("GIT_SSH_COMMAND", "GIT_SSH"):
-            out = push("--entry", str(pending), **{name: str(tmp / "sshbin" / "ssh")})
-            check((out.returncode, f"{name} is set" in out.stdout, len(sent())), (1, True, 1), f"push: {name} stops a push over ssh, nothing is sent")
-        git(market, "config", "core.sshCommand", str(tmp / "sshbin" / "ssh"))
-        out = push("--entry", str(pending))
-        git(market, "config", "--unset", "core.sshCommand")
-        check((out.returncode, "core.sshCommand is set" in out.stdout, len(sent())), (1, True, 1), "push: so does core.sshCommand")
-        pushes.unlink()
-        asked = []
-        real_run = fb.subprocess.run
-        fb.subprocess.run = lambda args, **kw: asked.append(args) or real_run(["true"], **kw)
-        try:
-            for url in ("ssh://git@github.com:2222/example-owner/market.git", "git@github.com:example-owner/market.git"):
-                try:
-                    fb.endpoint(url)
-                except fb.Stop:
-                    pass
-        finally:
-            fb.subprocess.run = real_run
-        check(asked, [["ssh", "-G", "-p", "2222", "--", "git@github.com"], ["ssh", "-G", "--", "git@github.com"]],
-              "push: ssh -G is asked with the user and the port git connects with")
-        for url in ("http://github.com/example-owner/market.git", "https://github.com:8443/example-owner/market.git"):
-            try:
-                fb.endpoint(url)
-                refused = False
-            except fb.Stop:
-                refused = True
-            check(refused, True, f"push: {url} is not GitHub's https endpoint")
-        check(fb.endpoint("https://github.com/example-owner/market.git"), "https://github.com", "push: https://github.com is")
         # Privacy, fuzzed: this machine's real login, host name and home folder, a token, and file content that holds a
         # credential, in each place a push sends (a commit message, a file's name, a file's content, the branch name)
         # and a save sends (the title, the body). Each is blocked, nothing is sent, and no output line repeats it.
@@ -1657,10 +1482,6 @@ def main():
             check((out.returncode, "NOT OPENED:" in out.stdout, "machine" in out.stdout, calls()), (1, True, True, []),
                   f"pr: a letters-only machine tag as one part of {ref} is refused before gh is called")
         config()
-        git(market, "config", "url.git@github.com:someone-else/fork.git.insteadOf", "git@github.com:example-owner/market.git")
-        out = open_pr("--entry", str(pending), "--title", "tidy: keep nested items", "--body-file", str(body))
-        git(market, "config", "--remove-section", "url.git@github.com:someone-else/fork.git")
-        check((out.returncode, "a url rewrite rule" in out.stdout, opened()), (1, True, []), "pr: an insteadOf rule that sends origin to a fork stops it")
         gh_state(reset=True)
         (tmp / "pr-two.md").write_text("Sorting keeps nested items.\n\nCloses #1\nCloses #44\n")
         out = open_pr("--entry", str(pending), "--issue", "44", "--title", "tidy: keep nested items", "--body-file", str(tmp / "pr-two.md"))

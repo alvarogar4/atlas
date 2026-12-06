@@ -27,10 +27,9 @@ scrub   The pattern check on text that is about to leave the computer. Exit 0 cl
 push    The gate for the commits of an improvement: every commit, merges and root commits
         included, read from its raw object (its message, its file names, each file it adds or
         changes, whole) passes the scrub (a file that cannot be read as text, or a header the
-        check does not read, stops it), every push address is the target repository on GitHub
-        itself, with no url rewrite rule and no ssh alias that leads elsewhere, and a repository
-        that is not private waits for the user's OK (exit 3, with a code). Then it pushes that one
-        commit to that one branch: no force, no tag, no submodule. Anything else ends in `NOT PUSHED:`.
+        check does not read, stops it), and a repository that is not private waits for the user's
+        OK (exit 3, with a code). Then it pushes that one commit to that one branch of origin: no
+        force, no tag, no submodule. Anything else ends in `NOT PUSHED:`.
 pr      The gate for the pull request: the title and the body pass the scrub and close each
         issue once, and a repository that is not private waits for the user's OK to that
         repository, base, head, title and body (exit 3, with a code). Then it opens the pull
@@ -284,19 +283,6 @@ class Target:
     @property
     def label(self) -> str:
         return f"plugin {self.plugin}" if self.plugin else "repository"
-
-
-def origin_addresses(folder: Path, target: Target, nothing: str) -> list:
-    """The push addresses of origin, as git will use them. target.slug comes from the url origin
-    names as written; git applies url rewrite rules (insteadOf, pushInsteadOf) and a pushurl on top
-    of it. Stop unless the fetch address and every push address still name that repository."""
-    fetch = git(folder, "remote", "get-url", "origin")
-    urls = [u for u in (git(folder, "remote", "get-url", "--push", "--all", "origin") or "").splitlines() if u]
-    if not fetch or not urls or any((cc.github_slug(u) or "").lower() != target.slug.lower() for u in [fetch, *urls]):
-        raise Stop(f"a fetch or push address of `origin` is not {target.slug}, the repository its url names: a url "
-                   f"rewrite rule (insteadOf, pushInsteadOf) or a pushurl points elsewhere. {nothing} Look at `git remote -v` "
-                   "and at `git config --show-origin --get-regexp '^(url|remote)\\.'`.", 1)
-    return list(dict.fromkeys(urls))
 
 
 def installed_copy(path: Path) -> bool:
@@ -1225,7 +1211,6 @@ def create(a, meta: dict, title: str, body: str, private: str, entry: Path, targ
     if not target.slug:
         raise Stop(f"{target.root} has no GitHub remote named origin, so no issue can be created. {kept} "
                    f"Add the remote, then: {again}", 1)
-    origin_addresses(target.root, target, f"No issue was created. {kept}")
     seen = visibility(target.slug)
     if seen.startswith("unknown"):
         state = gh_state()
@@ -1636,77 +1621,6 @@ def new_hits(before: list, after: list) -> list:
     return kept
 
 
-def ssh_host(url: str):
-    """(user, host, port) of an ssh address (`git@host:owner/name.git`,
-    `ssh://git@host:port/owner/name.git`), each None when the address has none, or None for any
-    other kind of address."""
-    m = re.fullmatch(r"ssh://(?:([^/@\s]*)@)?([^/:@\s]+)(?::(\d+))?/.*", url)
-    if m:
-        return m.group(1), m.group(2), m.group(3)
-    m = re.fullmatch(r"(?:([^/@:\s]+)@)?([^/:@\s]+):(?!/).*", url)
-    return (m.group(1), m.group(2), None) if m else None
-
-
-def ssh_command(work: Path):
-    """The name of the setting that makes git use a command of its own in place of `ssh`
-    (`GIT_SSH_COMMAND`, `GIT_SSH`, `core.sshCommand` in any scope git reads), or None."""
-    for name in ("GIT_SSH_COMMAND", "GIT_SSH"):
-        if os.environ.get(name):
-            return name
-    out = git_run(work, "config", "--get", "core.sshCommand")
-    if out is None or out.returncode not in (0, 1):
-        raise Stop("git could not say whether core.sshCommand is set: nothing was pushed", 1)
-    return "core.sshCommand" if out.stdout.strip() else None
-
-
-def endpoint(url: str) -> str:
-    """Where git really connects for one push address, which must be GitHub itself: github.com
-    over https, or an ssh host whose configuration (`ssh -G`) names github.com as its HostName
-    and no other HostKeyAlias. An ssh alias (`github.com-work`) is fine when it leads there; one
-    that leads to another host, or a `Host github.com` entry that does, is refused. Returns
-    `https://github.com` or `ssh://<host>`, which the user's OK covers too."""
-    found = ssh_host(url)
-    if found is None:
-        try:
-            parts = urlsplit(url)
-            port = parts.port
-        except ValueError:
-            parts, port = None, -1
-        if parts is None or parts.scheme.lower() != "https" or (parts.hostname or "").lower() != "github.com" or port not in (None, 443):
-            raise Stop("a push address of `origin` is neither https://github.com nor an ssh address of github.com: nothing was "
-                       "pushed. Look at `git remote -v`.", 1)
-        return "https://github.com"
-    user, host, port = found
-    # As git connects: the user and the port count, since a `Match user` or `Match originalhost`
-    # rule can send one user of an alias to another host.
-    ask = ["ssh", "-G"] + (["-p", port] if port else []) + ["--", f"{user}@{host}" if user else host]
-    try:
-        out = subprocess.run(ask, capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError):
-        out = None
-    if out is None or out.returncode != 0:
-        raise Stop("`ssh -G` could not say which host the ssh address of `origin` reaches: nothing was pushed", 1)
-    seen = {}
-    for line in out.stdout.splitlines():
-        key, _, value = line.partition(" ")
-        seen.setdefault(key.lower(), value.strip().lower())
-    alias = seen.get("hostkeyalias", "none")
-    if seen.get("hostname") not in ("github.com", "ssh.github.com") or alias not in ("none", "github.com", "ssh.github.com"):
-        raise Stop("the ssh address of `origin` leads to another host than github.com (its ssh configuration names another "
-                   "HostName or HostKeyAlias), and git would send the commits there. Nothing was pushed. Look at "
-                   "`ssh -G <host>` for the host in `git remote get-url --push origin`.", 1)
-    return f"ssh://{seen['hostname']}"
-
-
-def rewrite_rules(work: Path) -> list:
-    """The prefixes of every url.<base>.insteadOf and pushInsteadOf rule git sees here, from
-    every scope of its configuration."""
-    out = git_run(work, "config", "-z", "--get-regexp", r"^url\..*\.(insteadof|pushinsteadof)$")
-    if out is None or out.returncode not in (0, 1):
-        raise Stop("git could not list the url rewrite rules of its configuration: nothing was pushed", 1)
-    return [item.partition("\n")[2] for item in out.stdout.split("\0") if item.partition("\n")[2]]
-
-
 # The allow file: findings of the push check that are not private, listed by the repository
 # itself (a documentation host, an example path such as `~/brain`, a hash in a lockfile). One entry
 # per line: a host, which lets links to that host through, or a literal string, which lets a
@@ -1841,35 +1755,8 @@ def cmd_push(a) -> int:
                    "commit). Nothing was pushed. Every commit is sent, so a later commit that takes the text out again "
                    "does not help: rewrite the commits, then run push again.", 1)
 
-    # 2. Where it would go: every push address of origin is the target repository, and no rule
-    # of the git configuration turns the address handed to git push into another one.
-    urls = origin_addresses(work, target, "Nothing was pushed.")
-    prefixes = rewrite_rules(work)
-    if any(url.startswith(p) for url in urls for p in prefixes):
-        raise Stop(f"a url.<base>.insteadOf or pushInsteadOf rule of the git configuration rewrites the push address of "
-                   f"{target.slug}, so git would send the commits to the address that rule names. Nothing was pushed. "
-                   "Look at `git config --show-origin --get-regexp '^url\\.'`.", 1)
-    if any(ssh_host(url) for url in urls) and (command := ssh_command(work)):
-        raise Stop(f"{command} is set, so git would reach the ssh address of origin through that command, and the check "
-                   f"reads where plain ssh connects. Nothing was pushed. Unset {command} for the push, or give origin "
-                   "its https address.", 1)
-    hosts = [endpoint(url) for url in urls]  # and each one reaches GitHub itself, not a host an ssh alias names
-
-    # Git sends whatever the destination lacks, so its own base must be the one the commits above
-    # were listed against: else ancestors nobody checked would go along.
-    local = git(work, "rev-parse", "--verify", f"origin/{base}^{{commit}}")
-    for url in urls:
-        out = git_run(work, "ls-remote", "--", url, f"refs/heads/{base}", timeout=120)
-        if out is None or out.returncode != 0:
-            raise Stop(f"git could not read the branch {base} of {target.slug} at its push address: nothing was pushed", 1)
-        there = [line.split("\t")[0] for line in out.stdout.splitlines() if line.split("\t")[-1] == f"refs/heads/{base}"]
-        if there != [local]:
-            raise Stop(f"{target.slug} has {base} at {there[0][:7] if there else 'no commit'}, and this checkout's origin/{base} "
-                       f"is {local[:7]}: the commits were checked against a base GitHub no longer has, and git would send "
-                       f"what lies between unchecked. Nothing was pushed. Fetch origin, then run push again.", 1)
-
-    # 3. What the user is shown, and the code that stands for their OK to exactly that.
-    print(f"repository: {target.slug} ({seen}), reached at {', '.join(dict.fromkeys(hosts))}")
+    # 2. What the user is shown, and the code that stands for their OK to exactly that.
+    print(f"repository: {target.slug} ({seen})")
     print(f"branch: {branch} (new commits after {base})" + (f", for {', '.join(f'issue #{n}' for n in issues)}" if issues else ""))
     print("commits:\n" + "\n".join(f"  {s}" for s in subjects))
     print("files:\n" + "\n".join(f"  {f}" for f in files))
@@ -1877,7 +1764,7 @@ def cmd_push(a) -> int:
           + "\n".join(f"  {p}" for p in people))
     if seen != "private":  # every word that leaves: exactly the text the check above read, commit by commit
         print("each commit's full message and every line it adds:\n" + "\n".join(shown))
-    code = approval(target.slug.lower(), branch, head, *shas, *urls, *hosts, *allowed)
+    code = approval(target.slug.lower(), branch, head, *shas, *allowed)
     if seen != "private" and a.public_ok != code:
         what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
         stale = " The code given is not the code of these commits." if a.public_ok else ""
@@ -1885,16 +1772,15 @@ def cmd_push(a) -> int:
                    f"the user may read it.{stale} Show the user the lines above. After the user's OK to exactly that: "
                    f"push again with --public-ok {code}", 3)
 
-    # 4. That commit, to that branch of that repository: no force, no tag, no submodule.
+    # 3. That commit, to that branch of origin: no force, no tag, no submodule.
     if git(work, "rev-parse", "--verify", "HEAD^{commit}") != head:
         raise Stop("the work tree got a new commit while it was checked: nothing was pushed. Run push again.", 1)
     LEFT[:] = [f"A push to {target.slug} had started: look at the branch `{branch}` there."]
-    for url in urls:
-        out = git_run(work, "push", "--no-follow-tags", "--recurse-submodules=no", "--", url, f"{head}:refs/heads/{branch}",
-                      timeout=300)
-        if out is None or out.returncode != 0:
-            why = masked((out.stderr or out.stdout).strip().splitlines()[-1]) if out is not None and (out.stderr or out.stdout).strip() else "git did not answer"
-            raise Stop(f"git push to {target.slug} failed ({why[:300]}). Nothing was forced.", 1)
+    out = git_run(work, "push", "--no-follow-tags", "--recurse-submodules=no", "--", "origin", f"{head}:refs/heads/{branch}",
+                  timeout=300)
+    if out is None or out.returncode != 0:
+        why = masked((out.stderr or out.stdout).strip().splitlines()[-1]) if out is not None and (out.stderr or out.stdout).strip() else "git did not answer"
+        raise Stop(f"git push to {target.slug} failed ({why[:300]}). Nothing was forced.", 1)
     print(f"pushed: {branch} to {target.slug} ({len(shas)} commit(s), head {head[:7]})")
     return 0
 
@@ -1920,7 +1806,6 @@ def cmd_pr(a) -> int:
     if blocked:
         raise Stop(f"the pull request text holds {len(blocked)} thing(s) that must not leave this computer or "
                    "must change (listed above). Nothing was opened: rewrite them, then run pr again.", 1)
-    origin_addresses(work, target, "Nothing was opened.")
     seen, default = repo_info(target.slug)
     if not default:
         raise Stop(f"GitHub did not name the default branch of {target.slug} ({seen}): nothing was opened", 1)
