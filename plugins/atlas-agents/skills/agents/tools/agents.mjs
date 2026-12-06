@@ -91,11 +91,11 @@ async function reap(pgid) {
   if (!gone()) { try { process.kill(-pgid, "SIGKILL"); } catch {} }
 }
 
-// On macOS a read-only job runs inside a sandbox that refuses writes to the repository and its git folder,
-// whatever the agent's own settings, hooks or servers would allow. Codex is left out: it runs its commands in
-// its own macOS sandbox, which cannot start inside another one.
-// It covers the working tree, every worktree of the repository, its git folders, and the jobs folder.
-function readOnlyBox(cwd) {
+// On macOS a read-only job runs inside a sandbox that lets it write only temp folders and the agent's own state
+// folders, never the repository, whatever the agent's own settings, hooks or servers would allow. The repository
+// covers the working tree, every worktree, its git folders, and the jobs folder. Codex is left out: it runs its
+// commands in its own macOS sandbox, which cannot start inside another one.
+function readOnlyBox(cwd, state = []) {
   if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec")) return null;
   const git = (args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8" }); return r.status === 0 ? r.stdout.trim().split("\n") : []; };
   const [top, ...gitPaths] = git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--git-path", "index", "--git-path", "objects"]);
@@ -104,8 +104,12 @@ function readOnlyBox(cwd) {
   const home = fs.realpathSync(os.homedir());
   if (repo.some((p) => home === p || home.startsWith(`${p}/`))) throw new Error("a read-only run cannot sandbox a repository that holds your home folder: run it from another folder");
   const paths = [...new Set([...repo, path.join(home, ".local/state/atlas-agents")])];
-  if (paths.some((p) => /["\\]/.test(p))) throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
-  return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write* ${paths.map((p) => `(subpath "${p}")`).join(" ")})`];
+  const writable = [...new Set(["/dev", "/private/tmp", "/private/var/tmp", "/private/var/folders", path.join(home, "Library/Keychains"),
+    ...state.flatMap((p) => [p, fs.existsSync(p) ? fs.realpathSync(p) : p])])];
+  if ([...paths, ...writable].some((p) => /["\\]/.test(p))) throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
+  // The last matching rule wins, so the repository stays closed even where it sits in a temp folder.
+  return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write*)(allow file-write* ${writable.map((p) => `(prefix "${p}")`).join(" ")})` +
+    `(deny file-write* ${paths.map((p) => `(subpath "${p}")`).join(" ")})`];
 }
 
 // The stored status, corrected on read: a cancel wins once nothing of the job runs, and a worker that is gone
@@ -228,7 +232,7 @@ async function worker(dir, id) {
   process.on("SIGTERM", () => { signalled = true; if (child) reap(child.pid); });
   if (ended(dir, id)) return;
   const version = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
-  const box = !job.request.write && job.agent !== "codex" ? readOnlyBox(job.cwd) : null;
+  const box = !job.request.write && job.agent !== "codex" ? readOnlyBox(job.cwd, a.state()) : null;
   const cmd = a.command({ ...r, boxed: Boolean(box) });
   const argv = [...(box ?? []), bin, ...cmd.args];
   Object.assign(job, { status: "running", pid: process.pid, started: new Date().toISOString(), version: (version.stdout || "").trim().split("\n")[0],
@@ -265,6 +269,7 @@ async function worker(dir, id) {
   if (spawnError) error = { kind: "missing", message: `${bin} could not start: ${spawnError.message}` };
   else if (timedOut) error = { kind: "timeout", message: `stopped after ${job.timeout} minutes` };
   else if (signalled) error = { kind: "stopped", message: "the worker was stopped by a signal" };
+  else if (!job.request.write && /sandbox could not be applied/i.test(err)) error = { kind: "sandbox", message: "the agent could not apply its read-only sandbox" };
   else if (parsed.error || code !== 0) error = { kind: QUOTA.test(reason) ? "quota" : AUTH.test(reason) ? "auth" : "failed", message: (parsed.error || `exit ${code}`) + `: ${parsed.detail || err.trim().split("\n").at(-1) || "no detail"}` };
   else if (!text) error = { kind: "empty", message: "the agent returned no output" };
   else if (job.request.schema && !(review = parseReview(text))) error = { kind: "unreadable", message: "the review did not match the findings format" };

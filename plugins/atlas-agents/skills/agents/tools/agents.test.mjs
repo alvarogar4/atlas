@@ -33,11 +33,19 @@ esac
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"fake answer"}}'
 echo '{"type":"turn.completed"}'
 `, { mode: 0o755 });
+  // A fake grok that warns its sandbox was not applied, as Grok does when the system refuses it.
+  fs.writeFileSync(path.join(bin, "grok"), `#!/bin/sh
+[ "$1" = "--version" ] && { echo "0.0.0 (fake)"; exit 0; }
+echo "warning: sandbox could not be applied: Operation not permitted" >&2
+echo '{"text":"fake answer","stopReason":"end_turn","sessionId":"g-1"}'
+`, { mode: 0o755 });
   // A fake claude that tries to write in the repository, for the sandbox test.
   fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh
 [ "$1" = "--version" ] && { echo "0.0.0 (fake)"; exit 0; }
 if echo hi > guard.txt 2>/dev/null; then w=wrote; else w=denied; fi
-echo '{"result":"'$w'","session_id":"s","is_error":false,"subtype":"success"}'
+if echo hi > "$OUTSIDE/x.txt" 2>/dev/null; then o=wrote; else o=denied; fi
+echo hi > "$HOME/.claude/x.txt" && echo hi > "$TMPDIR/atlas-x.txt" || o=broken
+echo '{"result":"'$w-$o'","session_id":"s","is_error":false,"subtype":"success"}'
 `, { mode: 0o755 });
   repo = path.join(tmp, "repo");
   fs.mkdirSync(repo);
@@ -99,9 +107,14 @@ test("each adapter reads its agent's real output shape", () => {
 
 test("read-only runs carry each agent's guard, and --write lifts it", () => {
   const r = { prompt: "p", promptFile: "f", outFile: "o", write: false };
-  expect(AGENTS.codex.command(r).args).toEqual(expect.arrayContaining(["--ignore-rules", "hooks", "plugins", "apps", 'sandbox_mode="read-only"', 'mcp_servers.srv.enabled=false']));
+  expect(AGENTS.codex.command(r).args).toEqual(expect.arrayContaining(["--sandbox", "read-only", "--ignore-rules", "hooks", "plugins", "apps", 'mcp_servers.srv.enabled=false']));
+  for (const x of [{ native: true, target: { mode: "working-tree" } }, { resume: "t-1" }]) { // Codex takes them only before review or resume
+    const args = AGENTS.codex.command({ ...r, ...x }).args;
+    expect(args.indexOf("--sandbox")).toBeLessThan(args.indexOf(x.native ? "review" : "resume"));
+  }
   expect(AGENTS.claude.command(r).args).toEqual(expect.arrayContaining(["--tools", "Read,Grep,Glob", "--strict-mcp-config", '{"disableAllHooks":true}']));
-  expect(AGENTS.grok.command(r).args).toEqual(expect.arrayContaining(["--tools", "read_file,grep,list_dir", "--deny", "Bash"]));
+  expect(AGENTS.grok.command(r).args).toEqual(expect.arrayContaining(["--sandbox", "read-only", "--tools", "read_file,grep,list_dir", "--deny", "Bash"]));
+  expect(AGENTS.grok.command({ ...r, boxed: true }).args).toEqual(expect.arrayContaining(["--sandbox", "off", "--tools"]));
   expect(AGENTS.agy.command(r).args).toEqual(expect.arrayContaining(["--mode", "plan", "--sandbox"]));
   for (const a of Object.values(AGENTS)) expect(a.command({ ...r, write: true }).args.join(" ")).not.toMatch(/read-only|Read,Grep,Glob|read_file|--mode/);
 });
@@ -172,11 +185,22 @@ test("a review that breaks the findings format fails as unreadable", () => {
   expect(r.status).toBe(1);
 });
 
-test.skipIf(process.platform !== "darwin")("on macOS a read-only job cannot write to the repository, and --write can", () => {
-  expect(cli(["task", "--agent", "claude", "hello"]).stdout).toContain("denied");
-  expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(false);
-  expect(cli(["task", "--agent", "claude", "--write", "hello"]).stdout).toContain("wrote");
-  expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(true);
+test.skipIf(process.platform !== "darwin")("on macOS a read-only job writes only temp and its own state, and --write anywhere", () => {
+  const outside = fs.mkdtempSync(path.join(os.homedir(), ".atlas-agents-test-")); // outside temp and the fake home
+  fs.mkdirSync(path.join(tmp, ".claude"), { recursive: true });
+  try {
+    expect(cli(["task", "--agent", "claude", "hello"], { OUTSIDE: outside }).stdout).toContain("denied-denied");
+    expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(false);
+    expect(cli(["task", "--agent", "claude", "--write", "hello"], { OUTSIDE: outside }).stdout).toContain("wrote-wrote");
+    expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(true);
+  } finally { fs.rmSync(outside, { recursive: true, force: true }); }
+});
+
+test("a read-only run whose agent could not apply its own sandbox fails", () => {
+  const r = cli(["task", "--agent", "grok", "hello"]);
+  expect(r.stdout).toContain("sandbox: the agent could not apply its read-only sandbox");
+  expect(r.status).toBe(1);
+  expect(cli(["task", "--agent", "grok", "--write", "hello"]).stdout).toContain("[DONE]");
 });
 
 test("a job cancelled while its worker starts never starts its agent", () => {

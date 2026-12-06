@@ -35,18 +35,18 @@ export const AGENTS = {
       const common = ["--json", "--skip-git-repo-check", "-o", r.outFile];
       if (r.model) common.push("-m", r.model, ...(r.native ? ["-c", `review_model="${r.model}"`] : []));
       if (r.effort) common.push("-c", `model_reasoning_effort="${r.effort}"`);
-      // Read-only also turns off exec-policy rules, hooks, plugins, apps and MCP servers.
+      // Read-only uses the --sandbox flag, which outranks a permission profile set in config, and also turns off
+      // exec-policy rules, hooks, plugins, apps and MCP servers. These go before review or resume, which refuse them.
       const access = r.write
         ? ["--dangerously-bypass-approvals-and-sandbox"]
-        : ["--ignore-rules", "--disable", "hooks", "--disable", "plugins", "--disable", "apps", "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
+        : ["--sandbox", "read-only", "--ignore-rules", "--disable", "hooks", "--disable", "plugins", "--disable", "apps", "-c", 'approval_policy="never"',
           ...codexServers(r.cwd).flatMap((n) => ["-c", `mcp_servers.${n}.enabled=false`])];
       if (r.native) {
         const target = r.target.mode === "branch" ? ["--base", r.target.base] : ["--uncommitted"];
-        return { args: ["exec", "review", ...target, ...common, ...access] };
+        return { args: ["exec", ...access, "review", ...target, ...common] };
       }
-      const head = r.resume ? ["exec", "resume", r.resume] : ["exec"];
       const schema = r.schemaFile ? ["--output-schema", r.schemaFile] : [];
-      return { args: [...head, ...common, ...schema, ...access, "-"], stdin: r.prompt };
+      return { args: ["exec", ...access, ...(r.resume ? ["resume", r.resume] : []), ...common, ...schema, "-"], stdin: r.prompt };
     },
     parse(out, r) {
       let sessionId = null, text = "", error = null, lastError = null, completed = false;
@@ -76,6 +76,7 @@ export const AGENTS = {
   },
 
   claude: {
+    state: () => [process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), path.join(os.homedir(), ".claude.json"), path.join(os.homedir(), ".local/state/claude")],
     command(r) {
       const a = ["-p", "--output-format", "json"];
       if (r.model) a.push("--model", r.model);
@@ -102,13 +103,16 @@ export const AGENTS = {
   },
 
   grok: {
+    state: () => [process.env.GROK_HOME || path.join(os.homedir(), ".grok")],
     command(r) {
       const a = ["--prompt-file", r.promptFile, "--verbatim", "--output-format", "json", "--no-subagents", "--always-approve"];
       if (r.model) a.push("-m", r.model);
       if (r.effort) a.push("--reasoning-effort", r.effort);
       if (r.schema) a.push("--json-schema", r.schema);
       if (r.resume) a.push("--resume", r.resume);
-      // Grok imports allow rules from Claude settings, so read-only cuts the toolset itself and denies the rest.
+      // Grok's own sandbox cannot start inside the macOS one, so there it is off; elsewhere read-only uses it.
+      // Grok imports allow rules from Claude settings, so read-only also cuts the toolset itself and denies the rest.
+      a.push("--sandbox", r.write || r.boxed ? "off" : "read-only");
       if (!r.write) a.push("--tools", "read_file,grep,list_dir", "--disallowed-tools", "search_tool,use_tool,CallMcpTool,GetMcpTools",
         "--deny", "Bash", "--deny", "Edit", "--deny", "Write", "--deny", "MCPTool", "--disable-web-search");
       return { args: a };
@@ -128,6 +132,7 @@ export const AGENTS = {
   },
 
   agy: {
+    state: () => [path.join(os.homedir(), ".gemini")],
     command(r) {
       const a = ["--output-format", "json"];
       if (r.model) a.push("--model", r.model);

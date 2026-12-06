@@ -26,8 +26,8 @@ Options:
 - `--focus "<risk>"`, repeatable: one job per focus and agent, in parallel.
 - `--base <ref>`, `--scope auto|working-tree|branch`.
 - `--model`, `--effort`: passed as written, so use that agent's names (`models`). `--model` takes one agent. Unset, the agent's own config decides.
-- `--write`: full access, no permission prompts. Without it, and always for reviews, the agent gets its CLI's read-only settings and, on macOS, a sandbox that refuses writes to the repository.
-- Tasks only: `--resume <session>`, `--resume-last`, `--prompt-file <file>`.
+- `--write`: full access, no permission prompts. Without it, and always for reviews, the agent gets its CLI's read-only settings and a sandbox that never lets it write to the repository (on macOS, only to temp folders and its own state).
+- Tasks only: `--resume <session>`, `--resume-last`, `--prompt-file <file>`. Outside macOS, Grok resumes a session only with the same `--write` setting it started with.
 - `--background`, `--cwd <dir>`. `--timeout <minutes>`: the job's limit (default 90), or how long `status --wait` waits (default 120).
 
 ## How to run it
