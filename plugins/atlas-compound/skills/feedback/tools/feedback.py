@@ -958,27 +958,31 @@ def branch_name(work: Path, name: str) -> str:
 def outgoing_text(work: Path, base: str, head: str):
     """[(sha, identity lines, message, file names, added lines)] of every commit from
     origin/<base> to `head`, oldest first, from one `git log -p`, or None when git cannot list them. The
-    added lines are the `+` lines of each file's diff, every file read as text, and a merge's diff is
-    against its first parent. The fields are split at a random mark, since file content may hold any byte."""
+    added lines are the `+` lines of each file's diff, every file read as text; of a merge, the lines
+    its combined diff adds to every parent (`++`), which is what the merge itself wrote. The fields are
+    split at a random mark, since file content may hold any byte."""
     mark = secrets.token_hex(16)
     raw = git_bytes(work, "-c", "core.quotePath=false", "log", "--root", "--reverse", "--no-color", "--no-ext-diff", "--no-textconv",
-                    "--text", "--diff-merges=first-parent", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p",
+                    "--text", "--cc", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p",
                     f"--format={mark}%H{mark}%an <%ae>{mark}%cn <%ce>{mark}%B{mark}", f"origin/{base}..{head}")
     if raw is None:
         return None
     fields = raw.decode("utf-8", "replace").split(mark)[1:]
     commits = []
     for sha, author, committer, message, patch in zip(*[iter(fields)] * 5):
-        names, added, header = [], [], False
+        names, added, header, plus = [], [], False, "+"
         for line in patch.split("\n"):
             if line.startswith("diff --git "):
-                pair, header = line[len("diff --git "):], True
+                pair, header, plus = line[len("diff --git "):], True, "+"
                 name = pair[(len(pair) + 1) // 2:].strip('"')[2:]  # `a/<name> b/<name>`: no renames, so both halves name it
+                names += [name] if name not in names else []
+            elif line.startswith("diff --cc "):
+                name, header, plus = line[len("diff --cc "):].strip('"'), True, "++"
                 names += [name] if name not in names else []
             elif line.startswith("@@"):
                 header = False
-            elif not header and line.startswith("+"):
-                added.append(line[1:])
+            elif not header and line.startswith(plus):
+                added.append(line[len(plus):])
         commits.append((sha, [f"author {author}", f"committer {committer}"], message.rstrip("\n"), names, added))
     return commits
 

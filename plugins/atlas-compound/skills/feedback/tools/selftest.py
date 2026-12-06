@@ -850,6 +850,19 @@ def main():
             check((out.returncode, rule in out.stdout, "zeppelin" in out.stdout.lower(), sent()), (1, True, False, []),
                   f"push: {label} stops it, and the output never repeats the private word")
             git(wt, "reset", "-q", "--hard", tip)
+        # A merge of the base branch brings in what the base already holds: that is not checked again.
+        based = subprocess.run(["git", "-C", str(wt), "rev-parse", "refs/remotes/origin/main"], capture_output=True, text=True).stdout.strip()
+        git(wt, "checkout", "-q", "-b", "upstream")
+        upstream = commit_file("fixture.md", b"zeppelin\n")
+        git(wt, "update-ref", "refs/remotes/origin/main", upstream)
+        git(wt, "checkout", "-q", branch)
+        commit_file("notes.md", b"plain\n")
+        git(wt, "merge", "-q", "--no-edit", "upstream")
+        merged = fb.outgoing_text(wt, "main", git(wt, "rev-parse", "HEAD"))
+        check([(c[3], c[4]) for c in merged], [(["notes.md"], ["plain"]), ([], [])], "push: a merge of the base adds nothing to check")
+        git(wt, "update-ref", "refs/remotes/origin/main", based)
+        git(wt, "branch", "-q", "-D", "upstream")
+        git(wt, "reset", "-q", "--hard", tip)
         config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
         plus = commit_file("counter.c", b"int n;\n++counter;\n+++ b/x\n--- a/x\n")
         check([c[3:] for c in fb.outgoing_text(wt, "main", plus)][-1], (["counter.c"], ["int n;", "++counter;", "+++ b/x", "--- a/x"]),
