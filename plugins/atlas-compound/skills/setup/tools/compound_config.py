@@ -655,11 +655,13 @@ def find_python() -> str:
 
 
 def bun_path():
-    """The Bun the log hook runs, found as scripts/log-hook.sh finds it: in the first absolute PATH folder
-    that has it, else ~/.bun/bin/bun; None when that is no program."""
-    folders = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(d))
-    found = shutil.which("bun", path=folders) or str(Path.home() / ".bun" / "bin" / "bun")
-    return found if os.path.isfile(found) and os.access(found, os.X_OK) else None
+    """The Bun the log hook runs, found as scripts/log-hook.sh finds it: an executable file `bun` in the
+    first absolute PATH folder that has one, else ~/.bun/bin/bun; None when there is none."""
+    folders = [d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(d)]
+    for found in [os.path.join(d, "bun") for d in folders] + [str(Path.home() / ".bun" / "bin" / "bun")]:
+        if os.path.isfile(found) and os.access(found, os.X_OK):
+            return found
+    return None
 
 
 # --- command line --------------------------------------------------------------------------

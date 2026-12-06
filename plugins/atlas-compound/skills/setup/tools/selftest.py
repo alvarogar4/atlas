@@ -343,6 +343,14 @@ def main():
         shadow = subprocess.run([sys.executable, "-I", tool, "set", "ATLAS_COMPOUND_LOG", "1"], cwd=tmp / "rel", capture_output=True, text=True,
                                 env=dict(env, PATH="bin:/usr/bin:/bin", HOME=str(tmp / "no-bun-home")))
         check(shadow.returncode, 1, "cli looks for Bun as the hook does: a relative PATH folder does not count")
+        (tmp / "fifo").mkdir()
+        os.mkfifo(tmp / "fifo" / "bun", 0o755)
+        saved_path = os.environ["PATH"]
+        os.environ["PATH"] = f"{tmp / 'fifo'}:{tmp / 'rel' / 'bin'}"
+        try:
+            check(cc.bun_path(), str(tmp / "rel" / "bin" / "bun"), "bun_path skips what is no file, as the launcher's -f does")
+        finally:
+            os.environ["PATH"] = saved_path
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]
