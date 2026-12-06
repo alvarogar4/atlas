@@ -35,7 +35,7 @@ export const AGENTS = {
       const common = ["--json", "--skip-git-repo-check", "-o", r.outFile];
       if (r.model) common.push("-m", r.model, ...(r.native ? ["-c", `review_model="${r.model}"`] : []));
       if (r.effort) common.push("-c", `model_reasoning_effort="${r.effort}"`);
-      // Read-only also turns off exec-policy rules, plugins, apps and MCP servers: each can act outside the sandbox.
+      // Read-only also turns off exec-policy rules, plugins, apps and MCP servers.
       const access = r.write
         ? ["--dangerously-bypass-approvals-and-sandbox"]
         : ["--ignore-rules", "--disable", "plugins", "--disable", "apps", "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
