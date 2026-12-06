@@ -865,6 +865,8 @@ def test_undo(at: dict):
     odd = write(folder / "it's a \"rule\" $rate.md", "- Before the run.\n", 0o640)
     sibling = write(folder / "it's a \"rule\" .md", "- A sibling that the shell would reach without quotes.\n", 0o644)
     made = folder / "made by the run $x.md"
+    named = write(folder / "where the password is stored.md", "- Kept.\n", 0o644)
+    bk.save(run, named)
     before = (odd.read_bytes(), sibling.read_bytes())
     bk.save(run, odd)
     bk.save(run, made, "absent")
@@ -873,10 +875,13 @@ def test_undo(at: dict):
     made.write_text("- Written by the run.\n", encoding="utf-8")
     out = cli("backup.py", "undo", str(run))
     lines = out.stdout.splitlines()
+    check(([x.startswith("# NO COMMAND: ") for x in lines].count(True), "[redacted]" in out.stdout), (1, False),
+          "a path that reads as a secret gets a comment, never a command on a masked path")
+    lines = [x for x in lines if not x.startswith("#")]
     check((out.returncode, len(lines), all(" && chmod 0640 " in x for x in lines if x.startswith("cp "))), (0, 2, True), "one command per file, chmod only after the copy")
     done = subprocess.run(["sh", "-c", out.stdout], capture_output=True, text=True, env={"PATH": os.environ["PATH"]}, timeout=30)
     check((done.returncode, odd.read_bytes(), stat.S_IMODE(odd.stat().st_mode), made.exists(), sibling.read_bytes(), sorted(p.name for p in folder.iterdir())),
-          (0, before[0], 0o640, False, before[1], sorted([odd.name, sibling.name])),
+          (0, before[0], 0o640, False, before[1], sorted([odd.name, sibling.name, named.name])),
           "run by the shell, the commands put back the bytes and the mode, remove the new file, and touch nothing else")
 
 

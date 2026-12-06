@@ -192,7 +192,8 @@ def save(run: Path, path: Path, expect: str = None) -> str:
 
 def undo(run: Path) -> list:
     """The commands that put every file of the run back, one per file, every word quoted for the
-    shell. Nothing is run."""
+    shell. Nothing is run. A command that the output's mask would change names a path that reads as
+    a secret: it is replaced by a `# NO COMMAND:` comment that points at the manifest."""
     lines, done = [], set()
     for r in records(run):
         real = r["real"]
@@ -201,7 +202,8 @@ def undo(run: Path) -> list:
         done.add(real)
         q = shlex.quote(real)
         copy = shlex.quote(str(place(run, "files", Path(real))))
-        lines.append(f"rm -f {q}" if r["status"] == "new" else f"cp {copy} {q} && chmod {shlex.quote(r['mode'])} {q}")
+        line = f"rm -f {q}" if r["status"] == "new" else f"cp {copy} {q} && chmod {shlex.quote(r['mode'])} {q}"
+        lines.append(line if inventory.mask(line) == line else f"# NO COMMAND: a path reads as a secret; take it from {run / MANIFEST}")
     return lines
 
 

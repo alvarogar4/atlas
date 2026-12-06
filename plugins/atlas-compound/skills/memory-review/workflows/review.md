@@ -131,7 +131,7 @@ Check next session: {what to verify}
   sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" undo "{RUN_DIR}"
   ```
 
-  It runs nothing. It prints one line per file: the copy over the file and then its mode back, or the removal of a file the run created, every path quoted for the shell. Relay those lines as they are, and never write a restore command of your own. Say that the copies hold the files as they were, so they deserve the same care, and that the user decides when to delete the folder.
+  It runs nothing. It prints one line per file: the copy over the file and then its mode back, or the removal of a file the run created, every path quoted for the shell. A line `# NO COMMAND:` stands for a file whose path reads as a secret: give the manifest it names instead. Relay those lines as they are, and never write a restore command of your own. Say that the copies hold the files as they were, so they deserve the same care, and that the user decides when to delete the folder.
 - **Check next session**: name what proves the change worked. A promoted rule loads where it should (in a new session, ask what the agent knows about the topic). `MEMORY.md` is under its limit (run the inventory). A rules file is reached from the row that points at it.
 - Files in a git repository that you changed and did not commit: list them.
 
