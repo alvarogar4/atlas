@@ -27,7 +27,19 @@ Read these files to inform planning:
 
 Skip any that don't exist yet, but note them as gaps to the user and propose creating them first.
 
-3. **Survey existing content:**
+3. **Start from the angles:**
+
+Every entry starts from an angle: an opinion the author wants to share, or a question they want to answer. Data never starts an entry. A number, a result or an open idea with nothing to say about it gets no date just because it exists or a week is empty.
+
+- Ask the user what they want to say in this period: the opinions they hold and the questions they want answered.
+- Propose candidates only from what the user has said or written (strategy, themes, earlier posts, notes), each with where it comes from. An opinion the user hasn't stated is a question for them, never an angle.
+- An angle is a sentence or two: enough to judge whether there is a post behind it, not the full context. The piece's context step (`../content/workflows/context.md`) develops it.
+
+**Stop and wait.** Go on once the user has kept, changed or dropped each angle.
+
+4. **Survey existing content and data:**
+
+This is what the angles are checked against.
 
 `{CONTENT_DIR}` is the project's content folder: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (`../content/SKILL.md` → Content folder discovery).
 
@@ -48,10 +60,12 @@ grep -l "| Open |" ${PROJECT_PATH}/marketing/ideas/*.md 2>/dev/null
 ls ${PROJECT_PATH}/marketing/calendars/*-W*.md 2>/dev/null | sort | tail -1 | xargs cat 2>/dev/null
 ```
 
-4. **Analyze content state:**
+5. **Analyze content state:**
 
 From the loaded knowledge and content survey, build:
 
+- **Data verdict for each angle**: whether the data at hand answers it. Enough; partly, with what is missing named (a benchmark, a query, a source) and its effort; or it doesn't fit
+- **Data with no angle**: for open ideas, results and data that no angle uses, ask the user which question they answer. Once the question is written down, it is an angle like the others, with its own data verdict. Without one, it stays on the bench
 - Content pieces with dates and pipeline status
 - Theme coverage (which themes have content, which are underserved)
 - Audience coverage (which personas are being addressed)
@@ -59,7 +73,9 @@ From the loaded knowledge and content survey, build:
 - Scheduling conflicts
 - **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `../content/channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
 
-5. **Present analysis and gather phase objectives:**
+6. **Present analysis and gather phase objectives:**
+
+Show each entry with its angle and data verdict, never as a bare title: a title does not show whether there is a post behind it. Only an entry with an angle gets a date. A week with none stays open.
 
 ```
 Calendar Planning: {Project} - {G}-W{ww} to W{ww}
@@ -75,22 +91,25 @@ Calendar Planning: {Project} - {G}-W{ww} to W{ww}
 - Blog posts scheduled: {n}
 - Theme coverage: {breakdown}
 
+## Entries
+1. {date}: {opinion or question} → Data: {enough / partly: what is missing and its effort / doesn't fit}
+
 ## Gaps Identified
-1. Week {n}: No content → Recommend: Blog on {theme}
-2. {Theme}: Underrepresented → Recommend: Add {n} posts
+1. Week {n}: No entry with an angle → Open, or an angle from the bench: {opinion or question}
+2. {Theme}: Underrepresented → An angle for it: {opinion or question}, or leave it
 
 ## Conflicts
 1. {Date}: {description} → Recommend: {action}
 ```
 
-6. **Checkpoint: stop and wait.**
+7. **Checkpoint: stop and wait.**
 
 ```
 Save calendar? (y/n)
 This will create: marketing/calendars/{G}-W{ww}-W{ww}.md
 ```
 
-7. **Assign per-entry references:**
+8. **Assign per-entry references:**
 
 For each scheduled entry, ask: "Which competitor or audience files should be loaded when working on this piece?"
 
@@ -101,10 +120,10 @@ List available files:
 
 Populate the References column accordingly, with paths from the project root (`competitors/acme.md`, `marketing/audiences/technical-tim.md`). Leave empty for entries that don't need specific context. Entries that come from a post idea cite its ID and, next to it, the idea file's path from the project root (`2026-11-29#2 marketing/ideas/2026-11-29-pricing.md`): two idea files from the same day both number their rows from 1, so the ID alone can point at two rows.
 
-8. **If confirmed**, save the calendar using the Content Calendar template from `templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
+9. **If confirmed**, save the calendar using the Content Calendar template from `templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
 
-9. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`.
+10. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`.
 
-10. **Populate `related` in frontmatter** (see `../content/reference/layout.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
+11. **Populate `related` in frontmatter** (see `../content/reference/layout.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
 
-11. **Schedule the next calendar:** add a to-do due on the Monday of this calendar's last week, where rule 8 of **Brain** says: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.
+12. **Schedule the next calendar:** add a to-do due on the Monday of this calendar's last week, where rule 8 of **Brain** says: "Plan the next content calendar ({G}-W{ww} onwards)". Say so in the summary.

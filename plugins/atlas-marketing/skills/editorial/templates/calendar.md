@@ -27,10 +27,10 @@ type: content-calendar
 
 ## Scheduled Content
 
-| Week | Date | Content | Type | Theme | Objective | References | Status |
-|------|------|---------|------|-------|-----------|------------|--------|
-| W1 | {date} | {title} | Blog | {theme} | {objective} | competitors/acme.md | Planned |
-| W2 | {date} | {title} | LinkedIn | {theme} | {objective} | marketing/audiences/technical-tim.md | Planned |
-| W3 | {date} | {title} | Blog | {theme} | {objective} | | Planned |
+| Week | Date | Content | Type | Theme | Angle | Data verdict | Objective | References | Status |
+|------|------|---------|------|-------|-------|--------------|-----------|------------|--------|
+| W1 | {date} | {title} | Blog | {theme} | Opinion: {opinion} | {enough / partly: what is missing / doesn't fit} | {objective} | competitors/acme.md | Planned |
+| W2 | {date} | {title} | LinkedIn | {theme} | Question: {question} | {data verdict} | {objective} | marketing/audiences/technical-tim.md | Planned |
+| W3 | {date} | {title} | Blog | {theme} | {opinion or question} | {data verdict} | {objective} | | Planned |
 
 ```

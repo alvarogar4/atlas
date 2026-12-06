@@ -20,7 +20,9 @@ Use the Content Calendar template from `templates/calendar.md`.
 - Period: the number of weeks agreed with the user, starting the week after the latest calendar ends (or the current week if there is none)
 - Phase objective (high-level goal for the period)
 - Success criteria (2-3 measurable targets)
-- Scheduled content entries (week, date, title, type, theme, objective, references)
+- Scheduled content entries (week, date, title, type, theme, angle, data verdict, objective, references)
+
+**The `Angle` column** holds the opinion the entry shares or the question it answers, in a sentence or two. **The `Data verdict` column** says whether the data at hand answers it: enough; partly, with what is missing; or it doesn't fit. An idea or a piece of data with no angle stays on the bench, never on a date.
 
 **The `References` column** specifies project files to load when working on that content entry, as paths from the project root:
 
@@ -41,14 +43,16 @@ Calendar planning is more than CRUD. The planning process:
 
 1. **Number of weeks**: agree with the user how many weeks this calendar covers. Recommend a few (around 4): very short calendars mean planning all the time, and long ones (12 weeks) drift because priorities change quickly in many projects. Then list `marketing/calendars/`, find the latest calendar's last week, and start the week after it (the current week if there is no calendar yet). Never plan a week another calendar already covers.
 2. **Load strategy**: Read `{PROJECT_PATH}/strategy/strategy.md` to align calendar objectives with strategic goals.
-3. **Survey existing content**: List all content folders and their pipeline status (research/plan/draft/review/results).
-4. **Read themes**: Load all active themes for coverage analysis.
-5. **Check the previous calendar and open ideas**: Read the latest calendar (entries that slipped and extras carry over) and the open post ideas in `marketing/ideas/` (the bench, see `entities/ideas.md`). Scheduled ideas get `Scheduled: {calendar file}` in their own row.
-6. **Analyze gaps**: Identify weeks without planned content, themes below target frequency, and scheduling conflicts.
-7. **Gather objectives**: Ask user for phase objective and success criteria.
-8. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `marketing/audiences/` directories.
-9. **Write calendar**: Save using template with References column populated.
-10. **Schedule the next one**: add a to-do due on the Monday of the calendar's last week, where rule 8 of **Brain** says, to plan the next calendar, so the next one exists before the current one runs out.
+3. **Angles first**: Ask the user for the opinions they want to share and the questions they want answered in this period. Every entry starts from one of them, never from the data at hand.
+4. **Survey existing content**: List all content folders and their pipeline status (research/plan/draft/review/results).
+5. **Read themes**: Load all active themes for coverage analysis.
+6. **Check the previous calendar and open ideas**: Read the latest calendar (entries that slipped and extras carry over) and the open post ideas in `marketing/ideas/` (the bench, see `entities/ideas.md`). Scheduled ideas get `Scheduled: {calendar file}` in their own row.
+7. **Check the data against the angles**: Give each angle a data verdict. Data or an idea with no angle gets a date only once the user names the question it answers; otherwise it stays on the bench.
+8. **Analyze gaps**: Identify weeks without planned content, themes below target frequency, and scheduling conflicts. A week with no entry that has an angle stays open.
+9. **Gather objectives**: Ask user for phase objective and success criteria.
+10. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `marketing/audiences/` directories.
+11. **Write calendar**: Save using template with References column populated.
+12. **Schedule the next one**: add a to-do due on the Monday of the calendar's last week, where rule 8 of **Brain** says, to plan the next calendar, so the next one exists before the current one runs out.
 
 See `calendar/plan.md` for the full planning flow.
 
