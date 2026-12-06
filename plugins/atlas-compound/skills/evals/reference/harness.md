@@ -38,7 +38,7 @@ The source checkout for a `ref:` is the one the Atlas config lists for the plugi
 | `--cases FILE` or `--cases SUITE` | A cases file, or a suite name looked up in the `ATLAS_COMPOUND_CASES` folder. Required |
 | `--workspace FOLDER` | The folder the agents work on. Optional: without it each trial runs in an empty folder |
 | `--repo FOLDER` | The plugin's source checkout, for `ref:` versions. Default: the configured one |
-| `--agents claude,codex,grok` | The agents. Default: these three. Add `antigravity` (or `agy`, its CLI) to run Antigravity, whose isolation is weaker (see below). `opus` is accepted as an old name for `claude` |
+| `--agents claude,codex,grok` | The agents. Each one sends every case's prompt to its provider, so a run with a case not marked `"private": false` names them; with none given it stops before anything is made. A resume with none given runs the agents the run named. Default, only when every case to run is marked `"private": false`: these three. Add `antigravity` (or `agy`, its CLI) to run Antigravity, whose isolation is weaker (see below). `opus` is accepted as an old name for `claude` |
 | `--model AGENT=MODEL` | A model for one agent, such as `claude=sonnet` or `antigravity=gemini-4-hydrogen-medium`. Default: `opus` for Claude Code, each CLI's own default for the others |
 | `--reps N` | Repeats of each case. Default 2 |
 | `--parallel N` | Trials at once. Default 4 |

@@ -1109,7 +1109,8 @@ def arguments(argv=None):
     p.add_argument("--cases", help="a cases file, or a suite name in the ATLAS_COMPOUND_CASES folder")
     p.add_argument("--workspace", type=Path, help="the folder the agents work on (optional)")
     p.add_argument("--repo", type=Path, help="the plugin's source checkout (default: the configured one)")
-    p.add_argument("--agents", default="claude,codex,grok")
+    p.add_argument("--agents", help="comma-separated (default: the agents an earlier start of the run named; for a new run whose "
+                                     "cases are all marked \"private\": false, claude,codex,grok; any other run names them)")
     p.add_argument("--reps", type=int, default=2)
     p.add_argument("--parallel", type=int, default=4)
     p.add_argument("--out", type=Path, help="results folder (default: the plugin's private evals/<machine>/<run-id>)")
@@ -1134,9 +1135,10 @@ def arguments(argv=None):
         p.error("--resume takes a run id of the default results folder: give --plugin, and no --out")
     if min(args.reps, args.parallel, args.timeout) <= 0:
         p.error("expected positive reps, parallel and timeout")
-    args.agents = list(dict.fromkeys(canonical(a) for a in args.agents.split(",")))
-    if set(args.agents) - set(AGENTS):
-        p.error("unknown agent")
+    if args.agents is not None:
+        args.agents = list(dict.fromkeys(canonical(a) for a in args.agents.split(",")))
+        if set(args.agents) - set(AGENTS):
+            p.error("unknown agent")
     args.models = {}
     for pair in args.model:
         agent, sep, model = pair.partition("=")
@@ -1191,6 +1193,19 @@ def plan_run(run):
     if not cases:
         raise ValueError("No case left to run")
     run.cases = cases
+    if run.agents is None:
+        # Each agent gets every case's prompt: the providers a private case goes to are named by the
+        # user (--agents) or were named by an earlier start of this very run.
+        recorded = run.out / "manifest.json" if run.out else None
+        earlier = list((load_json(recorded).get("agents") or {}) if recorded and recorded.is_file() else [])
+        private = sum(c.get("private", True) is not False for c in cases)
+        if earlier:
+            run.agents = earlier
+        elif private:
+            raise ValueError(f"{private} of the cases to run {'is' if private == 1 else 'are'} not marked \"private\": false, and each agent "
+                             "sends every prompt to its provider: name the agents with --agents (for example --agents claude)")
+        else:
+            run.agents = ["claude", "codex", "grok"]
     for case in cases:
         suites.assemble(run.spec, case, run.workspace)  # a suite that names {workspace} needs one
     run.env = {key: suites.fill(value, run.workspace) for key, value in run.spec["env"].items()}

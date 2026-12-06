@@ -2400,6 +2400,15 @@ def results_paths(tmp, repo, base, env):
     result = subprocess.run(cmd + ["--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
     check((result.returncode, result.stderr.count("Starting "), agents.load_json(made / "manifest.json")["counts"]),
           (0, 2, dict(ok=2)), "--resume continues that run: only the smoke checks run again")
+    # No --agents: a private case is never sent to the three default agents; a resume keeps the agents the run named.
+    bare = [a for i, a in enumerate(cmd) if a != "--agents" and cmd[i - 1] != "--agents"]
+    before = set(root.iterdir())
+    result = subprocess.run(bare, cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode != 0, "name the agents with --agents" in result.stderr, set(root.iterdir()) == before, "n01" in result.stderr),
+          (True, True, True, False), "a private case with no --agents: the run stops before anything is made, and names no case")
+    result = subprocess.run(bare + ["--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, result.stderr.count("Starting "), list(agents.load_json(made / "manifest.json")["agents"])), (0, 2, ["claude"]),
+          "--resume with no --agents runs the agents the run named, no other")
     gone = subprocess.run(cmd + ["--resume", "2030-01-01-0000-gone"], cwd=tmp, env=env, capture_output=True, text=True)
     check((gone.returncode != 0, "No run 2030-01-01-0000-gone" in gone.stderr), (True, True), "--resume of an unknown run id stops")
     # Two checkouts list the plugin (a repository and its fork): --repo picks the one measured, and its results and
