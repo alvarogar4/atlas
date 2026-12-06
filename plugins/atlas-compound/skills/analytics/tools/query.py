@@ -344,10 +344,18 @@ UNSOUND = "text that cannot be written as UTF-8 (a lone surrogate)"
 PARTIAL = "the run is left out of eval_trials and eval_pairs"
 
 
+def keyed(row: dict) -> bool:
+    """Whether a derived row's trial key (agent, version, case, rep) is absent, a text or a whole
+    number: a list or a map there cannot be compared with a run's plan."""
+    return all(row.get(k) is None or isinstance(row[k], str) or (isinstance(row[k], int) and not isinstance(row[k], bool))
+               for k in ("agent", "version", "case", "rep"))
+
+
 def json_lines(path: Path, root: Path, needed: bool) -> tuple:
     """(the objects of a JSON Lines file, whether all of it was read). A file that is missing,
-    cannot be read or has a line that is not a JSON object is not whole, and said so (a missing
-    one only when `needed`: a run still going has none yet). A blank line is no row."""
+    cannot be read or has a line that is not a JSON object, or a row with an odd trial key, is not
+    whole, and said so (a missing one only when `needed`: a run still going has none yet). A blank
+    line is no row."""
     if not os.path.lexists(path):
         if needed:
             skip(path, f"derived file of an eval run marked complete: missing, so {PARTIAL}")
@@ -355,7 +363,7 @@ def json_lines(path: Path, root: Path, needed: bool) -> tuple:
     text = read_text(path, root, READ_MAX, "derived file of an eval run")
     if text is None:
         return [], False
-    rows, bad = [], 0
+    rows, bad, odd = [], 0, 0
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -363,13 +371,17 @@ def json_lines(path: Path, root: Path, needed: bool) -> tuple:
             row = json.loads(line)
         except (ValueError, RecursionError):
             row = None
-        if isinstance(row, dict) and sound(row):
+        if isinstance(row, dict) and sound(row) and keyed(row):
             rows.append(row)
+        elif isinstance(row, dict) and sound(row):
+            odd += 1
         else:
             bad += 1
     if bad:
         skip(path, f"derived file of an eval run: a line that is not a JSON object, or {UNSOUND}, so {PARTIAL}")
-    return rows, not bad
+    if odd:
+        skip(path, f"derived file of an eval run: a row whose agent, version, case or rep is not a text or a whole number, so {PARTIAL}")
+    return rows, not bad and not odd
 
 
 def whole_run(path: Path, manifest: dict, derived: dict) -> bool:
@@ -474,8 +486,8 @@ RENAMED = {"wrong-approach": "wrong-pattern", "skipped-step": "missing-check"}  
 
 
 def harness(line) -> str:
-    """claude, codex or grok from an entry's `Agent:` line, when it names one of them only."""
-    named = [agent for agent in ("claude", "codex", "grok") if line and agent in line.lower()]
+    """claude, codex, grok or antigravity from an entry's `Agent:` line, when it names one of them only."""
+    named = [agent for agent in ("claude", "codex", "grok", "antigravity") if line and agent in line.lower()]
     return named[0] if len(named) == 1 else None
 
 

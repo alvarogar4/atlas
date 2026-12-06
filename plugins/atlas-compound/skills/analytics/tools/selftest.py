@@ -627,6 +627,10 @@ def test_loaders(tmp: Path):
     eval_run(place / "laptop" / "short-plan", dict(claimed, plan=plan), trials=both[:1], pairs=[dict(level="case", case="a")])
     eval_run(place / "laptop" / "short-pairs", dict(claimed, plan=plan, derived_rows=dict(trials=2, pairs=3)), trials=both,
              pairs=[dict(level="case", case="a")])
+    # A row whose key is a list or a map (a hand-edited or damaged file): the run is left out, and
+    # every other run and query goes on.
+    eval_run(place / "laptop" / "odd-key", dict(claimed, plan=plan), trials=[dict(both[0], case=["x"]), both[1]],
+             pairs=[dict(level="case", case="a", rep={"n": 1})])
     (place / "laptop" / "running").mkdir(parents=True)
     (place / "laptop" / "running" / "manifest.json").write_text(json.dumps(dict(claimed, complete=False, status="running")), encoding="utf-8")
     (place / "laptop" / "folder-named" / "manifest.json").mkdir(parents=True)
@@ -636,7 +640,8 @@ def test_loaders(tmp: Path):
     where = dict(plugin="demo-plugin", place="plugin", folder=place, depth=2)
     runs, trials, pairs = query.eval_rows([where])
     check([(r["run_id"], r["machine"], r["complete"], r["loaded"]) for r in runs],
-          [("cut-short", "laptop", True, False), ("no-pairs", "laptop", True, False), ("odd-text", "laptop", True, False),
+          [("cut-short", "laptop", True, False), ("no-pairs", "laptop", True, False), ("odd-key", "laptop", True, False),
+           ("odd-text", "laptop", True, False),
            ("planned", "laptop", True, True), ("running", "laptop", False, False), ("short-pairs", "laptop", True, False),
            ("short-plan", "laptop", True, False), ("sound", "laptop", True, True)],
           "eval runs: loaded only with both derived files whole, every planned trial and the rows the manifest counts; "
@@ -644,12 +649,13 @@ def test_loaders(tmp: Path):
     check([(r.get("run_id"), r.get("machine"), r["loaded"]) for r in trials if "sound" in r["folder"]] +
           [(r.get("run_id"), r["loaded"]) for r in pairs if "sound" in r["folder"]],
           [("sound", "laptop", True), ("sound", True)], "a derived row's machine and run id are its folder's too")
-    check((where["runs"], where["complete"], where["not_loaded"], where["unreadable"]), (8, 7, 6, 2), "eval runs counted per place")
+    check((where["runs"], where["complete"], where["not_loaded"], where["unreadable"]), (9, 8, 7, 2), "eval runs counted per place")
     check(sorted((reason, count) for reason, (count, _) in query.SKIPPED.items()), sorted([
         (f"derived file of an eval run marked complete: missing, so {query.PARTIAL}", 1),
         (f"eval run marked complete: derived/trials.jsonl lacks a planned trial, so {query.PARTIAL}", 1),
         (f"eval run marked complete: derived/pairs.jsonl does not have the rows its manifest counts, so {query.PARTIAL}", 1),
         (f"derived file of an eval run: a line that is not a JSON object, or {query.UNSOUND}, so {query.PARTIAL}", 2),
+        (f"derived file of an eval run: a row whose agent, version, case or rep is not a text or a whole number, so {query.PARTIAL}", 2),
         ("eval manifest: not a regular file", 1), (f"eval manifest: {query.UNSOUND}", 1)]),
           "each input left out is said, with why; a run still going is not missing anything")
     # Feedback: a folder named like an entry and text no UTF-8 file can hold are left out.
@@ -657,9 +663,10 @@ def test_loaders(tmp: Path):
     (entries / "2030-01-01-a-folder.md").mkdir(parents=True)
     (entries / "2030-01-02-odd-0000cccc.md").write_text('---\nid: 0000cccc\ntitle: "\\ud800"\n---\n', encoding="utf-8")
     (entries / "2030-01-03-sound-0000dddd.md").write_text("---\nid: 0000dddd\ncategory: wrong-approach\n---\n\n- Agent: Codex\n", encoding="utf-8")
+    (entries / "2030-01-04-agy-0000eeee.md").write_text("---\nid: 0000eeee\n---\n\n- Agent: Antigravity\n", encoding="utf-8")
     query.SKIPPED.clear()
     check([(r["id"], r["agent"], r["category"]) for r in query.feedback_rows([dict(plugin=None, folder=entries.parent)])],
-          [("0000dddd", "codex", "wrong-pattern")],
+          [("0000dddd", "codex", "wrong-pattern"), ("0000eeee", "antigravity", None)],
           "feedback: a folder named like an entry and an entry with a lone surrogate are left out; the agent from its Agent line; "
           "an older category name read as the feedback tool reads it")
     check(sorted(query.SKIPPED), ["feedback entry: not a regular file", f"feedback entry: {query.UNSOUND}"], "and said so")
