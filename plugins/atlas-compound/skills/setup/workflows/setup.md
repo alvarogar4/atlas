@@ -11,7 +11,7 @@ sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py" che
 
 ### 1. Show the state
 
-Run `{CONFIG} show` and `{CHECK}`; both only read. `show` gives the machine tag (`machine_from`), the log switch, the data folder (`data`, `data_from`), the tools' Python (`python`, `python_problem`), the optional keys and each checkout's plugins. `{CHECK}` adds `gh` login, each checkout's GitHub repository and visibility, where its private data goes, which plugins lack `.compound/`, and duplicate plugins or folder names.
+Run `{CONFIG} show` (the keys, with `machine_from`, `data_from` and `python_problem`) and `{CHECK}` (`gh` login, each checkout's GitHub repository, visibility and private folder, plugins without `.compound/`, duplicates). Both only read.
 
 - `CONFIG NOT READABLE`: report it and stop.
 - `atlas-compound needs Python 3.13` (exit 3): offer `uv python install 3.13`, or installing uv when the line asks. **Stop and wait.** Then run this step again.
@@ -27,7 +27,7 @@ Candidates come only from the local-folder marketplaces the agent knows and the 
 {CONFIG} set ATLAS_COMPOUND_REPO <absolute path> --add
 ```
 
-Always `--add`: without it `set` would replace every other checkout. Add the main checkout a linked worktree names, never the worktree. Never add a copy in an agent's plugin store: ask where the source checkout is (`feedback` needs a clone, `improve` push rights). Offer to remove a line `{CHECK}` reports missing (`{CONFIG} unset ATLAS_COMPOUND_REPO <path>`). Remember which checkouts were confirmed: step 6 asks about those only.
+Without `--add`, `set` is refused: it would replace every other checkout. For a linked worktree, add its main checkout; for a copy in an agent's plugin store, ask where the source clone is. Offer to remove a line `{CHECK}` reports missing (`{CONFIG} unset ATLAS_COMPOUND_REPO <path>`). Step 6 asks about the checkouts confirmed here only.
 
 A repository that is one plugin, and a checkout with no line here, keep their private data in `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder>-<8 hex>/<plugin>/` instead of `.compound/.local/`.
 
@@ -68,7 +68,7 @@ Follow `workflows/log.md`. The hook needs [Bun](https://bun.sh).
 
 ### 8. Status line
 
-Only in Claude Code and Antigravity. Offer once a line with the context window's fill and the session's short id (the log files' name). It writes one key, `statusLine`, in Claude Code's user settings or Antigravity's `~/.gemini/antigravity-cli/settings.json`. **Stop and wait.** Then `{CONFIG} statusline on` (add `antigravity` there). It refuses to replace another status line: report it and leave it. `statusline off` removes this one only. After a plugin update, run `statusline on` again.
+Only in Claude Code and Antigravity. Offer once a line with the context window's fill and the session's short id; a yes writes the one `statusLine` key in that agent's user settings. **Stop and wait.** Then `{CONFIG} statusline on` (`statusline on antigravity` there). It never replaces another status line: report that one and leave it. `statusline off` removes only this one; after a plugin update, run `statusline on` again.
 
 ### 9. DuckDB
 
@@ -88,10 +88,6 @@ Offer each once:
 
 The user fills it in. Add words only when dictated, and never print the list.
 
-### 11. An older feedback plugin
-
-If one with its own `feedback`, `improve`, `status` and `setup` commands is enabled, both can stay: the names do not clash. Disabling the old one is the user's step.
-
-### 12. Sum up
+### 11. Sum up
 
 Run `{CONFIG} show` and say what changed, what stayed and what is missing. Then the next commands: `/atlas-compound:feedback <observation>` and `/atlas-compound:status`.

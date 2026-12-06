@@ -4,7 +4,7 @@
 
 ## The log record
 
-The hook (`scripts/log-hook.sh` at the plugin's root, which runs `scripts/log/hook.ts` on Bun) is off unless the Atlas config has `ATLAS_COMPOUND_LOG=1`. On, it appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl`, where the data folder is `ATLAS_COMPOUND_DATA`, else `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`. `--paths` prints the folders in use. Files are mode 600 in folders of mode 700; a line is at most 16,384 bytes with its newline, appended under an exclusive lock. Without Bun nothing is logged. A cut line is skipped by the query.
+The hook (`scripts/log-hook.sh` at the plugin's root, which runs `scripts/log/hook.ts` on Bun) is off unless the Atlas config has `ATLAS_COMPOUND_LOG=1`. On, it appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl`, where the data folder is `ATLAS_COMPOUND_DATA`, else `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`. `--paths` prints the folders in use. Files are private (600, folders 700); a line is at most 16,384 bytes, appended under an exclusive lock. A broken line is skipped by the query.
 
 ### Fields every record has
 
@@ -75,7 +75,7 @@ A `lookup` item has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read
 - Grok: `AGENTS.md`, `Agents.md`, `AGENT.md`, `CLAUDE.md`, `Claude.md`, `CLAUDE.local.md`, `.grok/rules/` from the root down; the root's `.claude/rules/` and `.cursor/rules/`.
 - Antigravity: `AGENTS.md`, `GEMINI.md` in `~/.gemini/` and `~/.gemini/config/`, `~/.gemini/config/rules/`; `AGENTS.md`, `GEMINI.md`, `.agents/AGENTS.md`, `.agents/GEMINI.md`, `.agents/rules/`, `.agent/rules/` from the session's folder up to the root.
 
-Outside a checkout, Codex, Grok and Antigravity look in the session's folder only. A file the agent skips at run time is still listed.
+Outside a checkout, Codex, Grok and Antigravity look in the session's folder only.
 
 ### What each agent reports
 
@@ -113,9 +113,9 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 | `eval_pairs`, `eval_pairs_all` | Compared pair | From `derived/pairs.jsonl`: `level`, `agent`, `case_id`, `rep`, `a`, `b`, `winner`, the rest by name. `eval_pairs`: complete, loaded runs only |
 | `feedback` | Feedback entry | `id`, `date`, `created`, `machine`, `agent`, `plugin`, `repo`, `category`, `status`, `title`, `issue`, `issue_url`, `pr`, `applied`, `dismissed`, `reason`, `session`, `filename` |
 
-Eval runs come from `<private folder>/<plugin>/evals/<machine>/<run-id>/` of each configured checkout that lists the plugin (`<checkout>/.compound/.local`, or `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder>-<8 hex>` for a one-plugin repository), from `.../atlas/compound/repos/*/<plugin>/evals/...` for a `--repo` checkout no line names, and from `<data dir>/evals/<plugin>/<machine>/<run-id>/`. `machine` and `run_id` are the folder's. A run with a derived file missing or broken, or marked complete but short of planned rows, has `loaded` false and stays out of `eval_trials` and `eval_pairs`; `query.sh` says why on stderr. `case` is an SQL word: use `case_id`.
+Eval runs come from `<private folder>/<plugin>/evals/<machine>/<run-id>/` (`<checkout>/.compound/.local`, or the state folder's `repos/<folder>-<8 hex>` for a one-plugin repository or an unconfigured checkout) and `<data dir>/evals/<plugin>/<machine>/<run-id>/`; `machine` and `run_id` are the folder's. A run with a derived file missing or broken, or complete but short of planned rows, has `loaded` false and stays out of `eval_trials` and `eval_pairs`. `case` is an SQL word: use `case_id`.
 
-Feedback entries come from `<private folder>/<plugin>/feedback/<machine>/*.md` and `<private folder>/_repo/feedback/<machine>/*.md`, from their front matter. Old categories read under their new names (`wrong-approach` as `wrong-pattern`, `skipped-step` as `missing-check`). Missing fields come from the place and file name. `session` comes from the entry's `Session id:` line, `agent` from its `Agent:` line. The issue's state on GitHub is not here.
+Feedback entries come from the front matter of `<private folder>/<plugin>/feedback/<machine>/*.md` and `<private folder>/_repo/feedback/<machine>/*.md`; missing fields come from the place and file name, `session` and `agent` from the entry's `Session id:` and `Agent:` lines. Old categories read under their new names (`wrong-approach` as `wrong-pattern`, `skipped-step` as `missing-check`). The issue's state on GitHub is not here.
 
 A file that cannot be read or parsed is left out, with a count and an example on stderr (`--paths` lists them under `skipped`). A value its column cannot hold is empty. Records written by an earlier version are read as they are.
 
@@ -133,7 +133,7 @@ CREATE VIEW per_agent AS
 SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;
 ```
 
-Views are made after DuckDB is locked (`enable_external_access=false`, then `.safe_mode`), so a view reads only the loaded tables: one that reads a file fails. A file with a dot command is skipped. When a view file fails, the query runs again without view files and says why on stderr. `--no-views` skips them. A query stops after `--timeout` seconds (300 by default) with status 124.
+Views are made after DuckDB is locked, so a view reads only the loaded tables. A file with a dot command is skipped; when a view file fails, the query runs again without view files and says why. `--no-views` skips them. A query stops after `--timeout` seconds (300 by default) with status 124.
 
 ## What a query writes
 

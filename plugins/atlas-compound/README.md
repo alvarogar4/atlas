@@ -22,7 +22,7 @@ In Claude Code, call a skill as `/atlas-compound:<skill>`.
 claude plugin install atlas-compound --marketplace alvarogar4/atlas
 ```
 
-Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin install /path/to/atlas/plugins/atlas-compound`, then `agy plugin enable atlas-compound` (or `agy plugin import` to bring over Claude Code's copy). The plugin ships `.antigravity-plugin/plugin.json` and `hooks.json` for Antigravity; Claude Code, Codex and Grok read `hooks/claude-code.json` through `.claude-plugin/plugin.json`. The Antigravity commands come from its docs (checked 2026-12-05) and were not tried here.
+Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin install /path/to/atlas/plugins/atlas-compound`, then `agy plugin enable atlas-compound` (from its docs, checked 2026-12-05, not tried here). Antigravity reads `.antigravity-plugin/plugin.json` and `hooks.json`; Claude Code, Codex and Grok read `hooks/claude-code.json`.
 
 | Needs | For |
 | --- | --- |
@@ -72,7 +72,7 @@ ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
 ${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/    a running eval's work area, emptied after
 ```
 
-Feedback entries and eval transcripts keep text with credentials redacted, by the log's rules. Every record and path carries the machine tag, so two machines' data merge without collisions (`skills/analytics/reference/machines.md`).
+Feedback entries and eval transcripts keep text with credentials redacted. The machine tag in every record and path lets two machines' data merge (`skills/analytics/reference/machines.md`).
 
 ## The session and tool-call log
 
@@ -96,7 +96,7 @@ Every credential in a kept text becomes `[redacted]`, by the rules in `skills/se
 
 ## Status line
 
-Optional, in Claude Code and Antigravity: the context window's fill (orange from 40%, red from 70%) and the session's short id. Setup writes one `statusLine` key when you say yes and never replaces yours. After a plugin update, run setup again.
+Optional, in Claude Code and Antigravity: the context window's fill and the session's short id. Setup writes one `statusLine` key on a yes and never replaces yours.
 
 ## Evals for any plugin
 
