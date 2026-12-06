@@ -1162,8 +1162,10 @@ describe("lookups", () => {
     symlinkSync(join(notes, "archive", "inner"), join(notes, "alias"));
     const read = { tool_name: "Read", tool_input: { file_path: `${notes}/alias/../note.md` }, cwd: away };
     expect(toolEvents(read, makeBrain(notes, "", ""), "read")).toEqual([{ kind: "read", tool: "Read", paths: ["archive/note.md"] }]);
-    // A shell's cd is logical: `cd alias/..` stays where it was.
+    // A shell's cd is logical: `cd alias/..` stays where it was; bash goes the physical way when that folder is missing.
+    write(join(notes, "archive", "sibling", "note.md"), "c");
     expect(shellEvents("cd alias/..; cat note.md", notes, makeBrain(notes, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["note.md"] }]);
+    expect(shellEvents("cd alias/../sibling; cat note.md", notes, makeBrain(notes, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["archive/sibling/note.md"] }]);
   });
 
   test("a path is resolved as Python resolves it, past the part that exists", () => {
@@ -1180,6 +1182,8 @@ describe("lookups", () => {
     symlinkSync(Buffer.from(`${root}/caf\xe9`, "latin1"), join(root, "legacy"));
     expect(["data", "chain-0", "one/x", "legacy/new"].map((p) => realpath(join(root, p))))
       .toEqual([join(root, "physical", "new-dir"), join(root, "target"), join(root, "one", "x"), join(root, "archive", "new")]);
+    expect(realpath("")).toBe(realpathSync(process.cwd()));
+    expect(() => realpath(`${root}/bad\u0000/../x`)).toThrow(); // as Python's ValueError: no `..` makes it a path
   });
 });
 

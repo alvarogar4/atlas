@@ -48,11 +48,12 @@ const glue = (base: string, path: string) => (path.startsWith("/") ? path : `${b
 // as Python 3.13 does, each part in turn, a link replaced by where it leads (also a link to a path not
 // made yet), a part that cannot be read kept as written, a loop left at its link.
 export function realpath(path: string): string {
+  if (path.includes("\0")) throw new Error("a path with a NUL in it"); // Python's ValueError
   const parts = path.split("/");
   for (let n = parts.length; n > 0; n--) {
     let start: string;
     try {
-      start = realpathSync.native(parts.slice(0, n).join("/") || "/");
+      start = realpathSync.native(parts.slice(0, n).join("/") || (path.startsWith("/") ? "/" : "."));
     } catch {
       continue;
     }
@@ -298,7 +299,9 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
     const name = basename(argv[0]);
     let args = argv.slice(1);
     if (name === "cd" && args.length) {
-      here = resolve(here, expandUser(args[0])); // as a shell cd does by default: a `..` after a link leaves the link
+      // As bash's cd: the logical folder (a `..` after a link leaves the link) when it exists, else the physical one.
+      const logical = resolve(here, expandUser(args[0]));
+      here = existsSync(logical) ? logical : glue(here, expandUser(args[0]));
       continue;
     }
     // QMD and Obsidian can serve other vaults: count them only when they are the brain's. A QMD search
