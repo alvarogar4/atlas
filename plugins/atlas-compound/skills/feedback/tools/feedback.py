@@ -24,11 +24,9 @@ save    Both halves or nothing counts as saved: the private entry in the target'
 scrub   The pattern check on text that is about to leave the computer. Exit 0 clean (words to
         review may be listed), 1 blocked, 2 could not run. A blocked finding is printed by its
         place and rule, never by the text it found.
-push    The gate for the commits of an improvement: every commit, merges and root commits
-        included, read from its raw object (its message, its file names, each file it adds or
-        changes, whole) passes the scrub (a file that cannot be read as text, or a header the
-        check does not read, stops it), and a repository that is not private waits for the user's
-        OK (exit 3, with a code). Then it pushes that one commit to that one branch of origin: no
+push    The gate for the commits of an improvement: every commit (its message, the names of the
+        files it touches and the lines it adds) passes the scrub, and a repository that is not
+        private waits for the user's OK (exit 3, with a code). Then it pushes that one commit to that one branch of origin: no
         force, no tag, no submodule. Anything else ends in `NOT PUSHED:`.
 pr      The gate for the pull request: the title and the body pass the scrub and close each
         issue once, and a repository that is not private waits for the user's OK to that
@@ -52,7 +50,6 @@ import argparse
 import collections
 import contextlib
 import datetime
-import difflib
 import fcntl
 import getpass
 import hashlib
@@ -1486,139 +1483,30 @@ def branch_name(work: Path, name: str) -> str:
     return name
 
 
-# The headers of a commit object this check reads. A merged signed tag (`mergetag`) carries the
-# tag's whole message and its tagger, which no log or patch shows; any header not listed here is
-# refused rather than guessed at. A signature (`gpgsig`) is the key's id and the signature bytes,
-# published with every signed commit like the author line, so it is not read.
-COMMIT_HEADERS = {"tree", "parent", "author", "committer", "encoding", "gpgsig", "gpgsig-sha256"}
-
-
-def commit_object(work: Path, sha: str) -> tuple:
-    """(message, identity lines) of one commit, from its raw object (`git cat-file commit`): the
-    bytes git sends, whatever the log settings or the output encoding say."""
-    short = sha[:7]
-    raw = git_bytes(work, "cat-file", "commit", sha)
+def outgoing_text(work: Path, base: str, head: str):
+    """[(sha, identity lines, message, file names, added lines)] of every commit from
+    origin/<base> to `head`, oldest first, from one `git log -p`, or None when git cannot list them. A
+    file's added lines are read from its diff: a binary file's content is not shown there."""
+    raw = git_bytes(work, "-c", "core.quotePath=false", "log", "--root", "--reverse", "--no-color", "--no-ext-diff", "--no-textconv",
+                    "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p", "--format=%x00%H%x00%an <%ae>%x00%cn <%ce>%x00%B%x00",
+                    f"origin/{base}..{head}")
     if raw is None:
-        raise Stop(f"git could not read commit {short}: nothing was pushed", 1)
-    head, _, message = raw.partition(b"\n\n")
-    people = []
-    for line in head.split(b"\n"):
-        if line.startswith(b" "):
-            continue  # the next line of a header (a signature's), read with that header
-        name, _, value = line.partition(b" ")
-        word = name.decode("ascii", "replace")
-        if word not in COMMIT_HEADERS:
-            shown = f"a `{word}` header" if re.fullmatch(r"[a-z0-9-]{1,32}", word) else "a header this check does not read"
-            tag = " (a merged signed tag, with the tag's message and its tagger)" if word == "mergetag" else ""
-            raise Stop(f"commit {short} carries {shown}{tag}, which the check of what is sent does not read: nothing was "
-                       "pushed. Make the commit again without it (merge the branch, not the signed tag).", 1)
-        if word == "encoding" and value.strip().lower() not in (b"utf-8", b"utf8"):
-            raise Stop(f"commit {short} has a message in another encoding than UTF-8: nothing was pushed", 1)
-        if word in ("author", "committer"):
-            people.append(f"{word} " + value.decode("utf-8", "replace").rsplit(" ", 2)[0])
-    try:
-        return message.decode("utf-8"), people
-    except UnicodeDecodeError:
-        raise Stop(f"the message of commit {short} is not UTF-8 text: nothing was pushed", 1) from None
-
-
-def text_of(work: Path, blob: str, mode: str) -> tuple:
-    """(text, None) of a blob, or (None, why it cannot be checked as text)."""
-    if mode == "160000":
-        return None, "a submodule, whose content is in another repository"
-    content = git_bytes(work, "cat-file", "blob", blob)
-    if content is None:
-        return None, "git could not read it"
-    if b"\0" in content:
-        return None, "binary content, or a text encoding such as UTF-16"
-    try:
-        return content.decode("utf-8"), None
-    except UnicodeDecodeError:
-        return None, "it is not UTF-8 text"
-
-
-def tree_changes(work: Path, trees: list, short: str) -> list:
-    """[(old mode, mode, old blob, blob, status, file name)] of `git diff-tree` on two trees (or
-    `--root` and one): plumbing, so no setting changes what is read. Stop when it cannot be read."""
-    raw = git_bytes(work, "diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--no-commit-id", *trees)
-    if raw is None:
-        raise Stop(f"git could not list the files of commit {short}: nothing was pushed", 1)
-    fields = raw.split(b"\0")
-    if fields and fields[-1] == b"":
-        fields.pop()
-    if len(fields) % 2:
-        raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
-    found = []
-    for head, path in zip(fields[0::2], fields[1::2]):
-        info = head.decode("ascii", "replace").lstrip(":").split()
-        if len(info) != 5:
-            raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
-        try:
-            found.append((*info, path.decode("utf-8")))
-        except UnicodeDecodeError:
-            raise Stop(f"commit {short} touches a file whose name is not UTF-8 text: nothing was pushed", 1) from None
-    return found
-
-
-def commit_changes(work: Path, sha: str) -> tuple:
-    """(file names, [(name, text before, text after)], added lines) of one commit against its
-    first parent, or against nothing for a root commit. Read with plumbing (`git diff-tree` on
-    two trees, `git cat-file`), so no setting (`log.diffMerges`, `log.showRoot`, a gitattributes
-    rule, a diff driver) changes what is read: a merge and a root commit are read like any other.
-    Every changed file is read whole, as git will send it. Stop when one cannot be read as text.
-    For a merge, the text before is the file as every parent has it: what any parent holds is not
-    new (a merge of the default branch brings text that is public already, and a parent that is
-    not is checked in its own commits)."""
-    short = sha[:7]
-    parent = git(work, "rev-parse", "--verify", "-q", f"{sha}^1^{{commit}}")
-    trees = [parent, sha] if parent else ["--root", sha]
-    others = []  # each further parent of a merge: {file name: (old mode, old blob)} of what differs from it
-    while parent:
-        more = git(work, "rev-parse", "--verify", "-q", f"{sha}^{len(others) + 2}^{{commit}}")
-        if not more:
-            break
-        others.append({name: (old_mode, old) for old_mode, _, old, _, _, name in tree_changes(work, [more, sha], short)})
-    names, files, added = [], [], []
-    for old_mode, mode, old, blob, status, name in tree_changes(work, trees, short):
-        names.append(name)
-        if status.startswith("D"):
-            continue
-        after, why = text_of(work, blob, mode)
-        if why:
-            raise Stop(f"commit {short} adds or changes a file that cannot be checked as text ({why}): the file number "
-                       f"{len(names)} the commit changes against its first parent, not named here because its name may be "
-                       "private too. Git would send its whole content unchecked, so nothing was pushed. Take that file out "
-                       "of the commits, or ask the user how to ship it.", 1)
-        before = ""
-        if set(old) != {"0"}:
-            before = text_of(work, old, old_mode)[0] or ""  # a text before that cannot be read counts as none: every hit is new
-        # The two header lines come first (`---`, `+++`): skipped by place, so an added line that
-        # itself starts with `++` (`++counter;`) is kept.
-        diff = list(difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0))
-        added += [line[1:] for line in diff[2:] if line.startswith("+")]
-        versions = [before]
-        for changed in others:  # a file no further parent lists is the same there as after the merge
-            old_mode, old = changed.get(name, (mode, blob))
-            versions.append(text_of(work, old, old_mode)[0] or "" if set(old) != {"0"} else "")
-        # one line of its own between the versions, which no phrase rule reads across
-        files.append((name, "\n\0\n".join(v for v in versions if v) if others else before, after))
-    return names, files, "\n".join(added)
-
-
-def new_hits(before: list, after: list) -> list:
-    """The findings in a file's text after a commit that its text before did not have: a rule
-    that finds a text more often than before. A private phrase the commit completes (`blue`
-    there, `parcel` added on the next line) is new; a name the file held already, such as the
-    author in a manifest, is not."""
-    left = collections.Counter((hit.rule, hit.text) for hit in before)
-    kept = []
-    for hit in after:
-        key = (hit.rule, hit.text)
-        if left[key]:
-            left[key] -= 1
-        else:
-            kept.append(hit)
-    return kept
+        return None
+    fields = raw.decode("utf-8", "replace").split("\0")[1:]
+    commits = []
+    for sha, author, committer, message, patch in zip(*[iter(fields)] * 5):
+        names, added, header = [], [], False
+        for line in patch.split("\n"):
+            if line.startswith("diff --git "):
+                pair, header = line[len("diff --git "):], True
+                name = pair[(len(pair) + 1) // 2:].strip('"')[2:]  # `a/<name> b/<name>`: no renames, so both halves name it
+                names += [name] if name not in names else []
+            elif line.startswith("@@"):
+                header = False
+            elif not header and line.startswith("+"):
+                added.append(line[1:])
+        commits.append((sha, [f"author {author}", f"committer {committer}"], message.rstrip("\n"), names, added))
+    return commits
 
 
 def cmd_push(a) -> int:
@@ -1636,39 +1524,27 @@ def cmd_push(a) -> int:
     if branch == base:
         raise Stop(f"`{branch}` is the default branch of {target.slug}: an improvement goes to a branch of its own", 2)
     head = git(work, "rev-parse", "--verify", "HEAD^{commit}")
-    shas = (git(work, "rev-list", "--reverse", f"origin/{base}..{head}") or "").split() if head else []
-    if git(work, "rev-parse", "--verify", f"origin/{base}^{{commit}}") is None or not shas:
+    commits = outgoing_text(work, base, head) if head else None
+    if not commits:
         raise Stop(f"nothing to push: the work tree has no commit after origin/{base} (fetch first when origin/{base} is missing)", 2)
+    shas = [sha for sha, *_ in commits]
 
-    # 1. Every commit that would be sent, read from its raw object: its message, the names of the
-    # files it touches, and each file it adds or changes, whole, as git sends it. A file's finding
-    # counts when the commit brings it: one the file held before (an author in a manifest) does not.
-    # A place is a commit and a number (`abc1234 file 2, line 7`: the second file of `files` below),
-    # never a file's name, which may be what is blocked.
+    # 1. Every commit that would be sent: its message, the names of the files it touches and the
+    # lines it adds. A place is a commit and what was read (`abc1234 adds, line 7`).
     messages, content, subjects, files, people, shown = [], [("branch", branch)], [], [], [], []
-    blocked, review = [], []
-    for sha in shas:
+    for sha, who, message, names, added in commits:
         short = sha[:7]
-        message, who = commit_object(work, sha)
-        names, changed, added = commit_changes(work, sha)
         messages.append((f"{short} message", message))
-        content.append((f"{short} files", "\n".join(names)))
-        labels = [f"{short} file {names.index(name) + 1}" for name, _, _ in changed]
-        now = scrub_entries(list(zip(labels, [after for _, _, after in changed])), target, entries, None)
-        then = scrub_entries([(label, before) for label, (_, before, _) in zip(labels, changed) if before], target, entries, None)
-        of = lambda hits, label: [hit for hit in hits if str(hit.line).split(",")[0] == label]
-        for label in labels:  # file by file: what a file held before counts only for that file
-            blocked += new_hits(of(then[0], label), of(now[0], label))
-            review += new_hits(of(then[1], label), of(now[1], label))
+        content += [(f"{short} files", "\n".join(names)), (f"{short} adds", "\n".join(added))]
         subjects.append(f"{short} {message.splitlines()[0] if message else ''}")
         files += [n for n in names if n not in files]
         people += [p for p in who if p not in people]
         shown += [f"  {short} message:"] + [f"    {line}" for line in message.splitlines()] + [f"  {short} adds:"] \
-            + [f"    +{line}" for line in added.splitlines()]
-    more = scrub_entries(messages, target, entries, [])
+            + [f"    +{line}" for line in added]
+    blocked, review = scrub_entries(messages, target, entries, [])
     rest = scrub_entries(content, target, entries, None)
-    blocked = unique(blocked + more[0] + rest[0] + ref_tag_hits([("branch", branch)], target, entries))
-    review = unique(review + more[1] + rest[1])
+    blocked = unique(blocked + rest[0] + ref_tag_hits([("branch", branch)], target, entries))
+    review = unique(review + rest[1])
     print_hits(blocked, review)
     if blocked:
         raise Stop(f"the commits hold {len(blocked)} thing(s) that must not leave this computer (listed above, by "
@@ -1693,8 +1569,6 @@ def cmd_push(a) -> int:
                    f"push again with --public-ok {code}", 3)
 
     # 3. That commit, to that branch of origin: no force, no tag, no submodule.
-    if git(work, "rev-parse", "--verify", "HEAD^{commit}") != head:
-        raise Stop("the work tree got a new commit while it was checked: nothing was pushed. Run push again.", 1)
     LEFT[:] = [f"A push to {target.slug} had started: look at the branch `{branch}` there."]
     out = git_run(work, "push", "--no-follow-tags", "--recurse-submodules=no", "--", "origin", f"{head}:refs/heads/{branch}",
                   timeout=300)

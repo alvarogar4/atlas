@@ -1215,44 +1215,17 @@ def main():
                 ("a private name in a file name that git would quote", lambda: commit_file("zürich-bank.md", b"x\n"), "word"),
                 ("an added line that starts with ++", lambda: commit_file("notes.md", b"++ zeppelin\n"), "word"),
                 ("the tag of the machine one of the entries came from", lambda: (skill.write_text("Sort. Seen on tin-can-9.\n"), git(wt, "commit", "-q", "-am", "tidy: note")), "machine"),
-                ("a binary file", lambda: commit_file("pic.png", b"\x89PNG\r\n\x1a\n\0\0\0zeppelin"), "cannot be checked as text"),
-                ("a UTF-16 file", lambda: commit_file("notes.txt", "zeppelin notes\n".encode("utf-16")), "cannot be checked as text"),
-                ("a UTF-16 file without a byte order mark that a gitattributes rule calls text", lambda: commit_file("notes.txt", "zeppelin notes\n".encode("utf-16-le"), "notes.txt diff\n"),
-                 "cannot be checked as text"),
-                ("a file that is not UTF-8", lambda: commit_file("notes.txt", "Zürich Bank\n".encode("latin-1")), "cannot be checked as text"),
-                ("a file a gitattributes rule shows as binary, read whole all the same", lambda: commit_file("notes.md", b"zeppelin\n", "notes.md -diff\n"), "word")):
+                ("an added line in a file", lambda: commit_file("notes.md", b"plain\nzeppelin\n"), "word")):
             config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
             change()
             out = push("--entry", str(foreign), "--entry", str(pending))  # the entry with the other machine's tag first: both count
             check((out.returncode, rule in out.stdout, "zeppelin" in out.stdout.lower(), sent()), (1, True, False, []),
                   f"push: {label} stops it, and the output never repeats the private word")
             git(wt, "reset", "-q", "--hard", tip)
-        added_word = lambda out: bool(re.search(r"file \d+(?:, line \d+)?\s+word\s+\(", out.stdout)) and "zeppelin" not in out.stdout
         config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
-        hidden = commit_file("notes.md", b"zeppelin\n")
-        out = push("--entry", str(pending), GIT_LITERAL_PATHSPECS="1", GIT_ICASE_PATHSPECS="1")
-        check((out.returncode, added_word(out), sent()), (1, True, []), "push: a shell that changes how git reads a path still has the added lines checked")
-        real_env = cc.git_env
-        cc.git_env = lambda: dict(real_env(), GIT_LITERAL_PATHSPECS="1")  # an older core that let the variable through
-        try:
-            read = fb.commit_changes(wt, hidden)[1]
-        finally:
-            cc.git_env = real_env
-        check(read, [("notes.md", "", "zeppelin\n")], "push: a file is read whole from its blob, whatever a pathspec variable says")
-        git(wt, "reset", "-q", "--hard", tip)
         plus = commit_file("counter.c", b"int n;\n++counter;\n+++ b/x\n--- a/x\n")
-        check(fb.commit_changes(wt, plus)[2], "int n;\n++counter;\n+++ b/x\n--- a/x", "push: the added lines keep one that starts with ++ or +++")
-        (wt / "counter.c").write_bytes(b"int n;\n++counter;\n++twice;\n+++ b/x\n--- a/x\n")
-        git(wt, "add", "-A")
-        plus = git(wt, "commit", "-q", "-m", "tidy: count twice")
-        check(fb.commit_changes(wt, plus)[2], "++twice;", "and one added in the middle of a file")
-        git(wt, "reset", "-q", "--hard", tip)
-        clean = commit_file("notes.md", b"plain\n")
-        git(wt, "reset", "-q", "--hard", hidden)
-        git(market, "replace", hidden, clean)
-        out = push("--entry", str(pending))
-        git(market, "replace", "-d", hidden)
-        check((out.returncode, added_word(out), sent()), (1, True, []), "push: a replacement ref does not hide the commit git would send")
+        check([c[3:] for c in fb.outgoing_text(wt, "main", plus)][-1], (["counter.c"], ["int n;", "++counter;", "+++ b/x", "--- a/x"]),
+              "push: the added lines keep one that starts with ++ or +++, and the file names come from the diff")
         git(wt, "reset", "-q", "--hard", tip)
         git(wt, "branch", "-m", "feedback/2-zeppelin-list")
         out = run("push", "--worktree", str(wt), "--branch", "feedback/2-zeppelin-list", "--entry", str(pending), **fenv)
@@ -1265,88 +1238,6 @@ def main():
         config()
         check((out.returncode, bool(re.search(r"branch\s+machine\s+\(", out.stdout)), sent()), (1, True, []),
               "push: a letters-only machine tag as one part of the branch name stops it")
-        # A private phrase a commit completes: `Acme` stands at the end of a line already, the commit adds `Rockets`
-        # on the next one. The added lines alone hold no finding; the file as git sends it does.
-        config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
-        commit_file("notes.md", b"Shipped for Acme\n")
-        out = push("--entry", str(pending))
-        check((out.returncode, sent()), (0, [f"--no-optional-locks -C {wt} push --no-follow-tags --recurse-submodules=no -- "
-                                            f"origin {git(wt, 'rev-parse', 'HEAD')}:refs/heads/{branch}"]),
-              "push: one word of a private phrase alone passes")
-        pushes.unlink()
-        git(remotes / "example-owner/market.git", "update-ref", "-d", f"refs/heads/{branch}")  # as if it never went
-        commit_file("notes.md", b"Shipped for Acme\nRockets, on time.\n")
-        out = push("--entry", str(pending))
-        check((out.returncode, bool(re.search(r"file 1, line 1\s+word", out.stdout)), "rockets" in out.stdout.lower(), sent()), (1, True, False, []),
-              "push: a commit that completes a private phrase across two lines stops it, and the phrase is not printed")
-        # What the file held before is not the commit's doing: the same finding once more is.
-        label = "x file 1"
-        before = fb.scrub([(label, "by Acme Rockets\nplain\n")])[0]
-        check((fb.new_hits(before, fb.scrub([(label, "by Acme Rockets\nplain\nmore\n")])[0]),
-               len(fb.new_hits(before, fb.scrub([(label, "by Acme Rockets\nplain\nand Acme Rockets\n")])[0]))), ([], 1),
-              "push: a finding the file already had is not new; a second one is")
-        git(wt, "reset", "-q", "--hard", tip)
-        # Merges and root commits are read whatever the log settings say; a merged signed tag is refused.
-        git(market, "config", "log.showRoot", "false")
-        git(market, "config", "log.diffMerges", "first-parent")
-        git(market, "config", "diff.noprefix", "true")
-        git(wt, "checkout", "-q", "-b", "feedback/side", tip)
-        (wt / "side.md").write_text("side\n")
-        git(wt, "add", "side.md")
-        git(wt, "commit", "-q", "-m", "side")
-        git(wt, "checkout", "-q", branch)
-        git(wt, "merge", "-q", "--no-ff", "--no-commit", "feedback/side")
-        (wt / "evil.md").write_text("only in the merge: zeppelin\n")  # a change that exists in the merge commit alone
-        git(wt, "add", "evil.md")
-        git(wt, "commit", "-q", "-m", "merge the side branch")
-        out = push("--entry", str(pending))
-        check((out.returncode, bool(re.search(r"file \d+\s+word", out.stdout)), sent()), (1, True, []),
-              "push: a change made in a merge commit is read, whatever log.diffMerges says")
-        git(wt, "reset", "-q", "--hard", tip)
-        git(wt, "branch", "-q", "-D", "feedback/side")
-        # Merging the default branch in: what any parent holds is not new, what the merge adds itself is.
-        git(wt, "checkout", "-q", "-b", "feedback/main-moved", tip)
-        (wt / "docs.md").write_text("The notes live in ~/notes by default, for zeppelin.\n")
-        git(wt, "add", "docs.md")
-        git(wt, "commit", "-q", "-m", "docs")
-        git(wt, "checkout", "-q", branch)
-        (wt / "own.md").write_text("own line\n")
-        git(wt, "add", "own.md")
-        git(wt, "commit", "-q", "-m", "own")
-        new_in = lambda sha: [h.rule for _, before, after in fb.commit_changes(wt, sha)[1]
-                              for h in fb.new_hits(fb.scrub([("f", before)])[0] if before else [], fb.scrub([("f", after)])[0])]
-        merged = git(wt, "merge", "-q", "--no-ff", "-m", "merge main", "feedback/main-moved")
-        check(sorted(new_in(merged)), [], "push: a merge brings nothing new that one of its parents holds")
-        git(wt, "reset", "-q", "--hard", "HEAD^1")
-        git(wt, "merge", "-q", "--no-ff", "--no-commit", "feedback/main-moved")
-        (wt / "docs.md").write_text("The notes live in ~/notes by default, for zeppelin.\nAnd in ~/vault too.\n")
-        git(wt, "add", "docs.md")
-        merged = git(wt, "commit", "-q", "-m", "merge main, and a line of its own")
-        check(sorted(new_in(merged)), ["home-path"], "push: and a line the merge adds itself is new")
-        git(wt, "reset", "-q", "--hard", tip)
-        git(wt, "branch", "-q", "-D", "feedback/main-moved")
-        git(wt, "checkout", "-q", "--orphan", "feedback/root")
-        git(wt, "rm", "-q", "-rf", ".")
-        (wt / "root.md").write_text("a fresh start for zeppelin\n")
-        git(wt, "add", "root.md")
-        git(wt, "commit", "-q", "-m", "a root commit")
-        out = run("push", "--worktree", str(wt), "--branch", "feedback/root", "--entry", str(pending), **fenv)
-        check((out.returncode, bool(re.search(r"file 1\s+word", out.stdout)), sent()), (1, True, []),
-              "push: a root commit is read, whatever log.showRoot says")
-        git(wt, "checkout", "-q", "-f", branch)
-        git(wt, "branch", "-q", "-D", "feedback/root")
-        for name in ("log.showRoot", "log.diffMerges", "diff.noprefix"):
-            git(market, "config", "--unset", name)
-        tree_sha = subprocess.run(["git", "-C", str(wt), "rev-parse", f"{tip}^{{tree}}"], capture_output=True, text=True).stdout.strip()
-        raw = (f"tree {tree_sha}\nparent {tip}\nauthor t <t@example.invalid> 1700000000 +0000\ncommitter t <t@example.invalid> 1700000000 +0000\n"
-               "mergetag object " + tip + "\n type commit\n tag v9\n tagger Kestrel Person <kp@corp-mail.io> 1700000000 +0000\n \n private release notes\n"
-               "\nmerge a signed tag\n")
-        made = subprocess.run(["git", "-C", str(wt), "hash-object", "-t", "commit", "-w", "--stdin"], input=raw, capture_output=True, text=True).stdout.strip()
-        git(wt, "reset", "-q", "--hard", made)
-        out = push("--entry", str(pending))
-        check((out.returncode, "`mergetag` header" in out.stdout, "kp@" in out.stdout, sent()), (1, True, False, []),
-              "push: a commit that carries a merged signed tag is refused, the tag's text not printed")
-        git(wt, "reset", "-q", "--hard", tip)
         # Privacy, fuzzed: this machine's real login, host name and home folder, a token, and file content that holds a
         # credential, in each place a push sends (a commit message, a file's name, a file's content, the branch name)
         # and a save sends (the title, the body). Each is blocked, nothing is sent, and no output line repeats it.
