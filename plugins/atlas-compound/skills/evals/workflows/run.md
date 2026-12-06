@@ -27,7 +27,7 @@ Tell the user, in one message, the number of trials, the expected cost and time,
 - **The workspace** (`--workspace`): every version reads the same folder and the agents can write there, so use a copy when the folder matters. Keep the results folder and the cases outside it, and the workspace outside the checkout of the plugin under test.
 - **Other plugins** that would change the result, log the session or send data out: `--also-disable name@marketplace`.
 - **User-level copies** of the plugin's skills load in every arm and fail the isolation gate (the folders are in `reference/harness.md`). Move them away first.
-- **The agents.** A plugin with no skill runs with `--agents claude`. Antigravity runs only when named (`--agents claude,antigravity`). It works on your real home: your own skills, rules and installed plugins load in every arm, its trials are saved in `~/.gemini/antigravity-cli/`, and an installed copy of the plugin under test stays on. Tell the user before it runs, and suggest moving an installed copy out of `~/.gemini/config/plugins/` for the run: it fails the isolation gate even when disabled.
+- **The agents.** A plugin with no skill runs with `--agents claude`. Antigravity runs only when named (`--agents claude,antigravity`) and works on your real home (`reference/harness.md`): tell the user before it runs, and suggest moving an installed copy out of `~/.gemini/config/plugins/` for the run.
 - **What stays visible.** Name earlier results or an answer key in the workspace with `--hide`.
 
 ### 3. Launch
@@ -45,19 +45,21 @@ It starts with the smoke checks (`reference/harness.md`). **A failed smoke check
 
 `progress.log` in the results folder gets a line when a trial starts and when it ends. `manifest.json` has the counts so far.
 
-| Status | Meaning | Do |
-| --- | --- | --- |
-| `ok` | The trial ran | Nothing |
-| `timeout` | Over `--timeout` | Raise it if the task needs the time, then resume with `--retry-failed` |
-| `quota` | The provider refused: no balance, or a rate limit | Top up or wait, then resume with `--retry-failed`, once and not in a loop |
-| `error` | The CLI failed, or the trial loaded another copy of the plugin (reason `isolation`) | Read the trial's `.stderr`. An isolation error is a setup problem, not noise |
-| `skipped` | Its smoke check failed | Fix the isolation and resume |
+| Status | Do |
+| --- | --- |
+| `ok` | Nothing |
+| `timeout` | Raise `--timeout` if the task needs the time, then resume with `--retry-failed` |
+| `quota` | Top up or wait, then resume with `--retry-failed`, once and not in a loop |
+| `error` | Read the trial's `.stderr`. An `isolation` error is a setup problem, not noise |
+| `skipped` | Fix the isolation and resume |
+
+What each status means is in `reference/harness.md`.
 
 Stop a run with one interrupt (Ctrl-C, a termination signal, or closing its terminal): it ends the trials in flight, puts everything back and marks the run `interrupted`.
 
 ### 5. Resume
 
-Run the same command with the same `--out`, or with `--resume <run-id>` in its place. Finished trials stay, `--retry-failed` repeats the failed ones, and you may add an agent. Any other difference is refused with "use a fresh results folder" (`reference/harness.md`).
+Run the same command with the same `--out`, or with `--resume <run-id>` in its place, and `--retry-failed` to repeat the failed trials. You may add an agent; any other change needs a fresh results folder (`reference/harness.md`).
 
 ### 6. Clean up after a crash
 
