@@ -24,6 +24,7 @@ import compound_config as cc
 import run as harness
 import score
 import versions as vs
+import agents
 from agents import HARNESS, agent_env, load_json, now, write_jsonl, write_text
 
 SUITE = "plugin-eval"
@@ -284,7 +285,7 @@ def main(argv=None):
     if args.out:
         out = args.out.expanduser().resolve()
         unused(out, args.import_only)
-        cc.ensure_ignored(out)
+        agents.private_output(out, agents.RESULT_FILES + ("raw/aggregate-result.json",))
         out.mkdir(mode=0o700, parents=True, exist_ok=True)
     else:
         out = harness.default_out(args.plugin, SUITE, checkout=harness.measured_checkout(args.plugin, args.repo))

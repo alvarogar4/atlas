@@ -43,7 +43,7 @@ The source checkout for a `ref:` is the one the Atlas config lists for the plugi
 | `--reps N` | Repeats of each case. Default 2 |
 | `--parallel N` | Trials at once. Default 4 |
 | `--timeout SECONDS` | Per trial. Default 900 |
-| `--out FOLDER` | The results folder. Default: see "Results". Inside a git checkout it has to be a place git ignores |
+| `--out FOLDER` | The results folder. Default: see "Results". Inside a git checkout it has to be a place git ignores, checked for the folder and for each name the run writes there (`report.md`, `manifest.json` and the others: a rule can ignore a folder and bring one of them back), and never in a plugin folder |
 | `--resume RUN_ID` | Continue the run with this id in the default results folder |
 | `--retry-failed` | On a resume, run again the trials that failed |
 | `--only-cases c01,c03` | Run these cases only |
@@ -56,7 +56,7 @@ The source checkout for a `ref:` is the one the Atlas config lists for the plugi
 | `--primary AGENT` | The agent the verdict is for. Default: the first |
 | `--cleanup` | Undo what an interrupted run left, then stop. With `--out`, that run, if the folder is a run of this harness (its manifest says so, or this machine's run registry lists it); any other folder is refused before anything is written there. Alone, every registered run: it lists what each one holds and exits non-zero when one could not be undone |
 
-`score.py` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` and `--report FILE`. It takes the results folder's lock before it writes anything: a folder that a run is using is not scored. `--report` names a new file outside the configured plugin checkouts: an existing file, or one inside a checkout or a linked worktree of one, is refused before scoring starts. `--judge` judges only the cases whose file marks them `"private": false` (a case is private unless it says so), and is refused before anything is read when no case does. For every matched pair of those cases, it sends the case's task, its expected answer and its `facts`, both answers and excerpts of both trials' tool calls (what each call was given and what it returned) to both judge providers: OpenAI through Codex and Anthropic through Claude Code. The report says how many private cases were not sent.
+`score.py` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` and `--report FILE`. It takes the results folder's lock before it writes anything: a folder that a run is using is not scored. `--report` names a new file outside the configured plugin checkouts: an existing file, or one inside a checkout or a linked worktree of one, is refused before scoring starts, and so is a file in any other Git checkout that does not ignore that very name, or in a plugin folder (the report quotes answers). `--judge` judges only the cases whose file marks them `"private": false` (a case is private unless it says so), and is refused before anything is read when no case does. For every matched pair of those cases, it sends the case's task, its expected answer and its `facts`, both answers and excerpts of both trials' tool calls (what each call was given and what it returned) to both judge providers: OpenAI through Codex and Anthropic through Claude Code. The report says how many private cases were not sent.
 
 ## What a trial is
 
@@ -215,7 +215,6 @@ Known and accepted, each a rare case:
 - The Grok home copy keeps only the main sign-in file: MCP servers that keep a sign-in of their own, and requirements kept in your Grok home, are not carried over.
 - A run stops only for the managed settings files and system configs named above. Telemetry pins in macOS device management (for Claude Code, Codex and Grok) and Claude Code's settings managed from a server are not read: on a managed machine, check them before a run.
 - An ignore rule that re-includes a file name the harness writes (`!report.md`) leaves that file stageable: the check that results stay out of git tries other names, so it does not see the exception.
-- `--report` refuses a destination inside a configured checkout only: a checkout measured with `--repo` and not configured can receive the report.
 - Trials keep your MCP servers. A server whose own settings point it at your real agent home (for example an `env` entry that sets `CODEX_HOME`) runs there, outside the trial's home: check those settings before a run.
 
 ## The self-test

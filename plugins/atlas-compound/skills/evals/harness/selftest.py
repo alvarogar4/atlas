@@ -170,6 +170,25 @@ def scoring(tmp):
         check((refused.returncode != 0, said in refused.stderr, [(out / name).read_bytes() for name in ("manifest.json", "report.md")] == kept,
                (tmp / "copy.md").read_text() == report, [p for p in (checkout / "r.md", plain / "notes/r.md", tmp / "plugin-worktree/r.md") if p.exists()]), (True, True, True, True, []),
               f"--report on {label} is refused before anything is written: {refused.stderr}")
+    # Any other checkout too, configured or not: only where git ignores that very file name (a rule can ignore a folder and
+    # re-include report.md), and never in a plugin folder.
+    loose = tmp / "loose-checkout"
+    seed_repo(loose)
+    (loose / ".gitignore").write_text("out/\nmixed/*\n!mixed/r.md\n")
+    (loose / "kit/.claude-plugin").mkdir(parents=True)
+    (loose / "kit/.claude-plugin/plugin.json").write_text("{}")
+    (tmp / "kit-outside/.claude-plugin").mkdir(parents=True)
+    (tmp / "kit-outside/.claude-plugin/plugin.json").write_text("{}")
+    for label, target, said in [("a checkout that does not ignore it", loose / "r.md", "git does not ignore it"),
+                                ("a folder whose rule re-includes report.md", loose / "mixed/r.md", "does not ignore r.md"),
+                                ("a plugin folder outside any checkout", tmp / "kit-outside/r.md", "inside the plugin folder")]:
+        refused = subprocess.run([*cmd[:-1], target], capture_output=True, text=True)
+        check((refused.returncode != 0, said in refused.stderr, target.exists(), [(out / name).read_bytes() for name in ("manifest.json", "report.md")] == kept),
+              (True, True, False, True), f"--report in {label} is refused before anything is written: {refused.stderr}")
+    (loose / "out").mkdir()
+    allowed = subprocess.run([*cmd[:-1], loose / "out/r.md"], capture_output=True, text=True)
+    check((allowed.returncode, (loose / "out/r.md").is_file()), (0, True), f"--report where git ignores it is written: {allowed.stderr}")
+    shutil.rmtree(loose)
     cmd[-1] = tmp / "copy-again.md"
     check(subprocess.check_output(cmd + ["--reparse"], text=True), report, "cache and reparse agree")
     # The case is the unit: claude wins c01, c02 and c04 on pr and ties c03. Three untied cases decide nothing.
@@ -1793,10 +1812,13 @@ def runner_cli(tmp, repo):
     start = base + ["--cases", cases, "--versions", "main=ref:HEAD", "--agents", "claude"]
     (repo / "notes").mkdir()
     (workspace / "plugin-link").symlink_to(repo / "plugins")
-    made = (workspace / "results", repo / "results", tmp / "refused-out")
+    made = (workspace / "results", repo / "results", tmp / "refused-out", repo / "mixed/run")
+    exclude = (repo / ".git/info/exclude").read_text() if (repo / ".git/info/exclude").is_file() else ""
+    (repo / ".git/info/exclude").write_text(exclude + "/mixed/run/*\n!/mixed/run/report.md\n")  # every probe name ignored, report.md not
     for label, extra, text in [
             ("results inside the workspace", ["--workspace", workspace, "--out", made[0]], "Keep the results folder outside the workspace"),
             ("results in a checkout that does not ignore them", ["--workspace", workspace, "--out", made[1]], "git does not ignore it"),
+            ("results where a rule re-includes report.md", ["--workspace", workspace, "--out", made[3]], "does not ignore report.md"),
             ("a workspace inside the checkout of the plugin under test", ["--workspace", repo / "notes", "--out", made[2]], "inside the checkout of the plugin under test"),
             ("a hidden path inside that checkout", ["--workspace", workspace, "--hide", "plugin-link", "--out", made[2]], "inside the checkout of the plugin under test"),
             ("a workspace that is not there", ["--workspace", tmp / "nowhere", "--out", made[2]], "No workspace folder")]:
@@ -1805,6 +1827,7 @@ def runner_cli(tmp, repo):
               f"{label}: refused, and nothing is created: {refused.stderr}")
     (workspace / "plugin-link").unlink()
     (repo / "notes").rmdir()
+    (repo / ".git/info/exclude").write_text(exclude)
     # The installed copy under test is guarded like a checkout: a workspace inside it is refused.
     inside = tmp / "home/.claude/plugins/cache/harbor-market/pier-notes/1.1.0/notes"
     inside.mkdir()

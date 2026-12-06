@@ -45,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import suite as suites
 import versions as vs
+import agents
 from agents import (AGENTS, DEFAULT_MODEL, HARNESS, READ_TOOLS, SKILLS_ONLY, TELEMETRY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
                     evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
 from versions import git
@@ -1534,7 +1535,7 @@ def main(argv=None):
     else:
         check_folders(args, out, unresolved)
         if args.out:
-            cc.ensure_ignored(out)  # inside a git checkout, results go only where git ignores them
+            agents.private_output(out, agents.RESULT_FILES)  # inside a git checkout, results go only where git ignores them
         if out is None or not out.exists():
             # A new folder has nothing to recover: check the whole command before making it.
             args.cases_given = suites.find_cases(args.cases)

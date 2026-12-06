@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scorers
 import suite as suites
 import versions as vs
+import agents
 from agents import SHELL, TERMINAL, agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl, write_text
 from versions import cc
 from scorers import med, pct
@@ -657,6 +658,8 @@ def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline
     already, any other caller takes it or stops."""
     out = Path(out)
     if extra_report:
+        # The report quotes answers: a new file only, outside the configured plugin checkouts, and
+        # anywhere else only where git would not commit it and an install would not copy it.
         extra_report = Path(extra_report).absolute()
         real = extra_report.parent.resolve() / extra_report.name
         tops = {top for value in cc.read_keys("ATLAS_COMPOUND_REPO") for top in (
@@ -665,6 +668,10 @@ def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline
         if os.path.lexists(extra_report) or any(real.is_relative_to(top) for top in tops) or cc.main_checkout(near) in tops:
             raise ValueError(f"--report {extra_report}: name a new file outside the configured plugin checkouts (a file "
                              "there could be overwritten or committed)")
+        try:
+            agents.private_output(extra_report)
+        except cc.ConfigError as exc:
+            raise ValueError(f"--report {extra_report}: {exc}") from None
     with (out / ".lock").open("a") as lock:
         if not final:
             try:
