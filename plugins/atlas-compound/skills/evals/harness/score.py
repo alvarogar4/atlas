@@ -387,7 +387,7 @@ def judge_command(judge, prompt, output, settings):
 
 def judge_vote(judge, prompt, env, settings, journal):
     """One vote, from an empty folder in the run's work area. The judge runs like a trial's agent:
-    in the journal while it runs, and under a watcher that ends it with the scoring."""
+    in the journal while it runs, in a process group that ends with its vote."""
     import run as harness
     work = journal.work
     scratch = Path(tempfile.mkdtemp(prefix="judge-", dir=work))

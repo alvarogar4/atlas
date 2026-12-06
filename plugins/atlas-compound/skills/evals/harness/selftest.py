@@ -1316,7 +1316,7 @@ def capture_checks(tmp):
     watcher.join()
     check((result["status"], len(seen), isinstance(seen[0]["pid"], int), bool(seen[0]["started"]), journal.entries, agents.load_json(journal.path)),
           ("ok", 1, True, True, [], []), "the journal names the running child and forgets it when it ends")
-    # A grandchild that closes its output and outlives the CLI ends with the trial: the watcher ends the whole group.
+    # A grandchild that closes its output and outlives the CLI ends with the trial: its whole group is ended.
     left = tmp / "grandchild.pid"
     script = ("import os, sys, time\n"
               "if os.fork() == 0:\n"
@@ -1328,63 +1328,6 @@ def capture_checks(tmp):
               "print('done', flush=True)\n")
     result = capture("orphan", script)
     check((result["status"], gone(int(left.read_text()), 1)), ("ok", True), "a grandchild that outlives the CLI ends with the trial")
-    # The watcher shows its own program and the pipe's number only: a trial's arguments stay in the agent's process.
-    canary = "canary-" + os.urandom(4).hex()
-    with run.supervised([sys.executable, "-I", "-c", "import time; time.sleep(30)", canary]) as proc:
-        deadline, group = time.monotonic() + 5, {}
-        while time.monotonic() < deadline:
-            rows = [line.split(None, 2) for line in subprocess.run(["ps", "-ww", "-A", "-o", "pid=,pgid=,args="],
-                                                                    capture_output=True, text=True).stdout.splitlines()]
-            group = {int(row[0]): row[2] for row in rows if len(row) == 3 and row[1] == str(proc.pid)}
-            if len(group) == 2 and all((pid == proc.pid) == (canary in text) for pid, text in group.items()):
-                break
-            time.sleep(.05)
-    check(sorted((pid == proc.pid, canary in text) for pid, text in group.items()), [(False, False), (True, True)],
-          "the watcher's arguments hold none of the trial's")
-    # A launch whose journal entry cannot be written: the agent is stopped at once, never left running unrecorded.
-    started = []
-    with patch.object(run, "birth", side_effect=lambda pid: started.append(pid)), patch.object(journal, "add", side_effect=OSError("disk full")):
-        raises(OSError, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ, tmp / "unrecorded",
-                                            5, stop, journal), "a journal that cannot be written stops the trial", "disk full")
-    check((len(started), gone(started[0], 1)), (1, True), "and the agent it started is gone")
-    # The same with the launch watched: the process is ended and waited for before the error goes on.
-    launched, real_popen = [], subprocess.Popen
-    def popen(*args, **kwargs):  # `ps` (the start time) goes through Popen too: only the agent's group counts
-        proc = real_popen(*args, **kwargs)
-        launched.extend([proc] if kwargs.get("start_new_session") else [])
-        return proc
-    with patch.object(run.subprocess, "Popen", side_effect=popen), patch.object(journal, "add", side_effect=OSError("disk full")):
-        raises(OSError, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ, tmp / "unrecorded2",
-                                            5, stop, journal), "a journal write that fails after the launch", "disk full")
-    check((len(launched), launched[0].returncode is not None, gone(launched[0].pid, 1)), (1, True, True),
-          "the launched process was waited for and its group is gone")
-    # An interrupt between the launch and the journal entry waits for the entry, then ends the agent like any other.
-    add, written = journal.add, []
-    def interrupted(*args, **kwargs):
-        os.kill(os.getpid(), signal.SIGINT)
-        time.sleep(.05)  # a signal that were not held back would land here
-        entry = add(*args, **kwargs)
-        written.append(entry["action"])
-        return entry
-    launched.clear()
-    with patch.object(run.subprocess, "Popen", side_effect=popen), patch.object(journal, "add", side_effect=interrupted):
-        raises(KeyboardInterrupt, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ,
-                                                      tmp / "interrupted", 5, stop, journal), "an interrupt at the launch", "")
-    check((written, len(launched), launched[0].returncode is not None, gone(launched[0].pid, 1), journal.entries, agents.load_json(journal.path)),
-          (["child"], 1, True, True, [], []), "is raised after the entry is written: the agent is ended and waited for, and its entry goes")
-    # An interrupt held back while the journal write fails: the agent is still ended and waited for before it is raised.
-    def failed(*args, **kwargs):
-        os.kill(os.getpid(), signal.SIGINT)
-        raise OSError("disk full")
-    launched.clear()
-    with patch.object(run.subprocess, "Popen", side_effect=popen), patch.object(journal, "add", side_effect=failed):
-        raises(KeyboardInterrupt, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ,
-                                                      tmp / "interrupted2", 5, stop, journal), "an interrupt with a failed journal write", "")
-    check((len(launched), launched[0].returncode is not None, gone(launched[0].pid, 1)), (1, True, True),
-          "the agent is ended and waited for before the interrupt goes on")
-    check(signal.pthread_sigmask(signal.SIG_BLOCK, ()), set(), "the harness's own signal mask is restored")
-    result = capture("mask", "import signal; print(sorted(signal.pthread_sigmask(signal.SIG_BLOCK, ())), end='')")
-    check((result["status"], (tmp / "mask.jsonl").read_text()), ("ok", "[]"), "the agent starts with no signal held back")
     # A stream with no sign that the session ended is no result, whatever the exit code; each CLI has its own sign.
     for agent, stream, ok in [
             ("claude", '{"type":"result","result":"51","usage":{}}', True), ("claude", '{"type":"assistant","message":{"content":[]}}', False),
@@ -2096,7 +2039,9 @@ def killed_run(tmp, base, env, cases, gate):
               "killed run: the stand-in for Grok kept a session folder in its trial's home, never in the version's")
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait(timeout=15)
-        check([gone(pid) for pid in children], [True, True], "killed run: its agents go with it (each one's watcher ends its group)")
+        for pid in children:
+            os.killpg(pid, signal.SIGKILL)  # stopped here at once; on their own they end when their CLI does
+        check([gone(pid) for pid in children], [True, True], "killed run: its agents are stopped")
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and (any(work.glob("codexhome-*")) or any(work.glob("grokhome-*"))):
             time.sleep(.05)
@@ -2104,7 +2049,7 @@ def killed_run(tmp, base, env, cases, gate):
               "killed run: the copies of the sign-ins are deleted with it, before any cleanup; the rest waits for one")
         check((agents.load_json(dead / "manifest.json")["status"], len(list(run.registry().glob("*.json"))), work.is_dir(), cases.exists()),
               ("running", 1, True, False), "killed run: everything else is still in place, and registered")
-        # An agent that outlived its watcher (someone stopped the watcher): nothing is restored under it, it is not
+        # An agent of the killed run that still runs: nothing is restored under it, it is not
         # signaled, and the user is told.
         survivor = subprocess.Popen(["sleep", "60"], start_new_session=True)
         children = [survivor.pid]

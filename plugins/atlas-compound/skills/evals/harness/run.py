@@ -175,7 +175,7 @@ def erase(path):
 
 HOMES = ("codexhome-*", "grokhome-*")  # the Codex and Grok homes of a work area: they hold copied credentials
 # Deletes a work area's copied credentials once the harness is gone, a `kill -9` included: it waits on
-# a pipe whose only write end the harness holds, like an agent's watcher. The journal undoes the rest.
+# a pipe whose only write end the harness holds. The journal undoes the rest.
 SWEEP = """import os, shutil, sys
 from pathlib import Path
 while os.read(int(sys.argv[1]), 1):
@@ -545,129 +545,57 @@ def grok_names(plugin, off):
     return sorted({plugin, *(i.split("@")[0] for i in off)})
 
 
-# How an agent or a judge starts: in a process group of its own, through this short Python program.
-# It forks a watcher, then becomes the agent. The watcher waits on a pipe whose only write end the
-# harness holds, and kills the group when that end closes: when the trial ends (a grandchild that
-# outlived the agent's CLI goes with it), and when the harness dies, a `kill -9` included. The
-# watcher starts WATCH, so its arguments are that program and the pipe's number, none of the trial's.
-WATCH = """import os, signal, sys
-fd = int(sys.argv[1])
-while os.read(fd, 1):
-    pass
-os.killpg(0, signal.SIGKILL)
-"""
-GUARD = """import os, signal, sys
-signal.pthread_sigmask(signal.SIG_SETMASK, ())  # the harness blocks a few signals while it starts this
-fd = int(sys.argv[1])
-if os.fork() == 0:
-    try:
-        null = os.open(os.devnull, os.O_RDWR)
-        for n in (0, 1, 2):
-            os.dup2(null, n)
-        try:
-            os.execv(sys.executable, [sys.executable, "-I", "-S", "-c", WATCH, str(fd)])
-        except OSError:
-            pass
-        while os.read(fd, 1):
-            pass
-        os.killpg(0, signal.SIGKILL)
-    finally:
-        os._exit(0)
-os.close(fd)
-try:
-    os.execvp(sys.argv[2], sys.argv[2:])
-except OSError as exc:
-    sys.stderr.write(f"{sys.argv[2]}: {exc.strerror}\\n")
-    os._exit(127)
-""".replace("WATCH", repr(WATCH))
-GONE = 5  # seconds the harness waits for an agent's group to be gone at the end of its trial
-HELD = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}  # held back from the start to the journal entry
+GONE = 5  # seconds an agent's group gets to end after SIGTERM, before SIGKILL
 
 
 @contextlib.contextmanager
 def supervised(argv, journal=None, path=None, **popen):
-    """Start `argv` under GUARD, in a group of its own, and write it in the journal, in one scope:
-    whatever fails or stops the harness from the start on (the journal write, an interrupt), the
-    group is ended (the watcher's pipe is closed) and waited for before the error goes on. The
-    signals in HELD wait until the entry is written, so none lands between the two, and again
-    while the group is ended on the way out; the guard clears the mask the agent would inherit.
-    On the way out the journal entry goes."""
-    lifeline, held = os.pipe()  # neither end is inherited: the guard gets `lifeline` by pass_fds
-    proc = child = None
-    mask = signal.pthread_sigmask(signal.SIG_BLOCK, HELD)
+    """Start `argv` in a process group of its own, written in the journal while it runs. However
+    the scope ends, the whole group is ended on the way out (stop_group): a grandchild that
+    outlived the agent's CLI (an MCP server) goes with it. Then the journal entry goes."""
+    proc = subprocess.Popen([str(a) for a in argv], start_new_session=True, **popen)
+    child = None
     try:
-        try:
-            proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", GUARD, str(lifeline), *map(str, argv)],
-                                    start_new_session=True, pass_fds=(lifeline,), **popen)
-        finally:
-            os.close(lifeline)
         child = journal.add("child", path=path, pid=proc.pid, started=birth(proc.pid)) if journal else None
-        signal.pthread_sigmask(signal.SIG_SETMASK, mask)  # a signal held back is raised here, inside the scope
         yield proc
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, HELD)
         try:
-            os.close(held)
-            if proc is not None:
-                end_group(proc)
+            stop_group(proc)
         finally:
-            try:
-                if child:
-                    journal.drop(child)
-            finally:
-                signal.pthread_sigmask(signal.SIG_SETMASK, mask)  # a signal held back is raised here, after the cleanup
-
-
-def end_group(proc):
-    """Wait for a group whose watcher was told to end it; kill it when the watcher did not. The
-    watcher is a member, so the group id is not reused while one of its processes is left."""
-    proc.poll()
-    deadline = time.monotonic() + GONE
-    try:
-        while time.monotonic() < deadline:
-            os.killpg(proc.pid, 0)
-            time.sleep(.02)
-        os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    except PermissionError:
-        pass  # a sandbox that hides a vanished group
-    proc.wait()
+            if child:
+                journal.drop(child)
 
 
 def stop_group(proc):
+    """End a process group: SIGTERM, up to GONE seconds for it to go, then SIGKILL; reap the leader."""
     try:
         os.killpg(proc.pid, signal.SIGTERM)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + GONE
         while time.monotonic() < deadline:
             proc.poll()
-            try:
-                os.killpg(proc.pid, 0)
-            except PermissionError:
-                # A sandbox may hide a vanished group. Still attempt escalation at the deadline.
-                pass
+            os.killpg(proc.pid, 0)
             time.sleep(.05)
         os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    except PermissionError:
-        if proc.poll() is None:
-            raise
+    except (ProcessLookupError, PermissionError):
+        pass  # the group is gone (a sandbox may answer PermissionError for a vanished group)
     proc.wait()
 
 
 def capture(argv, cwd, env, base, timeout, stop, journal=None):
     """A silent child, partial line or grandchild holding stdout must still time out. The child is
-    written in the journal while it runs, and runs under a watcher (supervised): its whole group
-    ends with the trial, and with the harness if the harness is killed."""
+    written in the journal while it runs, and runs in a group of its own (supervised): the whole
+    group ends with the trial. A CLI that is not installed is an error with exit code 127."""
     start = time.monotonic()
     expired = False
     rc = -1
     with artifact(base, ".jsonl").open("wb") as raw, artifact(base, ".times").open("w") as times, (
             artifact(base, ".stderr").open("wb")) as err:
-        with supervised(argv, journal, base, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                        stderr=err) as proc, proc.stdout, selectors.DefaultSelector() as poll:
-            try:
+        if shutil.which(str(argv[0]), path=env.get("PATH")) is None:
+            err.write(f"{argv[0]}: command not found\n".encode())
+            rc = 127
+        else:
+            with supervised(argv, journal, base, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=err) as proc, proc.stdout, selectors.DefaultSelector() as poll:
                 poll.register(proc.stdout, selectors.EVENT_READ)
                 pending = b""
                 while poll.get_map() or proc.poll() is None:
@@ -691,9 +619,6 @@ def capture(argv, cwd, env, base, timeout, stop, journal=None):
                 if pending and pending != b"\n":
                     times.write(f"{offset:.2f}\n")
                 rc = proc.wait()
-            except BaseException:
-                stop_group(proc)
-                raise
     elapsed = time.monotonic() - start
     with artifact(base, ".stderr").open("rb") as err, artifact(base, ".jsonl").open("rb") as raw:
         quota = any(QUOTA.search(line) for stream in (err, raw) for line in stream)
