@@ -46,7 +46,7 @@ echo '{"result":"'$w'","session_id":"s","is_error":false,"subtype":"success"}'
   fs.writeFileSync(path.join(repo, "a.txt"), "a\n");
   git("add", ".");
   git("commit", "-qm", "init");
-  env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: tmp, ATLAS_CONFIG: path.join(tmp, "none") };
+  env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: tmp };
   process.env.PATH = env.PATH; // the adapters' own calls (Codex's server list) reach the fake too
 });
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));

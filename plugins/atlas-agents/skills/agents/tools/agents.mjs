@@ -10,7 +10,7 @@ import { SCHEMA_FILE, describe, reviewContext, reviewPrompt, reviewTarget, valid
 
 const SELF = import.meta.path;
 const BIN = { codex: "codex", claude: "claude", grok: "grok", agy: "agy" };
-const USE = { review: "REVIEW", "adversarial-review": "REVIEW", task: "TASK" };
+const LAUNCH = ["review", "adversarial-review", "task"];
 const CAP = { agy: 100 * 1024 }; // agy takes its prompt as one argument; Linux caps one argument at 128 KiB
 const RUN = ["agent", "model", "effort", "cwd", "timeout"];
 const SPEC = {
@@ -52,20 +52,6 @@ export function parseArgs(argv, spec) {
     if (key === "focus") (opts.focus ??= []).push(v); else opts[key] = v;
   }
   return { opts, rest };
-}
-
-// A config key: the environment first, then the last line that sets it in the Atlas config file.
-export function configKey(key) {
-  if (process.env[key]) return process.env[key];
-  const cfg = process.env.ATLAS_CONFIG || path.join(os.homedir(), ".config/atlas/.env");
-  let value;
-  try {
-    for (const line of fs.readFileSync(cfg, "utf8").split("\n")) {
-      const m = line.match(new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`));
-      if (m) value = m[1].replace(/^(["'])(.*)\1$/, "$2");
-    }
-  } catch {}
-  return value || undefined;
 }
 
 // Jobs live outside the repository, one private folder per workspace. Per job: <id>.json (written by the
@@ -189,11 +175,10 @@ async function launch(cmd, opts, rest) {
 
   const jobs = requests.map((r, n) => {
     const id = `${r.agent}-${Date.now().toString(36)}${n}${crypto.randomBytes(2).toString("hex")}`;
-    const key = `ATLAS_AGENTS_${r.agent.toUpperCase()}_${USE[cmd]}`;
     if (r.prompt) fs.writeFileSync(file(dir, id, "prompt"), r.prompt);
     const job = { id, batch, agent: r.agent, kind: cmd, status: "queued", created: new Date().toISOString(), cwd, timeout,
       label: r.focus || (cmd === "task" ? r.prompt.slice(0, 80) : describe(r.target)),
-      request: { model: opts.model ?? configKey(`${key}_MODEL`), effort: opts.effort ?? configKey(`${key}_EFFORT`),
+      request: { model: opts.model, effort: opts.effort,
         write: r.write, resume: r.resume, native: r.native, target: r.target, schema: r.schema } };
     writeJob(dir, job);
     spawn(process.execPath, [...BUN, SELF, "_worker", dir, id], { cwd, detached: true, stdio: "ignore" }).unref();
@@ -299,8 +284,8 @@ export function parseReview(text) {
 
 function render(dir, job) {
   const r = job.result ?? {}, q = job.request ?? {};
-  const model = r.model ?? (q.model ? `${q.model} (requested)` : r.configModel ? `${r.configModel} (from config)` : "agent default");
-  const effort = q.effort ? `${q.effort} (requested)` : r.configEffort ? `${r.configEffort} (from config)` : "agent default";
+  const model = r.model ?? (q.model ? `${q.model} (requested)` : r.configModel ? `${r.configModel} (agent config)` : "agent default");
+  const effort = q.effort ? `${q.effort} (requested)` : r.configEffort ? `${r.configEffort} (agent config)` : "agent default";
   const head = [`[${job.status.toUpperCase()}] ${job.id}  ${job.agent} ${job.kind}: ${job.label}`,
     `model ${model} · effort ${effort} · ${job.version || "version unknown"} · started ${clock(job.created)}${took(job) ? ` · took ${took(job)}` : ""}`];
   if (r.sessionId) head.push(`session ${r.sessionId} · open it: ${AGENTS[job.agent].resume(r.sessionId)}`);
@@ -373,7 +358,7 @@ async function main(argv) {
   if (cmd === "_worker") return worker(args[0], args[1]).catch((e) => crashed(args[0], args[1], e));
   if (!SPEC[cmd]) { console.log(USAGE); return cmd && cmd !== "help" ? 2 : 0; }
   const { opts, rest } = parseArgs(args, SPEC[cmd]);
-  if (USE[cmd]) return launch(cmd, opts, rest);
+  if (LAUNCH.includes(cmd)) return launch(cmd, opts, rest);
   if (cmd === "status") return status(opts, rest);
   if (cmd === "result") return result(opts, rest);
   if (cmd === "cancel") return cancel(opts, rest);

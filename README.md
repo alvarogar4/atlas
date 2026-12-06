@@ -73,7 +73,6 @@ Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. 
 | `ATLAS_PATH_<NAME>` | A folder to treat as a project: work from it and Atlas uses that project. It is also the project's root when the brain has no `projects/<name>/` folder. `<NAME>` is the project name in upper case, with `-` written as `_` |
 | `ATLAS_QMD_CMD` | The absolute path of the [QMD](https://github.com/tobi/qmd) executable. Atlas uses QMD only when this is set |
 | `ATLAS_QMD_REFRESH` | `1` lets Atlas refresh QMD's index with `qmd update` |
-| `ATLAS_AGENTS_<AGENT>_<REVIEW\|TASK>_MODEL`, `..._EFFORT` | The model and effort `atlas-agents` passes to an agent (`CODEX`, `CLAUDE`, `GROK`, `AGY`) for reviews or tasks. Unset, the agent's own config decides |
 | `ATLAS_OBSIDIAN_CMD` | The Obsidian CLI, for links, tags and search through the running app. Unset, Atlas looks for `obsidian` on the `PATH` |
 
 A skill uses an exported variable of the same name (`ATLAS_BRAIN_PATH`, an `ATLAS_PATH_<NAME>` key) before the file, and the QMD refresh hook reads the file only. `ATLAS_PATH_<NAME>` may be on several lines, one per folder you work on a project from.

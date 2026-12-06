@@ -25,7 +25,7 @@ Options:
 - `--agent codex,claude,grok,agy`: one or several. Default `codex`; pick one other than yourself.
 - `--focus "<risk>"`, repeatable: one job per focus and agent, in parallel.
 - `--base <ref>`, `--scope auto|working-tree|branch`.
-- `--model`, `--effort`: passed as written, so use that agent's names (`models`). `--model` takes one agent. Defaults: `ATLAS_AGENTS_<AGENT>_<REVIEW|TASK>_MODEL` and `_EFFORT` in `~/.config/atlas/.env`, then the agent's config.
+- `--model`, `--effort`: passed as written, so use that agent's names (`models`). `--model` takes one agent. Unset, the agent's own config decides.
 - `--write`: full access, no permission prompts. Without it the agent runs read-only, and reviews always do.
 - `--resume <session>`, `--resume-last`, `--prompt-file <file>`, `--background`, `--timeout <minutes>` (default 90), `--cwd <dir>`.
 
@@ -36,7 +36,7 @@ Options:
 
 ## Reading a result
 
-Each result opens with its status, then the model and effort ("requested" or "from config" when the agent does not report them), the CLI version, the time taken and the session to reopen.
+Each result opens with its status, then the model and effort ("requested" or "agent config" when the agent does not report them), the CLI version, the time taken and the session to reopen.
 
 - `FAILED` and `CANCELLED` are never a pass: the line under the header says why. On `quota` or `auth`, run it on another agent.
 - Findings are another model's claims. Check each against the code and give the user your verdict on each.

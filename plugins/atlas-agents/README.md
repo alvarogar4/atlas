@@ -31,5 +31,3 @@ Jobs live in `~/.local/state/atlas-agents/`, one folder per repository: the prom
 Nothing else from Atlas. It calls the agents you have installed.
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
-
-Configuration: https://github.com/alvarogar4/atlas#configuration
