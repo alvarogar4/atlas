@@ -93,7 +93,7 @@ fail() { echo "FAIL $1"; status=1; }
 for f in "$root"/plugins/*/skills/*/SKILL.md "$root"/plugins/*/examples/*/skills/*/SKILL.md; do
   [ -f "$f" ] || continue
   n=$((n+1)); rel="${f#"$root"/}"; skill="$(basename "$(dirname "$f")")"
-  key="${rel#plugins/}"; key="${key%/SKILL.md}"; key="${key/\/skills\//\/}"; seen="$seen$key "; names="$names$skill
+  key="${rel#plugins/}"; key="${key%/SKILL.md}"; key="${key%%/skills/*}/${key##*/skills/}"; seen="$seen$key "; names="$names$skill
 "
 
   levels="$(grep -nE '^\*\*Brain level: (project|lookup|none)\.\*\*' "$f" || true)"
