@@ -25,7 +25,6 @@ Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
 
 Nothing here talks to the network. Standard library only, Python 3.13, through the launcher (`python.sh` beside this file).
 """
-import fcntl
 import hashlib
 import json
 import os
@@ -53,34 +52,24 @@ class ConfigError(Exception):
 
 
 def config_path() -> Path:
-    """The config file. An ATLAS_CONFIG that does not start with `/` is refused, a literal `~`
-    included: a relative path would name another file in every folder, and the log hook ignores
-    both."""
+    """The config file: ATLAS_CONFIG, an absolute path as the log hook reads it, else ~/.config/atlas/.env."""
     raw = os.environ.get("ATLAS_CONFIG")
     if raw and not raw.startswith("/"):
         raise ConfigError(f"ATLAS_CONFIG={raw!r}: use an absolute path")
     return Path(raw) if raw else Path.home() / ".config" / "atlas" / ".env"
 
 
-def _raw(path: Path) -> list:
-    """The file's lines as bytes, without their line feed, or [] when there is no file. A file
-    that exists and cannot be read is an error: nobody knows what it says, so nothing may fall
-    back to a default or to an exported variable."""
+def _lines(path: Path) -> list:
+    """The file's lines, or [] when there is no file. A file that cannot be read is an error, so
+    nothing falls back to a default or to an exported variable. Bytes that are not UTF-8 come back
+    as they were when the file is written again."""
     try:
-        data = path.read_bytes()
+        text = path.read_bytes().decode("utf-8", "surrogateescape")
     except FileNotFoundError:
         return []
     except OSError as exc:
         raise ConfigError(f"CONFIG NOT READABLE: {path}: {exc.strerror}") from exc
-    lines = data.split(b"\n")
-    if lines and lines[-1] == b"":
-        lines.pop()
-    return lines
-
-
-def _text(raw: bytes) -> str:
-    """One line as text, for matching: no carriage return."""
-    return raw.decode("utf-8", errors="replace").rstrip("\r")
+    return text.split("\n")[:-1] if text.endswith("\n") else text.split("\n") if text else []
 
 
 def _pattern(name: str):
@@ -102,7 +91,7 @@ def _value(raw: str) -> str:
 def _assigned(name: str, path: Path) -> list:
     """Every value the file assigns to one key, in file order, empty ones included."""
     pattern = _pattern(name)
-    matches = (pattern.match(_text(raw)) for raw in _raw(path or config_path()))
+    matches = (pattern.match(line) for line in _lines(path or config_path()))
     return [_value(m.group(1)) for m in matches if m]
 
 
@@ -112,7 +101,7 @@ def read_keys(name: str, env: bool = True, path: Path = None) -> list:
     known to be readable."""
     _pattern(name)
     if env and os.environ.get(name):
-        _raw(path or config_path())
+        _lines(path or config_path())
         return [_value(os.environ[name])]
     return [v for v in _assigned(name, path) if v]
 
@@ -121,43 +110,37 @@ def read_key(name: str, env: bool = True, path: Path = None):
     """The value of one key, or None. The last line wins, so a later empty line switches the key off."""
     _pattern(name)
     if env and os.environ.get(name):
-        _raw(path or config_path())
+        _lines(path or config_path())
         return _value(os.environ[name])
     values = _assigned(name, path)
     return (values[-1] or None) if values else None
 
 
-def _rewrite(path: Path, change) -> object:
-    """Read the config, let `change(lines)` return (new lines, result), and put the new file in
-    place in one rename, under a lock, so two writers never lose each other's line and a kill
-    never leaves half a file. A config that is a link keeps being one: its target is rewritten.
-    Lines that do not change keep their bytes."""
-    path = path or config_path()
-    if path.is_symlink():
-        path = path.resolve()
+def _replace(path: Path, text: str) -> None:
+    """Write a file in one rename, keeping its mode (0600 for a new one): a kill never leaves half
+    a file. A file that is a link keeps being one: its target is rewritten."""
+    path = path.resolve()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    lock = os.open(path.parent, os.O_RDONLY)
+    mode = stat.S_IMODE(os.stat(path).st_mode) if path.exists() else 0o600
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        lines = _raw(path)
-        new, result = change(lines)
-        if new is None or new == lines:
-            return result
-        mode = stat.S_IMODE(os.stat(path).st_mode) if path.exists() else 0o600
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".env.")
-        try:
-            with os.fdopen(fd, "wb") as out:
-                out.write(b"".join(line + b"\n" for line in new))
-                out.flush()
-                os.fsync(out.fileno())
-            os.chmod(tmp, mode)
-            os.replace(tmp, path)
-        finally:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-        return result
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as out:
+            out.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
     finally:
-        os.close(lock)
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def _rewrite(path: Path, change) -> object:
+    """Read the config, let `change(lines)` return (new lines, result), and write the new lines."""
+    path = path or config_path()
+    lines = _lines(path)
+    new, result = change(lines)
+    if new is not None and new != lines:
+        _replace(path, "".join(line + "\n" for line in new))
+    return result
 
 
 def write_key(name: str, value: str, add: bool = False, path: Path = None) -> Path:
@@ -170,20 +153,17 @@ def write_key(name: str, value: str, add: bool = False, path: Path = None) -> Pa
     path = path or config_path()
 
     def change(lines):
-        end = b"\r" if lines and all(line.endswith(b"\r") for line in lines) else b""
-        new = f"{name}={value}".encode("utf-8") + end
-        hits = [i for i, raw in enumerate(lines) if pattern.match(_text(raw))]
+        new = f"{name}={value}"
+        hits = [i for i, line in enumerate(lines) if pattern.match(line)]
         if add:
-            if any(_value(pattern.match(_text(lines[i])).group(1)) == _value(value) for i in hits):
+            if any(_value(pattern.match(lines[i]).group(1)) == _value(value) for i in hits):
                 return None, path
             return lines + [new], path
         if not hits:
             return lines + [new], path
-        first = lines[hits[0]]
-        lead = b""
-        if re.match(r"\s*export\s", _text(first)):  # a file that is also sourced by a shell keeps its export
-            lead = b"export "
-        return [lead + new if i == hits[0] else raw for i, raw in enumerate(lines) if i == hits[0] or i not in hits], path
+        if re.match(r"\s*export\s", lines[hits[0]]):  # a file that is also sourced by a shell keeps its export
+            new = "export " + new
+        return [new if i == hits[0] else line for i, line in enumerate(lines) if i == hits[0] or i not in hits], path
 
     return _rewrite(path, change)
 
@@ -193,10 +173,10 @@ def remove_key(name: str, value: str = None, path: Path = None) -> int:
     pattern = _pattern(name)
 
     def change(lines):
-        def goes(raw):
-            m = pattern.match(_text(raw))
+        def goes(line):
+            m = pattern.match(line)
             return bool(m) and (value is None or _value(m.group(1)) == _value(value))
-        kept = [raw for raw in lines if not goes(raw)]
+        kept = [line for line in lines if not goes(line)]
         return kept, len(lines) - len(kept)
 
     return _rewrite(path, change)
@@ -221,43 +201,27 @@ def machine_id() -> str:
     digits, made the first time it is needed and kept in <state folder>/machine-id. Random, so it
     says nothing about the machine or its owner; in the state folder, so a data folder that several
     machines share never shares it. Two processes that make it at once agree: each writes a file of
-    its own and links it in place, and the one that finds a file there reads that one. A file that
-    is not a regular file holding one tag is never replaced, and nothing falls back to the host
-    name: the tools stop and the hook logs nothing."""
+    its own and links it in place, and the first link wins. A file that holds no tag stops the
+    tools, and the hook logs nothing."""
     path = state_dir() / MACHINE_ID
-    for _ in range(2):
-        try:
-            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)  # a named pipe there must not stall the hook
-        except FileNotFoundError:
+    try:
+        if not path.exists():
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            mine = path.with_name(f".{MACHINE_ID}.{os.getpid()}.{secrets.token_hex(4)}")
+            with open(os.open(mine, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="ascii") as out:
+                out.write(f"machine-{secrets.token_hex(4)}\n")
             try:
-                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                mine = path.with_name(f".{MACHINE_ID}.{os.getpid()}.{secrets.token_hex(4)}")
-                fd = os.open(mine, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-                try:
-                    os.write(fd, f"machine-{secrets.token_hex(4)}\n".encode())
-                finally:
-                    os.close(fd)
-                try:
-                    os.link(mine, path)
-                except FileExistsError:
-                    pass  # another process made it first: its tag is the one
-                finally:
-                    os.unlink(mine)
-            except OSError as exc:
-                raise ConfigError(f"{path} could not be made: {exc.strerror}. Set ATLAS_MACHINE, or make the folder writable") from None
-            continue
-        except OSError as exc:
-            raise ConfigError(f"{path}: {exc.strerror}") from None
-        try:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise ConfigError(f"{path} is not a regular file: remove it (a new tag is made), or set ATLAS_MACHINE")
-            tag = os.read(fd, 64).decode("ascii", "replace").strip()
-        finally:
-            os.close(fd)
-        if not MACHINE.match(tag):
-            raise ConfigError(f"{path} holds no machine tag: remove it (a new tag is made), or set ATLAS_MACHINE")
-        return tag
-    raise ConfigError(f"{path} could not be made")
+                os.link(mine, path)
+            except FileExistsError:
+                pass  # another process made it first: its tag is the one
+            finally:
+                os.unlink(mine)
+        tag = path.read_text(encoding="ascii", errors="replace").strip()
+    except OSError as exc:
+        raise ConfigError(f"{path}: {exc.strerror}. Set ATLAS_MACHINE, or make the folder writable") from None
+    if not MACHINE.match(tag):
+        raise ConfigError(f"{path} holds no machine tag: remove it (a new tag is made), or set ATLAS_MACHINE")
+    return tag
 
 
 def machine(env: bool = True, path: Path = None) -> str:
@@ -274,13 +238,8 @@ def machine(env: bool = True, path: Path = None) -> str:
 
 
 def own_machines(env: bool = True, path: Path = None) -> list:
-    """Every tag this machine's records can carry, machine() first: with no ATLAS_MACHINE set, also
-    the one made from the host name, which versions before the machine id wrote under. Readers
-    use it; writers use machine()."""
-    tags = [machine(env, path)]
-    if read_key("ATLAS_MACHINE", env, path) is None and machine_from_hostname() not in tags:
-        tags.append(machine_from_hostname())
-    return tags
+    """The tags this machine's records carry, for the readers: machine() alone."""
+    return [machine(env, path)]
 
 
 # --- plugin sources ----------------------------------------------------------------------
@@ -289,17 +248,12 @@ GIT_PLACE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY
              "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX")
 
 
-# How a pathspec is read: a shell that sets one of these makes a path the tool names match another file, or none.
-GIT_PATHSPEC = ("GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS")
-
-
 def git_env() -> dict:
     """The environment for a git call about a folder: without the variables that point git at
-    another repository (they are set inside a git hook, for one) or change how a path is
-    matched, with git told never to fetch a missing object from a remote (a partial clone would,
-    on a read), and with replacement refs off, so git reads the objects it would send."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE + GIT_PATHSPEC}
-    env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
+    another repository (they are set inside a git hook, for one), and with replacement refs off,
+    so git reads the objects it would send."""
+    env = {k: v for k, v in os.environ.items() if k not in GIT_PLACE}
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
     return env
 
 
@@ -695,14 +649,6 @@ def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
     return folder
 
 
-def _settings_bytes(settings: Path):
-    """A settings file's bytes, or None when there is none."""
-    try:
-        return settings.read_bytes()
-    except FileNotFoundError:
-        return None
-
-
 OUR_STATUS_LINE = re.compile(r'"[^"]*/atlas-compound/(?:[^"/]+/)?scripts/statusline\.sh"')
 
 
@@ -716,11 +662,8 @@ def status_line(on: bool, agent: str = "claude") -> str:
         settings = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
     else:
         settings = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
-    if settings.is_symlink():
-        settings = settings.resolve(strict=True)
     try:
-        before = _settings_bytes(settings)
-        data = json.loads(before.decode("utf-8")) if before is not None else {}
+        data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
     except (OSError, ValueError) as exc:
         raise ConfigError(f"{settings} cannot be read as JSON ({exc}); not changing it")
     if not isinstance(data, dict):
@@ -741,22 +684,7 @@ def status_line(on: bool, agent: str = "claude") -> str:
         data["statusLine"] = wanted
     else:
         del data["statusLine"]
-    settings.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    mode = stat.S_IMODE(os.stat(settings).st_mode) if settings.exists() else 0o600
-    fd, tmp = tempfile.mkstemp(dir=settings.parent, prefix=".settings.")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            out.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        os.chmod(tmp, mode)
-        # The agent writes this file too (a model or a permission changed in a session): a change
-        # made since it was read would be lost by the rename, so it is read again first.
-        if _settings_bytes(settings) != before:
-            raise ConfigError(f"{settings} changed while setup was writing it (the agent or another program saved it): "
-                              "nothing was changed. Run the same command again")
-        os.replace(tmp, settings)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    _replace(settings, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return f"{'set' if on else 'removed'}: {settings}"
 
 
@@ -767,35 +695,26 @@ def safe_name(text: str, limit: int = 64) -> str:
 
 # --- the interpreter of the tools and the log hook ----------------------------------------
 
-PYTHON_VERSION = "3.13"  # the one version the tools and the log hook are tested on (the native hook matches it byte for byte)
-# What makes uv look for an interpreter somewhere else: a working folder's environment, a config
-# file, a preference. The interpreter setup records must not depend on the shell it runs in.
-UV_PLACE = ("VIRTUAL_ENV", "CONDA_PREFIX", "UV_PYTHON", "UV_PYTHON_PREFERENCE", "UV_PYTHON_INSTALL_DIR",
-            "UV_PYTHON_SEARCH_PATH", "UV_MANAGED_PYTHON", "UV_NO_MANAGED_PYTHON", "UV_CONFIG_FILE", "UV_ENV_FILE",
-            "UV_WORKING_DIR", "UV_WORKING_DIRECTORY", "UV_PROJECT", "UV_PROJECT_ENVIRONMENT")
+PYTHON_VERSION = "3.13"  # the one version the tools and the log hook are tested on
+UV_PLACE = ("VIRTUAL_ENV", "CONDA_PREFIX", "UV_PYTHON")  # what makes uv pick the shell's interpreter
 
 
 def _plain_env() -> dict:
-    env = {k: v for k, v in os.environ.items() if k not in UV_PLACE and not k.startswith("PYTHON")}
+    env = {k: v for k, v in os.environ.items() if k not in UV_PLACE}
     env["UV_PYTHON_DOWNLOADS"] = "never"  # finding one never fetches one
     return env
 
 
 def python_problem(value: str):
-    """Why `value` cannot be ATLAS_COMPOUND_PYTHON, or None: an absolute path to a regular,
-    executable file (links followed) that runs, from /, as Python 3.13."""
+    """Why `value` cannot be ATLAS_COMPOUND_PYTHON, or None: an absolute path that runs, from /,
+    as Python 3.13. Setup checks it once, when it records one."""
     if not value.startswith("/"):
         return "use an absolute path"
-    real = os.path.realpath(value)
-    try:
-        info = os.stat(real)
-    except OSError:
-        return "there is no such file"
-    if not stat.S_ISREG(info.st_mode) or not os.access(real, os.X_OK):
-        return "it is not an executable file"
     try:
         out = subprocess.run([value, "-I", "-S", "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], cwd="/",
                              env=_plain_env(), capture_output=True, text=True, timeout=20)
+    except FileNotFoundError:
+        return "there is no such file"
     except (OSError, subprocess.SubprocessError) as exc:
         return f"it does not run ({exc.__class__.__name__})"
     version = out.stdout.strip() if out.returncode == 0 else ""

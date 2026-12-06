@@ -3,14 +3,11 @@
 #
 #   sh python.sh <tool.py> [arguments...]
 #
-# The tool gets Python 3.13 and nothing from the folder you are in: no virtual environment, no
-# .python-version or uv.toml there picks the interpreter, and -I keeps that folder's modules and
-# the PYTHON* variables out. The interpreter is the one ATLAS_COMPOUND_PYTHON names in the Atlas
-# config (setup records it) while it still runs as 3.13, else the uv-managed Python 3.13 that uv
-# finds when it starts from /. The tool itself still runs in your folder, so a relative path in its
-# arguments keeps its meaning.
-unset VIRTUAL_ENV CONDA_PREFIX UV_PYTHON UV_PYTHON_PREFERENCE UV_PYTHON_INSTALL_DIR UV_PYTHON_SEARCH_PATH \
-  UV_MANAGED_PYTHON UV_NO_MANAGED_PYTHON UV_CONFIG_FILE UV_ENV_FILE UV_WORKING_DIR UV_WORKING_DIRECTORY
+# The interpreter is the one ATLAS_COMPOUND_PYTHON names in the Atlas config (setup records it),
+# else the uv-managed Python 3.13 that uv finds when it starts from /, and -I keeps the modules of
+# the folder you are in and the PYTHON* variables out. The tool itself still runs in your folder,
+# so a relative path in its arguments keeps its meaning.
+unset VIRTUAL_ENV CONDA_PREFIX UV_PYTHON
 [ $# -ge 1 ] || { echo "usage: sh python.sh <tool.py> [arguments...]" >&2; exit 2; }
 
 # The value of ATLAS_COMPOUND_PYTHON as compound_config.py reads it: `export` and spaces around
@@ -33,12 +30,6 @@ if [ -n "$cfg" ] && [ -f "$cfg" ] && [ -r "$cfg" ]; then
   done < "$cfg"
 fi
 case "$py" in /*) [ -f "$py" ] && [ -x "$py" ] || py= ;; *) py= ;; esac
-# A recorded interpreter that no longer runs as 3.13 (a link moved to another version, the file
-# replaced) is passed over, and setup's `show` names it as a python_problem.
-if [ -n "$py" ] && ! (cd / && "$py" -I -S -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))' </dev/null >/dev/null 2>&1); then
-  echo "atlas-compound: ATLAS_COMPOUND_PYTHON does not run as Python 3.13, so uv's Python 3.13 runs this; record one again with setup's Python step." >&2
-  py=
-fi
 
 if [ -z "$py" ]; then
   uv=$(command -v uv 2>/dev/null) || {
