@@ -728,3 +728,14 @@ describe("the copies of the plugin an agent runs", () => {
     }
   }, 60_000);
 });
+
+describe("JSON as Python writes it", () => {
+  test("NaN, Infinity and -Infinity read as numbers, outside strings only; anything else as JSON.parse reads it", async () => {
+    const { parsePy } = await import("./pyjson.ts");
+    expect(parsePy('{"a": NaN, "b": [Infinity, -Infinity], "c": "NaN and Infinity", "d": 1.5}')).toEqual({ a: Number.NaN, b: [Infinity, -Infinity], c: "NaN and Infinity", d: 1.5 });
+    expect(parsePy('{"q": "a \\" NaN", "n": NaN}')).toEqual({ q: 'a " NaN', n: Number.NaN });
+    expect(parsePy('{"n": 12}', (_k, v, ctx) => (typeof v === "number" && ctx?.source === "12" ? 99 : v))).toEqual({ n: 99 });
+    expect(() => parsePy("{nan}")).toThrow();
+    expect(() => parsePy('{"a": 1')).toThrow();
+  });
+});
