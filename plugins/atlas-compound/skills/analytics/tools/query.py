@@ -701,10 +701,8 @@ def init_sql(found: dict, rows: dict, since, work: Path, views: list = (), shape
 # --- the views of plugins and your own -----------------------------------------------------
 #
 # A plugin may ship views in <its source>/.compound/views/*.sql, and you may keep your own in
-# compound/views/*.sql beside the Atlas config file. A view file is SQL from a repository: only
-# `CREATE [OR REPLACE] VIEW <name> AS SELECT ...` (or `AS WITH ...`) is loaded, into a schema of
-# the plugin's own (`personal` for yours), after DuckDB is locked. Each view is checked in two
-# throwaway DuckDB runs first, so one that fails is skipped and never stops the query.
+# compound/views/*.sql beside the Atlas config file. Each folder's files run in a schema of the
+# plugin's own (`personal` for yours), after DuckDB is locked, so they read only what is loaded.
 
 LOCK = "SET enable_external_access=false;\n.safe_mode\n"
 # DuckDB 2.0's .safe_mode locks the configuration; an older one (1.3.2) leaves it open, and a
@@ -712,6 +710,9 @@ LOCK = "SET enable_external_access=false;\n.safe_mode\n"
 # lock after LOCK in a throwaway run (probe_lock), and unless it reads `true`, this line closes it
 # for every run after.
 CLOSE = []
+QUERY_SECONDS = 300  # the query's own DuckDB run: past it, DuckDB is stopped (--timeout changes it)
+CHECK_SECONDS = 20   # the run that reads the lock
+NOTES = []           # what was not loaded of the view files, said on stderr
 
 
 def lock() -> str:
@@ -722,316 +723,58 @@ def probe_lock(binary: str, work: Path) -> None:
     """Whether LOCK alone locks the configuration of this DuckDB, asked once per query, views or
     none: `false` adds the line that closes it. No answer stops the query: nothing runs unlocked."""
     token = "atlas-lock-" + secrets.token_hex(8)
-    out, err = check_run(binary, work, LOCK, f"SELECT {lit(token + ' ')} || CAST(current_setting('lock_configuration') AS VARCHAR);\n",
-                         "lock.sql")
+    path = work / "lock.sql"
+    path.write_text(LOCK, encoding="utf-8")
+    try:
+        _, out, err = duckdb([binary, "-init", str(path), "-list", ":memory:"],
+                             f"SELECT {lit(token + ' ')} || CAST(current_setting('lock_configuration') AS VARCHAR);\n", work, CHECK_SECONDS)
+    except subprocess.TimeoutExpired:
+        out, err = "", f"the check took over {CHECK_SECONDS} seconds"
     lines = out.splitlines()
     if f"{token} false" in lines and not CLOSE:
         CLOSE.append("SET lock_configuration=true;\n")
     elif f"{token} true" not in lines and f"{token} false" not in lines:
         raise Stop(f"DuckDB could not be checked before the query, so nothing was queried: {first_line(err)}")
-RESERVED = {"main", "personal", "temp", "system", "information_schema", "pg_catalog", "memory"}  # DuckDB's schemas and catalogs, and yours
-# The names of the built-in tables (init_sql) and views (VIEWS). A view of that name in a plugin's
-# schema would change what every other view of that schema reads by the bare name: DuckDB looks
-# in the view's own schema first. The selftest checks this list against what DuckDB has in `main`.
-BUILT_IN = frozenset(("events", "eval_runs", "eval_trials_all", "eval_pairs_all", "feedback", "plugin_skills")
-                     + tuple(re.findall(r"(?m)^CREATE VIEW (\w+) AS", VIEWS)))
-SCHEMA = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,62}\Z")
-HEAD = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+([A-Za-z_][A-Za-z0-9_]{0,62})\s+AS(?![\w$])", re.I)
-BODY = re.compile(r"(?:SELECT|WITH)(?![\w$])", re.I)
-DOLLAR = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
-VIEW_MAX = 256 * 1024       # bytes read of a view file
-PLACE_FILES = 64            # view files read per folder (a plugin's, or yours), in name order
-PLACE_STATEMENTS = 256      # statements read per folder
-ALL_FILES = 256             # view files read in all
-ALL_STATEMENTS = 1024       # statements read in all
-PLACE_BYTES = 1024 * 1024   # bytes of view files read per folder: each is split in Python, so the bytes cost time too
-ALL_BYTES = 4 * 1024 * 1024  # bytes of view files read in all
-CHECK_SECONDS = 20          # each check run of the views: past it, no view is loaded
-QUERY_SECONDS = 300         # the query's own DuckDB run: past it, DuckDB is stopped (--timeout changes it)
-NOTES = []                  # what was not loaded of the view files, said on stderr
-ACCEPTED = "only `CREATE [OR REPLACE] VIEW <name> AS SELECT ...` (or `AS WITH ...`) is loaded, with <name> one plain name"
 
 
 def note(text: str) -> None:
     NOTES.append(f"query.sh: views: {text}")
 
 
-def word_char(c: str) -> bool:
-    return c.isalnum() or c == "_"
-
-
-def comment_end(text: str, i: int) -> int:
-    """The index after the `*/` that closes the comment opened at `i`, or -1. Comments nest, as in DuckDB."""
-    depth, i = 1, i + 2
-    while i < len(text):
-        if text.startswith("/*", i):
-            depth, i = depth + 1, i + 2
-        elif text.startswith("*/", i):
-            depth, i = depth - 1, i + 2
-            if not depth:
-                return i
-        else:
-            i += 1
-    return -1
-
-
-def split_sql(text: str) -> list:
-    """(statement, problem) for each statement of a view file, split at every `;` that is not in a
-    string ('it''s', E'it\\'s', $tag$...$tag$), a quoted name ("a""b") or a comment (`--`, nested
-    `/* */`), the way DuckDB reads them. Each comment becomes a space: the DuckDB shell's own
-    reader takes a quote inside a nested comment for an open string. `problem` is why the
-    statement cannot be loaded: a quote or a comment never closed, a `$` that opens no string, or
-    an E'' string, which the shell's reader splits wrongly. A statement of spaces and comments
-    only is no statement."""
-    found, parts, start, i, n, problem = [], [], 0, 0, len(text), None
-    while i < n:
-        c = text[i]
-        if text.startswith("--", i) or text.startswith("/*", i):
-            end = text.find("\n", i) if c == "-" else comment_end(text, i)
-            if end < 0 and c == "/":
-                problem = problem or "a comment that is never closed"
-            parts.append(text[start:i] + " ")
-            start = i = n if end < 0 else end
-        elif c in "'\"":
-            escapes = c == "'" and i > 0 and text[i - 1] in "eE" and (i < 2 or not word_char(text[i - 2]))
-            j = i + 1
-            while j < n:
-                if escapes and text[j] == "\\":
-                    j += 2
-                elif text.startswith(c + c, j):
-                    j += 2
-                elif text[j] == c:
-                    break
-                else:
-                    j += 1
-            if j >= n:
-                problem = problem or "a quote that is never closed"
-            elif escapes:  # the DuckDB shell's reader does not know `\'`: it would split there
-                problem = problem or "an E'...' string (write '...', with '' for a quote)"
-            i = j + 1
-        elif c == "$":
-            tag = DOLLAR.match(text, i)
-            end = text.find(tag.group(0), tag.end()) if tag and not (i and word_char(text[i - 1])) else None
-            if end is None:
-                problem, i = problem or "a `$` outside a string", i + 1
-            elif end < 0:
-                problem, i = problem or "a $-quoted string that is never closed", n
-            else:
-                i = end + len(tag.group(0))
-        elif c == ";":
-            found.append(("".join(parts) + text[start:i], problem))
-            parts, start, i, problem = [], i + 1, i + 1, None
-        else:
-            i += 1
-    found.append(("".join(parts) + text[start:], problem))
-    return [(statement, problem) for statement, problem in found if problem or statement.strip()]
-
-
-def view_statement(text: str) -> tuple:
-    """(dict(name, body), None) for a statement of split_sql that makes one view, else (None, why not)."""
-    if re.search(r"(?m)^\s*\.", text):
-        return None, "a line starts with a dot (a command of the DuckDB shell)"
-    code = text.lstrip()
-    head = HEAD.match(code)
-    if not head or not BODY.match(code[head.end():].lstrip()):
-        return None, ACCEPTED
-    return dict(name=head.group(1), body=code[head.end():]), None
-
-
-def linked(source: Path) -> bool:
-    """Whether a plugin's views folder is reached through a link, or leads outside the plugin:
-    its files would come from wherever the link points, not from the plugin."""
-    compound = source / ".compound"
-    if os.path.islink(compound) or os.path.islink(compound / "views"):
-        return True
-    return (compound / "views").is_dir() and not os.path.realpath(compound / "views").startswith(os.path.realpath(source) + os.sep)
-
-
-def view_places(found: dict) -> list:
-    """Where view files are read from: each configured plugin's .compound/views/, in a schema named
-    after the plugin (`-` becomes `_`), and yours, beside the config file, in `personal`. A plugin
-    whose schema name is not a plain SQL name, is one DuckDB or yours has, or is another plugin's
-    too (`a-b` and `a_b`, in any case) has its views skipped: no plugin takes another's schema.
-    So does a plugin whose views folder is reached through a link (see linked())."""
-    places = [dict(plugin=plugin, schema=plugin.replace("-", "_"), folder=source / ".compound" / "views", linked=linked(source))
-              for plugin, source in found["plugins"].items()]
-    places.append(dict(plugin=None, schema="personal", folder=found["config"].parent / "compound" / "views", linked=False))
-    for place in places:
-        schema = place["schema"]
-        others = [q["plugin"] for q in places if q is not place and q["schema"].casefold() == schema.casefold()]
-        place["files"] = sorted(place["folder"].glob("*.sql")) if place["folder"].is_dir() and not place["linked"] else []
-        place["skip"] = None
-        if place["plugin"] is None:
-            continue
-        if place["linked"]:
-            place["skip"] = "its .compound or views folder is a link, or leads outside the plugin"
-        elif not SCHEMA.match(schema):
-            place["skip"] = f"its schema name `{schema}` is not a plain SQL name"
-        elif schema.casefold() in RESERVED:
-            place["skip"] = f"its schema name `{schema}` is one DuckDB or your own views use"
-        elif others:
-            place["skip"] = f"its schema name `{schema}` is also that of plugin {others[0]}"
-    return places
-
-
-def view_candidates(places: list) -> list:
-    """Every view of the view files that passes the checks made here, in file order. What does
-    not is said on stderr, with its file and statement number, and the rest still loads. The files,
-    bytes and statements read are capped, per folder and in all (every statement counts, a refused one
-    too): what is past a cap is skipped with one line, so many files cannot hold up the query."""
-    found, files, statements, read = [], 0, 0, 0
-    for place in places:
-        if place["linked"]:
-            note(f"plugin {place['plugin']}: its view files are skipped, {place['skip']}")
-            continue
-        if not place["files"]:
-            continue
-        if place["skip"]:
-            note(f"plugin {place['plugin']}: its {len(place['files'])} view file(s) are skipped, {place['skip']}")
-            continue
-        if len(place["files"]) > PLACE_FILES:
-            who = f"plugin {place['plugin']}" if place["plugin"] else "your own views"
-            note(f"{who}: {len(place['files']) - PLACE_FILES} view file(s) are skipped, past the limit of {PLACE_FILES} files per folder")
-        own = own_bytes = 0
-        for path in place["files"][:PLACE_FILES]:
-            if files == ALL_FILES:
-                note(f"{path} and the view files after it are skipped, past the limit of {ALL_FILES} files in all")
-                return found
-            files += 1
-            text = read_text(path, place["folder"], VIEW_MAX, "view file")
-            if text is None:
-                continue
-            size = len(text.encode("utf-8"))
-            if read + size > ALL_BYTES:
-                note(f"{path} and the view files after it are skipped, past the limit of {ALL_BYTES:,} bytes in all")
-                return found
-            if own_bytes + size > PLACE_BYTES:
-                note(f"{path} and the folder's view files after it are skipped, past the limit of {PLACE_BYTES:,} bytes per folder")
-                break
-            read, own_bytes = read + size, own_bytes + size
-            if "\0" in text:
-                note(f"{path}: skipped, it holds a NUL byte")
-                continue
-            for n, (statement, problem) in enumerate(split_sql(text), 1):
-                if statements == ALL_STATEMENTS:
-                    note(f"{path}: statement {n} on, and the view files after it, are skipped, past the limit of {ALL_STATEMENTS} statements in all")
-                    return found
-                if own == PLACE_STATEMENTS:
-                    note(f"{path}: statement {n} on, and the folder's view files after it, are skipped, "
-                         f"past the limit of {PLACE_STATEMENTS} statements per folder")
-                    break
-                statements, own = statements + 1, own + 1
-                view, why = (None, problem) if problem else view_statement(statement)
-                if view and view["name"].casefold() in BUILT_IN:
-                    view, why = None, f"{place['schema']}.{view['name']} has the name of a built-in table or view"
-                if not view:
-                    note(f"{path}, statement {n}: skipped, {why}")
-                    continue
-                found.append(dict(view, schema=place["schema"], where=f"{path}, statement {n}"))
-            else:
-                continue
-            break  # the folder's statement limit: none of its later files is read
-    return found
-
-
-def view_sql(view: dict) -> str:
-    """The statement that makes a view, in its schema. The `;` goes on a line of its own: the
-    body may end in a `--` comment."""
-    return f"CREATE VIEW {name(view['schema'])}.{name(view['name'])} AS\n{view['body'].rstrip()}\n;\n"
-
-
-def views_sql(views: list) -> str:
-    return "".join(f"CREATE SCHEMA {name(s)};\n" for s in dict.fromkeys(v["schema"] for v in views)) + "".join(map(view_sql, views))
-
-
-def check_run(binary: str, work: Path, init: str, sql: str, file: str = "check.sql") -> tuple:
-    """(stdout, stderr) of a throwaway DuckDB that runs `init` (written to `file` in the work
-    folder), then `sql` without stopping at an error. One that runs past CHECK_SECONDS is stopped,
-    with nothing on stdout: no view loads."""
-    path = work / file
-    path.write_text(init, encoding="utf-8")
-    try:
-        _, out, err = duckdb([binary, "-init", str(path), "-list", ":memory:"], sql, work, CHECK_SECONDS)
-    except subprocess.TimeoutExpired:
-        return "", f"the check took over {CHECK_SECONDS} second(s)"
-    return out, err
-
-
-def tagged(out: str, token: str):
-    """The JSON a check run printed after `token`, or None."""
-    for line in out.splitlines():
-        if line.startswith(token):
-            try:
-                return json.loads(line[len(token):])
-            except ValueError:
-                return None
-    return None
-
-
 def first_line(stderr: str) -> str:
     return (quiet(stderr).strip().splitlines() or ["no reason given"])[0][:300]
 
 
-def checked_views(binary: str, work: Path, found: dict, rows: dict, since, views: list) -> list:
-    """The views DuckDB accepts, in order. Two throwaway runs, both locked as the query is. The
-    first only parses: DuckDB's own parser must read each view's body as exactly one SELECT,
-    whatever split_sql made of the file, before any body runs as SQL. The second makes the views
-    that pass, over empty tables with the query's columns, and lists the ones it made. The query
-    loads only those, so a view that fails never stops it. A check that cannot run loads none."""
-    if not views:
-        return []
-    token = "atlas-views-" + secrets.token_hex(8)
-    values = ", ".join(f"({k}, {lit(view['body'])})" for k, view in enumerate(views))
-    out, err = check_run(binary, work, lock(), (
-        f"SELECT {lit(token)} || COALESCE(CAST(to_json(list(k ORDER BY k) FILTER (WHERE ok)) AS VARCHAR), '[]') FROM ("
-        f"SELECT k, (j->>'error') = 'false' AND json_array_length(j->'statements') = 1 AS ok FROM ("
-        f"SELECT k, json_serialize_sql(b) AS j FROM (VALUES {values}) t(k, b)));\n"))
-    parsed = tagged(out, token)
-    if not isinstance(parsed, list):
-        note(f"DuckDB could not check the view files, so none is loaded: {first_line(err)}")
-        return []
-    for k, view in enumerate(views):
-        if k not in parsed:
-            note(f"{view['where']}: skipped, DuckDB does not read what follows AS as one SELECT statement")
-    views = [view for k, view in enumerate(views) if k in parsed]
-    if not views:
-        return []
-    # After each view, the number of views made so far: view k is made when it grew. A name goes to
-    # the first definition that DuckDB makes, so one that does not bind reserves nothing.
-    count = "count(*) AS m FROM duckdb_views() WHERE NOT internal AND schema_name <> 'main';\n"
-    marks = "".join(f"SELECT error({lit(f'{token} {k}')});\n{view_sql(view)}SELECT {lit(f'made-{token} {k} ')} || {count}"
-                    for k, view in enumerate(views))
-    out, err = check_run(binary, work, init_sql(found, rows, since, work, shape=True), (
-        "".join(f"CREATE SCHEMA {name(s)};\n" for s in dict.fromkeys(v["schema"] for v in views)) + marks
-        + f"SELECT error({lit(token + ' end')});\n"
-        + f"SELECT {lit(token)} || COALESCE(CAST(to_json(list([schema_name, view_name])) AS VARCHAR), '[]') "
-        + "FROM duckdb_views() WHERE NOT internal AND schema_name <> 'main';\n"))
-    made = tagged(out, token)
-    if not isinstance(made, list):
-        note(f"DuckDB could not check the view files, so none is loaded: {first_line(err)}")
-        return []
-    made = {(schema.casefold(), view.casefold()) for schema, view in made}
-    why, mark = {}, None
-    for line in quiet(err).splitlines():
-        found_mark = re.search(re.escape(token) + r" (\d+|end)\b", line)
-        if found_mark:
-            mark = found_mark.group(1)
-        elif mark is not None and mark != "end" and line.strip():
-            why.setdefault(int(mark), line.strip()[:300])
-    counts = {int(m.group(1)): int(m.group(2)) for m in re.finditer(r"(?m)^made-" + re.escape(token) + r" (\d+) (\d+)$", out)}
-    kept, owner, before = [], {}, 0
-    for k, view in enumerate(views):
-        key = (view["schema"].casefold(), view["name"].casefold())
-        grew = counts.get(k, before) > before
-        before = counts.get(k, before)
-        if key in owner:
-            note(f"{view['where']}: skipped, {view['schema']}.{view['name']} is already made by {owner[key]}")
-        elif grew and key in made:
-            owner[key] = view["where"]
-            kept.append(view)
-        else:
-            note(f"{view['where']}: skipped, {why.get(k, 'DuckDB could not make it')}")
-    return kept
+def view_places(found: dict) -> list:
+    """Where view files are read from: each configured plugin's .compound/views/, in a schema named
+    after the plugin (`-` becomes `_`), and yours, beside the config file, in `personal`."""
+    places = [dict(plugin=plugin, schema=plugin.replace("-", "_"), folder=source / ".compound" / "views")
+              for plugin, source in found["plugins"].items()]
+    places.append(dict(plugin=None, schema="personal", folder=found["config"].parent / "compound" / "views"))
+    for place in places:
+        place["files"] = sorted(place["folder"].glob("*.sql")) if place["folder"].is_dir() else []
+    return places
+
+
+def views_sql(places: list) -> str:
+    """The view files, each folder's in its own schema. A file with a line that starts with a dot
+    (a command of the DuckDB shell) is skipped, with a line on stderr."""
+    out = []
+    for place in places:
+        texts = []
+        for path in place["files"]:
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                note(f"{path}: skipped, it cannot be read as UTF-8 text")
+                continue
+            if re.search(r"(?m)^\s*\.", text) or "\0" in text:
+                note(f"{path}: skipped, a line starts with a dot (a command of the DuckDB shell)")
+                continue
+            texts.append(text.rstrip() + "\n;\n")  # the file may end in a `--` comment
+        if texts:
+            out.append(f"CREATE SCHEMA IF NOT EXISTS {name(place['schema'])};\nUSE {name(place['schema'])};\n" + "".join(texts))
+    return "".join(out) + ("USE memory.main;\n" if out else "")
 
 
 # --- running DuckDB ------------------------------------------------------------------------
@@ -1085,17 +828,17 @@ def run(sql: str, output: str, since, views: bool = True, seconds: float = QUERY
         init = work / "init.sql"
         rows = gather(found)
         probe_lock(binary, work)
-        loaded = checked_views(binary, work, found, rows, since, view_candidates(view_places(found))) if views else []
+        loaded = [place for place in view_places(found) if place["files"]] if views else []
         init.write_text(init_sql(found, rows, since, work, loaded), encoding="utf-8")
         # The SQL goes on stdin: as an argument, SQL that looks like an option would be read as one.
         argv = [binary, "-init", str(init), f"-{output}", "-bail", ":memory:"]
         try:
             status, out, err = duckdb(argv, sql, work, seconds)
             # DuckDB stops at an error in its init file. When the query failed, the init is run
-            # alone: if it fails too, a view the checks passed could not be made over the loaded
-            # rows, and the query runs again without the views rather than fail every time.
+            # alone: if it fails too, a view file could not run over the loaded rows, and the
+            # query runs again without the views rather than fail every time.
             if status and loaded and duckdb(argv, "", work, seconds)[0]:
-                note(f"the views could not be made over the loaded rows, so this query ran without them: {first_line(err)}")
+                note(f"a view file could not run over the loaded rows, so this query ran without the view files: {first_line(err)}")
                 init.write_text(init_sql(found, rows, since, work), encoding="utf-8")
                 status, out, err = duckdb(argv, sql, work, seconds)
         except subprocess.TimeoutExpired:
@@ -1140,7 +883,7 @@ def paths() -> dict:
                     not_loaded=p["not_loaded"], unreadable=p["unreadable"]) for p in found["evals"]],
         feedback=[dict(plugin=p["plugin"], folder=str(p["folder"]), entries=p["entries"]) for p in found["feedback"]],
         plugins={plugin: str(source) for plugin, source in found["plugins"].items()},
-        views=[dict(plugin=p["plugin"], schema=p["schema"], folder=str(p["folder"]), files=[str(f) for f in p["files"]], skipped=p["skip"])
+        views=[dict(plugin=p["plugin"], schema=p["schema"], folder=str(p["folder"]), files=[str(f) for f in p["files"]])
                for p in view_places(found)],
         skipped=[dict(reason=reason, count=count, example=example) for reason, (count, example) in sorted(SKIPPED.items())])
 
