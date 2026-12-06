@@ -120,9 +120,10 @@ export const AGENTS = {
       return { text, sessionId: j.sessionId, model: firstKey(j.modelUsage), error };
     },
     resume: (id) => `grok --resume ${id}`,
-    // Checks only that the credentials file exists; it never reads it.
-    login: () => (fs.existsSync(path.join(os.homedir(), ".grok/auth.json")) ? "signed in (credentials found)" : "not signed in: run grok login"),
-    usage: () => "run /usage inside grok (the CLI does not show it headless)",
+    // Checks only that an API key is set or the credentials file exists; it never reads them.
+    login: () => (process.env.XAI_API_KEY ? "API key set"
+      : fs.existsSync(path.join(process.env.GROK_HOME || path.join(os.homedir(), ".grok"), "auth.json")) ? "credentials found" : "no credentials: run grok login"),
+    usage() { const r = run("grok", ["usage"]); return r.status === 0 ? lines(r) : "run /usage inside grok"; },
     models: () => lines(run("grok", ["models"]))?.replace(/^You are not authenticated\.\n*/, "") ?? null,
   },
 
@@ -135,7 +136,8 @@ export const AGENTS = {
       if (r.resume) a.push("--conversation", r.resume);
       // Read-only is plan mode in the sandbox: it answers and reads, and does not change the workspace. Plan
       // mode needs slash expansion on, so a prompt never starts with "/" (the launcher sees to it).
-      a.push(...(r.write ? ["--dangerously-skip-permissions", "--disable-slash-commands"] : ["--mode", "plan", "--sandbox"]));
+      // Inside the macOS read-only box, agy's own terminal sandbox cannot start, so the box takes its place.
+      a.push(...(r.write ? ["--dangerously-skip-permissions", "--disable-slash-commands"] : ["--mode", "plan", ...(r.boxed ? [] : ["--sandbox"])]));
       if (Buffer.byteLength(r.prompt) > 120 * 1024) throw new Error("the prompt is over 120 KiB, more than agy takes in one argument");
       a.push(`-p=${r.prompt}`);
       return { args: a };

@@ -19,14 +19,14 @@ beforeAll(() => {
   fs.mkdirSync(bin);
   // One fake codex whose behavior FAKE picks. It prints a thread id first, like the real one.
   fs.writeFileSync(path.join(bin, "codex"), `#!/bin/sh
-[ "$1" = "--version" ] && { echo "codex-cli 0.0.0-fake"; exit 0; }
+[ "$1" = "--version" ] && { [ "$FAKE" = slowstart ] && sleep 3; echo "codex-cli 0.0.0-fake"; exit 0; }
 case "$*" in *"mcp list"*) echo '[{"name":"srv","enabled":true}]'; exit 0 ;; esac
 echo '{"type":"thread.started","thread_id":"t-1"}'
 case "$FAKE" in
   quota) echo '{"type":"turn.failed","error":{"message":"You have hit your usage limit."}}'; exit 1 ;;
   empty) echo '{"type":"item.completed","item":{"type":"agent_message","text":"  "}}'; echo '{"type":"turn.completed"}'; exit 0 ;;
   badreview) echo '{"type":"item.completed","item":{"type":"agent_message","text":"{\\"verdict\\":\\"pass\\",\\"summary\\":\\"s\\",\\"findings\\":[],\\"error\\":\\"unavailable\\"}"}}'; echo '{"type":"turn.completed"}'; exit 0 ;;
-  sleep) exec sleep 31.7 ;;
+  sleep|slowstart) exec sleep 31.7 ;;
   stray) sh -c 'trap "" TERM; exec sleep 31.7' </dev/null >/dev/null 2>&1 & ;;
   strayout) sh -c 'trap "" TERM; exec sleep 31.7' & ;;
 esac
@@ -177,4 +177,14 @@ test.skipIf(process.platform !== "darwin")("on macOS a read-only job cannot writ
   expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(false);
   expect(cli(["task", "--agent", "claude", "--write", "hello"]).stdout).toContain("wrote");
   expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(true);
+});
+
+test("a job cancelled while its worker starts never starts its agent", () => {
+  const id = started(cli(["task", "--background", "hello"], { FAKE: "slowstart" }).stdout);
+  Bun.sleepSync(800);
+  expect(cli(["cancel", id]).stdout).toContain(`cancelled ${id}`);
+  Bun.sleepSync(4000);
+  expect(jobFile(id).childPid).toBeUndefined();
+  expect(sleepers()).toBe("");
+  expect(cli(["status", id]).stdout).toMatch(/^cancelled /);
 });

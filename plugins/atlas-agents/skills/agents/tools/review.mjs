@@ -6,8 +6,9 @@ import path from "node:path";
 export const SCHEMA_FILE = path.join(import.meta.dir, "review-schema.json");
 const SCHEMA = JSON.parse(fs.readFileSync(SCHEMA_FILE, "utf8"));
 
+// Reads only: no optional index writes, no filesystem monitor, no text converters.
 function git(cwd, args) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync("git", ["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
   if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${(r.stderr || "").trim()}`);
   return r.stdout;
 }
@@ -51,7 +52,7 @@ function newFile(top, rel, cap) {
 // Over the cap, the diff is cut at a line and the prompt names the files it shows in part or not at all.
 export function reviewContext(t, cap) {
   const range = t.mode === "branch" ? [`${t.base}...HEAD`] : ["HEAD"];
-  const diff = git(t.top, ["diff", "--no-color", "--no-ext-diff", ...range]);
+  const diff = git(t.top, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", ...range]);
   const untracked = t.mode === "branch" ? [] : git(t.top, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
   const added = untracked.map((rel) => newFile(t.top, rel, cap));
   if (!diff.trim() && !added.length) throw new Error(`nothing to review in ${describe(t)}`);

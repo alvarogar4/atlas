@@ -70,8 +70,11 @@ function writeJob(dir, job) {
   fs.writeFileSync(file(dir, job.id, "tmp"), JSON.stringify(job, null, 2));
   fs.renameSync(file(dir, job.id, "tmp"), file(dir, job.id, "json"));
 }
+// The marker appears whole or not at all: written aside, then linked into place, which fails if it exists.
 function claim(dir, id, how) {
-  try { fs.writeFileSync(file(dir, id, "end"), how, { flag: "wx" }); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; }
+  const tmp = file(dir, id, `end-${process.pid}`);
+  fs.writeFileSync(tmp, how);
+  try { fs.linkSync(tmp, file(dir, id, "end")); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; } finally { fs.rmSync(tmp, { force: true }); }
 }
 const ended = (dir, id) => { try { return fs.readFileSync(file(dir, id, "end"), "utf8"); } catch { return null; } };
 // Pids get reused: the worker counts while its command line names the job, the agent while its pid has the start
@@ -91,14 +94,17 @@ async function reap(pgid) {
 // On macOS a read-only job runs inside a sandbox that refuses writes to the repository and its git folder,
 // whatever the agent's own settings, hooks or servers would allow. Codex is left out: it runs its commands in
 // its own macOS sandbox, which cannot start inside another one.
+// It covers the working tree, every worktree of the repository, its git folders, and the jobs folder.
 function readOnlyBox(cwd) {
   if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec")) return null;
-  const at = (args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8" }); return r.status === 0 ? r.stdout.trim() : null; };
-  const paths = [...new Set([at(["rev-parse", "--show-toplevel"]) ?? cwd, at(["rev-parse", "--path-format=absolute", "--git-common-dir"])]
-    .filter(Boolean).map((p) => fs.realpathSync(p)))];
-  if (paths.some((p) => /["\\]/.test(p))) throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
+  const git = (args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8" }); return r.status === 0 ? r.stdout.trim().split("\n") : []; };
+  const [top, ...gitPaths] = git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--git-path", "index", "--git-path", "objects"]);
+  const trees = [top ?? cwd, ...git(["worktree", "list", "--porcelain"]).filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9))];
+  const repo = [...trees, ...gitPaths.map((p, n) => (n === 2 ? path.dirname(p) : p))].filter((p) => fs.existsSync(p)).map((p) => fs.realpathSync(p));
   const home = fs.realpathSync(os.homedir());
-  if (paths.some((p) => home === p || home.startsWith(`${p}/`))) throw new Error("a read-only run cannot sandbox a repository that holds your home folder: run it from another folder");
+  if (repo.some((p) => home === p || home.startsWith(`${p}/`))) throw new Error("a read-only run cannot sandbox a repository that holds your home folder: run it from another folder");
+  const paths = [...new Set([...repo, path.join(home, ".local/state/atlas-agents")])];
+  if (paths.some((p) => /["\\]/.test(p))) throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
   return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write* ${paths.map((p) => `(subpath "${p}")`).join(" ")})`];
 }
 
@@ -142,9 +148,10 @@ const took = (job) => (job.ended ? `${Math.round((Date.parse(job.ended) - Date.p
 async function launch(cmd, opts, rest) {
   const cwd = path.resolve(opts.cwd ?? process.cwd());
   const agents = agentsOf(opts.agent);
-  if (opts.model && agents.length > 1) fail("--model with several agents: run them one at a time, or set each default in the config");
+  if (opts.model && agents.length > 1) fail("--model takes one agent: run them one at a time, or set the model in each agent's own config");
   const timeout = Number(opts.timeout ?? 90);
   if (!(timeout > 0)) fail("--timeout takes minutes, a number above 0");
+  if (!opts.write && agents.some((a) => a !== "codex")) readOnlyBox(cwd); // refuses before any job is written
   const dir = storeDir(cwd);
   prune(dir);
   const batch = crypto.randomBytes(3).toString("hex");
@@ -221,8 +228,9 @@ async function worker(dir, id) {
   process.on("SIGTERM", () => { signalled = true; if (child) reap(child.pid); });
   if (ended(dir, id)) return;
   const version = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
-  const cmd = a.command(r);
-  const argv = [...((!job.request.write && job.agent !== "codex" && readOnlyBox(job.cwd)) || []), bin, ...cmd.args];
+  const box = !job.request.write && job.agent !== "codex" ? readOnlyBox(job.cwd) : null;
+  const cmd = a.command({ ...r, boxed: Boolean(box) });
+  const argv = [...(box ?? []), bin, ...cmd.args];
   Object.assign(job, { status: "running", pid: process.pid, started: new Date().toISOString(), version: (version.stdout || "").trim().split("\n")[0],
     argv: argv.map((x) => (r.prompt && x.endsWith(r.prompt) ? "<prompt>" : x)) });
   writeJob(dir, job);
@@ -237,7 +245,9 @@ async function worker(dir, id) {
   if (cmd.stdin != null) { child.stdin.on("error", () => {}); child.stdin.end(cmd.stdin); }
   const timer = setTimeout(() => { timedOut = true; reap(child.pid); }, job.timeout * 60000);
   const poll = setInterval(() => { if (ended(dir, id)) reap(child.pid); }, 1000);
-  if (child.pid) { Object.assign(job, { childPid: child.pid, childStart: ps(child.pid, "lstart") }); writeJob(dir, job); }
+  try {
+    if (child.pid) { Object.assign(job, { childPid: child.pid, childStart: ps(child.pid, "lstart") }); writeJob(dir, job); }
+  } catch (e) { await reap(child.pid); throw e; } // never leave an agent nobody tracks
   // Done when the agent exits: what it left in its group goes too, and its output gets 5 seconds to drain.
   const closed = new Promise((res) => child.on("close", res));
   const code = await new Promise((res) => { child.on("exit", (c, s) => res(c ?? s)); child.on("error", () => res(null)); });
@@ -333,7 +343,9 @@ async function cancel(opts, ids) {
       if (!told) { try { process.kill(fresh.pid, "SIGTERM"); } catch {} told = true; }
       await sleep(100);
     }
-    if (agentAlive(fresh)) await reap(fresh.childPid);
+    fresh = readJob(dir, job.id) ?? fresh;
+    // With its worker gone, the agent's group is stopped even when its leader already exited.
+    if (agentAlive(fresh) || (!workerAlive(fresh) && fresh.childPid && !fresh.ended)) await reap(fresh.childPid);
     console.log(agentAlive(fresh) || workerAlive(fresh) ? `${job.id} is still stopping: run cancel again` : `cancelled ${job.id}`);
   }
 }
