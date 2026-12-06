@@ -271,7 +271,7 @@ describe("the machine tag", () => {
     const at = { HOME: home, XDG_STATE_HOME: join(home, ".local", "state"), XDG_CONFIG_HOME: join(home, ".config"),
       ATLAS_CONFIG: join(home, ".config", "atlas", ".env") };
     withEnv({ ...at, XDG_STATE_HOME: undefined, ATLAS_CONFIG: undefined }, () => expect(cc.machineIfMade()).toBeNull());
-    const done = runWith(at, "show");
+    const done = runWith({ ...at, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, "show");
     const data = JSON.parse(done.out);
     expect([done.code, data.machine, data.machine_from, data.config_exists]).toEqual([0, null, "machine-id (made on the first write)", false]);
     expect(readdirSync(home)).toEqual([]);
@@ -420,6 +420,8 @@ describe("private folders", () => {
     writeFileSync(readme, "# Ours\n");
     expect([cc.prepareCompound(source), read(readme)]).toEqual(["present", "# Ours\n"]);
     rmSync(dirname(readme), { recursive: true });
+    expect(() => cc.prepareCompound(join(market, "plugins", "missing"))).toThrow();
+    expect(existsSync(join(market, "plugins", "missing"))).toBe(false);
   });
 
   test("a relative XDG_STATE_HOME is ignored, for the private folders and the log alike", () => {
@@ -446,7 +448,7 @@ describe("the data folder", () => {
   });
 
   test("the state folder, else an absolute override; never with atlas-compound's source", () => {
-    writeFileSync(CFG, "");
+    writeFileSync(CFG, CHECKOUTS); // a configured checkout holds atlas-compound
     const state = join(STATE, "atlas", "compound");
     expect([cc.dataDir(true, undefined, false), cc.dataSource()[1]]).toEqual([state, "state folder"]);
     const elsewhere = join(TMP, "elsewhere");
@@ -555,6 +557,9 @@ describe("the status line setting", () => {
     writeFileSync(settings, JSON.stringify({ model: "x", statusLine: { type: "command", command: '"/old/cache/atlas-compound/0.9.0/scripts/statusline.sh"' } }));
     expect([line("on").code, readJson(settings)]).toEqual([0, { model: "x", statusLine: ours }]);
     expect(line("on").out.startsWith("unchanged")).toBe(true);
+    const reordered = JSON.stringify({ model: "x", statusLine: { command: `"${script}"`, type: "command" } });
+    writeFileSync(settings, reordered);
+    expect([line("on").out.startsWith("unchanged"), read(settings)]).toEqual([true, reordered]);
     expect([line("off").code, readJson(settings)]).toEqual([0, { model: "x" }]);
     const foreign = JSON.stringify({ statusLine: { type: "command", command: "~/bin/my-line.sh" } });
     writeFileSync(settings, foreign);

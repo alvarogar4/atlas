@@ -20,7 +20,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { agyEnabled, READERS } from "./copies";
+import { agyEnabled, READERS } from "./copies.ts";
 
 export class ConfigError extends Error {}
 
@@ -544,7 +544,7 @@ export function prepareCompound(source: string): "created" | "present" {
   const folder = join(source, ".compound");
   const readme = join(folder, "README.md");
   if (existsSync(readme)) return "present";
-  mkdirSync(folder, { recursive: true });
+  if (!existsSync(folder)) mkdirSync(folder);
   writeFileSync(readme, readFileSync(join(HERE, "..", "templates", "compound-readme.md")), { flag: "wx" });
   return "created";
 }
@@ -623,7 +623,9 @@ export function statusLine(on: boolean, agent = "claude"): string {
   if (wanted && !(existsSync(script) && statSync(script).isFile() && OUR_STATUS_LINE.test(String(wanted.command)))) {
     throw new ConfigError(`No status line script at ${script}: it comes with the atlas-compound plugin, not with its skills alone`);
   }
-  if (JSON.stringify(current) === JSON.stringify(wanted) || (!on && (current === undefined || current === null))) return `unchanged: ${settings}`;
+  const same = wanted && typeof current === "object" && current !== null && !Array.isArray(current) &&
+    Object.keys(current).length === Object.keys(wanted).length && Object.entries(wanted).every(([k, v]) => (current as Record<string, unknown>)[k] === v);
+  if (same || (!on && (current === undefined || current === null))) return `unchanged: ${settings}`;
   if (wanted) all.statusLine = wanted;
   else delete all.statusLine;
   replaceFile(settings, `${JSON.stringify(all, null, 2)}\n`);
