@@ -83,7 +83,7 @@ The user may name another absolute path. Say what a yes writes: the key and the 
 
 The first command refuses a folder that git could commit, for example one inside a checkout with no ignore rule for it. The second creates the folder and prints `ready` on its line. On an error from either, report it as it is and ask for another folder.
 
-With the log on, `{CONFIG} unset ATLAS_COMPOUND_DATA` is checked the same way: it is refused when the log would then fall back to a folder git could commit (a state folder inside a checkout). Turn the log off first, or pin another folder.
+With the log on, `{CONFIG} unset ATLAS_COMPOUND_DATA` is refused, and `{CONFIG} set ATLAS_COMPOUND_LOG 1` needs a pinned folder: the log goes only to a folder these checks passed. Turn the log off first, or pin another folder.
 
 ### 5. The interpreter of the tools and the log hook
 

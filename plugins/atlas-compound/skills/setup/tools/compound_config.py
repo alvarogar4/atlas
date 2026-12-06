@@ -933,9 +933,10 @@ def check_destination(folder: Path) -> None:
 
 def check_change(name: str, after: list, pinned: bool = False) -> None:
     """Before a `set` or an `unset` of ATLAS_COMPOUND_DATA or ATLAS_COMPOUND_LOG: refuse it when the
-    log would then be on over a folder check_destination() refuses (a pinned folder, an earlier
-    line that an unset brings back, or the state folder the log falls back to). `after` is every
-    value the key would have, in file order; `pinned` checks a data folder being set, log on or off."""
+    log would then be on with no data folder pinned (the hook would follow whatever state folder
+    the agent's environment names), or over a folder check_destination() refuses (the one being
+    pinned, or an earlier line that an unset brings back). `after` is every value the key would
+    have, in file order; `pinned` checks a data folder being set, log on or off."""
     if name not in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG"):
         return
     values = {key: _assigned(key, None) for key in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG")}
@@ -943,9 +944,13 @@ def check_change(name: str, after: list, pinned: bool = False) -> None:
     data, log = ((values[key][-1] or None) if values[key] else None for key in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG"))
     if data is not None and not Path(data).is_absolute():
         raise ConfigError(f"ATLAS_COMPOUND_DATA={data!r}: use an absolute path")
+    if log == "1" and data is None:
+        raise ConfigError("With the log on, the data folder stays pinned: " + (
+            "pin it first (`set ATLAS_COMPOUND_DATA <folder>`), then turn the log on" if name == "ATLAS_COMPOUND_LOG" else
+            "turn the log off first (`unset ATLAS_COMPOUND_LOG`), or pin another folder with `set`") + ". Nothing was changed")
     if log == "1" or (pinned and data):
         try:
-            check_destination(Path(data) if data else state_dir())
+            check_destination(Path(data))
         except ConfigError as exc:
             raise ConfigError(f"{exc}. Nothing was changed" + ("" if pinned else
                               ": with the log on, the log would go there. Pin another folder first, or turn the log off")) from None

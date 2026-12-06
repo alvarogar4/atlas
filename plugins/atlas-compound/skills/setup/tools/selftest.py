@@ -476,13 +476,15 @@ def main():
         (single / "deeplogs" / ".gitignore").write_text("data/**\n!data/**/\n!data/logs/*/*/*.jsonl\n", encoding="utf-8")
         check((run("set", "ATLAS_COMPOUND_DATA", str(single / "deeplogs" / "data")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
               (1, "\n"), "cli refuses a data folder whose session files git would commit, below logs/<machine>/<month>/")
-        # The log's default folder, the state folder, is one git never offers either: turning the log on asks git once.
+        # The log goes on only over a pinned data folder: the hook then never follows a state folder
+        # that the agent's environment names.
         (single / "loose-state").mkdir()
-        check((run("set", "ATLAS_COMPOUND_LOG", "1", XDG_STATE_HOME=str(single / "loose-state")).returncode, json.loads(run("show").stdout)["log"]),
-              (1, False), "cli refuses to turn the log on over a state folder git would commit, and writes nothing")
-        check((run("set", "ATLAS_COMPOUND_LOG", "1").returncode, json.loads(run("show").stdout)["log"]), (0, True),
-              "cli turns the log on over a state folder outside every checkout")
-        check(run("unset", "ATLAS_COMPOUND_LOG").returncode, 0, "and off")
+        done = run("set", "ATLAS_COMPOUND_LOG", "1")
+        check((done.returncode, "pin it first" in done.stderr, json.loads(run("show").stdout)["log"]), (1, True, False),
+              "cli refuses to turn the log on with no data folder pinned, and writes nothing")
+        check((run("set", "ATLAS_COMPOUND_DATA", str(tmp / "pinned-data")).returncode, run("set", "ATLAS_COMPOUND_LOG", "1").returncode,
+               json.loads(run("show").stdout)["log"]), (0, 0, True), "cli turns the log on over a pinned folder outside every checkout")
+        check((run("unset", "ATLAS_COMPOUND_LOG").returncode, run("unset", "ATLAS_COMPOUND_DATA").returncode), (0, 0), "and off, then unpinned")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]
@@ -548,15 +550,18 @@ def main():
         safe = tmp / "safe-data"
         check((run("set", "ATLAS_COMPOUND_DATA", str(safe)).returncode, run("set", "ATLAS_COMPOUND_LOG", "1").returncode), (0, 0),
               "a safe folder is pinned and the log turned on")
-        done = run("unset", "ATLAS_COMPOUND_DATA", XDG_STATE_HOME=str(single / "loose-state"))
-        check((done.returncode, "turn the log off" in done.stderr, run("get", "ATLAS_COMPOUND_DATA").stdout.strip()), (1, True, str(safe)),
-              "unset of the pinned folder is refused when the log would fall back to a state folder git would commit (codex :706)")
+        for state in (None, str(single / "loose-state")):
+            done = run("unset", "ATLAS_COMPOUND_DATA", **({"XDG_STATE_HOME": state} if state else {}))
+            check((done.returncode, "turn the log off first" in done.stderr, run("get", "ATLAS_COMPOUND_DATA").stdout.strip()), (1, True, str(safe)),
+                  f"unset of the pinned folder is refused while the log is on (state folder {'in a checkout' if state else 'outside'})")
         cfg.write_text(f"ATLAS_MACHINE=box-e\nATLAS_COMPOUND_DATA={single / 'loose'}\nATLAS_COMPOUND_DATA={safe}\nATLAS_COMPOUND_LOG=1\n")
         done = run("unset", "ATLAS_COMPOUND_DATA", str(safe))
         check((done.returncode, cc.read_key("ATLAS_COMPOUND_DATA")), (1, str(safe)),
               "unset that would bring back an earlier line git would commit is refused")
-        check((run("unset", "ATLAS_COMPOUND_DATA").returncode, cc.read_key("ATLAS_COMPOUND_DATA")), (0, None),
-              "unset of every line, over a state folder outside every checkout, is fine")
+        check((run("unset", "ATLAS_COMPOUND_DATA").returncode, cc.read_key("ATLAS_COMPOUND_DATA")), (1, str(safe)),
+              "unset of every line while the log is on is refused")
+        check((run("unset", "ATLAS_COMPOUND_LOG").returncode, run("unset", "ATLAS_COMPOUND_DATA").returncode, cc.read_key("ATLAS_COMPOUND_DATA")),
+              (0, 0, None), "with the log off, the pin can go")
         cfg.write_text("ATLAS_MACHINE=box-e\nATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1\n")
         done = run("unset", "ATLAS_COMPOUND_LOG", "1", XDG_STATE_HOME=str(single / "loose-state"))
         check(done.returncode, 0, "unset that leaves the log off checks nothing")
