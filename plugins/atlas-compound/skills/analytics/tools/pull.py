@@ -89,13 +89,13 @@ def plan(argv: list, own: tuple, allowed: dict, evals_root: Path = None):
     head, colon, _ = source.partition(":")
     if not (colon and head and "/" not in head):  # a local source, as rsync reads it: its own path, no link in it
         real = os.path.realpath(source)
-        if real != os.path.abspath(source) or not query.real_dir(Path(real)):
+        if real != os.path.abspath(source) or not (os.path.isdir(real) and not os.path.islink(real)):
             raise ValueError(f"{source} is not a folder, or has a link in its path: give its real path ({real})")
     try:
         local = Path(rest[1]).expanduser().resolve(strict=True)  # the real path: no link in it from here on
     except (OSError, RuntimeError):
         raise ValueError(f"{rest[1]} is not a folder on this machine") from None
-    if not query.real_dir(local):
+    if not (os.path.isdir(local) and not os.path.islink(local)):
         raise ValueError(f"{rest[1]} is not a folder on this machine")
     if local.name == tag or local.name in own:
         raise ValueError(f"{local} is one machine's folder: give the folder that holds it")

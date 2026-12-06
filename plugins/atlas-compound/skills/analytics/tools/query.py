@@ -31,10 +31,9 @@ import re
 import secrets
 import shutil
 import signal
-import stat
 import subprocess
 import tempfile
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -44,9 +43,6 @@ import compound_config as cc
 
 MONTH = re.compile(r"\d{4}-\d{2}\Z")
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?)?\Z")
-READ_MAX = 8 * 1024 * 1024  # bytes read of a manifest or of one derived file; a larger one is skipped, and said so
-ENTRY_MAX = 256 * 1024      # bytes read of a feedback entry
-LOG_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.jsonl\Z")  # the names the hook gives a session's file (log_record.STEM)
 SKIPPED = {}                # input files left out of this query: reason → [count, one of them], said on stderr
 INSTALL = "DuckDB is not installed. Install it: `brew install duckdb` on macOS, the installer from https://duckdb.org elsewhere."
 
@@ -253,33 +249,11 @@ def skip(path, reason: str) -> None:
     SKIPPED.setdefault(reason, [0, str(path)])[0] += 1
 
 
-def real_dir(path: Path) -> bool:
-    """A folder that is not a link (a link could lead the query out of the tree it reads)."""
-    try:
-        return stat.S_ISDIR(os.lstat(path).st_mode)
-    except OSError:
-        return False
-
-
 def log_files(logs: Path, since=None) -> list:
-    """(machine, month, file name, bytes) for every session file of the log: regular files only,
-    in machine and month folders that are not links, with the names the hook gives them."""
-    found = []
-    if not real_dir(logs):
-        return found
-    for machine in sorted(p for p in logs.iterdir() if cc.MACHINE.match(p.name) and real_dir(p)):
-        for month in sorted(p for p in machine.iterdir() if MONTH.match(p.name) and real_dir(p)):
-            if since is not None and month.name < since:
-                continue
-            for path in sorted(month.iterdir()):
-                if not path.name.endswith(".jsonl"):
-                    continue
-                info = os.lstat(path)
-                if not stat.S_ISREG(info.st_mode) or not LOG_FILE.match(path.name):
-                    skip(path, "log file: a link, not a regular file, or not named the way the hook names one")
-                    continue
-                found.append((machine.name, month.name, path.name, info.st_size))
-    return found
+    """(machine, month, file name, bytes) for every session file of the log, in machine and month
+    folders named the way the hook names them."""
+    return [(path.parent.parent.name, path.parent.name, path.name, path.stat().st_size) for path in sorted(logs.glob("*/*/*.jsonl"))
+            if cc.MACHINE.match(path.parent.parent.name) and MONTH.match(path.parent.name) and (since is None or path.parent.name >= since)]
 
 
 def sources() -> dict:
@@ -310,107 +284,42 @@ def sources() -> dict:
                 plugins={plugin: source for plugin, (source, _) in sorted(plugins.items())})
 
 
-def read_text(path: Path, root: Path, limit: int, what: str):
-    """The text of a small input file, or None. Only a regular file that resolves inside `root`
-    is opened, without following a link and without waiting on a named pipe; a file that is not
-    one, cannot be read or is larger than `limit` is left out and counted."""
+def read_text(path: Path, what: str):
+    """The text of an input file, or None when it cannot be read: left out, and said so."""
     try:
-        if not os.path.realpath(path).startswith(os.path.realpath(root) + os.sep):
-            skip(path, f"{what}: outside its folder (through a link)")
-            return None
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+        return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        skip(path, f"{what}: a link, or cannot be read")
+        skip(path, f"{what}: cannot be read")
         return None
-    if not stat.S_ISREG(os.fstat(fd).st_mode):  # a folder or a pipe with the name of an input: checked before it is read
-        os.close(fd)
-        skip(path, f"{what}: not a regular file")
-        return None
-    with os.fdopen(fd, "rb") as f:
-        try:
-            raw = f.read(limit + 1)
-        except OSError:
-            skip(path, f"{what}: cannot be read")
-            return None
-    if len(raw) > limit:
-        skip(path, f"{what}: over the size limit of {limit:,} bytes")
-        return None
-    return raw.decode("utf-8", "replace")
 
 
-def sound(value) -> bool:
-    """Whether a parsed value can be written out again as UTF-8 JSON: JSON can carry a lone
-    surrogate (`"\\ud800"`), which no UTF-8 file can hold."""
-    try:
-        json.dumps(value, ensure_ascii=False).encode("utf-8")
-    except (UnicodeEncodeError, RecursionError, ValueError):
-        return False
-    return True
-
-
-UNSOUND = "text that cannot be written as UTF-8 (a lone surrogate)"
 PARTIAL = "the run is left out of eval_trials and eval_pairs"
 
 
-def keyed(row: dict) -> bool:
-    """Whether a derived row's trial key (agent, version, case, rep) is absent, a text or a whole
-    number: a list or a map there cannot be compared with a run's plan."""
-    return all(row.get(k) is None or isinstance(row[k], str) or (isinstance(row[k], int) and not isinstance(row[k], bool))
-               for k in ("agent", "version", "case", "rep"))
-
-
-def json_lines(path: Path, root: Path, needed: bool) -> tuple:
-    """(the objects of a JSON Lines file, whether all of it was read). A file that is missing,
-    cannot be read or has a line that is not a JSON object, or a row with an odd trial key, is not
-    whole, and said so (a missing one only when `needed`: a run still going has none yet). A blank
-    line is no row."""
-    if not os.path.lexists(path):
+def json_lines(path: Path, needed: bool) -> tuple:
+    """(the objects of a JSON Lines file, whether all of it was read). A file that is missing (said
+    only when `needed`: a run still going has none yet), cannot be read or has a line that is not
+    a JSON object is not whole, and said so. A blank line is no row."""
+    if not path.exists():
         if needed:
             skip(path, f"derived file of an eval run marked complete: missing, so {PARTIAL}")
         return [], False
-    text = read_text(path, root, READ_MAX, "derived file of an eval run")
+    text = read_text(path, "derived file of an eval run")
     if text is None:
         return [], False
-    rows, bad, odd = [], 0, 0
-    for line in text.splitlines():
-        if not line.strip():
-            continue
+    rows, bad = [], 0
+    for line in filter(str.strip, text.splitlines()):
         try:
             row = json.loads(line)
         except (ValueError, RecursionError):
             row = None
-        if isinstance(row, dict) and sound(row) and keyed(row):
+        if isinstance(row, dict):
             rows.append(row)
-        elif isinstance(row, dict) and sound(row):
-            odd += 1
         else:
             bad += 1
     if bad:
-        skip(path, f"derived file of an eval run: a line that is not a JSON object, or {UNSOUND}, so {PARTIAL}")
-    if odd:
-        skip(path, f"derived file of an eval run: a row whose agent, version, case or rep is not a text or a whole number, so {PARTIAL}")
-    return rows, not bad and not odd
-
-
-def whole_run(path: Path, manifest: dict, derived: dict) -> bool:
-    """Whether the derived files of a run marked complete hold all of it: a row of trials.jsonl
-    for every trial of the manifest's `plan`, and as many rows in each file as the manifest's
-    `derived_rows` says the scorer wrote, when it says so. A copy cut at a line's end reads as
-    JSON Lines, so only this tells it from the whole."""
-    plan = manifest.get("plan")
-    if isinstance(plan, list):
-        keys = {tuple(k) for k in plan if isinstance(k, list) and len(k) == 4 and all(isinstance(x, (str, int)) for x in k)}
-        have = {(r.get("agent"), r.get("version"), r.get("case"), r.get("rep")) for r in derived["trials.jsonl"][0]}
-        if len(keys) != len(plan) or keys - have:
-            skip(path, f"eval run marked complete: derived/trials.jsonl lacks a planned trial, so {PARTIAL}")
-            return False
-    counts = manifest.get("derived_rows")
-    if isinstance(counts, dict):
-        for name, file in (("trials", "trials.jsonl"), ("pairs", "pairs.jsonl")):
-            if name in counts and counts[name] != len(derived[file][0]):
-                skip(path, f"eval run marked complete: derived/{file} does not have the rows its manifest counts, so {PARTIAL}")
-                return False
-    return True
+        skip(path, f"derived file of an eval run: a line that is not a JSON object, so {PARTIAL}")
+    return rows, not bad
 
 
 def eval_rows(places: list):
@@ -424,14 +333,11 @@ def eval_rows(places: list):
         if not place["folder"].is_dir():
             continue
         for path in sorted(place["folder"].glob("/".join(["*"] * place["depth"]) + "/manifest.json")):
-            text = read_text(path, place["folder"], READ_MAX, "eval manifest")
+            text = read_text(path, "eval manifest")
             try:
                 manifest = json.loads(text) if text is not None else None
             except (ValueError, RecursionError):
                 manifest = []
-            if isinstance(manifest, dict) and not sound(manifest):
-                skip(path, f"eval manifest: {UNSOUND}")
-                manifest = None
             if not isinstance(manifest, dict):
                 if manifest is not None:
                     skip(path, "eval manifest: not a JSON object")
@@ -439,10 +345,8 @@ def eval_rows(places: list):
                 continue
             folder = path.parent
             complete = manifest.get("complete") is True
-            derived = {file: json_lines(folder / "derived" / file, place["folder"], complete) for file in ("trials.jsonl", "pairs.jsonl")}
+            derived = {file: json_lines(folder / "derived" / file, complete) for file in ("trials.jsonl", "pairs.jsonl")}
             loaded = all(whole for _, whole in derived.values())
-            if complete and loaded:
-                loaded = whole_run(path, manifest, derived)
             owner = dict(run_id=folder.name, machine=folder.parent.name)
             manifest.update(owner, complete=complete, loaded=loaded, place=place["place"], folder=str(folder))
             manifest.setdefault("plugin", place["plugin"] or folder.parent.parent.name)
@@ -520,7 +424,7 @@ def feedback_rows(places: list) -> list:
         if not place["folder"].is_dir():
             continue
         for path in sorted(place["folder"].glob("*/*.md")):
-            text = read_text(path, place["folder"], ENTRY_MAX, "feedback entry")
+            text = read_text(path, "feedback entry")
             if text is None:
                 continue
             meta = front_matter(text)
@@ -540,9 +444,6 @@ def feedback_rows(places: list) -> list:
                 issue_url=meta.get("issue_url") or (meta.get("issue") if "://" in (meta.get("issue") or "") else None),
                 pr=meta.get("pr") or None, applied=meta.get("applied") or None, dismissed=meta.get("dismissed") or None,
                 reason=meta.get("reason") or None, session=session, filename=str(path))
-            if not sound(row):
-                skip(path, f"feedback entry: {UNSOUND}")
-                continue
             rows.append(row)
             place["entries"] += 1
     return rows
@@ -566,16 +467,12 @@ def number(value) -> bool:
 
 
 def moment(value) -> bool:
-    """A date, or a date and a time, that exists on the calendar (no 30 February, no hour 25)."""
-    m = STAMP.match(value) if isinstance(value, str) else None
-    if not m:
-        return False
+    """A date, or a date and a time, that exists on the calendar: DuckDB stops the whole load at a
+    30 February."""
     try:
-        date.fromisoformat(value[:10])
+        return isinstance(value, str) and bool(STAMP.match(value)) and bool(datetime.fromisoformat(value))
     except ValueError:
         return False
-    clock = re.match(r".{11}(\d{2}):(\d{2})(?::(\d{2}))?", value)
-    return not clock or (int(clock.group(1)) < 24 and int(clock.group(2)) < 60 and int(clock.group(3) or 0) < 60)
 
 
 def fits(value, kind: str):
@@ -632,9 +529,10 @@ def table(title: str, fixed: tuple, rows: list, work: Path, extras: bool = True,
     if not rows or shape:
         return f"CREATE TABLE {title} ({', '.join(f'{name(c)} {kind}' for c, kind in columns.items())});\n"
     path = work / f"{title}.jsonl"
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "wb") as f:  # a lone surrogate (`"\ud800"` in a file's JSON) becomes a `?`
         for row in rows:
-            f.write(json.dumps({c: clean(fits(row.get(c), kind)) for c, kind in columns.items()}, ensure_ascii=False) + "\n")
+            f.write((json.dumps({c: clean(fits(row.get(c), kind)) for c, kind in columns.items()}, ensure_ascii=False) + "\n")
+                    .encode("utf-8", "replace"))
     spec = ", ".join(f"{lit(c)}: {lit(kind)}" for c, kind in columns.items())
     return (f"CREATE TABLE {title} AS SELECT * FROM read_json({lit(path)}, format='newline_delimited', "
             f"columns={{{spec}}});\n")
@@ -650,23 +548,18 @@ def since_bounds(since: str) -> tuple:
 
 
 def events_table(found: dict, since, work: Path, shape: bool = False) -> str:
-    """The SQL that loads the log. DuckDB reads the files itself, each one named, through a link in
-    the work folder: a name is a glob to DuckDB, and the data folder's own path may hold a `[` or
-    a `*`. A record's machine is the folder it sits in, whatever its `machine` field says.
-    `shape`: the empty table only."""
+    """The SQL that loads the log. DuckDB reads the files itself, each one named. A record's
+    machine is the folder it sits in, whatever its `machine` field says. `shape`: the empty table
+    only."""
     sql = f"CREATE TABLE events ({', '.join(f'{name(c)} {kind}' for c, kind in EVENTS)}, filename VARCHAR);\n"
     first, start = since_bounds(since) if since else (None, None)
     files = [] if shape else log_files(found["logs"], first)
     if not files:
         return sql
-    link = work / "log"
-    if not link.is_symlink():  # made once: a query that runs again without the views reuses it
-        link.symlink_to(found["logs"], target_is_directory=True)
-    names = ", ".join(lit(f"{link}/{machine}/{month}/{file}") for machine, month, file, _ in files)
+    names = ", ".join(lit(found["logs"] / machine / month / file) for machine, month, file, _ in files)
     spec = ", ".join(f"{lit(c)}: {lit(kind)}" for c, kind in EVENTS)
-    real = f"{lit(found['logs'])} || substr(filename, {len(str(link)) + 1})"
-    return sql + (f"INSERT INTO events BY NAME SELECT * EXCLUDE (filename, machine), split_part(filename, '/', -3) AS machine, "
-                  f"{real} AS filename FROM read_json([{names}], "
+    return sql + (f"INSERT INTO events BY NAME SELECT * EXCLUDE (machine), split_part(filename, '/', -3) AS machine "
+                  f"FROM read_json([{names}], "
                   f"format='newline_delimited', columns={{{spec}}}, ignore_errors=true, filename=true) "
                   f"WHERE v IS NOT NULL AND ts IS NOT NULL AND event IS NOT NULL"
                   + (f" AND ts >= CAST({lit(start)} AS TIMESTAMPTZ)" if start else "") + ";\n")
@@ -822,8 +715,9 @@ def run(sql: str, output: str, since, views: bool = True, seconds: float = QUERY
         signal.signal(signum, ended)
     work = Path(tempfile.mkdtemp(prefix="atlas-analytics-"))
     try:
-        if re.search(r"[*?\[]", str(work)):
-            raise Stop(f"The temp folder {work} has a `*`, a `?` or a `[` in its path: set TMPDIR to another folder.")
+        for folder, fix in ((work, "set TMPDIR to another folder"), (found["logs"], "move the data folder (ATLAS_COMPOUND_DATA)")):
+            if re.search(r"[*?\[]", str(folder)):  # DuckDB reads such a path as a pattern
+                raise Stop(f"The folder {folder} has a `*`, a `?` or a `[` in its path: {fix}.")
         (work / "tmp").mkdir(mode=0o700)
         init = work / "init.sql"
         rows = gather(found)

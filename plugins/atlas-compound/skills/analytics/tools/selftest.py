@@ -531,9 +531,6 @@ def test_units(tmp: Path):
           [17, 12, None, 40, None], "an issue number: issue_number, else the /issues/<n> part of the address, never another number in it")
     check([query.harness(v) for v in ("Claude Code", "codex", "Grok 4", "{Claude Code, Codex, Grok or another}", "another", None)],
           ["claude", "codex", "grok", None, None, None], "an entry's agent: the one harness its Agent line names")
-    names = [log_record.stem(s) + ".jsonl" for s in ("_session", "a" * 100, "x:y", "-dash", "11111111-aaaa")]
-    check([bool(query.LOG_FILE.match(n)) for n in names], [True] * 5, "every file name the hook writes is read: " + ", ".join(n[:20] for n in names))
-    check(bool(query.LOG_FILE.match(".hidden.jsonl")), False, "a name the hook never writes is not read")
     # pull.py: what it accepts and what it refuses, before any rsync runs. It writes only into a
     # folder analytics reads, by its real path, and never into a tag folder that is a link.
     logs = tmp / "pull" / "logs"
@@ -605,8 +602,8 @@ def test_units(tmp: Path):
 def test_loaders(tmp: Path):
     """What query.py makes of the files before DuckDB starts: no DuckDB needed."""
     # Eval runs: a run is loaded when both derived files were there and read whole; whose run it
-    # is comes from its folder. A folder or a pipe named like an input, and text no UTF-8 file can
-    # hold, are left out and counted, and nothing stops the others.
+    # is comes from its folder. A file that cannot be read or parsed is left out and counted, and
+    # nothing stops the others.
     place = tmp / "loaders" / "evals"
     claimed = dict(run_id="claimed", machine="claimed", complete=True)  # what a copied manifest may say
     eval_run(place / "laptop" / "sound", claimed, trials=[dict(agent="claude", case="a", machine="box-z", run_id="other")],
@@ -616,60 +613,46 @@ def test_loaders(tmp: Path):
     (place / "laptop" / "no-pairs" / "derived" / "pairs.jsonl").unlink()
     eval_run(place / "laptop" / "cut-short", claimed, trials=[dict(agent="claude", case="a")])
     (place / "laptop" / "cut-short" / "derived" / "trials.jsonl").open("a").write('{"agent": "claude", "ca\n')
-    eval_run(place / "laptop" / "odd-text", claimed, trials=[dict(agent="claude", case="a")])
-    (place / "laptop" / "odd-text" / "derived" / "trials.jsonl").open("a").write('{"agent": "claude", "case": "\\ud800"}\n')
-    # A complete run whose trials.jsonl lacks a planned trial (a copy cut at a line's end), and one
-    # whose pairs.jsonl has fewer rows than the manifest counts: neither is whole.
-    plan = [["claude", "base", "a", 1], ["claude", "new", "a", 1]]
-    both = [dict(agent="claude", version=v, case="a", rep=1) for v in ("base", "new")]
-    eval_run(place / "laptop" / "planned", dict(claimed, plan=plan, derived_rows=dict(trials=2, pairs=1)), trials=both,
-             pairs=[dict(level="case", case="a")])
-    eval_run(place / "laptop" / "short-plan", dict(claimed, plan=plan), trials=both[:1], pairs=[dict(level="case", case="a")])
-    eval_run(place / "laptop" / "short-pairs", dict(claimed, plan=plan, derived_rows=dict(trials=2, pairs=3)), trials=both,
-             pairs=[dict(level="case", case="a")])
-    # A row whose key is a list or a map (a hand-edited or damaged file): the run is left out, and
-    # every other run and query goes on.
-    eval_run(place / "laptop" / "odd-key", dict(claimed, plan=plan), trials=[dict(both[0], case=["x"]), both[1]],
-             pairs=[dict(level="case", case="a", rep={"n": 1})])
     (place / "laptop" / "running").mkdir(parents=True)
     (place / "laptop" / "running" / "manifest.json").write_text(json.dumps(dict(claimed, complete=False, status="running")), encoding="utf-8")
     (place / "laptop" / "folder-named" / "manifest.json").mkdir(parents=True)
-    (place / "laptop" / "surrogate").mkdir(parents=True)
-    (place / "laptop" / "surrogate" / "manifest.json").write_text('{"complete": true, "suite": "\\udc80"}', encoding="utf-8")
+    (place / "laptop" / "broken").mkdir(parents=True)
+    (place / "laptop" / "broken" / "manifest.json").write_text('{"complete": tru', encoding="utf-8")
     query.SKIPPED.clear()
     where = dict(plugin="demo-plugin", place="plugin", folder=place, depth=2)
     runs, trials, pairs = query.eval_rows([where])
     check([(r["run_id"], r["machine"], r["complete"], r["loaded"]) for r in runs],
-          [("cut-short", "laptop", True, False), ("no-pairs", "laptop", True, False), ("odd-key", "laptop", True, False),
-           ("odd-text", "laptop", True, False),
-           ("planned", "laptop", True, True), ("running", "laptop", False, False), ("short-pairs", "laptop", True, False),
-           ("short-plan", "laptop", True, False), ("sound", "laptop", True, True)],
-          "eval runs: loaded only with both derived files whole, every planned trial and the rows the manifest counts; "
-          "machine and run id from the folder, whatever the manifest says")
+          [("cut-short", "laptop", True, False), ("no-pairs", "laptop", True, False), ("running", "laptop", False, False),
+           ("sound", "laptop", True, True)],
+          "eval runs: loaded only with both derived files whole; machine and run id from the folder, whatever the manifest says")
     check([(r.get("run_id"), r.get("machine"), r["loaded"]) for r in trials if "sound" in r["folder"]] +
           [(r.get("run_id"), r["loaded"]) for r in pairs if "sound" in r["folder"]],
           [("sound", "laptop", True), ("sound", True)], "a derived row's machine and run id are its folder's too")
-    check((where["runs"], where["complete"], where["not_loaded"], where["unreadable"]), (9, 8, 7, 2), "eval runs counted per place")
+    check((where["runs"], where["complete"], where["not_loaded"], where["unreadable"]), (4, 3, 3, 2), "eval runs counted per place")
     check(sorted((reason, count) for reason, (count, _) in query.SKIPPED.items()), sorted([
         (f"derived file of an eval run marked complete: missing, so {query.PARTIAL}", 1),
-        (f"eval run marked complete: derived/trials.jsonl lacks a planned trial, so {query.PARTIAL}", 1),
-        (f"eval run marked complete: derived/pairs.jsonl does not have the rows its manifest counts, so {query.PARTIAL}", 1),
-        (f"derived file of an eval run: a line that is not a JSON object, or {query.UNSOUND}, so {query.PARTIAL}", 2),
-        (f"derived file of an eval run: a row whose agent, version, case or rep is not a text or a whole number, so {query.PARTIAL}", 2),
-        ("eval manifest: not a regular file", 1), (f"eval manifest: {query.UNSOUND}", 1)]),
+        (f"derived file of an eval run: a line that is not a JSON object, so {query.PARTIAL}", 1),
+        ("eval manifest: cannot be read", 1), ("eval manifest: not a JSON object", 1)]),
           "each input left out is said, with why; a run still going is not missing anything")
-    # Feedback: a folder named like an entry and text no UTF-8 file can hold are left out.
+    # Feedback: a folder named like an entry is left out; text no UTF-8 file can hold loads as `?`.
     entries = tmp / "loaders" / "feedback" / "laptop"
     (entries / "2030-01-01-a-folder.md").mkdir(parents=True)
     (entries / "2030-01-02-odd-0000cccc.md").write_text('---\nid: 0000cccc\ntitle: "\\ud800"\n---\n', encoding="utf-8")
     (entries / "2030-01-03-sound-0000dddd.md").write_text("---\nid: 0000dddd\ncategory: wrong-approach\n---\n\n- Agent: Codex\n", encoding="utf-8")
     (entries / "2030-01-04-agy-0000eeee.md").write_text("---\nid: 0000eeee\n---\n\n- Agent: Antigravity\n", encoding="utf-8")
     query.SKIPPED.clear()
-    check([(r["id"], r["agent"], r["category"]) for r in query.feedback_rows([dict(plugin=None, folder=entries.parent)])],
-          [("0000dddd", "codex", "wrong-pattern"), ("0000eeee", "antigravity", None)],
-          "feedback: a folder named like an entry and an entry with a lone surrogate are left out; the agent from its Agent line; "
+    rows = query.feedback_rows([dict(plugin=None, folder=entries.parent)])
+    check([(r["id"], r["agent"], r["category"]) for r in rows],
+          [("0000cccc", None, None), ("0000dddd", "codex", "wrong-pattern"), ("0000eeee", "antigravity", None)],
+          "feedback: a folder named like an entry is left out; the agent from its Agent line; "
           "an older category name read as the feedback tool reads it")
-    check(sorted(query.SKIPPED), ["feedback entry: not a regular file", f"feedback entry: {query.UNSOUND}"], "and said so")
+    check(sorted(query.SKIPPED), ["feedback entry: cannot be read"], "and said so")
+    work = tmp / "loaders" / "work"
+    work.mkdir()
+    query.table("feedback", query.FEEDBACK, rows, work, extras=False)
+    check((work / "feedback.jsonl").read_text(encoding="utf-8").count('"title": "?"'), 1, "a lone surrogate is written as `?`")
+    check([query.moment(v) for v in ("2030-01-02", "2030-02-30", "2030-01-02T03:04:05.123Z", "2030-01-02T25:00:00Z", "soon")],
+          [True, False, True, False, False], "a time stamp that exists on the calendar")
     query.SKIPPED.clear()
 
     # Two checkouts that both list a plugin: the feedback beside each of them is read.
@@ -748,6 +731,9 @@ def test_locked_duckdb(tmp: Path):
                            f"sys.exit(query.run('.shell touch {marker}\\nSELECT 1;\\n', 'json', None))", str(HERE)],
                           env=world.env(), capture_output=True, text=True, timeout=120, cwd=world.root)
     check((marker.exists(), "safe" in done.stderr), (False, True), "safe mode: a shell command given to DuckDB is not run")
+    patterned = World(tmp, "refusals-pattern", data_name="da[ta")
+    done = patterned.run("SELECT 1")
+    check((done.returncode, "has a `*`, a `?` or a `[` in its path" in done.stderr), (2, True), "a data folder DuckDB would read as a pattern: one clear line")
 
 
 def test_views(tmp: Path):
@@ -817,7 +803,7 @@ def test_empty(tmp: Path, queries: list):
 
 
 def test_generated(tmp: Path, queries: list, now: float):
-    world = World(tmp, "generated", data_name="da'ta [1] *x")  # a data folder DuckDB would read as a pattern
+    world = World(tmp, "generated", data_name="da'ta x")  # a quote in the data folder's path
     source = world.marketplace()
     other = generate(world, tmp, now)
     generate_evals(world)
@@ -964,7 +950,7 @@ def test_generated(tmp: Path, queries: list, now: float):
     check([(f["plugin"], f["folder"], f["entries"]) for f in found["feedback"]],
           [(None, str(world.private(None, "feedback")), 3), ("demo-plugin", str(world.private("demo-plugin", "feedback")), 3)], "--paths: feedback")
     loose = world.data / "evals" / "loose-plugin" / "laptop" / "2030-01-04-0900-loose" / "derived" / "trials.jsonl"
-    partial = f"derived file of an eval run: a line that is not a JSON object, or {query.UNSOUND}, so {query.PARTIAL}"
+    partial = f"derived file of an eval run: a line that is not a JSON object, so {query.PARTIAL}"
     check([(e["reason"], e["count"], e["example"]) for e in found["skipped"]],
           [(partial, 1, str(loose)),
            ("eval manifest: not a JSON object", 1, str(world.private("demo-plugin", "evals") / "laptop" / "2030-01-05-0900-demo" / "manifest.json"))],
@@ -1426,61 +1412,39 @@ def test_broken(tmp: Path):
     world = World(tmp, "broken")
     world.marketplace()
     log, now = Log(world.data, "laptop"), time.time() - DAY
-    healthy = "77777777-aaaa-4bbb-8ccc-000000000007"
-    log.add(now, claude(healthy, "UserPromptSubmit", "/w", prompt="still here"))
-    month = world.data / "logs" / "laptop" / time.strftime("%Y-%m", time.gmtime(now))
-    outside = world.root / "outside"
-    Log(outside, "laptop").add(now, claude("88888888-aaaa-4bbb-8ccc-000000000008", "UserPromptSubmit", "/w", prompt="not ours"))
-    os.mkfifo(month / "pipe.jsonl")
-    (month / "link.jsonl").symlink_to(next(outside.rglob("*.jsonl")))
-    (world.data / "logs" / "box-z").symlink_to(outside / "logs" / "laptop")  # a machine folder that is a link: not read
+    log.add(now, claude("77777777-aaaa-4bbb-8ccc-000000000007", "UserPromptSubmit", "/w", prompt="still here"))
+    with open(next((world.data / "logs" / "laptop").rglob("*.jsonl")), "a", encoding="utf-8") as f:
+        f.write('not a record\n{"v": 1, "ts": "cut sh\n')
     runs = world.private("demo-plugin", "evals", "laptop")
-    for run_id in ("deep", "pipe", "linked", "odd-values", "large", "surrogate"):
+    for run_id in ("deep", "odd-values", "surrogate"):
         (runs / run_id / "derived").mkdir(parents=True)
-    for run_id in ("odd-values", "large"):
-        (runs / run_id / "derived" / "pairs.jsonl").write_text("", encoding="utf-8")
     (runs / "folder" / "manifest.json").mkdir(parents=True)  # a folder named like a manifest
-    (runs / "surrogate" / "manifest.json").write_text('{"run_id": "surrogate", "complete": true, "suite": "\\ud800"}', encoding="utf-8")
+    (runs / "surrogate" / "manifest.json").write_text('{"run_id": "surrogate", "complete": false, "suite": "\\ud800"}', encoding="utf-8")
     (runs / "deep" / "manifest.json").write_text("[" * 100000, encoding="utf-8")
-    os.mkfifo(runs / "pipe" / "manifest.json")
-    (outside / "manifest.json").write_text(json.dumps(dict(run_id="linked", complete=True)), encoding="utf-8")
-    (runs / "linked" / "manifest.json").symlink_to(outside / "manifest.json")
     (runs / "odd-values" / "manifest.json").write_text(json.dumps(dict(run_id="odd-values", complete=True, started="2030-02-30T00:00:00Z",
                                                                         ended="2030-03-01T25:00:00Z")), encoding="utf-8")
     (runs / "odd-values" / "derived" / "trials.jsonl").write_text(
         '{"agent": "claude", "case": "a", "secs": 1%s, "big": 1%s}\n{"agent": "claude", "case": "b", "secs": 2.5, "big": 1.5}\n'
         % ("0" * 400, "0" * 400), encoding="utf-8")
-    (runs / "large" / "manifest.json").write_text(json.dumps(dict(run_id="large", complete=True)), encoding="utf-8")
-    row = json.dumps(dict(agent="claude", case="c", status="ok", passed=True)) + "\n"
-    (runs / "large" / "derived" / "trials.jsonl").write_text(row * (query.READ_MAX // len(row) + 1), encoding="utf-8")
+    (runs / "odd-values" / "derived" / "pairs.jsonl").write_text("", encoding="utf-8")
     entries = world.private("demo-plugin", "feedback", "laptop")
-    entries.mkdir(parents=True)
-    os.mkfifo(entries / "2030-01-01-pipe-0000aaaa.md")
-    (entries / "2030-01-02-folder-0000cccc.md").mkdir()
-    (outside / "entry.md").write_text("---\nid: 0000bbbb\nstatus: pending\n---\n", encoding="utf-8")
-    (entries / "2030-01-01-linked-0000bbbb.md").symlink_to(outside / "entry.md")
+    (entries / "2030-01-02-folder-0000cccc.md").mkdir(parents=True)
 
     done = world.run("--json", "SELECT (SELECT count(*) FROM events) AS events, (SELECT string_agg(run_id, ',' ORDER BY run_id) FROM eval_runs) AS runs, "
                      "(SELECT count(*) FROM eval_trials) AS trials, (SELECT count(*) FROM feedback) AS entries")
-    check((done.returncode, json.loads(done.stdout or "null")), (0, [{"events": 1, "runs": "large,odd-values", "trials": 2, "entries": 0}]),
-          "hostile and broken inputs: the query runs over what is sound; nothing hangs, nothing outside the tree is read")
+    check((done.returncode, json.loads(done.stdout or "null")), (0, [{"events": 1, "runs": "odd-values,surrogate", "trials": 2, "entries": 0}]),
+          "broken inputs: the query runs over what is sound")
     check([tuple(r.values()) for r in world.rows("SELECT started IS NULL AS a, ended IS NULL AS b FROM eval_runs WHERE run_id = 'odd-values'")],
           [(True, True)], "a date that does not exist is left empty")
     check([tuple(r.values()) for r in world.rows("SELECT case_id, secs FROM eval_trials ORDER BY case_id")], [("a", None), ("b", 2.5)],
           "a number too large for its column is left empty")
+    check(world.rows("SELECT suite FROM eval_runs WHERE run_id = 'surrogate'"), [{"suite": "?"}], "a lone surrogate reads as `?`")
     reasons = sorted((line.split(", ", 1)[1].split(". One of them: ")[0], line.split("left out ")[1].split(" ")[0])
                      for line in done.stderr.splitlines())
-    size = f"{query.READ_MAX:,}"
-    check(reasons, sorted([("derived file of an eval run: over the size limit of %s bytes" % size, "1"),
-                           ("eval manifest: not a JSON object", "1"), ("eval manifest: not a regular file", "2"),
-                           (f"eval manifest: {query.UNSOUND}", "1"), ("eval manifest: outside its folder (through a link)", "1"),
-                           ("feedback entry: not a regular file", "2"), ("feedback entry: outside its folder (through a link)", "1"),
-                           ("log file: a link, not a regular file, or not named the way the hook names one", "2")]),
+    check(reasons, sorted([("eval manifest: cannot be read", "1"), ("eval manifest: not a JSON object", "1"), ("feedback entry: cannot be read", "1")]),
           "every input left out is said on stderr, with why")
-    check([tuple(r.values()) for r in world.rows("SELECT run_id, complete, loaded FROM eval_runs ORDER BY run_id")],
-          [("large", True, False), ("odd-values", True, True)], "a run whose derived file was left out is not loaded, and not in eval_trials")
     found = json.loads(world.run("--paths").stdout)
-    check(sum(e["count"] for e in found["skipped"]), 11, "--paths counts them too")
+    check(sum(e["count"] for e in found["skipped"]), 3, "--paths counts them too")
 
 
 def test_eval_machines(tmp: Path, queries: list):
@@ -1522,10 +1486,7 @@ def test_work(tmp: Path):
 
 def test_timeout(tmp: Path):
     """A DuckDB that never finishes is stopped at the deadline, and nothing of it is left. A named
-    pipe handed to DuckDB's read_json blocks it in open() while its other threads spin, waiting for
-    that file, for as long as nothing writes to the pipe: a test killed while it waited left such
-    DuckDBs running for hours. log_files() keeps a pipe out; here one is handed to DuckDB directly,
-    past that check."""
+    pipe handed to DuckDB's read_json blocks it in open() for as long as nothing writes to the pipe."""
     world = World(tmp, "timeout")
     Log(world.data, "laptop").add(time.time() - DAY, claude("99999999-aaaa-4bbb-8ccc-000000000009", "UserPromptSubmit", "/w", prompt="x"))
     month = next((world.data / "logs" / "laptop").iterdir())
@@ -1539,6 +1500,7 @@ def test_timeout(tmp: Path):
     check((done.returncode, done.stdout, "ran past 2 seconds" in done.stderr, time.monotonic() - started < 30), (124, "", True, True),
           "a query past its deadline: DuckDB is stopped, one line says so, status 124")
     check((list(world.temp.iterdir()), duckdb_left(world.temp)), ([], []), "nothing of it is left: no work folder, no DuckDB")
+    (month / "pipe.jsonl").unlink()
     check(world.run("--timeout", "0", "SELECT 1").returncode, 2, "--timeout wants a number of seconds above 0")
     check(world.rows("SELECT 1 AS one"), [{"one": 1}], "a query within its deadline answers")
 
