@@ -775,11 +775,10 @@ def show() -> dict:
 
 
 def copies() -> dict:
-    """The agents that run two or more enabled copies of atlas-compound, each copy with its
-    version, its folder and whether it logs (the hook's own rule, in scripts/log_copies.py: in
-    Claude Code the highest version logs, then the folder whose real path sorts first; in the
-    agents log_copies.ELECTS does not name, every copy logs, so each event is logged twice).
-    Skills installed alone have no hook, and nothing to compare."""
+    """The agents that have two or more enabled copies of atlas-compound, each copy with its version
+    and its folder (scripts/log_copies.py: every copy an agent runs logs; Claude Code runs one
+    copy's hooks per plugin name, Codex and Antigravity run each copy's). Skills installed alone
+    have no hook, and nothing to compare."""
     plugin = Path(__file__).resolve().parents[3]
     if not (plugin / "scripts" / "log_copies.py").is_file():
         return {"copies": {}, "warning": None}
@@ -787,24 +786,18 @@ def copies() -> dict:
     import log_copies as lc
     found = {}
     for agent in ("claude", "codex", "antigravity"):
-        try:  # as no copy: the hook leaves out what it knows to be itself, setup lists every one
-            listed = list(dict.fromkeys(lc.READERS[agent]({"cwd": os.getcwd()}, "\0")))
-        except Exception:  # what the hook cannot read counts as no copy there too
+        try:
+            listed = list(dict.fromkeys(lc.READERS[agent]({"cwd": os.getcwd()})))
+        except Exception:  # a record that cannot be read: no copy listed
             listed = []
-        if len(listed) < 2:
-            continue
-        best = listed[0]
-        for version, path in listed[1:]:
-            key, top = lc.version_key(version), lc.version_key(best[0])
-            if key > top or (key == top and path < best[1]):
-                best = (version, path)
-        elects = agent in getattr(lc, "ELECTS", ("claude",))
-        found[agent] = [{"version": version, "path": path, "logs": (version, path) == best or not elects} for version, path in listed]
+        if len(listed) >= 2:
+            found[agent] = [{"version": version, "path": path} for version, path in listed]
     warning = None
     if found:
-        twice = sorted(a for a in found if a not in getattr(lc, "ELECTS", ("claude",)))
-        warning = (f"{' and '.join(sorted(found))} run{'s' if len(found) == 1 else ''} more than one enabled copy of atlas-compound: "
-                   + ("in Claude Code each event is logged once, by the copy marked `logs`, and the others step aside. " if "claude" in found else "")
+        twice = sorted(a for a in found if a != "claude")
+        warning = (f"{' and '.join(sorted(found))} {'has' if len(found) == 1 else 'have'} more than one enabled copy of atlas-compound: "
+                   + ("Claude Code runs the hooks of one of them, picked by load order and not by version, so each event is logged once, "
+                      "by a copy that may be the older one. " if "claude" in found else "")
                    + (f"In {' and '.join(twice)} every copy logs, so each event is logged twice. " if twice else "")
                    + "Switch off or uninstall the copies you do not use")
     return {"copies": found, "warning": warning}

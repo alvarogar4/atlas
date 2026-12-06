@@ -1921,13 +1921,12 @@ def claude_record(home: Path, copies: dict, enabled: dict, scopes: dict = None) 
 
 
 def test_copies(tmp: Path):
-    """Which copy logs when an agent runs two: only Claude Code's copies elect one, from Claude
-    Code's own records, and only a copy those records show steps aside. Every copy of Grok, Codex
-    and Antigravity writes. Whatever cannot be read: the copy writes."""
+    """Every copy an agent runs writes the event: no copy steps aside for another, whatever the
+    agents' records say (Claude Code runs one copy's hooks per plugin name, by load order, not
+    by version). The lists of copies are for setup's report."""
     import log_copies as lc
     root = tmp / "copies"
     copies = make_copies(root, {"old": "1.0.0", "new": "1.2.0", "twin": "1.2.0", "dev": "1.10.0"})
-    folder = lambda name: str(copies[name][1])
     home = tmp / "copies-home"
     project = tmp / "copies-proj"
     (project / "sub").mkdir(parents=True)
@@ -1936,93 +1935,64 @@ def test_copies(tmp: Path):
     check([lc.version_key(v) < lc.version_key(w) for v, w in (("1.0.0", "1.2.0"), ("1.9.0", "1.10.0"), ("1.0", "1.0.0"),
                                                                ("1.0.0-rc1", "1.0.0-rc2"), ("2.0.0", "10.0.0"))], [True] * 5,
           "versions compare part by part, numbers by value")
+    check(hasattr(lc, "steps_aside"), False, "no copy ever steps aside: there is no election")
     old_env = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "CODEX_HOME")}
     try:
         os.environ.update(HOME=str(home), CLAUDE_PROJECT_DIR=str(project))
         for k in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
             os.environ.pop(k, None)
-        aside = lambda name, agent="claude", ev=event: lc.steps_aside(ev, agent, folder(name))
-        check((aside("old"), aside("new")), (False, False), "no record of any copy: every copy writes")
+        listed = lambda: sorted(v for v, _ in lc.claude_copies(event))
+        check(listed(), [], "claude: no record, no copy listed")
         claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True})
-        check((aside("old"), aside("new")), (True, False), "claude: the older of two enabled copies steps aside, the newer writes")
-        check((aside("old", "grok"), aside("old", "codex"), aside("old", "antigravity")), (False, False, False),
-              "grok, codex, antigravity: never step aside, whatever Claude Code's records say (grok loads one copy of a name)")
-        os.environ.pop("CLAUDE_PROJECT_DIR")
-        check(aside("old"), False, "claude: no CLAUDE_PROJECT_DIR, the project's switches cannot be read: the copy writes")
-        os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+        check(listed(), ["1.0.0", "1.2.0"], "claude: two enabled copies listed")
         claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": False})
-        check((aside("old"), aside("new")), (False, False), "claude: a newer copy that is not enabled does not count")
-        claude_record(home, {k: copies[k] for k in ("new", "twin")}, {"new": True, "twin": True})
-        check(sorted((aside("new"), aside("twin"))), [False, True], "claude: one version twice: exactly one writes")
-        check(aside("new") == (os.path.realpath(folder("new")) > os.path.realpath(folder("twin"))), True,
-              "claude: of one version twice, the folder whose real path sorts first writes")
+        check(listed(), ["1.0.0"], "claude: a copy that is not enabled is not listed")
         claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True},
                       {"new": {"scope": "project", "projectPath": str(tmp / "elsewhere")}})
-        check(aside("old"), False, "claude: a project install of another project does not count")
-        # A project's own settings switch the newer copy off: the event's folder is a subfolder of
-        # the project, and CLAUDE_PROJECT_DIR names the project, so the switch is seen.
+        check(listed(), ["1.0.0"], "claude: a project install of another project is not listed")
         (project / ".claude").mkdir()
         claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": True, "new": True})
         (project / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@new": False}}))
-        check(aside("old"), False, "claude: the project's settings switch the newer copy off, from a subfolder: the older writes")
+        check(listed(), ["1.0.0"], "claude: the project's settings switch a copy off, from a subfolder")
         (project / ".claude" / "settings.local.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@new": True}}))
-        check(aside("old"), True, "claude: settings.local.json comes last and switches it on again")
+        check(listed(), ["1.0.0", "1.2.0"], "claude: settings.local.json comes last and switches it on again")
         for name in ("settings.json", "settings.local.json"):
             (project / ".claude" / name).unlink()
-        # A copy the records do not show runs all the same: --plugin-dir takes the place of the
-        # installed copies (Claude Code still lists them as enabled). It writes, older or newer.
-        claude_record(home, {k: copies[k] for k in ("new",)}, {"new": True})
-        check((aside("old"), aside("dev")), (False, False), "claude: a --plugin-dir copy, older or newer than the installed one: writes")
-        claude_record(home, {k: copies[k] for k in ("old", "new")}, {"old": False, "new": True})
-        check(aside("old"), False, "claude: a copy switched off after its session started still runs: it writes")
-        update = make_copies(tmp / "copies-update", {"cache": "1.0.0"})["cache"][1].parent  # cache/<mkt>/atlas-compound/
-        shutil.copytree(copies["new"][1], update / "1.2.0")
-        claude_record(home, {"old": copies["old"], "new": ("1.2.0", update / "1.2.0")}, {"old": True, "new": True})
-        check(lc.steps_aside(event, "claude", str(update / "1.0.0")), False,
-              "claude: an update beside this copy's folder is the same install: a session still on the old one keeps logging")
-        check(aside("old"), True, "claude: and the other marketplace's older copy steps aside for it")
         claude_record(home, {"old": copies["old"], "new": ("1.2.0", tmp / "copies" / "gone")}, {"old": True, "new": True})
-        check(aside("old"), False, "claude: a record whose folder is gone is no copy: the running one writes")
+        check(listed(), ["1.0.0"], "claude: a record whose folder is gone is no copy")
         claude_record(home, {"old": copies["old"], "new": ("0.1.0", copies["new"][1])}, {"old": True, "new": True})
-        check(aside("old"), True, "claude: a copy's version is the one its folder's manifest says, not the record's")
+        check(listed(), ["1.0.0", "1.2.0"], "claude: a copy's version is the one its folder's manifest says, not the record's")
         (home / ".claude" / "plugins" / "installed_plugins.json").write_text("{not json")
-        check(aside("old"), False, "an unreadable record: the copy writes")
-        # Codex: TOML read as TOML for setup's list (quoted keys, literal strings, dotted keys);
-        # the hook itself never steps aside there.
+        check(listed(), [], "claude: an unreadable record lists nothing")
+        # Codex: TOML read as TOML for setup's list (quoted keys, literal strings, dotted keys).
         codex = home / ".codex"
         for market, name in (("m1", "old"), ("m2", "new"), ("m3", "dev")):
             shutil.copytree(copies[name][1], codex / "plugins" / "cache" / market / "atlas-compound" / copies[name][0])
         (codex / "config.toml").write_text('model = "x"\nplugins."atlas-compound@m3".enabled = false\n'
                                           '[plugins.\'atlas-compound@m1\']\nenabled = true\n\n'
                                           '[plugins . "atlas-compound@m2" ]  # newer\n  enabled = true\n[other]\nenabled = false\n')
-        listed = sorted(v for v, _ in lc.codex_copies({}, "\0"))
-        check(listed, ["1.0.0", "1.2.0"], "codex: the list reads the config as TOML: two enabled marketplaces, one switched off")
-        cached = lambda market, name: str(codex / "plugins" / "cache" / market / "atlas-compound" / copies[name][0])
-        check((lc.steps_aside(event, "codex", cached("m1", "old")), lc.steps_aside(event, "codex", cached("m2", "new"))), (False, False),
-              "codex: both copies write (whether the newer one's hooks are trusted cannot be read)")
+        check(sorted(v for v, _ in lc.codex_copies({})), ["1.0.0", "1.2.0"], "codex: the list reads the config as TOML: two enabled marketplaces, one switched off")
         (codex / "config.toml").write_text("[plugins\n")
-        check(lc.codex_copies({}, "\0"), [], "codex: a config that is not TOML lists nothing")
-        # Antigravity: a newer copy left switched off in the user's plugin folder silences nothing.
+        check(lc.codex_copies({}), [], "codex: a config that is not TOML lists nothing")
         work = tmp / "agy-work"
         shutil.copytree(copies["new"][1], home / ".gemini" / "config" / "plugins" / "atlas-compound")
         shutil.copytree(copies["old"][1], work / ".agents" / "plugins" / "atlas-compound")
         agy = {"conversationId": "c", "hookEventName": "PostToolUse", "cwd": str(work), "workspacePaths": [str(work)]}
-        check((lc.steps_aside(agy, "antigravity", str(work / ".agents" / "plugins" / "atlas-compound")),
-               lc.steps_aside(agy, "antigravity", str(home / ".gemini" / "config" / "plugins" / "atlas-compound"))), (False, False),
-              "antigravity: every copy writes (where it records a switched-off plugin is not read)")
-        check(len(lc.agy_copies(agy, "\0")), 2, "antigravity: the list shows both copies")
+        check(len(lc.agy_copies(agy)), 2, "antigravity: the list shows both copies")
     finally:
         for k, v in old_env.items():
             os.environ.pop(k, None) if v is None else os.environ.update({k: v})
-    # The whole hook, both copies on one event: one line.
-    for pair, want in ((("old", "new"), 1), (("new", "twin"), 1)):
+    # The whole hook: two enabled copies in Claude Code's records, older and newer, each run on one
+    # event as Claude Code runs a hook (CLAUDE_PROJECT_DIR set): each writes. Claude Code runs one of them.
+    for pair in (("old", "new"), ("new", "twin")):
         box = Box(tmp, f"copies-{'-'.join(pair)}")
         claude_record(box.root / "home", {k: copies[k] for k in pair}, {k: True for k in pair})
         for name in pair:
+            before = len(records(box.data))
             done = subprocess.run(["sh", str(copies[name][1] / "scripts" / "log-hook.sh")], input=json.dumps(event).encode(),
                                   env=box.env(CLAUDE_PROJECT_DIR=str(project)), capture_output=True, timeout=30, cwd="/")
-            check((done.returncode, done.stdout, done.stderr), (0, b"", b""), "a copy's hook exits 0 and prints nothing")
-        check(len(records(box.data)), want, f"two enabled copies ({' and '.join(pair)}) on one event: exactly one line")
+            check((done.returncode, done.stdout, done.stderr, len(records(box.data)) - before), (0, b"", b"", 1),
+                  f"two enabled copies ({' and '.join(pair)}): the {name} copy, run, writes the event")
 
 
 def test_delivery(tmp: Path):

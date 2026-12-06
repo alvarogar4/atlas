@@ -1,32 +1,20 @@
-"""Which copy of atlas-compound logs an event, when an agent runs more than one.
+"""The copies of atlas-compound an agent has installed and enabled, for setup's `copies` report.
 
-Each agent's hook decides from that agent's own records only, and writes whenever they cannot
-tell: a line logged twice is better than one lost.
+The hook itself never looks: every copy an agent runs writes the event. A line logged twice is
+better than one lost.
 
-- Claude Code runs one copy per marketplace that lists the plugin and has it enabled
-  (`atlas-compound@one`, `atlas-compound@two`), each with its own hook. A copy that Claude Code's
-  records show as installed and enabled steps aside when another copy they show is newer: the
-  highest version writes, and of two with the same version, the one whose folder's real path
-  sorts first. The records: plugins/installed_plugins.json in ${CLAUDE_CONFIG_DIR:-~/.claude} (a
-  copy's version is read from its folder's manifest, a folder that is gone is no copy, and a
-  folder beside this copy's own is this install updated: a session that started before the
-  update still runs this one), then `enabledPlugins` in that folder's settings.json and in the
-  project's .claude/settings.json and .claude/settings.local.json. The project is
-  CLAUDE_PROJECT_DIR, which Claude Code sets for every hook: without it the project's switches
-  cannot be read, and the copy writes. A copy the records do not show as installed and enabled
-  (a folder loaded with --plugin-dir, which takes the place of the installed ones; a copy
-  switched off after the session started) is the one that runs, and writes.
+- Claude Code runs the hooks of one copy per plugin name, chosen by load order (managed, then
+  --plugin-dir, then the first one loaded), not by version (code.claude.com/docs/en/plugins/loading,
+  "Hooks when two enabled plugins share a name", checked 2026-12-06): each event is logged once,
+  by that copy. claude_copies() reads plugins/installed_plugins.json in
+  ${CLAUDE_CONFIG_DIR:-~/.claude} (a copy's version is read from its folder's manifest; a folder
+  that is gone is no copy), then `enabledPlugins` in that folder's settings.json and in the
+  project's .claude/settings.json and .claude/settings.local.json.
 - Grok loads one copy of a plugin name, the one of highest priority (Grok's plugin guide, checked
-  2026-12-05): its copy always writes, whatever Claude Code's records say.
-- Codex runs one copy per marketplace, and runs a plugin's hooks only once the user trusts them;
-  it records that trust against hashes of the hook and its scripts that this hook cannot work
-  out, so a newer copy updated since its last review looks trusted and runs nothing. Every Codex
-  copy writes: with two marketplaces that list the plugin, both enabled and trusted, each event
-  is logged twice.
-- Antigravity keeps a switched-off plugin's folder in place and records which plugins are on
-  where this hook cannot read it (`agy plugin list` asks the CLI): every Antigravity copy writes.
-
-codex_copies() and agy_copies() only list the copies there are, for setup's `copies` report.
+  2026-12-05).
+- Codex runs one copy per marketplace, each with its own hooks once the user trusts them: with two
+  marketplaces that list the plugin, both enabled and trusted, each event is logged twice.
+- Antigravity runs every enabled copy: each event is logged once per enabled copy.
 """
 import json
 import os
@@ -37,7 +25,6 @@ NAME = "atlas-compound"
 CAP = 4 * 1024 * 1024  # bytes read of one record file
 VERSION = re.compile(r"[0-9A-Za-z.+-]{1,64}\Z")
 WORKSPACES = 8  # workspace folders of an Antigravity event that are looked at, for the list
-ELECTS = ("claude",)  # the agents whose copies elect one writer; every copy of the others writes
 
 
 def read(path: str):
@@ -90,11 +77,9 @@ def manifest_version(plugin: str):
     return None
 
 
-def claude_copies(event: dict, me: str) -> list:
+def claude_copies(event: dict) -> list:
     """The copies Claude Code's records show as installed and enabled for the project, as
-    (version, real path). A record of a folder beside `me` (this install, updated while a session
-    still runs the old folder) stands for `me`. The project is CLAUDE_PROJECT_DIR, else the
-    event's folder (setup's list; the hook does not elect without CLAUDE_PROJECT_DIR)."""
+    (version, real path). The project is CLAUDE_PROJECT_DIR, else the event's folder."""
     project = os.environ.get("CLAUDE_PROJECT_DIR")
     if not (project and project.startswith("/")):
         cwd = event.get("cwd")
@@ -111,12 +96,9 @@ def claude_copies(event: dict, me: str) -> list:
         for entry in items:
             path = entry.get("installPath") if isinstance(entry, dict) else None
             if isinstance(path, str) and path.startswith("/"):
-                real = os.path.realpath(path)
-                if real != me and os.path.dirname(real) == os.path.dirname(me):
-                    real = me  # a folder beside this one is the same install, updated: this one runs
-                found.append((key, entry, real))
-    if all(real == me for *_, real in found):
-        return []  # no copy in another folder: nothing to compare, no settings to read
+                found.append((key, entry, os.path.realpath(path)))
+    if not found:
+        return []
     files = [os.path.join(home, "settings.json")]
     if project:
         files += [os.path.join(project, ".claude", "settings.json"), os.path.join(project, ".claude", "settings.local.json")]
@@ -140,7 +122,7 @@ def claude_copies(event: dict, me: str) -> list:
     return copies
 
 
-def codex_copies(event: dict, me: str) -> list:
+def codex_copies(event: dict) -> list:
     """For the list only: the marketplaces config.toml enables the plugin from, each with the
     newest version folder of its cache (Codex runs one version of a marketplace's plugin; its
     config does not say which)."""
@@ -175,7 +157,7 @@ def codex_copies(event: dict, me: str) -> list:
     return copies
 
 
-def agy_copies(event: dict, me: str) -> list:
+def agy_copies(event: dict) -> list:
     """For the list only: the copies in ~/.gemini/config/plugins/ and in .agents/plugins/ of each
     workspace folder of the event, switched on or not (where Antigravity records that is not read)."""
     places = [os.path.expanduser("~/.gemini/config/plugins")]
@@ -195,27 +177,3 @@ def agy_copies(event: dict, me: str) -> list:
 
 
 READERS = {"claude": claude_copies, "codex": codex_copies, "antigravity": agy_copies}
-
-
-def steps_aside(event: dict, agent: str, plugin: str) -> bool:
-    """Whether this copy (the plugin folder `plugin`) leaves the event to another copy the agent
-    runs: only in Claude Code, only when its records show this copy too, and only for a copy with
-    a higher version, or the same version in a folder whose real path sorts first."""
-    project = os.environ.get("CLAUDE_PROJECT_DIR")
-    if agent not in ELECTS or not (project and project.startswith("/")):
-        return False  # another agent, or the project's switches cannot be read: this copy writes
-    try:
-        me = os.path.realpath(plugin)
-        mine = manifest_version(me)
-        if mine is None:
-            return False
-        copies = claude_copies(event, me)
-        if me not in {path for _, path in copies}:
-            return False  # the records do not show this copy, yet it runs: it writes
-        key = version_key(mine)
-        for version, path in copies:
-            if path != me and (version_key(version) > key or (version_key(version) == key and path < me)):
-                return True
-    except Exception:  # a record that cannot be read: the copy writes
-        return False
-    return False

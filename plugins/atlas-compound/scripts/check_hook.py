@@ -64,7 +64,6 @@ def main(argv: list) -> int:
     session = f"atlas-compound-check-{secrets.token_hex(6)}"
     event = ('{"hook_event_name": "UserPromptSubmit", "session_id": "%s", "cwd": "/", "prompt": "setup check"}' % session).encode()
     env = dict(os.environ, ATLAS_CONFIG=str(config))
-    env.pop("CLAUDE_PROJECT_DIR", None)  # no election between copies: this copy's own hook must write
     native = native_state()
     subprocess.run(["sh", str(HERE / "log-hook.sh")], input=event, env=env, capture_output=True, timeout=30, cwd="/")
     try:

@@ -18,7 +18,6 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("scripts/log_record.py", include_bytes!("../../scripts/log_record.py")),
     ("scripts/log_redact.py", include_bytes!("../../scripts/log_redact.py")),
     ("scripts/log_lookup.py", include_bytes!("../../scripts/log_lookup.py")),
-    ("scripts/log_copies.py", include_bytes!("../../scripts/log_copies.py")),
     ("scripts/log_instructions.py", include_bytes!("../../scripts/log_instructions.py")),
     ("skills/setup/tools/compound_config.py", include_bytes!("../../skills/setup/tools/compound_config.py")),
     ("hook/Cargo.toml", include_bytes!("../Cargo.toml")),
@@ -27,7 +26,6 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("hook/src/main.rs", include_bytes!("main.rs")),
     ("hook/src/lib.rs", include_bytes!("lib.rs")),
     ("hook/src/config.rs", include_bytes!("config.rs")),
-    ("hook/src/copies.rs", include_bytes!("copies.rs")),
     ("hook/src/hook.rs", include_bytes!("hook.rs")),
     ("hook/src/instructions.rs", include_bytes!("instructions.rs")),
     ("hook/src/lookup.rs", include_bytes!("lookup.rs")),
@@ -119,12 +117,11 @@ fn main() {
     });
     if !fresh(Path::new(&args[2])) { std::process::exit(3) }
     let config = decode_utf8(args[1].as_bytes(), true);
-    let plugin = decode_utf8(args[2].as_bytes(), true);
     // A deep event or a long command line recurses deeply, as it does in Python: a large stack.
-    let run = |config: String, plugin: String| matches!(hook::main(&config, &plugin, &mut std::io::stdin().lock()), Ok(hook::Outcome::Python));
-    let handed_over = match std::thread::Builder::new().stack_size(512 << 20).spawn({ let (config, plugin) = (config.clone(), plugin.clone()); move || run(config, plugin) }) {
+    let run = |config: String| matches!(hook::main(&config, &mut std::io::stdin().lock()), Ok(hook::Outcome::Python));
+    let handed_over = match std::thread::Builder::new().stack_size(512 << 20).spawn({ let config = config.clone(); move || run(config) }) {
         Ok(handle) => handle.join().unwrap_or(false),
-        Err(_) => run(config, plugin),
+        Err(_) => run(config),
     };
     std::process::exit(if handed_over { 3 } else { 0 })
 }

@@ -1024,69 +1024,24 @@ def test_relative_state(native: Path, tmp: Path):
 
 
 def test_copies(native: Path, tmp: Path):
-    """Two enabled copies of one version in Claude Code, natively: exactly one writes, the one Python
-    picks; a record that names a newer copy makes this one step aside, natively as in Python; a copy
-    the record does not show writes; every copy of Codex and Antigravity writes."""
-    copies = base.make_copies(tmp / "native-copies", {"left": version(), "right": version(), "newer": version() + ".1"})
-    folders = [copies["left"][1], copies["right"][1]]
+    """Two enabled copies in Claude Code's records, one newer, and two Codex marketplaces: every
+    copy run writes, natively as in Python (no copy steps aside for another)."""
+    copies = base.make_copies(tmp / "native-copies", {"left": version(), "newer": version() + ".1"})
     event = {"hook_event_name": "PostToolUse", "session_id": "copies", "cwd": "/", "tool_name": "Bash", "tool_use_id": "t1",
              "tool_input": {"command": "echo hi"}}
-
-    def run(box, folder, ev, py_half):
-        argv = [sys.executable, "-I", str(folder / "scripts" / "log_hook.py"), str(box.cfg)] if py_half else [str(native), str(box.cfg), str(folder)]
-        env = box.env(CLAUDE_PROJECT_DIR=str(box.root))  # Claude Code sets it for every hook
-        return subprocess.run(argv, input=json.dumps(ev).encode(), env=env, capture_output=True, timeout=30, cwd="/").returncode
-
-    scenarios = []
-    box = base.Box(tmp, "copies-twins")
-    base.claude_record(box.root / "home", copies, {"left": True, "right": True})
-    scenarios.append((box, folders, event, "claude: one version twice", [0, 1]))
     box = base.Box(tmp, "copies-newer")
-    base.claude_record(box.root / "home", dict(left=copies["left"], right=copies["newer"]), {"left": True, "right": True})
-    scenarios.append((box, folders[:1], event, "claude: the record names a newer copy", [0]))
-    box = base.Box(tmp, "copies-gone")
-    base.claude_record(box.root / "home", dict(left=copies["left"], right=(version() + ".1", tmp / "gone")), {"left": True, "right": True})
-    scenarios.append((box, folders[:1], event, "claude: the newer copy's folder is gone", [1]))
-    box = base.Box(tmp, "copies-update")
-    beside = box.root / "cache" / "mkt" / "atlas-compound"
-    shutil.copytree(copies["left"][1], beside / version())
-    shutil.copytree(copies["newer"][1], beside / (version() + ".1"))
-    base.claude_record(box.root / "home", dict(mkt=(version() + ".1", beside / (version() + ".1"))), {"mkt": True})
-    scenarios.append((box, [beside / version()], event, "claude: the record names an update beside this copy's folder", [1]))
-    box = base.Box(tmp, "copies-codex-one")
-    one = box.root / "home" / ".codex" / "plugins" / "cache" / "m1" / "atlas-compound"
-    shutil.copytree(copies["left"][1], one / version())
-    shutil.copytree(copies["newer"][1], one / (version() + ".1"))
-    (box.root / "home" / ".codex" / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n')
-    scenarios.append((box, [one / version()], dict(event, turn_id="t"), "codex: two versions of one marketplace in the cache", [1]))
-    box = base.Box(tmp, "copies-plugin-dir")
-    base.claude_record(box.root / "home", dict(right=copies["newer"]), {"right": True})
-    scenarios.append((box, folders[:1], event, "claude: a --plugin-dir copy older than the installed one", [1]))
-    box = base.Box(tmp, "copies-codex")
+    base.claude_record(box.root / "home", copies, {"left": True, "newer": True})
     codex = box.root / "home" / ".codex"
     cached = [codex / "plugins" / "cache" / market / "atlas-compound" / version() for market in ("m1", "m2")]
     for folder in cached:
         shutil.copytree(copies["left"][1], folder)
     (codex / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n[plugins."atlas-compound@m2"]\nenabled = true\n')
-    scenarios.append((box, cached, dict(event, turn_id="t"), "codex: one version in two marketplaces (both write)", [1, 1]))
-    box = base.Box(tmp, "copies-agy")
-    work = box.root / "work"
-    placed = [box.root / "home" / ".gemini" / "config" / "plugins" / "atlas-compound", work / ".agents" / "plugins" / "atlas-compound"]
-    for folder in placed:
-        shutil.copytree(copies["left"][1], folder)
-    agy = {"conversationId": "c-copies", "hookEventName": "PostToolUse", "cwd": str(work), "workspacePaths": [str(work)],
-           "toolCall": {"name": "run_command", "args": {}}}
-    scenarios.append((box, placed, agy, "antigravity: a user copy and a workspace copy (both write)", [1, 1]))
-    for box, runs, ev, label, want in scenarios:
-        wrote = {}
-        for folder in runs:
-            for py_half in (False, True):
-                before = len(base.records(box.data))
-                check(run(box, folder, ev, py_half), 0, f"{label}: exits 0")
-                wrote[(str(folder), py_half)] = len(base.records(box.data)) - before
-        native_choice = [wrote[(str(f), False)] for f in runs]
-        check(native_choice, [wrote[(str(f), True)] for f in runs], f"{label}: the native hook and Python make the same choice")
-        check(sorted(native_choice), want, f"{label}: the copies that write")
+    for label, folder, ev in (("claude: the older copy", copies["left"][1], event), ("codex: a marketplace's copy", cached[0], dict(event, turn_id="t"))):
+        for py_half in (False, True):
+            argv = [sys.executable, "-I", str(folder / "scripts" / "log_hook.py"), str(box.cfg)] if py_half else [str(native), str(box.cfg), str(folder)]
+            before = len(base.records(box.data))
+            done = subprocess.run(argv, input=json.dumps(ev).encode(), env=box.env(CLAUDE_PROJECT_DIR=str(box.root)), capture_output=True, timeout=30, cwd="/")
+            check((done.returncode, len(base.records(box.data)) - before), (0, 1), f"{label}, {'Python' if py_half else 'native'}: writes")
 
 
 # --- main ------------------------------------------------------------------------------------------

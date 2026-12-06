@@ -619,7 +619,7 @@ def main():
         check((run("statusline", "on", "codex").returncode, run("statusline", "on", "antigravity", "x").returncode), (2, 2), "no other target")
         check(sorted(p.name for p in agy.parent.iterdir()), ["settings.json"], "no temporary file left")
 
-        # Two enabled copies of the plugin in one agent: `copies` lists them and says which one logs.
+        # Two enabled copies of the plugin in one agent: `copies` lists them, with a warning.
         me = Path(cc.__file__).resolve().parents[3]
         mine = json.loads((me / ".claude-plugin" / "plugin.json").read_text())["version"]
         newer = tmp / "copies" / "newer"
@@ -633,8 +633,8 @@ def main():
         check(json.loads(run("copies").stdout), {"copies": {}, "warning": None}, "copies: one copy, nothing to say")
         record((me, mine), (newer, "99.0.0"))
         shown = json.loads(run("copies").stdout)
-        check((sorted((c["path"], c["version"], c["logs"]) for c in shown["copies"]["claude"]), shown["copies"].keys() == {"claude"}, shown["warning"] is not None),
-              (sorted([(str(me), mine, False), (str(newer), "99.0.0", True)]), True, True), "copies: two enabled copies, the newer one logs, a warning")
+        check((sorted((c["path"], c["version"]) for c in shown["copies"]["claude"]), shown["copies"].keys() == {"claude"}, "load order" in (shown["warning"] or "")),
+              (sorted([(str(me), mine), (str(newer), "99.0.0")]), True, True), "copies: two enabled copies, a warning that Claude Code runs one by load order")
         (claude_dir / "settings.json").write_text(json.dumps({"enabledPlugins": {"atlas-compound@m0": True, "atlas-compound@m1": False}}))
         check(json.loads(run("copies").stdout), {"copies": {}, "warning": None}, "copies: a copy switched off does not count")
         done = subprocess.run([sys.executable, "-I", str(alone / "compound_config.py"), "copies"], env=env, capture_output=True, text=True)
@@ -648,8 +648,8 @@ def main():
         done = subprocess.run([sys.executable, "-I", str(cached / "skills" / "setup" / "tools" / "compound_config.py"), "copies"],
                               env=dict(env, CODEX_HOME=str(codex)), capture_output=True, text=True)
         shown = json.loads(done.stdout)
-        check((sorted((c["version"], c["logs"]) for c in shown["copies"].get("codex", [])), "logged twice" in (shown["warning"] or "")),
-              ([(mine, True), ("99.0.0", True)], True), "copies: from a Codex cache copy, both marketplaces log, and the warning says twice")
+        check((sorted(c["version"] for c in shown["copies"].get("codex", [])), "logged twice" in (shown["warning"] or "")),
+              ([mine, "99.0.0"], True), "copies: from a Codex cache copy, both marketplaces listed, and the warning says twice")
         del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 
