@@ -33,8 +33,9 @@ Entries are split on headings and top-level list items; an id is a letter for th
 its own text, so it stays the same until that entry, its heading or its file's path changes; entries
 that get the same digits are numbered (x, x-2) and marked (`repeats`), because the numbers move up
 when a copy before them goes. The JSON carries a sha256 of each file's content.
-A value that looks like a secret is never printed, in any field: it is masked, and the output names
-the file and the line that hold it.
+A value with a credential's shape, or under a name that reads as a secret, is replaced by
+[redacted] in every field (the credential rules of ../../setup/tools/redact.py), and the output
+names the file and the line that hold it. A commit hash or a checksum is left as it is.
 
 Never read: session transcripts, settings files and .env files (also when --file names one), anything
 a file merely mentions (for a path under the home folder or next to the file, only whether it exists
@@ -56,6 +57,7 @@ from urllib.parse import unquote
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
+import redact
 
 LOAD_LINES = 200                 # of MEMORY.md, the first 200 lines load ...
 LOAD_BYTES = 25_000              # ... or the first "25KB", whichever comes first: read here as 25,000 bytes
@@ -69,7 +71,7 @@ ID_WIDTH = 6
 QUOTE = 120
 PREFIX = {"memory-index": "m", "memory": "m", "instructions": "i", "rules": "r"}
 ANTIGRAVITY_RULE = "Antigravity sessions, as the rule's `trigger` frontmatter says"
-MASK = "[secret removed]"
+MASK = redact.MARK
 
 HEADING = re.compile(r" {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 ITEM = re.compile(r" *(?:[-*+]|\d{1,9}[.)])[ \t]+\S")
@@ -85,92 +87,16 @@ STOP = frozenset("the and for with that this not are was but you your use when f
 # Never opened, whoever names them: session transcripts, settings files and .env files.
 NEVER = re.compile(r"(?i)\.jsonl$|(?:^|/)(?:settings(?:\.local)?\.json|\.claude\.json)$|(?:^|/)[^/]*\.env(?:\.[^/]*)?$")
 
-# Shapes of secrets. The value is never printed: a hit becomes a finding with the file and the line.
-_B = r"(?<![A-Za-z0-9])"
-TOKEN = re.compile(_B + r"(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}|(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}"
-                   r"|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,}"
-                   r"|xox[abeprs]-[A-Za-z0-9-]{10,}|A[KS]IA[0-9A-Z]{16}(?![0-9A-Z])|AIza[0-9A-Za-z_-]{30,}"
-                   r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})")
-BEARER = re.compile(r"(?i)" + _B + r"bearer\s+((?=[^\s\"'`]*[0-9])[A-Za-z0-9._~+/=-]{16,}|[A-Za-z0-9._~+/=-]{20,})")
-URL_PASSWORD = re.compile(r"(?<=://)[^\s/:@]*:([^\s/@]+)(?=@)|(?<=://)([^\s/:@]{16,})(?=@)")
+# A private key block: its BEGIN line, then base64 and header lines up to its END line.
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
-KEY_BODY = re.compile(r"\s*(?:[A-Za-z0-9+/=]+|[A-Za-z-]+: .*)?\s*$")          # base64, a header line of the block, or blank
-KEY_BLOCK = re.compile(KEY_BEGIN.pattern + r".*?(?:" + KEY_END.pattern + r"|\Z)", re.S)
-# A credential assignment: a name that holds one of these words as a part (DB_PASSWORD, PGPASSWORD,
-# aws_secret_access_key, apiKey, pass), then = or :, then a value. The whole value goes, whatever it
-# looks like: after = up to the next space, after : to the end of the line, in quotes the quoted text.
-CREDENTIAL = re.compile(r"(?i)(?:^|[_.-])(?:[a-z0-9]*(?:password|passwd|passphrase|pwd|secret|token|authorization|contrase[ñn]a"
-                        r"|(?:api|access|private|secret)[_-]?key)|pass)(?=$|[_.-])")
-ASSIGN = re.compile(r"(?<![\w.-])([\w.-]{2,80})[\"'`*]{0,3}[ \t]*(?:(={1,3}>?)|:[ \t]*\*{0,2})[ \t]*")
-# A password given to a command as a flag: `--password VALUE` (or --passwd, --pass), mysql's
-# `-pVALUE` written against the flag (a lone `-p` asks for it), `sshpass -p VALUE`. The value goes:
-# a quoted one whole, else up to the next space.
-_VALUE = r"(?!-|" + re.escape(MASK) + r")(\"[^\"\n]*\"?|'[^'\n]*'?|\S+)"
-FLAG = re.compile(r"(?<![\w-])--(?i:password|passwd|pass)[ \t]+" + _VALUE
-                  + r"|(?<![\w-])(?:mysql|mysqldump|mysqladmin|mariadb)[ \t][^\n]*?(?<=[ \t])-p(?=[^\s-])" + _VALUE
-                  + r"|(?<![\w-])sshpass[ \t][^\n]*?(?<=[ \t])-p[ \t]*" + _VALUE)
-
-
-def _close(text: str, start: int, stop: int) -> int:
-    """Where the quote that opens at `start` closes, before `stop`: a quote after a backslash is
-    part of the value (`"blue\\"green"`). -1 when it never closes on the line."""
-    i = start + 1
-    while i < stop:
-        if text[i] == "\\":
-            i += 2
-        elif text[i] == text[start]:
-            return i
-        else:
-            i += 1
-    return -1
-
-
-def _assigned(text: str) -> str:
-    """The text with the value of every credential assignment replaced."""
-    out, pos = [], 0
-    for m in ASSIGN.finditer(text):
-        if m.start() < pos or not CREDENTIAL.search(m.group(1)):
-            continue
-        start, stop = m.end(), text.find("\n", m.end())
-        stop = len(text) if stop < 0 else stop
-        if start < stop and text[start] in "\"'`":                  # in quotes: the quoted text, escaped quotes included
-            close = _close(text, start, stop)
-            start, end = start + 1, stop if close < 0 else close
-        elif m.group(2):                                            # after =, up to the next space
-            end = next((i for i in range(start, stop) if text[i].isspace()), stop)
-        else:                                                       # after :, the rest of the line
-            end = len(text[:stop].rstrip())
-        if end > start and not text.startswith(MASK, start):
-            out.append(text[pos:start] + MASK)
-            pos = end
-    return "".join(out) + text[pos:]
-
-
-def _flag(m) -> str:
-    group = next(g for g in (1, 2, 3) if m.group(g) is not None)
-    return m.string[m.start():m.start(group)] + MASK + m.string[m.end(group):m.end()]
-
-
-def _url(m) -> str:
-    group = 1 if m.group(1) else 2
-    return m.string[m.start():m.start(group)] + MASK + m.string[m.end(group):m.end()]
-
-
-SHAPES = (
-    ("a private key", lambda text: KEY_BLOCK.sub(MASK, text)),
-    ("a password or key written out", _assigned),
-    ("a password given as a flag", lambda text: FLAG.sub(_flag, text)),
-    ("credentials in a URL", lambda text: URL_PASSWORD.sub(_url, text)),
-    ("a token", lambda text: BEARER.sub(lambda m: m.group(0).replace(m.group(1), MASK), TOKEN.sub(MASK, text))),
-)
+KEY_BODY = re.compile(r"\s*(?:[A-Za-z0-9+/=]+|[A-Za-z-]+: .*)?\s*$")
 
 
 def mask(text: str) -> str:
-    """The text with every value that looks like a secret replaced. Masking twice changes nothing more."""
-    for _, replace in SHAPES:
-        text = replace(text)
-    return text
+    """The text with every credential replaced: redact.py's rules without the net, so a commit hash
+    or a checksum stays. Masking twice changes nothing more."""
+    return redact.redact(text, net=False)
 
 
 def masked(value):
@@ -184,25 +110,19 @@ def masked(value):
     return value
 
 
-def secret_kinds(line: str) -> list:
-    return [name for name, replace in SHAPES if replace(line) != line]
-
-
 def secret_lines(lines: list) -> tuple:
-    """({line number: what it looks like}, the line numbers inside a private key block). A key block
-    runs from its BEGIN line to its END line, over lines that hold no shape of their own."""
-    found, inside, body = {}, False, set()
+    """(the line numbers that hold a credential, the line numbers inside a private key block). A key
+    block runs from its BEGIN line to its END line, over lines that hold no credential of their own."""
+    found, inside, body = set(), False, set()
     for n, line in enumerate(lines, 1):
-        kinds = secret_kinds(line)
         if inside:
             inside = not KEY_END.search(line) and bool(KEY_BODY.match(line))
             if inside or KEY_END.search(line):
                 body.add(n)
-                kinds = kinds or ["a private key"]
         elif KEY_BEGIN.search(line):
             inside = not KEY_END.search(line)
-        if kinds:
-            found[n] = kinds
+        if n in body or mask(line) != line:
+            found.add(n)
     return found, body
 
 
@@ -500,9 +420,8 @@ class Inventory:
             self.finding("long", path, f"{len(lines)} lines, {len(data)} bytes: over the {LONG_LINES} lines "
                          "Claude Code's documentation advises for one instruction file")
         secrets, key_body = secret_lines(lines)
-        for n, kinds in secrets.items():
-            for name in kinds:
-                self.finding("secret", path, f"looks like {name}; the value is not shown", line=n)
+        for n in sorted(secrets):
+            self.finding("secret", path, "looks like a credential; the value is not shown", line=n)
         key = show(record.get("real") or record["path"])
         for e in split_entries(lines, body):
             text = lines[e["start"]:e["end"] + 1]

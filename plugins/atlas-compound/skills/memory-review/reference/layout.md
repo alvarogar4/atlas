@@ -71,7 +71,7 @@ An id is a letter for the kind of file (`m` memory, `i` instructions, `r` rules)
 
 An entry names at most 20 others as the same (`same`) and 20 as nearly the same (`similar`). Further copies are counted in `same_more`.
 
-A value shaped like a secret (a private key block, a known service's token, credentials in a URL, what follows `Bearer`, the value of an assignment or a flag named like a password, a secret, a token or a key) is replaced by `[secret removed]` in every field the inventory prints, and reported by file and line. A password in a plain sentence has none of these shapes: read for secrets yourself as well.
+A credential (a private key block, a known service's token, credentials in a URL, an `Authorization` header or what follows `Bearer`, a value under a name such as `password`, `token`, `secret` or `api_key`) is replaced by `[redacted]` in every field the inventory prints, and reported by file and line. These are the credential rules of `../setup/tools/redact.py` without the net the session log adds, so a commit hash or a checksum is left as it is. A password in a plain sentence has none of these shapes: read for secrets yourself as well.
 
 | Finding | Meaning |
 | --- | --- |

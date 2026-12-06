@@ -57,7 +57,7 @@ Ask one question: what to review. Offer the choices the inventory supports and n
    Also changes: {id} · {file}:{line} > {that entry's quote}
    ```
 
-   Keep verdicts need no "Proposed" line and can share one line each. An Ask item is one question with your default. Quote an item that holds a secret the way the inventory does, with the value removed.
+   Keep verdicts need no "Proposed" line and can share one line each. An Ask item is one question with your default. Quote an item that holds a secret the way the inventory does, with the value as `[redacted]`.
 
    "Also changes" has one line for every other entry or file the change touches, so that the user approves all of it: the line in `MEMORY.md` that goes with a deleted memory file, the copy that a Merge rewrites and each copy it removes, the file a Promote writes into (its path, and whether it exists yet). Leave the line out when the change touches one entry only.
 5. End the batch with what the user can answer: approve all, approve some by id, change a verdict, or say no to an item. **Stop and wait.**

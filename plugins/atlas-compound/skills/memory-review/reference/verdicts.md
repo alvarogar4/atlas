@@ -134,6 +134,6 @@ The agent reads them because a search over the repository returns them. An ignor
 
 **A secret**
 
-> m-1b6dc3 · "[secret removed]"
+> m-1b6dc3 · "The staging token is [redacted] for now."
 
 Say that line 14 of that memory file holds what looks like a token, that it has to be rotated, and that the memory should name where the key is kept. Do not quote the value, and do not copy it anywhere, the backup aside.
