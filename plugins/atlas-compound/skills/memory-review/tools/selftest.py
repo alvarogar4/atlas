@@ -324,7 +324,7 @@ def test_entries(at: dict, result: dict):
         ("Show the plan before you edit more than three files.", "item", at_line("- Show"), at_line("  The plan"), "How to work > Editing"),
         ("Run `make check` before you say a change is done.", "item", at_line("- Run"), at_line("- Run"), "How to work > Editing"),
         ("Deploy notes live in `~/notes/deploy.md`, old ones in `~/notes/gone.md`.", "item", at_line("- Deploy"), at_line("- Deploy"), "How to work > Editing"),
-        (f"The staging key is {inv.MASK} for now.", "item", at_line("- The staging"), at_line("- The staging"), "How to work > Editing"),
+        (inv.MASK, "item", at_line("- The staging"), at_line("- The staging"), "How to work > Editing"),
         ("# not a heading", "text", at_line("```"), at_line("```") + 3, "How to work > Commands"),
         ("First numbered rule.", "item", at_line("1. "), at_line("1. "), "How to work > Commands"),
         ("Second numbered rule,", "item", at_line("2. "), at_line("wrapped"), "How to work > Commands"),
@@ -396,8 +396,8 @@ def test_secrets(at: dict, result: dict):
     check({lines.index(KEY_BODY[0]) + 1, lines.index(KEY_BODY[1]) + 1, lines.index(KEY_END) + 1} <= flagged, True, "every line of a private key block is flagged")
     quotes = [e["quote"] for e in shapes["entries"]]
     check([q for q in quotes if q in PLAIN], PLAIN, "plain lines are quoted as they are")
-    check(quotes[quotes.index(PLAIN[-1]) + 2:quotes.index(PLAIN[-1]) + 4], [f"The deploy key: {inv.MASK}", inv.MASK],
-          "a key block: its first line is masked, a line in its middle never quoted")
+    check(quotes[quotes.index(PLAIN[-1]) + 2:quotes.index(PLAIN[-1]) + 4], [inv.MASK, inv.MASK],
+          "a line with a credential and a line in a key block are never quoted")
     check(shapes["frontmatter"]["description"], f"token={inv.MASK}", "frontmatter: masked")
     check(shapes["entries"][-1]["section"], f"Staging, password={inv.MASK}", "a section that holds a secret is masked")
     paths = sorted(f["show"] for f in data["files"])

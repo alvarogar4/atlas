@@ -429,10 +429,9 @@ class Inventory:
             base = base_id(record["kind"], key, e["section"], norm)
             self._ids[base] = self._ids.get(base, 0) + 1          # a repeat of an id is numbered: x, x-2, x-3
             at = next((n for n, t in enumerate(text) if not FENCE.match(t.expandtabs(4))), 0)
-            # Masked before it is cut: a token cut in two no longer looks like one. A line inside a
-            # private key block has no shape of its own, so it is never quoted.
+            # A line with a credential, or inside a private key block, is never quoted.
             line_no = e["start"] + at + 1
-            quote = MASK if line_no in key_body else mask(" ".join(MARKER.sub("", text[at]).split()))
+            quote = MASK if line_no in secrets else " ".join(MARKER.sub("", text[at]).split())
             entry = {"id": base if self._ids[base] == 1 else f"{base}-{self._ids[base]}",
                      "line": e["start"] + 1, "end": e["end"] + 1, "kind": e["kind"],
                      "section": e["section"],
