@@ -58,7 +58,7 @@ Keep the list of the checkouts the user confirmed in this run: step 6 asks about
 
 ### 3. Machine tag
 
-Every record and every path carries the machine's tag, so that the data of several machines can be copied into one place without a collision. `show` prints the current tag and whether it is set or the random one kept in the state folder (`machine-id`). Records and folders written under the earlier tag made from the host name keep being read as this machine's.
+Every record and every path carries the machine's tag, so that the data of several machines can be copied into one place without a collision. `show` prints the current tag and whether it is set or the random one kept in the state folder (`machine-id`).
 
 When it is not set, propose the default from `show`, and offer a shorter one the user would recognize (`laptop`, `server`). **Stop and wait.** Then:
 
@@ -66,7 +66,7 @@ When it is not set, propose the default from `show`, and offer a shorter one the
 {CONFIG} set ATLAS_MACHINE <tag>
 ```
 
-A tag is lower-case letters, digits, `-` or `_`, at most 32 characters. It never appears in an issue or a pull request. Give it a letter: a tag of digits only also blocks that number wherever it stands in an issue or a pull request, a `Closes #<n>` line included. Changing it later starts a new folder: what was written under the old tag stays there.
+A tag is lower-case letters, digits, `-` or `_`, at most 32 characters. Changing it later starts a new folder: what was written under the old tag stays there.
 
 ### 4. Data folder
 
@@ -74,7 +74,7 @@ The session log and other data that belongs to no single plugin (eval runs of a 
 
 `show` says where the folder comes from in `data_from`: `ATLAS_COMPOUND_DATA` when it is pinned, otherwise `state folder`, which is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`, the folder the log hook writes to when nothing is pinned. When it is not pinned, propose that folder: it sits outside every checkout, so git never sees it.
 
-The user may name another absolute path. Say what a yes writes: the key and the folder itself. A folder inside a checkout is used only when git already ignores it: the tools never write an ignore rule. A folder inside a plugin folder is refused, ignored or not, because installing that plugin copies it. Every check is made on the folder as it really is, every link on the way followed. **Stop and wait.** Then:
+The user may name another absolute path. Say what a yes writes: the key and the folder itself. A folder inside a checkout is used only when git already ignores it: the tools never write an ignore rule. **Stop and wait.** Then:
 
 ```bash
 {CONFIG} set ATLAS_COMPOUND_DATA <absolute path>
@@ -83,11 +83,9 @@ The user may name another absolute path. Say what a yes writes: the key and the 
 
 The first command refuses a folder that git could commit, for example one inside a checkout with no ignore rule for it. The second creates the folder and prints `ready` on its line. On an error from either, report it as it is and ask for another folder.
 
-With the log on, `{CONFIG} unset ATLAS_COMPOUND_DATA` is refused, and `{CONFIG} set ATLAS_COMPOUND_LOG 1` needs a pinned folder: the log goes only to a folder these checks passed. Turn the log off first, or pin another folder.
-
 ### 5. The interpreter of the tools and the log hook
 
-Every tool of this plugin, and the log hook, runs on Python 3.13, the version they are tested on. Setup records which interpreter, so that no folder the agent works in (a `.venv`, a `.python-version`, a uv config file) picks another one, and the log hook needs no `uv` from the agent's `PATH`. Until it is recorded, the commands of these skills find the same interpreter by themselves.
+Every tool of this plugin, and the log hook, runs on Python 3.13, the version they are tested on. Setup records the interpreter's path, which the log hook starts directly, without `uv`. Until it is recorded, the commands of these skills ask uv for the same interpreter.
 
 When `show` has no `python`, or has a `python_problem`:
 
@@ -101,7 +99,7 @@ It asks uv for its own Python 3.13, from `/`, with no config file and none of th
 {CONFIG} set ATLAS_COMPOUND_PYTHON <the path it printed>
 ```
 
-`set` refuses a path that is not absolute or does not run as Python 3.13. A line `NO PYTHON 3.13`: offer to install it with `uv python install 3.13`, which puts uv's own build of CPython in uv's folder for this user. **Stop and wait.** After the install, run `find-python` again. A line `NO UV`: say that every tool needs [uv](https://docs.astral.sh/uv/) and how to install it, and go on to the next step.
+`set` refuses a path that does not run as Python 3.13. A line `NO PYTHON 3.13`: offer to install it with `uv python install 3.13`, which puts uv's own build of CPython in uv's folder for this user. **Stop and wait.** After the install, run `find-python` again. A line `NO UV`: say that every tool needs [uv](https://docs.astral.sh/uv/) and how to install it, and go on to the next step.
 
 ### 6. Prepare the checkouts
 
@@ -111,13 +109,13 @@ Run `{CHECK}` again. Each plugin of a configured checkout gets a `.compound/` fo
 - `views/*.sql`: the plugin's own analytics views, which the `analytics` skill loads;
 - `evals/<case>/`: the plugin's eval suites and the cases `claude plugin eval` runs (the `evals` skill's `reference/plugin-eval.md`).
 
-Setup writes only the README: `views/` and `evals/` come when there is something to put in them. For each configured checkout with a line `<plugin>: no .compound/ yet`, tell the user that preparing it writes `.compound/README.md` in each of its plugins, for them to review and commit; setup never commits. Preparing also makes the checkout's private folder, `.compound/.local/`, with its own `.gitignore` (one line, `*`), which needs no commit; feedback and evals make it too, on their first save. A `.compound/.local/.gitignore` the user changed is kept as it is, and when Git would then see the folder, feedback and evals refuse to save there until the user fixes that file. Ask which checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
+Setup writes only the README: `views/` and `evals/` come when there is something to put in them. For each configured checkout with a line `<plugin>: no .compound/ yet`, tell the user that preparing it writes `.compound/README.md` in each of its plugins, for them to review and commit; setup never commits. Preparing also makes the checkout's private folder, `.compound/.local/`, with its own `.gitignore` (one line, `*`), which needs no commit; feedback and evals make it too, on their first save. A `.compound/.local/.gitignore` the user changed is kept as it is. Ask which checkouts to prepare. **Stop and wait.** Then, with the paths the user confirmed and no others:
 
 ```bash
 {CHECK} --prepare <checkout> [<checkout> ...]
 ```
 
-`--prepare` touches only the paths it is given, and keeps a README that is there. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. `private data: NOT PREPARED` means Git would commit the private folder (a `.compound/.local/.gitignore` changed to let files through, a file Git tracks below `.local/`, or a state folder placed in a checkout): nothing is written for that checkout until it is ignored. After a prepare, list the new `.compound/README.md` files and remind the user to commit them on a branch of that repository. A checkout that is left unprepared still works: feedback and evals do not need the README.
+`--prepare` touches only the paths it is given, and keeps a README that is there. A line `NOT PREPARED:` and a non-zero exit code mean that one of them failed: report the line as it is. `private data: NOT PREPARED` means Git would commit the private folder (a `.compound/.local/.gitignore` changed to let files through): report it, and ask the user to restore the `*` line. After a prepare, list the new `.compound/README.md` files and remind the user to commit them on a branch of that repository. A checkout that is left unprepared still works: feedback and evals do not need the README.
 
 Your own views, for every plugin, go to `~/.config/atlas/compound/views/*.sql`: the `analytics` skill loads them too. They are yours alone and never committed anywhere.
 

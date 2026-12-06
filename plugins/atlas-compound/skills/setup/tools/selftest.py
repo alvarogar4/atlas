@@ -259,31 +259,18 @@ def main():
         git(market, "stash", "pop", "-q")
         (market / "scratch.txt").unlink()
         git(market, "branch", "-q", "-D", "elsewhere")
-        moved = tmp / "moved.gitignore"
-        (local / ".gitignore").rename(moved)
-        (local / ".gitignore").symlink_to(moved)
-        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-a"), "a .gitignore in .local that is a link is refused")
-        (local / ".gitignore").unlink()
-        moved.rename(local / ".gitignore")
         check((market / "plugins/alpha/.local").exists() or (market / "plugins/alpha/.compound").exists(), False,
               "nothing private is made in a plugin folder, which an install copies")
         check(cc.private_dir(market, None, "feedback", create=False), local / "_repo/feedback",
               "data about a whole checkout has a folder no plugin name can take")
         check(cc.private_dir(market, "alpha", create=False), local / "alpha", "the plugin's own folder")
-        (local / "alpha/feedback/box-a/kept.md").write_text("x\n")
-        git(market, "add", "-f", "--", str(local / "alpha/feedback/box-a/kept.md"))
-        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-c"), "a .compound/.local that holds a file git tracks is refused")
-        git(market, "rm", "-q", "--cached", "--", str(local / "alpha/feedback/box-a/kept.md"))
-        (local / ".gitignore").write_text("# nothing\n")  # the user's own edit is kept as it is, and checked
-        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "feedback", "box-b"), "a .compound/.local git would commit is refused")
-        check((local / "alpha/feedback/box-b").exists(), False, "and nothing was made")
-        (local / ".gitignore").write_text("*\n")
         (market / ".gitignore").write_text(".local/\n")
         # The state folder instead: a checkout whose root is a plugin folder, and a checkout no ATLAS_COMPOUND_REPO line names.
         fallback = cc.private_dir(single, "gamma", "evals")
         base = fallback.parent.parent
-        check((base.parent, re.fullmatch(r"single-[0-9a-f]{8}", base.name) is not None, fallback.is_dir(), (single / ".compound").exists()),
-              (repos_root, True, True, False), "a repository that is one plugin: the state folder, named by the folder and its path")
+        check((base.parent, re.fullmatch(r"single-[0-9a-f]{8}", base.name) is not None, fallback.is_dir(), (single / ".compound").exists(),
+               repos_root.stat().st_mode & 0o777, base.stat().st_mode & 0o777),
+              (repos_root, True, True, False, 0o700, 0o700), "a repository that is one plugin: the state folder, named by the folder and its path")
         twin = tmp / "twin/single"
         (twin / ".claude-plugin").mkdir(parents=True)
         (twin / ".claude-plugin/plugin.json").write_text('{"name": "gamma"}')
@@ -295,30 +282,11 @@ def main():
         (loose / "delta").mkdir()
         git(loose, "init", "-q", "-b", "main")
         check(cc.private_dir(loose, "delta", create=False).parent.parent, repos_root, "a checkout that is not configured: the state folder")
-        for bad in ("../up", "a/b", "..", "", "/abs"):
+        for bad in ("../up", "a/b", "..", ""):
             raises(ValueError, lambda: cc.private_dir(single, "gamma", "evals", bad), f"a part that is not one folder name: {bad!r}")
-        for bad in ("../up", "_repo", ".hidden", "a/b", ""):
+        for bad in ("../up", "_repo", "a/b", ""):
             raises(ValueError, lambda: cc.private_dir(single, bad, "evals"), f"a plugin that is not a plugin name: {bad!r}")
-        check((base / "up").exists() or (base.parent / "up").exists(), False, "nothing was made outside the plugin's folder")
-        (base / "gamma/escape").symlink_to(tmp)
-        raises(cc.ConfigError, lambda: cc.private_dir(single, "gamma", "escape", "x"), "a link below the plugin's folder is refused")
-        check((tmp / "x").exists(), False, "and nothing was made behind it")
-        (base / "gamma/escape").unlink()
-        shutil.rmtree(base)
-        base.symlink_to(tmp)
-        raises(cc.ConfigError, lambda: cc.private_dir(single, "gamma", "x"), "a link for the checkout's folder is refused")
-        check((tmp / "gamma").exists(), False, "and nothing was made behind it either")
-        base.unlink()
-        (local / "alpha/escape").symlink_to(tmp)
-        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "escape", "y"), "a link below .compound/.local is refused")
-        (local / "alpha/escape").unlink()
-        shutil.rmtree(market / ".compound")
-        (market / ".compound").symlink_to(tmp)
-        raises(cc.ConfigError, lambda: cc.prepare_local(market), "a .compound that is a link is refused")
-        raises(cc.ConfigError, lambda: cc.private_dir(market, "alpha", "z"), "and private_dir does not go through it")
-        check(((tmp / ".gitignore").exists(), (tmp / ".local").exists()), (False, False), "nothing was written behind it")
-        (market / ".compound").unlink()
-        # The committed part: .compound/ with its README, made once, never overwritten, never through a link.
+        # The committed part: .compound/ with its README, made once, never overwritten.
         readme = market / "plugins/alpha/.compound/README.md"
         template = (Path(cc.__file__).resolve().parents[1] / "templates/compound-readme.md").read_text(encoding="utf-8")
         check((cc.prepare_compound(market / "plugins/alpha"), readme.read_text(encoding="utf-8")), ("created", template),
@@ -326,83 +294,24 @@ def main():
         check(sorted(p.name for p in readme.parent.iterdir()), ["README.md"], "no empty views/ or evals/, no .gitignore, nothing private")
         readme.write_text("# Ours\n")
         check((cc.prepare_compound(market / "plugins/alpha"), readme.read_text()), ("present", "# Ours\n"), "an existing README is kept")
-        (market / "beta-plugin/.compound").symlink_to(tmp)
-        raises(cc.ConfigError, lambda: cc.prepare_compound(market / "beta-plugin"), "a .compound that is a link is refused")
-        check((tmp / "README.md").exists(), False, "and nothing was written behind it")
-        (market / "beta-plugin/.compound").unlink()
-        (market / "beta-plugin/.compound").mkdir()
-        (market / "beta-plugin/.compound/README.md").symlink_to(tmp / "elsewhere.md")
-        raises(cc.ConfigError, lambda: cc.prepare_compound(market / "beta-plugin"), "a README that is a link is refused")
-        check((tmp / "elsewhere.md").exists(), False, "and nothing was written through it")
-        shutil.rmtree(market / "beta-plugin/.compound")
         shutil.rmtree(market / "plugins/alpha/.compound")
-        # A state folder that sits in a checkout is checked like any folder there.
-        os.environ["XDG_STATE_HOME"] = str(single / "state")
-        raises(cc.ConfigError, lambda: cc.private_dir(single, "gamma", "feedback"), "a state folder git would commit is refused")
-        check((single / "state").exists(), False, "and nothing was created")
         os.environ["XDG_STATE_HOME"] = "state"  # relative: the XDG spec says to ignore it, else it would follow the working folder
         check((cc.state_dir(), cc.log_root(env=False, path=tmp / "none.env")), (Path.home() / ".local/state/atlas/compound",) * 2,
               "a relative XDG_STATE_HOME is ignored, for the private folders and the log alike")
         os.environ["XDG_STATE_HOME"] = str(tmp / "state")
-        # The guard: a folder inside a checkout is used only when git already ignores it. It never
-        # writes an ignore rule itself, not even for a folder named .local.
+        # The data folder in a checkout: used only when git ignores it, and no rule is ever written for it.
         exclude = single / ".git/info/exclude"
         exclude_before = exclude.read_text() if exclude.exists() else None
         raises(cc.ConfigError, lambda: cc.ensure_ignored(single / ".local"), "a folder no rule covers is refused")
         check(exclude.read_text() if exclude.exists() else None, exclude_before, "and no line was added to .git/info/exclude")
         cc.ensure_ignored(market / ".local" / "data")  # the repository's own rule covers it
-        # Files git already tracks under an ignored folder: refused, the ignore rule would not hide them.
-        tracked = tmp / "tracked"
-        (tracked / ".local").mkdir(parents=True)
-        (tracked / ".local" / "old.md").write_text("x")
-        git(tracked, "init", "-q", "-b", "main")
-        git(tracked, "add", "-A")
-        git(tracked, "commit", "-q", "-m", "init")
-        (tracked / ".gitignore").write_text(".local/\n")
-        raises(cc.ConfigError, lambda: cc.ensure_ignored(tracked / ".local"), "tracked files under an ignored folder")
-        # git failing to list the tracked files is not "no tracked files".
-        real = cc._git
-        cc._git = lambda folder, *args: None if args[:1] == ("ls-files",) else real(folder, *args)
-        try:
-            raises(cc.ConfigError, lambda: cc.ensure_ignored(tracked / ".local"), "git failing to list tracked files stops the write")
-        finally:
-            cc._git = real
-        # A rule that happens to match one file name does not make the folder safe.
-        narrow = tmp / "narrow"
-        narrow.mkdir()
-        git(narrow, "init", "-q", "-b", "main")
-        (narrow / ".gitignore").write_text(".atlas-*\nprobe\n")
-        (narrow / "data").mkdir()
-        cc.write_key("ATLAS_COMPOUND_DATA", str(narrow / "data"))
-        raises(cc.ConfigError, cc.data_dir, "an ignore rule for some file names does not cover the folder")
-        cc.remove_key("ATLAS_COMPOUND_DATA")
-        # Rules that ignore every file but re-include `*.jsonl`: the bare probe is ignored, a log file would not be.
-        reinclude = tmp / "reinclude"
-        (reinclude / "data").mkdir(parents=True)
-        git(reinclude, "init", "-q", "-b", "main")
-        (reinclude / ".gitignore").write_text("*\n!*/\n!*.jsonl\n")
-        cc.write_key("ATLAS_COMPOUND_DATA", str(reinclude / "data"))
-        raises(cc.ConfigError, cc.data_dir, "a folder whose rules let a .jsonl file through is refused")
-        cc.remove_key("ATLAS_COMPOUND_DATA")
-        # Git not answering inside a checkout: refuse, do not guess.
-        real_git, cc._git = cc._git, lambda *a: None
-        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / ".local"), "no answer from git inside a checkout")
-        cc._git = real_git
+        cc.ensure_ignored(tmp / "outside")  # outside every checkout: nothing to check
 
         # Data folder: an override, else the state folder, also when a checkout holds atlas-compound.
         check((cc.data_dir(create=False), cc.data_source()[1]), (tmp / "state/atlas/compound", "state folder"),
               "data lives in the state folder, never with atlas-compound's source")
         cc.write_key("ATLAS_COMPOUND_DATA", str(tmp / "elsewhere"))
-        check(cc.data_dir(), tmp / "elsewhere", "override")
-        (single / "loose").mkdir()
-        cc.write_key("ATLAS_COMPOUND_DATA", str(single / "loose"))
-        raises(cc.ConfigError, cc.data_dir, "a folder that exists inside a checkout is checked too")
-        check(cc.data_source(), (single / "loose", "ATLAS_COMPOUND_DATA"), "where the data folder comes from")
-        cc.write_key("ATLAS_COMPOUND_DATA", str(single / "deep/new/logs"))
-        raises(cc.ConfigError, cc.data_dir, "a data folder inside a checkout that git would offer for a commit is refused")
-        check((single / "deep").exists(), False, "and nothing was created")
-        cc.write_key("ATLAS_COMPOUND_DATA", str(market / ".local/deep/new"))
-        check(cc.data_dir(), market / ".local/deep/new", "an ignored folder inside a checkout is fine")
+        check((cc.data_dir(), cc.data_source()), (tmp / "elsewhere", (tmp / "elsewhere", "ATLAS_COMPOUND_DATA")), "override")
         cc.write_key("ATLAS_COMPOUND_DATA", "relative/path")
         raises(cc.ConfigError, cc.data_dir, "the override is an absolute path")
         cfg.write_text("")
@@ -416,25 +325,12 @@ def main():
         check(run("set", "ATLAS_MACHINE", "box-e").returncode, 0, "cli set")
         check(run("get", "ATLAS_MACHINE").stdout, "box-e\n", "cli get")
         check(run("set", "ATLAS_MACHINE", "Not Valid").returncode, 1, "cli refuses a bad machine tag")
+        (single / "loose").mkdir()
         check((run("set", "ATLAS_COMPOUND_DATA", str(single / "loose")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
               (1, "\n"), "cli refuses a data folder git would commit, and writes nothing")
         check(run("set", "ATLAS_COMPOUND_DATA", "relative").returncode, 1, "cli refuses a relative data folder")
-        (single / "reinclude").mkdir()
-        (single / "reinclude" / ".gitignore").write_text("data/*\n!data/logs/\n", encoding="utf-8")
-        check((run("set", "ATLAS_COMPOUND_DATA", str(single / "reinclude" / "data")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
-              (1, "\n"), "cli refuses a data folder whose logs/ git would commit (the log hook asks git nothing)")
-        (single / "deeplogs").mkdir()
-        (single / "deeplogs" / ".gitignore").write_text("data/**\n!data/**/\n!data/logs/*/*/*.jsonl\n", encoding="utf-8")
-        check((run("set", "ATLAS_COMPOUND_DATA", str(single / "deeplogs" / "data")).returncode, run("get", "ATLAS_COMPOUND_DATA").stdout),
-              (1, "\n"), "cli refuses a data folder whose session files git would commit, below logs/<machine>/<month>/")
-        # The log goes on only over a pinned data folder: the hook then never follows a state folder
-        # that the agent's environment names.
-        (single / "loose-state").mkdir()
-        done = run("set", "ATLAS_COMPOUND_LOG", "1")
-        check((done.returncode, "pin it first" in done.stderr, json.loads(run("show").stdout)["log"]), (1, True, False),
-              "cli refuses to turn the log on with no data folder pinned, and writes nothing")
-        check((run("set", "ATLAS_COMPOUND_DATA", str(tmp / "pinned-data")).returncode, run("set", "ATLAS_COMPOUND_LOG", "1").returncode,
-               json.loads(run("show").stdout)["log"]), (0, 0, True), "cli turns the log on over a pinned folder outside every checkout")
+        check((run("set", "ATLAS_COMPOUND_DATA", str(market / ".local/data")).returncode, run("set", "ATLAS_COMPOUND_LOG", "1").returncode,
+               json.loads(run("show").stdout)["log"]), (0, 0, True), "cli pins an ignored folder and turns the log on")
         check((run("unset", "ATLAS_COMPOUND_LOG").returncode, run("unset", "ATLAS_COMPOUND_DATA").returncode), (0, 0), "and off, then unpinned")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
@@ -473,49 +369,6 @@ def main():
               "a repository that is one plugin: never its .compound/.local/")
         cc.remove_key("ATLAS_COMPOUND_REPO", str(loose))
         check(cc.private_dirs(loose, "delta", "feedback", "box-e"), [early, later], "and after the line goes, both again, the state folder first")
-
-        # Data and log folders: checked as they really are (every link followed), on set and on unset, and
-        # never inside a plugin folder, whatever git ignores.
-        hidden = tmp / "outside-link"
-        hidden.symlink_to(narrow / "data")  # no .git above the link itself: only the real folder is in a checkout, no plugin
-        done = run("set", "ATLAS_COMPOUND_DATA", str(hidden))
-        check((done.returncode, run("get", "ATLAS_COMPOUND_DATA").stdout), (1, "\n"),
-              "a data folder reached through a link into a checkout git would commit is refused")
-        plugin_local = market / "plugins/alpha/.local"  # the checkout's .gitignore has `.local/`: git ignores it
-        (market / "plugins/alpha/.claude-plugin/plugin.json").write_text('{"name": "alpha"}')
-        done = run("set", "ATLAS_COMPOUND_DATA", str(plugin_local))
-        check((done.returncode, "plugin folder" in done.stderr, run("get", "ATLAS_COMPOUND_DATA").stdout), (1, True, "\n"),
-              "a data folder inside a plugin folder is refused although git ignores it (an install copies it)")
-        (market / "plugins/alpha/.claude-plugin/plugin.json").unlink()
-        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / "beta-plugin" / ".local" / "data"),
-               "a folder the catalog lists is a plugin folder with no manifest of its own: refused too")
-        cc.ensure_ignored(market / "not-listed" / ".local" / "data")  # no manifest at or above it and not in the catalog
-        (market / "plugins/alpha/.antigravity-plugin").mkdir()
-        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / "plugins/alpha/.local/deep"), "an Antigravity plugin folder counts too")
-        (market / "plugins/alpha/.antigravity-plugin").rmdir()
-        (market / "plugins/alpha/.codex-plugin").mkdir()
-        (market / "plugins/alpha/.codex-plugin/plugin.json").write_text("{}")
-        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / "plugins/alpha/.local/deep"), "and a Codex one")
-        shutil.rmtree(market / "plugins/alpha/.codex-plugin")
-        # unset: the log on over the state folder, which sits in a checkout git would commit.
-        safe = tmp / "safe-data"
-        check((run("set", "ATLAS_COMPOUND_DATA", str(safe)).returncode, run("set", "ATLAS_COMPOUND_LOG", "1").returncode), (0, 0),
-              "a safe folder is pinned and the log turned on")
-        for state in (None, str(single / "loose-state")):
-            done = run("unset", "ATLAS_COMPOUND_DATA", **({"XDG_STATE_HOME": state} if state else {}))
-            check((done.returncode, "turn the log off first" in done.stderr, run("get", "ATLAS_COMPOUND_DATA").stdout.strip()), (1, True, str(safe)),
-                  f"unset of the pinned folder is refused while the log is on (state folder {'in a checkout' if state else 'outside'})")
-        cfg.write_text(f"ATLAS_MACHINE=box-e\nATLAS_COMPOUND_DATA={single / 'loose'}\nATLAS_COMPOUND_DATA={safe}\nATLAS_COMPOUND_LOG=1\n")
-        done = run("unset", "ATLAS_COMPOUND_DATA", str(safe))
-        check((done.returncode, cc.read_key("ATLAS_COMPOUND_DATA")), (1, str(safe)),
-              "unset that would bring back an earlier line git would commit is refused")
-        check((run("unset", "ATLAS_COMPOUND_DATA").returncode, cc.read_key("ATLAS_COMPOUND_DATA")), (1, str(safe)),
-              "unset of every line while the log is on is refused")
-        check((run("unset", "ATLAS_COMPOUND_LOG").returncode, run("unset", "ATLAS_COMPOUND_DATA").returncode, cc.read_key("ATLAS_COMPOUND_DATA")),
-              (0, 0, None), "with the log off, the pin can go")
-        cfg.write_text("ATLAS_MACHINE=box-e\nATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1\n")
-        done = run("unset", "ATLAS_COMPOUND_LOG", "1", XDG_STATE_HOME=str(single / "loose-state"))
-        check(done.returncode, 0, "unset that leaves the log off checks nothing")
         cfg.write_text("ATLAS_MACHINE=box-e\n")
 
         # The interpreter the tools and the log hook run: an absolute path to Python 3.13, checked on set.

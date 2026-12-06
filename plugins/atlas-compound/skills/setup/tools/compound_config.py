@@ -37,7 +37,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import uuid
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -409,50 +408,19 @@ def plugin_folder_of(folder: Path):
 
 
 def ensure_ignored(folder: Path) -> None:
-    """Make sure neither git nor a plugin install ever takes `folder`. Every check is made on the
-    folder as it really is, every link on the way followed: a link outside a checkout can lead into
-    one. A folder in a plugin folder is refused whatever git ignores, because an install copies
-    the plugin folder whole. Outside a checkout there is nothing more to check. Inside one, refuse
-    the folder when no ignore rule (a .gitignore, the checkout's own .git/info/exclude, the user's
-    global rules) covers it, when git tracks files under it, or when git does not answer. It never
-    writes a rule itself."""
+    """Refuse a folder inside a git checkout that git does not ignore: what is written there could
+    be committed. Outside a checkout there is nothing to check. It never writes a rule itself."""
     folder = Path(os.path.realpath(folder))
-    plugin = plugin_folder_of(folder)
-    if plugin is not None:
-        raise ConfigError(f"{folder} is inside the plugin folder {plugin}: installing that plugin would copy it. "
-                          "Use a folder outside every plugin")
     if not inside_checkout(folder):
         return
     start = folder
     while not start.is_dir() and start != start.parent:  # a folder still to be made: ask from the first one that exists
         start = start.parent
-    top = _git(start, "rev-parse", "--show-toplevel")
-    if not top:
-        raise ConfigError(f"{folder} is inside a git checkout and git did not answer for it; not writing there")
-    for source in catalog(Path(top)).values():  # a plugin the catalog lists needs no manifest of its own
-        if folder == source or source in folder.parents:
-            raise ConfigError(f"{folder} is inside the plugin folder {source}, which the catalog of {top} lists: installing "
-                              "that plugin would copy it. Use a folder outside every plugin")
-
-    name = uuid.uuid4().hex  # a file name no rule was written for: only a rule that covers the folder matches it
-    # The bare name, and one with each extension the tools write: a rule that ignores everything
-    # but re-includes `*.jsonl`, say, would let those files be committed.
-    probes = [str(folder / (name + ext)) for ext in ("", ".md", ".json", ".jsonl", ".log")]
-
-    def ignored() -> bool:
-        probe = subprocess.run(["git", "--no-optional-locks", "-C", top, "check-ignore", "--", *probes],
-                               capture_output=True, text=True, timeout=20, env=git_env())
-        return probe.returncode == 0 and len(set(probe.stdout.splitlines())) == len(probes)
-
-    if not ignored():
-        raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; add a rule for it to "
-                          "that checkout's .gitignore or .git/info/exclude, or use a folder outside the checkout")
-    if folder.is_dir():
-        tracked = _git(Path(top), "ls-files", "--", str(folder))
-        if tracked is None:
-            raise ConfigError(f"git could not say whether it tracks files under {folder}; not writing there")
-        if tracked:
-            raise ConfigError(f"{folder} holds files that git tracks; move them out or untrack them first")
+    probe = subprocess.run(["git", "--no-optional-locks", "-C", str(start), "check-ignore", "-q", "--", str(folder / "x.jsonl")],
+                           capture_output=True, timeout=20, env=git_env())
+    if probe.returncode != 0:
+        raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; add a rule for it to that checkout's "
+                          ".gitignore or .git/info/exclude, or use a folder outside the checkout")
 
 
 def _segment(part: str) -> str:
@@ -489,7 +457,7 @@ def private_base(repo: Path, env: bool = True, path: Path = None) -> Path:
     if configured and root.resolve() not in {f.resolve() for f in catalog(root).values()}:
         return root / ".compound" / ".local"
     tag = hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:8]
-    return state_dir() / "repos" / f"{_segment(root.name)}-{tag}"
+    return state_dir() / "repos" / f"{root.name}-{tag}"
 
 
 def private_bases(repo: Path, env: bool = True, path: Path = None) -> list:
@@ -501,10 +469,10 @@ def private_bases(repo: Path, env: bool = True, path: Path = None) -> list:
     root = Path(os.path.abspath(repo))
     first = private_base(repo, env, path)
     tag = hashlib.sha256(os.fsencode(root.resolve())).hexdigest()[:8]
-    others = [state_dir() / "repos" / f"{_segment(root.name)}-{tag}"]
+    others = [state_dir() / "repos" / f"{root.name}-{tag}"]
     if root.resolve() not in {f.resolve() for f in catalog(root).values()}:
         others.append(root / ".compound" / ".local")
-    return [first] + [b for b in others if b != first and b.is_dir() and not b.is_symlink()]
+    return [first] + [b for b in others if b != first and b.is_dir()]
 
 
 def private_dirs(repo: Path, plugin, *parts: str, env: bool = True, path: Path = None) -> list:
@@ -521,20 +489,15 @@ def eval_roots(env: bool = True, path: Path = None) -> list:
     Each configured checkout's plugins (private_dirs: the folder in use and the one from before
     the checkout was configured), <state folder>/repos/<checkout>/<plugin>/evals for any checkout
     (the runs of a --repo no ATLAS_COMPOUND_REPO line names), and <data folder>/evals, whose runs
-    sit one folder deeper, under the plugin's name (plugin None). Never through a link."""
+    sit one folder deeper, under the plugin's name (plugin None)."""
     found = {}
     for root in repos(env, path):
         for plugin in sorted(catalog(root)):
             for folder in private_dirs(root, plugin, "evals", env=env, path=path):
                 found.setdefault(folder, plugin)
-    held = state_dir() / "repos"
-    if held.is_dir() and not held.is_symlink():
-        for base in sorted(held.iterdir()):
-            if base.is_dir() and not base.is_symlink():
-                for plugin in sorted(base.iterdir()):
-                    folder = plugin / "evals"
-                    if PLUGIN.match(plugin.name) and not plugin.is_symlink() and folder.is_dir() and not folder.is_symlink():
-                        found.setdefault(folder, plugin.name)
+    for folder in sorted((state_dir() / "repos").glob("*/*/evals")):
+        if folder.is_dir() and PLUGIN.match(folder.parent.name):
+            found.setdefault(folder, folder.parent.name)
     found.setdefault(data_dir(env, path, create=False) / "evals", None)
     return [(plugin, folder) for folder, plugin in found.items()]
 
@@ -543,50 +506,29 @@ def private_dir(repo: Path, plugin, *parts: str, create: bool = True) -> Path:
     """<private base>/<plugin>/<parts...>: the one folder that holds what the loop produces for a
     plugin (feedback entries, eval runs), private_base() above. `plugin` is the plugin's name, or
     None for data about the whole checkout. Private (mode 700) from .local (or the state folder)
-    down, never through a link, and refused when git could commit it. Each part is one folder name."""
+    down, .local sealed first. Each part is one folder name."""
     if plugin is not None and not (isinstance(plugin, str) and PLUGIN.match(plugin)):
         raise ValueError(f"not a plugin name: {plugin!r}")
     base = private_base(repo)
-    steps = [plugin or WHOLE_CHECKOUT, *(_segment(p) for p in parts)]
-    folder = base.joinpath(*steps)
+    folder = base.joinpath(plugin or WHOLE_CHECKOUT, *(_segment(p) for p in parts))
     if create:
         in_checkout = base.name == ".local" and base.parent.name == ".compound"
-        top = base.parent if in_checkout else base.parent.parent  # .compound/, or the state folder
-        for step in (top, base) if in_checkout else (top,):
-            if step.is_symlink():
-                raise ConfigError(f"{step} is a link; not writing through it")
         if in_checkout:
             seal_local(base)  # its own .gitignore first: then git ignores the folder, committed rule or not
-        ensure_ignored(base)
-        if not in_checkout:
-            top.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if top.joinpath("repos").is_symlink():
-                raise ConfigError(f"{top / 'repos'} is a link; not writing through it")
-            top.joinpath("repos").mkdir(mode=0o700, exist_ok=True)
-        step = base
-        for part in [None, *steps]:  # a link on the way could lead anywhere: refuse before anything is made
-            step = step / part if part else step
-            if step.is_symlink():
-                raise ConfigError(f"{step} is a link; not writing through it")
-            if not step.is_dir():
-                step.mkdir(mode=0o700)
+        top = base if in_checkout else state_dir()
+        for step in reversed([folder, *folder.parents]):
+            if step == top or top in step.parents:
+                step.mkdir(mode=0o700, parents=True, exist_ok=True)
     return folder
 
 
 def seal_local(base: Path) -> str:
-    """Make <checkout root>/.compound/.local/ (mode 700) with its own .gitignore, one line, `*`, never
-    through a link. Nothing to commit: the rule sits in the folder it hides. An existing .gitignore
-    is kept as it is; ensure_ignored() then says whether git still ignores the folder. Returns
-    "created" or "present" for the .gitignore."""
-    ignore = base / ".gitignore"
-    for step in (base.parent, base, ignore):
-        if step.is_symlink():
-            raise ConfigError(f"{step} is a link; not writing through it")
-    base.parent.mkdir(exist_ok=True)
-    if not base.is_dir():
-        base.mkdir(mode=0o700)
+    """Make <checkout root>/.compound/.local/ (mode 700) with its own .gitignore, one line, `*`:
+    nothing to commit, the rule sits in the folder it hides. An existing .gitignore is kept as it
+    is. Returns "created" or "present" for the .gitignore."""
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        fd = os.open(ignore, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        fd = os.open(base / ".gitignore", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
         return "present"
     with os.fdopen(fd, "w", encoding="utf-8") as out:
@@ -605,9 +547,6 @@ def prepare_compound(source: Path) -> str:
     for the user to commit. An existing README is kept. Returns "created" or "present"."""
     folder = source / ".compound"
     readme = folder / "README.md"
-    for path in (folder, readme):
-        if path.is_symlink():
-            raise ConfigError(f"{path} is a link; not writing through it")
     if readme.exists():
         return "present"
     template = Path(__file__).resolve().parents[1] / "templates" / "compound-readme.md"
@@ -618,9 +557,7 @@ def prepare_compound(source: Path) -> str:
 
 
 def log_root(env: bool = True, path: Path = None) -> Path:
-    """Where the log hook writes: ATLAS_COMPOUND_DATA when set, else the state folder. It never looks
-    for a checkout, so the hook starts no git: setup pins the key when it turns the log on, and
-    checks then that git would not commit the folder."""
+    """Where the log hook writes: ATLAS_COMPOUND_DATA when set, else the state folder."""
     configured = read_key("ATLAS_COMPOUND_DATA", env, path)
     if not configured:
         return state_dir()
@@ -640,11 +577,9 @@ def data_source(env: bool = True, path: Path = None) -> tuple:
 def data_dir(env: bool = True, path: Path = None, create: bool = True) -> Path:
     """Where compound keeps the data that belongs to no single plugin (the session log, eval runs
     of a plugin no configured checkout lists): ATLAS_COMPOUND_DATA when set, else
-    ${XDG_STATE_HOME:-~/.local/state}/atlas/compound, where the log hook writes too.
-    With create, the folder is made, and git must not be able to commit it."""
+    ${XDG_STATE_HOME:-~/.local/state}/atlas/compound, where the log hook writes too."""
     folder, _ = data_source(env, path)
     if create:
-        ensure_ignored(folder)
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     return folder
 
@@ -832,31 +767,6 @@ def check_destination(folder: Path) -> None:
     ensure_ignored(folder / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
 
 
-def check_change(name: str, after: list, pinned: bool = False) -> None:
-    """Before a `set` or an `unset` of ATLAS_COMPOUND_DATA or ATLAS_COMPOUND_LOG: refuse it when the
-    log would then be on with no data folder pinned (the hook would follow whatever state folder
-    the agent's environment names), or over a folder check_destination() refuses (the one being
-    pinned, or an earlier line that an unset brings back). `after` is every value the key would
-    have, in file order; `pinned` checks a data folder being set, log on or off."""
-    if name not in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG"):
-        return
-    values = {key: _assigned(key, None) for key in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG")}
-    values[name] = after
-    data, log = ((values[key][-1] or None) if values[key] else None for key in ("ATLAS_COMPOUND_DATA", "ATLAS_COMPOUND_LOG"))
-    if data is not None and not Path(data).is_absolute():
-        raise ConfigError(f"ATLAS_COMPOUND_DATA={data!r}: use an absolute path")
-    if log == "1" and data is None:
-        raise ConfigError("With the log on, the data folder stays pinned: " + (
-            "pin it first (`set ATLAS_COMPOUND_DATA <folder>`), then turn the log on" if name == "ATLAS_COMPOUND_LOG" else
-            "turn the log off first (`unset ATLAS_COMPOUND_LOG`), or pin another folder with `set`") + ". Nothing was changed")
-    if log == "1" or (pinned and data):
-        try:
-            check_destination(Path(data))
-        except ConfigError as exc:
-            raise ConfigError(f"{exc}. Nothing was changed" + ("" if pinned else
-                              ": with the log on, the log would go there. Pin another folder first, or turn the log off")) from None
-
-
 def main(argv: list) -> int:
     try:
         if argv[:1] == ["show"] and len(argv) == 1:
@@ -870,13 +780,12 @@ def main(argv: list) -> int:
                                   f"`set {name} <path> --add`, remove one with `unset {name} <path>`")
             if name == "ATLAS_MACHINE" and not MACHINE.match(value):
                 raise ConfigError("ATLAS_MACHINE: use lower-case letters, digits, - or _, at most 32")
-            if name == "ATLAS_COMPOUND_DATA" and not Path(value).expanduser().is_absolute():
-                raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
+            if name == "ATLAS_COMPOUND_DATA":
+                if not Path(value).expanduser().is_absolute():
+                    raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
+                ensure_ignored(Path(value).expanduser())
             if name == "ATLAS_COMPOUND_PYTHON" and python_problem(value):
                 raise ConfigError(f"ATLAS_COMPOUND_PYTHON={value}: {python_problem(value)}")
-            current = _assigned(name, None) if KEY.match(name) else []
-            after = (current if _value(value) in current else current + [_value(value)]) if add else [_value(value)]
-            check_change(name, after, pinned=name == "ATLAS_COMPOUND_DATA")
             print(write_key(name, value, add=add))
         elif argv[:1] == ["statusline"] and argv[1:2] in (["on"], ["off"]) and argv[2:] in ([], ["antigravity"]):
             print(status_line(argv[1] == "on", "antigravity" if argv[2:] else "claude"))
@@ -884,8 +793,6 @@ def main(argv: list) -> int:
             print(json.dumps(copies(), indent=2))
         elif argv[:1] == ["unset"] and len(argv) in (2, 3):
             name, value = argv[1], argv[2] if len(argv) == 3 else None
-            current = _assigned(name, None) if KEY.match(name) else []
-            check_change(name, [v for v in current if value is not None and v != _value(value)])
             print(remove_key(name, value))
         elif argv == ["find-python"]:
             print(find_python())

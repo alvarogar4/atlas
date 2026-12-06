@@ -1102,20 +1102,12 @@ def main():
         out = run("check", "--prepare", str(tmp / "clients"), cwd=tmp)
         check((out.returncode, "NOT PREPARED: neither a configured checkout nor the data folder" in out.stdout), (1, True),
               "check --prepare with a path that is neither: said, and not a pass")
-        for name in ("fresh", "there"):
-            inside = lonely / name
-            if name == "there":
-                inside.mkdir()
-            config("box-a7", f"ATLAS_COMPOUND_DATA={inside}")
-            out = run("check", "--prepare", str(inside), cwd=tmp)
-            check((out.returncode, "NOT PREPARED" in out.stdout, "inside the plugin folder" in out.stdout, "ready" in out.stdout), (1, True, True, False),
-                  f"check --prepare: a data folder in a plugin folder (a repository that is one plugin) is refused ({name})")
         config("box-a7", f"ATLAS_COMPOUND_REPO={other}")
         check("folders named" in run("check", cwd=tmp).stdout, False, "two checkouts named alike share no private folder: no warning")
         config()
         gh_state(reset=True, auth=False)
         check("installed, not logged in" in run("check", cwd=tmp).stdout, True, "check: gh logged out")
-        # A configured folder that is no checkout, or a checkout whose .compound/ is a link: not a pass.
+        # A configured folder that is no checkout: not a pass.
         (tmp / "no-checkout").mkdir()
         config("box-a7", f"ATLAS_COMPOUND_REPO={tmp / 'no-checkout'}")
         out = run("check", cwd=tmp)
@@ -1124,15 +1116,6 @@ def main():
         out = run("check", "--prepare", str(lonely), cwd=tmp)
         check((out.returncode, "NOT A CHECKOUT" in out.stdout, "MISSING" in out.stdout), (0, True, True),
               "check --prepare answers for the paths it was given: another broken line is shown, and is not its failure")
-        pointing = tmp / "pointing"
-        (pointing / ".claude-plugin").mkdir(parents=True)
-        (pointing / ".claude-plugin/plugin.json").write_text('{"name": "pointing"}')
-        git(pointing, "init", "-q", "-b", "main")
-        (pointing / ".compound").symlink_to(tmp / "data")
-        config("box-a7", f"ATLAS_COMPOUND_REPO={pointing}")
-        out = run("check", "--prepare", str(pointing), cwd=tmp)
-        check((out.returncode, "pointing: .compound/: NOT PREPARED" in out.stdout, (tmp / "data/README.md").exists()), (1, True, False),
-              "check --prepare: a .compound/ that is a link is not written through")
         config()
         check("gh: not installed" in run("check", cwd=tmp, ATLAS_COMPOUND_GH=str(tmp / "no-such-gh")).stdout, True, "check: gh missing")
         os.chdir(tmp)
