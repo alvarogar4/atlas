@@ -434,6 +434,8 @@ REDACTION = {
     "Stripe key": (("echo sk_live_abcdefghij0123456789", "sk_live_abcdef"), "echo sk_live_ && pk_test_x"),
     "Vault token": (("vault login hvs.CAESIabcdefghijklmnopqrstuv", "CAESIabc"), "echo hvs.short"),
     "crates.io token": (("cargo login cio" + "AbCdEfGhIjKlMnOpQrStUvWxYz012345", "cioAbCdEf"), "cargo login && echo cio"),
+    "credential in a query string": (("curl 'https://acct.blob.core.windows.net/c/f?sv=2024&sig=Zm9vYmFy'", "Zm9vYmFy"),
+                                     "open https://example.com/docs/signature-keys"),
     "JSON web token": (("echo eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcDEF123", "eyJhbGciOiJIUzI1NiJ9"), "echo eyJhbGci"),
     "query-string value": (("curl 'https://example.com/cb?ticket=abc123&x=1#top'", "abc123"), "curl 'https://example.com/a?x' -X GET"),
     "assignment with a long opaque value": (("RELEASE=a1b2c3d4e5f6g7h8i9j0k1l2m3 ./run.sh", "a1b2c3d4e5f6"),
@@ -519,7 +521,8 @@ COMMAND_SECRETS = (
 COMMAND_PLAIN = ("psql -p 5432 -h db1 db", "mkdir -p a/b", "docker ps -p", "docker run -d img", "cut -d , -f 1 file.csv",
                  "FOO=bar make", "export PATH=/usr/local/bin:$PATH", "docker run -e MODE=fast img", "curl -H 'Accept: application/json' u",
                  "curl -d '{\"name\": \"bob\"}' https://example.com", "grep -H needle file.txt", "git clone https://example.com/o/r.git",
-                 "git log --format=%H", "ls -la src", "echo \"$TOKEN\" | docker login -u bob --password-stdin", "aws configure list",
+                 "git log --format=%H", "ls -la src", "echo \"$TOKEN\" | docker login -u bob --password-stdin",
+                 "echo 'Click Reset password \"Confirm new\" to finish'", "grep -rn \"user's password 'reset'\" docs", "aws configure list",
                  "test \"$a\" == \"$b\"", "pytest --stepwise tests", "tool --upward 3", "cd \"$(pwd)/sub\"", "grep -rnE 'id:[0-9]+' src",
                  "psql -U postgres db", "docker run -v \"$PWD:/work\" image", "kubectl cp default/bot1:logs/output .",
                  "curl -XDELETE https://example.com/items/1", "curl -XPUT https://example.com/x", "echo plainword | tool login")

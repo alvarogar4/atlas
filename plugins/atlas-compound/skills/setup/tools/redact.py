@@ -57,7 +57,8 @@ RULES = (
     ("gh secret set body", r"((?<![\w-])(?:--body(?:=|[ \t]+)|-b[ \t]*))" + VALUE, r"\1" + MARK, r"\bgh[ \t]+secret[ \t]+set\b"),
     ("machine login password", r"\b(machine\s+\S{1,200}\s+login\s+)\S{1,200}(\s+password\s+)(?!" + MARKED + r")[^\s\"']+",
      r"\1" + MARK + r"\2" + MARK, None),
-    ("SQL password", r"(?i)((?<![\"'\w])(?:password|identified[ \t]+by)(?:[ \t]+|[ \t]*\([ \t]*))(?:'[^'\n]*'|\"[^\"\n]*\")",
+    ("SQL password", r"(?i)(\b(?:(?:role|user)\b[^'\"\n;]{0,80}\bpassword[ \t]+|identified[ \t]+by[ \t]+|password[ \t]*\([ \t]*))"
+     r"(?:'[^'\n]*'|\"[^\"\n]*\")",
      r"\1" + MARK, None),
     ("secret on standard input", r"(<<<[ \t]*)(?![\"']?\$)" + VALUE, r"\1" + MARK,
      r"--password-stdin|--with-token|\bgh[ \t]+secret[ \t]+set\b|\bchpasswd\b"),
@@ -91,6 +92,8 @@ RULES = (
     ("Stripe key", r"\b[rsp]k_(?:live|test)_[A-Za-z0-9]{16,}", MARK, None),
     ("Vault token", r"\bhv[sbr]\.[A-Za-z0-9_-]{24,}", MARK, None),
     ("crates.io token", r"\bcio[A-Za-z0-9]{32}\b", MARK, None),
+    ("credential in a query string", r"(?i)([?&](?:sig|signature|x-amz-signature|x-goog-signature|x-amz-security-token|access_token"
+     r"|token|api_?key|key|secret|password|passwd|auth)=)(?!" + MARKED + r")[^\s&#\"'<>]+", r"\1" + MARK, None),
     ("JSON web token", r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]*", MARK, None),
     # The net.
     ("query-string value", r"([?&][^\s=&?#\"'<>]{1,80}=)(?!" + MARKED + r")[^\s&#\"'<>]+", r"\1" + MARK, None),
