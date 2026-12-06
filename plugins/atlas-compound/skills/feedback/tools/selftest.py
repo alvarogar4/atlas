@@ -309,6 +309,8 @@ def main():
                                  "ties": 2, "p": 1.0, "flips": ["#1"], "gates": {"no errors": True}}],
                    "gates": {"new": {"no errors": True}}}
         check(rules(json.dumps(summary, indent=2) + "\n"), [], "an eval summary passes")
+        for text in ["https://example.com/#/users/42", "https://docs.github.com/x?next=/home/y"]:
+            check(rules(text), [], f"a path inside a web address passes: {text}")
         start = time.monotonic()
         rules("a." * 150_000)
         check(time.monotonic() - start < 5, True, "a 300 KB line of dotted words scrubs in under 5 s")
@@ -561,6 +563,9 @@ def main():
         check((out.returncode, "NOT SAVED:" in out.stdout, fb.parse_entry(draft)[0]["status"], (plain / ".compound/.local/.gitignore").read_text(),
                seen, calls()), (1, True, "draft", "*\n", [], []),
               "a checkout with no ignore rule: the save seals .compound/.local/, NOT SAVED for the missing remote, the draft kept, git sees nothing")
+        (plain / ".compound/.local/.gitignore").write_text("# emptied\n")
+        check(run("check", "--prepare", str(plain)).returncode, 1, "check --prepare refuses a .gitignore that no longer ignores .local/: NOT PREPARED")
+        (plain / ".compound/.local/.gitignore").write_text("*\n")
         # An entry saved while no config line named its checkout sits in the state folder: once the checkout is
         # configured, `list` still shows it and the tools still take it as that checkout's.
         later = tmp / "later"
@@ -1066,6 +1071,9 @@ def main():
         check((out.returncode, f"data folder: {data} (pinned by ATLAS_COMPOUND_DATA, ready)" in out.stdout, data.is_dir(),
                (lonely / ".compound").exists()), (0, True, True, False),
               "check --prepare with the data folder: made, and no checkout is touched")
+        out = run("check", "--prepare", str(lonely), cwd=lonely, XDG_STATE_HOME=str(lonely / "state"))
+        check((out.returncode, "private data: NOT PREPARED" in out.stdout, (lonely / "state").exists(), (lonely / ".compound").exists()),
+              (1, True, False, False), "check --prepare: a state folder git would commit is refused, and nothing is written")
         out = run("check", "--prepare", str(lonely), cwd=tmp)
         template = (Path(cc.__file__).resolve().parents[1] / "templates/compound-readme.md").read_text(encoding="utf-8")
         check((out.returncode, "lonely-one: .compound/README.md written: commit it" in out.stdout,

@@ -419,6 +419,8 @@ HOME = [re.compile(p, re.I) for p in (  # a home folder path that holds a user's
     r"(?<![\w/.~$-])~[a-z][\w.-]*/" + END + "*",               # ~name/x
     r"\b[a-z]:(?:\\{1,2}|/)users(?:\\{1,2}|/)[^\s`'\"<>]+",   # C:\Users\name, C:\\Users\\name in JSON, C:/Users/name
 )]
+# A path inside a web address is part of that address, not a folder on this computer.
+WEB_LINK = re.compile(r"\bhttps?://[^\s<>)\]'\"`]+", re.I)
 EMAIL = re.compile(r"(?<![\w.+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}\b")  # letters of any script
 # Addresses that name nobody: the one an agent signs its commits with, git's own user at a code
 # host, and the reserved example domains.
@@ -554,8 +556,10 @@ def scrub_words() -> list:
 
 
 def line_hits(where, line: str, blocked: list) -> None:
+    links = [m.span() for m in WEB_LINK.finditer(line)]
     for pattern in HOME:
-        blocked += [Hit(where, "home-path", m.group(), "a home folder path that names a user") for m in pattern.finditer(line)]
+        blocked += [Hit(where, "home-path", m.group(), "a home folder path that names a user") for m in pattern.finditer(line)
+                    if not any(start <= m.start() < end for start, end in links)]
     for m in EMAIL.finditer(line):
         if not (m.group().lower() in PUBLIC_MAIL or EXAMPLE_HOST.search(m.group().split("@")[1].lower())):
             blocked.append(Hit(where, "email", m.group(), "an email address"))
@@ -842,7 +846,7 @@ def cmd_scrub(a) -> int:
         parts = [(None, read_file(a.file, "text"))]
         if a.title:
             parts.insert(0, ("title", a.title))
-        target, found = load_entries(a.entry) if a.entry else (None, [])
+        target = load_entries(a.entry)[0] if a.entry else None
         if a.plugin or a.repo:
             named = resolve_target(a.plugin, a.repo)
             if target is not None and named.root != target.root:
@@ -937,8 +941,8 @@ def branch_name(work: Path, name: str) -> str:
 
 def outgoing_text(work: Path, base: str, head: str):
     """[(sha, identity lines, message, file names, added lines)] of every commit from
-    origin/<base> to `head`, oldest first, from one `git log -p`, or None when git cannot list them. A
-    file's added lines are read from its diff: a binary file's content is not shown there."""
+    origin/<base> to `head`, oldest first, from one `git log -p`, or None when git cannot list them. The
+    added lines are the `+` lines of each file's diff."""
     raw = git_bytes(work, "-c", "core.quotePath=false", "log", "--root", "--reverse", "--no-color", "--no-ext-diff", "--no-textconv",
                     "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p", "--format=%x00%H%x00%an <%ae>%x00%cn <%ce>%x00%B%x00",
                     f"origin/{base}..{head}")
@@ -1324,14 +1328,17 @@ def describe(folder: Path, prepare: bool) -> tuple:
     where = ("in the checkout, kept out of git by its own .gitignore" if in_checkout else
              "the state folder: " + ("the checkout's root is a plugin folder" if any(f == root.resolve() for f in cc.catalog(root).values())
                                      else "no ATLAS_COMPOUND_REPO line names the checkout"))
-    if prepare and in_checkout:  # the private folder seals itself: its own .gitignore holds `*`
+    if prepare:  # the private folder must be one git never offers
         try:
-            if cc.prepare_local(root) == "created":
+            if in_checkout and cc.prepare_local(root) == "created":
                 lines.append("  .compound/.local/.gitignore written (one line, `*`): nothing to commit")
-        except (cc.ConfigError, OSError) as exc:
+            cc.ensure_ignored(private)
+            lines.append(f"  private data: {private}/ ({where})")
+        except (cc.ConfigError, OSError, subprocess.SubprocessError) as exc:
             lines.append(f"  private data: NOT PREPARED: {exc}")
             fine = False
-    lines.append(f"  private data: {private}/ ({where})")
+    else:
+        lines.append(f"  private data: {private}/ ({where})")
     for name, source in sorted(cc.catalog(root).items()):
         if prepare and fine and not installed_copy(root):  # nothing is written for a checkout that already failed
             try:
