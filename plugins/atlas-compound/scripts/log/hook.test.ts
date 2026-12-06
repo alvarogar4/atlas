@@ -930,6 +930,14 @@ describe("the gate", () => {
     expect(records(box.data).length).toBe(1);
   }, 60_000);
 
+  test("Bun takes its flags from the launcher alone: a BUN_OPTIONS preload never runs", () => {
+    const box = new Box();
+    const marker = join(box.root, "preloaded");
+    const preload = write(join(box.root, "preload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x");\n`);
+    box.run(event, { env: { BUN_OPTIONS: `--preload ${preload}` } });
+    expect([existsSync(marker), records(box.data).length]).toEqual([false, 1]);
+  }, 30_000);
+
   test("run by its own path, by a bare name (nothing), by a path from the plugin's folder (Antigravity)", () => {
     const box = new Box();
     const done = spawnSync(LAUNCHER, [], { input: JSON.stringify(event), env: box.env(), cwd: "/", timeout: 30_000 });

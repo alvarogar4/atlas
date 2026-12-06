@@ -39,5 +39,6 @@ cd / || exit 0
 bun=$(command -v bun) || bun=
 case "$bun" in /*) ;; *) bun=$HOME/.bun/bin/bun ;; esac
 [ -f "$bun" ] && [ -x "$bun" ] || exit 0
+unset BUN_OPTIONS  # Bun's flags come from this line only
 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$bun" --no-env-file --no-install "$here/log/hook.ts" "$cfg" >/dev/null
 exit 0
