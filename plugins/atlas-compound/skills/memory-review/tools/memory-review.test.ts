@@ -955,12 +955,12 @@ describe("undo", () => {
   test("the restore commands: every path quoted, chmod after the copy, and the shell puts the files back", () => {
     const run = bk.start();
     const folder = `${HOME}/undo`;
-    const odd = write(`${folder}/it's a "rule" $rate.md`, "- Before the run.\n", 0o640);
+    const odd = write(`${folder}/it's a "rule" $rate.md`, Buffer.from([0x2d, 0x20, 0xff, 0xfe, 0x00, 0xe9, 0x0d, 0x0a, 0x0d]), 0o640); // not UTF-8: the restore is byte for byte
     const sibling = write(`${folder}/it's a "rule" .md`, "- A sibling that the shell would reach without quotes.\n", 0o644);
     const made = `${folder}/made by the run $x.md`;
     const named = write(`${folder}/where the password is stored.md`, "- Kept.\n", 0o644);
     bk.save(run, named);
-    const before = [readFileSync(odd, "utf8"), readFileSync(sibling, "utf8")];
+    const before = [readFileSync(odd), readFileSync(sibling)];
     bk.save(run, odd);
     bk.save(run, made, "absent");
     write(odd, "- Changed by the run.\n", 0o600);
@@ -971,8 +971,8 @@ describe("undo", () => {
     const commands = lines.filter((l) => !l.startsWith("#"));
     expect([out.code, commands.length, commands.filter((l) => l.startsWith("cp ")).every((l) => l.includes(" && chmod 0640 "))]).toEqual([0, 2, true]);
     const done = Bun.spawnSync(["sh", "-c", out.out], { env: { PATH: process.env.PATH ?? "" } });
-    expect([done.exitCode, readFileSync(odd, "utf8"), statSync(odd).mode & 0o777, fs.existsSync(made), readFileSync(sibling, "utf8"), readdirSync(folder).sort()]).toEqual([
-      0, before[0], 0o640, false, before[1], ["it's a \"rule\" $rate.md", "it's a \"rule\" .md", "where the password is stored.md"].sort(),
+    expect([done.exitCode, readFileSync(odd).equals(before[0]), statSync(odd).mode & 0o777, fs.existsSync(made), readFileSync(sibling).equals(before[1]), readdirSync(folder).sort()]).toEqual([
+      0, true, 0o640, false, true, ["it's a \"rule\" $rate.md", "it's a \"rule\" .md", "where the password is stored.md"].sort(),
     ]);
   });
 

@@ -88,7 +88,7 @@ describe("setup's check after `log on`", () => {
   test("in an empty home it writes nothing: the log is off there", () => {
     const box = new Box("check-empty");
     const at = { ATLAS_CONFIG: join(box.home, ".config", "atlas", ".env"), XDG_STATE_HOME: join(box.home, ".local", "state") };
-    const done = check(box, [], at);
+    const done = check(box, [], { ...at, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" });
     expect([done.status, done.stdout.startsWith("NOT LOGGED: the log is off"), readdirSync(box.home)]).toEqual([1, true, []]);
   }, 30_000);
 });
