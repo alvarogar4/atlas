@@ -581,8 +581,8 @@ def decide(tmp):
     token = "ghp_" + "a1B2" * 9
     judge = score.judge_prompt([dict(version="new", secs=1, record=dict(answer=f"use {token}", calls=[
         call("Bash", "env", f"GITHUB_TOKEN={token}")])), dict(version="old", secs=2, record=dict(answer="b", calls=[]))],
-        dict(prompt="q", expect=dict(answer_matches=["yes"]), facts="f"), dict(work="/w", versions=dict(new={}, old={})))
-    check((token in judge, judge.count("[redacted]")), (False, 2), "the judge prompt holds no credential")
+        dict(prompt="q", expect=dict(answer_matches=["yes"]), facts=f"the key is {token}"), dict(work="/w", versions=dict(new={}, old={})))
+    check((token in judge, judge.count("[redacted]")), (False, 3), "the judge prompt holds no credential, from the trials or the case")
 
 
 def seed_repo(folder, mark=""):
@@ -1074,8 +1074,10 @@ def capture_checks(tmp):
     check(len(offsets), 2, "offset count")
     check(float(offsets[1]) - float(offsets[0]) >= .08, True, "arrival offsets")
     token = "ghp_" + "a1B2" * 9
-    check(agents.clean({"input": {"password": "Hunter2 Q7", "max_tokens": "1024", "env": {"API_KEY": "x1"}}}),
-          {"input": {"password": "[redacted]", "max_tokens": "1024", "env": {"API_KEY": "[redacted]"}}}, "a value under a key named like a credential")
+    check(agents.clean({"input": {"password": "Hunter2 Q7", "max_tokens": "1024", "env": {"API_KEY": "x1"}}, "db_pass": 12345678,
+                        "credentials": {"user": "bob"}, "compass": "kept", "token": "", "auth": True, "input_tokens": 9}),
+          {"input": {"password": "[redacted]", "max_tokens": "1024", "env": {"API_KEY": "[redacted]"}}, "db_pass": "[redacted]",
+           "credentials": "[redacted]", "compass": "kept", "token": "", "auth": True, "input_tokens": 9}, "a value under a key named like a credential")
     capture("secret", "import json, sys; print(json.dumps({'output': 'password=Hunter2-Q7 and %s'})); print('plain'); "
                       "print('token %s', file=sys.stderr)" % (token, token))
     stream = (tmp / "secret.jsonl").read_text().split("\n")
@@ -2270,6 +2272,9 @@ done
 [ -z "$CLAUDE_CODE_ENABLE_TELEMETRY$OTEL_LOGS_EXPORTER" ] || { echo "telemetry on" >&2; exit 6; }
 printf '%s\n' "$@" > "$out/argv.txt"
 cp "$FIXTURE" "$out/aggregate-result.json"
+t=ghp_; for i in 1 2 3 4 5 6 7 8 9; do t="${t}a1B2"; done
+printf 'log\\000 GITHUB_TOKEN=%s\\n' "$t" > "$out/stderr.txt"
+printf '\\377\\376b\\000i\\000n\\000' > "$out/blob.bin"
 exit "${FAKE_EXIT:-0}"
 """)
     (bin_dir / "claude").chmod(0o755)
@@ -2292,6 +2297,8 @@ exit "${FAKE_EXIT:-0}"
     check((cli / "report.md").read_text().rstrip().splitlines()[-1].startswith("**No evidence**: `example` against the baseline `none` on claude. Cases: 1 won, 0 lost, 1 tied."),
           True, "the wrapped run's report ends with the label")
     check((vs.tree_digest(example), run.work_dir(cli).exists()), (digest, False), "the plugin folder is untouched, the work area is gone")
+    check(((cli / "raw/stderr.txt").read_bytes(), (cli / "raw/blob.bin").read_bytes()),
+          (b"log\0 GITHUB_TOKEN=[redacted]\n", b"\xff\xfeb\0i\0n\0"), "a text file with a NUL byte is redacted, a file that is not UTF-8 is kept")
     # A results folder that holds a native result is never run into again, and a refused command touches nothing.
     kept = [(cli / name).read_bytes() for name in ("raw/aggregate-result.json", "manifest.json")]
     costly = [*cmd[:cmd.index("--max-cost-usd") + 1], "nan", *cmd[cmd.index("--max-cost-usd") + 2:]]
