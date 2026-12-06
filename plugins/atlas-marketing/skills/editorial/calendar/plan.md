@@ -126,7 +126,7 @@ Populate the References column accordingly, with paths from the project root (`c
 
 9. **If confirmed**, save the calendar using the Content Calendar template from `templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
 
-10. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`. Save data left on the bench as an open idea (`entities/ideas.md` → Add) unless it has a row in any status, and set a carried-over idea that got no date back to `Open`.
+10. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`. Save data left on the bench as an open idea (`entities/ideas.md` → Add) unless it has a row in any status, and set a carried-over idea that got no date and is still `Scheduled` back to `Open`.
 
 11. **Populate `related` in frontmatter** (see `../content/reference/layout.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
 
