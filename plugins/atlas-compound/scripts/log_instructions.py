@@ -6,9 +6,10 @@ bytes. Never a word of it. A path is written from the root of the checkout the s
 as every path. Links are followed (a GEMINI.md that links to a CLAUDE.md is hashed with the bytes
 it leads to), only a regular file is read, opened without waiting, and one file reached by two
 paths is recorded once. A link that leads to a file whose name does not end in `.md` is recorded
-by its kind and path alone: a size and a hash would fingerprint whatever it leads to. So is a link
-that leads out of the folder that holds it: the checkout (or the session's folder) for a file in
-it, else the home folder. At most
+by its kind and path alone: a size and a hash would fingerprint whatever it leads to. So is a file
+whose real place, links on its way followed, is out of the folder that holds its path: the
+checkout (or the session's folder) for a path in it, else the home folder; a path in neither
+must have no link on its way. At most
 FILES files, and at most READ_MAX bytes of each: a longer one is recorded with its size and no
 hash.
 
@@ -187,13 +188,14 @@ def shown(path: str, root, home: str) -> str:
 
 
 def within(path: str, real: str, roots: list) -> bool:
-    """Whether what `path` leads to is read: the file itself, or a file under the first of `roots`
-    (the checkout or the session's folder, then the home folder) that holds `path`."""
-    place = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
-    if place == real:
-        return True
-    base = next((root + "/" for root in roots if place.startswith(root + "/")), None)
-    return base is not None and real.startswith(base)
+    """Whether what `path` leads to is read: a file under the first of `roots` (the checkout or the
+    session's folder, then the home folder, each as written and as resolved) that holds `path` as
+    written; out of them, the file itself, with no link on its way."""
+    path = os.path.normpath(path)
+    for written, resolved in roots:
+        if path.startswith(written + "/"):
+            return real.startswith(resolved + "/")
+    return real == path
 
 
 def found(agent: str, cwd) -> list:
@@ -203,7 +205,8 @@ def found(agent: str, cwd) -> list:
         return []
     home = os.path.expanduser("~")
     root, _ = checkout(cwd)
-    roots = [real for real in map(os.path.realpath, (root or os.path.normpath(cwd), home)) if real != "/"]
+    roots = [(written, os.path.realpath(written)) for written in (root or os.path.normpath(cwd), os.path.normpath(home))]
+    roots = [(written, resolved) for written, resolved in roots if written != "/" and resolved != "/"]
     files, seen = [], set()
     for kind, path in lister(cwd, home):
         if len(files) >= FILES:

@@ -991,6 +991,10 @@ def test_instructions(native: Path, tmp: Path):
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(tmp / f"instr-outside-{i}.md")
     (repo / "a b" / "CLAUDE.md").symlink_to("../.cursor/rules/c.md")  # and one within the checkout
+    (tmp / "instr-outside-rules").mkdir()
+    (tmp / "instr-outside-rules" / "o.md").write_text("o", encoding="utf-8")
+    (repo / "a b" / ".grok").mkdir()
+    (repo / "a b" / ".grok" / "rules").symlink_to(tmp / "instr-outside-rules")  # a linked folder out of the checkout
     for i in range(20):
         (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
     for a in range(5):  # more folders than one walk lists: where it stops must match

@@ -2193,6 +2193,12 @@ def test_instructions(tmp: Path):
         check((entries["~/.gemini/AGENTS.md"], entries["sub/AGENTS.md"], entries["AGENTS.md"].get("sha")),
               ({"kind": "user", "path": "~/.gemini/AGENTS.md"}, {"kind": "project", "path": "sub/AGENTS.md"}, sha(repo / "agents-root.md")),
               "a link out of the home folder or the checkout: its kind and path only; a link within the checkout is followed")
+        (repo / ".agents" / "rules").rename(tmp / "instr" / "rules-out")  # a linked folder out of the checkout
+        (repo / ".agents" / "rules").symlink_to(tmp / "instr" / "rules-out")
+        check({e["path"]: e for e in li.found("antigravity", str(sub))}[".agents/rules/y.md"], {"kind": "rule", "path": ".agents/rules/y.md"},
+              "a file in a linked folder out of the checkout: its kind and path only")
+        (repo / ".agents" / "rules").unlink()
+        (tmp / "instr" / "rules-out").rename(repo / ".agents" / "rules")
         (sub / "AGENTS.md").unlink()
         (sub / "agents-sub.md").rename(sub / "AGENTS.md")
         (repo / "AGENTS.md").unlink()

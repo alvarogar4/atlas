@@ -1,6 +1,6 @@
 //! log_instructions.py: the instruction files an agent loads by itself when a session starts.
 //! `Err(Abort)` is where Python raises an exception nothing catches: the hook logs nothing.
-use crate::paths::{basename, dirname, expanduser, isdir, isfile, join, normpath, os, as_os, realpath};
+use crate::paths::{dirname, expanduser, isdir, isfile, join, normpath, os, as_os, realpath};
 use crate::pyjson::{Dict, Int, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::decode_utf8;
@@ -176,12 +176,15 @@ fn shown(path: &str, root: Option<&str>, home: &str) -> String {
     path.to_string()
 }
 
-/// `within()`: whether what `path` leads to is read: the file itself, or a file under the first of
-/// `roots` (the checkout or the session's folder, then the home folder) that holds `path`.
-fn within(path: &str, real: &str, roots: &[String]) -> Result<bool, Abort> {
-    let place = join(&realpath(&dirname(path)).map_err(|_| Abort)?, basename(path));
-    if place == real { return Ok(true) }
-    Ok(roots.iter().map(|r| format!("{r}/")).find(|r| place.starts_with(r.as_str())).is_some_and(|base| real.starts_with(&base)))
+/// `within()`: whether what `path` leads to is read: a file under the first of `roots` (the
+/// checkout or the session's folder, then the home folder, each as written and as resolved) that
+/// holds `path` as written; out of them, the file itself, with no link on its way.
+fn within(path: &str, real: &str, roots: &[(String, String)]) -> bool {
+    let path = normpath(path);
+    for (written, resolved) in roots {
+        if path.starts_with(&format!("{written}/")) { return real.starts_with(&format!("{resolved}/")) }
+    }
+    real == path
 }
 
 /// `found()`: the instruction files `agent` loads at the start of a session in `cwd`.
@@ -194,9 +197,9 @@ pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
     let home = expanduser("~");
     let (root, _) = checkout(cwd)?;
     let mut roots = Vec::new();
-    for base in [root.clone().unwrap_or_else(|| normpath(cwd)), home.clone()] {
-        let real = realpath(&base).map_err(|_| Abort)?;
-        if real != "/" { roots.push(real) }
+    for written in [root.clone().unwrap_or_else(|| normpath(cwd)), normpath(&home)] {
+        let resolved = realpath(&written).map_err(|_| Abort)?;
+        if written != "/" && resolved != "/" { roots.push((written, resolved)) }
     }
     let mut files = Vec::new();
     let mut seen: Vec<(u64, u64)> = Vec::new();
@@ -220,7 +223,7 @@ pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
         entry.insert("kind", V::Str(kind.to_string()));
         entry.insert("path", V::Str(place(&shown(&normpath(&path), root.as_deref(), &home), INSTR_PATH_MAX)));
         // a link to some other file (a key named CLAUDE.md), or out of its folder: nothing of what it leads to
-        if !real.ends_with(".md") || !within(&path, &real, &roots)? { files.push(V::Dict(entry)); continue }
+        if !real.ends_with(".md") || !within(&path, &real, &roots) { files.push(V::Dict(entry)); continue }
         entry.insert("bytes", V::Int(Int::Small(size as i64)));
         if size <= INSTR_READ_MAX as u64 && data.len() as u64 == size { entry.insert("sha", V::Str(crate::sha256::hex(&data)[..16].to_string())) }
         files.push(V::Dict(entry));
