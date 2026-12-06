@@ -34,9 +34,10 @@ def why_not(config: Path) -> str:
         cc.machine(env=False, path=config)
     except cc.ConfigError as exc:
         return f"this machine's tag cannot be read: {exc}"
-    if not cc.bun_path():
+    bun = cc.bun_path()
+    if not bun:
         return "no Bun on PATH or in ~/.bun/bin: install it from https://bun.sh"
-    return f"the hook ran and wrote nothing: check that the data folder {cc.log_root(env=False, path=config)} can be written"
+    return f"the hook ran and wrote nothing: check that `{bun} --version` runs and the data folder {cc.log_root(env=False, path=config)} can be written"
 
 
 def main(argv: list) -> int:
