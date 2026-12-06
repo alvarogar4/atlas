@@ -4,7 +4,7 @@ use crate::lookup::{self, Brain};
 use crate::paths::{basename, dirname, isabs, join, normpath, Raise};
 use crate::pyjson::{dumps, Dict, V};
 use crate::pyre::{group, Regex};
-use crate::pystr::{decode_utf8, fs_bytes, int_of, len, py_lower, size, splitlines, strip, utf8_replace};
+use crate::pystr::{decode_utf8, fs_bytes, int_of, len, splitlines, strip};
 use crate::python::*;
 use crate::redact::keep;
 use crate::sha256;
@@ -29,7 +29,7 @@ fn opt_int(n: Option<i64>) -> V { n.map_or(V::Null, int) }
 
 pub fn pick<'a>(d: &'a Dict, names: &[&str]) -> Option<&'a V> { names.iter().filter_map(|n| d.get(n)).find(|v| !v.is_null()) }
 
-pub fn digest(text: &str) -> String { sha256::hex(&utf8_replace(text))[..8].to_string() }
+pub fn digest(text: &str) -> String { sha256::hex(text.as_bytes())[..8].to_string() }
 
 /// `ident(value)`: an id or a name a harness sent, cut at ID_MAX.
 pub fn ident(v: Option<&V>) -> Option<String> {
@@ -42,7 +42,7 @@ fn text(data: &Dict, names: &[&str], limit: usize) -> V { opt(first_text(data, n
 
 /// `place(path, limit)`: a path from `~` when it is in the home folder, then keep().
 pub fn place(path: &str, limit: usize) -> String {
-    let home = crate::paths::expanduser("~");
+    let home = crate::paths::home().unwrap_or_default();
     let home = home.trim_end_matches('/');
     if home.starts_with('/') && (path == home || path.starts_with(&format!("{home}/"))) {
         return keep(&format!("~{}", &path[home.len()..]), limit);
@@ -57,22 +57,19 @@ pub fn stem(session: &str) -> String {
     format!("{}-{}", if trimmed.is_empty() { "x" } else { trimmed }, digest(session))
 }
 
-#[derive(Clone, Copy)]
-enum Num { I(i64), F(f64) }
-
-fn number(v: Option<&V>) -> Option<Num> {
+/// `number(value)`: a number the log can hold, finite and within ±2^53 (so exact as a float).
+fn number(v: Option<&V>) -> Option<f64> {
     match v? {
-        V::Int(n) if n.unsigned_abs() <= RECORD_BIG as u64 => Some(Num::I(*n)),
-        V::Float(f) if !f.is_nan() && f.abs() <= RECORD_BIG as f64 => Some(Num::F(*f)),
+        V::Int(n) if n.unsigned_abs() <= RECORD_BIG as u64 => Some(*n as f64),
+        V::Float(f) if !f.is_nan() && f.abs() <= RECORD_BIG as f64 => Some(*f),
         _ => None,
     }
 }
 
-pub fn whole(v: Option<&V>) -> Option<i64> { number(v).map(|n| match n { Num::I(i) => i, Num::F(f) => f.trunc() as i64 }) }
-
+pub fn whole(v: Option<&V>) -> Option<i64> { number(v).map(|f| f.trunc() as i64) }
 
 fn first_text<'a>(d: &'a Dict, names: &[&str]) -> Option<&'a str> { names.iter().find_map(|n| d.get(n).and_then(|v| v.str())) }
-fn sizes(d: &Dict, names: &[&str]) -> i64 { names.iter().filter_map(|n| d.get(n).and_then(|v| v.str())).map(|t| size(t) as i64).sum() }
+fn sizes(d: &Dict, names: &[&str]) -> i64 { names.iter().filter_map(|n| d.get(n).and_then(|v| v.str())).map(|t| t.len() as i64).sum() }
 
 /// `stamp()`: now, as time.time() gives it and log_record writes it.
 pub fn stamp() -> String {
@@ -132,7 +129,7 @@ fn agy_args(data: &Dict) -> Dict {
 fn antigravity_event(event: &Dict) -> Option<Dict> {
     let get = |k: &str| event.get(k).cloned().unwrap_or(V::Null);
     let V::Str(name) = event.get("hookEventName")? else { return None };
-    let folded = py_lower(&name.replace('_', ""));
+    let folded = name.replace('_', "").to_ascii_lowercase();
     let &(_, hook) = AGY_EVENTS.iter().find(|(k, _)| *k == folded)?;
     let mut out = Dict::new();
     out.insert("hook_event_name", s(hook));
@@ -148,9 +145,7 @@ fn antigravity_event(event: &Dict) -> Option<Dict> {
     }
     match hook {
         "UserPromptSubmit" => {
-            let step = event.get("invocationNum").filter(|v| !v.is_null());
-            let first = match step { None => false, Some(v) => matches!(number(Some(v)), Some(Num::I(0))) || matches!(number(Some(v)), Some(Num::F(f)) if f == 0.0) };
-            if !first { return None }
+            if number(event.get("invocationNum")) != Some(0.0) { return None }
             out.insert("prompt", get("lastUserInput"));
         }
         "TurnEnd" => out.insert("reason", get("terminationReason")),
@@ -216,7 +211,7 @@ fn repo_of(cwd: Option<&V>) -> Result<Option<String>, Abort> {
 // --- what a tool call was about ------------------------------------------------------------
 
 fn tool_class(tool: &str, agent: &str) -> &'static str {
-    let lower = py_lower(tool);
+    let lower = tool.to_ascii_lowercase();
     if let Some((_, c)) = CLASSES.iter().find(|(k, _)| *k == lower) { return c }
     if tool.starts_with("mcp__") || (agent == "grok" && tool.contains("__")) { "mcp" } else { "other" }
 }
@@ -258,7 +253,7 @@ fn write_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
     args.insert("path", path_of(data));
     if let Some(content) = first_text(data, NEW_KEYS) {
-        args.insert("bytes", int(size(content) as i64));
+        args.insert("bytes", int(content.len() as i64));
         args.insert("lines", int(splitlines(content).len() as i64));
     }
     args
@@ -269,7 +264,7 @@ fn patch_args(patch: &str) -> Dict {
     let mut args = Dict::new();
     args.insert("paths", V::List(paths.iter().take(RECORD_LOOKUPS as usize).map(|p| s(place(p, RECORD_PATH_MAX as usize))).collect()));
     args.insert("files", int(paths.len() as i64));
-    args.insert("bytes", int(size(patch) as i64));
+    args.insert("bytes", int(patch.len() as i64));
     args
 }
 
@@ -449,7 +444,7 @@ pub enum Route { Native, Python, Nothing }
 fn shaped(event: &Dict) -> Option<(Dict, &'static str, bool)> {
     let event = if agent_of(event) == "antigravity" { antigravity_event(event)? } else { event.clone() };
     let V::Str(name) = pick(&event, &["hook_event_name", "hookEventName"])? else { return None };
-    let folded = py_lower(&name.replace('_', ""));
+    let folded = name.replace('_', "").to_ascii_lowercase();
     let &(_, kind) = EVENTS.iter().find(|(k, _)| *k == folded)?;
     let failed = folded == "posttoolusefailure";
     Some((event, kind, failed))
@@ -515,7 +510,7 @@ fn line_of(record: &Dict) -> Option<Vec<u8>> {
     let mut text = String::new();
     dumps(&V::Dict(record.clone()), &mut text);
     text.push('\n');
-    let line = utf8_replace(&text);
+    let line = text.into_bytes();
     (line.len() <= RECORD_LINE_MAX as usize).then_some(line)
 }
 

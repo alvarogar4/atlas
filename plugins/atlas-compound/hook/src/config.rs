@@ -23,6 +23,15 @@ fn path_home() -> Option<String> {
     Some(if text.is_empty() { ".".into() } else { text })
 }
 
+/// `state_dir()`: ${XDG_STATE_HOME:-~/.local/state}/atlas/compound, a relative XDG_STATE_HOME ignored.
+fn state() -> Result<String, Abort> {
+    use std::os::unix::ffi::OsStrExt;
+    Ok(match std::env::var_os("XDG_STATE_HOME").filter(|x| x.as_bytes().starts_with(b"/")) {
+        Some(x) => format!("{}/atlas/compound", decode_utf8(x.as_bytes(), true)),
+        None => format!("{}/.local/state/atlas/compound", path_home().ok_or(Abort)?),
+    })
+}
+
 impl Config {
     pub fn new(path: &str) -> Config { Config { path: path.to_string() } }
 
@@ -62,33 +71,19 @@ impl Config {
     }
 
     /// The machine tag: ATLAS_MACHINE, else the one kept in <state folder>/machine-id
-    /// (compound_config.machine_id), read as Python reads it: opened without waiting, a regular
-    /// file only, its first 64 bytes. None when that file does not exist yet: only Python makes
+    /// (compound_config.machine_id). None when that file does not exist yet: only Python makes
     /// it, so the event goes to Python. Anything else that is not a tag: nothing is logged.
     pub fn machine(&self) -> Result<Option<String>, Abort> {
-        use rustix::fs::{fstat, open, FileType, Mode, OFlags};
-        use std::io::Read;
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
-        let valid = |tag: String| {
-            let c: Vec<char> = tag.chars().collect();
-            if Regex::new(MACHINE, false).match_at(&c, 0).is_some() { Ok(Some(tag)) } else { Err(Abort) }
+        let tag = match self.read_key("ATLAS_MACHINE")? {
+            Some(tag) => tag,
+            None => match std::fs::read(crate::paths::as_os(&crate::paths::os(&format!("{}/{MACHINE_ID}", state()?))?)) {
+                Ok(bytes) => strip(&bytes.iter().map(|&b| if b < 0x80 { b as char } else { '\u{fffd}' }).collect::<String>()).to_string(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(_) => return Err(Abort),
+            },
         };
-        if let Some(tag) = self.read_key("ATLAS_MACHINE")? { return valid(tag) }
-        let mut path = match std::env::var_os("XDG_STATE_HOME").filter(|x| x.as_bytes().starts_with(b"/")) {
-            Some(x) => x.into_vec(),
-            None => format!("{}/.local/state", path_home().ok_or(Abort)?).into_bytes(),
-        };
-        path.extend_from_slice(format!("/atlas/compound/{MACHINE_ID}").as_bytes());
-        let fd = match open(std::ffi::OsStr::from_bytes(&path), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty()) {
-            Ok(fd) => fd,
-            Err(rustix::io::Errno::NOENT) => return Ok(None),
-            Err(_) => return Err(Abort),
-        };
-        if FileType::from_raw_mode(fstat(&fd).map_err(|_| Abort)?.st_mode) != FileType::RegularFile { return Err(Abort) }
-        let mut bytes = Vec::new();
-        std::fs::File::from(fd).take(64).read_to_end(&mut bytes).map_err(|_| Abort)?;
-        let text: String = bytes.iter().map(|&b| if b < 0x80 { b as char } else { '\u{fffd}' }).collect();
-        valid(strip(&text).to_string())
+        let c: Vec<char> = tag.chars().collect();
+        if Regex::new(MACHINE, false).match_at(&c, 0).is_some() { Ok(Some(tag)) } else { Err(Abort) }
     }
 
     /// The data folder's `ATLAS_COMPOUND_DATA` when it names another user's home (`~name/...`):
@@ -101,13 +96,7 @@ impl Config {
     pub fn log_root(&self) -> Result<String, Abort> {
         match self.read_key("ATLAS_COMPOUND_DATA")? {
             Some(v) => { if !isabs(&v) { return Err(Abort) } Ok(realpath(&v)?) }
-            None => {
-                let state = match std::env::var_os("XDG_STATE_HOME").filter(|x| std::os::unix::ffi::OsStrExt::as_bytes(x.as_os_str()).starts_with(b"/")) {
-                    Some(x) => decode_utf8(std::os::unix::ffi::OsStrExt::as_bytes(x.as_os_str()), true),
-                    None => format!("{}/.local/state", path_home().ok_or(Abort)?),
-                };
-                Ok(realpath(&format!("{state}/atlas/compound"))?)
-            }
+            None => Ok(realpath(&state()?)?),
         }
     }
 }

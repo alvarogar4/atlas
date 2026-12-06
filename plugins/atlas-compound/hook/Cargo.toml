@@ -6,9 +6,9 @@ publish = false
 description = "The native build of atlas-compound's session and tool-call log hook: the Python modules in ../scripts, ported line for line."
 
 [dependencies]
-# The one dependency: safe calls for what the standard library does not offer (openat, mkdirat,
-# fchmod, geteuid, uname) and the open flags of each platform.
-rustix = { version = "1", default-features = false, features = ["std", "fs", "process", "system"] }
+# The one dependency: safe calls for what the standard library does not offer (flock, lstat
+# and the open flags of each platform).
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 
 [[bin]]
 name = "atlas-log-hook"

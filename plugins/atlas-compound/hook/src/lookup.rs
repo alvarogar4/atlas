@@ -1,9 +1,9 @@
 //! log_lookup.py: brain lookups in a tool call. `Err(Raise)` is where Python raises inside
 //! tool_events, which the record's caller turns into "no lookups".
-use crate::paths::{basename, exists, expand_user, isabs, isfile, join, realpath, relpath, Raise, R};
+use crate::paths::{basename, exists, expand_user, isabs, isfile, join, realpath, Raise, R};
 use crate::pyjson::{str_of, Dict, V};
 use crate::pyre::{group, Regex};
-use crate::pystr::{int_of, py_lower, splitlines};
+use crate::pystr::{int_of, splitlines};
 use crate::python::{FILE_KEYS, HEADER_EXIT, LOOKUP_SCAN, READERS, SEARCHERS};
 use crate::shlex::{self, Kind};
 use std::collections::{HashMap, HashSet};
@@ -23,19 +23,22 @@ impl Brain {
 
     fn inside(&self, p: &str) -> bool { p.starts_with(&format!("{}/", self.root)) }
 
+    /// `os.path.relpath(p, root)` of the root or a real path inside it.
+    fn relpath(&self, p: &str) -> String { if p == self.root { ".".into() } else { p[self.root.len() + 1..].to_string() } }
+
     /// `rel(path, cwd, guess)`; `cwd` is None when the event gave a folder that is not a string.
     pub fn rel(&mut self, path: &str, cwd: Option<&str>, guess: bool) -> R<Option<String>> {
         if let Some(rest) = path.strip_prefix("qmd://") {
             let tail = rest.split_once('/').map_or("", |(_, t)| t);
             let inside = realpath(&join(&self.root, tail))?;
-            return Ok(if self.inside(&inside) && isfile(&inside) { Some(relpath(&inside, &self.root)?) } else { None });
+            return Ok(if self.inside(&inside) && isfile(&inside) { Some(self.relpath(&inside)) } else { None });
         }
         let cwd = cwd.ok_or(Raise)?;
         let full = realpath(&join(cwd, &expand_user(path)?))?;
-        if full == self.root || self.inside(&full) { return Ok(Some(relpath(&full, &self.root)?)) }
+        if full == self.root || self.inside(&full) { return Ok(Some(self.relpath(&full))) }
         if guess && !path.is_empty() && !isabs(path) && !path.starts_with('~') && !path.starts_with("..") && !exists(&join(cwd, path)) {
             let inside = realpath(&join(&self.root, path))?;
-            if self.inside(&inside) && exists(&inside) { return Ok(Some(relpath(&inside, &self.root)?)) }
+            if self.inside(&inside) && exists(&inside) { return Ok(Some(self.relpath(&inside))) }
         }
         Ok(None)
     }
@@ -164,7 +167,7 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
             events.push(e);
             continue;
         }
-        if (!brain.obsidian.is_empty() && argv[0] == brain.obsidian) || py_lower(&name) == "obsidian" {
+        if (!brain.obsidian.is_empty() && argv[0] == brain.obsidian) || name.to_ascii_lowercase() == "obsidian" {
             let sub = args.iter().find(|a| !a.contains('=') && !a.starts_with('-')).map_or("", |s| s.as_str());
             let mut opts: HashMap<&str, &str> = HashMap::new();
             for a in args.iter().filter(|a| a.contains('=')) { let (k, v) = a.split_once('=').unwrap(); opts.insert(k, v); }

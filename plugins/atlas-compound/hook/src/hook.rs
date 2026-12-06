@@ -2,26 +2,17 @@
 use crate::config::Config;
 use crate::lookup::Brain;
 use crate::paths::{as_os, isdir, os, UNSURE};
-use crate::pyjson::{loads, JErr, V};
+use crate::pyjson::{loads, V};
 use crate::python::INPUT_MAX;
 use crate::record::{build, encode, route, stem, Abort, Route};
 use rustix::fs::{openat, Mode, OFlags, CWD};
 use rustix::io::Errno;
 use std::io::{Read, Write};
 
-/// `Path(path).mkdir(mode, parents=True, exist_ok=True)`, Python 3.13.
-fn mkdir(path: &str, mode: u32, exist_ok: bool) -> Result<(), Abort> {
-    let b = os(path)?;
-    match rustix::fs::mkdir(as_os(&b), Mode::from_raw_mode(mode as _)) {
-        Ok(()) => Ok(()),
-        Err(Errno::NOENT) => {
-            let parent = match path.rfind('/') { Some(0) => "/", Some(i) => &path[..i], None => "." };
-            if parent == path { return Err(Abort) }
-            mkdir(parent, 0o777, true)?;
-            mkdir(path, mode, exist_ok)
-        }
-        Err(_) => if exist_ok && isdir(path) { Ok(()) } else { Err(Abort) },
-    }
+/// `Path(path).mkdir(0o700, parents=True, exist_ok=True)`.
+fn mkdir(path: &str) -> Result<(), Abort> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(as_os(&os(path)?)).map_err(|_| Abort)
 }
 
 /// append(): an O_APPEND descriptor, the exclusive flock log_hook.py takes too, the whole line
@@ -75,9 +66,9 @@ pub fn main(config_path: &str, plugin: &std::ffi::OsStr, py: Option<&std::ffi::O
     input.take(INPUT_MAX as u64 + 1).read_to_end(&mut raw).map_err(|_| Abort)?;
     if raw.len() > INPUT_MAX { return Ok(Outcome::Done) }
     let event = match loads(&raw) {
-        Ok(V::Dict(event)) => event,
-        Err(JErr::Unsure) => return hand_off(py, plugin, config_path, &raw),
-        _ => return Ok(Outcome::Done),
+        Some(V::Dict(event)) => event,
+        Some(_) => return Ok(Outcome::Done),
+        None => return hand_off(py, plugin, config_path, &raw),
     };
     match route(&event) {
         Route::Native => {}
@@ -91,18 +82,20 @@ pub fn main(config_path: &str, plugin: &std::ffi::OsStr, py: Option<&std::ffi::O
         let obsidian = config.read_key("ATLAS_OBSIDIAN_CMD")?.unwrap_or_default();
         Ok(Some(Brain::new(&folder, &qmd, &obsidian)?))
     };
+    // Everything that can find text only Python reads the same way runs before UNSURE is read.
     let built = build(&event, &machine, &mut brain);
+    let line = built.as_ref().ok().and_then(|r| r.as_ref()).and_then(encode);
+    let root = config.log_root();
     if UNSURE.load(std::sync::atomic::Ordering::SeqCst) { return hand_off(py, plugin, config_path, &raw) }
-    let Some(record) = built? else { return Ok(Outcome::Done) };
-    let Some(line) = encode(&record) else { return Ok(Outcome::Done) };
+    let (Some(record), Some(line)) = (built?, line) else { return Ok(Outcome::Done) };
     let ts = record.get("ts").and_then(|v| v.str()).unwrap_or("");
     let month: String = ts.chars().take(7).collect();
     let name = format!("{}.jsonl", stem(record.get("session").and_then(|v| v.str()).unwrap_or("")));
-    let mut folder = config.log_root()?;
-    mkdir(&folder, 0o700, true)?;
+    let mut folder = root?;
+    mkdir(&folder)?;
     for part in ["logs", &machine, &month] {
         folder = format!("{folder}/{part}");
-        mkdir(&folder, 0o700, true)?;
+        mkdir(&folder)?;
     }
     append(&format!("{folder}/{name}"), &line).map(|_| Outcome::Done)
 }

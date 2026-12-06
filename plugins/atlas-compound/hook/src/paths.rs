@@ -1,5 +1,5 @@
-//! posixpath as Python 3.13 has it (join, basename, dirname, normpath, expanduser, realpath,
-//! relpath) and the os.path checks, on Python strings. `Raise` is an exception Python does not
+//! posixpath as Python 3.13 has it (join, basename, dirname, normpath, expanduser, realpath)
+//! and the os.path checks, on Python strings. `Raise` is an exception Python does not
 //! catch where it happens (a NUL in a path given to the system).
 use crate::pystr::{decode_utf8, fs_bytes};
 use std::ffi::OsStr;
@@ -49,13 +49,6 @@ pub fn home() -> Option<String> {
         Some(h) => Some(decode_utf8(h.as_bytes(), true)),
         None => std::env::home_dir().map(|h| decode_utf8(h.as_os_str().as_bytes(), true)),
     }
-}
-
-/// `os.path.expanduser`, for `~` and `~/...` alone: a `~name` is left as it is. For the places
-/// that only ever name the user's own home folder.
-pub fn expanduser(p: &str) -> String {
-    if p.starts_with('~') && !p.starts_with("~/") && p != "~" { return p.to_string() }
-    expand_user(p).unwrap_or_else(|_| p.to_string())
 }
 
 /// Set when a path names another user's home (`~name`): only Python looks that up, so the event
@@ -120,23 +113,6 @@ pub fn realpath(filename: &str) -> R<String> {
         for p in parts.into_iter().rev() { rest.push(Part::Name(p.to_string())) }
     }
     Ok(path)
-}
-
-/// `os.path.abspath`.
-pub fn abspath(p: &str) -> R<String> { Ok(normpath(&if isabs(p) { p.to_string() } else { join(&getcwd()?, p) })) }
-
-/// `os.path.relpath(path, start)`.
-pub fn relpath(path: &str, start: &str) -> R<String> {
-    if path.is_empty() { return Err(Raise) }
-    let s = abspath(start)?;
-    let p = abspath(path)?;
-    let (s, p) = (s.trim_start_matches('/'), p.trim_start_matches('/'));
-    let sl: Vec<&str> = if s.is_empty() { vec![] } else { s.split('/').collect() };
-    let pl: Vec<&str> = if p.is_empty() { vec![] } else { p.split('/').collect() };
-    let i = sl.iter().zip(&pl).take_while(|(a, b)| a == b).count();
-    let mut rel: Vec<&str> = vec![".."; sl.len() - i];
-    rel.extend_from_slice(&pl[i..]);
-    Ok(if rel.is_empty() { ".".into() } else { rel.join("/") })
 }
 
 fn stat(p: &str) -> Option<rustix::fs::Stat> { fs_bytes(p).and_then(|b| rustix::fs::stat(as_os(&b)).ok()) }

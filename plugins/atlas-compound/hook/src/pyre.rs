@@ -310,8 +310,6 @@ impl Regex {
         (pos..=text.len()).filter(|&p| can_start(p)).find(|&p| self.run_at(text, p, must_advance && p == pos, &mut caps)).map(|_| caps)
     }
 
-    pub fn is_match(&self, text: &[char]) -> bool { self.search(text, 0, false).is_some() }
-
     fn attempt(&self, text: &[char], pos: usize, nonempty: bool) -> Option<Caps> {
         let mut caps: Caps = vec![None; self.groups + 1];
         self.run_at(text, pos, nonempty, &mut caps).then_some(caps)
