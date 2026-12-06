@@ -245,10 +245,12 @@ def execute(args, work):
     for path in sorted(raw.rglob("*")):
         if not path.is_file():
             continue
+        data = path.read_bytes()
         try:
-            path.read_bytes().decode("utf-8")
+            data.decode("utf-8")
         except UnicodeDecodeError:
-            continue  # not UTF-8: a binary file, kept as it is
+            if b"\0" in data[:8192]:
+                continue  # neither UTF-8 nor free of NUL bytes: a binary file, kept as it is
         redact_file(path)
     manifest = import_result(args.out, args.plugin, name, version, exit_code, started)
     LOG.info("Report: %s", args.out / "report.md")

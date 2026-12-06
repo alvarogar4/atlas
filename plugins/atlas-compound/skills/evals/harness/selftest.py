@@ -2275,6 +2275,7 @@ cp "$FIXTURE" "$out/aggregate-result.json"
 t=ghp_; for i in 1 2 3 4 5 6 7 8 9; do t="${t}a1B2"; done
 printf 'log\\000 GITHUB_TOKEN=%s\\n' "$t" > "$out/stderr.txt"
 printf '\\377\\376b\\000i\\000n\\000' > "$out/blob.bin"
+printf 'caf\\351 GITHUB_TOKEN=%s\\n' "$t" > "$out/latin1.log"
 exit "${FAKE_EXIT:-0}"
 """)
     (bin_dir / "claude").chmod(0o755)
@@ -2297,8 +2298,9 @@ exit "${FAKE_EXIT:-0}"
     check((cli / "report.md").read_text().rstrip().splitlines()[-1].startswith("**No evidence**: `example` against the baseline `none` on claude. Cases: 1 won, 0 lost, 1 tied."),
           True, "the wrapped run's report ends with the label")
     check((vs.tree_digest(example), run.work_dir(cli).exists()), (digest, False), "the plugin folder is untouched, the work area is gone")
-    check(((cli / "raw/stderr.txt").read_bytes(), (cli / "raw/blob.bin").read_bytes()),
-          (b"log\0 GITHUB_TOKEN=[redacted]\n", b"\xff\xfeb\0i\0n\0"), "a text file with a NUL byte is redacted, a file that is not UTF-8 is kept")
+    check(((cli / "raw/stderr.txt").read_bytes(), (cli / "raw/latin1.log").read_bytes(), (cli / "raw/blob.bin").read_bytes()),
+          (b"log\0 GITHUB_TOKEN=[redacted]\n", "caf\ufffd GITHUB_TOKEN=[redacted]\n".encode(), b"\xff\xfeb\0i\0n\0"),
+          "a text file with a NUL byte or a byte that is not UTF-8 is redacted, a binary file is kept")
     # A results folder that holds a native result is never run into again, and a refused command touches nothing.
     kept = [(cli / name).read_bytes() for name in ("raw/aggregate-result.json", "manifest.json")]
     costly = [*cmd[:cmd.index("--max-cost-usd") + 1], "nan", *cmd[cmd.index("--max-cost-usd") + 2:]]
