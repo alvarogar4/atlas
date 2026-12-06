@@ -31,10 +31,10 @@ Skip any that don't exist yet, but note them as gaps to the user and propose cre
 
 Every entry starts from an angle: an opinion the author wants to share, or a question they want to answer. Data never starts an entry. A number, a result or an open idea with nothing to say about it gets no date just because it exists or a week is empty.
 
+- Read the latest calendar first (the last command in step 4): entries that slipped or carry over are candidates too, each with its angle, or with the question of what it is when it has none. One left without an angle goes back to the bench.
 - Ask the user what they want to say in this period: the opinions they hold and the questions they want answered.
 - Propose candidates only from what the user has said or written (strategy, themes, earlier posts, notes), each with where it comes from. An opinion the user hasn't stated is a question for them, never an angle.
 - An angle is a sentence or two: enough to judge whether there is a post behind it, not the full context. The piece's context step (`../content/workflows/context.md`) develops it.
-- Entries that slipped or carry over from the latest calendar (the last command in step 4) are candidates here too, each with its angle, or with the question of what it is when it has none. One left without an angle goes back to the bench (step 5).
 
 **Stop and wait.** Go on once the user has kept, changed or dropped each angle.
 
@@ -69,13 +69,13 @@ File names are not evidence. Before a data verdict in step 5, open what it would
 From the loaded knowledge and content survey, build:
 
 - **Data verdict for each angle**: whether the data at hand answers it. Enough; partly, with what is missing named (a benchmark, a query, a source) and its effort; or it doesn't fit. A verdict names the evidence it rests on (a results file, an idea row, a source)
-- **Data with no angle**: for open ideas, results and data that no angle uses, ask the user which question they answer. Once the question is written down, it is an angle like the others, with its own data verdict. Without one, it stays on the bench: save it as an open idea (`entities/ideas.md` → Add) unless it already has a row, and set an idea that was `Scheduled` back to `Open`
+- **Data with no angle**: for open ideas, results and data that no angle uses, ask the user which question they answer. Once the question is written down, it is an angle like the others, with its own data verdict. Without one, it stays on the bench (step 10)
 - Content pieces with dates and pipeline status
 - Theme coverage (which themes have content, which are underserved)
 - Audience coverage (which personas are being addressed)
 - Gaps (weeks with no content)
 - Scheduling conflicts
-- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `../content/channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A refresh pass takes the angle of the post it refreshes, from that post's calendar entry or the Angle section of its `0_context.md`, and records it in its own entry; when the post has none, ask the user for it. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
+- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `../content/channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A refresh pass records the angle of the post it refreshes: the Angle section of its `0_context.md`, else its calendar entry, else ask the user. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
 
 6. **Present analysis and gather phase objectives:**
 
@@ -126,7 +126,7 @@ Populate the References column accordingly, with paths from the project root (`c
 
 9. **If confirmed**, save the calendar using the Content Calendar template from `templates/calendar.md` at path `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`.
 
-10. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`.
+10. **Mark scheduled ideas:** in each idea's own file, set its status to `Scheduled: {calendar file}`. Save data left on the bench as an open idea (`entities/ideas.md` → Add) unless it has a row in any status, and set a carried-over idea that got no date back to `Open`.
 
 11. **Populate `related` in frontmatter** (see `../content/reference/layout.md`): Add vault-root paths to brand-voice.md, themes, the previous calendar, and any existing content folders for scheduled entries.
 

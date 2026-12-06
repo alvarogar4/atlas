@@ -69,7 +69,7 @@ See `calendar/view.md` for the view flow.
 
 ## Management
 
-- **Create/Update**: Use the planning flow above. Updating a calendar edits its own file; never create a second file for weeks it already covers. An entry added or moved there goes through the angle checkpoint (step 3 of `calendar/plan.md`) and gets a data verdict; a refresh pass takes the angle of the post it refreshes.
+- **Create/Update**: Use the planning flow above. Updating a calendar edits its own file; never create a second file for weeks it already covers. An entry added, moved or changed there goes through the angle checkpoint (step 3 of `calendar/plan.md`) and gets a data verdict; a refresh pass takes the angle of the post it refreshes.
 - **View**: Use the viewing flow above.
 - **List**: Show all calendar files in week order with a summary line each (weeks, content count, phase objective).
 
