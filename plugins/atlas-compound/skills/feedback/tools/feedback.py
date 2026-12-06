@@ -574,6 +574,7 @@ OWN_PATH = re.compile(r"~/\.config/atlas(?:/|\Z)")  # the plugin's own config fo
 EMAIL = re.compile(r"(?<![\w.+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}\b")  # letters of any script
 OPAQUE = r"(?:(?=[^\s'\"`]*\d)(?=[^\s'\"`]*[A-Za-z])[^\s'\"`,}]{8,}|[^\s'\"`,}]{20,})"  # letters with digits, or long
 SECRET_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|credential)\w*"
+NO_PLACEHOLDER = r"(?![-$<{%]|\.\.\.|…)"  # not a variable, a placeholder or an elision
 # Rules that always block, as data: (rule, pattern, what it is). A new shape is a new line.
 HARD = [
     ("secret", r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bglpat-[A-Za-z0-9_-]{20,}", "a token"),
@@ -591,6 +592,13 @@ HARD = [
      "a value given to a password or token flag"),
     ("secret", r"(?<![\w-])(?:-[A-Za-z]*u|--(?:proxy-)?user)[ \t]*['\"]?[^\s:'\"@/]+:(?!//)[^\s'\"]+", "a user and password given to -u or --user"),
     ("secret", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}|\bauthorization\s*:\s*(?:basic|token|digest)\s+\S{8,}", "a credential"),
+    # A password a command takes as a short flag: `mysql -p<pw>` (attached), `sshpass -p <pw>`, `docker login -p <pw>`.
+    ("secret", r"(?<![\w-])(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;&]*?[ \t]-p(?![ \t])['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`]+",
+     "a password given to mysql's -p"),
+    ("secret", r"(?<![\w-])(?:sshpass\b|(?:docker|podman)[ \t]+login\b)[^\n|;&]*?[ \t]-p[ \t]*['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`]+",
+     "a password given to -p"),
+    ("secret", r"(?i)\b(?:set-)?cookie[ \t]*:[ \t]*[^\s=;:]+=" + NO_PLACEHOLDER + r"[^\s;'\"`]+", "a cookie value"),
+    ("secret", r"(?im)^[ \t>*-]*passphrase[ \t]*[:=][ \t]*" + NO_PLACEHOLDER + r"\S.*$", "a passphrase"),
     ("secret", r"\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE)[A-Z0-9_]*\s*[=:]\s*['\"]?[^\s'\"`]{8,}",
      "a value after a secret-looking name"),
     ("secret", r"(?i)\b\w*(?:key|token|secret|password|passwd)\w*=['\"]?[^\s'\"`]{8,}", "a value after a secret-looking name"),
@@ -609,7 +617,9 @@ QUOTED = r"(\"[^\"\n]*\"|'[^'\n]*')"
 VALUE = r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s,;}\]'\"`]+)"
 # The field's name ends with the credential word (`access_token`, `secret_key`), never with a
 # plural or a longer word (`output_tokens`, `secretary`).
-FIELD_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)(?:[_-]?(?:key|value|id))?(?![A-Za-z0-9])"
+# `pass` stands alone or after a separator (`DB_PASS`, `db-pass`, never `bypass`), `pwd` only after one (`MYSQL_PWD`).
+FIELD_NAME = (r"(?:\w*(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)"
+              r"|(?:\w*[_-])?pass|\w*[_-]pwd)(?:[_-]?(?:key|value|id))?(?![A-Za-z0-9])")
 FIELD = [re.compile(p, re.I) for p in (
     r"\b" + FIELD_NAME + r"[\"']?\s*[:=]\s*" + QUOTED,                 # "password": "…", password = "…", token: '…'
     r"\b" + FIELD_NAME + r"[ \t]*=[ \t]*" + VALUE,                     # password=…, aws_secret_access_key = … (shell, env, INI, TOML)

@@ -429,11 +429,21 @@ def main():
                            ("-----BEGIN PGP PUBLIC KEY BLOCK-----", "secret"), ("-----BEGIN PGP MESSAGE-----", "secret"),
                            # a user part of any kind: a password alone, a name alone, an empty one
                            ("read https://:pebble!@docs.github.com/guide", "url"), ("see https://:pw@example.com/x", "url"),
-                           ("clone https://deploy@github.com/example-owner/market", "url"), ("see https://@docs.github.com/x", "url")]:
+                           ("clone https://deploy@github.com/example-owner/market", "url"), ("see https://@docs.github.com/x", "url"),
+                           # a password a shell line carries in other shapes
+                           ("export DB_PASS=hunter2secret", "secret"), ("export DB_PASS=hunt", "secret"), ("db-pass: hunter2x", "secret"),
+                           ("MYSQL_PWD=hunter2 mysql", "secret"), ("mysql -u root -phunter2 mydb", "secret"), ("mysql -phunter2secret mydb", "secret"),
+                           ("sshpass -p hunter2 ssh box", "secret"), ("sshpass -phunter2 ssh box", "secret"), ("docker login -u bob -p hunter2", "secret"),
+                           ("podman login -p hunter2 quay.io", "secret"), ("Cookie: sessionid=abcd1234efgh5678ijkl", "secret"),
+                           ("Set-Cookie: sid=abc123; Path=/", "secret"), ("passphrase: correct horse battery staple", "secret"),
+                           ("- passphrase: tr0ub4dor", "secret")]:
             check(rule in rules(text)[0], True, f"scrub blocks {rule}: {text[:30]!r}")
         for text in ["docker login --password-stdin -u demo", "sort -u list.txt", "git push -u origin main", "pass --token-file to it",
                      "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "token = get_token(name)",
-                     "see C:\\Program Files\\tool", "curl -u https://e.example.com"]:
+                     "see C:\\Program Files\\tool", "curl -u https://e.example.com",
+                     "mysql -u root -p mydb", "mysql -P 3306 -h db", "sshpass -p $SSHPASS ssh box", "docker login -u demo -p $TOKEN",
+                     "the bypass = true flag", "compass = north", "pwd = os.getcwd()", "self.pwd = path", "Cookie: <name>=<value>",
+                     "the passphrase: a phrase you pick", "passphrase: ${PASSPHRASE}", "PASS=1"]:
             check(rules(text)[0], [], f"scrub passes: {text[:36]!r}")
         # Whatever a rule blocks, the output says where and which rule, and never the text (fuzzed).
         secrets_ = ["https://demo:blue-marble@example.invalid/item", "ghp_" + "Zq9x" * 9, "password: Kq8vW2mZ", f"{home_path}/clients.md",
