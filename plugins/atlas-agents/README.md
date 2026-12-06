@@ -16,13 +16,13 @@ claude plugin install atlas-agents --marketplace alvarogar4/atlas
 
 This adds the Atlas marketplace first when you have not added it yet. Inside a session, once it is added: `/plugin install atlas-agents@atlas-marketplace`. In another agent: `bunx skills add alvarogar4/atlas --skill agents -a <agent>`.
 
-You need [Bun](https://bun.sh) and the CLI of each agent you want to call, logged in. `setup` checks them.
+You need [Bun](https://bun.sh) (tested with 1.4.4) and the CLI of each agent you want to call, logged in. `setup` checks them.
 
 ## How it runs
 
 Each call starts the agent's own CLI headless (`codex exec`, `claude -p`, `grok`, `agy -p`) as a job. The job ends with the answer, at its time limit or on cancel, and stops the agent's whole process group when it does. No server stays up between calls, and each call runs the agent version installed at that moment. A run that fails, runs out of quota, returns nothing or breaks the findings format comes back as `FAILED` with the reason.
 
-Without `--write`, each agent runs with the read-only settings its CLI offers: Codex in its read-only sandbox with exec-policy rules, plugins, apps and MCP servers off; Claude Code with Read, Grep and Glob, no MCP servers and hooks off; Grok with its read tools and deny rules; agy in plan mode in its sandbox. With `--write`, the agent gets full access and no permission prompts.
+Without `--write`, each agent runs with the read-only settings its CLI offers: Codex in its read-only sandbox with exec-policy rules, hooks, plugins, apps and MCP servers off; Claude Code with Read, Grep and Glob, no MCP servers and hooks off; Grok with its read tools and deny rules; agy in plan mode in its sandbox. On macOS, a read-only Claude Code, Grok or agy job also runs inside a system sandbox that refuses any write to the repository and its git folder (Codex has its own); a repository that holds your home folder cannot run them read-only. With `--write`, the agent gets full access and no permission prompts.
 
 Jobs live in `~/.local/state/atlas-agents/`, one folder per repository: the prompt, the agent's output and a JSON record per job. Each new job clears finished jobs older than a day beyond the newest 50.
 

@@ -33,6 +33,12 @@ esac
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"fake answer"}}'
 echo '{"type":"turn.completed"}'
 `, { mode: 0o755 });
+  // A fake claude that tries to write in the repository, for the sandbox test.
+  fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh
+[ "$1" = "--version" ] && { echo "0.0.0 (fake)"; exit 0; }
+if echo hi > guard.txt 2>/dev/null; then w=wrote; else w=denied; fi
+echo '{"result":"'$w'","session_id":"s","is_error":false,"subtype":"success"}'
+`, { mode: 0o755 });
   repo = path.join(tmp, "repo");
   fs.mkdirSync(repo);
   const git = (...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo });
@@ -93,7 +99,7 @@ test("each adapter reads its agent's real output shape", () => {
 
 test("read-only runs carry each agent's guard, and --write lifts it", () => {
   const r = { prompt: "p", promptFile: "f", outFile: "o", write: false };
-  expect(AGENTS.codex.command(r).args).toEqual(expect.arrayContaining(["--ignore-rules", "plugins", "apps", 'sandbox_mode="read-only"', 'mcp_servers.srv.enabled=false']));
+  expect(AGENTS.codex.command(r).args).toEqual(expect.arrayContaining(["--ignore-rules", "hooks", "plugins", "apps", 'sandbox_mode="read-only"', 'mcp_servers.srv.enabled=false']));
   expect(AGENTS.claude.command(r).args).toEqual(expect.arrayContaining(["--tools", "Read,Grep,Glob", "--strict-mcp-config", '{"disableAllHooks":true}']));
   expect(AGENTS.grok.command(r).args).toEqual(expect.arrayContaining(["--tools", "read_file,grep,list_dir", "--deny", "Bash"]));
   expect(AGENTS.agy.command(r).args).toEqual(expect.arrayContaining(["--mode", "plan", "--sandbox"]));
@@ -164,4 +170,11 @@ test("a review that breaks the findings format fails as unreadable", () => {
   const r = cli(["adversarial-review", "--focus", "x"], { FAKE: "badreview" });
   expect(r.stdout).toContain("unreadable: the review did not match the findings format");
   expect(r.status).toBe(1);
+});
+
+test.skipIf(process.platform !== "darwin")("on macOS a read-only job cannot write to the repository, and --write can", () => {
+  expect(cli(["task", "--agent", "claude", "hello"]).stdout).toContain("denied");
+  expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(false);
+  expect(cli(["task", "--agent", "claude", "--write", "hello"]).stdout).toContain("wrote");
+  expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(true);
 });

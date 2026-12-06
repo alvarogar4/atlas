@@ -35,10 +35,10 @@ export const AGENTS = {
       const common = ["--json", "--skip-git-repo-check", "-o", r.outFile];
       if (r.model) common.push("-m", r.model, ...(r.native ? ["-c", `review_model="${r.model}"`] : []));
       if (r.effort) common.push("-c", `model_reasoning_effort="${r.effort}"`);
-      // Read-only also turns off exec-policy rules, plugins, apps and MCP servers.
+      // Read-only also turns off exec-policy rules, hooks, plugins, apps and MCP servers.
       const access = r.write
         ? ["--dangerously-bypass-approvals-and-sandbox"]
-        : ["--ignore-rules", "--disable", "plugins", "--disable", "apps", "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
+        : ["--ignore-rules", "--disable", "hooks", "--disable", "plugins", "--disable", "apps", "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
           ...codexServers(r.cwd).flatMap((n) => ["-c", `mcp_servers.${n}.enabled=false`])];
       if (r.native) {
         const target = r.target.mode === "branch" ? ["--base", r.target.base] : ["--uncommitted"];
@@ -120,8 +120,9 @@ export const AGENTS = {
       return { text, sessionId: j.sessionId, model: firstKey(j.modelUsage), error };
     },
     resume: (id) => `grok --resume ${id}`,
-    login: () => null,
-    usage: () => null,
+    // Checks only that the credentials file exists; it never reads it.
+    login: () => (fs.existsSync(path.join(os.homedir(), ".grok/auth.json")) ? "signed in (credentials found)" : "not signed in: run grok login"),
+    usage: () => "run /usage inside grok (the CLI does not show it headless)",
     models: () => lines(run("grok", ["models"]))?.replace(/^You are not authenticated\.\n*/, "") ?? null,
   },
 

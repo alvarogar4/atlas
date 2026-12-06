@@ -102,6 +102,20 @@ async function reap(pgid) {
   if (!gone()) { try { process.kill(-pgid, "SIGKILL"); } catch {} }
 }
 
+// On macOS a read-only job runs inside a sandbox that refuses writes to the repository and its git folder,
+// whatever the agent's own settings, hooks or servers would allow. Codex is left out: it runs its commands in
+// its own macOS sandbox, which cannot start inside another one.
+function readOnlyBox(cwd) {
+  if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec")) return null;
+  const at = (args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8" }); return r.status === 0 ? r.stdout.trim() : null; };
+  const paths = [...new Set([at(["rev-parse", "--show-toplevel"]) ?? cwd, at(["rev-parse", "--path-format=absolute", "--git-common-dir"])]
+    .filter(Boolean).map((p) => fs.realpathSync(p)))];
+  if (paths.some((p) => /["\\]/.test(p))) throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
+  const home = fs.realpathSync(os.homedir());
+  if (paths.some((p) => home === p || home.startsWith(`${p}/`))) throw new Error("a read-only run cannot sandbox a repository that holds your home folder: run it from another folder");
+  return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write* ${paths.map((p) => `(subpath "${p}")`).join(" ")})`];
+}
+
 // The stored status, corrected on read: a cancel wins once nothing of the job runs, and a worker that is gone
 // without a result ends its job.
 function readJob(dir, id) {
@@ -223,13 +237,14 @@ async function worker(dir, id) {
   if (ended(dir, id)) return;
   const version = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
   const cmd = a.command(r);
+  const argv = [...((!job.request.write && job.agent !== "codex" && readOnlyBox(job.cwd)) || []), bin, ...cmd.args];
   Object.assign(job, { status: "running", pid: process.pid, started: new Date().toISOString(), version: (version.stdout || "").trim().split("\n")[0],
-    argv: [bin, ...cmd.args.map((x) => (r.prompt && x.endsWith(r.prompt) ? "<prompt>" : x))] });
+    argv: argv.map((x) => (r.prompt && x.endsWith(r.prompt) ? "<prompt>" : x)) });
   writeJob(dir, job);
   if (ended(dir, id) || signalled) return;
 
   const log = fs.openSync(file(dir, id, "log"), "a");
-  child = spawn(bin, cmd.args, { cwd: job.cwd, detached: true, stdio: [cmd.stdin == null ? "ignore" : "pipe", "pipe", "pipe"] });
+  child = spawn(argv[0], argv.slice(1), { cwd: job.cwd, detached: true, stdio: [cmd.stdin == null ? "ignore" : "pipe", "pipe", "pipe"] });
   let out = "", err = "";
   child.on("error", (e) => { spawnError = e; });
   child.stdout.on("data", (d) => { out += d; fs.writeSync(log, d); });
@@ -325,9 +340,14 @@ async function cancel(opts, ids) {
   for (const job of pick(dir, ids)) {
     if (!claim(dir, job.id, "cancelled") && ended(dir, job.id) !== "cancelled") { console.log(`${job.id} already ${job.status}`); continue; }
     // Run again, it finishes what an earlier cancel left: the worker stops its agent, or cancel stops an orphan.
-    try { if (workerAlive(job)) process.kill(job.pid, "SIGTERM"); } catch {}
-    for (let i = 0; i < 100 && workerAlive(job); i++) await sleep(100);
-    const fresh = readJob(dir, job.id) ?? job;
+    // A queued job's worker can start meanwhile, so the record is read again while cancel waits.
+    let fresh = job, told = false;
+    for (let i = 0; i < 100; i++) {
+      fresh = readJob(dir, job.id) ?? fresh;
+      if (!workerAlive(fresh)) break;
+      if (!told) { try { process.kill(fresh.pid, "SIGTERM"); } catch {} told = true; }
+      await sleep(100);
+    }
     if (agentAlive(fresh)) await reap(fresh.childPid);
     console.log(agentAlive(fresh) || workerAlive(fresh) ? `${job.id} is still stopping: run cancel again` : `cancelled ${job.id}`);
   }
