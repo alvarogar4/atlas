@@ -942,13 +942,15 @@ def branch_name(work: Path, name: str) -> str:
 def outgoing_text(work: Path, base: str, head: str):
     """[(sha, identity lines, message, file names, added lines)] of every commit from
     origin/<base> to `head`, oldest first, from one `git log -p`, or None when git cannot list them. The
-    added lines are the `+` lines of each file's diff."""
+    added lines are the `+` lines of each file's diff, every file read as text, and a merge's diff is
+    against its first parent. The fields are split at a random mark, since file content may hold any byte."""
+    mark = secrets.token_hex(16)
     raw = git_bytes(work, "-c", "core.quotePath=false", "log", "--root", "--reverse", "--no-color", "--no-ext-diff", "--no-textconv",
-                    "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p", "--format=%x00%H%x00%an <%ae>%x00%cn <%ce>%x00%B%x00",
-                    f"origin/{base}..{head}")
+                    "--text", "--diff-merges=first-parent", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p",
+                    f"--format={mark}%H{mark}%an <%ae>{mark}%cn <%ce>{mark}%B{mark}", f"origin/{base}..{head}")
     if raw is None:
         return None
-    fields = raw.decode("utf-8", "replace").split("\0")[1:]
+    fields = raw.decode("utf-8", "replace").split(mark)[1:]
     commits = []
     for sha, author, committer, message, patch in zip(*[iter(fields)] * 5):
         names, added, header = [], [], False

@@ -811,11 +811,25 @@ def main():
             git(wt, "add", "-A")
             return git(wt, "commit", "-q", "-m", "tidy: add a file")
 
+        def merge_resolution():
+            git(wt, "checkout", "-q", "-b", "side")
+            commit_file("merge.md", b"side\n")
+            git(wt, "checkout", "-q", branch)
+            commit_file("merge.md", b"ours\n")
+            subprocess.run(["git", "-C", str(wt), "merge", "-q", "side"], capture_output=True, env=cc.git_env())
+            (wt / "merge.md").write_bytes(b"zeppelin\n")
+            git(wt, "add", "-A")
+            git(wt, "commit", "-q", "--no-edit")
+            git(wt, "branch", "-q", "-D", "side")
+
         for label, change, rule in (
                 ("a private name in a commit message", lambda: git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: more\n\nfor zeppelin"), "word"),
                 ("a private name in a file name", lambda: commit_file("zeppelin-notes.md", b"x\n"), "word"),
                 ("a private name in a file name that git would quote", lambda: commit_file("zürich-bank.md", b"x\n"), "word"),
-                ("an added line in a file", lambda: commit_file("notes.md", b"plain\nzeppelin\n"), "word")):
+                ("an added line in a file", lambda: commit_file("notes.md", b"plain\nzeppelin\n"), "word"),
+                ("a line in a file git reads as binary", lambda: commit_file("blob.dat", b"\0\nzeppelin\n"), "word"),
+                ("a line in a file marked -diff", lambda: commit_file("cfg.txt", b"zeppelin\n", "cfg.txt -diff\n"), "word"),
+                ("a line a merge resolution adds", merge_resolution, "word")):
             config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
             change()
             out = push("--entry", str(pending))
