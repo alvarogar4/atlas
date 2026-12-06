@@ -1,8 +1,8 @@
 # The harness
 
-`{SKILL_DIR}` in this file is the `evals` skill's folder: the parent of this file's `reference/` folder. That skill's SKILL.md gives the real path.
+`{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path.
 
-The harness runs the same cases on several versions of one plugin, in several agents, and puts back everything it changed on the computer. It is Python, standard library only: `run.py` runs, `score.py` scores, `plugin_eval.py` wraps Claude Code's own eval, and `selftest.py` checks all of it with no model call.
+`run.py` runs the same cases on several versions of one plugin, in several agents, and puts back everything it changed on the computer. `score.py` scores, `plugin_eval.py` wraps `claude plugin eval`, and `selftest.py` checks all of it with no model call and no network.
 
 ```bash
 sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin pier-notes \
@@ -13,112 +13,80 @@ sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin 
 
 ## Versions
 
-`--versions` takes one or more `NAME=SPEC`, separated by spaces or commas. The first one is the baseline unless `--baseline` names another.
+`--versions` takes one or more `NAME=SPEC`, separated by spaces or commas. The first is the baseline unless `--baseline` names another.
 
-| Spec | What it is | How the harness reads it |
+| Spec | What it is | How it is read |
 | --- | --- | --- |
-| `ref:<git ref>` | The plugin at a commit of its source checkout | `git archive` of that commit, unpacked in the work area. Nothing is written to the repository: no worktree, no checkout |
-| `path:<folder>` | A plugin folder, as it stands when the run starts | Copied into the work area without `.git` and `.local/`; a link is copied as the content it points at, except a link into `.local/`, the results folder or a hidden path, which is left out. The commit it stands on and whether it has uncommitted changes are recorded. A folder whose `plugin.json` names another plugin is refused |
-| `installed` or `installed:<name>@<marketplace>` | The copy Claude Code has installed | Copied the same way from the install path in Claude Code's list of installed plugins. A record with no absolute install path is refused |
+| `ref:<git ref>`, or a bare `<git ref>` | The plugin at a commit of its source checkout | `git archive` of that commit into the work area. No worktree, no checkout |
+| `path:<folder>` | A plugin folder, as it stands when the run starts | Copied without `.git` and `.local/`, a link as the content it points at (one into `.local/`, the results folder or a hidden path is left out). Its commit and whether it has uncommitted changes are recorded. A `plugin.json` that names another plugin is refused |
+| `installed` or `installed:<name>@<marketplace>` | The copy Claude Code has installed | Copied the same way from its install path in Claude Code's list of installed plugins |
 | `none` | No plugin at all | The baseline that shows what the plugin is worth |
-| `<git ref>` | Same as `ref:` | The spelling of the first harness |
 
-**Every version is a copy in the work area.** The agents are handed that copy and its hash is taken there. A trial cannot write into your plugin folder, results written outside it never change the version, and a copy that changes during the run fails the "Versions unchanged" gate.
-
-Where the plugin sits inside a commit is read from that commit's own catalog (`.claude-plugin/marketplace.json`), so a plugin that moved between two versions is still found. A repository that is one plugin (a `.claude-plugin/plugin.json` at its root) works too. A plugin's skills are found in its `skills/` folder and in the folders its `plugin.json` names under `skills`.
-
-The source checkout for a `ref:` is the one the Atlas config lists for the plugin (`ATLAS_COMPOUND_REPO`, written by the `setup` skill), or `--repo`. A plugin from another marketplace needs nothing else: name it with `--plugin`, point `--repo` at its checkout (a bare repository works) or use `path:`.
+The agents get the copy, and its hash is taken there: a trial cannot write into your plugin folder, and a copy that changes during the run fails "Versions unchanged". Where the plugin sits in a commit comes from that commit's `.claude-plugin/marketplace.json`, so a plugin that moved is still found, or from a `.claude-plugin/plugin.json` at the root of a repository that is one plugin. Its skills are in `skills/` and in the folders `plugin.json` names under `skills`. A `ref:` is read from the checkout the Atlas config lists (`ATLAS_COMPOUND_REPO`) or from `--repo` (a bare repository works), which also serves a plugin from another marketplace.
 
 ## Flags of `run.py`
 
 | Flag | Meaning |
 | --- | --- |
 | `--plugin NAME` | The plugin under test. Required |
-| `--versions NAME=SPEC ...` | The versions to compare. Required. `--refs` is the old name |
-| `--cases FILE` or `--cases SUITE` | A cases file, or a suite name looked up in the `ATLAS_COMPOUND_CASES` folder. Required |
-| `--workspace FOLDER` | The folder the agents work on. Optional: without it each trial runs in an empty folder |
-| `--repo FOLDER` | The plugin's source checkout, for `ref:` versions. Default: the configured one |
-| `--agents claude,codex,grok` | The agents. Each one sends every case's prompt to its provider, so a run with a case not marked `"private": false` names them; with none given it stops before anything is made. A resume with none given runs the agents the run named. Default, only when every case to run is marked `"private": false`: these three. Add `antigravity` (or `agy`, its CLI) to run Antigravity, whose isolation is weaker (see below). `opus` is accepted as an old name for `claude` |
-| `--model AGENT=MODEL` | A model for one agent, such as `claude=sonnet` or `antigravity=gemini-4-hydrogen-medium`. Default: `opus` for Claude Code, each CLI's own default for the others |
+| `--versions NAME=SPEC ...` | The versions. Required. `--refs` is the old name |
+| `--cases FILE` or `--cases SUITE` | A cases file, or a suite name in the `ATLAS_COMPOUND_CASES` folder. Required |
+| `--workspace FOLDER` | The folder the agents work on. Without it, each trial runs in an empty folder |
+| `--repo FOLDER` | The source checkout for `ref:` versions. Default: the configured one |
+| `--agents claude,codex,grok` | Each agent sends every prompt to its provider, so a run with a case not marked `"private": false` must name them (a resume runs the agents the run named). The default, only when every case is marked `false`, is these three. `antigravity` (or `agy`) runs only when named. `opus` is an old name for `claude` |
+| `--model AGENT=MODEL` | Such as `claude=sonnet` or `antigravity=gemini-4-hydrogen-medium`. Default: `opus` for Claude Code, each CLI's own default for the others |
 | `--reps N` | Repeats of each case. Default 2 |
 | `--parallel N` | Trials at once. Default 4 |
 | `--timeout SECONDS` | Per trial. Default 900 |
-| `--out FOLDER` | The results folder. Default: see "Results". Keep it where git ignores it: transcripts hold what the agents read |
-| `--resume RUN_ID` | Continue the run with this id in the default results folder |
-| `--retry-failed` | On a resume, run again the trials that failed |
-| `--only-cases c01,c03` | Run these cases only |
-| `--split dev` | Run the cases of one split only |
+| `--out FOLDER` | The results folder (default under "Results"). Keep it where git ignores it: transcripts hold what the agents read |
+| `--resume RUN_ID` | Continue that run in the default results folder |
+| `--retry-failed` | On a resume, run the failed trials again |
+| `--only-cases c01,c03` | These cases only |
+| `--split dev` | One split only |
 | `--smoke-skill NAME` | The skill the smoke check loads. Default: the first skill of the first version that has one |
-| `--skip-smoke` | No smoke check. The report then shows that gate as failed, in a run of one version too (its gates are printed without a comparison) |
+| `--skip-smoke` | No smoke check. Its gate then shows as failed |
 | `--hide PATH ...` | Paths inside the workspace to move out of sight for the run |
-| `--also-disable ID,ID` | Other installed plugins to switch off for the run, as `name@marketplace`: ones that would change the result or send data out |
+| `--also-disable ID,ID` | Other installed plugins to switch off for the run, as `name@marketplace` |
 | `--baseline NAME` | The version the others are compared with. Default: the first |
 | `--primary AGENT` | The agent the verdict is for. Default: the first |
-| `--cleanup` | Undo what an interrupted run left, then stop. Alone, every killed run whose work area is still there. With `--out`, that run too, if the folder is a run of this harness (its manifest says so, or it holds `hidden.json`); any other folder is refused before anything is written there. Exits non-zero when a hidden path could not be put back |
+| `--cleanup` | Undo what killed runs left, then stop. With `--out`, that run too, when the folder is a run of this harness. Any other folder is refused. Exits non-zero when a hidden path could not be put back |
 
-`score.py` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` and `--report FILE`. It takes the results folder's lock before it writes anything: a folder that a run is using is not scored. `--report` names a new file. `--judge` judges only the cases whose file marks them `"private": false` (a case is private unless it says so), and is refused before anything is read when no case does. For every matched pair of those cases, it sends the case's task, its expected answer and its `facts`, both answers and excerpts of both trials' tool calls (what each call was given and what it returned) to both judge providers: OpenAI through Codex and Anthropic through Claude Code. The report says how many private cases were not sent. That prompt, with a fixed instruction to return the verdict as JSON, is all a judge is given. Claude Code runs in safe mode (`--safe-mode`: no `CLAUDE.md`, skill, plugin, hook, MCP server, custom agent or output style of yours loads; it signs in as usual), with no tool, no MCP server and no saved session. Codex runs from an empty folder with a home that holds only a copy of your sign-in, with `--ignore-user-config` and `--ignore-rules`, read-only and with no saved session. Both get only these variables of your environment: `HOME`, `USER`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, the locale and time zone ones, `TMPDIR`, the `XDG_*` folders, the proxy ones and the certificate ones, and each its own provider's sign-in ones: `OPENAI_API_KEY` for Codex; `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_CONFIG_DIR` for Claude Code. So `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or a cloud provider switch never sends the evidence to another recipient, and neither judge gets the other provider's credentials. The Claude judge reads your Claude Code settings file, as your own sessions do.
+`score.py` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` (`workflows/decide.md`) and `--report FILE` (a new file). It does not score a folder that a run is using.
 
-## What a trial is
+## Trials and isolation
 
-One agent, one version, one case, one repeat. The runner sends `prompt_prefix + prompt + prompt_suffix` and saves the stream, the arrival time of every line, stderr, the parsed record (answer, tool calls, usage, cost) and a listing of the files the trial left behind. Each trial gets a fresh working folder of its own, with the case's `files` in it, erased when the trial ends: trials never see each other's output.
+A trial is one agent, one version, one case and one repeat, in a fresh working folder of its own with the case's `files`, erased when it ends. The runner sends `prompt_prefix + prompt + prompt_suffix` and keeps the stream, the arrival time of every line, stderr, the parsed record (answer, tool calls, usage, cost), a listing of the files left, the model that answered and the machine. A trial is `ok` only when its stream shows the session reached its end, otherwise it is an `error` with the reason `session`. For each agent, case and repeat the versions run back to back, so a pair shares the same machine load and provider speed.
 
-A trial is `ok` only when its stream shows that the session reached its end. Exit code 0 with a stream that never ends the session is an `error` with the reason `session`. The model that answered and the machine are kept with every trial.
+Only the plugin under test is controlled. Your other plugins, user-level skills, MCP servers, connectors and instruction files (`CLAUDE.md`, `AGENTS.md`) load in every arm alike: switch a plugin off with `--also-disable`. Each version gets a test folder in the work area (a Git repository of its own), and each trial a subfolder of it.
 
-For each agent, case and repeat, the versions run back to back, so a pair shares the same moment of machine load and provider speed.
+| Agent | The version under test | The installed copy, and the rest |
+| --- | --- | --- |
+| Claude Code | `--plugin-dir <version's folder>`: skills, commands, agents, hooks and MCP servers all load | Every installed id of the plugin is switched off by the run's `--settings`, and your settings file is not edited. No session is saved, auto memory is off, and `--add-dir` gives the workspace |
+| Codex | The version's skills, linked into the test folder's `.agents/skills/` | Switched off in a Codex home of its own per trial and smoke check: a copy of your config, credentials and `AGENTS.md`, deleted when it ends and first on every cleanup. Your own Codex home is never written |
+| Grok | The version's skills, linked into the test folder's `.grok/skills/` | Switched off by name and id (Grok also loads Claude Code's plugins) in a `GROK_HOME` of its own per trial and smoke check: copies of your config, sign-in and `AGENTS.md`, and a trust file for the test folder only, deleted the same way. `--no-memory` |
+| Antigravity | The version's skills copied into the trial folder's `.agents/skills/`, and the plugin into `.agents/plugins/<plugin>` | Left on, on your own home: only checked for copies of the plugin's skills. `agy -p <prompt> --output-format stream-json`, in its default mode |
 
-## How each agent is isolated
+Codex, Grok and Antigravity get the plugin's skills only. A suite about a hook or a command says something about Claude Code alone, and a plugin with no skill needs `--agents claude`. Read an Antigravity result as a signal next to the other agents, not as a clean comparison. `--also-disable` works in Claude Code, Codex and Grok. For Antigravity, move the plugin out of `~/.gemini/config/plugins/` for the run, or at least run `agy plugin disable <name>`.
 
-Only the plugin under test is controlled. Each version gets one test folder in the work area (a Git repository of its own) and each trial a subfolder of it.
-
-| Agent | The version under test | The installed copy | Also |
-| --- | --- | --- | --- |
-| Claude Code | `--plugin-dir <version's folder>`: skills, commands, agents, hooks and MCP servers all load | Every installed id of that plugin name is switched off with `--settings '{"enabledPlugins": {...}}'` for the run. Your settings file is not edited | No session is saved, auto memory is off for the run, and `--add-dir` gives access to the workspace. No `OTEL_*` variable and no telemetry switch of yours (`CLAUDE_CODE_ENABLE_TELEMETRY`, the enhanced and beta tracing switches) reaches the trial, the suite's `env` included, and the run's `--settings` set the OpenTelemetry exporters to `none`. Smoke checks and the Claude judge get the same; `claude plugin eval` gets the same environment, but takes no run settings |
-| Codex | The version's skills, linked into the test folder's `.agents/skills/` | A Codex home of its own for each trial and each smoke check, copied from the version's: a copy of your config with `[plugins."<id>"] enabled = false` for every id of that plugin name, a copy of your credentials and a copy of your `AGENTS.md`. The trial gets no `OTEL_*` variable | Your own Codex home is never written, not even by the `codex --version` the run records, and no trial sees another's sessions. Each copy is deleted when its trial ends, and first on every cleanup |
-| Grok | The version's skills, linked into the test folder's `.grok/skills/` | A Grok home of its own for each trial and each smoke check (`GROK_HOME`), copied from the version's: a copy of your config with the plugin's own name, and every installed id of it, added to `[plugins] disabled` (Grok also loads plugins that Claude Code has installed), a trust file that trusts the test folder and nothing else, a copy of your sign-in file and a copy of your `AGENTS.md` | Your own Grok home is never written: its trust file, sessions and memory stay as they were, and no trial sees another's sessions or settings. Each copy is deleted when its trial ends, and first on every cleanup. Grok gets no `OTEL_*` variable and no `GROK_EXTERNAL_OTEL` or `GROK_TELEMETRY_TRACE_UPLOAD` of yours (the suite's `env` included). `--no-memory` keeps memory from crossing trials |
-| Antigravity | The version's skills, copied into each trial's working folder as `.agents/skills/`, and the version itself as `.agents/plugins/<plugin>`. The working folder is the workspace `agy` reads them from. They are copies, not links: `agy` skips a skill that is a link to a folder outside its workspace | Left on. An installed copy in `~/.gemini/config/plugins/` is checked for copies of the plugin's skills (below) | `agy -p <prompt> --output-format stream-json`, in its default mode (request-review; `--mode` takes no such value) with stdin closed, on your own home, where `agy` is signed in. The trial gets no `OTEL_*` variable and no telemetry switch of the list above. The copies sit in the working folder, inside the work area: they go with it when the trial ends, and `--cleanup` removes them with the work area after a kill. The trial's file listing leaves them out |
-
-**Codex, Grok and Antigravity get the plugin's skills only.** Its commands, agents, hooks and MCP servers are not loaded there; Antigravity may load the plugin it finds in `.agents/plugins/`, but its stream does not say, so nothing is measured on it. A suite that tests a hook or a command says something about Claude Code alone, and a plugin that has no skill cannot be measured in Codex, Grok or Antigravity at all: the run stops and tells you to use `--agents claude`.
-
-Claude Code's list of installed plugins is read to find the ids to switch off. A list that cannot be read stops the run: it is never taken for "nothing installed".
-
-`--also-disable` ids are switched off in all three: in Claude Code's settings for the run, in the Codex config copy, and by plugin name in the Grok config copy. Antigravity gets no switch: move such a plugin out of `~/.gemini/config/plugins/` for the run, or at least disable it there (`agy plugin disable <name>`).
-
-The agents' environment is yours without any `ATLAS_*` variable and without the variables that point git at a repository (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and their kin), plus the variables the suite states in `env` and `ATLAS_CONFIG` pointing at the run's own config file. That file holds only what the suite asks for (`config`, `config_inherit`): your folders and your session log setting never reach an agent under test. Other credentials in your environment stay: the agents need them to sign in. When your Codex config sets `shell_environment_policy`, include `ATLAS_CONFIG` in what it passes on, so the plugin's tools read the run's config.
+No trial, smoke check or judge gets your telemetry switches or any `OTEL_*` variable, and Claude Code's exporters are set to `none`. The agents get your environment without the `ATLAS_*` variables and those that point git at a repository, plus the suite's `env` and `ATLAS_CONFIG` pointing at the run's own config file, which holds only the suite's `config` and `config_inherit`. When your Codex config sets `shell_environment_policy`, let `ATLAS_CONFIG` through. A list of installed plugins that cannot be read stops the run.
 
 ### The smoke check
 
-Before any trial, each agent on each version is asked to load one named skill and repeat a marker from it. The harness writes `Eval marker: <random hex>` after the front matter of that skill's `SKILL.md` in the version's copy, a new value for each version on each start, and puts the file back as it was when the smoke checks end, before any trial. The check passes when:
+Before any trial, each agent on each version is asked to load one named skill and repeat a marker from it. The harness writes `Eval marker: <random hex>` after the front matter of that skill's `SKILL.md` in the version's copy, a new value for each version on each start, and puts the file back before any trial. The check passes when the answer holds that version's marker, and for `none` when there is an answer and no skill was loaded. A plugin with no skill is checked by Claude Code's own plugin list. A failed check skips that agent on that version: its trials are `skipped`, the run still ends `complete`, the "Smoke checks" and "Infra failures" gates fail, and the verdict is No evidence.
 
-- the answer holds that version's marker, which the agent can only have from the file it loaded;
-- for `none`, there is an answer and no skill was loaded.
-
-A smoke check's copy is held to its marked hash. The hash the run records for a version, and resumes with, is the clean one.
-
-A plugin with no skill (commands, hooks or agents only) is checked in Claude Code by the CLI's own plugin list: the check passes when the list names the plugin from the version's folder, and for `none` when it does not name it.
-
-A failed check skips that agent on that version. Its planned trials are recorded as `skipped`, so the run still ends with `complete: true`: every planned trial has a result. The "Smoke checks" and "Infra failures" gates fail, and the verdict is No evidence.
-
-Claude Code also names every plugin it loaded, with its folder, at the start of its stream. The harness reads that on every trial: a trial that loaded another copy of the plugin, or a plugin that was to be off, is recorded as an error with the reason `isolation`.
-
-A copy of one of the plugin's skills in a user-scope skill folder (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`: where a skills installer puts them, in a run with Grok also `~/.cursor/skills` and every `[skills] paths` entry of the Grok config, and in a run with Antigravity also `~/.gemini/config/skills`, `~/.gemini/skills`, `~/.gemini/antigravity-cli/skills` and every plugin in `~/.gemini/config/plugins`, at any depth) loads in every arm, whatever the run switches off. The run warns at its start, and the "Plugin loaded from the version under test" gate fails with the folder named. Move the copy away for the run.
-
-### Where isolation stops
-
-- **Only the plugin under test is isolated.** Your other plugins, user-level skills, MCP servers and connectors, and your own instruction files (`CLAUDE.md`, `AGENTS.md`) load in every arm, the same in each. Switch a plugin off with `--also-disable`.
-- **Antigravity runs on your own home, with an installed copy of the plugin still on.** Read an Antigravity result as a signal next to the other agents, not as a clean comparison.
+Every Claude Code trial also reads which plugins loaded: another copy of the plugin, or one that was to be off, makes it an `error` with the reason `isolation`. A copy of one of the plugin's skills in a user-scope folder loads in every arm, is named at the start of the run, and fails the "Plugin loaded from the version under test" gate: `~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`; with Grok also `~/.cursor/skills` and every `[skills] paths` entry of the Grok config; with Antigravity also `~/.gemini/config/skills`, `~/.gemini/skills`, `~/.gemini/antigravity-cli/skills` and every plugin in `~/.gemini/config/plugins`. Move it away for the run.
 
 ## What gets hidden
 
 The agents must not find the answer key or earlier results.
 
-- The copy of a version never holds the cases file, nor anything inside a `.local/` folder at any depth, whatever link leads there.
-- The work area (test folders, exported versions, the temporary Codex and Grok homes with their copies of your sign-in) is `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/<run-id>-<hash>/`: outside every checkout and outside the results folder. It is removed when the run ends. A relative `XDG_CACHE_HOME` is ignored.
+- A version's copy never holds the cases file or anything in a `.local/` folder.
+- The work area, `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/<run-id>-<hash>/`, holds the test folders, the exported versions and the temporary agent homes. It is outside every checkout and the results folder, and removed when the run ends.
 - A cases file inside the workspace: its folder is moved out for the run and put back after. Keep it in a subfolder of its own.
-- `--hide` moves further paths inside the workspace out for the run. Tracked files get Git's skip-worktree bit meanwhile, so the workspace's repository shows no deletion.
-- A results folder inside the workspace is refused: pass `--out` somewhere else.
-- Keep the workspace out of the checkout of the plugin under test: hiding moves files and marks them in the index of the checkout they are in. Use a copy of the folder as the workspace.
+- `--hide` moves more workspace paths out for the run. Tracked files get Git's skip-worktree bit meanwhile, so the workspace's repository shows no deletion.
+- A results folder inside the workspace is refused. Keep the workspace out of the checkout of the plugin under test: use a copy.
 
-Hidden paths wait in `<results>/hidden/` until the run ends. The run says so at its start, and `--cleanup` lists what an interrupted run still holds there. The folders are checked before anything is made: a command that is refused leaves nothing behind.
+Hidden paths wait in `<results>/hidden/`, listed in `hidden.json`, until the run ends, and the run says so at its start. The folders are checked before anything is made: a refused command leaves nothing behind.
 
 ## Results
 
@@ -134,67 +102,51 @@ Hidden paths wait in `<results>/hidden/` until the run ends. The run says so at 
   judge/                 only with --judge
 ```
 
-The default results folder is the plugin's private folder, `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`, for a plugin whose checkout is in the Atlas config: `<checkout>` is the main checkout the run measures (the one `--repo` names, else the first configured checkout that lists the plugin), so a worktree shares it and a fork that lists the same plugin keeps its own runs, and its own `.gitignore` (one line, `*`) keeps the folder out of Git. `--resume` looks for the run in the same checkout first, then in every other folder that holds runs, the same list analytics reads: a run of a `--repo` the config did not name then is still found once it does. A run found in another checkout's folder resumes with that `--repo` (the run keeps its checkout, see `checkout` below). For a repository that is one plugin it is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/evals/<machine>/<run-id>/`, since an install copies the plugin folder whole. For any other plugin it is `<data folder>/evals/<plugin>/<machine>/<run-id>/`. `--out` overrides both. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`: every new run gets a folder of its own, also when two start in the same second. The folder is private (mode 700): transcripts hold what the agents read. Each trial's stream and error output, and what `claude plugin eval` writes, are kept with every credential the rules of `skills/setup/tools/redact.py` find replaced by `[redacted]` (without the net for long hex and base64 runs, so a commit hash in an answer stays), as is a value under a key named like a credential. The scorers and the judge read the trials as kept, and the judge prompt takes the case's own text through the same rules: an answer line such as `Key: value` reads `Key: [redacted]`, so write `answer_matches` on words a credential rule does not take.
+The default results folder:
 
-`manifest.json` is rewritten whole as trials finish. Its main keys:
+- for a plugin whose checkout is in the Atlas config, `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`, in the main checkout the run measures (the one `--repo` names, else the first configured checkout that lists the plugin), kept out of Git by its own `.gitignore`;
+- for a repository that is one plugin, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/evals/<machine>/<run-id>/`;
+- for any other plugin, `<data folder>/evals/<plugin>/<machine>/<run-id>/`.
+
+`--out` overrides it. `--resume` looks in the same checkout first, then in every folder of runs that analytics reads, and resumes with the checkout the run recorded. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`, and the folder is private (mode 700). Each trial's stream and error output, and what `claude plugin eval` writes, are kept with credentials replaced by `[redacted]`: the rules of `skills/setup/tools/redact-rules.txt` that `redact.py` applies, and any value under a key named like a credential. The scorers and the judges read the trials as kept, and the judge prompt takes the case's text through the same rules, so write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
+
+`manifest.json` is rewritten as trials finish:
 
 | Key | Meaning |
 | --- | --- |
 | `run_id`, `machine`, `plugin`, `suite`, `scorer`, `harness` | What this run is |
-| `public_id` | The id the summary of a private or mixed run is filed under, made when the run starts |
+| `public_id` | The id the summary of a private or mixed run is filed under |
 | `status` | `running`, `complete`, `interrupted` or `failed` |
-| `complete` | `true` only when every planned trial has a result, the run recorded its end-of-run check and scoring ran. The `analytics` skill's `eval_trials` and `eval_pairs` hold complete runs whose derived files were read whole; `eval_runs`, `eval_trials_all` and `eval_pairs_all` hold every run |
+| `complete` | `true` only when every planned trial has a result, the end-of-run check was recorded and scoring ran. The `analytics` skill's `eval_trials` and `eval_pairs` hold complete runs whose derived files were read whole; `eval_runs`, `eval_trials_all` and `eval_pairs_all` hold every run |
 | `started`, `ended` | UTC |
-| `versions` | Name → kind, ref or source path, resolved commit, a hash of the copy the agents were handed |
-| `agents` | Name → CLI version, the model asked for (`model`) and, when the CLI's stream names it, the model id that answered (`model_id`) |
-| `reps`, `cases`, `case_ids`, `split`, `plan`, `planned`, `counts` | The plan (`plan` lists the exact trials, fixed before the first one starts), and trials by status: `ok`, `error`, `timeout`, `quota`, `skipped` |
-| `cases_sha256`, `cases_sha256_end`, `versions_changed` | The end-of-run check: the cases file at the start and at the end, and the versions whose copy changed during the run. A run that never reached this check is not complete |
-| `smoke`, `disabled`, `user_skill_copies` | The smoke results, the plugin ids switched off, and the user-scope skill folders that hold a copy of one of the plugin's skills |
+| `versions` | Name → kind, ref or source path, resolved commit, hash of the copy the agents were handed |
+| `agents` | Name → CLI version, the model asked for (`model`) and, when the stream names it, the one that answered (`model_id`) |
+| `reps`, `cases`, `case_ids`, `split`, `plan`, `planned`, `counts` | The plan (`plan` lists the exact trials, fixed before the first one starts) and the trials by status |
+| `cases_sha256`, `cases_sha256_end`, `versions_changed` | The end-of-run check: the cases file at the start and the end, and the versions whose copy changed. A run that never reached it is not complete |
+| `smoke`, `disabled`, `user_skill_copies` | The smoke results, the plugin ids switched off, and the user-scope folders holding a copy of one of the plugin's skills |
 | `baseline`, `primary`, `verdicts`, `gates` | The decision, as in the report |
-| `checkout` | The main checkout the run measured, where its results folder and its summary go. A run keeps it: a later start that measures another checkout (another `--repo`, or the run's folder given to another with `--out`) is refused before anything runs. A run made before the field existed has none, and writes no summary |
-| `derived_rows` | The rows scoring wrote to each derived file: `trials` and `pairs`. A complete run has a row of `trials.jsonl` for every trial of `plan` |
-| `summary` | The path of the run's summary for the repository (below), or why it was not written |
+| `checkout` | The main checkout the run measured, where its results and its summary go. A later start that measures another is refused. A run without it writes no summary |
+| `derived_rows` | The rows scoring wrote to `trials` and `pairs` |
+| `summary` | The path of the run's summary for the repository, or why there is none |
 
-A trial's statuses: `ok`, `error` (the CLI failed, or the reason is `session`, `isolation`, `changed` (the copy of the version the trial was handed, Antigravity's own copies in its working folder included, no longer had its hash when the trial ended) or `evidence`: an `ok` marker whose record or file listing is gone), `timeout`, `quota` (the provider refused for lack of balance or rate), `skipped` (its smoke check failed). Everything but `ok` is an infra failure: counted, shown, and left out of the pairs.
+A trial's status: `ok`; `error` (the CLI failed, or the reason is `session`, `isolation`, `changed`, when the version's copy lost its hash during the trial, or `evidence`, when an `ok` trial's record or file listing is gone); `timeout`; `quota` (the provider refused for balance or rate); `skipped` (its smoke check failed). All but `ok` are infra failures: counted, shown, and left out of the pairs.
+
+Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `agent`, `model` (the one that answered), `version`, `case`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, then the scorer's metrics, cost and tokens as flat columns.
 
 ### The summary for the repository
 
-When a run of a plugin whose checkout is in the Atlas config is complete, scoring also writes `<plugin folder>/.compound/evals/results/<run-id>.json` in the checkout the run measured (`checkout` in the manifest, when the config still names it and it lists the plugin, else the report's line says why there is none: a main checkout whose catalog does not list the plugin, such as a plugin that is only on a linked worktree's branch, or a run that records no checkout; its main checkout, like the results folder: when you work on the change in a linked worktree, copy the file into the worktree's plugin folder to commit it on that branch). It holds the run id, the start date, the plugin, the suite, the versions (name, kind, and the ref, installed id or plugin version), the agents with their CLI version and model, the pass rates and the scorer's scores per case, agent and version, the totals with errors, tokens and cost, the verdicts and the gates. A case keeps its id there only when the cases file marks it `"private": false`; any other case is named by its place in the file, `#1`, `#2` (a place, not a hash: a hash of a short id is easy to guess). The suite keeps its name only when every case of the file is marked so; any other suite is `private`, and the run is filed under its `public_id`, `<date>-<time>-private-<8 random hex digits>`, in the file and in its name: never the results folder's name, and the same on a resume or a new scoring. It never holds a transcript, an answer, a case's text or prompt, a path, a commit (the feedback tool's scrub reads a commit hash as an id) or the machine tag.
+When a run of a configured plugin is complete, scoring also writes `<plugin folder>/.compound/evals/results/<run-id>.json` in the checkout the run measured (`checkout` in the manifest, while the config names it and it lists the plugin; otherwise the report's line says why there is none). When you work on the change in a linked worktree, copy the file there to commit it on that branch. It holds the run id, the start date, the plugin, the suite, the versions (name, kind, and the ref, installed id or plugin version), the agents with CLI version and model, the pass rates and the scorer's scores per case, agent and version, the totals with errors, tokens and cost, the verdicts and the gates. A case keeps its id only when the cases file marks it `"private": false`, otherwise it is named by its place, `#1`, `#2`. The suite keeps its name only when every case is so marked, otherwise it is `private` and the file is named by the run's `public_id` (`<date>-<time>-private-<8 random hex digits>`). It never holds a transcript, an answer, a case's text or prompt, a path, a commit or the machine tag.
 
-Before it is written, the text goes through the same scrub the feedback tool runs on an issue (`feedback.py scrub`): the exact text the file gets, with every letter as itself and not as a JSON escape, and every string of it once more as it decodes. A blocked hit, or a scrub that cannot run (an `ATLAS_COMPOUND_SCRUB` list that cannot be read), writes nothing. The report says either way, on the line `Summary for the repository:`, by rule and place and never by the text that was blocked, with the items to check when the scrub only flags some. An incomplete run writes no summary.
-
-The file is yours to commit, with the pull request that changes the plugin. Nothing in the harness commits it, stages it or pushes it. A copy of a version leaves `.compound/evals/results/` out, and so does the `path:` version's uncommitted-changes check: a summary is output, and writing one changes no version. `claude plugin eval` reads a case from a folder that holds `case.yaml` or `prompt.md` (its help text, Claude Code 2.1.337), so the summaries are never taken for cases.
-
-Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `agent`, `model` (the model that answered that trial), `version`, `case`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, then the scorer's metrics, cost and tokens as flat columns.
+Before it is written, the text goes through `feedback.py scrub`, as written and with every string of it decoded. A blocked hit, or a scrub that cannot run (an `ATLAS_COMPOUND_SCRUB` list that cannot be read), writes nothing. The report's line `Summary for the repository:` says what happened, by rule and place, and lists the items to check when the scrub only flags some. Nothing in the harness commits, stages or pushes the file. A version's copy and the `path:` uncommitted-changes check leave `.compound/evals/results/` out, and `claude plugin eval` never takes a summary for a case.
 
 ## Resume and recovery
 
-Run the same command again with the same `--out` (or `--resume <run-id>`) to continue: finished trials are kept, skipped ones run again, and `--retry-failed` repeats the failed ones. An `ok` trial whose record or file listing is missing or corrupt runs again too, and so does one whose marker does not record that its copy of the version still had its hash when it ended (`tree_ok`), and so does a trial whose marker cannot be read or records a status that is not a final one (`ok`, `error`, `timeout`, `quota`, `skipped`): scoring reads such a marker as a pending trial too, never as a result. When the end-of-run check of an earlier start found a version's copy changed, every trial of that version runs again, those of agents this start does not resume included: a fresh copy's clean check never passes trials it did not cover. A resume with `--skip-smoke` keeps no earlier smoke result for the arms it runs, so the "Smoke checks" gate says the check was not run.
+**A results folder holds one experiment.** The manifest stores the exact trials before the first one starts. A later start may add an agent. Anything else that differs is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, the workspace, the hidden paths, the plugins switched off, an agent's model or CLI version, the machine, the harness version. Scoring reads the planned trials and no other, refuses a folder with a result outside the plan, and stops before anything when the cases file's hash differs from the plan's.
 
-**A results folder holds one experiment.** The manifest stores the exact trials before the first one starts. A later start may add an agent. Anything else that differs is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, the workspace, the hidden paths, the plugins switched off, an agent's model or CLI version, the machine, the harness version. Scoring reads the planned trials and no other, and refuses a folder that holds a result outside the plan. The cases file is read once per run: the bytes that are hashed are the bytes the prompts come from, and scoring compares the hash of the file it grades with before it believes a number.
+A resume keeps finished trials, runs skipped ones again and, with `--retry-failed`, failed ones. It also runs again an `ok` trial whose record or file listing is missing or corrupt, whose marker does not record that its copy kept its hash (`tree_ok`), or whose marker cannot be read or holds no final status, and every trial of a version whose copy changed in an earlier start. With `--skip-smoke` it keeps no earlier smoke result for the arms it runs. Smoke results and cached judge votes carry over from earlier starts.
 
-While a run is on, `hidden.json` in its results folder lists each hidden path, and its work area holds a lock and the path of the results folder. On exit, on an interrupt, on a termination signal and when the terminal closes (a hang-up signal), the run deletes the work area with the sign-in copies and puts the hidden paths back.
+On exit, an interrupt, a termination signal or a closed terminal, the run deletes its work area with the sign-in copies and puts the hidden paths back. Each agent and judge runs in a process group of its own, ended with its trial. A run killed outright stays `running`. The next start of any run or scoring, or `--cleanup`, finds every work area whose lock is free, puts back what its run hid, marks the run `interrupted` and deletes the work area, before a new run reads its own cases file. When a hidden file's place was taken, cleanup keeps both copies, prints both paths and exits non-zero, and a new run on that workspace stops until you move the one you do not want and run `--cleanup` again. Keep the results folder until cleanup succeeds: the hidden copies wait in it.
 
-Each agent and judge starts in a process group of its own, and the whole group is ended when its trial ends: a server the CLI started goes with it. A run that was killed outright stays `running` in its manifest. The next start of any run or scoring, or this command, finds every work area whose lock is free, puts back what its run hid, marks the run `interrupted` and deletes the work area:
-
-```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --cleanup
-```
-
-This comes first, before the new run looks up its own cases file, which may be among the files the killed run hid. If a hidden file's place was taken while it was hidden, cleanup keeps both copies, prints both paths and exits non-zero, and a new run on the same workspace stops until it is resolved: move the one you do not want somewhere safe and run `--cleanup` again. Keep the results folder until cleanup succeeds: the hidden copies wait in it.
-
-Before you resume or move a run:
-
-- A CLI that does not name its model in its stream records it as `default`: pass `--model` for every agent of a run you plan to resume.
-- Smoke results and cached judge votes belong to the trial, not to one attempt of it: a resume keeps both from an earlier start.
-- Copy or move a results folder only after its run has ended and `--cleanup` has nothing left to do: the hidden copies in it belong to the run that hid them.
-
-Scoring never turns an interrupted run into a complete one. A run that was cut before its end-of-run check stays `interrupted` when you score it: resume it. Scoring stops before it reads a trial, writes a row or asks a judge when the cases file's hash differs from the one the run was planned with. An `ok` trial whose evidence is gone is shown as an `error` row with the reason `evidence`, and never counts toward completion: the counts come from the results that stand.
-
-## The self-test
-
-```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/selftest.py"
-```
-
-No model call and no network. It runs in a throwaway folder with a throwaway home, state and cache, with git pointed at a decoy repository through the environment (the decoy must come out untouched), and covers the stream parsers of the four CLIs, the links Antigravity's trials get, both scorers, the pair and case comparisons, the verdict, version specs, the export of a commit without a write to its repository, the settings that switch installed copies off, the disposable Codex and Grok homes (a fresh one per trial), the telemetry variables kept from every agent and judge, hidden paths put back, a killed run cleaned up by the next start, the fixed plan and the resume rules, the judges' command lines, the manifest, the default results paths and the importer for `claude plugin eval`.
+- Pass `--model` for every agent of a run you plan to resume: a CLI that does not name its model records it as `default`.
+- Copy or move a results folder only after its run has ended and `--cleanup` has nothing left to do.
+- Scoring never makes an interrupted run complete: resume it. An `ok` trial whose evidence is gone shows as an `error` row with the reason `evidence`.
