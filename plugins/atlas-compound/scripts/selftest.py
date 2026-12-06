@@ -515,6 +515,8 @@ COMMAND_SECRETS = (
     ("mysql -e \"CREATE USER bob IDENTIFIED BY 'plain word'\"", "plain word"), ("gh secret set NAME <<< plainword", "plainword"),
     ("printf plainword | gh auth login --with-token", "plainword"), ("set -x PASSWORD plainword", "plainword"),
     ("yarn config set npmAuthToken plainword", "plainword"), ("echo 'the password was plainword'", "plainword"),
+    ("CREATE USER \"alice\" WITH PASSWORD 'plain word';", "plain word"), ("ALTER USER 'bob'@'localhost' WITH PASSWORD 'plainword'", "plainword"),
+    ("CREATE ROLE app\n  WITH LOGIN PASSWORD 'plainword';", "plainword"),
 )
 # What the rules must leave alone, byte for byte: a port, a folder flag, a flag of another
 # program, a plain assignment, a URL with no user part and no query, a plain command line.

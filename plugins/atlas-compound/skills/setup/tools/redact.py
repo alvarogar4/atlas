@@ -57,7 +57,7 @@ RULES = (
     ("gh secret set body", r"((?<![\w-])(?:--body(?:=|[ \t]+)|-b[ \t]*))" + VALUE, r"\1" + MARK, r"\bgh[ \t]+secret[ \t]+set\b"),
     ("machine login password", r"\b(machine\s+\S{1,200}\s+login\s+)\S{1,200}(\s+password\s+)(?!" + MARKED + r")[^\s\"']+",
      r"\1" + MARK + r"\2" + MARK, None),
-    ("SQL password", r"(?i)(\b(?:(?:role|user)\b[^'\"\n;]{0,80}\bpassword[ \t]+|identified[ \t]+by[ \t]+|password[ \t]*\([ \t]*))"
+    ("SQL password", r"(?i)(\b(?:(?:create|alter)[ \t]+(?:user|role)\b[^;]{0,200}?\bpassword[ \t]+|(?:role|user)\b[^'\"\n;]{0,80}\bpassword[ \t]+|identified[ \t]+by[ \t]+|password[ \t]*\([ \t]*))"
      r"(?:'[^'\n]*'|\"[^\"\n]*\")",
      r"\1" + MARK, None),
     ("secret on standard input", r"(<<<[ \t]*)(?![\"']?\$)" + VALUE, r"\1" + MARK,

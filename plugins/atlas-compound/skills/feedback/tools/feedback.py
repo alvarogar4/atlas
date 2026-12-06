@@ -456,7 +456,7 @@ HARD = [
     ("secret", r"(?<![\w-])(?:mongo(?:sh|dump|restore|export|import)?\b[^\n|;&]*?[ \t]-p|redis-cli\b[^\n|;&]*?[ \t]-a"
      r"|(?:sqlcmd|zip)\b[^\n|;&]*?[ \t]-P|ldap\w{3,8}\b[^\n|;&]*?[ \t]-w)[ \t]*['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`]+",
      "a password given to a short flag"),
-    ("secret", r"(?i)\b(?:(?:role|user)\b[^'\"\n;]{0,80}\bpassword[ \t]+|identified[ \t]+by[ \t]+|password[ \t]*\([ \t]*)['\"]" + NO_PLACEHOLDER + r"[^'\"\n]{4,}['\"]", "a password in SQL"),
+    ("secret", r"(?i)\b(?:(?:create|alter)[ \t]+(?:user|role)\b[^;]{0,200}?\bpassword[ \t]+|(?:role|user)\b[^'\"\n;]{0,80}\bpassword[ \t]+|identified[ \t]+by[ \t]+|password[ \t]*\([ \t]*)['\"]" + NO_PLACEHOLDER + r"[^'\"\n]{4,}['\"]", "a password in SQL"),
     ("secret", r"(?i)(?:--password-stdin|--with-token|\bgh[ \t]+secret[ \t]+set\b[^<\n]*|\bchpasswd\b[^<\n]*)[ \t]*<<<[ \t]*['\"]?"
      + NO_PLACEHOLDER + r"[^\s'\"`]+|\b(?:echo|printf)[ \t]+['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`|]+['\"]?[ \t]*\|[^|\n]*"
      r"(?:--password-stdin|--with-token|\bsudo\b[^|\n]*[ \t]-S\b|\bchpasswd\b)", "a secret given on standard input"),

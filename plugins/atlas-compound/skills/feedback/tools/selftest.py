@@ -279,6 +279,7 @@ def main():
                 ("gpg --passphrase hunter2 -d f", "secret"), ("mongosh -u bob -p hunter2", "secret"), ("redis-cli -h db -a hunter2", "secret"),
                 ("sqlcmd -S db -U sa -P hunter2", "secret"), ("ldapsearch -D cn=admin -w hunter2", "secret"),
                 ("ALTER USER bob WITH PASSWORD 'hunter2'", "secret"), ("CREATE USER bob IDENTIFIED BY 'hunter2'", "secret"),
+                ("ALTER USER 'bob'@'localhost' WITH PASSWORD 'hunter2'", "secret"), ("CREATE USER \"alice\" WITH PASSWORD 'hunter2';", "secret"),
                 ("docker login --password-stdin <<< hunter2", "secret"), ("echo hunter2 | sudo -S apt update", "secret"),
                 ("gh secret set NAME <<< hunter2", "secret"), ("setx API_KEY hunter2x", "secret"), ("yarn config set npmAuthToken hunter2x", "secret"),
                 ("vault login hvs." + "a1B2c3D4" * 3, "secret"), ("cargo login cio" + "a1B2c3D4" * 4, "secret"),
