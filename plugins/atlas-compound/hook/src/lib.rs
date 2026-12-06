@@ -3,7 +3,6 @@
 //! checks that the two write the same bytes.
 pub mod config;
 pub mod hook;
-pub mod instructions;
 pub mod lookup;
 pub mod paths;
 pub mod pyjson;

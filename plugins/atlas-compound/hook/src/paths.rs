@@ -58,24 +58,26 @@ pub fn expanduser(p: &str) -> String {
     expand_user(p).unwrap_or_else(|_| p.to_string())
 }
 
-/// `os.path.expanduser`: `~` from $HOME (else the password database), `~name` from the password
-/// database by name, as Python's pwd.getpwnam reads it; a name it does not know is left as it is.
-/// Err where Python raises (a NUL in the name, a surrogate the file system encoding cannot hold).
+/// Set when a path names another user's home (`~name`): only Python looks that up, so the event
+/// goes to Python.
+pub static UNSURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `os.path.expanduser` for `~` and `~/...` (from $HOME, else the password database). A `~name`
+/// sets UNSURE and is left as it is.
 pub fn expand_user(p: &str) -> R<String> {
     if !p.starts_with('~') { return Ok(p.to_string()) }
     let i = p[1..].find('/').map_or(p.len(), |k| k + 1);
-    let home = if i == 1 { home() } else {
-        let name = os(&p[1..i])?;
-        if name.contains(&0) { return Err(Raise) }  // pwd.getpwnam: "embedded null byte"
-        home_of(&name)
-    };
-    Ok(match home {
+    if i != 1 {
+        UNSURE.store(true, std::sync::atomic::Ordering::SeqCst);
+        return Ok(p.to_string());
+    }
+    Ok(match home() {
         Some(h) => { let h = h.trim_end_matches('/'); let out = format!("{h}{}", &p[i..]); if out.is_empty() { "/".into() } else { out } }
         None => p.to_string(),
     })
 }
 
-use std::ffi::{c_char, c_int, CStr, CString};
+use std::ffi::{c_char, c_int, CStr};
 
 #[repr(C)]
 struct Passwd {
@@ -97,7 +99,6 @@ struct Passwd {
 }
 
 extern "C" {
-    fn getpwnam_r(name: *const c_char, pwd: *mut Passwd, buf: *mut c_char, size: usize, result: *mut *mut Passwd) -> c_int;
     fn getpwuid_r(uid: u32, pwd: *mut Passwd, buf: *mut c_char, size: usize, result: *mut *mut Passwd) -> c_int;
 }
 
@@ -119,12 +120,6 @@ fn passwd(ask: impl Fn(&mut Passwd, &mut [c_char], &mut *mut Passwd) -> c_int, f
     None
 }
 
-/// The `pw_dir` of a user by name, through getpwnam_r as CPython's pwd module calls it.
-fn home_of(name: &[u8]) -> Option<String> {
-    let name = CString::new(name).ok()?;
-    // SAFETY: as in passwd(); `name` is a NUL-terminated string that outlives the call.
-    passwd(|e, buf, found| unsafe { getpwnam_r(name.as_ptr(), e, buf.as_mut_ptr(), buf.len(), found) }, |e| e.pw_dir)
-}
 
 /// `pwd.getpwuid(os.getuid()).pw_name`: this process's login name, None when the database has no entry.
 pub fn login() -> Option<String> {

@@ -1,10 +1,10 @@
 //! log_hook.py: read one event, append one line to <data>/logs/<machine>/<YYYY-MM>/<session>.jsonl.
 use crate::config::Config;
 use crate::lookup::Brain;
-use crate::paths::{as_os, isdir, os};
-use crate::pyjson::{loads, V};
+use crate::paths::{as_os, isdir, os, UNSURE};
+use crate::pyjson::{loads, JErr, V};
 use crate::python::INPUT_MAX;
-use crate::record::{build, encode, stem, Abort};
+use crate::record::{build, encode, route, stem, Abort, Route};
 use rustix::fs::{openat, Mode, OFlags, CWD};
 use rustix::io::Errno;
 use std::io::{Read, Write};
@@ -47,8 +47,24 @@ pub enum Outcome { Done, Python }
 /// Set when the event starts to be read: until then the event can still go to Python.
 pub static READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// main(): everything Python does after its own start, in the same order.
-pub fn main(config_path: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
+/// The event goes to log_hook.py on the interpreter log-hook.sh read from the config, with the
+/// bytes read so far on its stdin; it writes the record. No interpreter: nothing is logged.
+fn hand_off(py: Option<&std::ffi::OsStr>, plugin: &std::ffi::OsStr, config: &str, raw: &[u8]) -> Result<Outcome, Abort> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::process::{Command, Stdio};
+    let Some(py) = py.filter(|p| p.as_bytes().starts_with(b"/")) else { return Ok(Outcome::Done) };
+    let mut script = plugin.to_os_string();
+    script.push("/scripts/log_hook.py");
+    let mut child = Command::new(py).arg("-I").arg("-S").arg(script).arg(config).current_dir("/")
+        .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_| Abort)?;
+    if let Some(mut stdin) = child.stdin.take() { let _ = stdin.write_all(raw); }
+    let _ = child.wait();
+    Ok(Outcome::Done)
+}
+
+/// main(): everything Python does after its own start, in the same order, for a tool call or a
+/// prompt; any other event, and any input this hook reads differently from Python, goes to Python.
+pub fn main(config_path: &str, plugin: &std::ffi::OsStr, py: Option<&std::ffi::OsStr>, input: &mut dyn Read) -> Result<Outcome, Abort> {
     let config = Config::new(config_path);
     if config.read_key("ATLAS_COMPOUND_LOG")?.as_deref() != Some("1") { return Ok(Outcome::Done) }
     if config.needs_python() { return Ok(Outcome::Python) }
@@ -58,8 +74,16 @@ pub fn main(config_path: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
     READING.store(true, std::sync::atomic::Ordering::SeqCst);
     input.take(INPUT_MAX as u64 + 1).read_to_end(&mut raw).map_err(|_| Abort)?;
     if raw.len() > INPUT_MAX { return Ok(Outcome::Done) }
-    let Ok(V::Dict(event)) = loads(&raw, true) else { return Ok(Outcome::Done) };
-    drop(raw);
+    let event = match loads(&raw) {
+        Ok(V::Dict(event)) => event,
+        Err(JErr::Unsure) => return hand_off(py, plugin, config_path, &raw),
+        _ => return Ok(Outcome::Done),
+    };
+    match route(&event) {
+        Route::Native => {}
+        Route::Python => return hand_off(py, plugin, config_path, &raw),
+        Route::Nothing => return Ok(Outcome::Done),
+    }
     let mut brain = || -> Result<Option<Brain>, Abort> {
         let Some(folder) = config.read_key("ATLAS_BRAIN_PATH")? else { return Ok(None) };
         if !isdir(&folder) { return Ok(None) }
@@ -67,7 +91,9 @@ pub fn main(config_path: &str, input: &mut dyn Read) -> Result<Outcome, Abort> {
         let obsidian = config.read_key("ATLAS_OBSIDIAN_CMD")?.unwrap_or_default();
         Ok(Some(Brain::new(&folder, &qmd, &obsidian)?))
     };
-    let Some(record) = build(&event, &machine, &mut brain)? else { return Ok(Outcome::Done) };
+    let built = build(&event, &machine, &mut brain);
+    if UNSURE.load(std::sync::atomic::Ordering::SeqCst) { return hand_off(py, plugin, config_path, &raw) }
+    let Some(record) = built? else { return Ok(Outcome::Done) };
     let Some(line) = encode(&record) else { return Ok(Outcome::Done) };
     let ts = record.get("ts").and_then(|v| v.str()).unwrap_or("");
     let month: String = ts.chars().take(7).collect();

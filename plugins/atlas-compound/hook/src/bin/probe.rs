@@ -1,7 +1,7 @@
 //! parity-probe: the selftest's view into the native hook's parts, never installed. It reads one
 //! JSON task per line on stdin and writes one JSON answer per line, every non-ASCII character
 //! and every lone surrogate as a \u escape, so Python reads back exactly the string Rust made.
-use atlas_log_hook::pyjson::{dumps_len, loads, str_of, Dict, Int, V};
+use atlas_log_hook::pyjson::{loads, Dict, Int, V};
 use atlas_log_hook::pyre::Regex;
 use atlas_log_hook::pystr::{float_repr, round6, surrogate_of};
 use atlas_log_hook::{lookup, paths, record, redact, url};
@@ -65,13 +65,6 @@ fn answer(task: &Dict) -> V {
         "programs" => { let (found, count) = record::programs_for_probe(&t); V::List(vec![list(found, s), V::Int(Int::Small(count))]) }
         "place" => s(redact::place(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
         "query" => s(redact::query(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
-        "loads" => {
-            let bytes: Vec<u8> = match task.get("bytes") { Some(V::List(l)) => l.iter().map(|b| match b { V::Int(Int::Small(x)) => *x as u8, _ => 0 }).collect(), _ => vec![] };
-            match loads(&bytes, true) {
-                Ok(v) => { let mut d = Dict::new(); d.insert("str", s(str_of(&v))); d.insert("len", n(dumps_len(&v))); V::Dict(d) }
-                Err(e) => s(format!("{e:?}")),
-            }
-        }
         "lower" => s(atlas_log_hook::pystr::py_lower(&t)),
         "url" => url::host_and_path(&t).map_or(V::Null, |(h, p)| list([h, p], s)),
         "realpath" => paths::realpath(&t).map_or(s("raise"), s),
@@ -92,7 +85,7 @@ fn main() {
     for line in stdin.lock().split(b'\n') {
         let line = line.unwrap();
         atlas_log_hook::pystr::reset_stand_ins();
-        let task = match loads(&line, true) { Ok(V::Dict(d)) => d, _ => Dict::new() };
+        let task = match loads(&line) { Ok(V::Dict(d)) => d, _ => Dict::new() };
         let mut text = String::new();
         write(&answer(&task), &mut text);
         writeln!(out, "{text}").unwrap();

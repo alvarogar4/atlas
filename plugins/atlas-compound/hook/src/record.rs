@@ -1,10 +1,10 @@
 //! log_record.py: one log record from one hook event, and its line. `Err(Abort)` is where Python
 //! raises an exception nothing catches: the hook then logs nothing.
 use crate::lookup::{self, Brain};
-use crate::paths::{basename, dirname, expand_user, isabs, join, normpath, Raise};
-use crate::pyjson::{dumps, dumps_len, loads, Dict, Int, JErr, V};
+use crate::paths::{basename, dirname, isabs, join, normpath, Raise};
+use crate::pyjson::{dumps, dumps_len, Dict, Int, V};
 use crate::pyre::{group, Regex};
-use crate::pystr::{decode_utf8, fs_bytes, int_of, len, py_lower, round6, size, splitlines, strip, utf8_replace};
+use crate::pystr::{decode_utf8, fs_bytes, int_of, len, py_lower, size, splitlines, strip, utf8_replace};
 use crate::python::*;
 use crate::redact::{home_path, keep, place, secret, token};
 use crate::{sha256, url};
@@ -62,9 +62,6 @@ fn number(v: Option<&V>) -> Option<Num> {
 
 pub fn whole(v: Option<&V>) -> Option<i64> { number(v).map(|n| match n { Num::I(i) => i, Num::F(f) => f.trunc() as i64 }) }
 
-fn count(v: Option<&V>) -> Option<i64> {
-    match number(v)? { Num::I(i) if i >= 0 => Some(i), Num::F(f) if f >= 0.0 && f == f.trunc() => Some(f as i64), _ => None }
-}
 
 fn first_text<'a>(d: &'a Dict, names: &[&str]) -> Option<&'a str> { names.iter().find_map(|n| d.get(n).and_then(|v| v.str())) }
 fn sizes(d: &Dict, names: &[&str]) -> i64 { names.iter().filter_map(|n| d.get(n).and_then(|v| v.str())).map(|t| size(t) as i64).sum() }
@@ -436,115 +433,7 @@ fn outcome(event: &Dict, agent: &str, failed: bool, kind: &str) -> Dict {
     facts
 }
 
-// --- the end of a transcript ---------------------------------------------------------------
-
-fn tail_lines(path: Option<&V>, limit: i64, entire: bool) -> Result<Vec<Vec<u8>>, Abort> {
-    let Some(path) = path.and_then(|v| v.str()) else { return Ok(vec![]) };
-    let path = expand_user(path)?;
-    if !isabs(&path) { return Ok(vec![]) }
-    let bytes = fs_bytes(&path).ok_or(Abort)?;
-    use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
-    let Ok(fd) = openat(CWD, crate::paths::as_os(&bytes), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty()) else { return Ok(vec![]) };
-    let Ok(st) = fstat(&fd) else { return Ok(vec![]) };
-    if !FileType::from_raw_mode(st.st_mode as _).is_file() || (entire && st.st_size as i64 > limit) { return Ok(vec![]) }
-    let start = (st.st_size as i64 - limit).max(0) as u64;
-    let mut data = vec![0u8; limit as usize];
-    let Ok(n) = rustix::io::pread(&fd, &mut data, start) else { return Ok(vec![]) };
-    data.truncate(n);
-    if entire && (n as i64) < st.st_size as i64 { return Ok(vec![]) }
-    let mut lines: Vec<&[u8]> = data.split(|&b| b == b'\n').collect();
-    if start > 0 { lines.remove(0); }
-    Ok(lines.into_iter().rev().filter(|l| l.iter().any(|b| !b" \t\n\r\x0b\x0c".contains(b))).map(|l| l.to_vec()).collect())
-}
-
-fn parsed(line: &[u8]) -> Result<Dict, Abort> {
-    match loads(line, false) { Ok(V::Dict(d)) => Ok(d), Ok(_) | Err(JErr::Value) => Ok(Dict::new()), Err(JErr::Depth) => Err(Abort) }
-}
-
-fn has(line: &[u8], what: &[u8]) -> bool { line.windows(what.len()).any(|w| w == what) }
 fn is_str(v: Option<&V>, what: &str) -> bool { v.and_then(|v| v.str()) == Some(what) }
-
-fn transcript_facts(path: Option<&V>, agent: &str) -> Result<Dict, Abort> {
-    let mut facts = Dict::new();
-    if agent == "antigravity" { return agy_transcript_facts(path) }
-    if agent != "claude" && agent != "codex" { return Ok(facts) }
-    for line in tail_lines(path, RECORD_TAIL, false)? {
-        if agent == "claude" {
-            if has(&line, b"\"cost-state\"") && !facts.contains("tokens_out") {
-                let entry = parsed(&line)?;
-                let usage: Vec<&Dict> = match entry.get("modelUsage") { Some(V::Dict(m)) => m.iter().filter_map(|(_, u)| u.dict()).collect(), _ => vec![] };
-                if is_str(entry.get("type"), "cost-state") && !usage.is_empty() {
-                    let total = |keys: &[&str]| -> V {
-                        let found: Vec<Option<i64>> = usage.iter().flat_map(|u| keys.iter().filter_map(move |k| u.get(k).filter(|v| !v.is_null())).map(|v| count(Some(v)))).collect();
-                        if found.contains(&None) { return V::Null }
-                        let sum: i128 = found.iter().map(|x| x.unwrap() as i128).sum();
-                        if sum <= RECORD_BIG as i128 { int(sum as i64) } else { V::Null }
-                    };
-                    facts.insert("tokens_in", total(&["inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"]));
-                    facts.insert("tokens_cached", total(&["cacheReadInputTokens"]));
-                    facts.insert("tokens_out", total(&["outputTokens"]));
-                    if let Some(n) = number(entry.get("totalCostUSD")) {
-                        let f = match n { Num::I(i) => i as f64, Num::F(f) => f };
-                        facts.insert("cost_usd", V::Float(round6(f)));
-                    }
-                }
-            } else if has(&line, b"\"assistant\"") && !facts.contains("model") {
-                let entry = parsed(&line)?;
-                let model = entry.get("message").and_then(|m| m.dict()).and_then(|m| m.get("model"));
-                if let Some(V::Str(m)) = model {
-                    if is_str(entry.get("type"), "assistant") && !m.is_empty() && !m.starts_with('<') { facts.insert("model", opt(label(model))) }
-                }
-            }
-        } else if has(&line, b"\"token_count\"") && !facts.contains("tokens_out") {
-            let entry = parsed(&line)?;
-            let payload = entry.get("payload").and_then(|p| p.dict());
-            let info = payload.filter(|p| is_str(p.get("type"), "token_count")).and_then(|p| p.get("info")).and_then(|i| i.dict());
-            if let Some(total) = info.and_then(|i| i.get("total_token_usage")).and_then(|t| t.dict()) {
-                facts.insert("tokens_in", opt_int(count(total.get("input_tokens"))));
-                facts.insert("tokens_cached", opt_int(count(total.get("cached_input_tokens"))));
-                facts.insert("tokens_out", opt_int(count(total.get("output_tokens"))));
-            }
-        } else if has(&line, b"\"turn_context\"") && !facts.contains("model") {
-            let entry = parsed(&line)?;
-            if let Some(p) = entry.get("payload").and_then(|p| p.dict()) {
-                if let Some(V::Str(m)) = p.get("model") {
-                    if is_str(entry.get("type"), "turn_context") && !m.is_empty() { facts.insert("model", opt(label(p.get("model")))) }
-                }
-            }
-        }
-        if facts.contains("model") && facts.contains("tokens_out") { break }
-    }
-    Ok(facts)
-}
-
-fn agy_transcript_facts(path: Option<&V>) -> Result<Dict, Abort> {
-    let mut facts = Dict::new();
-    let mut totals: [Option<i64>; 3] = [Some(0); 3];
-    let mut seen = false;
-    const KEYS: [&str; 3] = ["input_tokens", "cache_read_tokens", "output_tokens"];
-    const SUMS: [(usize, &[usize]); 3] = [(0, &[0, 1]), (1, &[1]), (2, &[2])];
-    for line in tail_lines(path, RECORD_AGY_TRANSCRIPT, true)? {
-        if !has(&line, b"\"input_tokens\"") && !has(&line, b"\"output_tokens\"") && !has(&line, b"\"cache_read_tokens\"") && !has(&line, b"\"model\"") { continue }
-        let entry = parsed(&line)?;
-        if !facts.contains("model") {
-            if let Some(V::Str(m)) = entry.get("model") { if !m.is_empty() { facts.insert("model", opt(label(entry.get("model")))) } }
-        }
-        let counts: Vec<Option<&V>> = KEYS.iter().map(|k| entry.get(k).filter(|v| !v.is_null())).collect();
-        if counts.iter().all(|c| c.is_none()) { continue }
-        seen = true;
-        for (total, keys) in SUMS {
-            for &key in keys {
-                if let (Some(v), Some(sum)) = (counts[key], totals[total]) {
-                    totals[total] = count(Some(v)).and_then(|x| { let n = sum as i128 + x as i128; (n <= RECORD_BIG as i128).then_some(n as i64) });
-                }
-            }
-        }
-    }
-    if seen {
-        for (i, name) in ["tokens_in", "tokens_cached", "tokens_out"].iter().enumerate() { facts.insert(*name, opt_int(totals[i])) }
-    }
-    Ok(facts)
-}
 
 // --- the record ----------------------------------------------------------------------------
 
@@ -611,15 +500,34 @@ fn tool_record(event: &Dict, agent: &str, failed: bool, brain: &mut dyn FnMut() 
     Ok(fields)
 }
 
+/// Who writes an event's record: the native hook (tool calls and prompts), Python (every other
+/// event, and a name that is not ASCII), or nobody (an event the log does not keep).
+#[derive(PartialEq)]
+pub enum Route { Native, Python, Nothing }
+
+/// The event in the shape build() reads (Antigravity's converted), and its kind.
+fn shaped(event: &Dict) -> Option<(Dict, &'static str, bool)> {
+    let event = if agent_of(event) == "antigravity" { antigravity_event(event)? } else { event.clone() };
+    let V::Str(name) = pick(&event, &["hook_event_name", "hookEventName"])? else { return None };
+    let folded = py_lower(&name.replace('_', ""));
+    let &(_, kind) = EVENTS.iter().find(|(k, _)| *k == folded)?;
+    let failed = folded == "posttoolusefailure";
+    Some((event, kind, failed))
+}
+
+pub fn route(event: &Dict) -> Route {
+    let ascii = |k: &str| event.get(k).and_then(|v| v.str()).is_none_or(|t| t.is_ascii());
+    if !ascii("hook_event_name") || !ascii("hookEventName") { return Route::Python }
+    let Some((shaped, kind, _)) = shaped(event) else { return Route::Nothing };
+    let named = pick(&shaped, &["tool_name", "toolName"]).and_then(|v| v.str()).is_none_or(|t| t.is_ascii());
+    if (kind == "tool" && named) || kind == "prompt" { Route::Native } else { Route::Python }
+}
+
+/// build() for a tool call or a prompt; route() sends every other event to Python.
 pub fn build(event: &Dict, machine: &str, brain: &mut dyn FnMut() -> Result<Option<Brain>, Abort>) -> Result<Option<Dict>, Abort> {
     let agent = agent_of(event);
-    let converted;
-    let event = if agent == "antigravity" {
-        match antigravity_event(event) { Some(e) => { converted = e; &converted } None => return Ok(None) }
-    } else { event };
-    let Some(V::Str(name)) = pick(event, &["hook_event_name", "hookEventName"]) else { return Ok(None) };
-    let folded = py_lower(&name.replace('_', ""));
-    let Some(&(_, kind)) = EVENTS.iter().find(|(k, _)| *k == folded) else { return Ok(None) };
+    let Some((event, kind, failed)) = shaped(event) else { return Ok(None) };
+    let event = &event;
     let cwd = event.get("cwd");
     let mut record = Dict::new();
     record.insert("v", int(RECORD_V));
@@ -633,18 +541,6 @@ pub fn build(event: &Dict, machine: &str, brain: &mut dyn FnMut() -> Result<Opti
     record.insert("repo", opt(repo_of(cwd)?));
     let mut fields = Dict::new();
     match kind {
-        "session_start" => {
-            fields.insert("source", opt(label(event.get("source"))));
-            fields.insert("model", opt(label(event.get("model"))));
-            let files = crate::instructions::found(agent, cwd)?;
-            fields.insert("instructions", if files.is_empty() { V::Null } else { V::List(files) });
-        }
-        "session_end" | "turn_end" => {
-            fields.insert("reason", opt(label(event.get("reason"))));
-            fields.insert("model", opt(label(event.get("model"))));
-            let facts = transcript_facts(pick(event, &["transcript_path", "transcriptPath"]), agent)?;
-            for (k, v) in facts.iter() { if fields.get(k).is_none_or(|x| x.is_null()) { fields.insert(k.clone(), v.clone()) } }
-        }
         "prompt" => {
             if let Some(V::Str(prompt)) = event.get("prompt") {
                 // only the start can match: a sentinel where the text was cut keeps \Z from matching there
@@ -657,22 +553,14 @@ pub fn build(event: &Dict, machine: &str, brain: &mut dyn FnMut() -> Result<Opti
             fields.insert("model", opt(label(event.get("model"))));
         }
         "tool" => {
-            let failed = folded == "posttoolusefailure";
             for (k, v) in tool_record(event, agent, failed, brain)?.iter() { fields.insert(k.clone(), v.clone()) }
             fields.insert("model", opt(label(event.get("model"))));
         }
-        _ => {
-            fields.insert("agent_id", opt(ident(pick(event, &["agent_id", "subagentId"]))));
-            fields.insert("agent_type", opt(label(pick(event, &["agent_type", "subagentType"]))));
-            if kind == "subagent_stop" {
-                let facts = transcript_facts(event.get("agent_transcript_path"), agent)?;
-                fields.insert("model", facts.get("model").cloned().unwrap_or(V::Null));
-            }
-        }
+        _ => return Err(Abort),
     }
     let inside = if agent == "grok" {
-        (event.get("subagentType").is_some_and(|v| v.truthy()) && kind != "subagent_start").then(|| session.clone())
-    } else if kind != "subagent_start" && kind != "subagent_stop" { ident(event.get("agent_id")) } else { None };
+        event.get("subagentType").is_some_and(|v| v.truthy()).then(|| session.clone())
+    } else { ident(event.get("agent_id")) };
     if let Some(inside) = inside.filter(|i| !i.is_empty()) {
         fields.insert("in_subagent", V::Bool(true));
         fields.insert("agent_id", s(inside));

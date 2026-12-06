@@ -248,6 +248,8 @@ def run_probe(probe: Path, tasks: list) -> list:
 
 
 def compare(probe: Path, tasks: list, what: str):
+    # A lone surrogate never reaches the native hook (such an event goes to Python), nor the probe.
+    tasks = [t for t in tasks if not re.search("[\ud800-\udfff]", json.dumps(t, ensure_ascii=False))]
     answers = run_probe(probe, tasks)
     check(len(answers), len(tasks), f"{what}: one answer per task")
     for task, got in zip(tasks, answers):
@@ -351,12 +353,10 @@ def path_tasks(tmp: Path) -> list:
     (tree / "loop-b").symlink_to(tree / "loop-a")
     (tree / "dangling").symlink_to(tree / "nowhere")
     (tree / "up").symlink_to("..")
-    names = ["", ".", "..", "/", "//", "///x", "//x/../y", "a/b/../c", "./a", "~", "~/x", "~x/y", "~/", "a//b/", "\x00", "a\udc80b",
-             # `~name` from the password database: root, this run's own user, one nobody has, a name Python cannot pass on
-             "~root/x", f"~{pwd.getpwuid(os.getuid()).pw_name}", "~no-such-user-zz/x", "~a\x00b/x", "~\udc80/x", "~\ud800/x"]
+    names = ["", ".", "..", "/", "//", "///x", "//x/../y", "a/b/../c", "./a", "~", "~/x", "~/", "a//b/", "\x00", "a\udc80b"]
     names += [str(tree / p) for p in ("real", "link", "link/sub/../note.md", "rel-link", "rel-link/..", "loop-a", "loop-a/x", "dangling/x",
                                       "up/up/paths/real", "real/missing/../note.md", "link/./sub//", "a\udcffb", "a\ud800b", "nul\x00x")]
-    tasks = [{"op": op, "text": n} for n in names for op in ("realpath", "normpath", "expanduser")]
+    tasks = [{"op": op, "text": n} for n in names for op in ("realpath", "normpath", "expanduser")]  # `~name` goes to Python
     tasks += [{"op": "relpath", "text": n, "start": s} for n in names[-14:] for s in (str(tree), "/", str(tree / "real"))]
     return tasks
 
@@ -387,7 +387,6 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
     phrases = [f"look {home}/a and {home}x /home/{login}/b ~{login}/c on {host} by {login.upper()}", f"{login}{login} {login}_x x{login}",
                f"{host}.{login} -{login}- ~ ~/a ~x/y a~b (~z", f"{home}", f"{home}/", "x" * 5000 + f" {login}", f"{login} " * 900]
     compare(probe, [{"op": "query", "text": t, "limit": lim} for t in phrases + places + sample for lim in (300, 20)], "a brain search's phrase")
-    compare(probe, [{"op": "loads", "bytes": list(b)} for b in byte_inputs(rng)], "json.loads, str() and json.dumps")
     compare(probe, [{"op": "url", "text": u} for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)]], "urlsplit")
     compare(probe, path_tasks(tmp), "path functions")
     compare(probe, [{"op": "float", "value": float(v)} for v in float_values(rng)], "float repr and round")
@@ -439,7 +438,8 @@ class Pair:
     def rust(self, data: bytes):
         cfg = self.config("rs")
         started = time.monotonic()
-        done = subprocess.run([str(self.native), str(cfg), str(PLUGIN)], input=data, env=self.env, capture_output=True, timeout=60, cwd="/")
+        done = subprocess.run([str(self.native), str(cfg), str(PLUGIN), sys.executable], input=data, env=self.env, capture_output=True,
+                              timeout=60, cwd="/")
         took = time.monotonic() - started
         check((done.stdout, done.stderr, done.returncode in (0, 3)), (b"", b"", True), "the native hook prints nothing and exits 0 or 3")
         if done.returncode == 3:
@@ -682,6 +682,19 @@ def encode_event(rng, event) -> bytes:
     return data
 
 
+def native_writes(data: bytes) -> bool:
+    """Whether the native hook writes this event itself (a tool call or a prompt in plain UTF-8),
+    rather than handing it to Python."""
+    try:
+        event = json.loads(data.decode("utf-8"))
+        if "conversationId" in event:
+            event = rec.antigravity_event(event)
+        name = event.get("hook_event_name") or event.get("hookEventName")
+        return rec.EVENTS.get(name.replace("_", "").lower()) in ("tool", "prompt") and name.isascii()
+    except Exception:
+        return False
+
+
 def test_events(native: Path, tmp: Path, rng, count: int, captured: list):
     brain = make_brain(tmp)
     made = transcripts(tmp)
@@ -691,6 +704,8 @@ def test_events(native: Path, tmp: Path, rng, count: int, captured: list):
     for i in range(count):
         data = encode_event(rng, fuzz_event(rng, brain, texts, made))
         took = pair.same(data, f"generated event {i}")
+        if not native_writes(data):
+            continue
         if took > 0.1:  # the best of five, so a busy machine does not fail the check
             took = min([took] + [pair.rust(data) for _ in range(4)])
         if took > 0.1:
@@ -814,8 +829,8 @@ def run_base(folder: Path, native: Path = None) -> dict:
 
     def native_py(box, event, timeout=30, **more):
         data = event if isinstance(event, bytes) else json.dumps(event).encode()
-        done = subprocess.run([str(native), str(box.cfg), str(PLUGIN)], input=data, env=box.env(**more), capture_output=True,
-                              timeout=timeout, cwd=box.root)
+        done = subprocess.run([str(native), str(box.cfg), str(PLUGIN), sys.executable], input=data, env=box.env(**more),
+                              capture_output=True, timeout=timeout, cwd=box.root)
         if done.returncode == 3:
             py(box, event, timeout=timeout, **more)
             return
@@ -871,32 +886,11 @@ def test_selection(native: Path, tmp: Path):
     check(check_out(copy).stdout.split()[:2], ["NATIVE", "STALE"], "build-hook.sh --check: a changed source is STALE")
 
 
-def test_config_swap(native: Path, tmp: Path):
-    """The config file is read again at each key, as Python does: one replaced while the event is
-    still coming in names the folder and the machine the line goes to."""
-    got = {}
-    for side, command in (("py", [sys.executable, "-I", "-S", str(SCRIPTS / "log_hook.py")]), ("rs", [str(native)])):
-        folder = tmp / f"swap-{side}"
-        folder.mkdir()
-        cfg = folder / "atlas.env"
-        cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=old\nATLAS_COMPOUND_DATA={folder / 'a'}\n", encoding="utf-8")
-        args = command + [str(cfg)] + ([str(PLUGIN)] if side == "rs" else [])
-        p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/",
-                             env={"PATH": "/usr/bin:/bin", "HOME": str(folder)})
-        time.sleep(0.5)  # past the check of the switch
-        new = folder / "new.env"
-        new.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=new\nATLAS_COMPOUND_DATA={folder / 'b'}\n", encoding="utf-8")
-        new.replace(cfg)
-        p.communicate(b'{"hook_event_name":"SessionStart","session_id":"s"}', timeout=30)
-        got[side] = {k.replace(str(folder), ""): v for k, v in tree(folder).items() if not k.endswith(".env")}
-    check(got["rs"], got["py"], "a config replaced while the event comes in")
-
-
 def test_concurrency(native: Path, tmp: Path):
     box = base.Box(tmp, "native-burst")
     event = lambda i: json.dumps({"hook_event_name": "PostToolUse", "session_id": "burst", "cwd": "/w", "tool_name": "Bash",
                                   "tool_use_id": f"t{i}", "tool_input": {"command": f"echo {i} " + "y" * 400}}).encode()
-    running = [(subprocess.Popen([str(native), str(box.cfg), str(PLUGIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    running = [(subprocess.Popen([str(native), str(box.cfg), str(PLUGIN), sys.executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, env=box.env(), cwd="/"), event(i)) for i in range(48)]
     outputs = [p.communicate(data, timeout=60) + (p.returncode,) for p, data in running]
     check(set(outputs), {(b"", b"", 0)}, "48 native hooks at once: quiet, status 0")
@@ -909,7 +903,7 @@ def test_concurrency(native: Path, tmp: Path):
     long = lambda i: json.dumps({"hook_event_name": "PostToolUse", "session_id": "burst", "cwd": "/w", "tool_name": "Bash",
                                  "tool_use_id": f"m{i}", "tool_input": {"command": f"echo {i} " + "z" * 460}}).encode()
     for _ in range(3):
-        running = [(subprocess.Popen([str(native), str(box.cfg), str(PLUGIN)] if i % 2 else
+        running = [(subprocess.Popen([str(native), str(box.cfg), str(PLUGIN), sys.executable] if i % 2 else
                                      [sys.executable, "-I", str(base.HERE / "log_hook.py"), str(box.cfg)],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=box.env(), cwd="/"), long(i))
                    for i in range(64)]
@@ -919,84 +913,6 @@ def test_concurrency(native: Path, tmp: Path):
     check((raw.split(b"\n")[:-1].count(b""), raw.count(b"\n")), (0, 192), "native and Python hooks at once on one file: 192 lines, none empty")
 
 
-def test_instructions(native: Path, tmp: Path):
-    """The instruction files of a session start, for each agent, natively as in Python."""
-    home, repo = tmp / "instr-home", tmp / "instr-repo"
-    sub = repo / "a b" / "sub"
-    files = {".claude/CLAUDE.md": "u", ".claude/rules/a.md": "a", ".claude/rules/d/e/f/g.md": "deep", ".claude/rules/c.md": "---\r\n paths : x\n---\n",
-             ".codex/AGENTS.md": "c", ".gemini/config/GEMINI.md": "g", ".gemini/config/rules/r.md": "r", ".claude/rules/z\u00e9.md": "accent"}
-    tree = {"CLAUDE.md": "p" * 5000, "a b/CLAUDE.local.md": "l", ".claude/rules/one.md": "---\nname: x\n---\n", ".claude/rules/two.md": "---\npaths:\n---",
-            "AGENTS.md": "x", "a b/sub/AGENTS.override.md": "o", ".agents/rules/y.md": "y", ".grok/rules/k.md": "k", ".cursor/rules/c.md": "c",
-            "GEMINI.md": "", ".agents/AGENTS.md": "big" * 400_000}
-    for base_dir, entries in ((home, files), (repo, tree)):
-        for name, text in entries.items():
-            path = base_dir / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-    sub.mkdir(parents=True, exist_ok=True)
-    (repo / ".git").mkdir()
-    (home / ".gemini" / "GEMINI.md").symlink_to(home / ".claude" / "CLAUDE.md")
-    os.mkfifo(home / ".gemini" / "AGENTS.md")
-    for raw in (b"\xff.md", "\U0001f600.md".encode()):  # Python sorts the undecodable byte (U+DCFF) before the emoji
-        try:
-            with open(os.path.join(os.fsencode(home / ".gemini" / "config" / "rules"), raw), "wb") as f:
-                f.write(raw)
-        except OSError as exc:  # APFS refuses a name that is not UTF-8: there is no such file to list on macOS
-            if exc.errno != errno.EILSEQ:
-                raise
-    (home / ".gemini" / "config" / "AGENTS.md").symlink_to(home / "missing.md")
-    (home / "key").write_text("k", encoding="utf-8")
-    (home / ".codex" / "AGENTS.override.md").symlink_to(home / "key")  # a link to a file that is not a .md file
-    for i, link in enumerate((home / ".gemini" / "config" / "rules" / "out.md", repo / "a b" / "AGENTS.md")):  # links out of their folder
-        (tmp / f"instr-outside-{i}.md").write_text(f"outside {i}", encoding="utf-8")
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(tmp / f"instr-outside-{i}.md")
-    (repo / "a b" / "CLAUDE.md").symlink_to("../.cursor/rules/c.md")  # and one within the checkout
-    (tmp / "instr-outside-rules").mkdir()
-    (tmp / "instr-outside-rules" / "o.md").write_text("o", encoding="utf-8")
-    (repo / "a b" / ".grok").mkdir()
-    (repo / "a b" / ".grok" / "rules").symlink_to(tmp / "instr-outside-rules")  # a linked folder out of the checkout
-    for i in range(20):
-        (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
-    for a in range(5):  # more folders than one walk lists: where it stops must match
-        for b in range(5):
-            (home / ".claude" / "rules" / "w" / f"a{a}" / f"b{b}").mkdir(parents=True)
-            (home / ".claude" / "rules" / "w" / f"a{a}" / f"b{b}" / "x.md").write_text(f"{a}{b}", encoding="utf-8")
-    inner = home / "proj"  # a checkout in the home folder, with only AGENTS.md files
-    (inner / ".claude").mkdir(parents=True)
-    (inner / ".git").mkdir()
-    (inner / "AGENTS.md").write_text("a", encoding="utf-8")
-    (inner / ".claude" / "AGENTS.md").write_text("b", encoding="utf-8")
-    side = tmp / "instr-side"
-    side.mkdir()
-    (side / ".git").write_text(f"gitdir: {repo}/.git/worktrees/side\n", encoding="utf-8")
-    pair = Pair(tmp / "instr-pair", native)
-    pair.env["HOME"] = str(home)
-    events = [("claude", {}), ("codex", {"turn_id": "t"}), ("grok", {"hookEventName": "session_start"}),
-              ("antigravity", {"conversationId": "c", "hookEventName": "SessionStart"})]
-    for cwd in (sub, repo, side, inner, tmp, Path("/")):
-        for agent, more in events:
-            event = dict({"hook_event_name": "SessionStart", "session_id": f"instr-{agent}", "cwd": str(cwd)}, **more)
-            pair.same(json.dumps(event).encode(), f"{agent}: the instruction files of a session in {cwd.name or '/'}")
-
-
-def test_relative_state(native: Path, tmp: Path):
-    """A relative XDG_STATE_HOME is ignored natively as in Python: the log goes to ~/.local/state,
-    never into the folder the agent works in."""
-    for side in ("py", "rs"):
-        root = tmp / f"state-{side}"
-        (root / "work").mkdir(parents=True)
-        cfg = root / "atlas.env"
-        cfg.write_text("ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\n", encoding="utf-8")
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(root / "home"), "XDG_STATE_HOME": "rel", "LANG": "C.UTF-8"}
-        argv = [sys.executable, "-I", "-S", str(SCRIPTS / "log_hook.py"), str(cfg)] if side == "py" else [str(native), str(cfg), str(PLUGIN)]
-        event = {"hook_event_name": "UserPromptSubmit", "session_id": "rel", "cwd": str(root / "work"), "prompt": "hi"}
-        subprocess.run(argv, input=json.dumps(event).encode(), env=env, capture_output=True, timeout=30, cwd=root / "work")
-        logs = root / "home" / ".local" / "state" / "atlas" / "compound" / "logs" / "box-a"
-        check(((root / "work" / "rel").exists(), len(list(logs.rglob("*.jsonl")))), (False, 1),
-              f"{side}: a relative XDG_STATE_HOME is ignored, the log goes to ~/.local/state")
-
-
 def test_machine_id(native: Path, tmp: Path):
     """With no ATLAS_MACHINE the tag is the one kept in the state folder's machine-id. Only Python
     makes it: the native hook leaves the event to Python before it reads it, then writes under the
@@ -1004,7 +920,7 @@ def test_machine_id(native: Path, tmp: Path):
     pair = Pair(tmp / "machine-id", native, machine=None)
     kept = tmp / "machine-id" / "state" / "atlas" / "compound" / cc.MACHINE_ID
     event = b'{"hook_event_name":"SessionStart","session_id":"s"}'
-    waiting = subprocess.Popen([str(native), str(pair.config("rs")), str(PLUGIN)], stdin=subprocess.PIPE,
+    waiting = subprocess.Popen([str(native), str(pair.config("rs")), str(PLUGIN), sys.executable], stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=pair.env, cwd="/")
     try:
         out, err = waiting.communicate(timeout=10)  # stdin stays open: a hook that read it would wait
@@ -1050,7 +966,7 @@ def test_copies(native: Path, tmp: Path):
     (codex / "config.toml").write_text('[plugins."atlas-compound@m1"]\nenabled = true\n[plugins."atlas-compound@m2"]\nenabled = true\n')
     for label, folder, ev in (("claude: the older copy", copies["left"][1], event), ("codex: a marketplace's copy", cached[0], dict(event, turn_id="t"))):
         for py_half in (False, True):
-            argv = [sys.executable, "-I", str(folder / "scripts" / "log_hook.py"), str(box.cfg)] if py_half else [str(native), str(box.cfg), str(folder)]
+            argv = [sys.executable, "-I", str(folder / "scripts" / "log_hook.py"), str(box.cfg)] if py_half else [str(native), str(box.cfg), str(folder), sys.executable]
             before = len(base.records(box.data))
             done = subprocess.run(argv, input=json.dumps(ev).encode(), env=box.env(CLAUDE_PROJECT_DIR=str(box.root)), capture_output=True, timeout=30, cwd="/")
             check((done.returncode, len(base.records(box.data)) - before), (0, 1), f"{label}, {'Python' if py_half else 'native'}: writes")
@@ -1094,12 +1010,9 @@ def main(argv: list):
         test_events(native, tmp, rng, fuzz, captured)
         test_base(native, tmp, reference)
         test_selection(native, tmp)
-        test_config_swap(native, tmp)
         test_concurrency(native, tmp)
         test_copies(native, tmp)
-        test_relative_state(native, tmp)
         test_machine_id(native, tmp)
-        test_instructions(native, tmp)
     if failures:
         print("\n".join(f"FAILED: {f}" for f in failures), file=sys.stderr)
         sys.exit(f"selftest FAILED ({len(failures)} checks failed, {checks} passed)")

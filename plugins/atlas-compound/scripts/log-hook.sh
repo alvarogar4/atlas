@@ -55,11 +55,12 @@ done < "$cfg"
 [ "$on" = 1 ] || exit 0
 
 # The native build of the same hook, when setup built one for this plugin version
-# (scripts/build-hook.sh puts it in the cache folder, one per version). It takes the event when
-# it was built from this folder's own sources; otherwise, or when the config needs something only
-# Python can look up, it exits 3 before it reads a byte. Any status but 0 goes on to Python: an
-# event the native hook did not read is still there for Python, and one it read and then failed
-# on is not (Python finds nothing to read and logs nothing), so no event is logged twice.
+# (scripts/build-hook.sh puts it in the cache folder, one per version). It writes the record of a
+# tool call or a prompt, and hands any other event to log_hook.py on the interpreter passed here.
+# When the config needs something only Python can look up, it exits 3 before it reads a byte, and
+# Python below gets the event. Any status but 0 goes on to Python: an event the native hook did
+# not read is still there for Python, and one it read and then failed on is not (Python finds
+# nothing to read and logs nothing), so no event is logged twice.
 plugin=${here%/*}
 version=
 manifest="$plugin/.claude-plugin/plugin.json"
@@ -74,7 +75,7 @@ case "$cache" in /*) ;; *) cache="$HOME/.cache" ;; esac
 native="$cache/atlas/compound/hook/$version/atlas-log-hook"
 cd / || exit 0
 if [ -n "$version" ] && [ -f "$native" ] && [ -x "$native" ]; then
-  "$native" "$cfg" "$plugin" >/dev/null && exit 0
+  "$native" "$cfg" "$plugin" "$py" >/dev/null && exit 0
 fi
 
 # The Python half: the interpreter setup recorded, by its absolute path, started from / with -I

@@ -1,17 +1,9 @@
-//! JSON as Python's json module reads and writes it: `json.loads` on bytes (the encoding told
-//! from the first bytes, surrogates passed through, NaN and Infinity read, integers of any size
-//! up to 4,300 digits, nesting up to the interpreter's recursion limit, the last of two equal
-//! keys wins in the first one's place), `json.dumps` of a record, the length of `json.dumps` of
-//! a value, and `str()` of a value.
-use crate::pystr::{float_repr, note, repr, try_stand_in};
-use std::collections::HashSet;
+//! JSON as Python's json module reads and writes it: `json.loads` of an event in UTF-8 (the last
+//! of two equal keys wins in the first one's place; anything else Python reads differently is
+//! JErr::Unsure), `json.dumps` of a record, the length of `json.dumps` of a value, and `str()` of
+//! a value.
+use crate::pystr::{float_repr, note, repr};
 use std::collections::HashMap;
-
-/// Containers one json.loads may nest before Python raises RecursionError (measured on the
-/// reference Python through the hook: 9,998 parse, 9,999 do not).
-pub const DEPTH: usize = 9998;
-/// Digits of an integer literal Python converts (sys.int_info.default_max_str_digits).
-const INT_DIGITS: usize = 4300;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Int { Small(i64), Big(bool, String) }
@@ -67,94 +59,33 @@ impl V {
     }
 }
 
+/// `Unsure`: input Python reads in a way this reader does not (another encoding than UTF-8, a
+/// byte-order mark, a lone surrogate, NaN or Infinity, an integer past i64, nesting deeper than
+/// DEPTH): the event goes to Python.
 #[derive(Debug, PartialEq)]
-pub enum JErr { Value, Depth }
+pub enum JErr { Value, Unsure }
 
-// --- bytes to text (json.detect_encoding, then decode with "surrogatepass") ----------------------
+/// Containers this reader nests; a deeper event goes to Python.
+pub const DEPTH: usize = 256;
 
-fn utf8(b: &[u8]) -> Result<Vec<u32>, JErr> {
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    let cont = |x: Option<&u8>| x.copied().filter(|x| (0x80..=0xBF).contains(x)).ok_or(JErr::Value);
-    while i < b.len() {
-        let c = b[i];
-        if c < 0x80 { out.push(c as u32); i += 1; continue }
-        let (n, lo, hi, init) = match c {
-            0xC2..=0xDF => (2, 0x80, 0xBF, (c & 0x1F) as u32),
-            0xE0 => (3, 0xA0, 0xBF, 0), 0xE1..=0xEF => (3, 0x80, 0xBF, (c & 0x0F) as u32), // ED: surrogates pass
-            0xF0 => (4, 0x90, 0xBF, 0), 0xF1..=0xF3 => (4, 0x80, 0xBF, (c & 0x07) as u32), 0xF4 => (4, 0x80, 0x8F, 4),
-            _ => return Err(JErr::Value),
-        };
-        let second = b.get(i + 1).copied().filter(|x| (lo..=hi).contains(x)).ok_or(JErr::Value)?;
-        let mut code = (init << 6) | (second & 0x3F) as u32;
-        for k in 2..n { code = (code << 6) | (cont(b.get(i + k))? & 0x3F) as u32 }
-        out.push(code);
-        i += n;
-    }
-    Ok(out)
-}
-
-fn utf16(b: &[u8], big: bool) -> Result<Vec<u32>, JErr> {
-    if b.len() % 2 != 0 { return Err(JErr::Value) }
-    let units: Vec<u32> = b.chunks(2).map(|p| if big { (p[0] as u32) << 8 | p[1] as u32 } else { (p[1] as u32) << 8 | p[0] as u32 }).collect();
-    let mut out = Vec::with_capacity(units.len());
-    let mut i = 0;
-    while i < units.len() {
-        let u = units[i];
-        if (0xD800..0xDC00).contains(&u) && i + 1 < units.len() && (0xDC00..0xE000).contains(&units[i + 1]) {
-            out.push(0x10000 + ((u - 0xD800) << 10) + (units[i + 1] - 0xDC00));
-            i += 2;
-        } else {
-            out.push(u);
-            i += 1;
-        }
-    }
-    Ok(out)
-}
-
-fn utf32(b: &[u8], big: bool) -> Result<Vec<u32>, JErr> {
-    if b.len() % 4 != 0 { return Err(JErr::Value) }
-    b.chunks(4).map(|p| {
-        let v = if big { u32::from_be_bytes([p[0], p[1], p[2], p[3]]) } else { u32::from_le_bytes([p[0], p[1], p[2], p[3]]) };
-        if v > 0x10FFFF { Err(JErr::Value) } else { Ok(v) }
-    }).collect()
-}
-
-/// `bytes.decode(json.detect_encoding(b), "surrogatepass")`, as code points.
-pub fn decode(b: &[u8]) -> Result<Vec<u32>, JErr> {
-    if b.starts_with(&[0, 0, 0xFE, 0xFF]) { return utf32(&b[4..], true) }
-    if b.starts_with(&[0xFF, 0xFE, 0, 0]) { return utf32(&b[4..], false) }
-    if b.starts_with(&[0xFE, 0xFF]) { return utf16(&b[2..], true) }
-    if b.starts_with(&[0xFF, 0xFE]) { return utf16(&b[2..], false) }
-    if b.starts_with(&[0xEF, 0xBB, 0xBF]) { return utf8(&b[3..]) }
-    if b.len() >= 4 {
-        if b[0] == 0 { return if b[1] != 0 { utf16(b, true) } else { utf32(b, true) } }
-        if b[1] == 0 { return if b[2] != 0 || b[3] != 0 { utf16(b, false) } else { utf32(b, false) } }
-    } else if b.len() == 2 {
-        if b[0] == 0 { return utf16(b, true) }
-        if b[1] == 0 { return utf16(b, false) }
-    }
-    utf8(b)
+/// The text of an event as code points: UTF-8 only.
+fn decode(b: &[u8]) -> Result<Vec<u32>, JErr> {
+    if b.starts_with(&[0xEF, 0xBB, 0xBF]) || b.first() == Some(&0) || b.get(1) == Some(&0) { return Err(JErr::Unsure) }
+    Ok(std::str::from_utf8(b).map_err(|_| JErr::Unsure)?.chars().map(|c| c as u32).collect())
 }
 
 // --- the parser (Python's C scanner) ---------------------------------------------------------------
 
-/// `stand_in`: None on the first pass, which only finds out whether the text holds a surrogate.
-struct P<'a, 'f> { s: &'a [u32], i: usize, depth: usize, surrogates: bool, stand_in: Option<&'f mut dyn FnMut(u32) -> Option<char>> }
+struct P<'a> { s: &'a [u32], i: usize, depth: usize }
 
 fn ws(c: u32) -> bool { c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D }
 
-impl P<'_, '_> {
+impl P<'_> {
     fn skip(&mut self) { while self.i < self.s.len() && ws(self.s[self.i]) { self.i += 1 } }
     fn at(&self, lit: &str) -> bool { lit.chars().enumerate().all(|(k, c)| self.s.get(self.i + k) == Some(&(c as u32))) }
 
     fn push(&mut self, out: &mut String, c: u32) -> Result<(), JErr> {
-        if (0xD800..0xE000).contains(&c) {
-            self.surrogates = true;
-            out.push(match &mut self.stand_in { Some(f) => f(c).ok_or(JErr::Value)?, None => '\u{FFFD}' });
-        } else {
-            out.push(char::from_u32(c).unwrap());
-        }
+        out.push(char::from_u32(c).ok_or(JErr::Unsure)?);
         Ok(())
     }
 
@@ -164,7 +95,7 @@ impl P<'_, '_> {
             0x22 => { self.i += 1; Ok(V::Str(self.string()?)) }
             0x7B | 0x5B => {
                 self.depth += 1;
-                if self.depth > DEPTH { return Err(JErr::Depth) }
+                if self.depth > DEPTH { return Err(JErr::Unsure) }
                 let v = if c == 0x7B { self.object() } else { self.array() };
                 self.depth -= 1;
                 v
@@ -172,9 +103,7 @@ impl P<'_, '_> {
             _ if self.at("null") => { self.i += 4; Ok(V::Null) }
             _ if self.at("true") => { self.i += 4; Ok(V::Bool(true)) }
             _ if self.at("false") => { self.i += 5; Ok(V::Bool(false)) }
-            _ if self.at("NaN") => { self.i += 3; Ok(V::Float(f64::NAN)) }
-            _ if self.at("Infinity") => { self.i += 8; Ok(V::Float(f64::INFINITY)) }
-            _ if self.at("-Infinity") => { self.i += 9; Ok(V::Float(f64::NEG_INFINITY)) }
+            _ if self.at("NaN") || self.at("Infinity") || self.at("-Infinity") => Err(JErr::Unsure),
             _ => self.number(),
         }
     }
@@ -199,10 +128,11 @@ impl P<'_, '_> {
         }
         self.i = i;
         let text: String = self.s[start..i].iter().map(|&c| c as u8 as char).collect();
-        if float { return Ok(V::Float(text.parse().map_err(|_| JErr::Value)?)) }
-        let (neg, digits) = match text.strip_prefix('-') { Some(d) => (true, d), None => (false, text.as_str()) };
-        if digits.len() > INT_DIGITS { return Err(JErr::Value) }
-        Ok(V::Int(match text.parse::<i64>() { Ok(n) => Int::Small(n), Err(_) => Int::Big(neg, digits.to_string()) }))
+        if float {
+            let f: f64 = text.parse().map_err(|_| JErr::Value)?;
+            return if f.is_finite() { Ok(V::Float(f)) } else { Err(JErr::Unsure) };
+        }
+        Ok(V::Int(Int::Small(text.parse::<i64>().map_err(|_| JErr::Unsure)?)))
     }
 
     fn hex4(&self, at: usize) -> Result<u32, JErr> {
@@ -284,52 +214,17 @@ impl P<'_, '_> {
     }
 }
 
-fn parse_with(text: &[u32], stand_in: Option<&mut dyn FnMut(u32) -> Option<char>>) -> Result<(V, bool), JErr> {
-    let mut p = P { s: text, i: 0, depth: 0, surrogates: false, stand_in };
+/// `json.loads(b)` of an event. Its characters past U+3FFFF are noted, so that no stand-in for a
+/// file name the hook reads later is one of them.
+pub fn loads(b: &[u8]) -> Result<V, JErr> {
+    let text = decode(b)?;
+    let mut p = P { s: &text, i: 0, depth: 0 };
     p.skip();
     let v = p.value()?;
     p.skip();
     if p.i != text.len() { return Err(JErr::Value) }
-    Ok((v, p.surrogates))
-}
-
-/// Every character of the text that a stand-in could be, escapes included (a pair of escapes is one).
-fn genuine(text: &[u32]) -> HashSet<u32> {
-    let mut found: HashSet<u32> = text.iter().copied().filter(|&c| c >= 0x40000).collect();
-    let hex = |k: usize| -> Option<u32> { (0..4).try_fold(0u32, |v, j| Some(v * 16 + char::from_u32(*text.get(k + j)?)?.to_digit(16)?)) };
-    for k in 0..text.len().saturating_sub(11) {
-        if text[k] == 0x5C && text[k + 1] == 0x75 && text[k + 6] == 0x5C && text[k + 7] == 0x75 {
-            if let (Some(hi), Some(lo)) = (hex(k + 2), hex(k + 8)) {
-                if (0xD800..0xDC00).contains(&hi) && (0xDC00..0xE000).contains(&lo) { found.insert(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)); }
-            }
-        }
-    }
-    found
-}
-
-/// `json.loads(b)`. `shared`: the text's strings may be written out or used as paths (the event),
-/// so its lone surrogates get the hook's stand-ins, and its characters are noted so that no later
-/// stand-in is one of them. Otherwise (a transcript line, whose strings are only compared and
-/// counted) a surrogate gets a stand-in of its own that no character of the text is.
-pub fn loads(b: &[u8], shared: bool) -> Result<V, JErr> {
-    let text = decode(b)?;
-    let (v, surrogates) = parse_with(&text, None)?;
-    let seen = genuine(&text);
-    if shared { note(seen.iter().copied()) }
-    if !surrogates { return Ok(v) }
-    if shared { return parse_with(&text, Some(&mut try_stand_in)).map(|r| r.0) }
-    let mut own: std::collections::HashMap<u32, char> = Default::default();
-    let mut next = 0x10FFFFu32;
-    let mut local = |s: u32| -> Option<char> {
-        if let Some(&c) = own.get(&s) { return Some(c) }
-        while next >= 0x40000 {
-            let c = next;
-            next -= 1;
-            if !seen.contains(&c) && !(0xE0000..0xF0000).contains(&c) { let ch = char::from_u32(c)?; own.insert(s, ch); return Some(ch) }
-        }
-        None
-    };
-    parse_with(&text, Some(&mut local)).map(|r| r.0)
+    note(text.iter().copied().filter(|&c| c >= 0x40000));
+    Ok(v)
 }
 
 // --- writing -------------------------------------------------------------------------------------
