@@ -18,10 +18,10 @@ One observation becomes an issue anyone may read, in the repository of the plugi
 
 ## The tool
 
-Every step that writes goes through it. It needs uv and `gh` logged in to github.com.
+Every step that writes goes through it. It needs Bun and `gh` logged in to github.com.
 
 ```bash
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/feedback.py" save --plugin <name> --title "<title>" --body-file <issue.md> --entry-file <entry.md> --category <category>
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/feedback.ts" save --plugin <name> --title "<title>" --body-file <issue.md> --entry-file <entry.md> --category <category>
 ```
 
 ## Rules
@@ -30,7 +30,6 @@ sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/fee
 - **Nothing private in the issue.** It holds the problem as a generic pattern, what was expected, and the plugin, component and category. People, clients, companies, projects, quotes, paths, ids and dates stay in the entry. The tool blocks patterns; you check the meaning against `reference/privacy.md` before anything is created.
 - **A repository that is not private waits for the user.** Pass `--public-ok <code>` only after the user's OK, in this conversation, to the exact text the tool printed with that code. **Stop and wait.**
 - **One problem, one entry, one issue.**
-- **The target is the plugin the feedback is about**: never the current folder by default, never an installed copy. When no configured checkout lists the plugin, tell the user which `ATLAS_COMPOUND_REPO` line is missing and that `/atlas-compound:setup` adds it. When the target is unclear, ask.
 - **No fix here.** Capture the problem and its cause: the `improve` skill makes the change.
 - **Never open the Atlas config yourself**: the tool reads what it needs.
 

@@ -3,7 +3,7 @@
 `{SKILL_DIR}` is the `improve` skill's folder: its SKILL.md gives the path. `{TOOL}` below is the feedback tool:
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py"
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/../feedback/tools/feedback.ts"
 ```
 
 ### 1. Collect the items
@@ -48,7 +48,7 @@ git -C <checkout> worktree list
 ```
 
 - An open pull request that closes the issue (in `closedByPullRequestsReferences`, or with the line `Closes #<number>`): the change exists. Tell the user and, with the entry here, record it with `{TOOL} mark <entry> --applied --pr <link>`. Record someone else's pull request only once it is merged.
-- A branch for the issue and no pull request: it is an earlier run's only when improve's own worktree has it checked out, at `<folder>/change` in a folder `mktemp -d` made (under `${TMPDIR:-/tmp}`), with nothing staged (`git -C <worktree> diff --cached --quiet` exits 0). Go on from it in step 5. Any other matching branch or worktree, one only on the remote included, is the user's or a colleague's: show it (branch, worktree path, `git -C <worktree> status --short`) and ask whether to go on from it. **Stop and wait.** Without a yes, leave it alone and say so in the report.
+- A branch for the issue and no pull request: it is an earlier run's only when improve's own worktree has it checked out, at `<folder>/change` in a folder `mktemp -d` made, with nothing staged (`git -C <worktree> diff --cached --quiet` exits 0). Go on from it in step 5. Any other matching branch or worktree, one only on the remote included, is the user's or a colleague's: show it (branch, worktree path, `git -C <worktree> status --short`) and ask whether to go on from it. **Stop and wait.** Without a yes, leave it alone and say so in the report.
 
 ### 3. Read the repository's rules
 
@@ -115,7 +115,7 @@ Only inside the worktree:
 
 ### 7. Check the texts, push and open the pull request
 
-Commit in the worktree, in the repository's style, describing the change in public terms. A commit message holds no closing keyword (`closes`, `fixes`, `resolves` and their forms before an issue number): write `(see #<n>)`. Do not change the git identity the commits carry.
+Commit in the worktree, in the repository's style, describing the change in public terms. A commit message holds no closing keyword (`closes`, `fixes`, `resolves` and their forms before an issue number): write `(see #<n>)`. Change the git identity the commits carry only after the user's OK, when `push` blocks it.
 
 Write the pull request body to `$tmp/pr.md`, from the repository's template when it has one: what changed and why, as a generic pattern, the other files fixed for the same reason, and one line per issue it fixes:
 
@@ -138,7 +138,7 @@ The branch and the pull request leave only through the tool:
 {TOOL} pr --worktree "$work" --base "$base" --head <branch> --title "<pull request title>" --body-file "$tmp/pr.md" --entry <entry>
 ```
 
-Repeat `--entry` for every entry the pull request fixes. For an item with no entry here add `--issue <n>`, and when no item of the pull request has an entry here, pass `--repo <checkout>` in place of `--entry`. Run `pr` after `push` has said `pushed:`.
+Repeat `--entry` for every entry the pull request fixes. For an item with no entry here add `--issue <n>`, and when no item of the pull request has an entry here, pass `--repo <checkout>` in place of `--entry`.
 
 | The tool says | Do |
 | --- | --- |

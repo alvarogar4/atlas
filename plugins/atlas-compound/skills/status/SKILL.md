@@ -12,7 +12,7 @@ Read-only: never save, mark, close or file anything from here, and never open th
 ### 1. Run the list
 
 ```bash
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" list
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.ts" list
 ```
 
 Where an agent leaves `${CLAUDE_SKILL_DIR}` unfilled, use the folder this SKILL.md was loaded from. `--local` skips GitHub: the issue columns then show what the entries recorded.
@@ -36,9 +36,6 @@ Only the lines that apply:
 | Open issues without an entry here | Filed from another machine: `/atlas-compound:improve <issue link>` |
 | Issues under "Not yours" | Filed by someone else, taken only when the user names one: `/atlas-compound:improve <issue link>` |
 | Legacy entries | An older format with no issue. `/atlas-compound:improve <path>` asks before filing one |
-| GitHub could not be reached | Unlinked and closed issues are missing: run the list again when `gh` works |
-| The list may be incomplete | Older marked issues may be missing |
-| No GitHub remote | No issues for that checkout until it has one |
 | Nothing at all | `/atlas-compound:feedback <observation>` saves the first one |
 
 Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

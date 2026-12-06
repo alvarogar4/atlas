@@ -6,7 +6,7 @@ Two checks run before any text is posted: the tool's, which matches patterns, an
 
 ## The tool's check
 
-`feedback.py scrub <file>` runs it on any text. `save` runs it on the issue's title and body, `push` on every commit of an improvement, and `pr` on the pull request's title and body, each on the text exactly as it is sent. It blocks, and no flag lets an item through:
+`feedback.ts scrub <file>` runs it on any text. `save` runs it on the issue's title and body, `push` on every commit of an improvement, and `pr` on the pull request's title and body, each on the text exactly as it is sent. It blocks, and no flag lets an item through:
 
 | Rule | Blocks |
 | --- | --- |
@@ -47,6 +47,6 @@ When the generic sentence makes no sense without the private detail, say what ki
 
 ## Pull requests, commits and branches
 
-The same two checks apply to everything `improve` sends. Commits leave only through `feedback.py push`, which checks every commit to be sent (its message, the names of the files it touches and the lines it adds) and the branch name, and pushes to `origin` of that checkout: never to the default branch, never by force, with no tag and no submodule. The pull request opens only through `feedback.py pr`, which checks its title, its body (one `Closes #<n>` line per issue) and both branch names, and sends exactly that text. For a repository that is not private, each first shows what would go out, for `push` each commit's full message and every line it adds, and waits for the user's OK to exactly that.
+The same two checks apply to everything `improve` sends. Commits leave only through `feedback.ts push`, which checks every commit to be sent (its message, author and committer, file names and added lines) and the branch name, and pushes to `origin` of that checkout: never to the default branch, never by force, with no tag and no submodule. The pull request opens only through `feedback.ts pr`, which checks its title, its body (one `Closes #<n>` line per issue) and both branch names, and sends exactly that text. For a repository that is not private, each first shows what would go out, for `push` each commit's full message and every line it adds, and waits for the user's OK to exactly that.
 
 The entry's private context is for understanding the problem. It never becomes text in the change, an example, a test fixture or a comment.

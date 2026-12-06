@@ -3,10 +3,10 @@
 `{SKILL_DIR}` is the `feedback` skill's folder: its SKILL.md gives the path. `{TOOL}` below is:
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/feedback.py"
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/feedback.ts"
 ```
 
-For feedback about a repository's own files, use `--repo <path>` where a command says `--plugin <name>`. When the tool says several configured checkouts list the plugin, ask which one and pass both: `--plugin <name> --repo <that checkout>`.
+When the tool says several configured checkouts list the plugin, ask which one and pass both: `--plugin <name> --repo <that checkout>`.
 
 ### 1. Split the observation
 
@@ -16,7 +16,7 @@ Count the distinct problems in what the user said and the conversation it refers
 
 Work out the component that misbehaved (a skill, a command, an agent or a hook) and its plugin: `demo-notes:tidy-notes` is plugin `demo-notes`, skill `tidy-notes`. A plugin's component is `--plugin <name>`. A repository's own skills, instruction file or scripts are `--repo <path>`. When it is not clear, ask the user: never fall back to the current folder, and never pass an installed copy.
 
-Before you write anything, run `{TOOL} check`. It lists the configured checkouts with their plugins, their GitHub repository and whether it is private. A line with `NOT A CHECKOUT`, `MISSING` or `TRACKED` for the target, or no checkout that lists the plugin (name the missing `ATLAS_COMPOUND_REPO` line): point at `/atlas-compound:setup`, say nothing was saved, and stop.
+Before you write anything, run `{TOOL} check`. It lists the configured checkouts with their plugins, their GitHub repository and whether it is private. A line with `NOT A CHECKOUT` or `MISSING` for the target, or no checkout that lists the plugin (name the missing `ATLAS_COMPOUND_REPO` line): point at `/atlas-compound:setup`, say nothing was saved, and stop.
 
 ### 3. Gather the private context
 
@@ -25,7 +25,7 @@ For the entry only:
 - the observation, word for word, and what was being worked on;
 - the agent, the working folder (`pwd`), its git SHA (`git rev-parse --short HEAD`, or none) and the session id (Claude Code exports `CLAUDE_CODE_SESSION_ID`, otherwise write `not known`);
 - every skill loaded, agent started and command typed in this session, read from the conversation, leaving out this skill and the command that started it;
-- quotes, file names, paths, the exact output.
+- quotes, file names, paths, the exact output, with each credential as `[redacted]`.
 
 ### 4. Name the cause
 
@@ -84,10 +84,10 @@ Never run `save` again with the same texts to get past a failure: `--resume` loo
 
 **Recovery is read-only.** Read issues freely (`gh issue view`, `gh issue list`), and never close or edit one on your own.
 
-- To close one, show the exact command, such as `gh issue close <number> -R <owner/name> --reason "not planned" --comment "Duplicate of #<n>"`, and ask. **Stop and wait.**
+- To close one, write any comment to a file and run `{TOOL} scrub <file>` until it passes. Show the exact command, such as `gh issue close <number> -R <owner/name> --reason "not planned" --comment "Duplicate of #<n>"`, and ask. **Stop and wait.**
 - To change its text, never run `gh issue edit`. Write the text to a file and run `{TOOL} edit-issue --entry <entry> --issue <number> --body-file <file> [--title "<title>"]`. It checks the text (rewrite on `blocked`), prints what would be sent, and ends with `NOT EDITED: waiting for the user's OK` and a code. Show it. **Stop and wait.** On yes, run it again with `--public-ok <code>`: a file changed since then gets a new code and sends nothing. To reword a draft's issue, link it first with `{TOOL} save --resume <entry>`.
 
-When you leave a draft for later, remove the temporary folder (`rm -r <folder>`): the draft holds both texts. Keep the folder while the user may still answer, and when nothing was written, since it then holds the only copy: give the user its path.
+When you leave a draft for later, remove the temporary folder: the draft holds both texts. Keep the folder while the user may still answer, and when nothing was written, since it then holds the only copy: give the user its path.
 
 ### 8. Clean up and report
 

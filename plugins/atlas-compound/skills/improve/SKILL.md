@@ -11,14 +11,14 @@ Takes the open feedback, finds the component that caused each behavior, changes 
 
 **`{SKILL_DIR}`** in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
 
-Follow `workflows/improve.md`. What may go into a pull request, a commit or a branch name is in the `feedback` skill's `../feedback/reference/privacy.md`.
+Follow `workflows/improve.md`. What may go into a pull request, a commit or a branch name is in `../feedback/reference/privacy.md`.
 
 ## The tool
 
-The feedback tool lists the items, checks outgoing text, pushes, opens the pull request and records the result. It needs uv, git and `gh` logged in.
+The feedback tool lists the items, checks outgoing text, pushes, opens the pull request and records the result. It needs Bun, git and `gh` logged in.
 
 ```bash
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.py" list --json
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.ts" list --json
 ```
 
 ## Rules
