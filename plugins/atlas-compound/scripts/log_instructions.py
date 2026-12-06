@@ -6,7 +6,9 @@ bytes. Never a word of it. A path is written from the root of the checkout the s
 as every path. Links are followed (a GEMINI.md that links to a CLAUDE.md is hashed with the bytes
 it leads to), only a regular file is read, opened without waiting, and one file reached by two
 paths is recorded once. A link that leads to a file whose name does not end in `.md` is recorded
-by its kind and path alone: a size and a hash would fingerprint whatever it leads to. At most
+by its kind and path alone: a size and a hash would fingerprint whatever it leads to. So is a link
+that leads out of the folder that holds it: the checkout (or the session's folder) for a file in
+it, else the home folder. At most
 FILES files, and at most READ_MAX bytes of each: a longer one is recorded with its size and no
 hash.
 
@@ -184,6 +186,16 @@ def shown(path: str, root, home: str) -> str:
     return path
 
 
+def within(path: str, real: str, roots: list) -> bool:
+    """Whether what `path` leads to is read: the file itself, or a file under the first of `roots`
+    (the checkout or the session's folder, then the home folder) that holds `path`."""
+    place = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    if place == real:
+        return True
+    base = next((root + "/" for root in roots if place.startswith(root + "/")), None)
+    return base is not None and real.startswith(base)
+
+
 def found(agent: str, cwd) -> list:
     """The instruction files `agent` loads at the start of a session in `cwd`, as the record holds them."""
     lister = AGENTS.get(agent)
@@ -191,6 +203,7 @@ def found(agent: str, cwd) -> list:
         return []
     home = os.path.expanduser("~")
     root, _ = checkout(cwd)
+    roots = [real for real in map(os.path.realpath, (root or os.path.normpath(cwd), home)) if real != "/"]
     files, seen = [], set()
     for kind, path in lister(cwd, home):
         if len(files) >= FILES:
@@ -215,8 +228,8 @@ def found(agent: str, cwd) -> list:
             continue
         seen.add((info.st_dev, info.st_ino))
         entry = {"kind": kind, "path": red.place(shown(os.path.normpath(path), root, home), PATH_MAX)}
-        if not real.endswith(".md"):
-            files.append(entry)  # a link to some other file (a key named CLAUDE.md): nothing of what it leads to
+        if not real.endswith(".md") or not within(path, real, roots):
+            files.append(entry)  # a link to some other file (a key named CLAUDE.md), or out of its folder: nothing of what it leads to
             continue
         entry["bytes"] = info.st_size
         if info.st_size <= READ_MAX and len(data) == info.st_size:

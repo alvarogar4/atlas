@@ -2172,6 +2172,25 @@ def test_instructions(tmp: Path):
         (home / ".gemini" / "AGENTS.md").symlink_to(home / "key")
         check(li.found("antigravity", str(sub))[0], {"kind": "user", "path": "~/.gemini/AGENTS.md"},
               "a link to a file that is not a .md file: its kind and path only, no size and no hash of what it leads to")
+        # A link is followed within the folder that holds it (the checkout, else the session's folder, or the home
+        # folder); a link out of it is its kind and path only.
+        outside = [tmp / "instr" / "outside-1.md", tmp / "instr" / "outside-2.md"]
+        for path in outside:
+            path.write_text(f"shared text {path.name}", encoding="utf-8")
+        (home / ".gemini" / "AGENTS.md").unlink()
+        (home / ".gemini" / "AGENTS.md").symlink_to(outside[0])
+        (sub / "AGENTS.md").rename(sub / "agents-sub.md")
+        (sub / "AGENTS.md").symlink_to(outside[1])
+        (repo / "AGENTS.md").rename(repo / "agents-root.md")
+        (repo / "AGENTS.md").symlink_to("agents-root.md")
+        entries = {e["path"]: e for e in li.found("antigravity", str(sub))}
+        check((entries["~/.gemini/AGENTS.md"], entries["sub/AGENTS.md"], entries["AGENTS.md"].get("sha")),
+              ({"kind": "user", "path": "~/.gemini/AGENTS.md"}, {"kind": "project", "path": "sub/AGENTS.md"}, sha(repo / "agents-root.md")),
+              "a link out of the home folder or the checkout: its kind and path only; a link within the checkout is followed")
+        (sub / "AGENTS.md").unlink()
+        (sub / "agents-sub.md").rename(sub / "AGENTS.md")
+        (repo / "AGENTS.md").unlink()
+        (repo / "agents-root.md").rename(repo / "AGENTS.md")
         (home / ".gemini" / "AGENTS.md").unlink()
         (repo / "CLAUDE.md").unlink()
         (sub / "CLAUDE.local.md").unlink()

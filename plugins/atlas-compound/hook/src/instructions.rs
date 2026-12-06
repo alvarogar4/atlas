@@ -1,6 +1,6 @@
 //! log_instructions.py: the instruction files an agent loads by itself when a session starts.
 //! `Err(Abort)` is where Python raises an exception nothing catches: the hook logs nothing.
-use crate::paths::{dirname, expanduser, isdir, isfile, join, normpath, os, as_os};
+use crate::paths::{basename, dirname, expanduser, isdir, isfile, join, normpath, os, as_os, realpath};
 use crate::pyjson::{Dict, Int, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::decode_utf8;
@@ -176,6 +176,14 @@ fn shown(path: &str, root: Option<&str>, home: &str) -> String {
     path.to_string()
 }
 
+/// `within()`: whether what `path` leads to is read: the file itself, or a file under the first of
+/// `roots` (the checkout or the session's folder, then the home folder) that holds `path`.
+fn within(path: &str, real: &str, roots: &[String]) -> Result<bool, Abort> {
+    let place = join(&realpath(&dirname(path)).map_err(|_| Abort)?, basename(path));
+    if place == real { return Ok(true) }
+    Ok(roots.iter().map(|r| format!("{r}/")).find(|r| place.starts_with(r.as_str())).is_some_and(|base| real.starts_with(&base)))
+}
+
 /// `found()`: the instruction files `agent` loads at the start of a session in `cwd`.
 pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
     let Some(cwd) = cwd.and_then(|v| v.str()).filter(|c| c.starts_with('/')) else { return Ok(vec![]) };
@@ -185,13 +193,18 @@ pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
     };
     let home = expanduser("~");
     let (root, _) = checkout(cwd)?;
+    let mut roots = Vec::new();
+    for base in [root.clone().unwrap_or_else(|| normpath(cwd)), home.clone()] {
+        let real = realpath(&base).map_err(|_| Abort)?;
+        if real != "/" { roots.push(real) }
+    }
     let mut files = Vec::new();
     let mut seen: Vec<(u64, u64)> = Vec::new();
     use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
     for (kind, path) in lister(cwd, &home)? {
         if files.len() >= INSTR_FILES { break }
         // The file a link leads to is found first, then opened without following a link.
-        let real = crate::paths::realpath(&path).map_err(|_| Abort)?;
+        let real = realpath(&path).map_err(|_| Abort)?;
         let bytes = os(&real).map_err(|_| Abort)?;
         let Ok(fd) = openat(CWD, as_os(&bytes), OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()) else { continue };
         let Ok(st) = fstat(&fd) else { continue };
@@ -206,8 +219,8 @@ pub fn found(agent: &str, cwd: Option<&V>) -> Result<Vec<V>, Abort> {
         let mut entry = Dict::new();
         entry.insert("kind", V::Str(kind.to_string()));
         entry.insert("path", V::Str(place(&shown(&normpath(&path), root.as_deref(), &home), INSTR_PATH_MAX)));
-        // a link to some other file (a key named CLAUDE.md): nothing of what it leads to
-        if !real.ends_with(".md") { files.push(V::Dict(entry)); continue }
+        // a link to some other file (a key named CLAUDE.md), or out of its folder: nothing of what it leads to
+        if !real.ends_with(".md") || !within(&path, &real, &roots)? { files.push(V::Dict(entry)); continue }
         entry.insert("bytes", V::Int(Int::Small(size as i64)));
         if size <= INSTR_READ_MAX as u64 && data.len() as u64 == size { entry.insert("sha", V::Str(crate::sha256::hex(&data)[..16].to_string())) }
         files.push(V::Dict(entry));

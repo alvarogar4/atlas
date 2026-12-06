@@ -986,6 +986,11 @@ def test_instructions(native: Path, tmp: Path):
     (home / ".gemini" / "config" / "AGENTS.md").symlink_to(home / "missing.md")
     (home / "key").write_text("k", encoding="utf-8")
     (home / ".codex" / "AGENTS.override.md").symlink_to(home / "key")  # a link to a file that is not a .md file
+    for i, link in enumerate((home / ".gemini" / "config" / "rules" / "out.md", repo / "a b" / "AGENTS.md")):  # links out of their folder
+        (tmp / f"instr-outside-{i}.md").write_text(f"outside {i}", encoding="utf-8")
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(tmp / f"instr-outside-{i}.md")
+    (repo / "a b" / "CLAUDE.md").symlink_to("../.cursor/rules/c.md")  # and one within the checkout
     for i in range(20):
         (repo / ".claude" / "rules" / f"{'r' * 120}{i:02}.md").write_text(str(i), encoding="utf-8")
     for a in range(5):  # more folders than one walk lists: where it stops must match
