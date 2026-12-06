@@ -304,6 +304,35 @@ def erase(path):
         path.unlink(missing_ok=True)
 
 
+HOMES = ("codexhome-*", "grokhome-*")  # the Codex and Grok homes of a work area: they hold copied credentials
+# Deletes a work area's copied credentials once the harness is gone, a `kill -9` included: it waits on
+# a pipe whose only write end the harness holds, like an agent's watcher. The journal undoes the rest.
+SWEEP = """import os, shutil, sys
+from pathlib import Path
+while os.read(int(sys.argv[1]), 1):
+    pass
+for home in [home for pattern in HOMES for home in Path(sys.argv[2]).glob(pattern)]:
+    try:
+        shutil.rmtree(home) if home.is_dir() and not home.is_symlink() else home.unlink()
+    except OSError:
+        pass
+""".replace("HOMES", repr(HOMES))
+
+
+def sweeper(work):
+    """SWEEP for `work`, in a session of its own, and the write end of its pipe: closing it runs it."""
+    lifeline, held = os.pipe()
+    try:
+        proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", SWEEP, str(lifeline), str(work)], start_new_session=True,
+                                pass_fds=(lifeline,), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except BaseException:
+        os.close(held)
+        raise
+    finally:
+        os.close(lifeline)
+    return proc, held
+
+
 def move(src, dst, staging, holding=None):
     """Across disks, take the file out of circulation before copying its contents."""
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -417,12 +446,15 @@ class Journal:
         self.entries = load_json(self.path) if self.path.exists() else []
         self.work = Path(work) if work else work_dir(out)
         self.lock = threading.RLock()  # trials record their agent process from their own threads
+        self.sweep = None  # the work area's sweeper, from its entry to the undo
 
     def add(self, action, **fields):
         entry = dict(action=action, **{k: str(v) if isinstance(v, Path) else v for k, v in fields.items()})
         with self.lock:
             self.entries.append(entry)
             write_json(self.path, self.entries)
+        if action == "work" and not self.sweep:
+            self.sweep = sweeper(self.work)
         return entry
 
     def drop(self, entry):
@@ -432,7 +464,7 @@ class Journal:
 
     def homes(self):
         """The Codex and Grok homes of this run's own work area: they hold copied credentials."""
-        return [home for pattern in ("codexhome-*", "grokhome-*") for home in self.work.glob(pattern)]
+        return [home for pattern in HOMES for home in self.work.glob(pattern)]
 
     def held(self):
         """(where it was, where it is kept) for every path of the user's that this run still holds."""
@@ -464,6 +496,11 @@ class Journal:
                 erase(home)
             except OSError as exc:
                 LOG.error("CLEANUP REQUIRED: delete %s (copied credentials): %s", home, exc)
+        if self.sweep:
+            proc, held = self.sweep
+            self.sweep = None
+            os.close(held)
+            proc.wait()
         running, unknown = self.alive()
         if running or unknown:
             # Never restore files or erase folders under an agent that still works on them, and never

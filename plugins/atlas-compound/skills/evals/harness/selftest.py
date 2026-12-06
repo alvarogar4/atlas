@@ -2284,6 +2284,11 @@ def killed_run(tmp, base, env, cases, gate):
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait(timeout=15)
         check([gone(pid) for pid in children], [True, True], "killed run: its agents go with it (each one's watcher ends its group)")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and (any(work.glob("codexhome-*")) or any(work.glob("grokhome-*"))):
+            time.sleep(.05)
+        check((sorted(p.name for pattern in ("codexhome-*", "grokhome-*") for p in work.glob(pattern)), (work / "home-main").is_dir()), ([], True),
+              "killed run: the copies of the sign-ins are deleted with it, before any cleanup; the rest waits for one")
         check((agents.load_json(dead / "manifest.json")["status"], len(list(run.registry().glob("*.json"))), work.is_dir(), cases.exists()),
               ("running", 1, True, False), "killed run: everything else is still in place, and registered")
         # An agent that outlived its watcher (someone stopped the watcher): nothing is restored under it, it is not
