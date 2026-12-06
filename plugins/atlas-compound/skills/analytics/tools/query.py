@@ -640,7 +640,8 @@ def events_table(found: dict, since, work: Path, shape: bool = False) -> str:
     if not files:
         return sql
     link = work / "log"
-    link.symlink_to(found["logs"], target_is_directory=True)
+    if not link.is_symlink():  # made once: a query that runs again without the views reuses it
+        link.symlink_to(found["logs"], target_is_directory=True)
     names = ", ".join(lit(f"{link}/{machine}/{month}/{file}") for machine, month, file, _ in files)
     spec = ", ".join(f"{lit(c)}: {lit(kind)}" for c, kind in EVENTS)
     real = f"{lit(found['logs'])} || substr(filename, {len(str(link)) + 1})"
@@ -686,13 +687,28 @@ def init_sql(found: dict, rows: dict, since, work: Path, views: list = (), shape
 # throwaway DuckDB runs first, so one that fails is skipped and never stops the query.
 
 LOCK = "SET enable_external_access=false;\n.safe_mode\n"
-# DuckDB 2.0's .safe_mode locks the configuration; an older one (1.3.2) leaves it open. The first
-# check run reads the lock after LOCK, and when it is open, this line closes it for the other runs.
+# DuckDB 2.0's .safe_mode locks the configuration; an older one (1.3.2) leaves it open, and a
+# `SET lock_configuration` after a lock that holds is an error. So every query first reads the
+# lock after LOCK in a throwaway run (probe_lock), and unless it reads `true`, this line closes it
+# for every run after.
 CLOSE = []
 
 
 def lock() -> str:
     return LOCK + "".join(CLOSE)
+
+
+def probe_lock(binary: str, work: Path) -> None:
+    """Whether LOCK alone locks the configuration of this DuckDB, asked once per query, views or
+    none: `false` adds the line that closes it. No answer stops the query: nothing runs unlocked."""
+    token = "atlas-lock-" + secrets.token_hex(8)
+    out, err = check_run(binary, work, LOCK, f"SELECT {lit(token + ' ')} || CAST(current_setting('lock_configuration') AS VARCHAR);\n",
+                         "lock.sql")
+    lines = out.splitlines()
+    if f"{token} false" in lines and not CLOSE:
+        CLOSE.append("SET lock_configuration=true;\n")
+    elif f"{token} true" not in lines and f"{token} false" not in lines:
+        raise Stop(f"DuckDB could not be checked before the query, so nothing was queried: {first_line(err)}")
 RESERVED = {"main", "personal", "temp", "system", "information_schema", "pg_catalog", "memory"}  # DuckDB's schemas and catalogs, and yours
 # The names of the built-in tables (init_sql) and views (VIEWS). A view of that name in a plugin's
 # schema would change what every other view of that schema reads by the bare name: DuckDB looks
@@ -908,10 +924,11 @@ def views_sql(views: list) -> str:
     return "".join(f"CREATE SCHEMA {name(s)};\n" for s in dict.fromkeys(v["schema"] for v in views)) + "".join(map(view_sql, views))
 
 
-def check_run(binary: str, work: Path, init: str, sql: str) -> tuple:
-    """(stdout, stderr) of a throwaway DuckDB that runs `init`, then `sql` without stopping at an
-    error. One that runs past CHECK_SECONDS is stopped, with nothing on stdout: no view loads."""
-    path = work / "check.sql"
+def check_run(binary: str, work: Path, init: str, sql: str, file: str = "check.sql") -> tuple:
+    """(stdout, stderr) of a throwaway DuckDB that runs `init` (written to `file` in the work
+    folder), then `sql` without stopping at an error. One that runs past CHECK_SECONDS is stopped,
+    with nothing on stdout: no view loads."""
+    path = work / file
     path.write_text(init, encoding="utf-8")
     try:
         _, out, err = duckdb([binary, "-init", str(path), "-list", ":memory:"], sql, work, CHECK_SECONDS)
@@ -945,13 +962,10 @@ def checked_views(binary: str, work: Path, found: dict, rows: dict, since, views
         return []
     token = "atlas-views-" + secrets.token_hex(8)
     values = ", ".join(f"({k}, {lit(view['body'])})" for k, view in enumerate(views))
-    out, err = check_run(binary, work, LOCK, (
-        f"SELECT {lit('lock-' + token + ' ')} || CAST(current_setting('lock_configuration') AS VARCHAR);\n"
+    out, err = check_run(binary, work, lock(), (
         f"SELECT {lit(token)} || COALESCE(CAST(to_json(list(k ORDER BY k) FILTER (WHERE ok)) AS VARCHAR), '[]') FROM ("
         f"SELECT k, (j->>'error') = 'false' AND json_array_length(j->'statements') = 1 AS ok FROM ("
         f"SELECT k, json_serialize_sql(b) AS j FROM (VALUES {values}) t(k, b)));\n"))
-    if f"lock-{token} false" in out.splitlines() and not CLOSE:
-        CLOSE.append("SET lock_configuration=true;\n")
     parsed = tagged(out, token)
     if not isinstance(parsed, list):
         note(f"DuckDB could not check the view files, so none is loaded: {first_line(err)}")
@@ -1115,6 +1129,7 @@ def run(sql: str, output: str, since, views: bool = True, seconds: float = QUERY
         (work / "tmp").mkdir(mode=0o700)
         init = work / "init.sql"
         rows = gather(found)
+        probe_lock(binary, work)
         loaded = checked_views(binary, work, found, rows, since, view_candidates(view_places(found))) if views else []
         init.write_text(init_sql(found, rows, since, work, loaded), encoding="utf-8")
         # The SQL goes on stdin: as an argument, SQL that looks like an option would be read as one.

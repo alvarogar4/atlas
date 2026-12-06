@@ -1782,6 +1782,7 @@ def test_view_real_init(tmp: Path):
     DuckDB whose .safe_mode leaves the configuration open (DuckDB 1.3.2; here a lock without it)
     gets it closed before any view is made."""
     world = view_world(tmp, "view-real-init", {"demo": {"a.sql": "CREATE VIEW fine AS SELECT 1 AS one;\n"}})
+    Log(world.data, "laptop").add(time.time(), claude("r1", "UserPromptSubmit", "/w", prompt="x"))  # a log to load: the rerun loads it again
     patch = ("import sys; sys.path.insert(0, sys.argv[1]); import query\n"
              "real = query.checked_views\n"
              "query.checked_views = lambda *a: real(*a) + [dict(schema='demo', name='broken', body='SELECT no_such_column FROM events', where='x')]\n"
@@ -1790,7 +1791,8 @@ def test_view_real_init(tmp: Path):
     run = lambda sql: subprocess.run([sys.executable, "-I", "-c", patch, str(HERE), sql], env=world.env(), capture_output=True,
                                      text=True, timeout=120, cwd=world.root)
     done = run("SELECT count(*) AS n FROM events")
-    check((done.returncode, json.loads(done.stdout or "null")), (0, [{"n": 0}]), "a view that fails in the real init: the query still answers")
+    check((done.returncode, json.loads(done.stdout or "null"), "Traceback" in done.stderr), (0, [{"n": 1}], False),
+          "a view that fails in the real init: the query still answers, over the log it loaded")
     lines = view_lines(done)
     check((len(lines), lines[0].startswith("query.sh: views: the views could not be made over the loaded rows, so this query ran without them"),
            "no_such_column" in lines[0]), (1, True, True), "one line says the views were left out, with DuckDB's reason")
@@ -1810,6 +1812,15 @@ def test_view_real_init(tmp: Path):
                           env=world2.env(), capture_output=True, text=True, timeout=120, cwd=world2.root)
     check((done.returncode, json.loads(done.stdout or "null")), (0, [{"one": 1, "locked": True}]),
           "a configuration the lock left open is closed before the views are made")
+    for flags, title in (([], "lock-no-views"), (["--no-views"], "lock-views-off")):
+        world3 = World(tmp, title)
+        done = subprocess.run([sys.executable, "-I", "-c", opened.replace("['--json', ", f"[*{flags!r}, '--json', "), str(HERE),
+                               "SELECT current_setting('lock_configuration') AS locked"],
+                              env=world3.env(), capture_output=True, text=True, timeout=120, cwd=world3.root)
+        check((done.returncode, json.loads(done.stdout or "null")), (0, [{"locked": True}]),
+              f"with no view to load ({' '.join(flags) or 'no view file'}), a configuration the lock left open is closed too")
+        check(world3.rows("SELECT current_setting('lock_configuration') AS locked"), [{"locked": True}],
+              f"and the real lock holds with no view to load ({title})")
 
 
 def test_since_local(tmp: Path):
@@ -1846,6 +1857,15 @@ def test_view_deadline(tmp: Path):
           "the built-in tables answer when the check of the views runs out of time")
     check(view_lines(done), ["query.sh: views: DuckDB could not check the view files, so none is loaded: the check took over 1 second(s)"],
           "one line says why no view is loaded")
+    fake.write_text(f'#!/bin/sh\ncase "$*" in *lock.sql*) exec sleep 30 ;; esac\nexec {shutil.which("duckdb")} "$@"\n', encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import query; query.CHECK_SECONDS = 1\n"
+                           "try:\n    sys.exit(query.main(['--json', 'SELECT count(*) AS n FROM events']))\n"
+                           "except query.Stop as exc:\n    sys.exit(print(exc, file=sys.stderr) or exc.status)", str(HERE)],
+                          env=world.env(path=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"), capture_output=True, text=True,
+                          timeout=120, cwd=world.root)
+    check((done.returncode, done.stdout, done.stderr.strip()),
+          (2, "", "DuckDB could not be checked before the query, so nothing was queried: the check took over 1 second(s)"),
+          "a lock check that gets no answer stops the query with one line: nothing runs unlocked")
 
 
 def main(argv: list):
