@@ -227,7 +227,7 @@ def main():
                          "## What I expected\n\nNested items stay under their parent.\n\n## Where\n\n"
                          "Plugin `alpha`, skill `tidy`. Category: missing-check.\n")
         private.write_text(f"# Sorting drops nested items\n\n## Observation\n\n> it ate my sub-items in {home_path}/list.md\n\n"
-                           f"## Session\n\n- Agent: Claude Code\n- Working folder: {tmp}/clients/zenith\n- Git SHA: abc1234\n"
+                           f"## Session\n\n- Agent: Claude Code\n- Working folder: {tmp}/clients/zenith\n- Git SHA: abc1234\n- Ran: mysql -p Hunter2-Q7\n"
                            "- Session id: not known\n\n## Analysis\n\nThe step says sort and says nothing about nesting.\n")
         base = ("save", "--plugin", "alpha", "--body-file", str(issue), "--entry-file", str(private))
         private_root = tmp / "state/atlas/compound/repos"
@@ -402,6 +402,7 @@ def main():
               "the issue: one marker, the entry's (a pasted one is taken out), not the machine, nothing from the entry")
         check((home_path in kept, "Nested items stay" in body, fb.MARKER in body, filed["repo"]), (True, True, False, slug),
               "the entry keeps the private text and the issue text")
+        check(("Hunter2" in entry.read_text(), "mysql -p [redacted]" in kept), (False, True), "the entry keeps a credential redacted")
         check([c for c in calls() if not named(c)], [], "every gh call names the repository")
         check([" ".join(c[:2]) for c in calls()], ["repo view", "issue create"], "gh: visibility, then create")
         check(sorted(p.name for p in entry.parent.iterdir() if p != entry), [], "nothing but the entry is left in the folder")

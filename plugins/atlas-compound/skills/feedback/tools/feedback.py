@@ -63,6 +63,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
+import redact
 
 MARKER = "atlas-compound-feedback"
 MARKER_RE = re.compile(r"<!--\s*" + MARKER + r":\s*([0-9a-f]{8})\s*-->")
@@ -337,7 +338,7 @@ def one_line(text: str) -> bool:
 def render_entry(meta: dict, private: str, issue_body: str) -> str:
     keys = [k for k in FIELDS if meta.get(k) not in (None, "")] + sorted(k for k in meta if k not in FIELDS)
     head = "\n".join(f"{k}: {encode(meta[k])}" for k in keys)
-    return (f"---\n{head}\n---\n\n{private.strip()}\n\n## Issue as filed\n\n{BODY_BEGIN}\n{issue_body.strip()}\n"
+    return (f"---\n{head}\n---\n\n{redact.redact(private.strip())}\n\n## Issue as filed\n\n{BODY_BEGIN}\n{issue_body.strip()}\n"
             f"{BODY_END}\n")
 
 
