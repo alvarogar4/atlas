@@ -35,6 +35,7 @@ The inventory reads these and nothing else. A path with no file is skipped witho
 - **`MEMORY.md`**: the documentation says the first 200 lines or 25KB load and the rest is dropped. The inventory counts whole lines and reads 25KB as 25,000 bytes, the stricter reading, so it never calls a line loaded that is not. The documentation does not say where inside a line the byte limit cuts, so the line it falls in counts as loading in part at most. An entry is marked `yes` when all its lines load, `partly` when it crosses either limit, and `no` when it starts past it.
 - **Instruction files**: the documentation advises under 200 lines per file, and says longer files are followed less well. A file over 4 MiB is skipped by Claude Code, and the inventory does not read one either.
 - **Subagents** do not get the main conversation's memory (a fork of the conversation does). A rule that a subagent needs does not belong in memory.
+- **Backups**: `backup.py save --expect absent` records that it is about to create a file, then creates it. When it is killed in between and another program creates an empty file at that path before the next save of it, that save takes the empty file as its own: it records it as new, and `undo` then prints an `rm` for it. Read the `undo` commands before you run them.
 
 ## The current project's memory
 
@@ -61,6 +62,7 @@ An organization's managed instruction file is not reviewed: the user cannot chan
 - Session transcripts. They sit in each project's folder, next to its `memory/` folder. The inventory lists project names only and enters nothing but `memory/`.
 - Settings files and `.env` files. A memory folder moved by a setting is found by asking the user.
 - Neither is read when `--file` names one, or when a link named like a rule leads to one: the first is reported as `refused`, the second as `skipped-link`.
+- `tools/backup.py` neither copies nor compares one either, named by its own path or reached through a link.
 - Any file that an entry merely mentions. For a path under the home folder or next to the file, the inventory looks up whether it exists, and opens nothing.
 
 ## What the inventory prints
@@ -71,7 +73,7 @@ An id is a letter for the kind of file (`m` memory, `i` instructions, `r` rules)
 
 An entry names at most 20 others as the same (`same`) and 20 as nearly the same (`similar`). Further copies are counted in `same_more`.
 
-A value shaped like a secret is replaced in every field the inventory prints, paths and headings included: a private key block, a token of a known service, credentials inside a URL, what follows `Bearer`, and the value of an assignment whose name holds `password`, `passphrase`, `secret`, `token`, `pass`, `pwd`, `authorization` or a key word such as `api_key` (`DB_PASSWORD=...`, `password: ...`). The whole value goes, whatever it looks like, so a line that only says where a secret is kept is flagged too. The inventory reports the file and the line. The check knows these shapes only, and a password in a plain sentence is not one of them: read for secrets yourself as well.
+A value shaped like a secret is replaced in every field the inventory prints, paths included: a private key block, a token of a known service, credentials inside a URL, what follows `Bearer`, the value of an assignment whose name holds `password`, `passphrase`, `secret`, `token`, `pass`, `pwd`, `authorization`, `contraseña` or a key word such as `api_key` (`DB_PASSWORD=...`, `password: ...`), and a password given as a flag (`--password VALUE`, mysql's `-pVALUE`, `sshpass -p VALUE`). The whole value goes, whatever it looks like, so a line that only says where a secret is kept is flagged too. A section (the headings an entry sits under) or a frontmatter value that holds one is withheld whole, as `[secret removed]`: a mask can miss the words after a value. The inventory reports the file and the line. The check knows these shapes only, and a password in a plain sentence is not one of them: read for secrets yourself as well.
 
 | Finding | Meaning |
 | --- | --- |

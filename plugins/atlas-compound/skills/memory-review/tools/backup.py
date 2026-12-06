@@ -25,7 +25,8 @@ With `--expect`, `save` copies nothing unless the file is the one that was appro
 copies have that sha256, or, for `absent`, no file is there. Then it creates the file itself,
 empty, private (mode 600) and exclusively, so that nothing another program put there in between is
 overwritten. It records that it is about to create it first: a save killed between the create and
-its record is finished by the next `save` of that file, which takes the empty file as its own.
+its record is finished by the next `save` of that file, which takes the empty file as its own
+(an empty file another program made there in that moment too: a known limit).
 
 `diff` prints what changed in a file since its last `save`: the changed lines only, with no line
 around them, every value that looks like a secret removed, and the file's sha256 as it is now.
@@ -36,6 +37,9 @@ recorded, nothing is compared.
 `undo` prints one shell command per file of the run and runs none: `cp` of the first copy over the
 file and then `chmod` to the mode it had, or `rm` for a file the run created. Every path is quoted
 for the shell. A file whose copy no longer matches the manifest gets no command.
+
+A session transcript, a settings file or a .env file is never copied or compared, as the inventory
+never reads one: by its own path or through a link.
 
 Every line this tool prints passes the inventory's masking first.
 
@@ -262,8 +266,13 @@ def _note(run: Path, record: dict):
 
 
 def _paths(path: Path) -> tuple:
+    """(the path as given, made absolute; the real file; the words that say how it was reached).
+    A session transcript, a settings file or a .env file, by either path, is refused: the
+    inventory never reads one, and this tool never copies or compares one."""
     given = Path(os.path.abspath(path.expanduser()))
     real = Path(os.path.realpath(given))
+    if inventory.NEVER.search(str(given)) or inventory.NEVER.search(str(real)):
+        raise BackupError(f"{given} is a session transcript, a settings file or a .env file: never copied or compared")
     return given, real, f" (reached through {given})" if real != given else ""
 
 

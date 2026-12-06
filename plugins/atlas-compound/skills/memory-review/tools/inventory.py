@@ -36,8 +36,8 @@ its own text, so it stays the same until that entry, its heading or its file's p
 that get the same digits are numbered (x, x-2) and marked (`repeats`), because the numbers move up
 when a copy before them goes. The JSON carries a sha256 of each file's content.
 A value that looks like a secret is never printed, in any field: the output names the file and the
-line, and a line that holds one is never quoted (a mask can miss part of a value). A quote and a
-section write the home folder as ~.
+line, and a line that holds one is never quoted (a mask can miss part of a value); a section or a
+frontmatter value that holds one is withheld whole. A quote and a section write the home folder as ~.
 
 Never read: session transcripts, settings files and .env files (also when --file names one), anything
 a file merely mentions (for a path under the home folder or next to the file, only whether it exists
@@ -103,9 +103,16 @@ KEY_BLOCK = re.compile(KEY_BEGIN.pattern + r".*?(?:" + KEY_END.pattern + r"|\Z)"
 # A credential assignment: a name that holds one of these words as a part (DB_PASSWORD, PGPASSWORD,
 # aws_secret_access_key, apiKey, pass), then = or :, then a value. The whole value goes, whatever it
 # looks like: after = up to the next space, after : to the end of the line, in quotes the quoted text.
-CREDENTIAL = re.compile(r"(?i)(?:^|[_.-])(?:[a-z0-9]*(?:password|passwd|passphrase|pwd|secret|token|authorization"
+CREDENTIAL = re.compile(r"(?i)(?:^|[_.-])(?:[a-z0-9]*(?:password|passwd|passphrase|pwd|secret|token|authorization|contrase[ñn]a"
                         r"|(?:api|access|private|secret)[_-]?key)|pass)(?=$|[_.-])")
-ASSIGN = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{2,80})[\"'`*]{0,3}[ \t]*(?:(={1,3}>?)|:[ \t]*\*{0,2})[ \t]*")
+ASSIGN = re.compile(r"(?<![\w.-])([\w.-]{2,80})[\"'`*]{0,3}[ \t]*(?:(={1,3}>?)|:[ \t]*\*{0,2})[ \t]*")
+# A password given to a command as a flag: `--password VALUE` (or --passwd, --pass), mysql's
+# `-pVALUE` written against the flag (a lone `-p` asks for it), `sshpass -p VALUE`. The value goes:
+# a quoted one whole, else up to the next space.
+_VALUE = r"(?!-|" + re.escape(MASK) + r")(\"[^\"\n]*\"?|'[^'\n]*'?|\S+)"
+FLAG = re.compile(r"(?<![\w-])--(?i:password|passwd|pass)[ \t]+" + _VALUE
+                  + r"|(?<![\w-])(?:mysql|mysqldump|mysqladmin|mariadb)[ \t][^\n]*?(?<=[ \t])-p(?=[^\s-])" + _VALUE
+                  + r"|(?<![\w-])sshpass[ \t][^\n]*?(?<=[ \t])-p[ \t]*" + _VALUE)
 
 
 def _close(text: str, start: int, stop: int) -> int:
@@ -143,6 +150,11 @@ def _assigned(text: str) -> str:
     return "".join(out) + text[pos:]
 
 
+def _flag(m) -> str:
+    group = next(g for g in (1, 2, 3) if m.group(g) is not None)
+    return m.string[m.start():m.start(group)] + MASK + m.string[m.end(group):m.end()]
+
+
 def _url(m) -> str:
     group = 1 if m.group(1) else 2
     return m.string[m.start():m.start(group)] + MASK + m.string[m.end(group):m.end()]
@@ -151,6 +163,7 @@ def _url(m) -> str:
 SHAPES = (
     ("a private key", lambda text: KEY_BLOCK.sub(MASK, text)),
     ("a password or key written out", _assigned),
+    ("a password given as a flag", lambda text: FLAG.sub(_flag, text)),
     ("credentials in a URL", lambda text: URL_PASSWORD.sub(_url, text)),
     ("a token", lambda text: BEARER.sub(lambda m: m.group(0).replace(m.group(1), MASK), TOKEN.sub(MASK, text))),
 )
@@ -496,8 +509,9 @@ class Inventory:
         lines = [raw.decode("utf-8", errors="replace") for raw in data.splitlines()]
         record["bytes"], record["lines"], record["sha256"] = len(data), len(lines), hashlib.sha256(data).hexdigest()
         front, body = frontmatter(lines)
-        if front:
-            record["frontmatter"] = {k: v for k, v in front.items() if k in ("name", "description", "type", "modified", "paths", "trigger")}
+        if front:  # a value that holds what looks like a secret is withheld whole: a mask can miss part of it
+            record["frontmatter"] = {k: MASK if secret_kinds(v) else v for k, v in front.items()
+                                     if k in ("name", "description", "type", "modified", "paths", "trigger")}
         if record["kind"] == "rules" and "paths" in front:
             record["loads"], record["_every"] = "when a file that matches its `paths` is read", False
         part = None
@@ -534,7 +548,8 @@ class Inventory:
             line_no = e["start"] + at + 1
             quote = MASK if line_no in key_body or line_no in secrets else tilde(mask(" ".join(MARKER.sub("", text[at]).split())))
             entry = {"id": base if self._ids[base] == 1 else f"{base}-{self._ids[base]}",
-                     "line": e["start"] + 1, "end": e["end"] + 1, "kind": e["kind"], "section": tilde(e["section"]),
+                     "line": e["start"] + 1, "end": e["end"] + 1, "kind": e["kind"],
+                     "section": MASK if secret_kinds(e["section"]) else tilde(e["section"]),
                      "quote": quote if len(quote) <= QUOTE else quote[:QUOTE - 1].rstrip() + "…",
                      "_norm": norm, "_file": record["path"], "_base": base}
             if part is not None:

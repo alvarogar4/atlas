@@ -56,11 +56,16 @@ SHAPES = [
     ("gl" + "pat-" + "x1Y2z3A4b5C6d7E8f9G0", "x1Y2z3A4b5C6d7E8f9G0"),
     ("np" + "m_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"),
     ("my_" + TOKEN.replace("a1B2", "c3D4"), "c3D4" * 9),
+    ("mysql -u shop -p" + "myPw" + "Value7 shopdb", "myPw" + "Value7"),
+    ("sshpass -p " + "sshPw" + "Value8 ssh deploy@box", "sshPw" + "Value8"),
+    ("deploy --password " + "flagPw" + "Value9 --verbose", "flagPw" + "Value9"),
+    ("Contraseña: " + "claveSe" + "creta10", "claveSe" + "creta10"),
 ]
 # Lines that hold no secret: they must be printed as they are, and not flagged.
 PLAIN = ["max_tokens: 4096", "The tokenizer: fast", "passed: 3 of 3", "secretary: the person who takes notes", "bypass=true",
          "the token is read from ATLAS_SHOP_TOKEN", "Token usage: keep it low", "see https://example.invalid:8080/docs@v2",
-         "Bearer tokens expire after an hour"]
+         "Bearer tokens expire after an hour", "mysql -p shopdb asks for the password", "mysql -h db -P3306 shopdb",
+         "sshpass reads it with -f", "the --pass-through mode"]
 
 
 def check(actual, expected, label):
@@ -373,8 +378,8 @@ def test_secrets(at: dict, result: dict):
     check(findings(result, "secret"), [("~/.claude/CLAUDE.md", GLOBAL.splitlines().index(f"- The staging key is {TOKEN} for now.") + 1),
                                        (f"~/.claude/projects/{name}/memory/feedback_checks.md", 3)], "a secret is named by file and line")
     check([e.get("secret") for e in files["~/.claude/CLAUDE.md"]["entries"]].count(True), 1, "the entry that holds it is flagged")
-    check(files[f"~/.claude/projects/{name}/memory/feedback_checks.md"]["frontmatter"]["description"],
-          f"Run the checks first (the old password was password={inv.MASK}", "frontmatter is masked too, to the end of the value")
+    check(files[f"~/.claude/projects/{name}/memory/feedback_checks.md"]["frontmatter"]["description"], inv.MASK,
+          "a frontmatter value that holds a secret is withheld whole")
 
     # What the mask does to one line, shape by shape.
     for line, expected in (
@@ -386,7 +391,11 @@ def test_secrets(at: dict, result: dict):
             ("'client_secret' => 'abc',", f"'client_secret' => '{inv.MASK}',"),
             ("api_key: see the vault item named shop", f"api_key: {inv.MASK}"),
             ("postgres://shop:pw@db.example.invalid/x", f"postgres://shop:{inv.MASK}@db.example.invalid/x"),
-            ("PASSWORD=", "PASSWORD=")):
+            ("PASSWORD=", "PASSWORD="),
+            ("mysql -u root -pS3cr3t db", f"mysql -u root -p{inv.MASK} db"),
+            ("sshpass -pS3cr3t ssh box", f"sshpass -p{inv.MASK} ssh box"),
+            ('run --password "two words" now', f"run --password {inv.MASK} now"),
+            ("contraseña=abc def", f"contraseña={inv.MASK} def")):
         check(inv.mask(line), expected, f"mask: {expected}")
     for line in PLAIN:
         check((inv.mask(line), inv.secret_kinds(line)), (line, []), f"not a secret: {line}")
@@ -398,12 +407,13 @@ def test_secrets(at: dict, result: dict):
     body += f"- {('A long line that reaches the place where a quote is cut, ' * 2)[:100]}{TOKEN.replace('a1B2', 'g7H8')}\n"     # the cut falls inside the token
     body += f"- The deploy key: {KEY_LINE}\n{KEY_BODY[0]}\n\n{KEY_BODY[1]}\n{KEY_END}\n"
     body += "- The vault password: `~/fixture-" + "only-vault`\n"           # a path that is a password's value
-    body += f"\n## Staging, password={PASSWORD}x\n\n- See [the note](notes/{named}.md) and `~/keys/{named}`.\n"
-    write(folder / "shapes.md", "---\nname: Shapes\ndescription: token=" + "frontMatter" + "Value1\n---\n" + body)
+    body += f"\n## Staging, password={PASSWORD}x and " + "headingTail" + "Word3\n\n- See [the note](notes/{named}.md) and `~/keys/{named}`.\n"
+    write(folder / "shapes.md", "---\nname: Shapes\ndescription: token=" + "frontMatter" + "Value1 frontMatter" + "Tail2\n---\n" + body)
     write(folder / f"{named}.md", "- A file whose name is a token.\n")
     write(folder / f"real-{named}/target.md", "- Reached through a link.\n")
     os.symlink(folder / f"real-{named}/target.md", folder / "alias.md")
-    values = [value for _, value in SHAPES] + list(KEY_BODY) + [named, PASSWORD + "x", "frontMatter" + "Value1", "g7H8g7H8", "fixture-" + "only-vault"]
+    values = [value for _, value in SHAPES] + list(KEY_BODY) + [named, PASSWORD + "x", "frontMatter" + "Value1", "g7H8g7H8", "fixture-" + "only-vault",
+                                                                  "frontMatter" + "Tail2", "headingTail" + "Word3"]
     data, _, _ = collect(files=[str(folder)], only=True)
     args = ("--only", "--file", str(folder))
     forms = {"JSON": json.dumps(data, ensure_ascii=False), "table": inv.table(data), "table with entries": inv.table(data, entries=True),
@@ -420,10 +430,10 @@ def test_secrets(at: dict, result: dict):
     quotes = [e["quote"] for e in shapes["entries"]]
     check([q for q in quotes if q in PLAIN], PLAIN, "plain lines are quoted as they are")
     check(quotes[quotes.index(PLAIN[-1]) + 2:quotes.index(PLAIN[-1]) + 4], [inv.MASK, inv.MASK], "a key block: its first line and a line in its middle, never quoted")
-    check(shapes["frontmatter"]["description"], f"token={inv.MASK}", "frontmatter")
+    check(shapes["frontmatter"]["description"], inv.MASK, "frontmatter: withheld whole, the words after the value too")
     last = shapes["entries"][-1]
-    check((last["section"], "refs" in last), (f"Staging, password={inv.MASK}", False),
-          "a section is masked, and a path that holds what looks like a secret is not listed at all")
+    check((last["section"], "refs" in last), (inv.MASK, False),
+          "a section that holds a secret is withheld whole, and a path that holds what looks like a secret is not listed at all")
     vault = next(e for e in shapes["entries"] if e["line"] == lines.index("- The vault password: `~/fixture-" + "only-vault`") + 1)
     check((vault["quote"], "refs" in vault, findings(data, "dead-path")), (inv.MASK, False, []),
           "a path that is a password's value is neither quoted, nor a reference, nor a dead path")
@@ -908,6 +918,18 @@ def test_backup(at: dict):
           ("box-a", "saved", str(source), str(copy), hashlib.sha256(before[0]).hexdigest(), "0640", "Z"), "the manifest line, with the file's own mode")
     check(stat.S_IMODE((run / "manifest.jsonl").stat().st_mode), 0o600, "the manifest is private")
     check(list((run / "tmp").iterdir()), [], "nothing is left under the temporary name")
+    # What the inventory never reads, this tool never copies or compares: by its own name or through a link.
+    canary = "envPw" + "Canary11"
+    env_file = write(home / "shop-secrets/.env", f"DB_PASSWORD={canary}\n")
+    linked = home / ".claude/rules/linked-env.md"
+    os.symlink(env_file, linked)
+    for target in (env_file, linked, write(home / ".claude/settings.json", "{}\n"), write(home / "shop-secrets/a.jsonl", "{}\n")):
+        for command in ("save", "diff"):
+            out = cli("backup.py", command, str(run), str(target))
+            check((out.returncode, "never copied or compared" in out.stderr, canary in out.stdout + out.stderr),
+                  (1, True, False), f"{command} refuses {target.name}, and prints none of it")
+    check(sorted(p.name for p in (run / "files").rglob("*") if p.is_file()), [source.name], "and nothing of them is copied")
+    linked.unlink()
 
     # The first copy is the state before the run: a second save never replaces it.
     source.write_text("- Changed during the run.\n", encoding="utf-8")
@@ -1334,7 +1356,8 @@ def test_leaks(at: dict):
         a, b = word(8), word(9)
         form = [f'password: "{a}\\"{b}"', f"api_key = '{a}\\'{b}'", f'"token": "{a}\\\\\\"{b}"', f"DB_PASSWORD={a}{b}",
                 f"Authorization: Bearer {a}{b}", f"https://deploy:{a}{b}@example.invalid/x", f"ghp_{a}{b}{word(19)}",
-                f"secret: `{a}\\`{b}`", f"PGPASSWORD='{a} {b}'", f"client_secret = \"{a}\\\"{b}\""][n % 10]
+                f"secret: `{a}\\`{b}`", f"PGPASSWORD='{a} {b}'", f"client_secret = \"{a}\\\"{b}\"",
+                f"mysql -u shop -p{a}{b} shopdb", f"sshpass -p {a}{b} ssh box", f"Contraseña: {a} {b}"][n % 13]
         secrets += [a, b]
         lines.append(f"- Note {n}: {form} for the staging box.")
     machine_words = [w for w in {getpass.getuser(), socket.gethostname().split(".")[0]} if len(w) >= 3]
