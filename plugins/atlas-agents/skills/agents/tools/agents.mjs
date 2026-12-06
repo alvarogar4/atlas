@@ -91,8 +91,8 @@ async function reap(pgid) {
   if (!gone()) { try { process.kill(-pgid, "SIGKILL"); } catch {} }
 }
 
-// On macOS a read-only job runs inside a sandbox that lets it write only temp folders and the agent's own state
-// folders, never the repository, whatever the agent's own settings, hooks or servers would allow. The repository
+// On macOS a read-only job runs inside a sandbox that lets it write only temp folders and the agent's own transcripts,
+// logs and login, never the repository, whatever the agent's own settings, hooks or servers would allow. The repository
 // covers the working tree, every worktree, its git folders, and the jobs folder. Codex is left out: it runs its
 // commands in its own macOS sandbox, which cannot start inside another one.
 function readOnlyBox(cwd, state = []) {
@@ -104,11 +104,16 @@ function readOnlyBox(cwd, state = []) {
   const home = fs.realpathSync(os.homedir());
   if (repo.some((p) => home === p || home.startsWith(`${p}/`))) throw new Error("a read-only run cannot sandbox a repository that holds your home folder: run it from another folder");
   const paths = [...new Set([...repo, path.join(home, ".local/state/atlas-agents")])];
-  const writable = [...new Set(["/dev", "/private/tmp", "/private/var/tmp", "/private/var/folders", path.join(home, "Library/Keychains"),
-    ...state.flatMap((p) => [p, fs.existsSync(p) ? fs.realpathSync(p) : p])])];
+  // A path ending in / is a folder: its prefix rule then matches what is inside it, never a sibling that shares its name.
+  const real = (p) => { const q = p.replace(/\/$/, ""); return fs.existsSync(q) ? fs.realpathSync(q) + p.slice(q.length) : p; };
+  const own = [...new Set(state.flatMap((p) => [p, real(p)]))];
+  const kept = own.find((p) => paths.some((d) => p.startsWith(`${d}/`)));
+  if (kept) throw new Error(`a read-only run cannot sandbox an agent that keeps ${kept} inside the repository`);
+  const writable = [...new Set(["/dev/", "/private/tmp/", "/private/var/tmp/", "/private/var/folders/", `${home}/Library/Keychains/`, ...own])];
   if ([...paths, ...writable].some((p) => /["\\]/.test(p))) throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
+  const allow = (p) => (p.endsWith("/") ? `(literal "${p.slice(0, -1)}") (prefix "${p}")` : `(prefix "${p}")`);
   // The last matching rule wins, so the repository stays closed even where it sits in a temp folder.
-  return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write*)(allow file-write* ${writable.map((p) => `(prefix "${p}")`).join(" ")})` +
+  return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write*)(allow file-write* ${writable.map(allow).join(" ")})` +
     `(deny file-write* ${paths.map((p) => `(subpath "${p}")`).join(" ")})`];
 }
 
@@ -155,7 +160,7 @@ async function launch(cmd, opts, rest) {
   if (opts.model && agents.length > 1) fail("--model takes one agent: run them one at a time, or set the model in each agent's own config");
   const timeout = Number(opts.timeout ?? 90);
   if (!(timeout > 0)) fail("--timeout takes minutes, a number above 0");
-  if (!opts.write && agents.some((a) => a !== "codex")) readOnlyBox(cwd); // refuses before any job is written
+  if (!opts.write && agents.some((a) => a !== "codex")) readOnlyBox(cwd, agents.filter((a) => a !== "codex").flatMap((a) => AGENTS[a].state())); // refuses before any job is written
   const dir = storeDir(cwd);
   prune(dir);
   const batch = crypto.randomBytes(3).toString("hex");
@@ -169,8 +174,10 @@ async function launch(cmd, opts, rest) {
     if (prompt.trimStart().startsWith("/")) prompt = `Task:\n${prompt}`; // so no agent reads it as a slash command
     for (const agent of agents) {
       let resume = opts.resume;
-      if (opts["resume-last"]) resume = listJobs(dir).find((j) => j.agent === agent && j.kind === "task" && j.result?.sessionId)?.result.sessionId
-        ?? fail(`no earlier ${agent} task in this workspace to resume`);
+      // Off macOS, Grok resumes a session only in the sandbox mode it started in.
+      const fits = (j) => agent !== "grok" || process.platform === "darwin" || Boolean(j.request.write) === Boolean(opts.write);
+      if (opts["resume-last"]) resume = listJobs(dir).find((j) => j.agent === agent && j.kind === "task" && j.result?.sessionId && j.error?.kind !== "sandbox" && fits(j))
+        ?.result.sessionId ?? fail(`no earlier ${agent} task in this workspace to resume${fits({ request: { write: !opts.write } }) ? "" : " with this --write setting"}`);
       requests.push({ agent, prompt, write: Boolean(opts.write), resume });
     }
   } else {
@@ -231,10 +238,12 @@ async function worker(dir, id) {
   let child = null, timedOut = false, signalled = false, spawnError = null;
   process.on("SIGTERM", () => { signalled = true; if (child) reap(child.pid); });
   if (ended(dir, id)) return;
-  const version = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
   const box = !job.request.write && job.agent !== "codex" ? readOnlyBox(job.cwd, a.state()) : null;
+  const boxed = (args) => [...(box ?? []), bin, ...args];
+  const [probe, ...probeArgs] = boxed(["--version"]);
+  const version = spawnSync(probe, probeArgs, { encoding: "utf8", timeout: 20000 });
   const cmd = a.command({ ...r, boxed: Boolean(box) });
-  const argv = [...(box ?? []), bin, ...cmd.args];
+  const argv = boxed(cmd.args);
   Object.assign(job, { status: "running", pid: process.pid, started: new Date().toISOString(), version: (version.stdout || "").trim().split("\n")[0],
     argv: argv.map((x) => (r.prompt && x.endsWith(r.prompt) ? "<prompt>" : x)) });
   writeJob(dir, job);
@@ -242,10 +251,15 @@ async function worker(dir, id) {
 
   const log = fs.openSync(file(dir, id, "log"), "a");
   child = spawn(argv[0], argv.slice(1), { cwd: job.cwd, detached: true, stdio: [cmd.stdin == null ? "ignore" : "pipe", "pipe", "pipe"] });
-  let out = "", err = "";
+  let out = "", err = "", unsandboxed = false;
+  // Grok warns and carries on when its own sandbox cannot be applied: the job stops there.
+  const ownBox = job.agent === "grok" && !job.request.write && !box;
   child.on("error", (e) => { spawnError = e; });
   child.stdout.on("data", (d) => { out += d; fs.writeSync(log, d); });
-  child.stderr.on("data", (d) => { err += d; fs.writeSync(log, d); });
+  child.stderr.on("data", (d) => {
+    err += d; fs.writeSync(log, d);
+    if (ownBox && !unsandboxed && /sandbox could not be applied/i.test(err)) { unsandboxed = true; reap(child.pid); }
+  });
   if (cmd.stdin != null) { child.stdin.on("error", () => {}); child.stdin.end(cmd.stdin); }
   const timer = setTimeout(() => { timedOut = true; reap(child.pid); }, job.timeout * 60000);
   const poll = setInterval(() => { if (ended(dir, id)) reap(child.pid); }, 1000);
@@ -269,7 +283,7 @@ async function worker(dir, id) {
   if (spawnError) error = { kind: "missing", message: `${bin} could not start: ${spawnError.message}` };
   else if (timedOut) error = { kind: "timeout", message: `stopped after ${job.timeout} minutes` };
   else if (signalled) error = { kind: "stopped", message: "the worker was stopped by a signal" };
-  else if (!job.request.write && /sandbox could not be applied/i.test(err)) error = { kind: "sandbox", message: "the agent could not apply its read-only sandbox" };
+  else if (unsandboxed) error = { kind: "sandbox", message: "the agent could not apply its read-only sandbox" };
   else if (parsed.error || code !== 0) error = { kind: QUOTA.test(reason) ? "quota" : AUTH.test(reason) ? "auth" : "failed", message: (parsed.error || `exit ${code}`) + `: ${parsed.detail || err.trim().split("\n").at(-1) || "no detail"}` };
   else if (!text) error = { kind: "empty", message: "the agent returned no output" };
   else if (job.request.schema && !(review = parseReview(text))) error = { kind: "unreadable", message: "the review did not match the findings format" };

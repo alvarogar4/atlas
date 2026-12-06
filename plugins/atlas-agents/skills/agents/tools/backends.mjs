@@ -8,6 +8,7 @@ const run = (bin, args) => spawnSync(bin, args, { encoding: "utf8", timeout: 300
 const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const firstKey = (o) => (o && Object.keys(o)[0]) || null;
 const lines = (r) => (r.error ? null : `${r.stdout}${r.stderr}`.trim());
+const grokHome = () => process.env.GROK_HOME || path.join(os.homedir(), ".grok");
 const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
 
 // A top-level key of Codex's config.toml (before the first [section]), so a result can name the model that ran.
@@ -28,7 +29,8 @@ function codexServers(cwd) {
   return names;
 }
 
-// r: { prompt, promptFile, outFile, schema, schemaFile, write, model, effort, resume, native, target }
+// state: the folders (ending in /) and files a read-only run may write on macOS: transcripts, logs and login, never
+// settings, hooks or code. r: { prompt, promptFile, outFile, schema, schemaFile, write, model, effort, resume, native, target }
 export const AGENTS = {
   codex: {
     command(r) {
@@ -76,7 +78,7 @@ export const AGENTS = {
   },
 
   claude: {
-    state: () => [process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), path.join(os.homedir(), ".claude.json"), path.join(os.homedir(), ".local/state/claude")],
+    state: () => [`${process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude")}/projects/`, path.join(os.homedir(), ".local/state/claude/")],
     command(r) {
       const a = ["-p", "--output-format", "json"];
       if (r.model) a.push("--model", r.model);
@@ -103,8 +105,12 @@ export const AGENTS = {
   },
 
   grok: {
-    state: () => [process.env.GROK_HOME || path.join(os.homedir(), ".grok")],
+    state: () => [`${grokHome()}/sessions/`, `${grokHome()}/logs/`, `${grokHome()}/auth.json`],
     command(r) {
+      // Off macOS, Grok's read-only sandbox lets it write temp folders and its own folder, so the repository must be elsewhere.
+      const cwd = fs.realpathSync(r.cwd), home = fs.existsSync(grokHome()) ? fs.realpathSync(grokHome()) : grokHome();
+      if (!r.write && !r.boxed && ["/tmp", "/var/tmp", home].some((d) => cwd === d || cwd.startsWith(`${d}/`)))
+        throw new Error("Grok's read-only sandbox can write /tmp, /var/tmp and its own folder: run a read-only Grok job on a repository elsewhere");
       const a = ["--prompt-file", r.promptFile, "--verbatim", "--output-format", "json", "--no-subagents", "--always-approve"];
       if (r.model) a.push("-m", r.model);
       if (r.effort) a.push("--reasoning-effort", r.effort);
@@ -126,13 +132,13 @@ export const AGENTS = {
     resume: (id) => `grok --resume ${id}`,
     // Checks only that an API key is set or the credentials file exists; it never reads them.
     login: () => (process.env.XAI_API_KEY ? "API key set"
-      : fs.existsSync(path.join(process.env.GROK_HOME || path.join(os.homedir(), ".grok"), "auth.json")) ? "credentials found" : "no credentials: run grok login"),
+      : fs.existsSync(path.join(grokHome(), "auth.json")) ? "credentials found" : "no credentials: run grok login"),
     usage() { const r = run("grok", ["usage"]); return r.status === 0 ? lines(r) : "run /usage inside grok"; },
     models: () => lines(run("grok", ["models"]))?.replace(/^You are not authenticated\.\n*/, "") ?? null,
   },
 
   agy: {
-    state: () => [path.join(os.homedir(), ".gemini")],
+    state: () => ["brain/", "conversations/", "log/", "antigravity-oauth-token"].map((p) => path.join(os.homedir(), ".gemini/antigravity-cli", p)),
     command(r) {
       const a = ["--output-format", "json"];
       if (r.model) a.push("--model", r.model);
