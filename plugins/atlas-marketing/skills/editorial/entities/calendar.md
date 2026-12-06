@@ -22,7 +22,7 @@ Use the Content Calendar template from `templates/calendar.md`.
 - Success criteria (2-3 measurable targets)
 - Scheduled content entries (week, date, title, type, theme, angle, data verdict, objective, references)
 
-**The `Angle` column** holds the opinion the entry shares or the question it answers, in a sentence or two. **The `Data verdict` column** says whether the data at hand answers it: enough; partly, with what is missing; or it doesn't fit. An idea or a piece of data with no angle stays on the bench, never on a date.
+**The `Angle` column** holds the opinion the entry shares or the question it answers, in a sentence or two. **The `Data verdict` column** says whether the data at hand answers it: enough; partly, with what is missing; or it doesn't fit, and names the evidence it rests on. An idea or a piece of data with no angle stays on the bench, never on a date.
 
 **The `References` column** specifies project files to load when working on that content entry, as paths from the project root:
 
@@ -43,11 +43,11 @@ Calendar planning is more than CRUD. The planning process:
 
 1. **Number of weeks**: agree with the user how many weeks this calendar covers. Recommend a few (around 4): very short calendars mean planning all the time, and long ones (12 weeks) drift because priorities change quickly in many projects. Then list `marketing/calendars/`, find the latest calendar's last week, and start the week after it (the current week if there is no calendar yet). Never plan a week another calendar already covers.
 2. **Load strategy**: Read `{PROJECT_PATH}/strategy/strategy.md` to align calendar objectives with strategic goals.
-3. **Angles first**: Ask the user for the opinions they want to share and the questions they want answered in this period. Every entry starts from one of them, never from the data at hand.
+3. **Angles first**: Ask the user for the opinions they want to share and the questions they want answered in this period. Every entry starts from one of them, never from the data at hand. Entries that slipped or carry over from the latest calendar come through this step too.
 4. **Survey existing content**: List all content folders and their pipeline status (research/plan/draft/review/results).
 5. **Read themes**: Load all active themes for coverage analysis.
-6. **Check the previous calendar and open ideas**: Read the latest calendar (entries that slipped and extras carry over) and the open post ideas in `marketing/ideas/` (the bench, see `entities/ideas.md`). Scheduled ideas get `Scheduled: {calendar file}` in their own row.
-7. **Check the data against the angles**: Give each angle a data verdict. Data or an idea with no angle gets a date only once the user names the question it answers; otherwise it stays on the bench.
+6. **Check the previous calendar and open ideas**: Read the latest calendar (entries that slipped and extras carry over, through step 3) and the open post ideas in `marketing/ideas/` (the bench, see `entities/ideas.md`). Scheduled ideas get `Scheduled: {calendar file}` in their own row.
+7. **Check the data against the angles**: Give each angle a data verdict, after opening the results files and the ideas' Evidence it rests on, and name that evidence. Data or an idea with no angle gets a date only once the user names the question it answers; otherwise it stays on the bench as an open idea (`entities/ideas.md`).
 8. **Analyze gaps**: Identify weeks without planned content, themes below target frequency, and scheduling conflicts. A week with no entry that has an angle stays open.
 9. **Gather objectives**: Ask user for phase objective and success criteria.
 10. **For each entry, ask about references**: Which competitor or audience files are relevant to this piece? List available files from `competitors/` and `marketing/audiences/` directories.
@@ -69,7 +69,7 @@ See `calendar/view.md` for the view flow.
 
 ## Management
 
-- **Create/Update**: Use the planning flow above. Updating a calendar edits its own file; never create a second file for weeks it already covers.
+- **Create/Update**: Use the planning flow above. Updating a calendar edits its own file; never create a second file for weeks it already covers. An entry added or moved there goes through the angle checkpoint (step 3 of `calendar/plan.md`) and gets a data verdict; a refresh pass takes the angle of the post it refreshes.
 - **View**: Use the viewing flow above.
 - **List**: Show all calendar files in week order with a summary line each (weeks, content count, phase objective).
 

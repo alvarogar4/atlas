@@ -29,7 +29,7 @@ type: content-calendar
 
 | Week | Date | Content | Type | Theme | Angle | Data verdict | Objective | References | Status |
 |------|------|---------|------|-------|-------|--------------|-----------|------------|--------|
-| W1 | {date} | {title} | Blog | {theme} | Opinion: {opinion} | {enough / partly: what is missing / doesn't fit} | {objective} | competitors/acme.md | Planned |
+| W1 | {date} | {title} | Blog | {theme} | Opinion: {opinion} | {enough / partly: what is missing / doesn't fit}, from {evidence} | {objective} | competitors/acme.md | Planned |
 | W2 | {date} | {title} | LinkedIn | {theme} | Question: {question} | {data verdict} | {objective} | marketing/audiences/technical-tim.md | Planned |
 | W3 | {date} | {title} | Blog | {theme} | {opinion or question} | {data verdict} | {objective} | | Planned |
 

@@ -56,7 +56,7 @@ cat "${PROJECT_PATH}/marketing/brand-voice.md" 2>/dev/null
 
 This gives you the project's identity, rules, and voice. Use it to ground the conversation: don't repeat what's already defined there.
 
-Then find this piece's entry in the calendar that covers its date, if there is one (`../editorial/entities/calendar.md`), and read its angle and data verdict.
+Then find this piece's calendar entry (`../editorial/entities/calendar.md`). A piece started early carries today's date, not the entry's, so read the calendar that covers the current week and every later one in `marketing/calendars/`, and match the entry by topic or title. One match: read its angle and data verdict. Several, or none: show what you found and ask the user which entry it is, or whether the piece has none. **Stop and wait.**
 
 5. **Start the conversation.** When the calendar entry has an angle, show it with its data verdict and build from it. First, ask for a bulk dump of the context. Then, if necessary, ask the user ONE question at a time to build the context. Don't present a form or checklist. Have a natural back-and-forth to uncover:
 

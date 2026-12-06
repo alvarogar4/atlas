@@ -34,6 +34,7 @@ Every entry starts from an angle: an opinion the author wants to share, or a que
 - Ask the user what they want to say in this period: the opinions they hold and the questions they want answered.
 - Propose candidates only from what the user has said or written (strategy, themes, earlier posts, notes), each with where it comes from. An opinion the user hasn't stated is a question for them, never an angle.
 - An angle is a sentence or two: enough to judge whether there is a post behind it, not the full context. The piece's context step (`../content/workflows/context.md`) develops it.
+- Entries that slipped or carry over from the latest calendar (the last command in step 4) are candidates here too, each with its angle, or with the question of what it is when it has none. One left without an angle goes back to the bench (step 5).
 
 **Stop and wait.** Go on once the user has kept, changed or dropped each angle.
 
@@ -48,6 +49,7 @@ This is what the angles are checked against.
 ls "{CONTENT_DIR}"/*/1_research.md 2>/dev/null
 ls "{CONTENT_DIR}"/*/2_plan.md 2>/dev/null
 ls "{CONTENT_DIR}"/*/3_draft-*.md 2>/dev/null
+ls "{CONTENT_DIR}"/*/5_results*.md 2>/dev/null
 ```
 
 ```bash
@@ -60,22 +62,24 @@ grep -l "| Open |" ${PROJECT_PATH}/marketing/ideas/*.md 2>/dev/null
 ls ${PROJECT_PATH}/marketing/calendars/*-W*.md 2>/dev/null | sort | tail -1 | xargs cat 2>/dev/null
 ```
 
+File names are not evidence. Before a data verdict in step 5, open what it would rest on: the results files of the pieces an angle draws on, and the Evidence column of each idea row with the source it points to.
+
 5. **Analyze content state:**
 
 From the loaded knowledge and content survey, build:
 
-- **Data verdict for each angle**: whether the data at hand answers it. Enough; partly, with what is missing named (a benchmark, a query, a source) and its effort; or it doesn't fit
-- **Data with no angle**: for open ideas, results and data that no angle uses, ask the user which question they answer. Once the question is written down, it is an angle like the others, with its own data verdict. Without one, it stays on the bench
+- **Data verdict for each angle**: whether the data at hand answers it. Enough; partly, with what is missing named (a benchmark, a query, a source) and its effort; or it doesn't fit. A verdict names the evidence it rests on (a results file, an idea row, a source)
+- **Data with no angle**: for open ideas, results and data that no angle uses, ask the user which question they answer. Once the question is written down, it is an angle like the others, with its own data verdict. Without one, it stays on the bench: save it as an open idea (`entities/ideas.md` → Add) unless it already has a row, and set an idea that was `Scheduled` back to `Open`
 - Content pieces with dates and pipeline status
 - Theme coverage (which themes have content, which are underserved)
 - Audience coverage (which personas are being addressed)
 - Gaps (weeks with no content)
 - Scheduling conflicts
-- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `../content/channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
+- **Refresh passes due**: published blog posts whose `refresh_passes` dates (see the GEO section of `../content/channels/blog.md`) fall in these weeks. Schedule them as calendar entries alongside new content. A refresh pass takes the angle of the post it refreshes, from that post's calendar entry or the Angle section of its `0_context.md`, and records it in its own entry; when the post has none, ask the user for it. A published post decays out of AI citations in 60-90 days without an update, so a refresh pass is usually worth more than a net-new post in a saturated theme
 
 6. **Present analysis and gather phase objectives:**
 
-Show each entry with its angle and data verdict, never as a bare title: a title does not show whether there is a post behind it. Only an entry with an angle gets a date. A week with none stays open.
+Show each entry with its angle and data verdict, never a bare title. Only an entry with an angle gets a date. A week with none stays open.
 
 ```
 Calendar Planning: {Project} - {G}-W{ww} to W{ww}
@@ -92,7 +96,7 @@ Calendar Planning: {Project} - {G}-W{ww} to W{ww}
 - Theme coverage: {breakdown}
 
 ## Entries
-1. {date}: {opinion or question} → Data: {enough / partly: what is missing and its effort / doesn't fit}
+1. {date}: {opinion or question} → Data: {enough / partly: what is missing and its effort / doesn't fit}, from {evidence}
 
 ## Gaps Identified
 1. Week {n}: No entry with an angle → Open, or an angle from the bench: {opinion or question}

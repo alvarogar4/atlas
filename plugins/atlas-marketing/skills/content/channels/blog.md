@@ -260,7 +260,7 @@ The original GEO research (Aggarwal et al., KDD 2024, ~10,000 queries across 9 d
 
 Freshness is a real ranking input for answer engines. Content under 30 days old draws roughly 3.2x the AI citations, about half of all AI-cited content is under 13 weeks old, and comparison and category pages hold their citation frequency for 60-90 days before measurable decay.
 
-Plan three substantive refresh passes at publish time and put them on the calendar:
+Plan three substantive refresh passes at publish time and put them on the calendar, each entry with this post's angle from the Angle section of its `0_context.md`, or the user's answer when there is none (`../editorial/entities/calendar.md`):
 
 | Pass    | When        | What changes                                                                      |
 | ------- | ----------- | --------------------------------------------------------------------------------- |
