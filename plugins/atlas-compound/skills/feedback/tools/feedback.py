@@ -307,7 +307,7 @@ def entry_target(entry: Path) -> Target:
 def own_entry(entry: Path, verb: str) -> None:
     """Each machine writes only in its own folder, so trees of several machines never overwrite
     each other."""
-    if entry.parent.name not in cc.own_machines():
+    if entry.parent.name != cc.machine():
         raise Stop(f"{entry} belongs to the machine `{entry.parent.name}`: {verb} it there. This machine writes only "
                    f"under feedback/{cc.machine()}/", 2 if verb == "finish" else 1)
 

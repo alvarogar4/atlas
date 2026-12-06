@@ -1052,7 +1052,7 @@ def test_where(tmp: Path):
           "nothing pinned: the state folder, under the random machine tag kept there")
     check((files_under(market), files_under(box.root / "home")), ({".claude-plugin/marketplace.json"}, set()),
           "never the configured checkout, nothing in the home folder")
-    check([bit for bit in {REAL_HOST.lower(), cc.machine_from_hostname()} if len(bit) >= 3 and bit in tag], [],
+    check([bit for bit in {REAL_HOST.lower()} if len(bit) >= 3 and bit in tag], [],
           "the default machine tag holds no host name")
 
 

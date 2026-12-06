@@ -140,7 +140,7 @@ def main(argv: list) -> int:
     p.add_argument("--delay", type=float, default=1.0, help="seconds between QMD calls")
     a = p.parse_args(argv)
     try:
-        qmd, brain, machines = cc.read_key("ATLAS_QMD_CMD") or "", cc.read_key("ATLAS_BRAIN_PATH") or "", cc.own_machines()
+        qmd, brain, machines = cc.read_key("ATLAS_QMD_CMD") or "", cc.read_key("ATLAS_BRAIN_PATH") or "", [cc.machine()]
     except cc.ConfigError as exc:
         print(exc, file=sys.stderr)
         return 1

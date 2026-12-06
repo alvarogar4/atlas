@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -127,7 +128,6 @@ def main():
         # Machine tag: configured, refused when not a path segment, else a random one kept in the
         # state folder, never the host name.
         check(cc.machine(), "box-c", "configured machine")
-        check(cc.own_machines(), ["box-c"], "a configured tag is this machine's only tag")
         cc.write_key("ATLAS_MACHINE", "Bad/Name")
         raises(cc.ConfigError, cc.machine, "a tag that is not a path segment is refused")
         cc.remove_key("ATLAS_MACHINE")
@@ -138,8 +138,8 @@ def main():
               (True, tag + "\n", 0o600), "default: a random tag, kept private in the state folder")
         check((cc.machine(), cc.machine(env=False)), (tag, tag), "the same tag every time")
         check(sorted(p.name for p in kept.parent.iterdir() if p.name.startswith(f".{cc.MACHINE_ID}")), [], "no temporary file left")
-        host = cc.machine_from_hostname()
-        check((host in tag or tag in host, cc.own_machines()), (False, [tag]), "the default tag is not the host name, and the readers' only one")
+        host = socket.gethostname().split(".")[0].lower()
+        check(host in tag or tag in host, False, "the default tag is not the host name")
         racers = tmp / "racers"
         racers.mkdir()
         made = [subprocess.Popen([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import compound_config as cc; print(cc.machine())",
@@ -152,9 +152,6 @@ def main():
         raises(cc.ConfigError, cc.machine, "a machine id that holds no tag: refused, not replaced")
         kept.unlink()
         check(cc.machine() != tag, True, "a removed machine id is made again, a new one")
-        check(cc.machine_from_hostname("Reading-Room 2.local"), "reading-room-2", "host name made safe")
-        check(cc.machine_from_hostname("..."), "machine", "empty host name")
-        check(bool(cc.MACHINE.match(cc.machine_from_hostname("X" * 80 + ".lan"))), True, "long host name still a valid tag")
 
         # Plugin sources: a marketplace checkout, a one-plugin repository, a linked worktree.
         market = tmp / "market"

@@ -31,12 +31,10 @@ import os
 import re
 import secrets
 import shutil
-import socket
 import stat
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -186,13 +184,6 @@ def remove_key(name: str, value: str = None, path: Path = None) -> int:
 MACHINE_ID = "machine-id"  # <state folder>/machine-id: this machine's tag when the config sets no ATLAS_MACHINE
 
 
-def machine_from_hostname(host: str = None) -> str:
-    """The tag versions before the machine id made from the host name: its first label, lower
-    case, anything odd as a dash. Records of this machine from then carry it, so the readers
-    count it as this machine's (own_machines), and the feedback scrub blocks it."""
-    host = (host if host is not None else socket.gethostname()) or ""
-    tag = re.sub(r"[^a-z0-9_-]+", "-", host.split(".")[0].lower()).strip("-_")[:32].rstrip("-_")
-    return tag or "machine"
 
 
 def machine_id() -> str:
@@ -236,9 +227,6 @@ def machine(env: bool = True, path: Path = None) -> str:
     return configured
 
 
-def own_machines(env: bool = True, path: Path = None) -> list:
-    """The tags this machine's records carry, for the readers: machine() alone."""
-    return [machine(env, path)]
 
 
 # --- plugin sources ----------------------------------------------------------------------
@@ -394,17 +382,6 @@ def inside_checkout(folder: Path) -> bool:
     looking for a .git entry, so the answer does not depend on git answering."""
     folder = folder.absolute()
     return any((parent / ".git").exists() for parent in (folder, *folder.parents))
-
-
-# A folder that holds one of these is a plugin folder (Claude Code, Grok, Codex, Antigravity):
-# installing it, from a local-folder marketplace too, copies the whole folder, ignored files included.
-PLUGIN_MANIFESTS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".antigravity-plugin")
-
-
-def plugin_folder_of(folder: Path):
-    """The plugin folder at or above `folder`, or None. `folder` is taken as it really is, every link followed."""
-    real = Path(os.path.realpath(folder))
-    return next((p for p in (real, *real.parents) if any((p / m).exists() for m in PLUGIN_MANIFESTS)), None)
 
 
 def ensure_ignored(folder: Path) -> None:
@@ -757,14 +734,6 @@ def agy_enabled():
 REPEATED = ("ATLAS_COMPOUND_REPO",)  # one line per value: `set ... --add` adds one, `unset KEY VALUE` removes one
 
 
-def check_destination(folder: Path) -> None:
-    """Refuse a folder the log may not go to: one inside a plugin folder, or one git could commit,
-    with its logs/ folder and the session files below it. The hook starts no git, so this is
-    checked when the config changes."""
-    ensure_ignored(folder)
-    ensure_ignored(folder / "logs")  # a rule may ignore the folder and let its logs/ through
-    # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/
-    ensure_ignored(folder / "logs" / machine(env=False) / time.strftime("%Y-%m", time.gmtime()))
 
 
 def main(argv: list) -> int:
