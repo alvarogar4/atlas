@@ -659,7 +659,14 @@ def grok_names(plugin, off):
 # How an agent or a judge starts: in a process group of its own, through this short Python program.
 # It forks a watcher, then becomes the agent. The watcher waits on a pipe whose only write end the
 # harness holds, and kills the group when that end closes: when the trial ends (a grandchild that
-# outlived the agent's CLI goes with it), and when the harness dies, a `kill -9` included.
+# outlived the agent's CLI goes with it), and when the harness dies, a `kill -9` included. The
+# watcher starts WATCH, so its arguments are that program and the pipe's number, none of the trial's.
+WATCH = """import os, signal, sys
+fd = int(sys.argv[1])
+while os.read(fd, 1):
+    pass
+os.killpg(0, signal.SIGKILL)
+"""
 GUARD = """import os, signal, sys
 signal.pthread_sigmask(signal.SIG_SETMASK, ())  # the harness blocks a few signals while it starts this
 fd = int(sys.argv[1])
@@ -668,6 +675,10 @@ if os.fork() == 0:
         null = os.open(os.devnull, os.O_RDWR)
         for n in (0, 1, 2):
             os.dup2(null, n)
+        try:
+            os.execv(sys.executable, [sys.executable, "-I", "-S", "-c", WATCH, str(fd)])
+        except OSError:
+            pass
         while os.read(fd, 1):
             pass
         os.killpg(0, signal.SIGKILL)
@@ -679,7 +690,7 @@ try:
 except OSError as exc:
     sys.stderr.write(f"{sys.argv[2]}: {exc.strerror}\\n")
     os._exit(127)
-"""
+""".replace("WATCH", repr(WATCH))
 GONE = 5  # seconds the harness waits for an agent's group to be gone at the end of its trial
 HELD = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}  # held back from the start to the journal entry
 

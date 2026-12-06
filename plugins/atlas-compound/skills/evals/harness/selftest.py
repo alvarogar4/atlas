@@ -1453,6 +1453,19 @@ def capture_checks(tmp):
               "print('done', flush=True)\n")
     result = capture("orphan", script)
     check((result["status"], gone(int(left.read_text()), 1)), ("ok", True), "a grandchild that outlives the CLI ends with the trial")
+    # The watcher shows its own program and the pipe's number only: a trial's arguments stay in the agent's process.
+    canary = "canary-" + os.urandom(4).hex()
+    with run.supervised([sys.executable, "-I", "-c", "import time; time.sleep(30)", canary]) as proc:
+        deadline, group = time.monotonic() + 5, {}
+        while time.monotonic() < deadline:
+            rows = [line.split(None, 2) for line in subprocess.run(["ps", "-ww", "-A", "-o", "pid=,pgid=,args="],
+                                                                    capture_output=True, text=True).stdout.splitlines()]
+            group = {int(row[0]): row[2] for row in rows if len(row) == 3 and row[1] == str(proc.pid)}
+            if len(group) == 2 and all((pid == proc.pid) == (canary in text) for pid, text in group.items()):
+                break
+            time.sleep(.05)
+    check(sorted((pid == proc.pid, canary in text) for pid, text in group.items()), [(False, False), (True, True)],
+          "the watcher's arguments hold none of the trial's")
     # A launch whose journal entry cannot be written: the agent is stopped at once, never left running unrecorded.
     started = []
     with patch.object(run, "birth", side_effect=lambda pid: started.append(pid)), patch.object(journal, "add", side_effect=OSError("disk full")):
