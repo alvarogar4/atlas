@@ -1,11 +1,11 @@
 # Workflow: Review
 
-`{SKILL_DIR}` is the `memory-review` skill's folder: its SKILL.md gives the path. Steps 1 to 3 only read, and step 4 writes approved items only. Run **Brain** from SKILL.md, and read `reference/verdicts.md` before step 3.
+`{SKILL_DIR}` is the `memory-review` skill's folder: its SKILL.md gives the path. `{BUN}` is `bun --no-env-file --config=/dev/null`. Steps 1 to 3 only read, and step 4 writes approved items only. Run **Brain** from SKILL.md, and read `reference/verdicts.md` before step 3.
 
 ### 1. Take the inventory
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/inventory.py"
+{BUN} "{SKILL_DIR}/tools/inventory.ts"
 ```
 
 - **The user named paths** (a folder, a file, a repository): run it with `--only` and one option per path, `--memory DIR` for memory files, `--file PATH` for an instruction or rules file or folder, `--repo DIR` for a repository. Keep `--only` on every later run, and ask before you open anything outside those paths, evidence included.
@@ -39,7 +39,7 @@ Ask what to review:
    - The thing the item names: does the path, command, tool, setting or skill still exist, has the date passed, does the claim still hold.
    - Whether the instruction files, rules files or installed skills already say it, or the tool already does it by default.
    - Git history: `git -C <repo> log --follow --format='%as %s' -- <file>`, and `git -C <repo> log -S'<a few words of the item>' --format='%as %s' -- <file>` for when a line arrived.
-   - Feedback entries, on this machine only: `sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/../feedback/tools/feedback.py" list --json --local`. Two or more entries about one behavior are a correction that keeps coming back. When the command fails, go on without it.
+   - Feedback entries, on this machine only: `{BUN} "{SKILL_DIR}/../feedback/tools/feedback.ts" list --json --local`. Two or more entries about one behavior are a correction that keeps coming back. When the command fails, go on without it.
    - The session log, when it is on: ask the `analytics` skill, for example whether the skill a memory talks about is ever loaded.
 
    With no evidence either way, the verdict is Keep or Ask, never Delete.
@@ -62,7 +62,7 @@ Ask what to review:
 Before the run's first change, make its backup folder and keep its path:
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" start
+{BUN} "{SKILL_DIR}/tools/backup.ts" start
 ```
 
 Then, for each approved item, one at a time:
@@ -72,7 +72,7 @@ Then, for each approved item, one at a time:
 3. **Copy every file the change touches**, the destination of a promotion included, right before you touch it, also when it was copied earlier in this run, with the hash that step 4.1 checked:
 
    ```bash
-   sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" save "{RUN_DIR}" --expect {SHA256} "{FILE}"
+   {BUN} "{SKILL_DIR}/tools/backup.ts" save "{RUN_DIR}" --expect {SHA256} "{FILE}"
    ```
 
    For a file the change creates, write `--expect absent`: the tool records it as new and creates it empty (make a missing folder first with `mkdir -p`, as part of the change). Go on only on a line that starts with `saved:`, `kept:` (it already holds the file as it was before the run) or `new:`. On `NOT SAVED:` leave the file alone and tell the user. When it says the file is not the one that was approved, show the item as it reads now and **Stop and wait.**
@@ -85,7 +85,7 @@ Then, for each approved item, one at a time:
 5. **Show what the change did**, for each file it touched:
 
    ```bash
-   sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" diff "{RUN_DIR}" "{FILE}"
+   {BUN} "{SKILL_DIR}/tools/backup.ts" diff "{RUN_DIR}" "{FILE}"
    ```
 
    Show its output as it is. When it gives only line numbers (a file that holds or held a secret, or is not UTF-8 text), describe the change in your own words. Never run `diff` yourself or print the file. Keep the `sha256 now` line for the next item in this file.
@@ -116,7 +116,7 @@ Check next session: {what to verify}
 - **Backups**: give the folder, and the restore lines exactly as the tool prints them:
 
   ```bash
-  sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" undo "{RUN_DIR}"
+  {BUN} "{SKILL_DIR}/tools/backup.ts" undo "{RUN_DIR}"
   ```
 
   It runs nothing and prints one line per file. `# NO COMMAND:` stands for a file whose path reads as a secret: give the manifest it names. Never write a restore line of your own. Say the copies hold the old files and deserve the same care, and that the user decides when to delete the folder.
@@ -137,7 +137,7 @@ Only when the user asks for it and names the folder. It looks for something the 
 
 - **No file found**: say which scope was searched and ask where the memory and instruction files are kept.
 - **A file unreadable, not a regular file or refused**: the inventory says so. Tell the user, skip it, list it in the report.
-- **`uv` is not installed**: stop and say the tools need it. Do not start them another way.
+- **Bun is not installed**: stop and say the tools need it. Do not start them another way.
 - **The backup folder is refused** (not a run folder that `start` made on this machine, or the config cannot be read): show the message and change nothing until it is fixed.
-- **`NOT COMPARED:`** from `backup.py diff` (no copy in this run, or unreadable): say so, do not show the change another way, and save the file again before its next change.
+- **`NOT COMPARED:`** from `backup.ts diff` (no copy in this run, or unreadable): say so, do not show the change another way, and save the file again before its next change.
 - **The user stops midway**: report what was applied and where the copies are.

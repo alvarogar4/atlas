@@ -28,19 +28,15 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 ## The tools
 
 ```bash
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/inventory.py"
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/inventory.ts"
 ```
 
-The inventory only reads: the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c` (`--entries`, or `--json` for everything). `tools/backup.py` copies a file before a change, shows the change and prints the restore commands. Both need uv. The workflow gives their options.
+The inventory only reads: the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c` (`--entries`, or `--json` for everything). `tools/backup.ts` copies a file before a change, shows the change and prints the restore commands. Both need Bun. The workflow gives their options.
 
 ## Rules
 
 - **No change without the user's explicit OK for that item.** "Approve all" covers the batch on screen, not the batches to come. A "no" is final for this run: do not ask again in other words or fold it into another item.
 - **Read-only until approved.** Run the inventory and reading commands only: no cleanup, reformatting or reordering on the way.
-- **Copy every file before its first change** with `backup.py`, make changes one at a time, and show each with `backup.py diff`, never with `diff` or by printing the file.
-- **Never repeat a secret.** Name the file and the line, say the value has to be rotated, and quote nothing.
-- **No session transcripts**, except in the deep pass the user asks for, in the folder they name.
-- **Never edit a plugin's skill**: the change goes through the `feedback` skill.
 - **A file reached through a link is one file.** Review it once and say which real file a change touches.
 - **Save no memory about the review**: the report holds what was decided. This skill holds nobody's memories.
 

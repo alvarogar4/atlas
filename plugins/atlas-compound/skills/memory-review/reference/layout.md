@@ -1,6 +1,6 @@
 # What is read and what loads
 
-What the inventory (`tools/inventory.py`) reads, how much of each file a session starts with, and what it prints. When a path or a limit here no longer matches the agent's documentation, trust the documentation and tell the user.
+What the inventory (`tools/inventory.ts`) reads, how much of each file a session starts with, and what it prints. When a path or a limit here no longer matches the agent's documentation, trust the documentation and tell the user.
 
 ## The default scope
 
@@ -50,10 +50,10 @@ Add these by path when the user wants them reviewed. An organization's managed i
 
 ## Never read
 
-Session transcripts (the inventory lists project names and enters nothing but `memory/`), settings files and `.env` files (`refused` when named, and never copied or compared by `backup.py`), and any file an entry only mentions: for a path under the home folder or next to the file, the inventory checks that it exists and opens nothing.
+Session transcripts (the inventory lists project names and enters nothing but `memory/`), settings files and `.env` files (`refused` when named, and never copied or compared by `backup.ts`), and any file an entry only mentions: for a path under the home folder or next to the file, the inventory checks that it exists and opens nothing.
 
 ## What the inventory prints
 
-Per file: its kind, lines, bytes, last change (UTC), how it loads, whether it is a link, and in the JSON its `sha256`. Per entry: an id, its first and last line, its section and its first line as a quote. Entries split on headings and top-level list items, and the text between them is one entry. A credential is replaced by `[redacted]` in every field, with the rules of `../setup/tools/redact-rules.txt` that `../setup/tools/redact.py` applies, and reported by file and line (`secret`). The finding codes are in `verdicts.md`.
+Per file: its kind, lines, bytes, last change (UTC), how it loads, whether it is a link, and in the JSON its `sha256`. Per entry: an id, its first and last line, its section and its first line as a quote. Entries split on headings and top-level list items, and the text between them is one entry. A credential is replaced by `[redacted]` in every field, with the rules of `../setup/tools/redact-rules.txt` that `../setup/tools/redact.ts` applies, and reported by file and line (`secret`). The finding codes are in `verdicts.md`.
 
 An id is a letter for the kind (`m` memory, `i` instructions, `r` rules) and six hex digits from the file, the headings above the entry and its text: `m-3f2a9c`. It stays the same across runs until the entry or its heading is edited. A second entry with the same id is numbered, `m-3f2a9c-2`, and every entry of such a group is marked `repeats`. Numbers follow the order the files are read in, so every run uses the same options. An entry names at most 20 others as `same` and 20 as `similar`, and counts the rest in `same_more`.
