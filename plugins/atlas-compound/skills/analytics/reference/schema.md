@@ -90,11 +90,11 @@ Outside a checkout, Codex, Grok and Antigravity look in the session's folder onl
 
 ## What is never recorded
 
-Tool output, file content, the text of an edit or patch, a subagent's prompt and reply (their size at most); the value of an MCP or unknown tool's argument (its length); environment variables; anything from a transcript but the model, token counts and cost; an instruction file's content (size and hash only); a credential the rules find (`[redacted]` instead). The rules catch what a name, flag or shape marks as secret; keep other secrets out of prompts and commands.
+Tool output, file content, the text of an edit or patch, a subagent's prompt and reply (their size at most); the value of an MCP or unknown tool's argument (its length); environment variables; anything from a transcript but the model, token counts and cost; an instruction file's content (size and hash only); a credential the rules find (`[redacted]` instead). Keep secrets out of prompts and commands all the same.
 
 ## Tables and views
 
-`query.sh` loads these for each query. `SHOW TABLES` lists them, `DESCRIBE <name>` gives the columns. Times show in this computer's time zone.
+`query.ts` loads these for each query. `SHOW TABLES` lists them, `DESCRIBE <name>` gives the columns. Times show in this computer's time zone.
 
 | Name | One row per | Notes |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 
 Eval runs come from `<private folder>/<plugin>/evals/<machine>/<run-id>/` (`<checkout>/.compound/.local`, or the state folder's `repos/<folder>-<8 hex>` for a one-plugin repository or an unconfigured checkout) and `<data dir>/evals/<plugin>/<machine>/<run-id>/`; `machine` and `run_id` are the folder's. A run with a derived file missing or broken, or complete but short of planned rows, has `loaded` false and stays out of `eval_trials` and `eval_pairs`. `case` is an SQL word: use `case_id`.
 
-Feedback entries come from the front matter of `<private folder>/<plugin>/feedback/<machine>/*.md` and `<private folder>/_repo/feedback/<machine>/*.md`; missing fields come from the place and file name, `session` and `agent` from the entry's `Session id:` and `Agent:` lines. Old categories read under their new names (`wrong-approach` as `wrong-pattern`, `skipped-step` as `missing-check`). The issue's state on GitHub is not here.
+Feedback entries come from the front matter of `<private folder>/<plugin>/feedback/<machine>/*.md` and `<private folder>/_repo/feedback/<machine>/*.md`; missing fields come from the place and file name, `session` and `agent` from the entry's `Session id:` and `Agent:` lines. Old categories read under their new names (`wrong-approach` as `wrong-pattern`, `skipped-step` as `missing-check`). Every text is read with credentials as `[redacted]`. The issue's state on GitHub is not here.
 
 A file that cannot be read or parsed is left out, with a count and an example on stderr (`--paths` lists them under `skipped`). A value its column cannot hold is empty. Records written by an earlier version are read as they are.
 
@@ -124,7 +124,7 @@ A file that cannot be read or parsed is left out, with a count and an example on
 | Files | Schema | Query as |
 | --- | --- | --- |
 | `<plugin source>/.compound/views/*.sql` of every configured plugin (the first checkout that lists it wins) | The plugin's name, `-` as `_` | `atlas_core.<view>` |
-| `compound/views/*.sql` beside the Atlas config (`~/.config/atlas/compound/views/` by default) | `personal` | `personal.<view>` |
+| `compound/views/*.sql` beside the Atlas config (`--paths` prints the folder) | `personal` | `personal.<view>` |
 
 Plugins load in name order and yours last, so a view can use the built-in relations and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements:
 
@@ -137,7 +137,7 @@ Views are made after DuckDB is locked, so a view reads only the loaded tables. A
 
 ## What a query writes
 
-Nothing in the data folders: each query works in a private temp folder (`atlas-analytics-...`), removed with DuckDB when it ends, also on an error or a signal. `pull.sh` copies another machine's files with `rsync` (over `ssh` for a host) only when the user asks.
+Nothing in the data folders: each query works in a private temp folder (`atlas-analytics-...`), removed with DuckDB when it ends, also on an error or a signal. `pull.ts` copies another machine's files with `rsync` (over `ssh` for a host) only when the user asks.
 
 ## Notes
 

@@ -1,6 +1,6 @@
 # Query cookbook
 
-`{SKILL_DIR}` is the `analytics` skill's folder. Every query here is tested. Run one with `"{SKILL_DIR}/tools/query.sh" "<the query>"`, starting from the closest and changing it. `SHOW TABLES` and `DESCRIBE <table>` list what there is; `schema.md` says what it means.
+`{SKILL_DIR}` is the `analytics` skill's folder. Every query here is tested: change the closest and run it with `bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/query.ts" "<the query>"`. `SHOW TABLES` and `DESCRIBE <table>` list what there is; `schema.md` says what it means.
 
 - A session is a machine, an agent and a session id together: join and count on all three.
 - Times show in this computer's time zone. Change `INTERVAL 14 DAY` to look back further.
@@ -169,7 +169,7 @@ ORDER BY tokens DESC NULLS LAST, runs DESC, agent, subagent_type;
 
 ## Brain lookups
 
-A lookup is a search or a read of the notes folder `ATLAS_BRAIN_PATH` names: without one, these return nothing. Whether a session missed a newer note takes rerunning its searches: `tools/newer.py` (see `SKILL.md`).
+A lookup is a search or a read of the notes folder `ATLAS_BRAIN_PATH` names: without one, these return nothing. Whether a session missed a newer note takes rerunning its searches: `tools/newer.ts` (see `SKILL.md`).
 
 ### How do agents find notes, per day and agent?
 
