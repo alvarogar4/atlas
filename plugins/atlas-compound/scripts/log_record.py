@@ -498,6 +498,8 @@ def web_args(data: dict, response) -> dict:
         try:
             parts = urlsplit(url[:red.SCAN])  # only the start of an address is read
             host = (parts.hostname or "") + (f":{parts.port}" if parts.port else "")
+            if len(url) > red.SCAN and urlsplit(url[:red.SCAN + 1]).netloc != parts.netloc:
+                host = None  # the authority runs past what was read: what looks like a host can be the user part
         except ValueError:
             host = None
         if host:

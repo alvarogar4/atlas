@@ -361,8 +361,13 @@ fn web_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
     args.insert("query_chars", length(data, &["query", "search_term", "q"]));
     if let Some(V::Str(u)) = data.get("url") {
-        let u: String = u.chars().take(SCAN).collect();  // only the start of an address is read
-        if let Some((host, _)) = url::host_and_path(&u).filter(|(h, _)| !h.is_empty()) {
+        let head: String = u.chars().take(SCAN).collect();  // only the start of an address is read
+        let mut found = url::parts(&head);
+        if u.chars().count() > SCAN {  // the authority must end inside what was read: else the "host" can be the user part
+            let more: String = u.chars().take(SCAN + 1).collect();
+            if url::parts(&more).map(|(n, _, _)| n) != found.as_ref().map(|(n, _, _)| n.clone()) { found = None }
+        }
+        if let Some((_, host, _)) = found.filter(|(_, h, _)| !h.is_empty()) {
             args.insert("host", s(keep(&host, RECORD_TEXT_MAX as usize)));
         }
     }

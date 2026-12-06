@@ -60,7 +60,10 @@ fn bracketed_host(host: &str) -> bool {
 }
 
 /// (host with ":port" when it has one, path), as web_args builds them; None on ValueError.
-pub fn host_and_path(url: &str) -> Option<(String, String)> {
+pub fn host_and_path(url: &str) -> Option<(String, String)> { parts(url).map(|(_, host, path)| (host, path)) }
+
+/// (netloc, host with ":port", path) of urlsplit; None where it, or reading the port, raises ValueError.
+pub fn parts(url: &str) -> Option<(String, String, String)> {
     let url = url.trim_start_matches(|c: char| (c as u32) <= 0x20);
     let mut url: String = url.chars().filter(|c| !matches!(c, '\t' | '\r' | '\n')).collect();
     if let Some(i) = url.find(':') {
@@ -112,5 +115,5 @@ pub fn host_and_path(url: &str) -> Option<(String, String)> {
         if n > 65535 { return None }
         if n != 0 { host.push_str(&format!(":{n}")) }
     }
-    Some((host, url))
+    Some((netloc, host, url))
 }

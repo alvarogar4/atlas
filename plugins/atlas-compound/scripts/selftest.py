@@ -971,8 +971,17 @@ def test_units(tmp: Path):
     web = lambda url: {k: v for k, v in rec.web_args({"url": url}, None).items() if v is not None}
     check([web(u) for u in ("https://hooks.slack.com/services/T00000000/B00000000/plainword", "https://bob:pw@example.com:8443/a?b=c#d",
                             "https://" + "a" * 5000, "not a url", "https://[::1/x")],
-          [{"host": "hooks.slack.com"}, {"host": "example.com:8443"}, {"host": "[redacted]"}, {}, {}],
+          [{"host": "hooks.slack.com"}, {"host": "example.com:8443"}, {}, {}, {}],
           "a fetched address is its host: never its path, query, fragment or user part")
+    # An address read only in part: the host only when the whole authority (user part and host) was read.
+    long = ["https://" + "plainword" * 456 + "@example.invalid/x", "https://plainword:" + "a1" * 2100 + "@example.invalid/x",
+            "https://" + "u" * 4000 + "@example.invalid/x", "https://example.com/" + "p" * 5000, "https://example.com?" + "q" * 5000,
+            "https://" + "u" * 4087 + "@example.invalid", "https://" + "h" * 4088 + "/x"]
+    check([web(u).get("host", "")[:15] for u in long], ["", "", "example.invalid", "example.com", "example.com", "", "hhhhhhhhhhhhhhh"],
+          "a cut address: a host only when its whole authority was read, to the character")
+    for u in long:  # through the record too, so the native hook is compared on them
+        check("plainword" in json.dumps(rec.build({"hook_event_name": "PostToolUse", "session_id": "w", "tool_name": "WebFetch",
+                                                   "tool_input": {"url": u}}, "box-a")), False, "a cut address keeps no part of its user part")
     # Events the log does not keep, and input that is not an event.
     for name in ("PreToolUse", "Stop", "Notification", "PreCompact", None, 5):
         check(rec.build({"hook_event_name": name, "session_id": "s"}, "box-a"), None, f"no record for {name}")
