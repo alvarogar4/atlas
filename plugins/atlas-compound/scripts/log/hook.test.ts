@@ -12,7 +12,7 @@ import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { readKey } from "./hook";
 import { instructions } from "./instructions";
-import { headerExit, makeBrain, shellEvents, toolEvents } from "./lookup";
+import { headerExit, makeBrain, realpath, shellEvents, toolEvents } from "./lookup";
 import { agentOf, build, chars, COMMAND_MAX, encode, ID_MAX, ident, LINE_MAX, LOOKUPS, number, PATH_MAX, place, stem, TEXT_MAX, toolClass } from "./record";
 import { keep, MARK, redact, rules, SCAN } from "./redact";
 
@@ -671,8 +671,8 @@ describe("record", () => {
     const sub = join(main, "vendor", "lib");
     write(join(sub, ".git"), "gitdir: ../../.git/modules/lib\n");
     const repo = (cwd: unknown) => tool({ cwd, tool_name: "LS" }).repo;
-    expect([main, join(main, "src", "deep"), join(side, "pkg"), sub, folder, "relative/path", null].map(repo))
-      .toEqual(["tool-shed", "tool-shed", "tool-shed", "lib", null, null, null]);
+    expect([main, `${main}/`, join(main, "src", "deep"), join(side, "pkg"), sub, folder, "relative/path", null].map(repo))
+      .toEqual(["tool-shed", "tool-shed", "tool-shed", "tool-shed", "lib", null, null, null]);
     const built = build({ hook_event_name: "SessionStart", session_id: "s", cwd: main }, "box-a", undefined, 0) as Json;
     expect(Object.keys(built).slice(0, 8)).toEqual(["v", "ts", "machine", "agent", "session", "event", "cwd", "repo"]);
     expect([built.v, built.ts, built.machine]).toEqual([1, "1970-01-01T00:00:00.000Z", "box-a"]);
@@ -753,13 +753,17 @@ describe("record", () => {
     const start = build({ hook_event_name: "SessionStart", session_id: "s", cwd: join(file, "w") }, "box-a") as Json;
     const long = build({ hook_event_name: "UserPromptSubmit", session_id: "s", cwd: join(folder, "a".repeat(256)), prompt: "hello" }, "box-a") as Json;
     expect([end.event, start.event, long.prompt]).toEqual(["session_end", "session_start", "hello"]);
+    mkdirSync(join(folder, ".git"));
+    const nul = build({ hook_event_name: "UserPromptSubmit", session_id: "s", cwd: `${folder}/a\u0000b`, prompt: "hello" }, "box-a") as Json;
+    expect([nul.prompt, nul.repo]).toEqual(["hello", null]); // a folder no system call takes has no repository
   });
 
   test("a name an event sends is never one of Object's own", () => {
     expect(build({ hook_event_name: "constructor", session_id: "s" }, "box-a")).toBeUndefined();
     expect([tool({ tool_name: "constructor", tool_input: { item: "abc" } })].map((r) => [r.tool_class, r.args])).toEqual([["other", { keys: { item: 3 } }]]);
-    const agy = build({ conversationId: "c", hookEventName: "PostToolUse", toolCall: { name: "x", args: { constructor: "abc" } } }, "box-a") as Json;
-    expect(agy.args).toEqual({ keys: { constructor: 3 } });
+    const args = JSON.parse('{"constructor": "abc", "__proto__": "four"}');
+    const agy = build({ conversationId: "c", hookEventName: "PostToolUse", toolCall: { name: "x", args } }, "box-a") as Json;
+    expect(JSON.stringify(agy.args)).toBe('{"keys":{"constructor":3,"__proto__":4}}');
   });
 
   test("grok: an empty value counts as absent, as Python reads it", () => {
@@ -772,6 +776,7 @@ describe("record", () => {
     expect([keep(smiles, 500), tool({ hook_event_name: "UserPromptSubmit", prompt: smiles }).prompt_chars]).toEqual([`${"😀".repeat(499)}…`, 2049]);
     expect(headerExit(`Exit code: 7\n${"😀".repeat(192)}\nOutput:\n`)).toBe(7);
     expect(stem("a😀b").startsWith("a-b-")).toBe(true);
+    expect([chars("A\udc00B"), chars("A😀B")]).toEqual([3, 3]);
     const brain = fresh("window");
     write(join(brain, "note.md"), "x");
     expect(shellEvents(`echo ${smiles}; cat note.md`, brain, makeBrain(brain, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["note.md"] }]);
@@ -1142,6 +1147,19 @@ describe("lookups", () => {
     symlinkSync(join(notes, "archive", "inner"), join(notes, "alias"));
     const read = { tool_name: "Read", tool_input: { file_path: `${notes}/alias/../note.md` }, cwd: away };
     expect(toolEvents(read, makeBrain(notes, "", ""), "read")).toEqual([{ kind: "read", tool: "Read", paths: ["archive/note.md"] }]);
+    expect(shellEvents("cd alias/..; cat note.md", notes, makeBrain(notes, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["archive/note.md"] }]);
+  });
+
+  test("a path is resolved as Python resolves it, past the part that exists", () => {
+    const root = fresh("real");
+    mkdirSync(join(root, "physical", "inner"), { recursive: true });
+    symlinkSync(join(root, "physical", "inner"), join(root, "alias"));
+    symlinkSync("alias/../new-dir", join(root, "data"));
+    for (let i = 0; i <= 40; i++) symlinkSync(join(root, i === 40 ? "target" : `chain-${i + 1}`), join(root, `chain-${i}`));
+    symlinkSync(join(root, "two"), join(root, "one"));
+    symlinkSync(join(root, "three"), join(root, "two"));
+    symlinkSync(join(root, "one"), join(root, "three"));
+    expect(["data", "chain-0", "one/x"].map((p) => realpath(join(root, p)))).toEqual([join(root, "physical", "new-dir"), join(root, "target"), join(root, "one", "x")]);
   });
 });
 

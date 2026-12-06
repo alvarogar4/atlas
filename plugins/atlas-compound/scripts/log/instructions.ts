@@ -177,10 +177,10 @@ function shown(path: string, root: string | undefined, home: string): string {
   return path;
 }
 
-export function instructions(agent: string, cwd: unknown, home: string): Instruction[] {
+export function instructions(agent: string, folder: unknown, home: string): Instruction[] {
   const lister = AGENTS[agent];
-  if (!lister || typeof cwd !== "string" || !cwd.startsWith("/")) return [];
-  cwd = normalize(cwd).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
+  if (!lister || typeof folder !== "string" || !folder.startsWith("/")) return [];
+  const cwd = normalize(folder).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
   const [root] = checkout(cwd);
   const files: Instruction[] = [];
   const seen = new Set<string>();

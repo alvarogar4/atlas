@@ -3,7 +3,7 @@
 // read), the tool, the query or pattern, brain-relative paths. A path is kept only when it resolves
 // inside the brain. The tool's output never goes in.
 import { existsSync, lstatSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, relative, sep } from "node:path";
 import { head } from "./redact";
 
 export const QUERY_MAX = 300; // characters kept of a search phrase, the mark of a cut included
@@ -29,12 +29,14 @@ export function expandUser(path: string): string {
   return path === "~" || path.startsWith("~/") ? home() + path.slice(1) : path;
 }
 
-// A file's details, or undefined when it cannot be read for any reason (os.stat raising OSError).
+// A file's details, or undefined when the system cannot give them (os.stat raising OSError). A path
+// no system call takes, such as one with a NUL in it, throws (Python's ValueError).
 export function statOf(path: string, link = false): Stats | undefined {
   try {
     return (link ? lstatSync : statSync)(path, { throwIfNoEntry: false });
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof Error && "errno" in error) return undefined;
+    throw error;
   }
 }
 
@@ -44,21 +46,40 @@ export const truthy = (value: unknown) => (typeof value === "object" && value !=
 // os.path.join: `path` after `base`, nothing normalized, so a link is followed before a `..` after it.
 const glue = (base: string, path: string) => (path.startsWith("/") ? path : `${base}/${path}`);
 
-// os.path.realpath: links followed as the system does (a link before the `..` after it) as far as
-// the path exists; past that, a link to a path not made yet is followed too, the rest appended.
-export function realpath(path: string, depth = 0): string {
+// os.path.realpath: the system's answer for a path that exists; else, as Python 3.13 works it out,
+// each part in turn, a link replaced by where it leads (also a link to a path not made yet), a part
+// that cannot be read kept as written, a loop left at its link.
+export function realpath(path: string): string {
   try {
     return realpathSync.native(path);
   } catch {}
-  const full = resolve(path);
-  const parent = dirname(full);
-  if (parent === full) return full;
-  const here = join(realpath(parent, depth), basename(full));
-  let link: string | undefined;
-  try {
-    link = readlinkSync(here);
-  } catch {}
-  return link !== undefined && depth < 40 ? realpath(resolve(dirname(here), link), depth + 1) : here;
+  return follow(path.startsWith("/") ? "/" : process.cwd(), path, new Map());
+}
+
+function follow(start: string, rest: string, seen: Map<string, string | undefined>): string {
+  let path = start;
+  for (const name of rest.split("/")) {
+    if (!name || name === ".") continue;
+    if (name === "..") {
+      path = path.slice(0, path.lastIndexOf("/")) || "/";
+      continue;
+    }
+    const next = path === "/" ? `/${name}` : `${path}/${name}`;
+    let target: string | undefined;
+    if (statOf(next, true)?.isSymbolicLink() && !seen.has(next)) {
+      try {
+        target = readlinkSync(next);
+      } catch {}
+    }
+    if (target === undefined) {
+      path = seen.get(next) ?? next; // a link already followed, a loop, or no link
+      continue;
+    }
+    seen.set(next, undefined);
+    path = follow(target.startsWith("/") ? "/" : path, target, seen);
+    seen.set(next, path);
+  }
+  return path;
 }
 
 const isFile = (path: string) => statOf(path)?.isFile() ?? false;
@@ -272,7 +293,7 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
     const name = basename(argv[0]);
     let args = argv.slice(1);
     if (name === "cd" && args.length) {
-      here = resolve(here, expandUser(args[0]));
+      here = glue(here, expandUser(args[0]));
       continue;
     }
     // QMD and Obsidian can serve other vaults: count them only when they are the brain's. A QMD search

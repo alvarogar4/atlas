@@ -87,9 +87,10 @@ function safely<T>(part: () => T): T | undefined {
 // Characters (code points) of a string.
 export function chars(text: string): number {
   let n = 0;
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length; i++, n++) {
     const c = text.charCodeAt(i);
-    if (c < 0xdc00 || c > 0xdfff) n++;
+    const low = text.charCodeAt(i + 1);
+    if (c >= 0xd800 && c < 0xdc00 && low >= 0xdc00 && low < 0xe000) i++;
   }
   return n;
 }
@@ -142,13 +143,10 @@ export function agentOf(event: Json): string {
 
 // An Antigravity tool's arguments under the names the summaries read; an edit's chunks become `edits`.
 function agyArgs(data: Json): Json {
-  const args: Json = {};
-  for (const [name, value] of Object.entries(data)) {
-    if (name === "ReplacementChunks" && Array.isArray(value)) {
-      args.edits = value.map((c: Value) => (isObject(c) ? { old_string: c.TargetContent, new_string: c.ReplacementContent } : c));
-    } else args[own(AGY_KEYS, name) ?? name] = value;
-  }
-  return args;
+  return Object.fromEntries(Object.entries(data).map(([name, value]) =>
+    name === "ReplacementChunks" && Array.isArray(value)
+      ? ["edits", value.map((c: Value) => (isObject(c) ? { old_string: c.TargetContent, new_string: c.ReplacementContent } : c))]
+      : [own(AGY_KEYS, name) ?? name, value]));
 }
 
 // An Antigravity payload in the shape of the other harnesses, or undefined for an event not kept.
@@ -187,7 +185,7 @@ function antigravityEvent(event: Json): Json | undefined {
 // its main checkout's name.
 function repoOf(cwd: Value): string | undefined {
   if (typeof cwd !== "string" || !cwd.startsWith("/")) return undefined;
-  let folder = normalize(cwd);
+  let folder = normalize(cwd).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
   for (let level = 0; level < 64; level++) {
     const marker = join(folder, ".git");
     const info = statOf(marker, true);
