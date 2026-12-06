@@ -2,8 +2,6 @@
 
 `{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path.
 
-Turn a finished run into a decision someone can defend: Better, Worse or No evidence, with the reason and what was read to check it.
-
 ### 1. Check that the run counts
 
 Go on only if `complete` is `true` in the results folder's `manifest.json`. A run that is `running`, `interrupted` or `failed` is finished first (`workflows/run.md`) or reported as unfinished. Then read the last two sections of `report.md`.
@@ -45,7 +43,7 @@ Score again with `--primary codex` (or another agent) for that agent's verdict, 
 
 ### 4. Read the transcripts
 
-Before you repeat a label, take the cases the new version won and lost from the "Cases" table and the trials in "Flags", and read `raw/runs/<agent>-<version>-<case>-r<rep>.record.json`: the answer and the tool calls in order (the `.jsonl` beside it is the full stream). Did it pass for the reason the case exists, fail on a technicality, or find the answer where it should not (an earlier result, the cases file, a note outside the workspace)? Three wins from one lucky regular expression are zero wins. If a grader was wrong, fix the cases file and run again: scoring an old run with a changed cases file fails its gate on purpose.
+Before you repeat a label, read the cases the new version won and lost (the "Cases" table) and the trials in "Flags": `raw/runs/<agent>-<version>-<case>-r<rep>.record.json` has the answer and the tool calls in order, the `.jsonl` beside it the full stream. Did it pass for the reason the case exists, fail on a technicality, or find the answer where it should not (an earlier result, the cases file, a note outside the workspace)? Three wins from one lucky regular expression are zero wins. If a grader was wrong, fix the cases file and run again: scoring an old run with a changed cases file fails its gate.
 
 ### 5. Measure the noise when it matters
 

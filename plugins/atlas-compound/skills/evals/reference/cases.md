@@ -50,7 +50,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `regression` | `true`: if the case passed on the baseline and fails on the new version, the verdict is Worse |
 | `as_of` | This case's gold date |
 | `facts` | What the blind judges need to tell two answers apart |
-| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`) and keeps its id in the repository summary, where any other is named by its place (`#1`). The suite keeps its name there only when every case is `false`. A run of a case not marked `false` names its agents with `--agents` |
+| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`), keeps its id in the repository summary and lets `--agents` take its default (`reference/harness.md`) |
 
 Escape a backslash twice in a JSON regular expression: `"v2\\.1\\.4"`.
 

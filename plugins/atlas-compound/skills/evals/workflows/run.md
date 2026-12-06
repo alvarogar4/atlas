@@ -22,7 +22,7 @@ Tell the user, in one message, the number of trials, the expected cost and time,
 
 ### 2. Check the inputs
 
-- **The versions.** A `ref:` is read at its commit, a `path:` as the folder stands when the run starts, uncommitted changes included. Each is copied for the run. Make sure the candidate is what you mean to judge.
+- **The versions.** A `path:` is read as it stands when the run starts, uncommitted changes included. Make sure the candidate is what you mean to judge.
 - **The baseline** is the first version named: `none` for "is the plugin worth having", the version that runs today for "is the change better".
 - **The workspace** (`--workspace`): every version reads the same folder and the agents can write there, so use a copy when the folder matters. Keep the results folder and the cases outside it, and the workspace outside the checkout of the plugin under test.
 - **Other plugins** that would change the result, log the session or send data out: `--also-disable name@marketplace`.
@@ -67,7 +67,7 @@ After a run that was killed outright (a kill signal, a power cut):
 {RUN} --cleanup
 ```
 
-It deletes the work area of every killed run with its sign-in copies, puts hidden paths back and marks the run `interrupted`. The next start of any run does the same first. When a file appeared where a hidden one belongs, it keeps both, prints the paths and exits non-zero: move the one you do not want and run it again. Until then, a new run on that workspace stops. Then check that the workspace has its files back, that a second `--cleanup` prints nothing and exits with 0, and that the work area under the cache folder is gone.
+It deletes the work area of every killed run with its sign-in copies, puts hidden paths back and marks the run `interrupted`; the next start of any run does the same first. When a file appeared where a hidden one belongs, it keeps both, prints the paths and exits non-zero, and a new run on that workspace stops: move the one you do not want and run it again. Then check that the workspace has its files back, that a second `--cleanup` prints nothing and exits with 0, and that the work area under the cache folder is gone.
 
 ### 7. Score
 

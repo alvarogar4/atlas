@@ -2,8 +2,6 @@
 
 `{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path.
 
-Turn real failures into a small set of cases that can tell one version from another, before any money is spent.
-
 ### 1. Name the decision
 
 One sentence: the decision this eval feeds, and what would change it ("merge the new lookup skill if it finds the current note more often than main does, and loses no case that works today"). Then name the baseline (what runs today, or `none`) and the candidate.
@@ -16,7 +14,7 @@ With no real failures, say so and propose a few plain cases for the main behavio
 
 ### 3. Choose the path
 
-By the table in SKILL.md: `claude plugin eval` (read `reference/plugin-eval.md`) or the harness (read `reference/cases.md`). A plugin can keep both. A plugin with no skill (commands, hooks or agents only) is measured in Claude Code alone: the other agents load only a plugin's skills.
+By the table in SKILL.md: `claude plugin eval` (read `reference/plugin-eval.md`) or the harness (read `reference/cases.md`). A plugin can keep both. A plugin with no skill (commands, hooks or agents only) is measured in Claude Code alone.
 
 ### 4. Write the cases
 

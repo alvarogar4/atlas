@@ -2,7 +2,7 @@
 
 `{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path.
 
-`claude plugin eval` runs the cases a plugin keeps in its `.compound/evals/` folder, each in a temporary home that holds only that plugin, and by default runs every case again with no plugin. One run compares one version with no plugin, in Claude Code only: for two versions, other agents, a real folder or private cases, use the harness.
+`claude plugin eval` runs the cases a plugin keeps in its `.compound/evals/` folder, each in a temporary home that holds only that plugin, and by default again with no plugin. For two versions, other agents, a real folder or private cases, use the harness.
 
 ## The native format
 
@@ -74,13 +74,13 @@ Then it reads `<results>/raw/aggregate-result.json` and writes what a harness ru
 
 **Trust.** The native command asks before its first run in a plugin folder it does not know, and stops without a terminal. Every version is a fresh copy, so a run without a terminal needs `--trust-plugin` every time. Pass it only for a plugin whose code and suite you would run yourself, and ask the user first.
 
-The wrapper exits with the native code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential). A native 0 whose result is not accepted as complete exits 1. A run is `complete` only on native exit 0 with a result of the right shape (each arm run passed, failed, or names its error) that holds every arm run it declares (cases × arms × repeats). Anything else is `failed`, with the reason in the manifest's `error`, the rows, report and native result kept, and the label No evidence. A result that names another plugin is refused. What it says about itself is kept in the manifest under `native`.
+The wrapper exits with the native code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential). A run is `complete` only on native exit 0 with a well-formed result that holds every arm run it declares (cases × arms × repeats); a native 0 that is not exits 1. Anything else is `failed`, with the reason in the manifest's `error`, the rows, report and native result kept, and the label No evidence. A result that names another plugin is refused. Its own description is kept in the manifest under `native`.
 
 Versions are copied as in the harness (a `ref:` with `git archive`, a folder without `.git` and `.local/` but with `.compound/`), and the native command runs on the copy. With no `--version` and no `--out`, it tests the configured source and files the results in `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`. It writes no summary to `.compound/evals/results/`: only the harness does.
 
 ## The example
 
-`examples/tide-desk/`, at the plugin's root (two folders above `{SKILL_DIR}`, absent when the `evals` skill is installed alone), is an invented plugin with one skill and two cases in its `.compound/evals/`: a tide question that only its table answers, and a sum that must leave the skill alone. Code graders, one run each, a small model: a full run costs about a cent. It sits outside `skills/` because Codex and Grok look for skills at any depth below a plugin's `skills/` folder.
+`examples/tide-desk/`, at the plugin's root (two folders above `{SKILL_DIR}`, absent when the `evals` skill is installed alone), is an invented plugin with one skill and two cases in its `.compound/evals/`: a tide question that only its table answers, and a sum that must leave the skill alone. Code graders, one run each, a small model: a full run costs about a cent.
 
 ```bash
 sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/plugin_eval.py" --plugin tide-desk \
@@ -95,4 +95,4 @@ sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin 
   --versions example=path:"{SKILL_DIR}/../../examples/tide-desk" --agents antigravity --reps 1
 ```
 
-Copy its shape for a suite in your plugin's `.compound/evals/`. A `claude plugin eval` run on atlas-compound itself also finds these cases, and takes the `evals` skill's own folder for one.
+Copy its shape for a suite in your plugin's `.compound/evals/`. A `claude plugin eval` run on atlas-compound itself also finds these cases, and takes the `evals` skill's folder for a case.

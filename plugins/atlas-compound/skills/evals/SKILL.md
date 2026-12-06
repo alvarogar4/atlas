@@ -5,7 +5,7 @@ description: Designs, runs, scores and decides evals that compare versions of an
 
 # Evals
 
-An eval answers one question with evidence: is this version of a plugin better than that one, on cases that stand for real work. It goes from real failures to cases, runs them in isolation, scores them with code, and ends with Better, Worse or No evidence.
+An eval answers one question with evidence: is this version of a plugin better than that one, on cases that stand for real work. It ends with Better, Worse or No evidence.
 
 **Brain level: none.** Do not load `second-brain` for it. A workspace folder is just a folder, and a results path the user gives wins.
 
@@ -56,7 +56,7 @@ They need uv and Git. A live run also needs the CLI of each agent you name, sign
 
 - **A budget before a launch.** The number of trials, the expected cost and a ceiling, and the user's yes, before any command that calls a model. **Stop and wait.**
 - **Nothing is published.** Every `claude plugin eval` command carries `--no-publish`, or the report goes to claude.ai. The wrapper adds it and refuses a flag that would undo it. Results, transcripts and reports stay on this computer.
-- **Never write to a plugin's repository or to an installed plugin.** The harness hands the agents a copy (`git archive`, or a copy of the folder). By hand too: no checkout, stash or worktree in a repository you were only asked to measure. Results of a plugin whose checkout is configured go to its Git-ignored `<checkout>/.compound/.local/<plugin>/` (the state folder for a repository that is one plugin).
+- **Never write to a plugin's repository or to an installed plugin.** The harness hands the agents a copy. By hand too: no checkout, stash or worktree in a repository you were only asked to measure. Results go to the checkout's Git-ignored `.compound/.local/<plugin>/` (`reference/harness.md`).
 - **Real cases stay private**, in the `ATLAS_COMPOUND_CASES` folder, never in a public repository. What ships is invented.
 - **Only `passed` decides.** Seconds, calls, cost and tokens never turn a fail into a pass.
 - **Read transcripts before you believe a number**, the biggest wins and losses first.
