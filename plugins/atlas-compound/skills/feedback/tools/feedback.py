@@ -855,7 +855,7 @@ def link_hits(where, text: str, target, blocked: list, review: list) -> None:
         return
     try:
         parsed = urlsplit(text)
-        host, user = (parsed.hostname or "").lower(), parsed.username
+        host, user = (parsed.hostname or "").lower(), "@" in parsed.netloc  # any user part: a name, a password, or both
     except ValueError:
         blocked.append(Hit(where, "url", text, "a link that cannot be read"))
         return

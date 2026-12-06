@@ -418,7 +418,10 @@ def main():
                            ("curl --user demo:blue x", "secret"), ("mail jürgen@bäckerei.de", "email"), ("write to zoë@corp-mail.io", "email"),
                            ("see C:\\Users\\jdoe\\notes", "home-path"), ('{"path": "C:\\\\Users\\\\jdoe\\\\notes"}', "home-path"),
                            ("see C:/Users/jdoe/notes", "home-path"), ("-----BEGIN PGP PRIVATE KEY BLOCK-----", "secret"),
-                           ("-----BEGIN PGP PUBLIC KEY BLOCK-----", "secret"), ("-----BEGIN PGP MESSAGE-----", "secret")]:
+                           ("-----BEGIN PGP PUBLIC KEY BLOCK-----", "secret"), ("-----BEGIN PGP MESSAGE-----", "secret"),
+                           # a user part of any kind: a password alone, a name alone, an empty one
+                           ("read https://:pebble!@docs.github.com/guide", "url"), ("see https://:pw@example.com/x", "url"),
+                           ("clone https://deploy@github.com/example-owner/market", "url"), ("see https://@docs.github.com/x", "url")]:
             check(rule in rules(text)[0], True, f"scrub blocks {rule}: {text[:30]!r}")
         for text in ["docker login --password-stdin -u demo", "sort -u list.txt", "git push -u origin main", "pass --token-file to it",
                      "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "token = get_token(name)",
