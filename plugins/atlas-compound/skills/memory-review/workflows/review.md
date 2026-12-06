@@ -15,7 +15,7 @@ sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/inventory.py"
 - **Otherwise** run it plain. The default scope is the global instruction files and rules, the instruction files of the repository you are in, and the memory of the current project (`reference/layout.md`).
 - Memory that lives somewhere else (a memory folder that was moved, a subagent's memory, another agent's store) is not found by itself. When the user mentions one, ask for the folder and add it with `--memory DIR`.
 - Rules read on demand are not found by themselves either. When the global instruction file points at a rules folder, or the brain has a `.rules/` folder, add that folder with `--file DIR`: only then does a memory that repeats one of those rules show up as a duplicate. In a restricted review, ask first.
-- A link that leads out of the scope is not followed (`skipped-link`). Tell the user where it leads, and add the target with the option the finding names only when they say so.
+- A link to a file that is not `.md` is not followed (`skipped-link`). Tell the user where it leads.
 
 Give the user a summary, not the raw output: the files with their size, what every session starts with, the findings in one line each, and the other projects that have memory. When the table says the current project's memory was not found, show the project names it lists and ask which one belongs to this folder. Do not guess.
 
@@ -80,8 +80,6 @@ Then, for each approved item, one at a time:
    - A file the change creates still does not exist.
 
    When one of these fails, the file changed after the user saw the item. Apply nothing. Show the item again as it reads now, say what changed, and **Stop and wait.** The id alone does not prove it is the same entry: when the first of two identical entries is removed, the second one takes over its id.
-
-   **A numbered copy needs a new OK after any change to its file.** When the item's entry, or an entry under its "Also changes", was marked `repeats` in the run the user approved from, and you have changed that file since in this run, the approval is void, even when every check above passes: removing one copy moves the numbers of the copies after it, so the approved id can now name the copy the user declined. Apply nothing to that group. Show every copy of it that is left, as the inventory reads now, ask again, and **Stop and wait.**
 2. **Name the real file.** When the inventory shows a `real` path or other paths for the same file, say which file changes and which paths point at it.
 3. **Copy every file the change touches**, the destination of a promotion included, right before you touch it, also when the file was copied earlier in this run. One command per file, with the hash that step 4.1 checked for it:
 

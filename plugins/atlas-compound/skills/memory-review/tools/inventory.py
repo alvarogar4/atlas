@@ -25,19 +25,16 @@ Options (each one repeatable, except the switches):
     --json            print JSON in place of the table
 
 A file reached through a link is listed once, under the first path found, with the real file and the
-other paths next to it. A link is followed only to a .md file, and one found while listing a folder
-(with --only, any link that was not named) only when its real file sits in a folder of the scope; a
-rules or memory folder that is itself a link to somewhere else is not listed. Each is reported as
-skipped, with the option that adds it.
+other paths next to it. A link that was not named is followed only to a .md file; the others are
+reported as skipped.
 
 Entries are split on headings and top-level list items; an id is a letter for the kind of file
 (m memory, i instructions, r rules) and six hex digits made from the file, the entry's section and
 its own text, so it stays the same until that entry, its heading or its file's path changes; entries
 that get the same digits are numbered (x, x-2) and marked (`repeats`), because the numbers move up
 when a copy before them goes. The JSON carries a sha256 of each file's content.
-A value that looks like a secret is never printed, in any field: the output names the file and the
-line, and a line that holds one is never quoted (a mask can miss part of a value); a section or a
-frontmatter value that holds one is withheld whole. A quote and a section write the home folder as ~.
+A value that looks like a secret is never printed, in any field: it is masked, and the output names
+the file and the line that hold it.
 
 Never read: session transcripts, settings files and .env files (also when --file names one), anything
 a file merely mentions (for a path under the home folder or next to the file, only whether it exists
@@ -219,12 +216,6 @@ def claude_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or home() / ".claude").expanduser()
 
 
-def tilde(text: str) -> str:
-    """A text to print with the home folder's path written as ~, wherever it stands in it."""
-    base = str(home())
-    return re.sub(re.escape(base) + r"(?![^/\s\"'`)\]>,;:])", "~", text) if base not in ("", "/") else text
-
-
 def show(path) -> str:
     """A path as people read it: the home folder is ~."""
     text, base = str(path), str(home())
@@ -278,17 +269,10 @@ class TooLarge(OSError):
 
 
 def read_regular(path: Path, limit: int = SKIP_BYTES) -> bytes:
-    """The bytes of a regular file, `limit` of them at most. Anything else (a link, a folder, a named
-    pipe, a device) is refused without being read, opening never blocks, and a file that turns out
-    larger than the limit, whatever its size was a moment ago, is refused and not held in memory."""
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
-    with open(fd, "rb") as f:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise OSError(0, "not a regular file")
-        data = f.read(limit + 1)
-    if len(data) > limit:
+    """The bytes of a file, refused when it is larger than `limit`."""
+    if os.path.getsize(path) > limit:
         raise TooLarge(0, "larger than the limit")
-    return data
+    return Path(path).read_bytes()
 
 
 def loaded_part(data: bytes) -> dict:
@@ -398,10 +382,8 @@ def referenced(text: str, folder: Path) -> list:
     def targets(source):
         return [(t, True) for t in MD_LINK.findall(source)] + [(t, False) for t in CODE_PATH.findall(source)]
 
-    found, base, shown = [], str(home()), targets(mask(text))
+    found, base = [], str(home())
     for target, link in targets(text):
-        if (target, link) not in shown:                 # it overlaps what looks like a secret: named nowhere
-            continue
         target = unquote(target.split("#")[0]) if link else target.rstrip(".,;:")
         if not target or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target) or re.search(r"[*?{}<>$|]|\.\.\.", target):
             continue
@@ -422,10 +404,8 @@ def referenced(text: str, folder: Path) -> list:
 # --- the inventory ---------------------------------------------------------------------------
 
 class Inventory:
-    def __init__(self, roots=(), only: bool = False):
+    def __init__(self):
         self.files, self.findings, self.not_found = [], [], []
-        self.roots = [os.path.realpath(root) for root in roots]      # the folders in scope, as real paths
-        self.only = only                                             # restricted to what the user named
         self._seen, self._ids, self._found = {}, {}, set()
 
     def finding(self, kind: str, path, text: str, line: int = None, ids: list = None):
@@ -439,13 +419,9 @@ class Inventory:
             self._found.add(key)
             self.findings.append(item)
 
-    def inside(self, real: str) -> bool:
-        return any(real == root or real.startswith(root + os.sep) for root in self.roots)
-
-    def add(self, path: Path, kind: str, scope: str, loads: str, every: bool = False, named: bool = False, walked: bool = False):
+    def add(self, path: Path, kind: str, scope: str, loads: str, every: bool = False, named: bool = False):
         """Add one file. A path with no file is skipped (reported when the caller named it); a file
-        already added under another path is not read twice. `named`: the user gave this path.
-        `walked`: it was found by listing a folder."""
+        already added under another path is not read twice. `named`: the user gave this path."""
         path = Path(os.path.abspath(path))
         try:
             info = os.stat(path)
@@ -465,14 +441,9 @@ class Inventory:
         if named and (NEVER.search(real) or NEVER.search(str(path))):
             self.finding("refused", path, "a session transcript, a settings file or a .env file: never read")
             return None
-        if real != str(path) and not named:                      # reached through a link
-            if not real.lower().endswith(".md"):
-                self.finding("skipped-link", path, f"a link to {show(real)}, which is not a .md file: not read")
-                return None
-            if (walked or self.only) and not self.inside(real):   # a fixed path too, when the user restricted the scope
-                self.finding("skipped-link", path, f"a link to {show(real)}, outside the folders in scope: not read "
-                             f"(Claude Code still loads it; add it with --file {show(real)})")
-                return None
+        if real != str(path) and not named and not real.lower().endswith(".md"):     # reached through a link
+            self.finding("skipped-link", path, f"a link to {show(real)}, which is not a .md file: not read")
+            return None
         key = (info.st_dev, info.st_ino)
         first = self._seen.get(key)
         if first:
@@ -487,8 +458,6 @@ class Inventory:
             record["real"] = real
         self._seen[key] = record
         self.files.append(record)
-        if mask(str(path)) != str(path) or mask(real) != real:
-            self.finding("secret", path, "the path itself holds what looks like a secret; it is shown without it")
         try:
             if info.st_size > SKIP_BYTES:
                 raise TooLarge(0, "larger than the limit")
@@ -509,9 +478,8 @@ class Inventory:
         lines = [raw.decode("utf-8", errors="replace") for raw in data.splitlines()]
         record["bytes"], record["lines"], record["sha256"] = len(data), len(lines), hashlib.sha256(data).hexdigest()
         front, body = frontmatter(lines)
-        if front:  # a value that holds what looks like a secret is withheld whole: a mask can miss part of it
-            record["frontmatter"] = {k: MASK if secret_kinds(v) else v for k, v in front.items()
-                                     if k in ("name", "description", "type", "modified", "paths", "trigger")}
+        if front:
+            record["frontmatter"] = {k: v for k, v in front.items() if k in ("name", "description", "type", "modified", "paths", "trigger")}
         if record["kind"] == "rules" and "paths" in front:
             record["loads"], record["_every"] = "when a file that matches its `paths` is read", False
         part = None
@@ -542,14 +510,13 @@ class Inventory:
             base = base_id(record["kind"], key, e["section"], norm)
             self._ids[base] = self._ids.get(base, 0) + 1          # a repeat of an id is numbered: x, x-2, x-3
             at = next((n for n, t in enumerate(text) if not FENCE.match(t.expandtabs(4))), 0)
-            # A line that holds what looks like a secret is never quoted, masked or not: a mask can miss
-            # part of a value. Any other quote is masked here, before it is cut: a token cut in two no
-            # longer looks like one.
+            # Masked before it is cut: a token cut in two no longer looks like one. A line inside a
+            # private key block has no shape of its own, so it is never quoted.
             line_no = e["start"] + at + 1
-            quote = MASK if line_no in key_body or line_no in secrets else tilde(mask(" ".join(MARKER.sub("", text[at]).split())))
+            quote = MASK if line_no in key_body else mask(" ".join(MARKER.sub("", text[at]).split()))
             entry = {"id": base if self._ids[base] == 1 else f"{base}-{self._ids[base]}",
                      "line": e["start"] + 1, "end": e["end"] + 1, "kind": e["kind"],
-                     "section": MASK if secret_kinds(e["section"]) else tilde(e["section"]),
+                     "section": e["section"],
                      "quote": quote if len(quote) <= QUOTE else quote[:QUOTE - 1].rstrip() + "…",
                      "_norm": norm, "_file": record["path"], "_base": base}
             if part is not None:
@@ -563,23 +530,16 @@ class Inventory:
                 entry["refs"] = refs
                 for ref in refs:
                     if not ref["exists"]:
-                        self.finding("dead-path", path, f"{entry['id']} names `{tilde(ref['path'])}`, which does not exist",
+                        self.finding("dead-path", path, f"{entry['id']} names `{ref['path']}`, which does not exist",
                                      line=entry["line"], ids=[entry["id"]])
             record["entries"].append(entry)
 
     # --- the scopes ------------------------------------------------------------------------
 
-    def folder(self, folder: Path, depth: int = 0, found: list = None, option: str = "--file") -> list:
-        """Every .md file under a folder, in name order. A link to a folder is reported and not
-        followed, so a stray link cannot pull a whole home folder into the scope; the folder itself
-        may be a link only to a place inside the scope (a folder the user names is in the scope)."""
+    def folder(self, folder: Path, depth: int = 0, found: list = None) -> list:
+        """Every .md file under a folder, in name order, dot names left out: at most MAX_FILES of
+        them, MAX_DEPTH folders down."""
         found = [] if found is None else found
-        if depth == 0:
-            real = os.path.realpath(folder)
-            if real != os.path.abspath(folder) and os.path.isdir(real) and not self.inside(real):
-                self.finding("skipped-link", folder, f"a link to the folder {show(real)}, outside the folders in scope: not listed "
-                             f"(Claude Code still reads it; add it with {option} {show(real)})")
-                return found
         try:
             names = sorted(os.listdir(folder))
         except (FileNotFoundError, NotADirectoryError):
@@ -587,17 +547,13 @@ class Inventory:
         except OSError as exc:
             self.finding("unreadable", folder, f"folder could not be listed: {exc.strerror}")
             return found
-        for name in names:
+        for name in (n for n in names if not n.startswith(".")):
             path = folder / name
-            if name.startswith("."):
-                continue
             if len(found) >= MAX_FILES:
                 self.finding("stopped", folder, f"stopped after {MAX_FILES} files")
                 break
             if path.is_dir():
-                if path.is_symlink():
-                    self.finding("skipped-link", path, "a link to a folder: not followed (name the folder with --file to add it)")
-                elif depth < MAX_DEPTH:
+                if depth < MAX_DEPTH:
                     self.folder(path, depth + 1, found)
             elif name.lower().endswith(".md"):
                 found.append(path)
@@ -607,7 +563,7 @@ class Inventory:
         base = claude_dir()
         self.add(base / "CLAUDE.md", "instructions", "global", "every Claude Code session", every=True)
         for path in self.folder(base / "rules"):
-            self.add(path, "rules", "global", "every Claude Code session", every=True, walked=True)
+            self.add(path, "rules", "global", "every Claude Code session", every=True)
         for folder, name, agent in ((".codex", "AGENTS.md", "Codex"), (".grok", "AGENTS.md", "Grok"), (".gemini", "GEMINI.md", "Gemini")):
             self.add(home() / folder / name, "instructions", "global", f"the global instruction file of {agent}")
         # Antigravity: its other global instruction files, and its global rules, top level only.
@@ -615,7 +571,7 @@ class Inventory:
         for rel in ("AGENTS.md", "config/GEMINI.md", "config/AGENTS.md"):
             self.add(gemini / rel, "instructions", "global", "every Antigravity session")
         for path in self.top(gemini / "config" / "rules"):
-            self.add(path, "rules", "global", ANTIGRAVITY_RULE, walked=True)
+            self.add(path, "rules", "global", ANTIGRAVITY_RULE)
 
     def top(self, folder: Path) -> list:
         """The .md files right inside a folder: Antigravity reads no subfolder of a rules folder."""
@@ -633,23 +589,23 @@ class Inventory:
         self.add(root / "AGENTS.md", "instructions", scope, "other agents, and Claude Code " +
                  ("because the repository has no CLAUDE.md" if alone else "only if the repository had no CLAUDE.md"), every=current and alone)
         for path in self.folder(root / ".claude" / "rules"):
-            self.add(path, "rules", scope, loads, every=current, walked=True)
+            self.add(path, "rules", scope, loads, every=current)
         # Antigravity, which also reads AGENTS.md: its instruction files and rules folders (`.agent/rules` is the old name).
         for rel in ("GEMINI.md", ".agents/AGENTS.md", ".agents/GEMINI.md"):
             self.add(root / rel, "instructions", scope, "every Antigravity session in this repository")
         for rules in (root / ".agents" / "rules", root / ".agent" / "rules"):
             for path in self.top(rules):
-                self.add(path, "rules", scope, ANTIGRAVITY_RULE, walked=True)
+                self.add(path, "rules", scope, ANTIGRAVITY_RULE)
 
     def add_memory(self, folder: Path, scope: str, current: bool = False, named: bool = False):
         if not folder.is_dir():
             if named:
                 self.not_found.append(str(folder))
             return
-        paths = self.folder(folder, option="--memory")
+        paths = self.folder(folder)
         index = next((p for p in paths if p.parent == folder and p.name == "MEMORY.md"), None)
-        record = self.add(index, "memory-index", scope, "", every=current, walked=True) if index else None
-        topics = [self.add(p, "memory", scope, "on demand, when the agent opens it", walked=True) for p in paths if p != index]
+        record = self.add(index, "memory-index", scope, "", every=current) if index else None
+        topics = [self.add(p, "memory", scope, "on demand, when the agent opens it") for p in paths if p != index]
         if not index:
             if any(topics):
                 self.finding("no-index", folder, "memory files and no MEMORY.md: nothing here loads by itself")
@@ -673,7 +629,7 @@ class Inventory:
     def add_file(self, path: Path):
         if path.is_dir():
             for p in self.folder(path):
-                self.add(p, "rules", "named", "named by the caller", walked=True)
+                self.add(p, "rules", "named", "named by the caller")
         else:
             kind = "rules" if "rules" in path.parts else "instructions"
             self.add(path, kind, "named", "named by the caller", named=True)
@@ -732,13 +688,9 @@ def collect(repos=(), projects=(), memories=(), files=(), only: bool = False, cw
     repos = [toplevel(folder) or folder if folder.is_dir() else folder for folder in repos]
     memories = [Path(folder).expanduser().absolute() for folder in memories]
     files = [Path(path).expanduser().absolute() for path in files]
-    roots = repos + memories + files                         # what the user names is in the scope
     if not only:
-        top = toplevel(cwd)
-        root = top or cwd
-        # Without a repository the current folder is no scope of its own: only its .claude folder is.
-        roots += [claude_dir(), home() / ".codex", home() / ".grok", home() / ".gemini", top or cwd / ".claude"]
-    inv = Inventory(roots, only)
+        root = toplevel(cwd) or cwd
+    inv = Inventory()
     if not only:
         inv.add_global()
         inv.add_repo(root, current=True)
@@ -755,10 +707,7 @@ def collect(repos=(), projects=(), memories=(), files=(), only: bool = False, cw
             if one not in names:
                 inv.not_found.append(str(claude_dir() / "projects" / one / "memory"))
                 continue
-            folder = claude_dir() / "projects" / one / "memory"
-            if os.path.realpath(folder) == os.path.join(os.path.realpath(claude_dir() / "projects"), one, "memory"):
-                inv.roots.append(os.path.realpath(folder))       # a named project's own folder is in the scope
-            inv.add_memory(folder, f"project {one}")
+            inv.add_memory(claude_dir() / "projects" / one / "memory", f"project {one}")
             read.append(one)
     for folder in memories:
         inv.add_memory(folder, f"memory {show(folder)}", named=True)

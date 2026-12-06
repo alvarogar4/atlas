@@ -26,9 +26,7 @@ The inventory reads these and nothing else. A path with no file is skipped witho
 - `~/.claude` is the folder `CLAUDE_CONFIG_DIR` names, when that variable is set.
 - "The repository" is the git working tree that holds the current folder, or the current folder when it is in no repository.
 - A file reached through a link is listed once, under the first path found, with its real file and the other paths that reach it. `~/.codex/AGENTS.md` as a link to `~/.claude/CLAUDE.md` is one file, not two.
-- A link is followed only to a `.md` file. A link found while listing a folder (a rules file, a memory file) is followed only when its real file sits in a folder of the scope: the Claude folder, the three other agents' folders (`~/.gemini` holds Antigravity's), the repository, and every folder or file the user names. In no repository, the current folder's `.claude` folder stands in for the repository.
-- A rules folder or a memory folder that is itself a link to a place outside the scope is not listed, and a link to a folder inside a listed folder is never followed.
-- Each link that was not followed is reported as `skipped-link`, with where it leads and the option that adds it. Claude Code loads rules through links, so what is behind a skipped link still reaches a session: tell the user.
+- A link to a `.md` file or to a folder is followed, wherever it leads. A link to any other file is not, unless the user names it, and is reported as `skipped-link`.
 
 ## Limits
 
@@ -67,20 +65,20 @@ An organization's managed instruction file is not reviewed: the user cannot chan
 
 ## What the inventory prints
 
-For each file: its kind, lines, bytes, when it was last changed (UTC), how it loads, whether it is a link and, in the JSON, a `sha256` of its content. For each entry: an id, its first and last line, the section it sits under, and its first line as a quote, with the home folder written `~`. A line that holds what looks like a secret is never quoted: its quote is `[secret removed]`, and the entry is marked `secret`. Entries are split on headings and top-level list items, and a run of text between them is one entry.
+For each file: its kind, lines, bytes, when it was last changed (UTC), how it loads, whether it is a link and, in the JSON, a `sha256` of its content. For each entry: an id, its first and last line, the section it sits under, and its first line as a quote. A line that holds what looks like a secret is quoted with the value masked, and the entry is marked `secret`; a line inside a private key block is never quoted. Entries are split on headings and top-level list items, and a run of text between them is one entry.
 
-An id is a letter for the kind of file (`m` memory, `i` instructions, `r` rules) and six hex digits made from the file, the headings the entry sits under and the entry's own text: `m-3f2a9c`. The same text in the same place gives the same id on every run, and editing an entry or its heading changes its id. The same line under two headings gets two ids. A second entry that would get the same id is numbered, `m-3f2a9c-2`: that happens to the same line twice under one heading and, rarely, to two different entries whose six digits collide. When the first of such a pair goes, the second loses its number and takes over the id, with the same quote and the same section. For that reason every entry of such a group is marked `repeats`, and an approval for one of them does not survive a change to its file: the workflow asks again. An approval is also checked against the file's `sha256`, and the inventory is run with the same options every time: numbers are given in the order the files are read.
+An id is a letter for the kind of file (`m` memory, `i` instructions, `r` rules) and six hex digits made from the file, the headings the entry sits under and the entry's own text: `m-3f2a9c`. The same text in the same place gives the same id on every run, and editing an entry or its heading changes its id. The same line under two headings gets two ids. A second entry that would get the same id is numbered, `m-3f2a9c-2`: that happens to the same line twice under one heading and, rarely, to two different entries whose six digits collide. When the first of such a pair goes, the second loses its number and takes over the id, with the same quote and the same section. Every entry of such a group is marked `repeats`. An approval is checked against the file's `sha256`, and the inventory is run with the same options every time: numbers are given in the order the files are read.
 
 An entry names at most 20 others as the same (`same`) and 20 as nearly the same (`similar`). Further copies are counted in `same_more`.
 
-A value shaped like a secret is replaced in every field the inventory prints, paths included: a private key block, a token of a known service, credentials inside a URL, what follows `Bearer`, the value of an assignment whose name holds `password`, `passphrase`, `secret`, `token`, `pass`, `pwd`, `authorization`, `contraseña` or a key word such as `api_key` (`DB_PASSWORD=...`, `password: ...`), and a password given as a flag (`--password VALUE`, mysql's `-pVALUE`, `sshpass -p VALUE`). The whole value goes, whatever it looks like, so a line that only says where a secret is kept is flagged too. A section (the headings an entry sits under) or a frontmatter value that holds one is withheld whole, as `[secret removed]`: a mask can miss the words after a value. The inventory reports the file and the line. The check knows these shapes only, and a password in a plain sentence is not one of them: read for secrets yourself as well.
+A value shaped like a secret (a private key block, a known service's token, credentials in a URL, what follows `Bearer`, the value of an assignment or a flag named like a password, a secret, a token or a key) is replaced by `[secret removed]` in every field the inventory prints, and reported by file and line. A password in a plain sentence has none of these shapes: read for secrets yourself as well.
 
 | Finding | Meaning |
 | --- | --- |
 | `past-load` | `MEMORY.md` has lines past the part that loads, or a line that crosses the byte limit |
 | `long` | An instruction or rules file over 200 lines |
 | `too-large` | A file over 4 MiB, not read |
-| `secret` | A line, or a file's own path, holds what looks like a secret |
+| `secret` | A line holds what looks like a secret |
 | `dead-path` | An entry names a path that does not exist (only a path written as a Markdown link or in backticks is checked; a path in plain text is not) |
 | `not-indexed` | A memory file that `MEMORY.md` does not link |
 | `not-reachable` | A memory file that `MEMORY.md` links only from lines that do not load whole: a session starts with no sure pointer to it |
@@ -88,6 +86,6 @@ A value shaped like a secret is replaced in every field the inventory prints, pa
 | `duplicate` | The same words in the same order in two or more entries, whatever the case, the list marker or the punctuation |
 | `similar` | Two entries in different files that share most of their words. A hint to read both, not a verdict |
 | `dangling-link`, `not-a-file`, `unreadable` | A path that could not be read as a file, and why |
-| `skipped-link` | A link that was not followed, where it leads, and the option that adds it |
+| `skipped-link` | A link to a file that is not `.md`, not followed, and where it leads |
 | `refused` | A transcript, a settings file or a `.env` file named with `--file`: never read |
 | `stopped` | A folder with more files or entries than the inventory handles in one run |

@@ -52,7 +52,7 @@ Flag these before the first batch. They are about a file as a whole, not about o
 | Contradictions between files | Only by reading: two items that cannot both be followed | Both ids, which one a session would follow today, and a question about which should win |
 | A "don't" that hides a cause | Only by reading: a rule that forbids a behavior something else produces, such as a skill's instruction, a tool's default, a hook or a missing permission rule | The cause, and that removing it fixes the behavior for good, after which the rule can go |
 | Explained several times, never saved | Two or more feedback entries about the same behavior, or the same fact in several projects' memories | The text to save and the layer it belongs in |
-| Files the inventory did not read | `unreadable`, `not-a-file`, `too-large`, `refused`, `skipped-link` | Which file, and that it was left out of the review. For a skipped link: where it leads, that a session still gets what is behind it, and the option that adds it |
+| Files the inventory did not read | `unreadable`, `not-a-file`, `too-large`, `refused`, `skipped-link` | Which file, and that it was left out of the review. For a skipped link: where it leads |
 
 ## Worked examples
 
