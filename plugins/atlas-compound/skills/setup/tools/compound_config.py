@@ -62,31 +62,14 @@ def config_path() -> Path:
     return Path(raw) if raw else Path.home() / ".config" / "atlas" / ".env"
 
 
-def _exists(path: Path) -> bool:
-    """Whether there is a config file, which must then be readable: a file that exists and cannot
-    be read is an error, because nobody knows what it says, so nothing may fall back to a default
-    or to an exported variable. Only a regular file counts (a link to one is followed)."""
-    try:
-        info = os.stat(path)
-    except FileNotFoundError:
-        if path.is_symlink():
-            raise ConfigError(f"CONFIG NOT READABLE: {path} is a link to a file that does not exist") from None
-        return False
-    except OSError as exc:
-        raise ConfigError(f"CONFIG NOT READABLE: {path}: {exc.strerror}") from exc
-    if not stat.S_ISREG(info.st_mode):
-        raise ConfigError(f"CONFIG NOT READABLE: {path} is not a regular file")
-    if not os.access(path, os.R_OK):
-        raise ConfigError(f"CONFIG NOT READABLE: {path}: Permission denied")
-    return True
-
-
 def _raw(path: Path) -> list:
-    """The file's lines as bytes, without their line feed, or [] when there is no file."""
-    if not _exists(path):
-        return []
+    """The file's lines as bytes, without their line feed, or [] when there is no file. A file
+    that exists and cannot be read is an error: nobody knows what it says, so nothing may fall
+    back to a default or to an exported variable."""
     try:
         data = path.read_bytes()
+    except FileNotFoundError:
+        return []
     except OSError as exc:
         raise ConfigError(f"CONFIG NOT READABLE: {path}: {exc.strerror}") from exc
     lines = data.split(b"\n")
@@ -96,8 +79,8 @@ def _raw(path: Path) -> list:
 
 
 def _text(raw: bytes) -> str:
-    """One line as text, for matching: no byte-order mark, no carriage return."""
-    return raw.decode("utf-8", errors="replace").lstrip("\ufeff").rstrip("\r")
+    """One line as text, for matching: no carriage return."""
+    return raw.decode("utf-8", errors="replace").rstrip("\r")
 
 
 def _pattern(name: str):
@@ -129,7 +112,7 @@ def read_keys(name: str, env: bool = True, path: Path = None) -> list:
     known to be readable."""
     _pattern(name)
     if env and os.environ.get(name):
-        _exists(path or config_path())
+        _raw(path or config_path())
         return [_value(os.environ[name])]
     return [v for v in _assigned(name, path) if v]
 
@@ -138,7 +121,7 @@ def read_key(name: str, env: bool = True, path: Path = None):
     """The value of one key, or None. The last line wins, so a later empty line switches the key off."""
     _pattern(name)
     if env and os.environ.get(name):
-        _exists(path or config_path())
+        _raw(path or config_path())
         return _value(os.environ[name])
     values = _assigned(name, path)
     return (values[-1] or None) if values else None
@@ -151,7 +134,6 @@ def _rewrite(path: Path, change) -> object:
     Lines that do not change keep their bytes."""
     path = path or config_path()
     if path.is_symlink():
-        _raw(path)  # a link that points nowhere is refused here
         path = path.resolve()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = os.open(path.parent, os.O_RDONLY)
@@ -198,9 +180,9 @@ def write_key(name: str, value: str, add: bool = False, path: Path = None) -> Pa
         if not hits:
             return lines + [new], path
         first = lines[hits[0]]
-        lead = b"\xef\xbb\xbf" if hits[0] == 0 and first.startswith(b"\xef\xbb\xbf") else b""
+        lead = b""
         if re.match(r"\s*export\s", _text(first)):  # a file that is also sourced by a shell keeps its export
-            lead += b"export "
+            lead = b"export "
         return [lead + new if i == hits[0] else raw for i, raw in enumerate(lines) if i == hits[0] or i not in hits], path
 
     return _rewrite(path, change)

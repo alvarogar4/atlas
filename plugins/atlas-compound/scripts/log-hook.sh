@@ -39,11 +39,6 @@ case "$0" in /*) here=${0%/*} ;; */*) here=$PWD/${0%/*} ;; *) exit 0 ;; esac
 on= py=
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in *ATLAS_COMPOUND_*) ;; *) continue ;; esac
-  case "$line" in
-    [A-Za-z#[:space:]]*) ;;
-    *) mark=$(printf '\357\273\277')  # the byte-order marks an editor may put first: every one, as compound_config drops them
-       while case "$line" in "$mark"*) true ;; *) false ;; esac; do line=${line#"$mark"}; done ;;
-  esac
   line=${line#"${line%%[![:space:]]*}"}
   case "$line" in export[[:space:]]*) line=${line#export}; line=${line#"${line%%[![:space:]]*}"} ;; esac
   case "$line" in
@@ -68,7 +63,7 @@ done < "$cfg"
 plugin=${here%/*}
 version=
 manifest="$plugin/.claude-plugin/plugin.json"
-if [ -f "$manifest" ]; then  # a regular file only: a named pipe there would make the read wait
+if [ -f "$manifest" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in *'"version"'*:*) version=${line#*'"version"'}; version=${version#*\"}; version=${version%%\"*}; break ;; esac
   done < "$manifest"
@@ -82,12 +77,9 @@ if [ -n "$version" ] && [ -f "$native" ] && [ -x "$native" ]; then
   "$native" "$cfg" "$plugin" >/dev/null && exit 0
 fi
 
-# The Python half: the interpreter setup recorded, by its absolute path, never a `python` or a
-# `uv` from the PATH the agent passes on (an activated environment's would get the whole event,
-# prompt text included). It starts from /, with -I (no folder on its path, no PYTHON* variable,
-# no user site) and -S (no site, so no .pth file); log_hook.py needs the standard library only,
-# and logs nothing on a Python other than 3.13. No interpreter recorded: nothing is logged, and
-# setup's check after `log on` says so.
+# The Python half: the interpreter setup recorded, by its absolute path, started from / with -I
+# and -S (log_hook.py needs the standard library only, and starts faster without site). No
+# interpreter recorded: nothing is logged, and setup's check after `log on` says so.
 case "$py" in /*) ;; *) exit 0 ;; esac
 [ -f "$py" ] && [ -x "$py" ] || exit 0
 "$py" -I -S "$here/log_hook.py" "$cfg" >/dev/null

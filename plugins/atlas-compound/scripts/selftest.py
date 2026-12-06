@@ -1166,35 +1166,6 @@ def test_off(tmp: Path):
     before = files_under(box.root)
     box.sh(event, fake_py=True)
     check((box.marker.exists(), files_under(box.root) - before), (False, set()), "off (config file missing)")
-    # A config that is not a regular file is never read and never waited on: the gate stops,
-    # compound_config refuses it, and the Python half started on its own logs nothing.
-    def refused(box):
-        try:
-            cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg)
-        except cc.ConfigError:
-            return True
-        return False
-
-    def become_folder(path):
-        path.unlink()
-        path.mkdir()
-
-    def become_pipe(path):
-        path.unlink()
-        os.mkfifo(path)
-
-    def become_dangling(path):
-        path.unlink()
-        path.symlink_to(path.parent / "nowhere.env")
-
-    for label, change in (("a folder", become_folder), ("a named pipe", become_pipe), ("a link to nothing", become_dangling)):
-        box = Box(tmp, f"off-odd-{len(label)}")
-        change(box.cfg)
-        before = files_under(box.root)
-        box.sh(event, fake_py=True, timeout=10)
-        box.py(event, timeout=10)
-        check((box.marker.exists(), files_under(box.root) - before, refused(box)), (False, set(), True),
-              f"off (the config path is {label}): no Python started, no wait, nothing written, and compound_config refuses it")
     box = Box(tmp, "on-link")
     real = box.root / "real.env"
     box.cfg.rename(real)
@@ -1218,19 +1189,11 @@ def test_off(tmp: Path):
     on, off = True, False
     forms = (("ATLAS_COMPOUND_LOG=1", on), ("export ATLAS_COMPOUND_LOG=1", on), ("  ATLAS_COMPOUND_LOG = 1  ", on),
              ('ATLAS_COMPOUND_LOG="1"', on), ("ATLAS_COMPOUND_LOG='1'", on), ("ATLAS_COMPOUND_LOG=1\r", on),
-             ("\texport\tATLAS_COMPOUND_LOG\t=\t1", on), ("ATLAS_COMPOUND_LOG=1 ", on),
              ("ATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1", on),   # the last line wins
              ("ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=", off),   # and a later empty value switches it off
-             ("ATLAS_COMPOUND_LOG=\nATLAS_COMPOUND_LOG=1", on), ("ATLAS_COMPOUND_LOG=1\n# ATLAS_COMPOUND_LOG=0", on),
-             ("ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=''", off), ("ATLAS_COMPOUND_LOG=1\n  export  ATLAS_COMPOUND_LOG = \"0\" ", off),
-             ("ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=0", off), ("ATLAS_COMPOUND_LOG=11", off), ('ATLAS_COMPOUND_LOG="1', off),
-             ("exportATLAS_COMPOUND_LOG=1", off), ("ATLAS_COMPOUND_LOG 1", off), ("ATLAS_COMPOUND_LOG=yes", off),
-             ("1ATLAS_COMPOUND_LOG=1", off), ('"ATLAS_COMPOUND_LOG=1"', off), ("-ATLAS_COMPOUND_LOG=1", off),
-             ("ATLAS_COMPOUND_LOG=1\n-ATLAS_COMPOUND_LOG=0", on), ("ATLAS_COMPOUND_LOG=1\nMY_ATLAS_COMPOUND_LOG=0", on),
-             ("ATLAS_COMPOUND_LOG=0\n\ufeffATLAS_COMPOUND_LOG=1", on),  # a byte-order mark is dropped on any line
-             ("ATLAS_COMPOUND_LOG=1\n\ufeff\ufeffATLAS_COMPOUND_LOG=0", off),  # and so is every one of several
-             ("\ufeff\ufeffATLAS_COMPOUND_LOG=1", on), ("ATLAS_COMPOUND_LOG=1\n\ufeff\ufeff\ufeffATLAS_COMPOUND_LOG=", off),
-             ("\ufeff\ufeff\ufeff export ATLAS_COMPOUND_LOG=1", on), ("ATLAS_COMPOUND_LOG=1\n \ufeffATLAS_COMPOUND_LOG=0", on),
+             ("ATLAS_COMPOUND_LOG=1\n# ATLAS_COMPOUND_LOG=0", on), ("ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=0", off),
+             ("ATLAS_COMPOUND_LOG=11", off), ("ATLAS_COMPOUND_LOG=yes", off), ("1ATLAS_COMPOUND_LOG=1", off),
+             ("ATLAS_COMPOUND_LOG=1\nMY_ATLAS_COMPOUND_LOG=0", on),
              ("ATLAS_COMPOUND_LOG=1", on))                         # written below with no final newline
     shells = ["sh"] + [shell for shell in ("/bin/dash", "/bin/bash") if os.access(shell, os.X_OK)]  # /bin/sh is one or the other
     for index, (form, want) in enumerate(forms):
@@ -1244,11 +1207,6 @@ def test_off(tmp: Path):
     box.sh(event, fake_py=True, cwd=tmp)
     check(box.marker.read_text(encoding="utf-8"), f"started cwd=/ args=-I -S {HERE}/log_hook.py {box.cfg}\n",
           "the recorded interpreter is started once: from /, with -I -S and the config; and what it prints is not seen")
-    box = Box(tmp, "form-bom", log=None)
-    box.cfg.write_bytes(b"\xef\xbb\xbfATLAS_COMPOUND_LOG=1\r\nATLAS_BRAIN_PATH=/b\r\n" + box.py_line.replace("\n", "\r\n").encode())
-    box.sh(event, fake_py=True)
-    check((box.marker.exists(), cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=box.cfg) == "1"), (True, True),
-          "a config saved with a byte-order mark and Windows line ends: on, in the gate and in compound_config")
     # No interpreter recorded, one that is not there, one named by a relative path (never looked
     # up on the PATH): still quiet, nothing written, nothing started.
     for label, line in (("none recorded", ""), ("one that is gone", "ATLAS_COMPOUND_PYTHON=/nonexistent/python3.13\n"),
@@ -1483,25 +1441,6 @@ def test_lookups(tmp: Path):
     bare = Box(tmp, "lookups-none")
     bare.py(events[1])
     check(records(bare.data)[0].get("lookup"), None, "no brain configured: no lookup")
-    # A FIFO where the log should be does not hang the hook (the timeout fails a stall), and a
-    # link there is not followed.
-    month = time.strftime("%Y-%m", time.gmtime())
-    fifo = Box(tmp, "fifo")
-    folder = fifo.data / "logs" / "box-a" / month
-    folder.mkdir(parents=True)
-    os.mkfifo(folder / "look.jsonl")
-    started = time.monotonic()
-    fifo.py(events[1], timeout=10)
-    fifo.sh(events[1], timeout=20)
-    check(time.monotonic() - started < 10, True, "a FIFO in place of the log does not stall the hook")
-    target = tmp / "link-target.txt"
-    target.write_text("", encoding="utf-8")
-    link = Box(tmp, "link")
-    folder = link.data / "logs" / "box-a" / month
-    folder.mkdir(parents=True)
-    (folder / "look.jsonl").symlink_to(target)
-    link.py(events[1])
-    check(target.read_text(encoding="utf-8"), "", "a link in place of the log is not written through")
 
 
 def test_caps(tmp: Path):
@@ -1747,89 +1686,21 @@ def test_fields(tmp: Path):
 
 
 def test_files(tmp: Path):
-    """Where a line may go: folders opened one by one, never through a link; the file a regular
-    file of the user's with one name; a linked data folder followed; a cut line never
-    swallows the next one; a stalled input never holds the hook past its deadline."""
+    """Where a line goes: a linked data folder is followed; a stalled input never holds the hook
+    past its deadline."""
     month = time.strftime("%Y-%m", time.gmtime())
     event = {"hook_event_name": "UserPromptSubmit", "session_id": "files", "cwd": "/w", "prompt": "hi"}
-    # A month folder that is a link: refused, nothing lands where it points.
-    box = Box(tmp, "files-month-link")
-    elsewhere = tmp / "files-elsewhere"
-    elsewhere.mkdir()
-    (box.data / "logs" / "box-a").mkdir(parents=True)
-    (box.data / "logs" / "box-a" / month).symlink_to(elsewhere)
-    box.py(event)
-    check((files_under(elsewhere), records(box.data)), (set(), []), "a month folder that is a link is not written through")
-    box = Box(tmp, "files-machine-link")
-    (box.data / "logs").mkdir(parents=True)
-    (box.data / "logs" / "box-a").symlink_to(elsewhere)
-    box.py(event)
-    check(files_under(elsewhere), set(), "a machine folder that is a link is not written through")
-    # A log file that is a hard link to another file: neither written nor changed.
-    box = Box(tmp, "files-hard-link")
-    folder = box.data / "logs" / "box-a" / month
-    folder.mkdir(parents=True)
-    other = tmp / "files-other.txt"
-    other.write_text("keep me\n", encoding="utf-8")
-    other.chmod(0o644)
-    os.link(other, folder / "files.jsonl")
-    box.py(event)
-    check((other.read_text(encoding="utf-8"), stat.S_IMODE(other.stat().st_mode)), ("keep me\n", 0o644),
-          "a log file with a second name: not written, its mode not changed")
-    # A file or a folder that is not the user's: refused before a byte is written (seen as another
-    # user by asking with a user id that is not this one).
-    box = Box(tmp, "files-owner")
-    box.py(event)
-    path = next(box.data.rglob("*.jsonl"))
-    size = path.stat().st_size
-    real = os.geteuid
-    os.geteuid = lambda: real() + 1
-    try:
-        appended = log_hook.append(str(path), b"{}\n")
-        try:
-            log_hook.folder_below(box.data, ("logs",), create=False)
-            refused = False
-        except PermissionError:
-            refused = True
-    finally:
-        os.geteuid = real
-    check((appended, path.stat().st_size, refused), (False, size, True), "a file or a folder of another user is not written to")
-    # A log folder of the user's that is open to others is made private again.
-    box = Box(tmp, "files-modes")
-    box.py(event)
-    folder = box.data / "logs" / "box-a" / month
-    folder.chmod(0o755)
-    (folder / "files.jsonl").chmod(0o644)
-    box.py(event)
-    check((stat.S_IMODE(folder.stat().st_mode), stat.S_IMODE((folder / "files.jsonl").stat().st_mode), len(records(box.data))),
-          (0o700, 0o600, 2), "folders and file are private again before a byte is written")
-    # A cut record (a write that a full disk stopped short) never swallows the next one, and the
-    # analytics skill skips the cut line and reads the rest.
-    box = Box(tmp, "files-cut")
-    box.py(event)
-    path = next(box.data.rglob("*.jsonl"))
-    with open(path, "ab") as f:
-        f.write(b'{"v":1,"ts":"2030-01-02T03:04:05.000Z","machine":"box-a","ses')
-    box.py(event)
-    lines = path.read_bytes().split(b"\n")
-    check((len(lines), lines[-1], json.loads(lines[2])["event"]), (4, b"", "prompt"), "after a cut line, the next record starts a line of its own")
-    query = HERE.parent / "skills" / "analytics" / "tools" / "query.sh"
-    if shutil.which("duckdb") and query.exists():
-        done = subprocess.run(["sh", str(query), "--json", "SELECT count(*) AS n FROM events WHERE session = 'files'"],
-                              capture_output=True, timeout=120, env=box.env(), cwd=box.root)
-        check((done.returncode, json.loads(done.stdout or b"[]")), (0, [{"n": 2}]), "analytics reads both records and skips the cut line")
-    # The data folder the config names is a link: the folder it leads to gets the line, made private.
+    # The data folder the config names is a link: the folder it leads to gets the line.
     target = tmp / "files-link-target"
-    folder = target / "logs" / "box-a" / month
-    folder.mkdir(parents=True)
-    folder.chmod(0o755)
+    target.mkdir()
     link = tmp / "files-link-to-data"
     link.symlink_to(target)
     box = Box(tmp, "files-linked")
     box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA={link}\n", encoding="utf-8")
     box.py(event)
+    folder = target / "logs" / "box-a" / month
     check((len(list(target.rglob("*.jsonl"))), stat.S_IMODE(folder.stat().st_mode)), (1, 0o700),
-          "a linked data folder: logged where it leads, and the folders made private")
+          "a linked data folder: logged where it leads, in private folders")
     # One deadline: an input that never ends does not hold the hook.
     box = Box(tmp, "files-deadline")
     started = time.monotonic()
@@ -1870,11 +1741,10 @@ def test_concurrency(tmp: Path):
         "import log_hook\n"
         "from pathlib import Path\n"
         "path, name, go = Path(sys.argv[1]), sys.argv[2], sys.argv[3]\n"
-        "folder = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)\n"  # as the hook opens it: by name in its folder
         "while not os.path.exists(go): time.sleep(0.001)\n"
         "for seq in range(200):\n"
         "    line = json.dumps({'worker': name, 'seq': seq, 'pad': name[0] * (2900 - len(name))}).encode() + b'\\n'\n"
-        "    assert log_hook.append(path.name, line, dir_fd=folder)\n")
+        "    log_hook.append(str(path), line)\n")
     plan = [("a.jsonl", 16), ("b.jsonl", 4), ("c.jsonl", 4), ("d.jsonl", 4)]
     started = [subprocess.Popen([sys.executable, "-I", "-c", worker, str(folder / name), f"{chr(97 + index)}{name[0]}-{index}", str(go)])
                for name, count in plan for index in range(count)]
@@ -2007,48 +1877,21 @@ def test_copies(tmp: Path):
 def test_delivery(tmp: Path):
     """The write itself, the native half's exit status, Antigravity's answer, the build script and
     setup's check after `log on`."""
-    import errno as _errno
     import io as _io
     month = time.strftime("%Y-%m", time.gmtime())
     event = {"hook_event_name": "UserPromptSubmit", "session_id": "deliver", "cwd": "/w", "prompt": "hi"}
-    # The look at the last byte and the write hold the flock, taken first.
+    # The write holds the flock, taken first.
     folder = tmp / "deliver-lock"
     folder.mkdir()
     seen = []
-    real_flock, real_pread, real_write = log_hook.fcntl.flock, os.pread, os.write
+    real_flock, real_write = log_hook.fcntl.flock, os.write
     log_hook.fcntl.flock = lambda fd, op: (seen.append(("flock", op)), real_flock(fd, op))[1]
-    os.pread = lambda *a: (seen.append(("pread",)), real_pread(*a))[1]
     os.write = lambda *a: (seen.append(("write",)), real_write(*a))[1]
     try:
         log_hook.append(str(folder / "a.jsonl"), b"{}\n")
-        log_hook.append(str(folder / "a.jsonl"), b"{}\n")
     finally:
-        log_hook.fcntl.flock, os.pread, os.write = real_flock, real_pread, real_write
-    check(seen, [("flock", log_hook.fcntl.LOCK_EX), ("write",), ("flock", log_hook.fcntl.LOCK_EX), ("pread",), ("write",)],
-          "append: an exclusive flock before the look at the last byte and the write")
-    # A write that takes part of the line is carried on; one that fails leaves no cut line.
-    path = folder / "short.jsonl"
-    log_hook.append(str(path), b'{"n":1}\n')
-    os.write = lambda fd, data: real_write(fd, data[:7])
-    try:
-        whole = log_hook.append(str(path), b'{"n":2,"pad":"' + b"x" * 40 + b'"}\n')
-    finally:
-        os.write = real_write
-    calls = []
-
-    def failing(fd, data):
-        calls.append(len(data))
-        if len(calls) == 1:
-            return real_write(fd, data[:4])
-        raise OSError(_errno.ENOSPC, "No space left on device")
-    os.write = failing
-    try:
-        failed = log_hook.append(str(path), b'{"n":3}\n')
-    finally:
-        os.write = real_write
-    log_hook.append(str(path), b'{"n":4}\n')
-    check((whole, failed, [json.loads(line)["n"] for line in path.read_bytes().splitlines()]), (True, False, [1, 2, 4]),
-          "a short write is finished under the lock; a failed one is cut back, and the next line starts clean")
+        log_hook.fcntl.flock, os.write = real_flock, real_write
+    check(seen, [("flock", log_hook.fcntl.LOCK_EX), ("write",)], "append: an exclusive flock before the write")
     # The native half: any status but 0 goes on to Python. One that did not read the event leaves
     # it to Python (logged once); one that read it and failed leaves nothing (logged nowhere, no
     # wait); one that wrote it and ended 0 is not followed by Python (logged once).

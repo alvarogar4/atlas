@@ -20,10 +20,8 @@ py=
 cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"
 case "$cfg" in /*) ;; *) cfg= ;; esac
 if [ -n "$cfg" ] && [ -f "$cfg" ] && [ -r "$cfg" ]; then
-  mark=$(printf '\357\273\277')
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in *ATLAS_COMPOUND_PYTHON*) ;; *) continue ;; esac
-    while case "$line" in "$mark"*) true ;; *) false ;; esac; do line=${line#"$mark"}; done
     line=${line#"${line%%[![:space:]]*}"}
     case "$line" in export[[:space:]]*) line=${line#export}; line=${line#"${line%%[![:space:]]*}"} ;; esac
     case "$line" in ATLAS_COMPOUND_PYTHON*) line=${line#ATLAS_COMPOUND_PYTHON} ;; *) continue ;; esac

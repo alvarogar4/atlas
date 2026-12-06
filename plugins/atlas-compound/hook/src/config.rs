@@ -1,6 +1,6 @@
 //! compound_config.py as the hook reads it: one key at a time from the config file, never the
-//! environment. `export`, spaces around the name, quotes around the value and byte-order marks
-//! are allowed, the last line that sets a key wins, an empty value is no value.
+//! environment. `export`, spaces around the name and quotes around the value are allowed, the
+//! last line that sets a key wins, an empty value is no value.
 use crate::paths::{home, isabs, realpath};
 use crate::pyre::{group, Regex};
 use crate::pystr::{decode_utf8, note, strip};
@@ -26,21 +26,18 @@ fn path_home() -> Option<String> {
 impl Config {
     pub fn new(path: &str) -> Config { Config { path: path.to_string() } }
 
-    /// The file's lines as text (`_raw` and `_text`), or None when it cannot be used (not a
-    /// regular file, not readable): the log is off then, as it is for Python. No file: no lines.
+    /// The file's lines as text (`_raw` and `_text`), or None when it cannot be read: the log is
+    /// off then, as it is for Python. No file: no lines.
     fn lines(&self) -> Option<Vec<String>> {
         let bytes = crate::paths::os(&self.path).ok()?;
-        let path = crate::paths::as_os(&bytes);
-        let meta = match std::fs::metadata(path) {
-            Ok(m) => m,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && std::fs::symlink_metadata(path).is_err() => return Some(vec![]),
+        let data = match std::fs::read(crate::paths::as_os(&bytes)) {
+            Ok(data) => data,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
             Err(_) => return None,
         };
-        if !meta.is_file() { return None }
-        let data = std::fs::read(path).ok()?;
         let mut raw: Vec<&[u8]> = data.split(|&b| b == b'\n').collect();
         if raw.last() == Some(&&b""[..]) { raw.pop(); }
-        let lines: Vec<String> = raw.iter().map(|l| decode_utf8(l, false).trim_start_matches('\u{feff}').trim_end_matches('\r').to_string()).collect();
+        let lines: Vec<String> = raw.iter().map(|l| decode_utf8(l, false).trim_end_matches('\r').to_string()).collect();
         note(lines.iter().flat_map(|l| l.chars().map(|c| c as u32)));
         Some(lines)
     }
