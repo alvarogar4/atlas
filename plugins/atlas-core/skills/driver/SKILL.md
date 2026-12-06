@@ -7,7 +7,7 @@ description: Plans the user's day and runs their periodic reviews. Reads the cal
 
 The user's day and periods: the morning plan, the daily wrap-up, the weekly review and the monthly review. The plan opens the day's file and the wrap-up closes it, together with the user; the weekly and monthly reviews are built from the reviews below them.
 
-**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there.
+**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there. The text of the feedback, the agent mistakes and the learnings is personal too: it goes only into the user's own brain (with no brain configured, it stays in chat), never into project notes, and a learning links to its source, never a shared note to a learning.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
 ## Brain
@@ -41,6 +41,7 @@ A session running this skill is the user's driver for the day: it plans, keeps t
 ## Templates
 
 - Daily review: `templates/daily.md`, the one layout the day plan and the wrap-up share (the day plan writes it as a draft)
+- Learning: `templates/learning.md`, one file per learning the user agreed to keep in the wrap-up or the weekly review
 - Weekly review: `templates/weekly.md`
 - Monthly review: `templates/monthly.md`
 

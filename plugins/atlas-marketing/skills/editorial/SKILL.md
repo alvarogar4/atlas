@@ -32,7 +32,7 @@ Run **Brain** and **Project** above. Then read the project's foundations when th
 
 ## How it fits
 
-Themes say what to write about: topic areas with their audience, channels, key messages and target frequency. Calendars say when and why: a few weeks of scheduled entries under one phase objective, each entry with its own objective. Post ideas are the bench a calendar picks from.
+Themes say what to write about: topic areas with their audience, channels, key messages and target frequency. Calendars say when and why: a few weeks of scheduled entries under one phase objective, each entry with its own angle (an opinion or a question) and objective. Post ideas are the bench a calendar picks from.
 
 The `content` skill reads the themes and the calendar for every piece and never copies them. Change a theme or a calendar here, and the next piece picks the change up.
 
