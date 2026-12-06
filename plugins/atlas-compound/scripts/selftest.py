@@ -478,7 +478,7 @@ COMMAND_SECRETS = (
     ('node -e "connect({pwd: \'plain word\'})"', "plain word"), ("echo PW: plainword", "plainword"),
     ("curl -U bob:plainword https://example.com", "plainword"), ("curl --proxy-user bob:plainword https://example.com", "plainword"),
     ("curl --cert client.pem:plainword https://example.com", "plainword"), ("curl -sE client.pem:plainword https://example.com", "plainword"),
-    # What the review of that round found still kept.
+    # More forms of a named value, a certificate password and a webhook token.
     ("export 'DB_LOGIN=[\"plainword\",\"amber\"]'", "plainword"), ("env 'API_PASSWORD=[\"plainword\"]' tool", "plainword"),
     ('node -e "const auth={password:\'plainword\'}"', "plainword"), ('python -c "f({\'password\': r\'plain word\'})"', "plain word"),
     ('node -e "f({dbPwd: \'plain word\'})"', "plain word"), ('node -e "f({token: `plain word`})"', "plain word"),
@@ -487,7 +487,7 @@ COMMAND_SECRETS = (
     ("curl --cert 'Team Files/client.pem:plain word' https://example.com", "plain word"), ("curl -U 'amy:plain word' https://e.com", "plain word"),
     ("curl https://hooks.slack-gov.com/services/T0/B0/plainword", "plainword"), ("curl HTTPS://HOOKS.SLACK.COM/services/T/B/plainword", "plainword"),
     ("echo 123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11", "ABC-DEF1234"),
-    # The next review: curl's -n and -p before -E or -U, a continued line, triple-quoted strings, a token as a URL's path.
+    # curl's -n and -p before -E or -U, a continued line, triple-quoted strings, a token as a URL's path.
     ("curl -nE client.pem:plainword https://example.com", "plainword"), ("curl -pU sam:plainword https://example.com", "plainword"),
     ("curl --proxy-user \\\n  sam:plainword https://example.com", "plainword"), ("curl -U \\\n sam:plainword https://e.com", "plainword"),
     ("python -c 'send({\"password\": \"\"\"plain word\"\"\"})'", "plain word"), ("python -c \"f({'token': '''plain word'''})\"", "plain word"),
@@ -534,8 +534,8 @@ def test_redaction():
     check(red.redact("curl -d 'a=1&b=2' https://example.com"), "curl -d [9 chars] https://example.com", "a request body is its length")
     check(red.redact("curl 'https://example.com/a?ticket=x1&page=2'"), "curl 'https://example.com/a?ticket=[redacted]&page=[redacted]'",
           "every query-string value goes, its name stays")
-    # What is not recognized, and schema.md says so: a secret passed as a plain word.
-    check(red.redact("echo plainword | tool login"), "echo plainword | tool login", "a plain word is not recognized (documented)")
+    # An ordinary word stays as written.
+    check(red.redact("echo plainword | tool login"), "echo plainword | tool login", "an ordinary word stays as written")
     # Forms the named-value rules must cover, and text that is already redacted stays as it is.
     for text, secret in (("tool --token=abc123 --verbose", "abc123"), ("tool --api-key 'a b c' run", "a b c"),
                          ('curl -d \'{"password": "x y z", "user": "bob"}\' https://example.com', "x y z"),

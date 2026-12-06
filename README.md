@@ -75,7 +75,7 @@ Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. 
 | `ATLAS_QMD_REFRESH` | `1` lets Atlas refresh QMD's index with `qmd update` |
 | `ATLAS_OBSIDIAN_CMD` | The Obsidian CLI, for links, tags and search through the running app. Unset, Atlas looks for `obsidian` on the `PATH` |
 | `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository, for `atlas-compound`. Repeat the line for each one. Feedback, improvements and eval results for a plugin go to the checkout whose catalog lists it |
-| `ATLAS_MACHINE` | The tag of this machine in every record and path `atlas-compound` writes. Default: made from the host name |
+| `ATLAS_MACHINE` | The tag of this machine in every record and path `atlas-compound` writes. Default: a random tag kept in the state folder's `machine-id` |
 | `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on |
 | `ATLAS_COMPOUND_DATA` | Where `atlas-compound` keeps the session log and other data that belongs to no single plugin |
 | `ATLAS_COMPOUND_CASES` | A folder of private eval case files |

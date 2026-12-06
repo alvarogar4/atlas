@@ -684,7 +684,7 @@ def prepare_compound(source: Path) -> str:
 def log_root(env: bool = True, path: Path = None) -> Path:
     """Where the log hook writes: ATLAS_COMPOUND_DATA when set, else the state folder. It never looks
     for a checkout, so the hook starts no git: setup pins the key when it turns the log on, and
-    checks then that git would not commit the folder. The hook trusts the config."""
+    checks then that git would not commit the folder."""
     configured = read_key("ATLAS_COMPOUND_DATA", env, path)
     if not configured:
         return state_dir()
@@ -897,8 +897,8 @@ REPEATED = ("ATLAS_COMPOUND_REPO",)  # one line per value: `set ... --add` adds 
 
 def check_destination(folder: Path) -> None:
     """Refuse a folder the log may not go to: one inside a plugin folder, or one git could commit,
-    with its logs/ folder and the session files below it. The hook starts no git and trusts the
-    config, so this is checked when the config changes."""
+    with its logs/ folder and the session files below it. The hook starts no git, so this is
+    checked when the config changes."""
     ensure_ignored(folder)
     ensure_ignored(folder / "logs")  # a rule may ignore the folder and let its logs/ through
     # or let the session files through: probe where the hook writes them, logs/<machine>/<YYYY-MM>/

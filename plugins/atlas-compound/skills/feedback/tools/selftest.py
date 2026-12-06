@@ -422,7 +422,7 @@ def main():
               "cli scrub: exit 1 with line and rule")
         check((home_path in out.stdout + out.stderr, "zeppelin" in out.stdout.lower() + out.stderr.lower()), (False, False),
               "cli scrub: a blocked finding is named by its line and rule, never by the text it found")
-        # The shapes the review found missing, each with a neighbor that must stay clean.
+        # More secret shapes, each with a neighbor that must stay clean.
         for text, rule in [("aws_secret_access_key = wJalrXUtnFEMI", "secret"), ("[default]\naws_secret_access_key=abc123", "secret"),
                            ("run it with --password hunter2", "secret"), ("--db-token=plainword", "secret"),
                            ("curl -u demo:blue https://api.example.com", "secret"), ("curl -su 'demo:blue marble' x", "secret"),

@@ -2,7 +2,7 @@
 
 An issue and a pull request can be read by anyone when the repository is public, and by a whole team when it is private. The entry is read by the user alone: it is kept in the checkout's `.compound/.local/`, which its own `.gitignore` (one line, `*`) keeps out of Git and which sits in no plugin folder, so neither a commit nor an install of the plugin can take it (for a repository that is one plugin, in the state folder, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/`). So the issue describes the pattern, and the entry keeps the case.
 
-Two checks run before any text is posted, and they are two layers. The tool's check finds shapes: it is a set of patterns, and a private thing in a shape it does not know passes it. Yours finds meaning. Neither replaces the other.
+Two checks run before any text is posted, and they are two layers. The tool's check finds shapes: it is a set of patterns. Yours finds meaning, so read the whole text yourself before it is posted. Neither replaces the other.
 
 ## What goes where
 
@@ -43,11 +43,11 @@ It lists under `check these`, without blocking:
 | `user` | A part of the git user name that is also an ordinary word, such as `will` or `mark` |
 | `link` | A link to a repository other than the one the text goes to, in the `https://`, `git@host:owner/name` or bare `github.com/owner/name` form. Keep it only when that repository is public. Also an address without a scheme (`name.tld/path`) and a link with a query string |
 
-It never reports a word that is public already or says nothing about anyone: the names of the plugins and skills in the catalog of the repository the text goes to, that repository's owner and name, and ordinary words such as `setup`, `agents` or `notes`. A plugin name from another checkout's catalog is not public here. Folder words shorter than four characters are skipped, and so is a machine tag that is an ordinary word or shorter than four characters when it stands in plain prose.
+It never reports a word that is public already or says nothing about anyone: the names of the plugins and skills in the catalog of the repository the text goes to, that repository's owner and name, and ordinary words such as `setup`, `agents` or `notes`. A plugin name from another checkout's catalog is not public here.
 
 A private word list that is configured and cannot be read stops the check: fix the path in the config, do not work around it.
 
-What it does not catch, among others: a person, a client or a project that is not on the private word list, a quote, a date, an email address written out in words, a login name with a digit after it, a short commit SHA. Those are yours.
+A person, a client or a project that is not on the private word list, a quote and a date are yours to find: see your check, below.
 
 ## Your check
 
@@ -94,16 +94,10 @@ The entry's private context is input for understanding the problem. It never bec
 - `push` lists every entry that applies, in full, before its findings and what would go out, and the code of the user's OK stands for those entries too.
 - `save` and `pr` do not read it: an issue and a pull request text never need a documentation link the check refuses.
 
-## Limits
+## Your setup
 
-What the tool does not guard against, because it comes from your own setup or from people with access to the repository:
+How a push behaves with your own setup and your team:
 
-- The repository's own pre-push hook, a Git LFS hook included: it runs as on any push you make, and can upload content of its own.
-- Another session that commits to a reused worktree between the push and the cleanup: the cleanup can delete the branch that holds that commit.
-- A teammate who moves the remote branch between the push and the pull request: the pull request shows the branch as it is then.
-- The code that stands for the user's OK is printed to the agent that runs the tool, which could pass it back without asking. It guards against a send nobody looked at, not against an agent that means to skip the question.
-- An ssh command of your own (`core.sshCommand`, `GIT_SSH_COMMAND`) that does not read the ssh configuration as `ssh -G` does, or that connects elsewhere: the push goes where that command connects. The check asks `ssh -G` with the user and the port of the push address, as git connects, and not through that command.
-- A file with one very long line of dotted words (a few hundred KB of `a.a.a…`) takes the link rules tens of seconds: the check is slow there, not wrong.
-- A worktree you made by hand at `improve`'s own temporary path (`<folder>/change` under `${TMPDIR:-/tmp}`), on a branch that matches the issue: `improve` takes it for its own, goes on from it and removes it with its branch after the push.
-- The preview before a push to a repository that is not private lists the lines each commit adds, not the lines it removes or a change of a file's mode: a commit that only does those shows its file names and no line.
-- `improve`'s first reads of `origin` (`ls-remote`, `fetch`) go to the address a `url.<base>.insteadOf` rule makes of it, before the push gate compares that address with the one written: a read, which sends nothing private.
+- A push runs the repository's own hooks, a pre-push hook and Git LFS included, as any push you make does.
+- The agent you run the skill in shows you what would go out and asks for your OK: read it before you answer.
+- The preview before a push to a repository that is not private lists each commit's full message, the files it touches and every line it adds.

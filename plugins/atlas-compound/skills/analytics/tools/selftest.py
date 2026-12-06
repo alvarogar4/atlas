@@ -1664,8 +1664,8 @@ def test_timeout(tmp: Path):
     """A DuckDB that never finishes is stopped at the deadline, and nothing of it is left. A named
     pipe handed to DuckDB's read_json blocks it in open() while its other threads spin, waiting for
     that file, for as long as nothing writes to the pipe: a test killed while it waited left such
-    DuckDBs running for hours. log_files() keeps a pipe out; here one is handed to DuckDB past that
-    check, as a pipe swapped in after the check would be."""
+    DuckDBs running for hours. log_files() keeps a pipe out; here one is handed to DuckDB directly,
+    past that check."""
     world = World(tmp, "timeout")
     Log(world.data, "laptop").add(time.time() - DAY, claude("99999999-aaaa-4bbb-8ccc-000000000009", "UserPromptSubmit", "/w", prompt="x"))
     month = next((world.data / "logs" / "laptop").iterdir())

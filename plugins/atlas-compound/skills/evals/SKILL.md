@@ -32,7 +32,7 @@ Both write the same `manifest.json` and `derived/trials.jsonl`, in the same resu
 | Launch a run, watch it, resume it, clean up after a crash | `workflows/run.md` |
 | Read a report, decide whether a result is real | `workflows/decide.md` |
 | The cases format and each scorer's `expect` keys, or add a scorer | `reference/cases.md` |
-| Every flag, how each agent is isolated and where that stops, the results layout | `reference/harness.md` |
+| Every flag, how each agent is isolated, the results layout | `reference/harness.md` |
 | The native format and the wrapper around `claude plugin eval` | `reference/plugin-eval.md` |
 
 ## The tools

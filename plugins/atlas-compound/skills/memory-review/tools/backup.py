@@ -25,8 +25,7 @@ With `--expect`, `save` copies nothing unless the file is the one that was appro
 copies have that sha256, or, for `absent`, no file is there. Then it creates the file itself,
 empty, private (mode 600) and exclusively, so that nothing another program put there in between is
 overwritten. It records that it is about to create it first: a save killed between the create and
-its record is finished by the next `save` of that file, which takes the empty file as its own
-(an empty file another program made there in that moment too: a known limit).
+its record is finished by the next `save` of that file, which takes the empty file as its own.
 
 `diff` prints what changed in a file since its last `save`: the changed lines only, with no line
 around them, every value that looks like a secret removed, and the file's sha256 as it is now.

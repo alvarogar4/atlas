@@ -294,8 +294,8 @@ def main():
         status = lambda: subprocess.run(["git", "-C", str(market), "status", "--porcelain", "--untracked-files=all", "--", ".compound"],
                                         capture_output=True, text=True, env=cc.git_env()).stdout.splitlines()
         check(status(), [], "git sees nothing of .compound: nothing to commit, nothing to stage")
-        # The forced case (fable 1): the ignore rule lived in an untracked file that `git stash -u` took away, or that
-        # another branch lacks. Now no stash, branch switch or `git add -A` stages an entry or an eval run.
+        # No stash, branch switch or `git add -A` stages an entry or an eval run, even when the ignore rule lives in an
+        # untracked file or another branch lacks it.
         (market / "scratch.txt").write_text("an untracked file, so stash -u has something to take\n")
         git(market, "stash", "push", "-u", "-q", "-m", "selftest")
         git(market, "checkout", "-q", "-b", "elsewhere")
@@ -527,7 +527,7 @@ def main():
         hidden.symlink_to(narrow / "data")  # no .git above the link itself: only the real folder is in a checkout, no plugin
         done = run("set", "ATLAS_COMPOUND_DATA", str(hidden))
         check((done.returncode, run("get", "ATLAS_COMPOUND_DATA").stdout), (1, "\n"),
-              "a data folder reached through a link into a checkout git would commit is refused (codex-privacy :393)")
+              "a data folder reached through a link into a checkout git would commit is refused")
         plugin_local = market / "plugins/alpha/.local"  # the checkout's .gitignore has `.local/`: git ignores it
         (market / "plugins/alpha/.claude-plugin/plugin.json").write_text('{"name": "alpha"}')
         done = run("set", "ATLAS_COMPOUND_DATA", str(plugin_local))

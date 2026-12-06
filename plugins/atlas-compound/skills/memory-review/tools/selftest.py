@@ -1090,7 +1090,7 @@ def test_backup(at: dict):
            str(racing) in cli("backup.py", "undo", str(run)).stdout),
           ("- Written by another program.\n", ["creating", "abandoned"], False),
           "and what another program wrote there is not overwritten, recorded as new or offered for removal")
-    # A save killed between its create and its record (codex-correctness, backup.py:296): the retry knows the
+    # A save killed between its create and its record: the retry knows the
     # empty file is this run's own, records it as new, and undo offers to remove it. The file is private (600).
     killed, note = home / "expect/killed.md", bk._note
 
@@ -1361,7 +1361,7 @@ def test_leaks(at: dict):
         secrets += [a, b]
         lines.append(f"- Note {n}: {form} for the staging box.")
     machine_words = [w for w in {getpass.getuser(), socket.gethostname().split(".")[0]} if len(w) >= 3]
-    # The mask itself, which every other field goes through: an escaped quote is part of the value (codex-privacy).
+    # The mask itself, which every other field goes through: an escaped quote is part of the value.
     check([inv.mask(t) for t in ('password: "blue\\"green" ok', "api_key='a\\'bcd' ok", 'pass: "x\\\\" ok')],
           [f'password: "{inv.MASK}" ok', f"api_key='{inv.MASK}' ok", f'pass: "{inv.MASK}" ok'], "an escaped quote does not end a value")
     lines.append(f"- The notes live in `{home}/private-notes/plan.md` and {home}/other.md.")

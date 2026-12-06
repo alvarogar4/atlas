@@ -71,7 +71,7 @@ Run the same command again with the same `--out`, or with `--resume <run-id>` in
 
 ### 6. Clean up after a crash
 
-A run that was killed outright (a kill signal, a power cut) cannot put things back. Until something does, copies of the Codex and Grok sign-in files sit in the work area, and hidden paths are still out of the workspace.
+After a run that was killed outright (a kill signal, a power cut), run `--cleanup`: it removes the copies of the Codex and Grok sign-in files from the work area and puts hidden paths back.
 
 ```bash
 {RUN} --cleanup

@@ -35,7 +35,7 @@ The inventory reads these and nothing else. A path with no file is skipped witho
 - **`MEMORY.md`**: the documentation says the first 200 lines or 25KB load and the rest is dropped. The inventory counts whole lines and reads 25KB as 25,000 bytes, the stricter reading, so it never calls a line loaded that is not. The documentation does not say where inside a line the byte limit cuts, so the line it falls in counts as loading in part at most. An entry is marked `yes` when all its lines load, `partly` when it crosses either limit, and `no` when it starts past it.
 - **Instruction files**: the documentation advises under 200 lines per file, and says longer files are followed less well. A file over 4 MiB is skipped by Claude Code, and the inventory does not read one either.
 - **Subagents** do not get the main conversation's memory (a fork of the conversation does). A rule that a subagent needs does not belong in memory.
-- **Backups**: `backup.py save --expect absent` records that it is about to create a file, then creates it. When it is killed in between and another program creates an empty file at that path before the next save of it, that save takes the empty file as its own: it records it as new, and `undo` then prints an `rm` for it. Read the `undo` commands before you run them.
+- **Backups**: read the `undo` commands before you run them.
 
 ## The current project's memory
 
