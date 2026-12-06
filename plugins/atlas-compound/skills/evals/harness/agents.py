@@ -338,11 +338,14 @@ READ_PROGRAMS = ("cat", "head", "tail", "less", "more", "bat", "nl", "sed")
 VALUED = {"head": ("-n", "-c"), "tail": ("-n", "-c"), "sed": ("-l",), "nl": ("-b", "-d", "-f", "-h", "-i", "-n", "-s", "-v", "-w")}
 
 
-def shell_reads(command):
+def shell_reads(command, ran=False):
     """The files a shell line hands to a program that prints one (cat, head, sed...), as that
     program's own operands: the line is split as the shell splits it, so a comment, an option's
-    value, sed's script, a quoted program text of another command and an output redirection's
-    target are no file read. A path after `cd <folder>` earlier in the line is taken from there."""
+    value, sed's script, a quoted program text of another command, an output redirection's
+    target, a here-string and a here-document are no file read. A path after `cd <folder>`
+    earlier in the line is taken from there. Only a command that ran counts: none after `||`, and
+    one after `&&` only when the line exited 0 or reports no status (`ran`), its list is the line's last and holds no
+    `||`. Everything after a here-document's first line is its text."""
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
         lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, "#"  # a line break ends a command
@@ -371,8 +374,8 @@ def shell_reads(command):
                 continue
             if set(word) <= set("<>&") and set(word) & set("<>"):
                 skip = "<" if "<" in word else ">"
-                if "<" in word and i + 1 < len(command_):
-                    operands.append(command_[i + 1])  # a file on the program's input is read too
+                if word in ("<", "<>") and i + 1 < len(command_):
+                    operands.append(command_[i + 1])  # a file on the program's input is read too; `<<` and `<<<` read none
                 continue
             if word == "--":
                 after_options = True
@@ -392,13 +395,30 @@ def shell_reads(command):
             path = os.path.expanduser(word)
             found.append(path if path.startswith("/") or not folder else str(Path(os.path.expanduser(folder)) / path))
 
+    # Each command with what stands before it in its list (the commands up to a `;`, a line break
+    # or a lone `&`): an `||` before it (it may not have run), an `&&` before it (it ran when the
+    # line exited 0, its list is the last one and holds no `||`).
+    commands_, either, both, lists, heredoc, guessed = [], False, False, 0, False, set()
     for word in words:
         if word and set(word) <= set("();|&\n"):  # ; && || | & ( ) and line breaks end a command
-            flush()
+            commands_.append((command_, either, both, lists))
             command_ = []
+            if "||" in word:
+                either = True
+                guessed.add(lists)  # the line's status no longer says that a command after an `&&` ran
+            both = both or "&&" in word
+            if set(word) & set(";\n") or "&" in word.replace("&&", ""):
+                if heredoc and "\n" in word:
+                    break  # the rest is a here-document's text
+                either, both, lists = False, False, lists + 1
         else:
+            heredoc = heredoc or (word.startswith("<<") and not word.startswith("<<<"))
             command_.append(word)
-    flush()
+    else:
+        commands_.append((command_, either, both, lists))
+    for command_, either, both, at in commands_:
+        if not either and (not both or (ran and at == lists and at not in guessed)):
+            flush()
     return found
 
 
@@ -415,7 +435,7 @@ def skill_paths(call, skill):
             return []
         paths = [args.get(key) for key in READ_KEYS] if isinstance(args, dict) else []
     elif tool in SHELL:
-        paths = shell_reads(unwrap(call["input"]))
+        paths = shell_reads(unwrap(call["input"]), call.get("exit_code") in (None, 0))  # None: the agent reports no status (succeeded())
     else:
         return []
     return [p for p in paths if isinstance(p, str) and target.fullmatch(p)]

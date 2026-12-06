@@ -1111,12 +1111,16 @@ def config_checks(tmp, new):
             ("codex", "command_execution", f"sed -n '{linked}' /dev/null"), ("codex", "command_execution", f"python3 -c 'print(\"{linked}\")'"),
             ("codex", "command_execution", f"head -n 1 /dev/null; echo {linked}"), ("codex", "command_execution", f"cat /dev/null\necho {linked}"),
             ("codex", "command_execution", f"cat /dev/null 2>&1 >{linked}"), ("codex", "command_execution", f"/bin/zsh -lc 'cat /dev/null # {linked}'"),
+            ("codex", "command_execution", f"true || cat {linked}"), ("codex", "command_execution", f"cat <<< {linked}"),
+            ("codex", "command_execution", f"cat <<'EOF'\ncat {linked}\nEOF"), ("codex", "command_execution", f"cat <<EOF\n{linked}\nEOF"),
+            ("codex", "command_execution", f"false && cat {linked} || true"), ("codex", "command_execution", f"cd / && cat {linked}; true"),
+            ("codex", "command_execution", f"/bin/bash -lc 'true || cat {linked}'"),
             ("grok", "run_terminal_command", f"cat {linked}"), ("antigravity", "run_command", f"cat {linked}"),
             ("grok", "read_file", json.dumps(dict(target_file="/dev/null", note=str(linked))))]:
         check(run.smoke_ok(str(linked), [call(tool, text, exit_code=0)], "tally", new["folder"], agent, home / "trial"), False,
               f"{agent}: no read of the file in {text!r}")
     for text in [f"cat < {linked}", f"cd {linked.parent.parent} && sed -n 1,80p tally/SKILL.md", f"head -n 5 {linked} 2>/dev/null | tail -1",
-                 f"sed -e 1p -- {linked}"]:
+                 f"sed -e 1p -- {linked}", f"true; cat {linked}", f"false || true; cat {linked}"]:
         check(run.smoke_ok(str(linked), [call("command_execution", text, exit_code=0)], "tally", new["folder"], "codex", home / "trial"), True,
               f"codex: a read of the version's SKILL.md in {text!r}")
     check(run.smoke_ok(str(linked), [call("read_file", json.dumps(dict(Path=str(linked))), exit_code=0)], "tally", new["folder"], "antigravity",
