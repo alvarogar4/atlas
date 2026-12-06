@@ -305,6 +305,8 @@ def main():
         cc.ensure_ignored(tmp / "outside")  # outside every checkout: nothing to check
         (single / ".gitignore").write_text("*.jsonl\n")
         raises(cc.ConfigError, lambda: cc.ensure_ignored(single / "data"), "a rule for one kind of file does not cover the folder")
+        (single / ".gitignore").write_text("*\n!*/\n!*.*\n")
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(single / "data"), "a rule for files without an extension does not cover the folder")
         (single / ".gitignore").unlink()
 
         # Data folder: an override, else the state folder, also when a checkout holds atlas-compound.

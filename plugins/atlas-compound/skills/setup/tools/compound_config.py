@@ -386,16 +386,17 @@ def inside_checkout(folder: Path) -> bool:
 
 def ensure_ignored(folder: Path) -> None:
     """Refuse a folder inside a git checkout that git does not ignore: what is written there could
-    be committed. Outside a checkout there is nothing to check. It never writes a rule itself."""
+    be committed. git is asked once, about a file name with an extension and one without. Outside a
+    checkout there is nothing to check. It never writes a rule itself."""
     folder = Path(os.path.realpath(folder))
     if not inside_checkout(folder):
         return
     start = folder
     while not start.is_dir() and start != start.parent:  # a folder still to be made: ask from the first one that exists
         start = start.parent
-    probe = subprocess.run(["git", "--no-optional-locks", "-C", str(start), "check-ignore", "-q", "--", str(folder / "x")],
-                           capture_output=True, timeout=20, env=git_env())
-    if probe.returncode != 0:
+    probe = subprocess.run(["git", "--no-optional-locks", "-C", str(start), "check-ignore", "--", str(folder / "x"),
+                            str(folder / "x.jsonl")], capture_output=True, timeout=20, env=git_env())
+    if probe.returncode != 0 or len(probe.stdout.splitlines()) != 2:
         raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; add a rule for it to that checkout's "
                           ".gitignore or .git/info/exclude, or use a folder outside the checkout")
 
