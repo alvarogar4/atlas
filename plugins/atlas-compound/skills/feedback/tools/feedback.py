@@ -1621,78 +1621,6 @@ def new_hits(before: list, after: list) -> list:
     return kept
 
 
-# The allow file: findings of the push check that are not private, listed by the repository
-# itself (a documentation host, an example path such as `~/brain`, a hash in a lockfile). One entry
-# per line: a host, which lets links to that host through, or a literal string, which lets a
-# finding through whose text is exactly that string. No pattern, no wildcard. It is read as the
-# default branch on GitHub has it, so an entry the pushed commits add or change applies from the
-# next push on, never to the push that brings it.
-ALLOW = ".compound/allow"
-NEVER_ALLOWED = {"secret", "word", "user", "machine", "email", "folder", "closing"}
-NAMELESS_HOME = ("~/", "$HOME/", "${HOME}/", "%USERPROFILE%")
-HOST_ENTRY = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+\Z")
-
-
-def allowable(hit) -> bool:
-    """Whether the allow file can let a finding through: never a credential, a private word, the
-    name of the user or of a machine, an email address, a folder of the working path, a closing
-    keyword, the session id an entry records, or a home path that names its user."""
-    if hit.rule in NEVER_ALLOWED or hit.why.startswith("the session id"):
-        return False
-    if hit.rule == "url":  # never a link with a user part, nor one that cannot be read
-        try:
-            return "@" not in urlsplit(hit.text).netloc
-        except ValueError:
-            return False
-    return hit.rule != "home-path" or hit.text.startswith(NAMELESS_HOME)
-
-
-def allow_entries(text: str, target, entries: list) -> tuple:
-    """(entries that apply, [(line number, rule)] of the lines that never can): each line is
-    checked like any text that leaves, and one with a finding the file can never allow is not
-    applied (nor printed: it may be what must not leave)."""
-    lines = [(n, line.strip()) for n, line in enumerate(text.splitlines(), 1) if line.strip() and not line.lstrip().startswith("#")]
-    blocked, review = scrub_entries([(f"allow line {n}", line) for n, line in lines], target, entries, None)
-    bad = {}
-    for hit in blocked + review:
-        if not allowable(hit):
-            bad.setdefault(int(str(hit.line).rsplit(" ", 1)[-1]), hit.rule)
-    return [line for n, line in lines if n not in bad], sorted(bad.items())
-
-
-def read_allow(work: Path, base: str) -> str:
-    """The allow file as origin/<base> has it, or "" when there is none."""
-    raw = git_bytes(work, "cat-file", "blob", f"origin/{base}:{ALLOW}")
-    if raw is None:
-        return ""
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise Stop(f"{ALLOW} on {base} is not UTF-8 text: nothing was pushed", 1) from None
-
-
-def link_host(text: str):
-    """The host a link finding names, or None: a link with a user part, another scheme than http
-    or https, or one that cannot be read names none."""
-    if "://" in text:
-        try:
-            parsed = urlsplit(text)
-            return (parsed.hostname or "").lower() if parsed.scheme.lower() in ("http", "https") and "@" not in parsed.netloc else None
-        except ValueError:
-            return None
-    m = SSH.fullmatch(text) or BARE.fullmatch(text)
-    return m.group(1).lower() if m else None
-
-
-def excepted(hit, allowed: list) -> bool:
-    """Whether an entry of the allow file lets a finding through."""
-    if not allowable(hit):
-        return False
-    if hit.rule in ("url", "link") and link_host(hit.text) in {a.lower() for a in allowed if HOST_ENTRY.match(a.lower())}:
-        return True
-    return hit.text in allowed or hit.text.rstrip(".,;:") in allowed
-
-
 def cmd_push(a) -> int:
     target, entries, issues = outgoing(a)
     work = work_tree(a.worktree, target)
@@ -1741,14 +1669,6 @@ def cmd_push(a) -> int:
     rest = scrub_entries(content, target, entries, None)
     blocked = unique(blocked + more[0] + rest[0] + ref_tag_hits([("branch", branch)], target, entries))
     review = unique(review + more[1] + rest[1])
-    # The repository's own exceptions, listed in full: whoever approves the push sees each one.
-    allowed, refused = allow_entries(read_allow(work, base), target, entries)
-    if allowed or refused:
-        print(f"exceptions in {ALLOW} on {base} (findings they let through are not listed):\n"
-              + "\n".join([f"  {line}" for line in allowed]
-                          + [f"  line {n}: not applied, a {rule} finding can never be allowed" for n, rule in refused]))
-    blocked = [hit for hit in blocked if not excepted(hit, allowed)]
-    review = [hit for hit in review if not excepted(hit, allowed)]
     print_hits(blocked, review)
     if blocked:
         raise Stop(f"the commits hold {len(blocked)} thing(s) that must not leave this computer (listed above, by "
@@ -1764,7 +1684,7 @@ def cmd_push(a) -> int:
           + "\n".join(f"  {p}" for p in people))
     if seen != "private":  # every word that leaves: exactly the text the check above read, commit by commit
         print("each commit's full message and every line it adds:\n" + "\n".join(shown))
-    code = approval(target.slug.lower(), branch, head, *shas, *allowed)
+    code = approval(target.slug.lower(), branch, head, *shas)
     if seen != "private" and a.public_ok != code:
         what = f"its visibility could not be read ({seen[9:]})" if seen.startswith("unknown") else f"it is {seen}"
         stale = " The code given is not the code of these commits." if a.public_ok else ""

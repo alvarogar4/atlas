@@ -18,7 +18,7 @@ Two checks run before any text is posted, and they are two layers. The tool's ch
 
 `feedback.py scrub <file>` runs it on any text. `save` runs it on the title and the body of the issue, `push` on every commit of an improvement and `pr` on the title and the body of its pull request. Each checks the text exactly as it is sent, comments included.
 
-It blocks, with no flag to let an item through (`push` alone also reads the repository's allow file, below):
+It blocks, with no flag to let an item through:
 
 | Rule | What it catches |
 | --- | --- |
@@ -84,15 +84,6 @@ The same two layers apply to everything `improve` sends out. The commits leave o
 A commit carries the git identity the user configured, the author's and the committer's name and email, like any commit they push. The tool shows that identity before a push to a repository that is not private. It does not block it and does not change it.
 
 The entry's private context is input for understanding the problem. It never becomes text in the change, an example in a skill, a test fixture or a comment.
-
-## The allow file
-
-`push` reads one more file: `.compound/allow` at the root of the checkout, committed like any other file of the repository. It lists what the check finds there that is not private: a host (`help.obsidian.md`), which lets links to that host through, or a literal string (`~/brain`, a hash in a lockfile), which lets a finding through when its text is exactly that string, a final `.`, `,`, `;` or `:` aside. One entry per line, and a line that starts with `#` is a comment. No pattern, no wildcard.
-
-- It never lets through a credential, a word of the private list, the name of the user or of a machine, an email address, a folder name of the working path, a closing keyword, the session id an entry records, a link with a user part or one that cannot be read, or a home path that names its user (`/Users/<name>/…`, `~<name>/…`). A line of the file that holds one of these is not applied, and `push` lists it by its line number alone.
-- It is read as the default branch on GitHub has it (`origin/<base>`): an entry that the pushed commits add or change applies from the next push on, never to the push that brings it, and the commits that add it go through the check like any other.
-- `push` lists every entry that applies, in full, before its findings and what would go out, and the code of the user's OK stands for those entries too.
-- `save` and `pr` do not read it: an issue and a pull request text never need a documentation link the check refuses.
 
 ## Your setup
 
