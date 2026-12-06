@@ -705,9 +705,6 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
         if info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise ValueError(f"{out} is not a private folder of yours (mode 700): the judges copy credentials next to it. "
                              "Make it private, then score again")
-        import run as harness
-        harness.claude_pinned()  # a judge sends the cases and the answers: never to a telemetry collector
-        harness.codex_pinned()
     workspace = Path(workspace).absolute() if workspace else (Path(manifest["workspace"]) if manifest.get("workspace") else None)
     manifest["baseline"] = baseline or manifest.get("baseline") or next(iter(manifest["versions"]))
     manifest["primary"] = primary or manifest.get("primary") or next(iter(manifest["agents"]))

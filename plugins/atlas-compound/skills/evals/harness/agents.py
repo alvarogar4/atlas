@@ -29,17 +29,13 @@ HARNESS = "atlas-compound-evals/2"
 # The statuses a trial's marker may end with. Resume and scoring read the same list: a marker with
 # any other status is pending, never a result.
 TERMINAL = ("ok", "error", "timeout", "quota", "skipped")
-# No trial, smoke check, judge or native eval sends anything to a telemetry collector: these switches
-# of Claude Code (with every OTEL_* variable, which Codex and Grok read too) never reach an agent,
-# and Claude Code's run settings set them off, since your own settings file could turn them on.
-# Antigravity is the exception: it runs on your own home and settings, and the harness only keeps
-# these variables from it. What it sends on its own is not known (reference/harness.md).
+# No trial, smoke check, judge or native eval gets a telemetry switch: these variables of Claude Code
+# and Grok, and every OTEL_* variable (Codex and Grok read them too), never reach an agent, and
+# Claude Code's run settings set its exporters to `none`. Antigravity runs on your own home and
+# settings, and the harness only keeps these variables from it (reference/harness.md).
 TELEMETRY = ("CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA", "ENABLE_ENHANCED_TELEMETRY_BETA",
-             "ENABLE_BETA_TRACING_DETAILED", "BETA_TRACING_ENDPOINT")
-TELEMETRY_OFF = {**{k: "0" for k in TELEMETRY[:-1]}, "BETA_TRACING_ENDPOINT": "",
-                 **{f"OTEL_{s}_EXPORTER": "none" for s in ("METRICS", "LOGS", "TRACES")},
-                 **{f"OTEL_LOG_{s}": "0" for s in ("USER_PROMPTS", "ASSISTANT_RESPONSES", "TOOL_DETAILS", "TOOL_CONTENT",
-                                                  "RAW_API_BODIES")}}
+             "ENABLE_BETA_TRACING_DETAILED", "BETA_TRACING_ENDPOINT", "GROK_EXTERNAL_OTEL", "GROK_TELEMETRY_TRACE_UPLOAD")
+TELEMETRY_OFF = {f"OTEL_{s}_EXPORTER": "none" for s in ("METRICS", "LOGS", "TRACES")}
 
 
 def canonical(agent):
@@ -80,8 +76,8 @@ def judge_env(config):
 
 def claude_settings(ids):
     """Settings for one Claude run: every installed id of the plugin under test, and any other
-    plugin the run must not load, switched off; no memory carried from one trial to the next; telemetry
-    off (these settings outrank your own settings file, not managed settings: run.claude_pinned)."""
+    plugin the run must not load, switched off; no memory carried from one trial to the next; the
+    telemetry exporters off."""
     return json.dumps({"enabledPlugins": {i: False for i in ids}, "autoMemoryEnabled": False, "env": TELEMETRY_OFF},
                       separators=(",", ":"))
 

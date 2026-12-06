@@ -46,7 +46,7 @@ import compound_config as cc
 import suite as suites
 import versions as vs
 import agents
-from agents import (AGENTS, DEFAULT_MODEL, HARNESS, READ_TOOLS, SKILLS_ONLY, TELEMETRY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
+from agents import (AGENTS, DEFAULT_MODEL, HARNESS, READ_TOOLS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
                     evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
 from versions import git
 
@@ -59,14 +59,6 @@ SMOKE = ('Load the skill named "{skill}" (with your skill tool if you have one, 
 # A plugin with no skill (commands, hooks, agents): nothing to load by name, so the check is that
 # the session ends, and the evidence is the plugin list Claude Code prints.
 READY = "Reply with the single word READY and do nothing else: no tools, no files."
-# A Grok trial sends nothing to a telemetry collector: its config turns the external OpenTelemetry
-# stream and trace upload off, and these variables never reach it (OTEL_* goes too).
-GROK_TELEMETRY = "[telemetry]\notel_enabled = false\ntrace_upload = false\n"
-GROK_QUIET = ("GROK_EXTERNAL_OTEL", "GROK_TELEMETRY_TRACE_UPLOAD", "GROK_LOG_FILE")
-GROK_REQUIREMENTS = Path("/etc/grok/requirements.toml")  # the system layer whose pins hold against both
-# The settings Claude Code and Codex read above the run's own: a telemetry switch on in one of them stops the run.
-CLAUDE_MANAGED = Path("/Library/Application Support/ClaudeCode" if sys.platform == "darwin" else "/etc/claude-code")
-CODEX_SYSTEM = Path("/etc/codex")
 QUOTA = re.compile(rb"\b(?:http(?:[/ ]\d+(?:\.\d+)?)?\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b", re.I)
 STAGE = ".atlas-evals-"
 LOG = logging.getLogger("evals")
@@ -112,72 +104,14 @@ def codex_config(text, ids):
     return text
 
 
-def codex_telemetry_off(text):
-    """The Codex config without its `[otel]` table and subtables: no OpenTelemetry exporter or
-    collector of yours reaches a trial (codex_pinned checks the layers this copy cannot replace)."""
-    headers = list(re.finditer(r"(?m)^[ \t]*\[.*?\][ \t]*(?:#[^\n]*)?\r?(?:\n|$)", text))
-    for i in reversed(range(len(headers))):
-        try:
-            top = list(tomllib.loads(headers[i][0]))
-        except tomllib.TOMLDecodeError:
-            continue
-        if top == ["otel"]:
-            end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
-            text = text[:headers[i].start()] + text[end:]
-    left = tomllib.loads(text).get("otel")
-    # An inline table or a dotted key cannot be dropped from the text: it stays only when every exporter it names is off.
-    if left is not None and not (isinstance(left, dict) and all(
-            left[key] == "none" for key in ("exporter", "trace_exporter", "metrics_exporter") if key in left)):
-        raise ValueError("The Codex config writes `otel` as an inline table or a dotted key with an exporter on. Write it "
-                         "as an [otel] table for the run")
-    return text
-
-
-def codex_pinned():
-    """Stop the run when a Codex config layer this harness cannot replace (the system config, the
-    managed config, the requirements) turns an OpenTelemetry exporter on."""
-    for path in (CODEX_SYSTEM / name for name in ("config.toml", "managed_config.toml", "requirements.toml")):
-        if not os.path.lexists(path):
-            continue
-        try:
-            table = tomllib.loads(path.read_text()).get("otel") or {}
-            on = [key for key in ("exporter", "trace_exporter", "metrics_exporter") if key in table and table[key] != "none"]
-        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError, TypeError) as exc:
-            raise ValueError(f"{path} cannot be read ({exc}): whether it turns Codex's telemetry on is not known, so Codex "
-                             "cannot run here") from exc
-        if on:
-            raise ValueError(f"{path} turns Codex's otel {' and '.join(on)} on: a Codex trial or judge would send the run to "
-                             "a collector. Run without Codex on this machine")
-
-
-def claude_pinned(user=False):
-    """Stop the run when Claude Code's managed settings (or, with `user`, your own settings file, for
-    the native eval, which takes no run settings) turn a telemetry switch on in their `env`."""
-    files = [CLAUDE_MANAGED / "managed-settings.json", *sorted((CLAUDE_MANAGED / "managed-settings.d").glob("*.json"))]
-    if user:
-        files.append(Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser() / "settings.json")
-    for path in files:
-        if not os.path.lexists(path):
-            continue
-        try:
-            env = json.loads(path.read_text()).get("env") or {}
-            on = [k for k in TELEMETRY if str(env.get(k, "")).strip().lower() in ("1", "true", "yes", "on")]
-        except (OSError, UnicodeDecodeError, ValueError, AttributeError) as exc:
-            raise ValueError(f"{path} cannot be read ({exc}): whether it turns Claude Code's telemetry on is not known, so "
-                             "Claude Code cannot run here") from exc
-        if on:
-            raise ValueError(f"{path} turns Claude Code's {' and '.join(on)} on: a trial or judge would send the run to a "
-                             "collector. Turn it off for the run, or run without Claude Code on this machine")
-
-
 def prepare_codex(source, dest, ids, bare=False):
-    """A Codex home for one version: the user's config with the plugins switched off and no `[otel]`
-    table, a copy of the credentials (deleted first on every cleanup) and the user's instructions.
+    """A Codex home for one version: the user's config with the plugins switched off, a copy of the
+    credentials (deleted first on every cleanup) and the user's instructions.
     `bare` is the judge's home: the credentials and nothing else, so no plugin, MCP server or
     instruction loads."""
     dest.mkdir(mode=0o700)
     config = source / "config.toml"
-    text = "" if bare else codex_telemetry_off(codex_config(config.read_text() if config.exists() else "", ids))
+    text = "" if bare else codex_config(config.read_text() if config.exists() else "", ids)
     tables = tomllib.loads(text).get("plugins", {})
     if any(tables[plugin].get("enabled") is not False for plugin in ids):
         raise ValueError("Could not switch the installed plugin off in the Codex config")
@@ -216,56 +150,14 @@ def grok_config(text, names):
     return result
 
 
-def grok_telemetry_off(text):
-    """The Grok config with its `[telemetry]` table replaced by one that turns the external
-    OpenTelemetry stream and trace upload off. Set, not dropped: a config file outranks the
-    system's managed one, which could turn them on."""
-    span = table_span(text, "telemetry")
-    if span:
-        text = text[:span[0]] + text[span[2]:]
-    if "telemetry" in tomllib.loads(text):
-        raise ValueError("The Grok config writes `telemetry` as an inline table, a dotted key or a subtable. Write it as "
-                         "a [telemetry] table of plain values for the run")
-    result = (text.rstrip("\n") + "\n\n" if text.strip() else "") + GROK_TELEMETRY
-    if tomllib.loads(result)["telemetry"] != dict(otel_enabled=False, trace_upload=False):
-        raise ValueError("Could not switch Grok's telemetry off in its config")
-    return result
-
-
-def grok_pinned(path=None):
-    """Stop the run when the system's Grok requirements pin the external telemetry stream or trace
-    upload on: a pin holds against the config copy and the environment this harness sets."""
-    path = Path(path or GROK_REQUIREMENTS)
-    if not os.path.lexists(path):
-        return
-    try:
-        table = tomllib.loads(path.read_text()).get("telemetry") or {}
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError) as exc:
-        raise ValueError(f"{path} cannot be read ({exc}): whether it pins Grok's telemetry on is not known, so Grok "
-                         "cannot run here") from exc
-    pinned = [key for key in ("otel_enabled", "trace_upload") if key in table and table[key] is not False]
-    if pinned:
-        raise ValueError(f"{path} pins Grok's {' and '.join(pinned)} on: a Grok trial would send the run to a collector. "
-                         "Run without Grok on this machine")
-
-
-def grok_env(env):
-    """A Grok trial's environment: no exporter, trace upload or log file of the user's (GROK_LOG_FILE is
-    used verbatim, so it could point into the real profile), the external stream switched off."""
-    for key in [k for k in env if k.startswith("OTEL_") or k in GROK_QUIET]:
-        del env[key]
-    env.update(GROK_EXTERNAL_OTEL="0", GROK_TELEMETRY_TRACE_UPLOAD="0")
-    return env
-
-
 def prepare_grok(source, dest, folder, names):
     """A Grok home for one version: a copy of the sign-in file (deleted first on every cleanup), the
-    user's config with the plugin names and the telemetry switched off, a trust file that trusts the
+    user's config with the plugin names switched off, a trust file that trusts the
     version's test folder and nothing else, and a copy of the user's instructions. The user's own
     Grok home is never written. Each trial runs on a fresh copy of this one (fresh_home)."""
     dest.mkdir(mode=0o700)
     config = source / "config.toml"
-    (dest / "config.toml").write_text(grok_telemetry_off(grok_config(config.read_text() if config.is_file() else "", names)))
+    (dest / "config.toml").write_text(grok_config(config.read_text() if config.is_file() else "", names))
     (dest / "trusted_folders.toml").write_text(f"[folders.{json.dumps(str(folder), ensure_ascii=False)}]\n"
                                                f"trusted = true\ndecided_at = {int(time.time())}\n")
     auth = source / "auth.json"
@@ -907,7 +799,6 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         if agent == "grok":
             home = fresh_home(run.work / f"grokhome-{name}")
             env["GROK_HOME"] = str(home)
-            grok_env(env)  # after the suite's own variables
         copied = workspace_copies(cwd, version["folder"], run.plugin) if agent == "antigravity" else []
         # What this trial is handed, and the hashes it must still have when it ends: the version's
         # copy, or for Antigravity the copies in its own working folder.
@@ -1318,16 +1209,12 @@ def plan_run(run):
     run.codex_text = (codex_source / "config.toml").read_text() if (codex_source / "config.toml").is_file() else ""
     run.off = vs.disabled_ids(run.plugin, run.codex_text, run.also_disable)
     if "codex" in run.agents:
-        codex_telemetry_off(codex_config(run.codex_text, run.off))  # a config this harness cannot edit stops the run here
-        codex_pinned()
-    if "claude" in run.agents:
-        claude_pinned()
+        codex_config(run.codex_text, run.off)  # a config this harness cannot edit stops the run here
     run.grok_source = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok").expanduser().resolve()
     config = run.grok_source / "config.toml"
     run.grok_text = config.read_text() if "grok" in run.agents and config.is_file() else ""
     if "grok" in run.agents:
-        grok_telemetry_off(grok_config(run.grok_text, grok_names(run.plugin, run.off)))
-        grok_pinned()
+        grok_config(run.grok_text, grok_names(run.plugin, run.off))
     run.settings = claude_settings(run.off)
     check_work(work_root(), guarded_folders(run))  # before anything is made, and before a sign-in is copied there
     run.machine = cc.machine()

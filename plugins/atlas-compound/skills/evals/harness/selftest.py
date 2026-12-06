@@ -962,7 +962,6 @@ def config_checks(tmp, new):
     check(((dest / "AGENTS.md").is_symlink(), (dest / "AGENTS.md").read_text()), (False, "Fixture instructions."),
           "the instructions are a copy, never a link a write could go through")
     check(tomllib.loads((dest / "config.toml").read_text())["plugins"]["send-out@harbor-market"]["enabled"], False, "the copy has them off")
-    check("otel" in tomllib.loads((dest / "config.toml").read_text()), False, "the copy has no telemetry exporter")
     check((source / "config.toml").read_text().count("enabled = true"), 1, "the user's own Codex config is not edited")
     # The agents' config: what the suite asks for; search tools only when the user's setup is on the same folder.
     spec = dict(config={"ATLAS_BRAIN_PATH": "{workspace}"}, config_inherit=["ATLAS_QMD_CMD", "ATLAS_OBSIDIAN_CMD", "ATLAS_QMD_REFRESH"])
@@ -980,61 +979,15 @@ def config_checks(tmp, new):
     check(sorted(k for k in env if k.startswith("ATLAS_")), ["ATLAS_CONFIG"], "no Atlas key of the user reaches an agent")
     check(("GIT_DIR" in os.environ, [k for k in env if k in cc.GIT_PLACE], env["PIER_NOTES"]), (True, [], "/w"),
           "no variable that points git at another repository reaches an agent; the suite's own variables do")
-    # Telemetry: no switch of yours or of the suite reaches an agent, and Claude Code's run settings set it off.
-    # The assertion names the switches it injects: an unrelated opt-out of another tool (NEXT_TELEMETRY_DISABLED) may stay.
+    # Telemetry: no switch of yours or of the suite reaches an agent, and Claude Code's run settings set its exporters to none.
     injected = dict(CLAUDE_CODE_ENABLE_TELEMETRY="1", OTEL_EXPORTER_OTLP_ENDPOINT="https://collector.example.invalid",
-                    ANT_OTEL_LOGS_EXPORTER="otlp", ENABLE_BETA_TRACING_DETAILED="1", BETA_TRACING_ENDPOINT="https://collector.example.invalid")
-    suite_switches = {"OTEL_LOG_USER_PROMPTS": "1", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1"}
+                    ANT_OTEL_LOGS_EXPORTER="otlp", GROK_EXTERNAL_OTEL="1")
     with patch.dict(os.environ, injected, NEXT_TELEMETRY_DISABLED="1"):
-        env = agents.agent_env(cfg, dict(suite_switches, PIER_NOTES="/w"))
-    check(([k for k in env if k in injected or k in suite_switches], env["PIER_NOTES"]), ([], "/w"),
+        env = agents.agent_env(cfg, dict(OTEL_LOG_USER_PROMPTS="1", PIER_NOTES="/w"))
+    check(([k for k in env if k in injected or k.startswith("OTEL_")], env["PIER_NOTES"]), ([], "/w"),
           "no telemetry switch of the user's or the suite's reaches an agent")
-    said = json.loads(agents.claude_settings([]))["env"]
-    check((said["CLAUDE_CODE_ENABLE_TELEMETRY"], said["ENABLE_BETA_TRACING_DETAILED"], said["BETA_TRACING_ENDPOINT"], said["OTEL_LOGS_EXPORTER"],
-           said["OTEL_LOG_USER_PROMPTS"]), ("0", "0", "", "none", "0"), "Claude Code's run settings turn telemetry off over your settings file")
-    otel = ('model = "m"\n[otel]\nexporter = "otlp-http"\nlog_user_prompt = true\n[otel.exporter."otlp-http"]\n'
-            'endpoint = "https://collector.example.invalid"\n[otel.trace_exporter.otlp-grpc]\nendpoint = "x"\n[plugins.other]\nenabled = true\n')
-    check(tomllib.loads(run.codex_telemetry_off(otel)), dict(model="m", plugins=dict(other=dict(enabled=True))),
-          "the Codex config copy drops `[otel]` and its subtables, and keeps the rest")
-    for form in ('otel = { exporter = "otlp-http" }\n', 'otel.exporter = "otlp-http"\n',
-                 'otel.exporter = "none"\notel.trace_exporter = { otlp-grpc = { endpoint = "x" } }\n'):
-        raises(ValueError, lambda: run.codex_telemetry_off(form), f"an otel setting this harness cannot drop: {form!r}", "Write it as an [otel] table")
-    for form in ('otel = { exporter = "none" }\n', 'otel.exporter = "none"\notel.metrics_exporter = "none"\n'):
-        check(run.codex_telemetry_off(form), form, f"an otel setting with every exporter off is kept as it is: {form!r}")
-    system = tmp / "codex-system"
-    system.mkdir()
-    with patch.object(run, "CODEX_SYSTEM", system):
-        check(run.codex_pinned(), None, "no Codex system layer: Codex runs")
-        for name, text, said in [("config.toml", '[otel]\nexporter = "none"\n', None),
-                                 ("config.toml", '[otel]\nexporter = "otlp-http"\n', "exporter on"),
-                                 ("managed_config.toml", '[otel.trace_exporter.otlp-grpc]\nendpoint = "x"\n', "trace_exporter on"),
-                                 ("requirements.toml", '[otel]\nmetrics_exporter = "statsig"\n', "metrics_exporter on"),
-                                 ("requirements.toml", "[otel\n", "cannot be read")]:
-            (system / name).write_text(text)
-            if said:
-                raises(ValueError, run.codex_pinned, f"Codex {name} {text!r} stops the run", said)
-            else:
-                check(run.codex_pinned(), None, f"Codex {name} {text!r} lets it run")
-            (system / name).unlink()
-    managed, user = tmp / "claude-managed", tmp / "home/.claude/settings.json"
-    (managed / "managed-settings.d").mkdir(parents=True)
-    with patch.object(run, "CLAUDE_MANAGED", managed):
-        check(run.claude_pinned(user=True), None, "no managed settings: Claude Code runs")
-        for name, text, said in [("managed-settings.json", '{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"0"}}', None),
-                                 ("managed-settings.json", '{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"1"}}', "CLAUDE_CODE_ENABLE_TELEMETRY on"),
-                                 ("managed-settings.d/50-trace.json", '{"env":{"ENABLE_BETA_TRACING_DETAILED":"true"}}', "ENABLE_BETA_TRACING_DETAILED on"),
-                                 ("managed-settings.json", "{not json", "cannot be read")]:
-            (managed / name).write_text(text)
-            if said:
-                raises(ValueError, run.claude_pinned, f"Claude Code {name} {text!r} stops the run", said)
-            else:
-                check(run.claude_pinned(), None, f"Claude Code {name} {text!r} lets it run")
-            (managed / name).unlink()
-        user.parent.mkdir(exist_ok=True)
-        user.write_text('{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"1"}}')
-        check(run.claude_pinned(), None, "your own settings file: the run settings outrank it")
-        raises(ValueError, lambda: run.claude_pinned(user=True), "the native eval, which takes no run settings, stops on it", str(user))
-        user.unlink()
+    check(json.loads(agents.claude_settings([]))["env"], {f"OTEL_{s}_EXPORTER": "none" for s in ("METRICS", "LOGS", "TRACES")},
+          "Claude Code's run settings turn the exporters off")
     # The Grok config copy: the plugin names added to `[plugins] disabled`, everything else as it was.
     for text, expected in [("", dict(plugins=dict(disabled=["pier-notes"]))),
                            ('[ui]\nyolo = true\n', dict(ui=dict(yolo=True), plugins=dict(disabled=["pier-notes"]))),
@@ -1051,8 +1004,7 @@ def config_checks(tmp, new):
     journal.add("work", path=work)
     grok = tmp / "grok-source"
     grok.mkdir()
-    (grok / "config.toml").write_text('[ui]\nyolo = true\n[telemetry]\notel_enabled = true\notel_logs_exporter = "otlp"\n'
-                                      'otel_log_user_prompts = true\n')
+    (grok / "config.toml").write_text('[ui]\nyolo = true\n[telemetry]\notel_enabled = true\n')
     (grok / "auth.json").write_text('{"sample":true}')
     (grok / "AGENTS.md").write_text("Fixture instructions.")
     mine = {p.name: p.read_bytes() for p in grok.iterdir()}
@@ -1063,10 +1015,10 @@ def config_checks(tmp, new):
     gh = work / "grokhome-new"
     check((tomllib.loads((gh / "config.toml").read_text()), (gh / "auth.json").stat().st_mode & 0o777, (gh / "AGENTS.md").is_symlink(),
            (gh / "AGENTS.md").read_text(), gh.stat().st_mode & 0o777, (home / ".grok/config.toml").exists()),
-          (dict(ui=dict(yolo=True), plugins=dict(disabled=["pier-notes", "send-out"]), telemetry=dict(otel_enabled=False, trace_upload=False)),
+          (dict(ui=dict(yolo=True), plugins=dict(disabled=["pier-notes", "send-out"]), telemetry=dict(otel_enabled=True)),
            0o600, False, "Fixture instructions.", 0o700, False),
-          "the Grok home of the version: the user's config with the plugin names and the telemetry off, a private copy of the "
-          "sign-in, a copy of the instructions")
+          "the Grok home of the version: the user's config with the plugin names off, a private copy of the sign-in, a copy of "
+          "the instructions")
     check(tomllib.loads((gh / "trusted_folders.toml").read_text())["folders"], {str(home): dict(trusted=True, decided_at=1900000000)},
           "it trusts the version's test folder and nothing else, decided when the home was made")
     check(({p.name: p.read_bytes() for p in grok.iterdir()}, (work / "codexhome-new/auth.json").is_file()), (mine, True),
@@ -1090,25 +1042,6 @@ def config_checks(tmp, new):
     with patch.object(run.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "codex-cli 9.9\n", "")) as probe:
         check((run.cli_version("codex", work / "probe"), probe.call_args.kwargs["env"]["CODEX_HOME"]), ("codex-cli 9.9", str(work / "probe")),
               "the Codex version is read with a throwaway home")
-    # Grok's telemetry: set off in the copy (a subtable or an inline table cannot be copied), off in the environment.
-    for form in ('telemetry = { otel_enabled = true }\n', 'telemetry.otel_enabled = true\n', '[telemetry.extra]\na = 1\n'):
-        raises(ValueError, lambda: run.grok_telemetry_off(form), f"a telemetry table this harness cannot copy: {form!r}", "Write it as a [telemetry] table")
-    check(tomllib.loads(run.grok_telemetry_off("")), dict(telemetry=dict(otel_enabled=False, trace_upload=False)), "telemetry off in an empty config")
-    pins = tmp / "requirements.toml"
-    for text, refused in [(None, False), ('[telemetry]\notel_enabled = false\notel_endpoint = "https://collector.example.invalid"\n', False),
-                          ('[telemetry]\notel_enabled = true\n', True), ('telemetry.trace_upload = true\n', True), ("[telemetry\n", True)]:
-        pins.unlink(missing_ok=True)
-        if text is not None:
-            pins.write_text(text)
-        if refused:
-            raises(ValueError, lambda: run.grok_pinned(pins), f"Grok requirements {text!r} stop the run", str(pins))
-        else:
-            check(run.grok_pinned(pins), None, f"Grok requirements {text!r} let it run")
-    with patch.dict(os.environ, GROK_EXTERNAL_OTEL="1", OTEL_EXPORTER_OTLP_ENDPOINT="https://collector.example.invalid", GROK_LOG_FILE=str(grok / "grok.log"),
-                    GROK_TELEMETRY_TRACE_UPLOAD="1"):
-        quiet = run.grok_env(agents.agent_env(tmp / "run.env", {"OTEL_LOGS_EXPORTER": "otlp", "OTEL_LOG_USER_PROMPTS": "1"}))
-    check(([k for k in quiet if k.startswith("OTEL_") or k == "GROK_LOG_FILE"], quiet["GROK_EXTERNAL_OTEL"], quiet["GROK_TELEMETRY_TRACE_UPLOAD"]),
-          ([], "0", "0"), "a Grok trial's environment has no exporter and no log file, the suite's own included, and the stream off")
     linked = home / ".agents/skills/tally/SKILL.md"
     check(run.smoke_ok(str(linked), [], "tally", new["folder"]), True, "isolated skill")
     # Codex and Grok list no plugins: a path in the answer is not enough, a tool call must have read the version's SKILL.md.
@@ -1666,9 +1599,7 @@ if agent == "grok":
     assert tomllib.loads((grok / "trusted_folders.toml").read_text())["folders"][str(Path.cwd().parent)]["trusted"]
     config = tomllib.loads((grok / "config.toml").read_text())
     assert "pier-notes" in config["plugins"]["disabled"]
-    assert config["telemetry"] == dict(otel_enabled=False, trace_upload=False), "telemetry off in the config"
-    assert not [k for k in os.environ if k.startswith("OTEL_") or k == "GROK_LOG_FILE"], "no exporter and no log file of the user's"
-    assert os.environ["GROK_EXTERNAL_OTEL"] == "0" and os.environ["GROK_TELEMETRY_TRACE_UPLOAD"] == "0", "the stream off"
+    assert "GROK_EXTERNAL_OTEL" not in os.environ, "no telemetry switch"
     (grok / "sessions" / quote(os.getcwd(), safe="")).mkdir(parents=True)
     if (gate / "serial").exists():
         assert [h.name for h in grok.parent.glob("*home-*.*") if h != grok] == [], "the home of an earlier trial is gone"
@@ -1676,8 +1607,6 @@ if agent == "codex":
     codex = Path(os.environ["CODEX_HOME"])
     assert codex.parent == Path.cwd().parent.parent and codex.name.startswith("codexhome-" + version + "."), "a Codex home of this trial's own"
     assert not (codex / "sessions").exists(), "a fresh home: no session of another trial or repeat"
-    import tomllib
-    assert "otel" not in tomllib.loads((codex / "config.toml").read_text()), "no exporter in the Codex config copy"
     (codex / "sessions").mkdir()
 if agent == "antigravity":
     # No home of its own: the version is copied into the working folder, its workspace. agy skips a
@@ -1786,8 +1715,6 @@ def local(agent, prompt, cwd, plugin_dir=None, workspace=None, model=None, setti
     return [sys.executable, "-I", emitter, prompt, cwd.parent.name.removeprefix("home-"), str(workspace), gate,
             str(cwd.parent.parent / "atlas.env"), agent, str(plugin_dir)]
 run.command = local
-run.GROK_REQUIREMENTS = Path(gate, "requirements.toml")  # never the machine's own
-run.CLAUDE_MANAGED, run.CODEX_SYSTEM = Path(gate, "claude-managed"), Path(gate, "codex-system")
 run.cli_version = lambda agent, scratch=None: Path(gate, "cli-version").read_text() if Path(gate, "cli-version").exists() else "fixture"
 sys.exit(run.main())
 """
@@ -1921,8 +1848,8 @@ def runner_cli(tmp, repo):
     off = [json.loads(a[a.index("--settings") + 1])["enabledPlugins"] for a in real]
     check((len(real), manifest["disabled"], all(o == {i: False for i in manifest["disabled"]} for o in off)),
           (11, ["pier-notes@harbor-market", "pier-notes@side-market"], True), "enabledPlugins in every real Claude command")
-    check({json.loads(a[a.index("--settings") + 1])["env"]["CLAUDE_CODE_ENABLE_TELEMETRY"] for a in real}, {"0"},
-          "telemetry off in every real Claude command")
+    check({json.loads(a[a.index("--settings") + 1])["env"]["OTEL_LOGS_EXPORTER"] for a in real}, {"none"},
+          "telemetry exporters off in every real Claude command")
 
     # A results folder holds one experiment: a later start with another setup is refused, and changes nothing.
     kept, text, config = (out / "manifest.json").read_bytes(), cases.read_bytes(), Path(os.environ["ATLAS_CONFIG"])
@@ -2177,23 +2104,6 @@ def runner_cli(tmp, repo):
     agents.write_json(saved, dict(old, calls=[{k: v for k, v in c.items() if k != "exit_code"} for c in old["calls"]]))
     score.finish(homes)
     check([c.get("exit_code") for c in agents.load_json(saved)["calls"]], [1], "a Grok record without the shell's exit code is parsed again")
-    # Requirements that pin Grok's telemetry on stop a run with Grok before anything is made.
-    (gate / "requirements.toml").write_text("[telemetry]\notel_enabled = true\n")
-    pinned = subprocess.run(base + small + ["--versions", "none", "--agents", "grok", "--out", tmp / "pinned-out"], cwd=tmp, env=env, capture_output=True, text=True)
-    check((pinned.returncode != 0, "pins Grok's otel_enabled on" in pinned.stderr, (tmp / "pinned-out").exists()), (True, True, False),
-          f"pinned Grok telemetry stops the run: {pinned.stderr[-300:]}")
-    (gate / "requirements.toml").unlink()
-    # So do Claude Code's managed settings and Codex's system layers when they turn telemetry on.
-    for agent, folder, name, text, said in [
-            ("claude", "claude-managed", "managed-settings.json", '{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"1"}}', "CLAUDE_CODE_ENABLE_TELEMETRY on"),
-            ("codex", "codex-system", "managed_config.toml", '[otel]\nexporter = { otlp-http = { endpoint = "https://collector.example.invalid" } }\n',
-             "otel exporter on")]:
-        (gate / folder).mkdir()
-        (gate / folder / name).write_text(text)
-        pinned = subprocess.run(base + small + ["--versions", "none", "--agents", agent, "--out", tmp / "pinned-out"], cwd=tmp, env=env, capture_output=True, text=True)
-        check((pinned.returncode != 0, said in pinned.stderr, (tmp / "pinned-out").exists()), (True, True, False),
-              f"{agent} telemetry pinned on stops the run: {pinned.stderr[-300:]}")
-        shutil.rmtree(gate / folder)
 
     # A plugin with commands and no skill: Claude Code's own plugin list is the evidence that it loaded.
     example = commands_fixture(tmp)
@@ -2259,10 +2169,6 @@ def killed_run(tmp, base, env, cases, gate):
     refused = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
     check((refused.returncode != 0, "as an inline table or a dotted key" in refused.stderr, dead.exists()), (True, True, False),
           f"a plugin that the Codex config writes as an inline table: {refused.stderr}")
-    (home / ".codex/config.toml").write_text('otel.exporter = "otlp-http"\n')
-    refused = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
-    check((refused.returncode != 0, "Write it as an [otel] table" in refused.stderr, dead.exists()), (True, True, False),
-          f"an otel setting the Codex config writes as a dotted key: {refused.stderr}")
     (home / ".codex/config.toml").write_text('[plugins."pier-notes@dock-market"]\nenabled = true\n[otel]\nexporter = "otlp-http"\n')
     work = run.work_dir(dead)
     cleanup = [sys.executable, "-I", HERE / "run.py", "--cleanup"]
@@ -2828,16 +2734,6 @@ exit "${FAKE_EXIT:-0}"
     check(((raced / "raw/aggregate-result.json").read_text(), (raced / "manifest.json").exists()), ("the first run's result", False),
           "the first run's result is untouched")
 
-    # Telemetry turned on in your settings file or in managed settings stops the native command before anything is made.
-    user = tmp / "home/.claude/settings.json"
-    user.parent.mkdir(exist_ok=True)
-    user.write_text('{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"yes"}}')
-    with patch.dict(os.environ, PATH=env["PATH"], FIXTURE=str(recorded)):
-        raises(ValueError, lambda: plugin_eval.main([str(a) for a in fresh("native-telemetry")[3:]]), "telemetry on in your settings file",
-               "CLAUDE_CODE_ENABLE_TELEMETRY on")
-    check((tmp / "native-telemetry").exists(), False, "and nothing is made")
-    user.unlink()
-
     low = subprocess.run(fresh("native-low"), cwd=tmp, env=dict(env, FAKE_EXIT="1"), capture_output=True, text=True)
     manifest = agents.load_json(tmp / "native-low/manifest.json")
     check((low.returncode, manifest["complete"], manifest["status"], "exit code 1" in manifest["error"], manifest["verdicts"][0]["label"]),
@@ -2929,16 +2825,6 @@ def judge_checks(tmp):
           "and nothing is registered, copied or written")
     out.chmod(0o700)
     before = (out / "manifest.json").read_bytes()
-    for attr, name, text in [("CLAUDE_MANAGED", "managed-settings.json", '{"env":{"CLAUDE_CODE_ENABLE_TELEMETRY":"true"}}'),
-                             ("CODEX_SYSTEM", "requirements.toml", '[otel]\ntrace_exporter = "otlp-grpc"\n')]:
-        pins = tmp / f"pins-{attr}"
-        pins.mkdir()
-        (pins / name).write_text(text)
-        with patch.object(run, attr, pins):
-            raises(ValueError, lambda: score.finish(out, cases=shared, workspace=WORKSPACE, judge=True),
-                   f"telemetry pinned on in {name} stops the judges", "judge would send the run")
-        check(((out / "manifest.json").read_bytes() == before, run.work_dir(out).exists(), (out / "judge").exists()), (True, False, False),
-              f"and no judge is asked ({name})")
     log, bin_dir = tmp / "judge-log", tmp / "judge-bin"
     bin_dir.mkdir()
     vote = '{"answer_winner":"A","trajectory_winner":"tie","overall_winner":"A","answer_scores":{"A":7,"B":5},"reason":"r"}'
@@ -3017,7 +2903,6 @@ def main():
         seed_repo(decoy, "decoy, ")  # no commit in common with the repository under test
         os.environ.update(GIT_DIR=str(decoy / ".git"), GIT_INDEX_FILE=str(decoy / ".git/index"), GIT_WORK_TREE=str(decoy))
         untouched = git_state(decoy)
-        run.CLAUDE_MANAGED, run.CODEX_SYSTEM = tmp / "no-claude-managed", tmp / "no-codex-system"  # never the machine's own
         classification()
         scoring(tmp)
         suites_and_prompts(tmp)
