@@ -5,10 +5,11 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type Call, canonical, artifact, classify, claudeSettings, clean, command, evidence, loadsSkill, parse, parseLines, succeeded, unwrap,
+  type Call, canonical, artifact, classify, claudeSettings, clean, command, type Data, evidence, loadsSkill, parse, parseLines, succeeded, unwrap,
   writeJson,
 } from "./agents.ts";
 import * as content from "./scorers/content.ts";
+import { openedNotes } from "./scorers/retrieval.ts";
 
 let tmp = "";
 beforeAll(() => {
@@ -82,6 +83,43 @@ describe("streams", () => {
       const graded = content.score({ answer: "", calls: [shell], cost_usd: null, usage: {} }, { secs: 1 }, { id: "x", expect: { skill_loaded: "tally" } }, { workspace: null, files: [] });
       expect(graded.graders).toEqual({ skill_loaded: expected[2] });
     }
+  });
+
+  test("an Antigravity session: the main conversation's answer, every done step's usage, one call per conversation and step", () => {
+    const step = (index: number, state: string, type: string, conversation = "conv-main", more: Data = {}) =>
+      ({ event: "step_update", step_update: { conversation_id: conversation, step_index: index, state, step_type: type, ...more } });
+    const tool = (index: number, state: string, name: string, parameters: Data, conversation = "conv-main", info: Data = {}) =>
+      step(index, state, "tool", conversation, { tool_name: name, tool_info: { name, parameters, ...info } });
+    const usage = (i: number, o: number) => ({ input_tokens: i, output_tokens: o, thinking_tokens: 1, cache_read_tokens: 10, total_tokens: i + o });
+    const events = [
+      { event: "init", conversation_id: "conv-main", init: { model: "gemini-4-hydrogen-low", cwd: "/t", tools: ["run_command"], permission_mode: "request-review" } },
+      step(0, "DONE", "user_input"), step(1, "DONE", "agent_response", "conv-main", { duration_seconds: 1.5, usage: usage(100, 5) }),
+      tool(2, "ACTIVE", "run_command", { CommandLine: `cat ${SKILL_MD}` }),
+      tool(2, "DONE", "run_command", { CommandLine: `cat ${SKILL_MD}` }, "conv-main", { output: "Command exited with code 0.\n\nCommand output:\n# tally\r\n" }),
+      step(3, "ACTIVE", "agent_response", "conv-main", { text_delta: "Thinking out loud" }),
+      tool(4, "ACTIVE", "run_command", { CommandLine: "ls /gone" }),
+      tool(4, "ERROR", "run_command", { CommandLine: "ls /gone" }, "conv-main", { error: { type: "TOOL_ERROR", message: "tool call denied by pre-tool hook:" } }),
+      tool(5, "DONE", "run_command", { CommandLine: "grep -r quay /notes" }, "conv-main", { output: "Command exited with code 1.\n" }),
+      tool(6, "DONE", "run_command", { CommandLine: "make" }, "conv-main", { output: "Command exited with code 2.\n\nCommand output:\nno rule\r\n" }),
+      tool(2, "ACTIVE", "read_file", { Path: "/notes/quay.md" }, "conv-sub"),
+      tool(2, "DONE", "read_file", { Path: "/notes/quay.md" }, "conv-sub", { output: "8 lines, 239 bytes" }),
+      step(3, "DONE", "agent_response", "conv-sub", { text_delta: "the subagent's own words", usage: usage(20, 2) }),
+      tool(6, "DONE", "run_command", { CommandLine: "make" }, "conv-main", { output: "Command exited with code 0.\n" }),
+      step(7, "ACTIVE", "agent_response", "conv-main", { text_delta: "Both screens " }),
+      step(7, "DONE", "agent_response", "conv-main", { text_delta: "run v2.1.4.", duration_seconds: 2.0, usage: usage(200, 9) }),
+    ];
+    const rec = record("antigravity", ...events);
+    expect([rec.model, rec.answer, rec.session_ok]).toEqual(["gemini-4-hydrogen-low", "Both screens run v2.1.4.", false]);
+    expect(rec.usage).toEqual({ input_tokens: 320, output_tokens: 16, thinking_tokens: 3, cache_read_tokens: 30, total_tokens: 336 });
+    expect(rec.calls.map((c) => [c.tool, c.input, c.error, c.exit_code, c.done, succeeded(c)])).toEqual([
+      ["run_command", `cat ${SKILL_MD}`, false, 0, true, true], ["run_command", "ls /gone", true, null, true, false],
+      ["run_command", "grep -r quay /notes", false, 1, true, false], ["run_command", "make", true, 2, true, false],
+      ["read_file", '{"Path":"/notes/quay.md"}', false, undefined, true, true]]);
+    expect([rec.calls[1].output, rec.calls.map((c) => loadsSkill(c, "tally"))]).toEqual(["tool call denied by pre-tool hook:", [true, false, false, false, false]]);
+    expect(openedNotes(rec.calls[4], "/notes")).toEqual(["quay.md"]);
+    const ended = record("agy", ...events, { event: "result", result: { conversation_id: "conv-main", status: "SUCCESS",
+      response: "Both screens run v2.1.4.", num_turns: 1, usage: { input_tokens: 320, output_tokens: 16 } } });
+    expect([ended.agent, ended.answer, ended.session_ok, ended.usage]).toEqual(["antigravity", "Both screens run v2.1.4.", true, { input_tokens: 320, output_tokens: 16 }]);
   });
 
   test("the record and the file listing together are the evidence", () => {

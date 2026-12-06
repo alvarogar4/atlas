@@ -358,9 +358,11 @@ describe("the decision", () => {
     expect(readFileSync(join(out, "manifest.json"), "utf8")).toBe(before);
   });
 
-  test("a retrieval run with no workspace stops before a row is written", async () => {
+  test("a retrieval run with no workspace stops before a row is written, even with no result to score", async () => {
     const out = join(tmp, "no-workspace");
     unpack(out);
+    rmSync(join(out, "raw/runs"), { recursive: true });
+    mkdirSync(join(out, "raw/runs"));
     update(out, { workspace: null });
     await expect(score.finish(out)).rejects.toThrow("pass --workspace");
     expect(existsSync(join(out, "derived"))).toBe(false);
@@ -457,6 +459,30 @@ describe("the summary for the repository", () => {
     const unreadable = await summaryRun("unreadable", ["tide-check"], { scrub: join(tmp, "missing.txt") });
     expect([unreadable.line.startsWith("Summary for the repository: NOT WRITTEN"), unreadable.manifest.complete]).toEqual([true, true]);
     expect(unreadable.report.trimEnd().split("\n").at(-1)?.slice(0, 2)).toBe("**");
+  });
+
+  test("each agent is labeled on its own gates: a second agent on two models gets no verdict", async () => {
+    const six: Table = Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`c${i}`, [F, T]]));
+    const out = contentRun("two-agents", { ...six, c6: [T, T] }, { extra: { checkout: repo } });
+    const runs = join(out, "raw/runs");
+    for (const name of readdirSync(runs).filter((n) => n.startsWith("claude-"))) {
+      const copy = join(runs, name.replace("claude-", "codex-"));
+      cpSync(join(runs, name), copy);
+      if (name.endsWith(".meta.json")) writeJson(copy, { ...loadJson(copy), agent: "codex", model: `m-${loadJson(copy).version}` });
+    }
+    update(out, { agents: { claude: { cli: "x", model: "m" }, codex: { cli: "y", model: "m" } },
+      smoke: { "claude/old": "ok", "claude/new": "ok", "codex/old": "ok", "codex/new": "ok" } });
+    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
+    try {
+      await score.finish(out, { final: true });
+    } finally {
+      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+    }
+    const manifest = manifestOf(out);
+    expect(manifest.verdicts.map((v: Data) => [v.agent, v.label])).toEqual([["claude", "Better"]]);
+    const data = loadJson(join(results(), `${manifest.public_id}.json`));
+    expect(data.verdicts.map((v: Data) => [v.agent, v.wins, v.label, v.gates["One model and one machine"]]))
+      .toEqual([["claude", 6, "Better", true], ["codex", 6, "No evidence", false]]);
   });
 
   test("no summary for an incomplete run, a run with no checkout field, or a plugin no checkout lists", async () => {
