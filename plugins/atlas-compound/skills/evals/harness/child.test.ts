@@ -4,8 +4,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { capture, startGroup, exited, Stop, stopGroup, supervised, textRedactor } from "./child.ts";
-import { redact } from "../../setup/tools/redact.ts";
+import { capture, startGroup, exited, Stop, stopGroup, supervised } from "./child.ts";
+import { redact, SCAN } from "../../setup/tools/redact.ts";
+import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 
 let tmp = "";
 const token = () => "gh" + "p_" + "a1B2".repeat(9);
@@ -151,24 +152,41 @@ describe("process groups", () => {
   });
 });
 
-describe("textRedactor", () => {
-  test("the pieces of a text redact as the whole text does", () => {
+describe("streamRedactor", () => {
+  // A seeded generator, so a failing split can be replayed.
+  const random = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 2 ** 32;
+  };
+
+  test("the pieces of a text redact as the whole text does, wherever the text is split", () => {
     const kind = "OPENSSH PRIVATE" + " KEY";
-    const text = [
-      "mysql -u root",
-      ...Array.from({ length: 200 }, (_, i) => `line ${i} of filler text`),
-      "-p Hunter2Q7x",
-      `-----BEGIN ${kind}-----`,
-      "b3BlbnNzaC1rZXktdjEAAAAA",
-      `-----END ${kind}-----`,
-      `token ${token()}`,
-      "",
-    ].join("\n");
-    const pieces = textRedactor(false);
-    let out = "";
-    for (const line of text.split(/(?<=\n)/)) out += pieces.push(line);
-    out += pieces.end();
-    expect(out).toBe(redact(text, false));
-    expect(out.includes("Hunter2Q7x") || out.includes("b3BlbnNz")).toBe(false);
+    const key = Array.from({ length: 60 }, (_, i) => `b3BlbnNzaC1rZXktdjEAAAAA${i}`).join("\n");
+    const filler = (n: number) => Array.from({ length: n }, (_, i) => `line ${i} of filler text`);
+    const texts = [
+      ["mysql -u root", ...filler(200), "-p Hunter2Q7x", `-----BEGIN ${kind}-----`, key, `-----END ${kind}-----`, `token ${token()}`, ""].join("\n"),
+      // A private key block that crosses the end of a window, and a line longer than a window.
+      [...filler(150).map((l) => l.slice(0, SCAN / 160)), `-----BEGIN ${kind}-----`, key, `-----END ${kind}-----`, "x".repeat(SCAN + 100), `commit ${"ab12".repeat(10)}`].join("\n"),
+      `short ${token()} text`,
+    ];
+    for (const net of [false, true]) {
+      for (const [n, text] of texts.entries()) {
+        for (let seed = 1; seed <= 20; seed++) {
+          const next = random(seed * 31 + n);
+          const pieces = streamRedactor(net);
+          let out = "";
+          for (let at = 0; at < text.length; ) {
+            const size = 1 + Math.floor(next() * (next() < 0.5 ? 40 : 3 * SCAN));
+            out += pieces.push(text.slice(at, at + size));
+            at += size;
+          }
+          out += pieces.end();
+          expect([net, n, seed, out === redact(text, net)]).toEqual([net, n, seed, true]);
+        }
+      }
+    }
+    expect(redact(texts[0], false).includes("Hunter2Q7x") || redact(texts[0], false).includes("b3BlbnNz")).toBe(false);
   });
 });

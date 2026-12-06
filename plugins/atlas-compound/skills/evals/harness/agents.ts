@@ -263,6 +263,73 @@ export function parseLines(agent: string, lines: string[], offsets: string[]): T
   return cleaned;
 }
 
+// Where a stream sends one message in pieces, as parseLines joins them: Grok's `text` events
+// between two of its tool events, and Antigravity's `text_delta` of one conversation between two
+// of its tool steps (the main conversation's under one key, as the answer takes them). A tool
+// event ends the message open before it. Claude Code and Codex send each message whole.
+type Piece = { message: string; tool: boolean; text: string; set: (text: string) => void };
+
+function piece(agent: string, event: Data, root: { id: unknown }): Piece | null {
+  const none = () => {};
+  if (agent === "grok") {
+    if (event.type === "tool_call" || event.type === "tool_call_update") return { message: "", tool: true, text: "", set: none };
+    if (event.type === "text" && typeof event.data === "string") return { message: "", tool: false, text: event.data, set: (text) => (event.data = text) };
+    return null;
+  }
+  if (agent !== "antigravity") return null;
+  if (event.event === "init") root.id = event.conversation_id ?? null;
+  const step = event.step_update;
+  if (event.event !== "step_update" || !isObject(step)) return null;
+  const conversation = step.conversation_id ?? null;
+  const message = conversation === null || conversation === (root.id ?? null) ? "" : dumps(conversation);
+  if (step.step_type === "tool") return { message, tool: true, text: "", set: none };
+  if (step.step_type === "agent_response" && typeof step.text_delta === "string") return { message, tool: false, text: step.text_delta, set: (text) => (step.text_delta = text) };
+  return null;
+}
+
+// The lines of a stream with each message sent in pieces carried whole by its first piece, the
+// other pieces empty, where the joined text redacts differently from its pieces one by one. Same
+// lines in the same order, and parseLines reads the same record from them. Null when no message
+// needs it.
+export function wholeMessages(agent: string, lines: string[]): string[] | null {
+  const name = canonical(agent);
+  const root = { id: null as unknown };
+  const events = lines.map((line) => {
+    try {
+      const event: unknown = JSON.parse(line);
+      return isObject(event) ? event : null;
+    } catch {
+      return null;
+    }
+  });
+  const open = new Map<string, [number, Piece][]>();
+  const messages: [number, Piece][][] = [];
+  const close = (message: string) => {
+    const pieces = open.get(message) ?? [];
+    if (pieces.length > 1) messages.push(pieces);
+    open.delete(message);
+  };
+  events.forEach((event, n) => {
+    const found = event ? piece(name, event, root) : null;
+    if (!found) return;
+    if (found.tool) close(found.message);
+    else if (open.has(found.message)) open.get(found.message)?.push([n, found]);
+    else open.set(found.message, [[n, found]]);
+  });
+  for (const message of [...open.keys()]) close(message);
+  const out = [...lines];
+  for (const pieces of messages) {
+    const texts = pieces.map(([, p]) => p.text);
+    const whole = texts.join("");
+    if (redact(whole, false) === texts.map((text) => redact(text, false)).join("")) continue;
+    pieces.forEach(([n, p], i) => {
+      p.set(i === 0 ? whole : "");
+      out[n] = JSON.stringify(events[n]);
+    });
+  }
+  return out.some((line, n) => line !== lines[n]) ? out : null;
+}
+
 // A call's output as the record keeps it until it is redacted: enough past the cut for a value that
 // straddles it to be seen whole.
 const bounded = (text: string) => head(text, OUTPUT + SCAN);

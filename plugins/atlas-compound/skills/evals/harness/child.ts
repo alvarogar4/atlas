@@ -4,7 +4,8 @@ import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
 import { accessSync, closeSync, constants, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { constants as os } from "node:os";
 import { join } from "node:path";
-import { rules, SCAN } from "../../setup/tools/redact.ts";
+import { SCAN } from "../../setup/tools/redact.ts";
+import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 
 export const GONE = 5_000; // milliseconds a group gets to end after SIGTERM, before SIGKILL
 // How a failed run says it ran out of money or quota (scanned in its redacted output).
@@ -107,46 +108,6 @@ export function which(name: string, path = ""): string | undefined {
     .find(runnable);
 }
 
-// Where a window of text that starts at `start` ends, as redact() cuts: after its last line break,
-// else its last space or tab, else at SCAN characters (never inside a character).
-function cut(text: string, start: number): number {
-  const end = start + SCAN;
-  if (end >= text.length) return text.length;
-  const window = text.slice(start, end);
-  const line = window.lastIndexOf("\n");
-  if (line > 0) return start + line + 1;
-  const at = Math.max(window.lastIndexOf(" "), window.lastIndexOf("\t"));
-  if (at > 0) return start + at + 1;
-  const c = text.charCodeAt(end - 1);
-  return c >= 0xd800 && c < 0xdc00 ? end - 1 : end;
-}
-
-// The rules of redact(text, net) applied to a text that arrives in pieces: the windows are the
-// ones redact() would cut from the whole text, and a `check: after` hit or an open private key
-// block carries from one window to the next. `push` returns what is safe to write now, `end` the rest.
-export function textRedactor(net = false): { push(text: string): string; end(): string } {
-  const active = rules().filter((rule) => net || !rule.net);
-  const state = { after: active.map(() => false), open: active.map(() => false) };
-  let held = "";
-  const apply = (piece: string) => active.reduce((done, rule, i) => rule.apply(done, state, i), piece);
-  const drain = (all: boolean) => {
-    let out = "";
-    while (held.length > SCAN || (all && held)) {
-      const end = cut(held, 0);
-      out += apply(held.slice(0, end));
-      held = held.slice(end);
-    }
-    return out;
-  };
-  return {
-    push(text: string) {
-      held += text;
-      return drain(false);
-    },
-    end: () => drain(true),
-  };
-}
-
 // A child's output stream written to a file line by line, each line through `line` first. A line
 // is written when its line break arrives; a last line without one when the stream ends. With
 // `times`, the arrival time of each line goes there too, one per line.
@@ -241,7 +202,7 @@ export async function capture(
 ): Promise<Captured> {
   const start = performance.now();
   const seconds = () => (performance.now() - start) / 1000;
-  const redactor = textRedactor(false);
+  const redactor = streamRedactor(false);
   const out = new LineSink(`${base}.jsonl`, line, `${base}.times`);
   const err = new LineSink(`${base}.stderr`, (text) => redactor.push(text), undefined, () => redactor.end());
   let rc = -1;

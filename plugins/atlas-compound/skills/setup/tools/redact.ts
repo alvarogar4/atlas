@@ -13,7 +13,7 @@ export const SCAN = 4096; // characters of a text one rule looks at at once
 const RULES_FILE = new URL("./redact-rules.txt", import.meta.url);
 const SPACE = "\\t\\n\\v\\f\\r "; // \s as the rules mean it: ASCII only
 
-type Window = { after: boolean[]; open: boolean[] }; // per rule: its `after` seen, its `until` match still open
+export type Window = { after: boolean[]; open: boolean[] }; // per rule: its `after` seen, its `until` match still open
 export type Rule = { name: string; net: boolean; apply: (text: string, state?: Window, index?: number) => string };
 
 let loaded: readonly Rule[] | undefined;
@@ -40,7 +40,7 @@ export function redact(text: string, net = true): string {
 
 // Where the window that starts at `start` ends: after its last line break, else its last space or
 // tab, else at SCAN characters (never between the two halves of a character).
-function cut(text: string, start: number): number {
+export function cut(text: string, start: number): number {
   const end = start + SCAN;
   if (end >= text.length) return text.length;
   const window = text.slice(start, end);

@@ -53,6 +53,8 @@ let plugin = "pier-notes";
 if (pluginDir) {
   plugin = JSON.parse(readFileSync(join(pluginDir, ".claude-plugin/plugin.json"), "utf8")).name;
   check(pluginDir.includes("eval-work") && !existsSync(join(pluginDir, ".git")) && !existsSync(join(pluginDir, ".local")), "a copy in the work area");
+  const holds = (folder: string): boolean => readdirSync(folder, { withFileTypes: true }).some((e) => e.name === "cases.json" || (e.isDirectory() && holds(join(folder, e.name))));
+  check(!holds(pluginDir), "the copy never holds the cases file");
 }
 if (agent === "grok") {
   const grok = process.env.GROK_HOME ?? "";
@@ -149,6 +151,18 @@ if (prompt.startsWith("Load the skill")) {
 
 if (on("secret-name") && !prompt.startsWith("Load the skill") && !prompt.startsWith("Reply with")) writeFileSync(`note-${token}.md`, "x\n");
 
+// With STAND_IN_GATE/split, a trial's answer streams in pieces: "token" puts a credential across two
+// pieces, "key" a private key block across four.
+let pieces = [answer];
+if (on("split") && !prompt.startsWith("Load the skill") && !prompt.startsWith("Reply with")) {
+  const kind = "OPENSSH PRIVATE" + " KEY";
+  pieces =
+    readFileSync(join(gate, "split"), "utf8").trim() === "key"
+      ? ["Key: -----BEGIN " + kind + "-----\nb3Blbn", "NzaC1rZXktdjEA\n", "AAAABG5vbmUA\n-----END ", kind + "----- done"]
+      : [`Key ${token.slice(0, 20)}`, `${token.slice(20)} done`];
+  answer = pieces.join("");
+}
+
 const events: Event[] = [];
 if (agent === "claude") {
   events.push({ type: "system", subtype: "init", model: "fixture-model", ...(loaded === null ? {} : { plugins: loaded }) });
@@ -172,13 +186,16 @@ if (agent === "claude") {
     });
   });
   const usage = { input_tokens: 103, output_tokens: 24 };
-  events.push({ event: "step_update", step_update: { conversation_id: "c", step_index: calls.length, state: "DONE", step_type: "agent_response", text_delta: answer, usage } });
+  pieces.forEach((text, i) =>
+    events.push({ event: "step_update", step_update: { conversation_id: "c", step_index: calls.length, state: i === pieces.length - 1 ? "DONE" : "ACTIVE", step_type: "agent_response", text_delta: text, ...(i === pieces.length - 1 ? { usage } : {}) } }),
+  );
   events.push({ event: "result", result: { conversation_id: "c", status: "SUCCESS", response: answer, usage } });
 } else {
   calls.forEach(([tool, input, output], i) => {
     events.push({ type: "tool_call", toolCallId: `c${i}`, toolName: typeof input === "string" ? "run_terminal_command" : tool, rawInput: typeof input === "string" ? { command: input } : input });
     events.push({ type: "tool_call_update", toolCallId: `c${i}`, status: "completed", rawOutput: { stdout: output, exit_code: 0 } });
   });
-  events.push({ type: "text", data: answer }, { type: "end", stopReason: "end_turn" });
+  for (const text of pieces) events.push({ type: "text", data: text });
+  events.push({ type: "end", stopReason: "end_turn" });
 }
 console.log(events.map((e) => JSON.stringify(e)).join("\n"));

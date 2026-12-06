@@ -801,6 +801,14 @@ function errorText(error: unknown): [string, string] {
   return error instanceof Error ? [error.constructor.name, error.message] : [typeof error, String(error)];
 }
 
+// A message with the plugin's own folder and the home folder named, not spelled out.
+const PLUGIN_ROOT = join(import.meta.dir, "..", "..", "..");
+const noPaths = (message: string) => {
+  const named = message.replaceAll(PLUGIN_ROOT, "<plugin>");
+  const base = home();
+  return base.length > 1 ? named.replaceAll(`${base}/`, "~/") : named;
+};
+
 // Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the configured
 // checkout, after the feedback tool's scrub, which checks issue text the same way, and the redaction
 // rules on every string and on the file name: a blocked hit, or a check that cannot run, writes
@@ -813,7 +821,7 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
   try {
     source = summarySource(manifest);
   } catch (error) { // the report and the manifest come first
-    const note = `NOT WRITTEN: ${errorText(error)[1]}`;
+    const note = `NOT WRITTEN: ${noPaths(errorText(error)[1])}`;
     return [note, note];
   }
   if (!source) return null;
@@ -847,7 +855,7 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
     review = found.review;
   } catch (error) { // an absent feedback skill, a scrub list that cannot be read, a full disk
     const [kind, message] = errorText(error);
-    const note = `NOT WRITTEN: ${kind}: ${message.replaceAll(checkout, "<checkout>")}`;
+    const note = `NOT WRITTEN: ${kind}: ${noPaths(message.replaceAll(checkout, "<checkout>"))}`;
     return [note, note];
   }
   const shown = relativeTo(target, checkout) ?? relativeTo(target, realpath(checkout)) ?? join(".compound", "evals", "results", file);

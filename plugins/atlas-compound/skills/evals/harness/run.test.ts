@@ -22,7 +22,9 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import * as run from "./run.ts";
-import { loadJson, writeJson } from "./agents.ts";
+import { loadJson, parse, parseLines, wholeMessages, writeJson } from "./agents.ts";
+import { sources } from "../../analytics/tools/query.ts";
+import { evalRoots } from "../../setup/tools/config.ts";
 import { loadSuite } from "./suite.ts";
 import * as vs from "./versions.ts";
 
@@ -401,6 +403,47 @@ describe("hidden paths", () => {
 // --- a stream as it is kept -------------------------------------------------------------------
 
 describe("streams", () => {
+  const kind = "OPENSSH PRIVATE" + " KEY";
+  const grok = (pieces: string[]) => [
+    JSON.stringify({ type: "tool_call", toolCallId: "c1", toolName: "read_file", rawInput: { target_file: "a.md" } }),
+    JSON.stringify({ type: "text", data: "before the call " }),
+    JSON.stringify({ type: "tool_call_update", toolCallId: "c1", status: "completed", rawOutput: { stdout: "ok" } }),
+    ...pieces.flatMap((data, i) => [JSON.stringify({ type: "text", data }), ...(i === 0 ? [JSON.stringify({ type: "usage", usage: { output_tokens: 3 } })] : [])]),
+    JSON.stringify({ type: "end", stopReason: "end_turn" }),
+  ];
+  const agy = (pieces: string[]) => [
+    JSON.stringify({ event: "init", conversation_id: "c", init: { model: "m" } }),
+    ...pieces.map((text_delta, i) => JSON.stringify({ event: "step_update", step_update: { conversation_id: i === 1 ? null : "c", step_index: 0, state: "ACTIVE", step_type: "agent_response", text_delta } })),
+    JSON.stringify({ event: "step_update", step_update: { conversation_id: "sub", step_index: 0, step_type: "agent_response", text_delta: "aside" } }),
+    JSON.stringify({ event: "result", result: { status: "SUCCESS" } }),
+  ];
+  const times = (lines: string[]) => lines.map((_, n) => (n / 10).toFixed(2));
+
+  test("a message sent in pieces is carried whole by its first piece, and reads back as the same record", () => {
+    const t = token();
+    for (const [agent, lines] of [
+      ["grok", grok([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`])],
+      ["antigravity", agy([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`])],
+      ["grok", grok([`-----BEGIN ${kind}-----\nb3Blbn`, "NzaC1rZXktdjEA\n", "AAAABG5vbmUA\n-----END ", `${kind}----- done`])],
+    ] as [string, string[]][]) {
+      const whole = wholeMessages(agent, lines) ?? [];
+      const kept = whole.map((line) => run.streamLine(line));
+      const pieces = kept.map((line) => JSON.parse(line)).map((e) => e.data ?? e.step_update?.text_delta).filter((x) => x !== undefined && x !== "aside");
+      expect([whole.length, whole.filter((line, n) => line !== lines[n]).every((line) => !line.includes("before the call"))]).toEqual([lines.length, true]);
+      expect(kept.join("\n").includes(t.slice(0, 20)) || kept.join("\n").includes(t.slice(20)) || kept.join("\n").includes("NzaC1rZXkt")).toBe(false);
+      expect(pieces.slice(agent === "grok" ? 1 : 0).slice(1).every((x) => x === "")).toBe(true);
+      expect(parseLines(agent, kept, times(lines))).toEqual(parseLines(agent, lines, times(lines)));
+    }
+  });
+
+  test("a message whose pieces redact as its whole text does, and Claude Code's and Codex's streams, stay as they came", () => {
+    expect(wholeMessages("grok", grok(["The answer ", "is 51."]))).toBeNull();
+    expect(wholeMessages("antigravity", agy(["The answer ", "is 51."]))).toBeNull();
+    const t = token();
+    expect(wholeMessages("claude", [JSON.stringify({ type: "result", result: `Key ${t}` })])).toBeNull();
+    expect(wholeMessages("codex", [JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: `Key ${t}` } })])).toBeNull();
+  });
+
   test("a JSON line keeps its structure with credentials redacted; a byte list that encodes one is redacted too", () => {
     const t = token();
     expect(JSON.parse(run.streamLine(`${JSON.stringify({ output: `password=Hunter2-Q7 and ${t}`, input: { password: "Hunter2 Q7", max_tokens: "1024" } })}\n`))).toEqual({
@@ -571,6 +614,7 @@ describe("the CLI", () => {
         ["the model of claude", ["--model", "claude=sonnet"], null],
         ["the repeats", ["--reps", "2"], null],
         ["the selected cases", ["--only-cases", "c01"], null],
+        ["the split", ["--split", "dev"], null],
         ["the versions", ["--versions", "none"], null],
         ["the cases file", [], () => writeFileSync(cases, Buffer.concat([text, Buffer.from("\n")]))],
         ["the CLI version of claude", [], () => writeFileSync(join(gate, "cli-version"), "another build")],
@@ -604,6 +648,19 @@ describe("the CLI", () => {
         [],
         { ok: 4 },
       ]);
+      // A start that resumes one agent of two: the changed version's markers of the other agent go too.
+      const runs = join(out, "raw/runs");
+      const { plan, agents: described } = manifestOf(out);
+      for (const v of ["main", "pr"]) {
+        for (const suffix of [".meta.json", ".record.json", ".files.json", ".jsonl", ".times", ".stderr"]) cpSync(join(runs, `claude-${v}-c01-r1${suffix}`), join(runs, `codex-${v}-c01-r1${suffix}`));
+        writeJson(join(runs, `codex-${v}-c01-r1.meta.json`), { ...loadJson(join(runs, `codex-${v}-c01-r1.meta.json`)), agent: "codex" });
+      }
+      run.update(out, { plan: [...plan, ["codex", "main", "c01", 1], ["codex", "pr", "c01", 1]], versions_changed: ["pr"], agents: { ...described, codex: { cli: "fixture", model: "default" } } });
+      done = cli(cmd);
+      const partial = manifestOf(out);
+      expect([existsSync(join(runs, "codex-pr-c01-r1.meta.json")), existsSync(join(runs, "codex-main-c01-r1.meta.json")), partial.versions_changed, partial.complete]).toEqual([false, true, [], false]);
+      for (const name of readdirSync(runs).filter((n) => n.startsWith("codex-"))) rmSync(join(runs, name));
+      run.update(out, { plan, agents: described });
       // A corrupt marker, or one with a status that is not terminal, is a pending trial.
       const marker = join(out, "raw/runs/claude-main-c02-r1.meta.json");
       writeFileSync(marker, "{half");
@@ -671,6 +728,56 @@ describe("the CLI", () => {
     const done = cli([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD", "--agents", "claude", "--smoke-skill", "tally", "--out", out]);
     rmSync(join(tmp, "home/.agents"), { recursive: true });
     expect([done.status, manifestOf(out).user_skill_copies, done.stderr.includes("~/.agents/skills holds a copy of tally")]).toEqual([0, [{ folder: "~/.agents/skills", skills: ["tally"] }], true]);
+  }, LONG);
+
+  test("a copy of one of the plugin's skills in ~/.cursor/skills is named for a run with Grok, and for no other", () => {
+    mkdirSync(join(tmp, "home/.grok"), { recursive: true });
+    writeFileSync(join(tmp, "home/.grok/auth.json"), '{"sample":true}');
+    mkdirSync(join(tmp, "home/.cursor/skills/berth-log"), { recursive: true });
+    writeFileSync(join(tmp, "home/.cursor/skills/berth-log/SKILL.md"), "# a copy for another editor\n");
+    try {
+      for (const [agents, expected] of [["claude,grok", [{ folder: "~/.cursor/skills", skills: ["berth-log"] }]], ["claude", []]] as const) {
+        const out = join(tmp, `cursor-${agents}`);
+        cli([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD", "--agents", agents, "--smoke-skill", "tally", "--out", out]);
+        expect([agents, manifestOf(out).user_skill_copies]).toEqual([agents, expected]);
+      }
+    } finally {
+      rmSync(join(tmp, "home/.cursor"), { recursive: true, force: true });
+    }
+  }, LONG);
+
+  test("a cases file kept inside the plugin folder never reaches the copy the agents get", () => {
+    const keyed = join(tmp, "keyed-plugin");
+    cpSync(join(repo, "plugins/pier-notes"), keyed, { recursive: true, filter: (src) => basename(src) !== ".local" });
+    mkdirSync(join(keyed, "tests"));
+    cpSync(join(FIX, "content-cases.json"), join(keyed, "tests/cases.json"));
+    const out = join(tmp, "keyed-out");
+    const done = cli([...base, "--cases", join(keyed, "tests/cases.json"), "--versions", "none", `new=path:${keyed}`, "--agents", "claude", "--reps", "1", "--smoke-skill", "tally", "--out", out]);
+    expect([done.status, manifestOf(out).counts, existsSync(join(keyed, "tests/cases.json"))]).toEqual([0, { ok: 6 }, true]);
+  }, LONG);
+
+  test("a value streamed in pieces is kept whole in the stream file, and the record read back from it is the one the run saved", () => {
+    mkdirSync(join(tmp, "home/.grok"), { recursive: true });
+    writeFileSync(join(tmp, "home/.grok/auth.json"), '{"sample":true}');
+    const t = token();
+    for (const [agent, cli_, split, id] of [
+      ["grok", "grok", "token", "grok-token"],
+      ["antigravity", "agy", "token", "agy-token"],
+      ["grok", "grok", "key", "grok-key"],
+    ] as const) {
+      writeFileSync(join(gate, "split"), split);
+      const out = join(tmp, `split-${id}`);
+      const done = cli([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "new=ref:HEAD", "--agents", cli_, "--skip-smoke", "--out", out]);
+      untouch("split");
+      const trial = join(out, `raw/runs/${agent}-new-n01-r1`);
+      const stream = readFileSync(`${trial}.jsonl`, "utf8");
+      const lines = stream.trimEnd().split("\n");
+      const texts = lines.map((line) => JSON.parse(line)).map((e) => (agent === "grok" ? (e.type === "text" ? e.data : undefined) : e.step_update?.text_delta)).filter((x) => x !== undefined);
+      expect([id, done.status, lines.length, readFileSync(`${trial}.times`, "utf8").trimEnd().split("\n").length]).toEqual([id, 0, lines.length, lines.length]);
+      expect([id, texts.length, texts.slice(1).every((x) => x === ""), texts[0].includes("[redacted]")]).toEqual([id, split === "key" ? 4 : 2, true, true]);
+      expect([id, stream.includes(t.slice(0, 20)), stream.includes(t.slice(20)), stream.includes("NzaC1rZXkt"), stream.includes("AAAABG5vbmUA")]).toEqual([id, false, false, false, false]);
+      expect(parse(agent, `${trial}.jsonl`, `${trial}.times`)).toEqual(loadJson(`${trial}.record.json`));
+    }
   }, LONG);
 
   test("the file names a trial leaves are listed with credentials redacted", () => {
@@ -775,6 +882,23 @@ describe("the CLI", () => {
       ["none", "ok", null, true],
     ]);
     expect(done.stderr.includes("the copy of the version the trial was handed changed during the trial")).toBe(true);
+  }, LONG);
+
+  test("Antigravity: an ok result with no check of its copy runs again, and a failed smoke check gives the check as its reason", () => {
+    const small = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--agents", "agy", "--smoke-skill", "tally", "--parallel", "1"];
+    const out = join(tmp, "agy-unchecked");
+    const cmd = [...small, "--versions", "none", "new=ref:HEAD", "--out", out];
+    expect(cli(cmd).status).toBe(0);
+    const marker = join(out, "raw/runs/antigravity-new-n01-r1.meta.json");
+    const { tree_ok, ...unchecked } = loadJson(marker);
+    writeJson(marker, unchecked);
+    let done = cli(cmd);
+    expect([tree_ok, done.status, done.stderr.split("Starting antigravity-new-").length - 1, loadJson(marker).tree_ok]).toEqual([true, 0, 1, true]);
+    touch("smoke");
+    done = cli([...small, "--versions", "pr=ref:HEAD", "--out", join(tmp, "agy-smoke")]);
+    untouch("smoke");
+    const said = done.stderr.split("\n").filter((line) => line.includes("FAILED antigravity-pr.meta.json"));
+    expect([done.status, said.length, said.join("").includes("smoke check"), said.join("").includes("stderr line")]).toEqual([1, 1, true, false]);
   }, LONG);
 
   for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const) {
@@ -904,4 +1028,94 @@ describe("the CLI", () => {
       writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
     }
   });
+
+  test("a run with no --out leaves one summary file in the checkout, --resume continues it by its id, and --repo picks the checkout", () => {
+    const side = join(tmp, "repo-side");
+    if (!existsSync(side)) git(repo, ["worktree", "add", "-q", "--detach", side]);
+    mkdirSync(join(tmp, "private-cases/berth"), { recursive: true });
+    cpSync(join(FIX, "content-cases.json"), join(tmp, "private-cases/berth/cases.json"));
+    const config = (...repos: string[]) => writeFileSync(join(tmp, "atlas.env"), `${repos.map((r) => `ATLAS_COMPOUND_REPO=${r}\n`).join("")}ATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES=${tmp}/private-cases\n`);
+    const root = join(repo, ".compound/.local/pier-notes/evals/box-a");
+    const results = join(repo, "plugins/pier-notes/.compound");
+    const listing = () => (readdirSync(results, { recursive: true }) as string[]).sort();
+    const cmd = ["--plugin", PLUGIN, "--cases", "berth", "--versions", "none", "new=ref:HEAD", "--agents", "claude", "--only-cases", "n01", "--reps", "1", "--smoke-skill", "tally"];
+    const fresh = (before: string[]) => readdirSync(root).filter((n) => !before.includes(n));
+    config(side);
+    try {
+      let before = existsSync(root) ? readdirSync(root) : [];
+      let done = cli(cmd);
+      const [id] = fresh(before);
+      const manifest = manifestOf(join(root, id));
+      const rows = (name: string) => readFileSync(join(root, id, "derived", name), "utf8").split("\n").filter(Boolean).length;
+      expect([done.status, starts(done.stderr), /-berth-log-[0-9a-f]{4}$/.test(id), manifest.run_id, manifest.cases_path]).toEqual([0, 4, true, id, join(tmp, "private-cases/berth/cases.json")]);
+      expect([manifest.agents, manifest.planned, manifest.plan.length, manifest.derived_rows]).toEqual([
+        { claude: { cli: "fixture", model: "opus", model_id: "fixture-model" } },
+        2,
+        2,
+        { trials: 2, pairs: rows("pairs.jsonl") },
+      ]);
+      // The suite's cases are private: the summary is filed under the run's public id.
+      const summary = join(results, "evals/results", `${manifest.public_id}.json`);
+      expect([/^\d{4}-\d\d-\d\d-\d{6}-private-[0-9a-f]{8}$/.test(manifest.public_id), readFileSync(summary, "utf8").includes(id), loadJson(summary).run_id]).toEqual([true, false, manifest.public_id]);
+      expect(git(repo, ["status", "--porcelain", "--untracked-files=all", "--", "plugins"])).toBe(`?? plugins/pier-notes/.compound/evals/results/${manifest.public_id}.json`);
+      rmSync(results, { recursive: true });
+      done = cli([...cmd, "--resume", id]);
+      expect([done.status, starts(done.stderr), manifestOf(join(root, id)).counts, existsSync(summary)]).toEqual([0, 2, { ok: 2 }, true]);
+      done = cli([...cmd.filter((a, i) => a !== "--agents" && cmd[i - 1] !== "--agents"), "--resume", id]);
+      expect([done.status, starts(done.stderr), Object.keys(manifestOf(join(root, id)).agents)]).toEqual([0, 2, ["claude"]]);
+      done = cli([...cmd, "--resume", "2030-01-01-0000-gone"]);
+      expect([done.status !== 0, done.stderr.includes("No run 2030-01-01-0000-gone")]).toEqual([true, true]);
+
+      // Two checkouts list the plugin, a repository and its fork: the run and its summary go to the one --repo names.
+      const fork = join(tmp, "fork-repo");
+      seedRepo(fork, "fork, ");
+      config(side, fork);
+      before = readdirSync(root);
+      const kept = listing();
+      done = cli([...cmd, "--repo", fork]);
+      const forked = join(fork, ".compound/.local/pier-notes/evals/box-a");
+      const [fid] = readdirSync(forked);
+      const theirs = manifestOf(join(forked, fid));
+      expect([done.status, theirs.checkout, theirs.complete, readdirSync(root), listing(), existsSync(join(fork, "plugins/pier-notes/.compound/evals/results", `${theirs.public_id}.json`))]).toEqual([
+        0,
+        fork,
+        true,
+        before,
+        kept,
+        true,
+      ]);
+      done = cli([...cmd, "--repo", fork, "--resume", fid]);
+      expect([done.status, starts(done.stderr)]).toEqual([0, 2]);
+      done = cli([...cmd, "--out", join(forked, fid)]);
+      expect([done.status !== 0, done.stderr.includes("holds a run of another checkout"), manifestOf(join(forked, fid)).checkout, listing()]).toEqual([true, true, fork, kept]);
+
+      // A --repo the config does not name: the run goes to the state folder, analytics lists that folder, and once the
+      // checkout is configured a resume by id finds it there.
+      config(side);
+      done = cli([...cmd, "--repo", fork]);
+      const repos = join(tmp, "state/atlas/compound/repos");
+      const held = readdirSync(repos).filter((n) => n.startsWith("fork-repo-")).map((n) => join(repos, n, "pier-notes/evals"));
+      const [sid] = readdirSync(join(held[0], "box-a"));
+      const listed = sources().evals.some((p: { folder: string; depth: number }) => p.folder === held[0] && p.depth === 2);
+      expect([done.status, held.length, evalRoots().some(([p, f]) => p === PLUGIN && f === held[0]), listed, readdirSync(forked)]).toEqual([0, 1, true, true, [fid]]);
+      config(side, fork);
+      done = cli([...cmd, "--repo", fork, "--resume", sid]);
+      expect([done.status, starts(done.stderr)]).toEqual([0, 2]);
+      rmSync(repos, { recursive: true });
+
+      // The configured source itself as a path version: the summary the run writes into it is no change to the version.
+      config(side);
+      const source = join(repo, "plugins/pier-notes");
+      const path = cmd.map((a) => (a === "new=ref:HEAD" ? `new=path:${source}` : a));
+      before = readdirSync(root);
+      done = cli(path);
+      const [own] = fresh(before);
+      const mine = manifestOf(join(root, own));
+      expect([done.status, mine.versions_changed, mine.gates.new.every((g: any) => g.passed), mine.versions.new.path, mine.versions.new.dirty, mine.complete]).toEqual([0, [], true, source, false, true]);
+      done = cli([...path, "--resume", own]);
+      expect([done.status, starts(done.stderr)]).toEqual([0, 2]);
+    } finally {
+      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+    }
+  }, LONG);
 });

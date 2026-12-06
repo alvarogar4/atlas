@@ -268,20 +268,27 @@ describe("the CLI", () => {
     expect([done.status, loadJson(join(out, "manifest.json")).complete, readFileSync(join(out, "raw/report.html"), "utf8")]).toEqual([0, false, "<p>GITHUB_TOKEN=[redacted] </p>\n"]);
   });
 
-  test("the default command runs a copy of the configured source and keeps its results in its private folder", () => {
-    const repo = join(tmp, "repo");
-    mkdirSync(join(repo, ".claude-plugin"), { recursive: true });
-    cpSync(EXAMPLE, join(repo, "plugins/tide-desk"), { recursive: true });
-    writeFileSync(join(repo, ".claude-plugin/marketplace.json"), JSON.stringify({ name: "harbor-market", plugins: [{ name: "tide-desk", source: "./plugins/tide-desk" }] }));
-    const git = (...args: string[]) => spawnSync("git", ["-C", repo, ...args], { env: cleanEnv(), encoding: "utf8" });
-    git("init", "-q");
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
+  test("the default command runs a copy of the configured source and keeps its results in its private folder; --repo picks the checkout", () => {
+    const checkout = (repo: string) => {
+      mkdirSync(join(repo, ".claude-plugin"), { recursive: true });
+      cpSync(EXAMPLE, join(repo, "plugins/tide-desk"), { recursive: true });
+      writeFileSync(join(repo, ".claude-plugin/marketplace.json"), JSON.stringify({ name: "harbor-market", plugins: [{ name: "tide-desk", source: "./plugins/tide-desk" }] }));
+      spawnSync("git", ["-C", repo, "init", "-q"], { env: cleanEnv(), encoding: "utf8" });
+      return repo;
+    };
+    const [repo, fork] = [checkout(join(tmp, "repo")), checkout(join(tmp, "fork"))];
+    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_COMPOUND_REPO=${fork}\nATLAS_MACHINE=box-a\n`);
     try {
       const done = cli(["--plugin", "tide-desk"]);
       const root = join(repo, ".compound/.local/tide-desk/evals/box-a");
       const [made] = readdirSync(root);
       const manifest = loadJson(join(root, made, "manifest.json"));
       expect([done.status, /^\d{4}-\d\d-\d\d-\d{6}-plugin-eval-[0-9a-f]{4}$/.test(made), manifest.complete, manifest.versions.current.path]).toEqual([0, true, true, join(repo, "plugins/tide-desk")]);
+      // With --repo, the default version is that checkout's copy of the plugin, and its results stay there.
+      const forked = cli(["--plugin", "tide-desk", "--repo", fork]);
+      const theirs = join(fork, ".compound/.local/tide-desk/evals/box-a");
+      const [run] = readdirSync(theirs);
+      expect([forked.status, loadJson(join(theirs, run, "manifest.json")).versions.current.path, readdirSync(root)]).toEqual([0, join(fork, "plugins/tide-desk"), [made]]);
     } finally {
       writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
     }

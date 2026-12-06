@@ -23,6 +23,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   renameSync,
   rmdirSync,
   rmSync,
@@ -70,6 +71,7 @@ import {
   SKILLS_ONLY,
   succeeded,
   TERMINAL,
+  wholeMessages,
   writeJson,
 } from "./agents.ts";
 import { capture, Stop } from "./child.ts";
@@ -637,6 +639,30 @@ export function streamLine(text: string): string {
   return newline ? `${out}\n` : out;
 }
 
+// A message the agent sent in pieces, kept whole in its stream file: the first piece carries the
+// joined text, redacted as one value, and the other pieces are empty (wholeMessages). The file is
+// replaced in one rename, every line of it redacted as streamLine redacts.
+export function keepWhole(agent: string, path: string, lines: string[]): void {
+  const whole = wholeMessages(agent, lines);
+  if (!whole) return;
+  const fd = openSync(path, "r");
+  const last = Buffer.alloc(1);
+  try {
+    readSync(fd, last, 0, 1, Math.max(statSync(path).size - 1, 0));
+  } finally {
+    closeSync(fd);
+  }
+  const open = last[0] !== 10; // the stream ended without a line break
+  const text = whole.map((line, n) => streamLine(n < whole.length - 1 || !open ? `${line}\n` : line)).join("");
+  const staged = `${path}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    writeFileSync(staged, text, { mode: 0o600, flag: "wx" });
+    renameSync(staged, path);
+  } finally {
+    rmSync(staged, { force: true });
+  }
+}
+
 // One agent run in a fresh working folder of its own, below the version's test folder.
 export async function trial(
   run: Dict,
@@ -685,9 +711,10 @@ export async function trial(
     LOG.info(`Starting ${basename(base)}`);
     meta = { agent, version: name, case: caseId, rep, started: now(), machine: run.machine };
     const { lines, offsets, ...captured } = await capture(argv, cwd, env, base, run.timeout, stop, streamLine);
+    keepWhole(agent, `${base}.jsonl`, lines);
     Object.assign(meta, captured);
-    // Parsed from the lines as they came, before redaction split a value that spans two events;
-    // the record comes back redacted.
+    // The record is parsed from the lines as they came, with each message sent in pieces joined
+    // before it is redacted, as the stream file now keeps it.
     record = parseLines(agent, lines, offsets);
     meta.model = record.model || run.effective[agent];
     if (stop.isSet && meta.status === "timeout" && meta.secs < run.timeout) {

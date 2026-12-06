@@ -11,6 +11,7 @@ import { flock, LOCK_EX, LOCK_UN } from "../../setup/tools/lock.ts";
 import { artifact, type Data, loadJson, writeJson } from "./agents.ts";
 import * as run from "./run.ts";
 import * as score from "./score.ts";
+import { COLUMNS as RETRIEVAL } from "./scorers/retrieval.ts";
 import { loadSuite } from "./suite.ts";
 
 const HERE = import.meta.dir;
@@ -390,9 +391,9 @@ describe("records", () => {
 describe("the summary for the repository", () => {
   let repo = "";
   const results = () => join(repo, "plugins", PLUGIN, ".compound/evals/results");
-  const summaryRun = async (name: string, ids: string[], options: { shared?: string[]; statuses?: Data; scrub?: string; extra?: Data } = {}) => {
+  const summaryRun = async (name: string, ids: string[], options: { shared?: string[]; statuses?: Data; scrub?: string; answer?: (v: string, c: string) => string; extra?: Data } = {}) => {
     const out = contentRun(name, Object.fromEntries(ids.map((c) => [c, [T, T]])), {
-      shared: options.shared, statuses: options.statuses,
+      shared: options.shared, statuses: options.statuses, answer: options.answer,
       extra: { checkout: repo, versions: { old: { kind: "ref", ref: "origin/main", commit: "a".repeat(40) }, new: { kind: "path", path: join(tmp, "secret-place"), commit: "b".repeat(40), dirty: true } }, ...options.extra },
     });
     writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n${options.scrub ? `ATLAS_COMPOUND_SCRUB=${options.scrub}\n` : ""}`);
@@ -491,6 +492,100 @@ describe("the summary for the repository", () => {
     expect(await score.finish(legacy, { final: true })).toContain("Summary for the repository: not written: the run records no checkout");
     const unlisted = await summaryRun("unlisted", ["tide-check"], { extra: { checkout: null } });
     expect([unlisted.line, unlisted.manifest.summary]).toEqual(["", undefined]);
+  });
+
+  test("a run id that holds the suite: the summary and its file carry the public id, flipped cases go by their place, and a new scoring keeps the file", async () => {
+    const stamp = "2030-03-14-090000-quaysecret-ab12";
+    const { manifest } = await summaryRun(stamp, ["tide-check", "quay-secret-case"], { answer: (v) => (v === "new" ? "no" : "yes") });
+    const data = loadJson(join(results(), `${manifest.public_id}.json`));
+    expect([existsSync(join(results(), `${stamp}.json`)), data.run_id, data.suite, data.verdicts.map((v: Data) => [...v.flips].sort())]).toEqual([false, manifest.public_id, "private", [["#1", "#2"]]]);
+    expect(["tide-check", "quay", "ab12"].filter((bit) => JSON.stringify({ ...data, run_id: null }).includes(bit))).toEqual([]);
+    const files = readdirSync(results()).sort();
+    rmSync(join(results(), `${manifest.public_id}.json`));
+    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
+    try {
+      await score.finish(join(tmp, stamp));
+    } finally {
+      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+    }
+    expect([manifestOf(join(tmp, stamp)).public_id, readdirSync(results()).sort()]).toEqual([manifest.public_id, files]);
+  });
+
+  test("a case text and an answer that hold a credential and a path stay out of the summary", async () => {
+    const path = join(tmp, "home/harbor/notes.md");
+    const out = contentRun("texts", { "tide-check": [T, T], "no-trigger": [T, T] }, { answer: () => `yes, ${path} ${token()}`, extra: { checkout: repo } });
+    const cases = join(tmp, "texts-cases.json");
+    const suite = loadJson(cases);
+    for (const c of suite.cases) Object.assign(c, { prompt: `Read ${path} and use the key ${token()}`, facts: `token=${token()} in ${path}` });
+    writeJson(cases, suite);
+    update(out, { cases_sha256: sha256(cases), cases_sha256_end: sha256(cases) });
+    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
+    try {
+      await score.finish(out, { final: true });
+    } finally {
+      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+    }
+    const text = readFileSync(join(results(), `${manifestOf(out).public_id}.json`), "utf8");
+    expect([token(), path, "notes.md", "Read ", "yes,", tmp].filter((bit) => text.includes(bit))).toEqual([]);
+  });
+
+  test("a mixed suite keeps the shared ids, names the others by their place, and is private", async () => {
+    const { manifest } = await summaryRun("mixed", ["tide-check", "no-trigger"], { shared: ["no-trigger"] });
+    const text = readFileSync(join(results(), `${manifest.public_id}.json`), "utf8");
+    expect([JSON.parse(text).suite, Object.keys(JSON.parse(text).cases).sort(), text.includes("tide-check")]).toEqual(["private", ["#1", "no-trigger"], false]);
+  });
+
+  test("a private word in a value that JSON escapes blocks the summary, and the line does not quote it", async () => {
+    const words = join(tmp, "escaped-words.txt");
+    writeFileSync(words, "Églantine\nblue parcel\n");
+    for (const [i, [ref, cli]] of [["origin/Églantine", "2.1.0"], ["origin/main", "2.1.0 blue\nparcel"]].entries()) {
+      const versions = { old: { kind: "ref", ref, commit: "a".repeat(40) }, new: { kind: "path", path: "/p" } };
+      const { line, manifest } = await summaryRun(`escaped-${i}`, ["tide-check"], { scrub: words, extra: { versions, agents: { claude: { cli, model: "m" } } } });
+      expect([ref, existsSync(join(results(), `${manifest.public_id}.json`)), line.includes("NOT WRITTEN"), line.includes("glantine"), line.includes("parcel")]).toEqual([ref, false, true, false, false]);
+    }
+  });
+
+  test("a main checkout that does not list the plugin gets no summary, and the line says why with no path", async () => {
+    const bare = join(tmp, "bare-main");
+    mkdirSync(bare);
+    spawnSync("git", ["init", "-q", bare]);
+    const out = contentRun("worktree-only", { "tide-check": [T, T] }, { extra: { checkout: bare } });
+    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_COMPOUND_REPO=${bare}\nATLAS_MACHINE=box-a\n`);
+    let report = "";
+    try {
+      report = await score.finish(out, { final: true });
+    } finally {
+      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+    }
+    expect([report.includes("Summary for the repository: not written: the main checkout does not list the plugin"), report.includes(bare), existsSync(join(bare, "plugins"))]).toEqual([true, false, false]);
+  });
+
+  test("with the feedback skill absent, the run is scored with no summary, and its report and complete mark stand", () => {
+    const copy = join(tmp, "no-feedback/skills");
+    for (const skill of ["evals", "setup"]) cpSync(join(HERE, "../..", skill), join(copy, skill), { recursive: true });
+    const out = contentRun("no-feedback", { "tide-check": [T, T] }, { extra: { checkout: repo } });
+    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
+    let done: ReturnType<typeof spawnSync>;
+    try {
+      done = spawnSync(process.execPath, ["--no-env-file", "--config=/dev/null", join(copy, "evals/harness/score.ts"), "--out", out], { encoding: "utf8" });
+    } finally {
+      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+    }
+    const line = String(done.stdout).split("\n").find((l) => l.startsWith("Summary for the repository")) ?? "";
+    expect([done.status, line.startsWith("Summary for the repository: NOT WRITTEN"), manifestOf(out).complete, String(done.stdout).trimEnd().split("\n").at(-1)?.slice(0, 2)]).toEqual([0, true, true, "**"]);
+    expect(existsSync(join(results(), `${manifestOf(out).public_id}.json`))).toBe(false);
+    expect([line.includes(copy), line.includes(tmp)]).toEqual([false, false]);
+  });
+
+  test("a retrieval run: the scorer's columns per case, and the summary is plain JSON", () => {
+    const out = join(tmp, "scoring-summary");
+    unpack(out);
+    const spec = loadSuite(join(FIX, "retrieval-cases.json"));
+    const [rows, failed] = score.readRuns(out, spec, WORKSPACE, score.planned(manifestOf(out)));
+    const data = score.summary(manifestOf(out), spec, rows, failed, [], new Map());
+    const one = Object.values(Object.values(Object.values(data.cases)[0] as Data)[0] as Data)[0] as Data;
+    expect(Object.keys(one.scores)).toEqual(RETRIEVAL.map(([name]) => name));
+    expect(JSON.parse(JSON.stringify(data))).toStrictEqual(data);
   });
 });
 
