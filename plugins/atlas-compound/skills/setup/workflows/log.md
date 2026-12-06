@@ -1,93 +1,55 @@
 # Workflow: The session log switch
 
-`{SKILL_DIR}` in this file is the `setup` skill's folder: the parent of this file's `workflows/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
-
-**Purpose**: turn the session and tool-call log on or off. It is off until the user turns it on.
-
-`{CONFIG}` is the config tool:
+`{SKILL_DIR}` in this file is the `setup` skill's folder. `{CONFIG}` is:
 
 ```bash
 sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/tools/compound_config.py"
 ```
 
-## What to say first
+The log is off until the user turns it on. Explain it in two lines before asking:
 
-Explain the log in these two lines, then ask:
-
-- It records, in files on this computer, that a session started and ended, each prompt and each tool call: which tool, whether it worked, how long it took and its arguments (a shell command, a file's path, a search pattern, the start of an error), each piece cut short and with every credential replaced by `[redacted]`; with a notes folder configured, also the phrases searched in it and the paths of the notes read.
-- It never records a tool's output, a file's content or the transcript, and nothing is uploaded. It is private like your shell history, and stays on this computer.
-
-## Process
+- It records, in files on this computer, that a session started and ended, each prompt and each tool call: which tool, whether it worked, how long it took and its arguments (a shell command, a path, a search pattern, the start of an error), each cut short and with every credential replaced by `[redacted]`; with a notes folder configured, also the phrases searched in it and the notes read.
+- It never records a tool's output, a file's content or the transcript, and nothing is uploaded.
 
 ### 1. Read the request
 
 | The request | Do |
 | --- | --- |
-| `log on` | Step 2, on. The request is the confirmation |
-| `log off` | Step 2, off. The request is the confirmation |
-| The log step of the setup workflow, or a question about the log | Say the two lines above and the current state (`{CONFIG} show` prints `"log": true` when it is on), then ask on or off. **Stop and wait.** |
+| `log on` or `log off` | Step 2. The request is the confirmation |
+| The setup workflow's log step, or a question | Say the two lines and the state (`{CONFIG} show` prints `"log": true` when on), then ask. **Stop and wait.** |
 
 ### 2. Write the switch
 
 ```bash
 {CONFIG} set ATLAS_COMPOUND_LOG 1     # on
-{CONFIG} unset ATLAS_COMPOUND_LOG     # off: the key is removed
+{CONFIG} unset ATLAS_COMPOUND_LOG     # off
 ```
 
-Before you turn it on, check that the config names the Python the hook runs: `ATLAS_COMPOUND_PYTHON`, the path of a Python 3.13 interpreter. The hook starts that interpreter by its path. When `{CONFIG} show` lists no `python`, or a `python_problem`, record one as step 5 of `workflows/setup.md` does: `{CONFIG} find-python`, then `{CONFIG} set ATLAS_COMPOUND_PYTHON <the path it printed>` after a yes, and `uv python install 3.13` first, after a yes, when it prints `NO PYTHON 3.13`. **Stop and wait.** Without it the log stays off, unless the native hook of step 4 is built, which logs tool calls and prompts without Python.
+The hook runs on Bun. `set` refuses when there is none on PATH or in `~/.bun/bin`: say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
 
-Before you turn it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request to turn the log on is the yes for that folder; say which folder you pinned. If `set` refuses it (git could commit it), stop and report, and leave the log off. Keep the data folder out of every checkout.
+Before turning it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
 
-Then confirm with `{CONFIG} show`: `"log": true` for on, `"log": false` for off. `show` reads the config file alone, which is what the hook reads. Do not confirm with `get`: it also answers from a variable the shell exports, and would say on after the key is gone.
+Confirm with `{CONFIG} show` (`"log": true` or `false`), never with `get`, which also answers from an exported variable.
 
-### 3. Say what the agent needs
+### 3. Check it and say what each agent needs
 
-The switch is read by a hook of this plugin at every event, so it takes effect at once. What the hook needs depends on the agent:
-
-| Agent | What it needs |
-| --- | --- |
-| Claude Code | Nothing more |
-| Codex | It runs a plugin's hooks only after the user trusts them in `/hooks`, and asks again after a plugin update |
-| Grok | It runs them once the plugin is trusted, in the foreground |
-| Antigravity | The plugin installed and enabled, which you do in a terminal: `agy plugin install <plugin folder>` with the `atlas-compound` folder of a clone of its repository, then `agy plugin enable atlas-compound`; or `agy plugin import`, which brings over the copy Claude Code installed, skills and hooks. The plugin ships its own Antigravity manifest and hooks file. Antigravity runs the hooks in the foreground: each tool call waits for the hook. The `install` and `enable` commands come from Antigravity's documentation (checked 2026-12-05) and were not tried here |
-
-When the log was turned on, check that an event reaches it. The script sends one made-up event through the hook, the way an agent does, looks for its line and removes it:
+When the log went on, send one made-up event through the hook and look for it:
 
 ```bash
 sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../../scripts/check_hook.py"
 ```
 
-`LOGGED` means the log works. A note after it says when the recorded Python has a problem: say it, and offer the Python step, since after a plugin update the events go to Python until the native hook is built again. `NOT LOGGED:` gives the reason and what to do (the log is off, no interpreter is recorded, the one recorded does not run, the data folder cannot be written): say it to the user, do what it says when it is a step of this workflow, and run the check again. When the script is not there (the skills were installed without the plugin, so there is no hook either), say that the log needs the plugin itself.
+`LOGGED` means it works. `NOT LOGGED: <why>` says what to do: do it when it is a step here, then check again. When the script is missing (skills installed without the plugin, so no hook), say the log needs the plugin.
 
-Then run `{CONFIG} copies`. It lists, per agent, the enabled copies of this plugin when an agent runs two or more (two marketplaces, a user and a project install from another source). Every copy that an agent runs logs: no copy's hook steps aside for another. When it prints a `warning`, say it to the user with the copies it lists, and suggest switching off or uninstalling the ones they do not use. Do not switch one off yourself.
-
-What each agent does with two copies:
-
-| Agent | Two copies |
+| Agent | What it needs |
 | --- | --- |
-| Claude Code | Claude Code runs the hooks of one copy per plugin name, picked by load order and not by version, so each event is logged once, by a copy that may be the older one. A copy loaded with `--plugin-dir` takes the place of the installed ones and logs |
-| Grok | Grok loads one copy of a plugin name, the one of highest priority, and that copy logs |
-| Codex | Both log, each event twice: Codex runs the hooks of every enabled marketplace's copy |
-| Antigravity | Both log, each event twice, when both are switched on. `copies` asks `agy plugin list --json` which copies are on; when agy does not answer, it lists every copy on disk and says so |
+| Claude Code | Nothing more |
+| Codex | Trust the plugin's hooks in `/hooks`; it asks again after an update |
+| Grok | The plugin trusted; hooks run in the foreground |
+| Antigravity | The plugin installed and enabled in a terminal: `agy plugin install <the atlas-compound folder of a clone>` then `agy plugin enable atlas-compound`, or `agy plugin import` to bring over Claude Code's copy. Hooks run in the foreground. These commands come from its docs (checked 2026-12-05) and were not tried here |
 
-When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. The `analytics` skill reads the log.
+An app started from the macOS Dock finds Bun only in `~/.bun/bin` or on its own PATH. When the check passes in a terminal and an app logs nothing, say so.
 
-### 4. Offer the native hook
+Then run `{CONFIG} copies`. When it prints a `warning`, an agent runs two copies of this plugin and each event may be logged twice (Codex and Antigravity run every enabled copy; Claude Code and Grok run one): tell the user which copies, and suggest switching off the ones they do not use. Do not switch one off yourself.
 
-Only when the log was turned on. First see whether a build is there:
-
-```bash
-sh "{SKILL_DIR}/../../scripts/build-hook.sh" --check
-```
-
-`NATIVE OK` means the native hook runs: say so, and skip the rest of this step. `NATIVE STALE` means it was built from other sources than the plugin folder's: offer the rebuild below. `NATIVE NONE`: offer the build. The hook runs on every tool call, and its Python half adds about 70 ms to each one; a native build adds about a tenth of that. It writes tool calls and prompts, the frequent events, and hands the others to Python; the plugin's `hook/selftest.py` checks that both write the same lines. It is built here, from the plugin's own `hook/` folder, and never downloaded ready-made.
-
-Check for cargo: `command -v cargo`, else `~/.cargo/bin/cargo`. Without it, say that the log runs on Python and works as it is, and that installing Rust (rustup.rs) and running setup again gives the native hook. Do not install Rust without the user's OK.
-
-With cargo, say what a yes does: cargo builds the hook, the first time downloading the crates `hook/Cargo.lock` pins from crates.io unless cargo already has them, into `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/`, and the hook binary goes to the `<plugin version>/` folder there. Nothing is written to the plugin. **Stop and wait.** On a yes, run the script at `scripts/build-hook.sh` of the plugin's root (two folders above `{SKILL_DIR}`):
-
-```bash
-sh "{SKILL_DIR}/../../scripts/build-hook.sh"
-```
-
-It prints the binary's path and removes the build folder. It keeps other versions' binaries, since a copy of another version may still run. When the script is not there (the skills were installed without the plugin, so there is no hook either) or it fails, say so and that the log goes on with Python. Each plugin version has its own binary: after a plugin update, events go to Python until this step runs again. Then run the check of step 3 again.
+Say where the log goes: the `logs/` folder of the data folder `show` prints as `data`. The `analytics` skill reads it.

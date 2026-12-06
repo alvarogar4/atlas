@@ -1,20 +1,20 @@
 # atlas-compound
 
-The improvement loop for agent plugins. You notice that a skill did something wrong, you save that as feedback, an agent turns the feedback into a pull request, and an eval tells you whether the change made the plugin better. It works on any plugin you have a clone of the source of: an Atlas plugin, your team's, your own. Improvements go to that clone's own repository, so `improve` needs push rights to it.
+The improvement loop for agent plugins. You save what a skill did wrong as feedback, an agent turns it into a pull request, and an eval tells you whether the plugin got better. It works on any plugin whose source you have cloned; `improve` needs push rights to that repository.
 
 ## Skills
 
 | Skill | What it does | Example request |
 | --- | --- | --- |
-| `setup` | Configures the loop: the checkouts of your plugin sources, this machine's tag, the data folder, the log switch. Changes only what you confirm | "Set up atlas-compound", "Turn the session log on" |
-| `feedback` | Saves one observation about how an agent, a skill or a plugin behaved as a GitHub issue in that plugin's repository plus a private entry with the session's context | "Save this as feedback: the skill skipped the review step" |
-| `improve` | Turns open feedback into a change: finds the file to fix, edits it on a branch and opens a pull request that closes the issue. Never merges | "Apply the pending feedback" |
-| `status` | Lists what is open: entries by status, drafts that were never saved, issues without an entry on this machine | "What feedback is pending?" |
-| `evals` | Designs, runs, scores and decides evals for any plugin: versions against each other in Claude Code, Codex, Grok and Antigravity, or one version with `claude plugin eval` | "Did this branch make the skill better?" |
-| `analytics` | Answers questions over the session and tool-call log, the eval runs and the feedback entries with DuckDB | "Which skills did I never load this month?" |
-| `memory-review` | Takes a read-only inventory of memory files and instruction files, proposes to keep, fix, promote, merge or delete each item, and applies only what you approve | "Review my memories" |
+| `setup` | Configures the loop: plugin checkouts, machine tag, data folder, log switch. Changes only what you confirm | "Set up atlas-compound", "Turn the session log on" |
+| `feedback` | Saves one observation as a GitHub issue in the plugin's repository plus a private entry with the session's context | "Save this as feedback: the skill skipped the review step" |
+| `improve` | Turns open feedback into a branch and a pull request that closes the issue. Never merges | "Apply the pending feedback" |
+| `status` | Lists open entries, unsaved drafts, and issues without an entry here | "What feedback is pending?" |
+| `evals` | Designs, runs and scores evals for any plugin: versions against each other in Claude Code, Codex, Grok and Antigravity, or one version with `claude plugin eval` | "Did this branch make the skill better?" |
+| `analytics` | Answers questions over the log, eval runs and feedback with DuckDB | "Which skills did I never load this month?" |
+| `memory-review` | Inventories memory and instruction files and applies only the changes you approve | "Review my memories" |
 
-In Claude Code a skill is called as `/atlas-compound:<skill>`, for example `/atlas-compound:feedback`.
+In Claude Code, call a skill as `/atlas-compound:<skill>`.
 
 ## Install
 
@@ -22,117 +22,83 @@ In Claude Code a skill is called as `/atlas-compound:<skill>`, for example `/atl
 claude plugin install atlas-compound --marketplace alvarogar4/atlas
 ```
 
-Inside a session, once the marketplace is added: `/plugin install atlas-compound@atlas-marketplace`. Then run `/atlas-compound:setup`.
-
-In Antigravity, install the plugin from a clone of this repository, then switch it on:
-
-```bash
-agy plugin install /path/to/atlas/plugins/atlas-compound
-agy plugin enable atlas-compound
-```
-
-The plugin carries its own Antigravity manifest, `.antigravity-plugin/plugin.json`, and hooks file, `hooks.json` at its root. Claude Code's hooks are in `hooks/claude-code.json`, which `.claude-plugin/plugin.json` names in its `hooks` field (Codex and Grok read that field too): Antigravity warns about a `hooks/hooks.json` it never loads, so there is none, and `agy plugin validate --strict` passes. `agy plugin import` also brings over a plugin that Claude Code installed, with its skills and hooks. Then ask the agent to set up atlas-compound. The `install` and `enable` commands are taken from Antigravity's documentation (checked 2026-12-05) and have not been tried here.
+Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin install /path/to/atlas/plugins/atlas-compound`, then `agy plugin enable atlas-compound` (or `agy plugin import` to bring over Claude Code's copy). The plugin ships `.antigravity-plugin/plugin.json` and `hooks.json` for Antigravity; Claude Code, Codex and Grok read `hooks/claude-code.json` through `.claude-plugin/plugin.json`. The Antigravity commands come from its docs (checked 2026-12-05) and were not tried here.
 
 | Needs | For |
 | --- | --- |
-| [uv](https://docs.astral.sh/uv/) and Git | Every tool of the plugin. The tools and the log hook run on Python 3.13, which `uv python install 3.13` gets you; setup records its path |
-| A clone of the plugin's source repository, and push rights to it | `feedback` needs the clone; `improve` pushes its branch there |
-| The GitHub CLI, `gh`, logged in | `feedback`, `improve`, `status` |
-| The [DuckDB](https://duckdb.org) command line (`brew install duckdb` on macOS) | `analytics` |
-| The CLI of each agent you want to measure, signed in | A live run of `evals` |
-| Rust's `cargo` (optional) | The native build of the log hook, which writes tool calls and prompts in about a tenth of Python's time |
+| [uv](https://docs.astral.sh/uv/) and Git | Every tool, on Python 3.13 (`uv python install 3.13`); setup records its path |
+| [Bun](https://bun.sh) | The log hook |
+| A clone of the plugin's source, with push rights | `feedback`, `improve` |
+| `gh`, logged in | `feedback`, `improve`, `status` |
+| The [DuckDB](https://duckdb.org) CLI | `analytics` |
+| Each agent's CLI, signed in | A live `evals` run |
 
 ## What leaves your computer
 
-Three things, and only when you run the skill that makes them, all to the GitHub repository of the plugin they are about: the issue that `feedback` creates through `gh`; the branch that `improve` pushes with git, whose commits carry the author and committer name and email your git configuration gives them, like any commit you push; and the pull request that `improve` then opens through `gh`. A push also runs the repository's own hooks, such as pre-push and Git LFS, as any push you make does, and they may upload files of their own. `setup`, `status`, `feedback` and `improve` also read from GitHub (your login, the repository's visibility, its issues and pull requests) and `improve` fetches the repository, before anything is written.
+Only what you ask for, to the plugin's GitHub repository: the issue `feedback` files, the branch `improve` pushes (with your git name and email, and the repository's own push hooks), and the pull request it opens. `setup`, `status`, `feedback` and `improve` also read from GitHub. Before anything goes out, a tool checks the exact text for credentials, home folders, email addresses and the words of your private list and blocks what it finds; for a repository that is not private, you see it and approve it first.
 
-Nothing else is sent anywhere. The plugin has no telemetry and no upload, the log and the eval results stay on your disk, and `evals` runs `claude plugin eval` with `--no-publish`. An eval starts the agents you name (Claude Code, Codex, Grok, Antigravity), which talk to their own services as they do in any session, with your OpenTelemetry and telemetry variables kept from them, and `--judge` sends each task, its expected answer, both answers and excerpts of the tool calls to the judge models' providers (Anthropic and OpenAI), so it runs only on cases whose file says `private: false`. `memory-review` can promote an item into your notes, which the notes skill may commit and push to your own remote; it says so before you approve. When you ask `analytics` to pull another of your machines' files, it copies them to this one with `rsync`, over your own `ssh`.
-
-The issue, the commits and the pull request carry nothing private. Before each is sent, a tool checks the text exactly as it goes out (the issue; each commit's message, file names and added lines; the pull request) for credentials, home folders that name a user, email addresses and the words of your private list, and blocks what it finds; then the agent reads it against a written list. When the repository is not private, what would go out is shown to you first, and nothing is sent until you say yes to exactly that.
+Nothing else: no telemetry, no upload. The log and eval results stay on disk, and `claude plugin eval` runs with `--no-publish`. An eval starts the agents you name, which talk to their own services; `--judge` sends cases marked `private: false` to the judge models' providers. `analytics` pulls another machine's files with `rsync` over your `ssh` when you ask.
 
 ## Configuration
 
-Everything is in the Atlas config file, `~/.config/atlas/.env` (or the file an absolute `ATLAS_CONFIG` path names): one `KEY=value` per line, no comment after a value. `/atlas-compound:setup` writes these keys, one at a time, and no instruction file or agent settings file is read or changed, apart from the one `statusLine` key when you ask for the status line.
+The Atlas config file, `~/.config/atlas/.env` (or an absolute `ATLAS_CONFIG`), one `KEY=value` per line. Setup writes the keys one at a time and touches no instruction or settings file, apart from `statusLine` when you ask.
 
 | Key | What it holds |
 | --- | --- |
-| `ATLAS_COMPOUND_REPO` | A checkout of a plugin source repository: a marketplace, or a repository that is one plugin. Repeat the line, one per checkout (`set ATLAS_COMPOUND_REPO <path> --add`; `set` without `--add` is refused for this key). Feedback, improvements and eval results for a plugin belong to the checkout whose catalog lists it: its issues go to that checkout's GitHub remote, its private entries and eval runs to the checkout's `.compound/.local/`, which Git ignores (see below) |
-| `ATLAS_MACHINE` | The tag of this machine (`laptop`, `server`) in every record and path. Default: a random tag (`machine-` and 8 hex digits) made once and kept in the state folder, in `machine-id`. It never appears in an eval summary |
-| `ATLAS_COMPOUND_LOG` | `1` turns the session and tool-call log on. Anything else, or no line, is off |
-| `ATLAS_COMPOUND_DATA` | Where the session log and other data that belongs to no single plugin live. Setup sets it when it turns the log on. Unset: `~/.local/state/atlas/compound` |
-| `ATLAS_COMPOUND_CASES` | Optional. A folder of private eval case files |
-| `ATLAS_COMPOUND_SCRUB` | Optional. A private file of words that must never reach an issue or a pull request, one per line |
-| `ATLAS_COMPOUND_PYTHON` | The Python 3.13 interpreter the tools and the log hook run with, as an absolute path. Setup finds it with uv and records it. Unset, the tools ask uv for its own Python 3.13 each time |
+| `ATLAS_COMPOUND_REPO` | A plugin source checkout, one line each (`set ... --add`). A plugin's feedback, improvements and eval results go to the checkout whose catalog lists it |
+| `ATLAS_MACHINE` | This machine's tag (`laptop`). Default: a random `machine-` tag kept in the state folder |
+| `ATLAS_COMPOUND_LOG` | `1` turns the log on |
+| `ATLAS_COMPOUND_DATA` | The log and other data of no single plugin. Default: `~/.local/state/atlas/compound` |
+| `ATLAS_COMPOUND_PYTHON` | The Python 3.13 the tools run. Unset, they ask uv each time |
+| `ATLAS_COMPOUND_CASES` | Optional. Private eval cases |
+| `ATLAS_COMPOUND_SCRUB` | Optional. Words that must never reach an issue or pull request |
 
-With two marketplaces checked out, the routing is two lines:
-
-```
-ATLAS_COMPOUND_REPO=/path/to/marketplace-one
-ATLAS_COMPOUND_REPO=/path/to/marketplace-two
-```
-
-Feedback about a plugin of the first goes to the first checkout and its GitHub repository, feedback about a plugin of the second to the second. Nothing else decides where it goes: not the folder you are in, and never an installed copy of a plugin, which an update replaces. A linked worktree counts as its main checkout.
+Feedback routes by the catalog alone: never by the current folder or an installed copy. A linked worktree counts as its main checkout.
 
 ## Where the data lives
 
 ```
-<plugin source>/.compound/                   committed with the plugin, nothing private
-  README.md                                  what the folder is, for anyone who reads the repository
-  views/*.sql                                the plugin's own analytics views, loaded by `analytics`
-  evals/<case>/                              the plugin's eval suites and cases, for `claude plugin eval`
-  evals/results/<run-id>.json                the summary of an eval run, no personal data; you commit it with the change
-<checkout root>/.compound/
-  .local/.gitignore                          one line, `*`: keeps the private folder out of Git, written with it, nothing to commit
-  .local/<plugin>/                           per plugin, private, never committed
-    feedback/<machine>/<date>-<title>-<id>.md  the private half of one feedback item (the id keeps two entries apart)
-    evals/<machine>/<run-id>/                manifest.json (with `complete`), raw/, derived/, report.md
-  .local/_repo/feedback/<machine>/           entries about a whole checkout rather than one plugin
+<plugin source>/.compound/                    committed, nothing private: README.md, views/*.sql, evals/<case>/, evals/results/<run-id>.json
+<checkout root>/.compound/.local/             private, Git-ignored by its own one-line .gitignore
+  <plugin>/feedback/<machine>/<date>-<title>-<id>.md
+  <plugin>/evals/<machine>/<run-id>/           manifest.json, raw/, derived/, report.md
+  _repo/feedback/<machine>/                   entries about a whole checkout
 ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
-  repos/<checkout>-<hash>/                   the same as .compound/.local/, for a checkout that is one plugin or that is not configured
-  memory-review/<machine>/                   the copies memory-review takes before a change
-<data folder>/                               ATLAS_COMPOUND_DATA, else the state folder above
-  logs/<machine>/<YYYY-MM>/<session>.jsonl   the session and tool-call log
-  evals/<plugin>/<machine>/<run-id>/         eval runs of a plugin none of your checkouts lists
-~/.config/atlas/compound/views/*.sql         your own analytics views, for every plugin
-${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/   the work area of a running eval, with the copied sign-ins; emptied when it ends
+  repos/<checkout>-<hash>/                    as .compound/.local/, for a one-plugin repository or an unconfigured checkout
+  memory-review/<machine>/                    copies taken before a change
+<data folder>/logs/<machine>/<YYYY-MM>/<session>.jsonl   the session log
+<data folder>/evals/<plugin>/<machine>/<run-id>/         runs of a plugin no checkout lists
+~/.config/atlas/compound/views/*.sql          your own analytics views
+${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/    a running eval's work area, emptied after
 ```
 
-The private folder is the one of the plugin's main checkout, so its worktrees share it, and it carries its own `.gitignore` (one line, `*`): Git never sees it. It sits at the checkout root, never in a plugin folder, since installing a plugin from a local folder copies its ignored files too. Two cases use the state folder instead, `repos/<checkout folder name>-<8 hex digits of its path>/`: a repository that is one plugin, and a checkout no `ATLAS_COMPOUND_REPO` line names. Feedback entries and eval transcripts are kept with credentials redacted, by the same rules as the log. Setup refuses a data folder that Git could commit, and the log hook never starts Git.
-
-Every record carries the machine's tag and every path has it as a folder, so the data of two machines can be copied into one place without one file replacing another. `skills/analytics/reference/machines.md` has the commands.
+Feedback entries and eval transcripts keep text with credentials redacted, by the log's rules. Every record and path carries the machine tag, so two machines' data merge without collisions (`skills/analytics/reference/machines.md`).
 
 ## The session and tool-call log
 
-Off until you turn it on: `/atlas-compound:setup log on` writes `ATLAS_COMPOUND_LOG=1`, and `log off` removes it. On, a hook appends one line per event to a file per session.
-
-The hook runs on the Python 3.13 interpreter setup recorded (`ATLAS_COMPOUND_PYTHON`). When `cargo` is there, `log on` also offers to build a native version from the plugin's `hook/` folder (`scripts/build-hook.sh`): it writes tool calls and prompts, the frequent events, in about a tenth of Python's time, and hands every other event to Python. It is installed in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/<plugin version>/`, never in the plugin: after an update the events go to Python until setup builds it again (`build-hook.sh --check` says whether the build matches the plugin's sources). After `log on`, setup sends one test event through the hook and checks that a line arrived.
-
-The log stays on this computer and keeps the text you would want to search, with every credential in it replaced by `[redacted]` (`skills/setup/tools/redact.py` holds the rules: a value with a credential's shape, or under a name that reads as a secret) and each piece cut to a fixed length. Treat it like your shell history: private, on this machine.
+Off until `/atlas-compound:setup log on`. On, a hook appends one JSON line per event to a file per session. The hook is a small Bun program (`scripts/log/`, no dependencies, no build step) started by `scripts/log-hook.sh`; with the log off, nothing but the shell starts. `log on` refuses without Bun, then sends a test event through the hook and checks it arrived.
 
 | Recorded | Never recorded |
 | --- | --- |
-| Session start and end, the agent, the model when the agent names it, the working folder and its repository. A path inside a checkout or your notes is written from its root, one under your home as `~/...` | Tool output and file content: each is its size |
-| Each prompt: its text up to 500 characters and the command it starts with | The text of an edit or a patch: its size |
-| Each tool call: its name, whether it worked, its exit status, how long it took, and its arguments: a shell command up to 2,000 characters, a file's path, a search pattern, a web query or address, a subagent's description, and the start of any error | A subagent's prompt: its length |
-| Skill loads and subagent runs, with their type and totals | Environment variables and the transcript |
-| Searches and reads in your notes folder, when you have one configured: the search phrase and the paths of notes inside that folder | |
+| Session start and end, agent, model, working folder and repository, instruction files loaded (path, size, hash) | Tool output and file content (their size) |
+| Each prompt, up to 500 characters | The text of an edit or patch (its size) |
+| Each tool call: name, outcome, exit status, duration, and arguments (a command up to 2,000 characters, a path, a pattern, a web query or address, a subagent's description, the start of an error) | A subagent's prompt (its length) |
+| Skill loads and subagent runs with their totals; searches and reads in your notes folder | Environment variables and the transcript |
 
-`skills/analytics/reference/schema.md` lists every field. The log is plain JSON lines that DuckDB reads in place, so there is no database to keep and nothing to load. A query keeps its working files in a private temporary folder and removes them.
+Every credential in a kept text becomes `[redacted]`, by the rules in `skills/setup/tools/redact-rules.txt`. Treat the log like your shell history. `skills/analytics/reference/schema.md` lists every field.
 
 | Agent | What it takes |
 | --- | --- |
-| Claude Code | Nothing more: the hook runs in the background of each event, except the session end, which runs in the foreground; its work stops 2 seconds after Python or the native hook starts |
-| Codex | Codex runs a plugin's hooks only after you trust them in `/hooks`, and asks again after the plugin updates |
-| Grok | Grok runs them once the plugin is trusted, in the foreground of each event. Grok also loads a plugin that Claude Code installed, hook included, with no Grok install of its own |
-| Antigravity | Nothing more once the plugin is installed and enabled. Antigravity runs a plugin's hooks in the foreground: each tool call waits for the hook before it runs. The plugin ships its own Antigravity manifest and hooks file |
+| Claude Code | Nothing more. The hook runs in the background, the session end in the foreground, for at most 2 seconds |
+| Codex | Trust the hooks in `/hooks`; again after an update |
+| Grok | The plugin trusted; hooks run in the foreground. Grok also loads Claude Code's install |
+| Antigravity | The plugin installed and enabled; hooks run in the foreground |
 
 ## Status line
 
-Optional, in Claude Code and Antigravity: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what the agent sends it, and the Atlas config for the Python it runs on, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings or in Antigravity's (`~/.gemini/antigravity-cli/settings.json`), and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one. It comes with the plugin only: skills installed alone have no status line.
+Optional, in Claude Code and Antigravity: the context window's fill (orange from 40%, red from 70%) and the session's short id. Setup writes one `statusLine` key when you say yes and never replaces yours. After a plugin update, run setup again.
 
 ## Evals for any plugin
-
-The harness takes the plugin, its versions and the cases as inputs, so a new plugin needs a cases file and at most a scorer:
 
 ```bash
 sh skills/setup/tools/python.sh skills/evals/harness/run.py \
@@ -140,22 +106,20 @@ sh skills/setup/tools/python.sh skills/evals/harness/run.py \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
 
-A version is a Git ref, a folder, the installed copy or `none` (no plugin at all). For each agent the installed copy of the plugin under test is switched off and the version under test is loaded in its place (in Antigravity the installed copy is only checked, not switched off); the plugin's repository is never changed: the results go to the plugin's private folder, `.compound/.local/`, which Git ignores. A complete run also leaves a summary with no personal data in the plugin's `.compound/evals/results/<run-id>.json`, for you to commit with the change; nothing commits it for you. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has every flag and how each agent is isolated.
+A version is a Git ref, a folder, the installed copy or `none`. Each agent runs the version under test in place of its installed copy; the plugin's repository is never changed. Results go to `.compound/.local/`; a complete run also leaves a summary in `.compound/evals/results/` for you to commit. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has the flags.
 
 ## In other agents
 
-The seven skills load as standard Agent Skills in Codex, Grok and others. Install the whole set, since the skills use each other's tools:
+The skills load as standard Agent Skills. Install all seven, since they use each other's tools, and check you have no `setup` or `status` skill of your own first:
 
 ```bash
 bunx skills add alvarogar4/atlas --skill setup --skill feedback --skill improve --skill status --skill evals --skill analytics --skill memory-review -a codex
 ```
 
-The names are short: check first that you have no `setup` or `status` skill of your own, because the skills CLI replaces a skill of the same name. The log hook comes only with the plugin itself, not with skills installed this way. In Antigravity, install the plugin instead (see Install).
+The log hook comes only with the plugin. Another feedback plugin can stay enabled beside this one: the command names do not clash.
 
-## Next to another feedback plugin
+## Tests
 
-If your agent already has a feedback plugin with its own `feedback`, `improve`, `status` and `setup` commands, both can stay enabled: the plugin names differ, so `/atlas-compound:feedback` and the other plugin's command do not clash. To switch over, disable the other one in your agent's plugin settings when you are ready. atlas-compound never disables or uninstalls anything.
+From this folder: `bun test` for the hook, and `uv run --no-project --no-config --python 3.13 --quiet python -I <selftest.py>` for each Python tool's checks.
 
-License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
-
-Configuration: https://github.com/alvarogar4/atlas#configuration
+License: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md

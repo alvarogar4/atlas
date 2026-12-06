@@ -1,178 +1,147 @@
 # What the log holds and what you can query
 
-`{SKILL_DIR}` is the `analytics` skill's folder. This file has six parts: the log record the hook writes, what is never recorded, the tables and views `{SKILL_DIR}/tools/query.sh` builds for a query, the views a plugin or you can add, what a query writes, and notes on what the log can tell.
+`{SKILL_DIR}` is the `analytics` skill's folder.
 
 ## The log record
 
-The hook (`scripts/log-hook.sh` at the plugin's root) is off unless the Atlas config has `ATLAS_COMPOUND_LOG=1`. On, it appends one line of JSON per event to:
-
-```
-<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl
-```
-
-The log goes to the `logs/` folder of `ATLAS_COMPOUND_DATA` when it is set, else of `${XDG_STATE_HOME:-~/.local/state}/atlas/compound` (a relative `XDG_STATE_HOME` is ignored). The hook never looks for a checkout and never starts git: setup pins `ATLAS_COMPOUND_DATA` when it turns the log on and checks then that git would not commit that folder. Keep that folder out of every checkout: after you move it or change an ignore rule near it, run setup's `set ATLAS_COMPOUND_DATA` again. Other data that belongs to no single plugin (eval runs of a plugin no configured checkout holds) goes to `ATLAS_COMPOUND_DATA` too, else to the state folder. `--paths` prints the folders in use. Files are private to the user (mode 600, folders 700), a line is at most 16,384 bytes with its newline, and each line is appended under an exclusive lock on the file, so sessions that write at the same moment never mix. A line left cut (the hook stopped mid-write) is skipped by the query.
-
-The line is written by `scripts/log_hook.py`, or, when setup built it, by its native twin (`hook/` at the plugin's root, installed in `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/hook/<plugin version>/`). The twin writes tool calls and prompts, and hands every other event to Python, as it does an event it cannot read and an `ATLAS_COMPOUND_DATA` that starts with `~name`, which only Python looks up. `hook/selftest.py` checks that both write the same lines for the base selftest's events and the redaction corpus.
+The hook (`scripts/log-hook.sh` at the plugin's root, which runs `scripts/log/hook.ts` on Bun) is off unless the Atlas config has `ATLAS_COMPOUND_LOG=1`. On, it appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl`, where the data folder is `ATLAS_COMPOUND_DATA`, else `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`. `--paths` prints the folders in use. Files are mode 600 in folders of mode 700; a line is at most 16,384 bytes with its newline, appended under an exclusive lock. Without Bun nothing is logged. A cut line is skipped by the query.
 
 ### Fields every record has
 
 | Field | What |
 | --- | --- |
-| `v` | The schema version: 1 |
-| `ts` | When the hook ran, in UTC with milliseconds (`2030-01-02T03:04:05.123Z`). A tool call's record is written when the call ends |
-| `machine` | This machine's tag (`ATLAS_MACHINE`, or a random one kept in the state folder's `machine-id`). It is in the path too |
-| `agent` | `claude`, `codex`, `grok` or `antigravity`, told from the event itself |
-| `session` | The session id the agent sent, `unknown` when it sent none (an Antigravity subagent's conversation: its root conversation's id), at most 120 characters, as are `agent_id`, `sub_id` and `tool_use_id`. The file name is the id, with a short hash added when the id is longer than 64 characters or holds a character other than letters, digits and `_ . -` |
-| `event` | `session_start`, `session_end`, `turn_end`, `prompt`, `tool`, `subagent_start` or `subagent_stop` |
-| `cwd` | The folder the agent was working in, written as a path is (below), at most 300 characters |
-| `repo` | The name of the git checkout that folder is in (a worktree gets its main checkout's name), empty outside one |
+| `v` | Schema version: 1 |
+| `ts` | When the hook ran, UTC with milliseconds. A tool call is written when it ends |
+| `machine` | This machine's tag, also in the path |
+| `agent` | `claude`, `codex`, `grok` or `antigravity` |
+| `session` | The agent's session id (`unknown` when none; an Antigravity subagent's root conversation), at most 120 characters like `agent_id`, `sub_id` and `tool_use_id`. The file name is the id, with a short hash when it is over 64 characters or holds characters other than letters, digits and `_ . -` |
+| `event` | `session_start`, `session_end`, `turn_end`, `prompt`, `tool`, `subagent_start`, `subagent_stop` |
+| `cwd` | The working folder, written as a path is (below) |
+| `repo` | The git checkout's name (a worktree gets its main checkout's), empty outside one |
 
 ### Fields by event
 
 | Event | Fields |
 | --- | --- |
-| `session_start` | `source` (how it started: `startup`, `resume`, `new`...), `model` when the agent sends it, and `instructions` (below) |
-| `session_end` | `reason`, and from the last lines of the session's transcript: `model`, `tokens_in` (cached tokens included), `tokens_cached`, `tokens_out`, `cost_usd`. A count the transcript gives that is not a whole number of zero or more leaves its field empty, never 0 |
-| `turn_end` | Antigravity's `Stop`, which ends a turn and not the session, one per turn: the same fields as `session_end` |
-| `prompt` | `prompt` (what the user typed, at most 500 characters), `prompt_chars` (its full length) and `command` (the name after the slash when the prompt starts with `/name` and the name is lower-case letters, digits and `: _ -`, at most 64) |
-| `tool` | See the next table |
-| `subagent_start` | `agent_id`, `agent_type` |
-| `subagent_stop` | `agent_id`, `agent_type`, `model` when the subagent's transcript names it |
+| `session_start` | `source`, `model` when sent, `instructions` (below) |
+| `session_end` | `reason`, and from the transcript's end: `model`, `tokens_in` (cached included), `tokens_cached`, `tokens_out`, `cost_usd`. A count that is not a whole number of zero or more is empty, never 0 |
+| `turn_end` | Antigravity's `Stop`, one per turn: the fields of `session_end` |
+| `prompt` | `prompt` (at most 500 characters), `prompt_chars`, `command` (the name of a leading `/name`) |
+| `tool` | The next table |
+| `subagent_start`, `subagent_stop` | `agent_id`, `agent_type`; at the stop, `model` when the subagent's transcript names it |
 
-An event that comes from inside a subagent also has `in_subagent` (true), `agent_id` and `agent_type`. A record that was too long loses its `lookup`, then its `args`, then its `instructions`, then its `cwd`, and says so with `cut` (true); one still too long keeps only `v`, `ts`, `machine`, `agent`, `session`, `event` and `cut`.
+An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_type`. A record too long loses `lookup`, then `args`, then `instructions`, then `cwd`, and gets `cut: true`; one still too long keeps only `v`, `ts`, `machine`, `agent`, `session`, `event` and `cut`. A name the agent made (tool, model, agent type, skill, `source`, `reason`) is kept as sent, at most 120 characters. A number of 2^53 or more, or not finite, is empty.
 
-A name the agent made (a tool, a model, an agent type, a skill, `source`, `reason`) is kept as sent, at most 120 characters. A number is kept when it is finite and at most 2^53, else the field is empty.
-
-Every text the record keeps (a prompt, a command, a pattern, an address, a description, an error, a path, a lookup's phrase) goes through the redaction rules in `skills/setup/tools/redact.py`, which replace each credential they find with `[redacted]`, and then its cap. Every cap counts the `…` that shows a cut. A path (`cwd`, a file's `path`, a patch's `paths`, an instruction file, a lookup's paths) is written from `~` when it is in the home folder.
+Every kept text (prompt, command, pattern, address, description, error, path, lookup phrase) has its credentials replaced with `[redacted]` by the rules in `skills/setup/tools/redact-rules.txt`, then is cut to its cap, the `…` of a cut included. A path in the home folder is written from `~`.
 
 ### A tool call
 
 | Field | What |
 | --- | --- |
-| `tool` | The tool's name as the agent calls it |
-| `tool_class` | One vocabulary for the four agents: `shell`, `read`, `write`, `edit`, `search`, `list`, `skill`, `agent`, `web`, `mcp`, `other` |
-| `tool_use_id` | The call's id |
-| `ok` | True when the call worked, false when it failed, empty when the agent does not say |
-| `exit` | A command's exit status, when the agent reports it |
-| `error`, `error_chars` | When the call failed: the error message, at most 500 characters, and its full length |
+| `tool`, `tool_use_id` | The tool's name and the call's id |
+| `tool_class` | `shell`, `read`, `write`, `edit`, `search`, `list`, `skill`, `agent`, `web`, `mcp`, `other` |
+| `ok` | True or false, empty when the agent does not say |
+| `exit` | A command's exit status, when reported |
+| `error`, `error_chars` | A failed call's error, at most 500 characters, and its length |
 | `interrupted` | True when the user stopped the call |
-| `duration_ms` | How long the call took, when the agent reports it |
-| `skill` | The skill a skill call loaded (`plugin:skill`) |
-| `subagent_type`, `sub_id`, `sub_model`, `sub_tokens`, `sub_tool_calls`, `sub_duration_ms` | For a call that started a subagent: its type, and what the agent reported when it returned |
-| `args` | The arguments, by tool class (below) |
-| `lookup` | When the call searched or read the brain: a list, one item per search or read |
-| `model` | The model, when the agent sends it with the event |
+| `duration_ms` | When reported |
+| `skill` | The skill a skill call loaded |
+| `subagent_type`, `sub_id`, `sub_model`, `sub_tokens`, `sub_tool_calls`, `sub_duration_ms` | For a call that started a subagent |
+| `args` | By class, below |
+| `lookup` | Searches and reads of the brain |
+| `model` | When sent with the event |
 
-`args` by class:
-
-| Class | Tools | What `args` holds |
+| Class | Tools | `args` |
 | --- | --- | --- |
-| `shell` | `Bash`, `run_terminal_command`, `shell`, `exec_command`, `run_command` | `command` (at most 2,000 characters; Codex's list of words joined as a shell would read them), `command_chars` (its full length), `background` |
-| `read` | `Read`, `read_file`, `hashline_read`, `view_file` | `path`, `lines` (how many came back) |
-| `write` | `Write`, `write`, `write_file`, `write_to_file` | `path`, `bytes`, `lines` |
-| `edit` | `Edit`, `MultiEdit`, `NotebookEdit`, `search_replace`, `hashline_edit`, `apply_patch`, `replace_file_content`, `multi_replace_file_content`, `notebook_edit` | `path`, `old_bytes`, `new_bytes`, `edits`, `replace_all`. A Codex patch, also when it comes as a shell command (`["apply_patch", "<patch>"]`): `paths` (the files its headers name, at most 8), `files`, `bytes` |
-| `search` | `Grep`, `Glob`, `grep`, `glob`, `hashline_grep`, `grep_search`, `find_by_name` | `pattern`, `path`, `glob` |
+| `shell` | `Bash`, `run_terminal_command`, `shell`, `exec_command`, `run_command` | `command` (at most 2,000 characters; Codex's word list joined as a shell reads it), `command_chars`, `background` |
+| `read` | `Read`, `read_file`, `hashline_read`, `view_file` | `path`, `lines` |
+| `write` | `Write`, `write_file`, `write_to_file` | `path`, `bytes`, `lines` |
+| `edit` | `Edit`, `MultiEdit`, `NotebookEdit`, `search_replace`, `hashline_edit`, `apply_patch`, `replace_file_content`, `multi_replace_file_content`, `notebook_edit` | `path`, `old_bytes`, `new_bytes`, `edits`, `replace_all`. A Codex patch (also as `["apply_patch", "<patch>"]`): `paths` (at most 8), `files`, `bytes` |
+| `search` | `Grep`, `Glob`, `hashline_grep`, `grep_search`, `find_by_name` | `pattern`, `path`, `glob` |
 | `list` | `LS`, `list_dir` | `path` |
 | `skill` | `Skill` | `args` |
-| `agent` | `Agent`, `Task`, `spawn_subagent`, `invoke_subagent` | `description`, `prompt_chars` (the subagent's prompt is its length), `background` |
-| `web` | `WebFetch`, `WebSearch`, `web_fetch`, `web_search`, `search_web`, `read_url_content` | `url` of a fetch, `query` of a search |
-| `mcp`, `other` | A tool of an MCP server (Antigravity's `call_mcp_tool` too), or any tool not listed here | `keys`: the names of the top-level arguments, at most 20, and the length of each string value |
+| `agent` | `Agent`, `Task`, `spawn_subagent`, `invoke_subagent` | `description`, `prompt_chars`, `background` |
+| `web` | `WebFetch`, `WebSearch`, `web_fetch`, `web_search`, `search_web`, `read_url_content` | `url`, `query` |
+| `mcp`, `other` | An MCP tool (Antigravity's `call_mcp_tool` too) or any other | `keys`: up to 20 argument names, each with its string length |
 
-An item of `lookup` has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and, when the command held a single lookup, `hits` (lines of output) and `exit`. A search counts only on evidence that it searched the brain: a QMD search names the brain's collection (`-c` or `--collection` with the brain folder's name), and a `grep`, `rg` or editor search names a folder inside the brain, as written or from a `cd` into it. A path is kept only when it resolves inside the brain: a file outside the brain is dropped. The hook does not ask QMD where a collection lives, so a `qmd://<collection>/<path>` name counts as a read of the brain when `<path>` is a file of the brain, whatever the collection. A command with a heredoc or a here-string gives no lookup at all, and only its first 4,096 characters are read.
+A `lookup` item has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and for a command with one lookup, `hits` (output lines) and `exit`. A search counts only when it names the brain: a QMD collection named like the brain folder (`-c`), or a folder inside the brain, as written or after a `cd`. A `qmd://<collection>/<path>` counts when `<path>` is a file of the brain. Paths outside the brain are dropped. A command with a heredoc or here-string, or Codex's `bash -lc '<script>'`, gives no lookup.
 
 ### The instruction files of a session
 
-`instructions` on a `session_start` record lists the instruction files the agent loads by itself when a session starts, at most 16, in the order it loads them: for each, `kind` (`managed`, `user`, `user-rule`, `project`, `project-local`, `rule`, `memory`), `path`, `bytes` and `sha`, the first 16 hex digits of the SHA-256 of its bytes. Never a word of the file. A path is written from the root of the checkout the session is in, else as any path is (above), with the 300-character cap. A link is followed (the file it leads to is hashed), only a regular file is read, and a file reached by two paths is listed once. A file over 1 MiB has its size and no `sha`. The field is left out when no file is found.
+`instructions` on `session_start` lists up to 16 files the agent loads by itself at start, in load order: `kind` (`managed`, `user`, `user-rule`, `project`, `project-local`, `rule`, `memory`), `path` (from the checkout's root, else as any path), `bytes` and `sha` (first 16 hex digits of its SHA-256; none over 1 MiB). Never a word of it. Links are followed, only regular files read, a file reached twice listed once. From each agent's docs (checked 2026-12-05):
 
-Which files, from each agent's docs (checked 2026-12-05):
+- Claude Code: the managed `CLAUDE.md`, `~/.claude/CLAUDE.md`, `~/.claude/rules/`; `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` from `/` down to the session's folder (else `AGENTS.md`, `.claude/AGENTS.md`); the project's `.claude/rules/` less rules with `paths:`; the project's `MEMORY.md`.
+- Codex: `AGENTS.override.md`, else `AGENTS.md`, in `${CODEX_HOME:-~/.codex}` and in each folder from the checkout's root down.
+- Grok: `AGENTS.md`, `Agents.md`, `AGENT.md`, `CLAUDE.md`, `Claude.md`, `CLAUDE.local.md`, `.grok/rules/` from the root down; the root's `.claude/rules/` and `.cursor/rules/`.
+- Antigravity: `AGENTS.md`, `GEMINI.md` in `~/.gemini/` and `~/.gemini/config/`, `~/.gemini/config/rules/`; `AGENTS.md`, `GEMINI.md`, `.agents/AGENTS.md`, `.agents/GEMINI.md`, `.agents/rules/`, `.agent/rules/` from the session's folder up to the root.
 
-- Claude Code: the managed `CLAUDE.md`, `~/.claude/CLAUDE.md` and the rules in `~/.claude/rules/`; `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` in each folder from `/` down to the session's folder (`AGENTS.md` and `.claude/AGENTS.md` instead when there is none; `~/.claude/CLAUDE.md` does not count); the rules in the project's `.claude/rules/`, less a rule with `paths:` in its front matter, which loads later; and the project's `MEMORY.md`.
-- Codex: `AGENTS.override.md`, else `AGENTS.md`, in `${CODEX_HOME:-~/.codex}`, then in each folder from the checkout's root down to the session's folder.
-- Grok: `AGENTS.md`, `Agents.md`, `AGENT.md`, `CLAUDE.md`, `Claude.md`, `CLAUDE.local.md` and `.grok/rules/` in each folder from the checkout's root down, and the root's `.claude/rules/` and `.cursor/rules/`. Its global rules are not listed: the docs do not name the files.
-- Antigravity: `AGENTS.md` and `GEMINI.md` in `~/.gemini/` and `~/.gemini/config/`, the rules in `~/.gemini/config/rules/`, then `AGENTS.md`, `GEMINI.md`, `.agents/AGENTS.md`, `.agents/GEMINI.md`, `.agents/rules/` and `.agent/rules/` in each folder from the session's folder up to the checkout's root.
-
-Outside a checkout, Codex, Grok and Antigravity look in the session's folder alone. The list is what the docs say the agent loads, checked against the disk when the session starts: a file the agent skips at run time (a setting that turns one off, a size limit of its own) is still listed.
+Outside a checkout, Codex, Grok and Antigravity look in the session's folder only. A file the agent skips at run time is still listed.
 
 ### What each agent reports
 
 | | Claude Code | Codex | Grok | Antigravity |
 | --- | --- | --- | --- | --- |
-| `ok` | Always | Only for a patch, whose result Codex starts with the exit status. Empty for a shell command: its result is the command's own output, whatever it says | Shell commands, from their exit status. Empty for other tools | Every call: false when it reports an error. A shell command's exit status comes from the first line of its result |
+| `ok` | Always | Only for a patch | Shell commands only | Always; a command's exit status from its result |
 | `duration_ms` | Yes | No | Yes | No |
-| `model` | At session end, from the transcript | On every event but the session end | No | On every event |
-| Tokens and cost | Tokens and cost at session end | Tokens at session end | No | Tokens at each turn's end, from the transcript: the totals of the session so far, none once the transcript passes 8 MiB. No cost |
-| Subagents | In the parent's session, marked `in_subagent` | Not seen | In a session of their own, whose id is the subagent's id. The views fold it into the parent's | In a conversation of their own, logged in its root conversation's session, its events marked `in_subagent` with the conversation's id as `agent_id`. Not checked against a live run |
-| Skill loads | The `Skill` tool, or a typed command (`/plugin:skill`) | Only as a read of the skill's `SKILL.md`, which Codex does with a shell command | Only as a read of the skill's `SKILL.md`. A skill that Grok loads another way does not show | Only as a read of the skill's `SKILL.md` |
+| `model` | At session end | Every event but session end | No | Every event |
+| Tokens and cost | Both, at session end | Tokens, at session end | No | Session totals so far at each turn's end, none once the transcript passes 8 MiB; no cost |
+| Subagents | In the parent's session, `in_subagent` | Not seen | A session of their own, folded into the parent's by the views | Logged in the root's session, `in_subagent`, the conversation id as `agent_id` (not checked live) |
+| Skill loads | The `Skill` tool or a typed `/plugin:skill` | A read of the skill's `SKILL.md` | A read of `SKILL.md` | A read of `SKILL.md` |
 
 ## What is never recorded
 
-- The output of a tool, the content of a file that was read or written, the old and new text of an edit, the body of a patch, a subagent's prompt and reply: their size at most.
-- The value of an argument of an MCP tool or of a tool the hook does not know: its length.
-- A variable of the environment. The hook reads its settings from the config file, one key at a time.
-- Anything from a transcript but a model name, token counts and a cost.
-- The content of an instruction file: its size and a hash only.
-- A credential the redaction rules find in a kept text: `[redacted]` stands in its place. The rules replace what a name, a flag or a shape marks as a secret (a `--password` value, an `Authorization` header, a `NAME=` whose name says key, token, secret or password, the token forms of the main providers, long hex and base64 runs); `selftest.py` holds one case per rule. Keep other secrets out of prompts and commands: the log stays on this computer, but it holds what they say.
+Tool output, file content, the text of an edit or patch, a subagent's prompt and reply (their size at most); the value of an MCP or unknown tool's argument (its length); environment variables; anything from a transcript but the model, token counts and cost; an instruction file's content (size and hash only); a credential the rules find (`[redacted]` instead). The rules catch what a name, flag or shape marks as secret; keep other secrets out of prompts and commands.
 
 ## Tables and views
 
-`query.sh` loads these for each query. `SHOW TABLES` lists them, `DESCRIBE <name>` gives the columns. A time is shown in this computer's time zone.
+`query.sh` loads these for each query. `SHOW TABLES` lists them, `DESCRIBE <name>` gives the columns. Times show in this computer's time zone.
 
 | Name | One row per | Notes |
 | --- | --- | --- |
-| `events` | Log record | Every field above as a column, plus `filename`. `args` is JSON: read a part with `args->>'path'`. `machine` is the machine folder the file sits in, whatever the record says. A line that is not a record is skipped |
-| `events_rooted` | Log record | `events` plus `root`: the session the record belongs to, which differs from `session` only for a Grok subagent (a subagent's subagent too, up to 16 levels down) |
-| `sessions` | Session (machine, agent, session) | `started`, `ended`, `seconds`, `repo`, `cwd`, `model`, `source`, `reason`, `closed` (it ended: never for Antigravity, which ends turns only), `turns` (Antigravity's ended turns), `prompts`, `tool_calls`, `failed_calls`, `subagent_calls`, `skill_calls`, `subagents`, `tokens_in`, `tokens_cached`, `tokens_out`, `cost_usd` (from the last session end, or in Antigravity the last turn's end: the totals so far) |
-| `tool_calls` | Tool call | The tool fields (`error`, `error_chars`), `in_subagent`, `agent_id`, `agent_type`, and taken out of `args`: `command`, `program` (the first word of a shell command, after an optional `bash -c '`, `NAME=value` words and a folder), `command_chars` and `path` |
-| `skill_loads` | Skill load | `skill` as seen, `plugin` when known, `name` (the skill without its plugin: use it to group across agents), `how`: `tool` (the agent's skill tool, a call that did not fail), `command` (typed by the user) or `read` (in Codex, Grok and Antigravity, a read of `.../skills/<name>/SKILL.md` that did not fail: the read tool, or a shell command that starts with `cat`, `bat`, `head`, `tail`, `nl`, `less`, `more` or `sed` and prints the file, after an optional `cd <folder> &&` or a `bash -lc '` that wraps it). A typed command counts when it names a plugin (`plugin:skill`) or a skill of `plugin_skills`. Only Claude Code reports a load as such, so its reads of a `SKILL.md` (to edit one, say) are no load; in Codex, Grok and Antigravity a load is known from the read alone |
-| `agent_runs` | Subagent | The launch joined to the subagent's start, stop and own tool calls: `subagent_type`, `description`, `prompt_chars`, `background`, `launched`, `started`, `stopped`, `ok`, `duration_ms`, `model`, `tokens`, `reported_tool_calls`, `reported_ms`, `tool_calls`, `failed_calls`. A launch that did not report the subagent's id and that subagent's start are two rows |
+| `events` | Log record | Every field as a column, plus `filename`. `args` is JSON (`args->>'path'`). `machine` is the folder's |
+| `events_rooted` | Log record | Plus `root`: the session it belongs to, which differs only for a Grok subagent (up to 16 levels) |
+| `sessions` | Session (machine, agent, session) | `started`, `ended`, `seconds`, `repo`, `cwd`, `model`, `source`, `reason`, `closed` (never for Antigravity), `turns`, `prompts`, `tool_calls`, `failed_calls`, `subagent_calls`, `skill_calls`, `subagents`, `tokens_in`, `tokens_cached`, `tokens_out`, `cost_usd` (from the last end) |
+| `tool_calls` | Tool call | The tool fields, `in_subagent`, `agent_id`, `agent_type`, and from `args`: `command`, `program` (the first word, after `bash -c '`, `NAME=value` words and a folder), `command_chars`, `path` |
+| `skill_loads` | Skill load | `skill`, `plugin` when known, `name` (group by it across agents), `how`: `tool`, `command` (typed; counts when it names a plugin or a skill of `plugin_skills`) or `read` (Codex, Grok and Antigravity: a read of `.../skills/<name>/SKILL.md` that worked, by the read tool or `cat`, `bat`, `head`, `tail`, `nl`, `less`, `more`, `sed`) |
+| `agent_runs` | Subagent | Launch joined to start, stop and own calls: `subagent_type`, `description`, `prompt_chars`, `background`, `launched`, `started`, `stopped`, `ok`, `duration_ms`, `model`, `tokens`, `reported_tool_calls`, `reported_ms`, `tool_calls`, `failed_calls` |
 | `prompts` | Prompt | `prompt`, `prompt_chars`, `command`, `in_subagent` |
-| `lookups` | Search or read of the brain | `kind`, `tool`, `query`, `paths`, `hits`, `exit`, `via` (the agent's tool that ran it), `n` (its place in the call) |
-| `instruction_files` | Instruction file a session loaded at its start | `session`, `repo`, `cwd`, `in_subagent`, `n` (its place in the list), `kind`, `path`, `bytes`, `sha`: the `instructions` lists, unnested |
+| `lookups` | Brain search or read | `kind`, `tool`, `query`, `paths`, `hits`, `exit`, `via`, `n` |
+| `instruction_files` | Instruction file at a session's start | `session`, `repo`, `cwd`, `in_subagent`, `n`, `kind`, `path`, `bytes`, `sha` |
 | `plugin_skills` | Skill of a configured plugin | `plugin`, `skill` |
-| `eval_runs` | Eval run | From each run's `manifest.json`: `run_id`, `machine`, `plugin`, `suite`, `scorer`, `status`, `complete`, `loaded` (both derived files were there and every line of them read), `started`, `ended`, `versions`, `agents`, every other key of the manifest as a column (a key that is empty, unprintable or differs from a column already taken only in case is skipped: DuckDB folds the case of a column's name), `place` (`plugin`: beside the plugin's source; `data`: in the data folder, for a plugin no configured checkout holds) and `folder` |
-| `eval_trials`, `eval_trials_all` | Trial | From `derived/trials.jsonl`: `run_id`, `machine`, `plugin`, `suite`, `agent`, `model` (the row's own, else the model the run's manifest records for that agent), `version`, `case_id`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, `complete`, `loaded`, `folder`, and every metric the scorer wrote as a column of its own, under the same rule as `eval_runs`. `eval_trials` holds complete runs that were loaded only |
-| `eval_pairs`, `eval_pairs_all` | Compared pair | From `derived/pairs.jsonl`: `level`, `agent`, `case_id`, `rep`, `a`, `b`, `winner`, and the rest by name. `eval_pairs` holds complete runs that were loaded only |
-| `feedback` | Feedback entry | `id`, `date`, `created`, `machine`, `agent`, `plugin`, `repo`, `category`, `status` (`draft`, `pending`, `applied`, `dismissed`), `title`, `issue`, `issue_url`, `pr`, `applied`, `dismissed`, `reason` (why it was dismissed), `session`, `filename` |
+| `eval_runs` | Eval run | From `manifest.json`: `run_id`, `machine`, `plugin`, `suite`, `scorer`, `status`, `complete`, `loaded`, `started`, `ended`, `versions`, `agents`, other keys as columns, `place` (`plugin` or `data`), `folder` |
+| `eval_trials`, `eval_trials_all` | Trial | From `derived/trials.jsonl`: `run_id`, `machine`, `plugin`, `suite`, `agent`, `model`, `version`, `case_id`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, `complete`, `loaded`, `folder`, and each metric as a column. `eval_trials` holds complete, loaded runs only |
+| `eval_pairs`, `eval_pairs_all` | Compared pair | From `derived/pairs.jsonl`: `level`, `agent`, `case_id`, `rep`, `a`, `b`, `winner`, the rest by name. `eval_pairs`: complete, loaded runs only |
+| `feedback` | Feedback entry | `id`, `date`, `created`, `machine`, `agent`, `plugin`, `repo`, `category`, `status`, `title`, `issue`, `issue_url`, `pr`, `applied`, `dismissed`, `reason`, `session`, `filename` |
 
-Eval runs are read from `<private folder>/<plugin>/evals/<machine>/<run-id>/` for every plugin of every configured checkout that lists it (two clones of one marketplace each keep the runs that measured them) (`<private folder>` is `<checkout>/.compound/.local`, `<checkout>` the plugin's main checkout; for a repository that is one plugin it is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>`; the other of the two is read too when it exists, for what was saved there before the config named the checkout or before it became one plugin), from `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/*/<plugin>/evals/<machine>/<run-id>/` (the runs of a `--repo` checkout that no line names), and from `<data dir>/evals/<plugin>/<machine>/<run-id>/`. A run's `machine` and `run_id` are those of its folder, in the run and in each of its rows, whatever a file says. A run whose `derived/trials.jsonl` or `derived/pairs.jsonl` is missing, is left out (below), has a line that is not a JSON object, or, for a run marked complete, lacks a planned trial or the rows its manifest counts, has `loaded` false: its rows stay in `eval_trials_all` and `eval_pairs_all`, out of the views of complete runs, and `query.sh` says why on stderr (a missing file only for a run marked complete: a run still going has none yet). An extra column takes its type from its values: text, whole number, number, true or false, and JSON when they disagree or are lists or maps. A value that does not fit a fixed column is left empty, and so is a date that does not exist or a number too large for its column. `case` is a word of SQL: the same value is in `case_id`.
+Eval runs come from `<private folder>/<plugin>/evals/<machine>/<run-id>/` of each configured checkout that lists the plugin (`<checkout>/.compound/.local`, or `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder>-<8 hex>` for a one-plugin repository), from `.../atlas/compound/repos/*/<plugin>/evals/...` for a `--repo` checkout no line names, and from `<data dir>/evals/<plugin>/<machine>/<run-id>/`. `machine` and `run_id` are the folder's. A run with a derived file missing or broken, or marked complete but short of planned rows, has `loaded` false and stays out of `eval_trials` and `eval_pairs`; `query.sh` says why on stderr. `case` is an SQL word: use `case_id`.
 
-Feedback entries are read from `<private folder>/<plugin>/feedback/<machine>/*.md` (the feedback tool names one `<date>-<words of the title>-<id>.md`; an older entry without the id is read too), for every plugin the catalog of a configured checkout lists (a plugin that two checkouts list is read from the folder of each), and from `<private folder>/_repo/feedback/<machine>/*.md` for entries about a whole checkout, from the lines between the first two `---` lines: `id`, `status`, `created` (or `date`), `plugin`, `repo`, `category`, `title`, `issue_number` (or the number of the `/issues/<n>` part of an older entry's `issue` address), `issue_url`, `pr`, `applied`, `dismissed`, `reason`. The machine is the folder's. A category an older entry may hold is read under its current name, as the feedback tool reads it: `wrong-approach` as `wrong-pattern`, `skipped-step` as `missing-check`. What an entry lacks comes from its place: the plugin from the checkout's catalog, the date from the start of the file name, the title from the file name, less the entry's own id at its end. `session` is the id on the `Session id:` line of the entry's own part (not the issue text below it), when it has one, and `agent` is `claude`, `codex`, `grok` or `antigravity` when its `Agent:` line names one of them only. The issue's state on GitHub is not here: this skill does not use the network.
+Feedback entries come from `<private folder>/<plugin>/feedback/<machine>/*.md` and `<private folder>/_repo/feedback/<machine>/*.md`, from their front matter. Old categories read under their new names (`wrong-approach` as `wrong-pattern`, `skipped-step` as `missing-check`). Missing fields come from the place and file name. `session` comes from the entry's `Session id:` line, `agent` from its `Agent:` line. The issue's state on GitHub is not here.
 
-An input file that cannot be read (a folder with an input's name) or does not parse is left out, and so is a derived file's line that is not a JSON object, which leaves that run out of `eval_trials` and `eval_pairs`. A value its column cannot hold (a date that does not exist, a number too large) is left empty, and a lone surrogate (`\ud800` in a file's JSON) reads as `?`. The query still runs; `query.sh` says on stderr how many files it left out and why, with one of them, and `--paths` lists them under `skipped`.
+A file that cannot be read or parsed is left out, with a count and an example on stderr (`--paths` lists them under `skipped`). A value its column cannot hold is empty. Records written by an earlier version are read as they are.
 
 ## Views of plugins and your own
 
-Beside the tables and views above, `query.sh` loads views from SQL files, so a plugin can ship the queries its users ask most and you can keep your own.
-
-| Files | Schema | Query a view as |
+| Files | Schema | Query as |
 | --- | --- | --- |
-| `<plugin source>/.compound/views/*.sql`, for every plugin of the configured checkouts (the first checkout that lists a plugin wins) | The plugin's name with each `-` turned into `_` | `atlas_core.<view>` for `atlas-core` |
-| `compound/views/*.sql` in the folder of the Atlas config file: `~/.config/atlas/compound/views/` by default, and `ATLAS_CONFIG` moves it with the file | `personal` | `personal.<view>` |
+| `<plugin source>/.compound/views/*.sql` of every configured plugin (the first checkout that lists it wins) | The plugin's name, `-` as `_` | `atlas_core.<view>` |
+| `compound/views/*.sql` beside the Atlas config (`~/.config/atlas/compound/views/` by default) | `personal` | `personal.<view>` |
 
-Plugins load in name order and your own views last, each folder's files in name order, so a view can use the built-in relations and any view loaded before it: a view of the same schema by its bare name, another schema's as `<schema>.<view>`. The built-in relations stay in `main`, and the query runs in `main`.
-
-A view file is SQL, run as written in its folder's schema once DuckDB is locked: keep to `CREATE VIEW <name> AS SELECT ...;` statements.
+Plugins load in name order and yours last, so a view can use the built-in relations and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements:
 
 ```sql
 CREATE VIEW per_agent AS
 SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;
 ```
 
-A file with a line that starts with a dot (a command of the DuckDB shell) is skipped, with a line on stderr. Should a view file fail (a column that does not exist, a file it tries to read), the query runs again without any view file, with a line on stderr that says so and gives DuckDB's reason. `--no-views` loads no view file. `--paths` lists, under `views`, each plugin's folder and files. Your own query stops after `--timeout` seconds (300 by default): a view is evaluated each time a query reads it, and one over many rows can be slow. Run the query with `--no-views` when one is.
-
-**The lock.** The views are made after DuckDB is locked: `SET enable_external_access=false`, then the shell's `.safe_mode`, which also locks the configuration. Your query has always run under that lock. So a view reads only the loaded tables: `read_csv`, `read_text`, `read_json`, `glob`, a `COPY` or an `ATTACH` of a file fails, and the query runs without the view files. Nothing is traded for it: the built-in relations are tables loaded before the lock and views over them, and your own SQL never could read a file. On DuckDB 2.0.1, `SET enable_external_access=true` fails on a running database, and so does any change to the configuration after the lock. An older DuckDB (1.3.2) leaves the configuration open after `.safe_mode`: before every query, views or none, a throwaway run reads the lock, and unless it reads `true`, `SET lock_configuration=true` closes it before your query runs and before any view is made.
+Views are made after DuckDB is locked (`enable_external_access=false`, then `.safe_mode`), so a view reads only the loaded tables: one that reads a file fails. A file with a dot command is skipped. When a view file fails, the query runs again without view files and says why on stderr. `--no-views` skips them. A query stops after `--timeout` seconds (300 by default) with status 124.
 
 ## What a query writes
 
-Nothing in the data folders. Each query makes a private work folder in the temp folder (`atlas-analytics-...`) for the rows it loads, and DuckDB's home and temp files go there too. The folder is removed and DuckDB stopped when the query ends, also when an error, Ctrl-C or a signal ends it. A query whose DuckDB runs past `--timeout` seconds (300 by default) is stopped with status 124 and one line on stderr. `pull.sh` writes only when the user asks for a pull: it copies another machine's files with `rsync`, over `ssh` when the source names a host.
+Nothing in the data folders: each query works in a private temp folder (`atlas-analytics-...`), removed with DuckDB when it ends, also on an error or a signal. `pull.sh` copies another machine's files with `rsync` (over `ssh` for a host) only when the user asks.
 
 ## Notes
 
-- A line cut short by a hook that ended in the middle of its write (its 2-second deadline, the agent's own timeout) is skipped by the query.
-- The hook starts the Python interpreter setup recorded (`ATLAS_COMPOUND_PYTHON`) by its path; with neither it nor a native build, nothing is logged.
-- Codex and Antigravity copies all log: two enabled copies log each event twice.
-- A Codex command sent as `bash -lc '<script>'` gives no brain lookup.
-- Keep the data folder out of every Git checkout. The hook asks git nothing: setup's `set ATLAS_COMPOUND_DATA` checks that git would not commit the folder or its `logs/` folder. After you pin a folder by hand, or change an ignore rule above it, run that `set` again.
-- A `qmd://<collection>/<path>` read counts as a read of the brain when `<path>` is a file of the brain, even when the collection is another one, and a QMD search with no `-c`, or one whose collection has another name than the brain folder, is no lookup: no config key names the brain's collections.
-- Once `curl` stands in a line, the word after any later `-E` or `-U` is replaced, a later program's too (`curl … | grep -E 'a:b'` loses its pattern).
-- Log lines, eval manifests and derived files written by an earlier version are read as they are, never rewritten to the current shape: an Antigravity stop logged then still counts as a `session_end`.
+- Two enabled copies of the plugin in Codex or Antigravity log each event twice.
+- Keep the data folder out of every Git checkout. The hook asks git nothing; setup's `set ATLAS_COMPOUND_DATA` checks the folder. After a manual change or a new ignore rule, run that `set` again.
+- A QMD search with no `-c`, or a collection not named like the brain folder, is no lookup.
+- Once `curl` is in a line, the word after a later `-E` or `-U` is replaced, a later program's too (`grep -E 'a:b'` loses its pattern).
