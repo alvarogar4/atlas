@@ -25,7 +25,6 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "setup" / "tools")]
 
 import compound_config as cc  # noqa: E402
-import log_hook  # noqa: E402
 import log_record  # noqa: E402
 
 
@@ -51,11 +50,9 @@ def why_not(config: Path, native: str) -> str:
         return f"no ATLAS_COMPOUND_PYTHON in the config and no native build for this plugin version: {hint}"
     if not (interpreter.startswith("/") and os.path.isfile(interpreter) and os.access(interpreter, os.X_OK)):
         return f"ATLAS_COMPOUND_PYTHON is not an absolute path to a program that runs: {hint}"
-    done = subprocess.run([interpreter, "-I", "-S", "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], capture_output=True,
-                          text=True, timeout=30, cwd="/")
-    found = done.stdout.strip() or "not a Python"
-    if found != "%d.%d" % log_hook.PYTHON:
-        return f"ATLAS_COMPOUND_PYTHON is {found}, and the hook logs on Python {'%d.%d' % log_hook.PYTHON} only: {hint}"
+    done = subprocess.run([interpreter, "-I", "-S", "-c", "import sys"], capture_output=True, timeout=30, cwd="/")
+    if done.returncode != 0:
+        return f"ATLAS_COMPOUND_PYTHON does not run Python: {hint}"
     return f"the Python hook ran and wrote nothing: check that the data folder {cc.log_root(env=False, path=config)} can be written"
 
 

@@ -4,14 +4,9 @@ For each file: its kind, its path, its size and the first 16 hex digits of the S
 bytes. Never a word of it. A path is written from the root of the checkout the session is in, as
 `~/...` from the home folder, or else as it is, and goes through the same redaction and length cap
 as every path. Links are followed (a GEMINI.md that links to a CLAUDE.md is hashed with the bytes
-it leads to), only a regular file is read, opened without waiting, and one file reached by two
-paths is recorded once. A link that leads to a file whose name does not end in `.md` is recorded
-by its kind and path alone: a size and a hash would fingerprint whatever it leads to. So is a file
-whose real place, links on its way followed, is out of the folder that holds its path: the
-checkout (or the session's folder) for a path in it, else the home folder; a path in neither
-must have no link on its way. At most
-FILES files, and at most READ_MAX bytes of each: a longer one is recorded with its size and no
-hash.
+it leads to), only a regular file is read, and one file reached by two paths is recorded once. At
+most FILES files, and at most READ_MAX bytes of each: a longer one is recorded with its size and
+no hash.
 
 What each agent loads, from its docs (checked 2026-12-05):
 - Claude Code (code.claude.com/docs/en/memory): the managed CLAUDE.md, ~/.claude/CLAUDE.md, the
@@ -44,9 +39,7 @@ import redact as red
 FILES = 16            # files recorded for one session
 READ_MAX = 1 << 20    # bytes hashed of one file
 LEVELS = 64           # folders walked from the session's folder
-LISTED = 64           # entries of one rules folder looked at
 DEPTH = 3             # folders below a Claude Code rules folder
-FOLDERS = 16          # folders listed in the walk of one rules folder
 PATH_MAX = 300
 MANAGED = ("/etc/claude-code/CLAUDE.md", "/Library/Application Support/ClaudeCode/CLAUDE.md")
 POINTER = re.compile(r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]")
@@ -92,15 +85,10 @@ def walk(cwd: str, stop):
     return folders
 
 
-def rules(folder: str, depth: int = 0, budget: list = None) -> list:
-    """The .md files of a rules folder, by name, with the folders below it to `depth` levels, at
-    most FOLDERS folders listed in all (`budget` holds how many are left)."""
-    budget = [FOLDERS] if budget is None else budget
-    if budget[0] <= 0:
-        return []
-    budget[0] -= 1
+def rules(folder: str, depth: int = 0) -> list:
+    """The .md files of a rules folder, by name, with the folders below it to `depth` levels."""
     try:
-        names = sorted(os.listdir(folder))[:LISTED]
+        names = sorted(os.listdir(folder))
     except (OSError, ValueError):
         return []
     found = []
@@ -109,7 +97,7 @@ def rules(folder: str, depth: int = 0, budget: list = None) -> list:
         if name.endswith(".md") and os.path.isfile(path):
             found.append(path)
         elif depth > 0 and os.path.isdir(path):
-            found += rules(path, depth - 1, budget)
+            found += rules(path, depth - 1)
     return found
 
 
@@ -187,17 +175,6 @@ def shown(path: str, root, home: str) -> str:
     return path
 
 
-def within(path: str, real: str, roots: list) -> bool:
-    """Whether what `path` leads to is read: a file under the first of `roots` (the checkout or the
-    session's folder, then the home folder, each as written and as resolved) that holds `path` as
-    written; out of them, the file itself, with no link on its way."""
-    path = os.path.normpath(path)
-    for written, resolved in roots:
-        if path.startswith(written + "/"):
-            return real.startswith(resolved + "/")
-    return real == path
-
-
 def found(agent: str, cwd) -> list:
     """The instruction files `agent` loads at the start of a session in `cwd`, as the record holds them."""
     lister = AGENTS.get(agent)
@@ -205,35 +182,24 @@ def found(agent: str, cwd) -> list:
         return []
     home = os.path.expanduser("~")
     root, _ = checkout(cwd)
-    roots = [(written, os.path.realpath(written)) for written in (root or os.path.normpath(cwd), os.path.normpath(home))]
-    roots = [(written, resolved) for written, resolved in roots if written != "/" and resolved != "/"]
     files, seen = [], set()
     for kind, path in lister(cwd, home):
         if len(files) >= FILES:
             break
-        # The file a link leads to is found first, then opened without following a link: what is
-        # read is the file whose name was checked, even when the link changes in between.
-        real = os.path.realpath(path)
-        try:
-            fd = os.open(real, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
-        except OSError:
+        if not os.path.isfile(path):  # a regular file, links followed: a named pipe would wait
             continue
         try:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) in seen:
-                continue
-            data = os.read(fd, READ_MAX) if info.st_size <= READ_MAX else os.read(fd, 4096)
+            with open(path, "rb") as f:
+                info = os.fstat(f.fileno())
+                if (info.st_dev, info.st_ino) in seen:
+                    continue
+                data = f.read(READ_MAX if info.st_size <= READ_MAX else 4096)
         except OSError:
             continue
-        finally:
-            os.close(fd)
         if kind in ("rule", "user-rule") and agent == "claude" and conditional(data[:4096]):
             continue
         seen.add((info.st_dev, info.st_ino))
         entry = {"kind": kind, "path": red.keep(shown(os.path.normpath(path), root, home), PATH_MAX)}
-        if not real.endswith(".md") or not within(path, real, roots):
-            files.append(entry)  # a link to some other file (a key named CLAUDE.md), or out of its folder: nothing of what it leads to
-            continue
         entry["bytes"] = info.st_size
         if info.st_size <= READ_MAX and len(data) == info.st_size:
             entry["sha"] = hashlib.sha256(data).hexdigest()[:16]

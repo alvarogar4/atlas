@@ -410,29 +410,23 @@ def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
 
 def tail_lines(path, limit=TAIL, entire=False):
     """The last lines of a transcript, newest first, from at most `limit` bytes at its end. Only a
-    regular file is read, and never past the cap. With `entire`, a file longer than the cap
-    gives no line at all."""
+    regular file is read (a named pipe would wait). With `entire`, a file longer than the cap
+    gives no line at all: a part of it would undercount what it adds up."""
     if not isinstance(path, str):
         return []
     path = os.path.expanduser(path)
-    if not os.path.isabs(path):
+    if not os.path.isabs(path) or not os.path.isfile(path):
         return []
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            if entire and size > limit:
+                return []
+            start = max(0, size - limit)
+            f.seek(start)
+            data = f.read(limit)
     except OSError:
         return []
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or (entire and info.st_size > limit):
-            return []
-        start = max(0, info.st_size - limit)
-        data = os.pread(fd, limit, start)
-        if entire and len(data) < info.st_size:
-            return []  # a part of the file would undercount what it adds up
-    except OSError:
-        return []
-    finally:
-        os.close(fd)
     lines = data.split(b"\n")
     if start:
         lines = lines[1:]  # the end of a line that began before the window

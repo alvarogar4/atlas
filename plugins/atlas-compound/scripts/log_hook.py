@@ -10,9 +10,7 @@ file only, never from the environment. Nothing is printed, nothing goes to the n
 whatever goes wrong the hook ends quietly with status 0: a hook must never fail a tool call.
 It uses the standard library only: log-hook.sh starts it with -I -S, so nothing from the folder
 the agent works in, the user's environment or an installed package is ever imported. It runs on
-the Python 3.13 interpreter setup recorded (ATLAS_COMPOUND_PYTHON), and on no other: the
-redaction rules and the native build's parity are checked on 3.13, and another version reads
-some Unicode text differently.
+the Python 3.13 interpreter setup recorded (ATLAS_COMPOUND_PYTHON).
 """
 import sys
 
@@ -31,7 +29,6 @@ import compound_config as cc
 import log_lookup
 import log_record
 
-PYTHON = (3, 13)              # the only Python version that logs
 INPUT_MAX = 64 * 1024 * 1024  # bytes read from stdin; a larger event is not logged
 DEADLINE = 2                  # seconds all of it may take: the session end runs in the foreground
 OPEN_TRIES = 8                # opens of a log file that may fail with ENOENT (see append)
@@ -80,8 +77,6 @@ def log_file(config: Path, machine: str, record: dict) -> Path:
 
 
 def main(config: Path, stream) -> None:
-    if sys.version_info[:2] != PYTHON:
-        return  # setup records a 3.13 interpreter; its check after `log on` says when none logs
     if cc.read_key("ATLAS_COMPOUND_LOG", env=False, path=config) != "1":
         return  # log-hook.sh checked this already; a direct call gets the same answer
     machine = cc.machine(env=False, path=config)  # before the event, as the native hook reads it: it makes none
