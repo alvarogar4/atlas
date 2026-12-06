@@ -1642,6 +1642,18 @@ def ssh_host(url: str):
     return (m.group(1), m.group(2), None) if m else None
 
 
+def ssh_command(work: Path):
+    """The name of the setting that makes git use a command of its own in place of `ssh`
+    (`GIT_SSH_COMMAND`, `GIT_SSH`, `core.sshCommand` in any scope git reads), or None."""
+    for name in ("GIT_SSH_COMMAND", "GIT_SSH"):
+        if os.environ.get(name):
+            return name
+    out = git_run(work, "config", "--get", "core.sshCommand")
+    if out is None or out.returncode not in (0, 1):
+        raise Stop("git could not say whether core.sshCommand is set: nothing was pushed", 1)
+    return "core.sshCommand" if out.stdout.strip() else None
+
+
 def endpoint(url: str) -> str:
     """Where git really connects for one push address, which must be GitHub itself: github.com
     over https, or an ssh host whose configuration (`ssh -G`) names github.com as its HostName
@@ -1832,6 +1844,10 @@ def cmd_push(a) -> int:
         raise Stop(f"a url.<base>.insteadOf or pushInsteadOf rule of the git configuration rewrites the push address of "
                    f"{target.slug}, so git would send the commits to the address that rule names. Nothing was pushed. "
                    "Look at `git config --show-origin --get-regexp '^url\\.'`.", 1)
+    if any(ssh_host(url) for url in urls) and (command := ssh_command(work)):
+        raise Stop(f"{command} is set, so git would reach the ssh address of origin through that command, and the check "
+                   f"reads where plain ssh connects. Nothing was pushed. Unset {command} for the push, or give origin "
+                   "its https address.", 1)
     hosts = [endpoint(url) for url in urls]  # and each one reaches GitHub itself, not a host an ssh alias names
 
     # Git sends whatever the destination lacks, so its own base must be the one the commits above

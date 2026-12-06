@@ -199,18 +199,21 @@ def main():
         shim.mkdir()
         (shim / "git").write_text(FAKE_GIT.format(git=shutil.which("git")))
         (shim / "git").chmod(0o755)
-        (shim / "ssh").write_text(FAKE_SSH_G)  # `ssh -G` as the tool asks it, never the real ssh configuration
-        (shim / "ssh").chmod(0o755)
         remotes = tmp / "remotes"
         (tmp / "fake_ssh.py").write_text(FAKE_SSH)
-        (tmp / "ssh").write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{tmp}/fake_ssh.py" "$@"\n')
-        (tmp / "ssh").chmod(0o755)
+        # The `ssh` on the PATH of every process here: `ssh -G` as the tool asks it, never the real
+        # ssh configuration, and git's transport, which serves github.com from local folders. Git
+        # finds it as it finds ssh with no ssh command configured, the only way the push goes.
+        (tmp / "sshbin").mkdir()
+        (tmp / "sshbin" / "ssh").write_text(FAKE_SSH_G.replace('[ "$1" = "-G" ] || exit 255',
+                                                               f'[ "$1" = "-G" ] || exec "{sys.executable}" -I "{tmp}/fake_ssh.py" "$@"'))
+        (tmp / "sshbin" / "ssh").chmod(0o755)
+        os.environ["PATH"] = f"{tmp / 'sshbin'}{os.pathsep}{os.environ['PATH']}"
         gitconfig = tmp / "gitconfig"
-        transport = f"[core]\n\tsshCommand = {tmp}/ssh\n"
-        gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n" + transport)
+        gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n")
         os.environ.update(ATLAS_CONFIG=str(cfg), ATLAS_COMPOUND_GH=str(fake), FAKE_GH_STATE=str(store), HOME=str(home),
                           USER="tester", LOGNAME="tester", GIT_CONFIG_GLOBAL=str(gitconfig),
-                          GIT_CONFIG_NOSYSTEM="1", GIT_SSH_COMMAND=str(tmp / "ssh"), XDG_STATE_HOME=str(tmp / "state"), FAKE_GIT_LOG=str(pushes),
+                          GIT_CONFIG_NOSYSTEM="1", XDG_STATE_HOME=str(tmp / "state"), FAKE_GIT_LOG=str(pushes),
                           FAKE_SSH_ROOT=str(remotes))
         socket.gethostname = lambda: "quiet-harbor-7.lan"
 
@@ -401,7 +404,7 @@ def main():
         gitconfig.write_text("[user]\n\tname = Will Mark\n")
         check(rules("the skill will mark the entry as applied"), ([], ["user"]), "a name made of ordinary words is a review item in a sentence")
         check(rules("ask Will Mark about it")[0], ["user"], "and blocks in its own spelling")
-        gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n" + transport)
+        gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n")
         # The private word list: whole words, any case, always a block. A list that cannot be read stops the check.
         words = tmp / "words.txt"
         words.write_text("# clients\nAcme Rockets\nzeppelin\nZürich Bank\n")
@@ -1523,6 +1526,14 @@ def main():
         check((user_rule.returncode, "another host than github.com" in user_rule.stdout), (1, True),
               "push: an alias whose rule for the user git connects as leads elsewhere is refused")
         check((out.returncode, "reached at ssh://github.com" in out.stdout, len(sent())), (0, True, 1), "push: an ssh alias that leads to github.com pushes")
+        # A command git would run in place of ssh: the check reads where plain ssh connects, so a push over ssh stops.
+        for name in ("GIT_SSH_COMMAND", "GIT_SSH"):
+            out = push("--entry", str(pending), **{name: str(tmp / "sshbin" / "ssh")})
+            check((out.returncode, f"{name} is set" in out.stdout, len(sent())), (1, True, 1), f"push: {name} stops a push over ssh, nothing is sent")
+        git(market, "config", "core.sshCommand", str(tmp / "sshbin" / "ssh"))
+        out = push("--entry", str(pending))
+        git(market, "config", "--unset", "core.sshCommand")
+        check((out.returncode, "core.sshCommand is set" in out.stdout, len(sent())), (1, True, 1), "push: so does core.sshCommand")
         pushes.unlink()
         asked = []
         real_run = fb.subprocess.run
