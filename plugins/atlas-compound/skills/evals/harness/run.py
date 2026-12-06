@@ -41,7 +41,7 @@ import compound_config as cc
 import suite as suites
 import versions as vs
 from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
-                    evidence, isolation, load_json, loads_skill, now, parse, succeeded, write_json)
+                    evidence, isolation, load_json, loads_skill, now, parse, public_id, succeeded, write_json)
 from versions import git
 
 # Ask the agent to load the skill and repeat the marker written into the version's copy of it
@@ -981,8 +981,9 @@ def execute(run, work, stop):
     plan = [key for key in old.get("plan", []) if key[0] not in run.agents] + run.plan
     for folder in ("raw/smoke", "raw/runs", "derived"):
         (run.out / folder).mkdir(parents=True, exist_ok=True)
-    update(run.out, run_id=run.out.name, scorer=run.spec["scorer"], status="running", complete=False,
-           started=old.get("started") or now(), ended=None, error=None, versions=recorded, baseline=run.baseline,
+    started = old.get("started") or now()
+    update(run.out, run_id=run.out.name, public_id=old.get("public_id") or public_id(started), scorer=run.spec["scorer"],
+           status="running", complete=False, started=started, ended=None, error=None, versions=recorded, baseline=run.baseline,
            primary=run.primary, agents=agents, cases=len(run.cases), plan=plan, planned=len(plan),
            cases_path=str(run.cases_path), disabled=run.off, work=str(run.work), counts=counts(run.out, plan),
            checkout=checkout,

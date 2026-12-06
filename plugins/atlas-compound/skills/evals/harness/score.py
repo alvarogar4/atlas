@@ -13,7 +13,6 @@ import math
 import os
 from pathlib import Path
 import random
-import re
 import shutil
 import signal
 import subprocess
@@ -513,19 +512,15 @@ def public_names(manifest, spec):
     """(case id → the name the summary gives it, suite, run id). A case keeps its id only when the
     cases file marks it `"private": false`; any other is `#<its place in the file>` (no id has a
     `#`), never a hash, which a short id's guess would match. The suite keeps its name only when
-    every case of the file is marked so; any other is `private`, and so is the suite's part of a
-    run id the harness made (`<date>-<time>-<suite>-<4 hex digits>`)."""
+    every case of the file is marked so; any other is `private`, and the run id is the run's
+    public_id, never its folder's name."""
     order = {c["id"]: i for i, c in enumerate(spec["cases"], 1)}
     shared = {c["id"] for c in spec["cases"] if c.get("private", True) is False}
     names = {case: case if case in shared else f"#{i}" for case, i in order.items()}
     public = bool(spec["cases"]) and len(shared) == len(spec["cases"])
-    suite, run_id = manifest.get("suite"), manifest["run_id"]
-    made = re.fullmatch(r"(\d{4}-\d\d-\d\d-\d{6})-(.+)-([0-9a-f]{4})", run_id)
-    if not public:
-        if made and made.group(2) == suite:
-            run_id = f"{made.group(1)}-private-{made.group(3)}"
-        suite = "private"
-    return names, suite, run_id
+    if public:
+        return names, manifest.get("suite"), manifest["run_id"]
+    return names, "private", manifest.get("public_id") or agents.public_id(manifest.get("started"))
 
 
 def summary(manifest, spec, rows, failed, comparisons, checks):
@@ -716,7 +711,8 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     status = "complete" if done else manifest.get("status") if manifest.get("status") in ("running", "interrupted") else "failed"
     # Counted from the results that stand, never from what the run once recorded.
     tallies = Counter(m["status"] for m in rows + failed if not m.get("synthetic"))
-    fields = dict(scored=now(), baseline=manifest["baseline"], primary=manifest["primary"], status=status, complete=done,
+    fields = dict(scored=now(), public_id=manifest.get("public_id") or agents.public_id(manifest.get("started")),
+                  baseline=manifest["baseline"], primary=manifest["primary"], status=status, complete=done,
                   counts=dict(tallies),
                   derived_rows=written,
                   ended=manifest.get("ended") or (now() if status != "running" else None),

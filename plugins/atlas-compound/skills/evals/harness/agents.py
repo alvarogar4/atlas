@@ -45,6 +45,14 @@ def now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def public_id(started=None):
+    """The id a summary of a private or mixed run is filed under: `<date>-<time>-private-<8 random
+    hex digits>`, from the run's start (`now()` form) and never from its folder's name. Made once
+    and kept in the run's manifest (`public_id`), so a resume or a new scoring files the same id."""
+    stamp = time.strptime(started, "%Y-%m-%dT%H:%M:%SZ") if started else time.gmtime()
+    return f"{time.strftime('%Y-%m-%d-%H%M%S', stamp)}-private-{os.urandom(4).hex()}"
+
+
 def agent_env(config, extra=None):
     """What an agent under test inherits: your environment without any Atlas key (they would name
     your folders or log the run) and without the variables that point git at another repository,

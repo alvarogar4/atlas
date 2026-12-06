@@ -1810,6 +1810,7 @@ def killed_run(tmp, base, env, cases, gate):
         check([gone(pid) for pid in children], [True, True], "killed run: its agents are stopped")
         check((agents.load_json(dead / "manifest.json")["status"], work.is_dir(), cases.exists()), ("running", True, False),
               "killed run: it is still marked running, and its work area and the hidden cases wait for the next start")
+        first_id = agents.load_json(dead / "manifest.json")["public_id"]
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -1839,7 +1840,8 @@ def killed_run(tmp, base, env, cases, gate):
     check((work.exists(), cases.is_file(), (dead / "hidden.json").exists(), sessions.exists()), (False, True, False, False),
           "killed run: credentials, work area and the Grok home with its sessions deleted, cases restored")
     after = agents.load_json(dead / "manifest.json")
-    check((after["status"], after["complete"], after["counts"]), ("complete", True, dict(ok=2)), "killed run: resumed and run to its end")
+    check((after["status"], after["complete"], after["counts"], after["public_id"]), ("complete", True, dict(ok=2), first_id),
+          "killed run: resumed and run to its end, under the public id it was given at its start")
     # A later start may add an agent: the plan grows and the earlier results stand.
     more = [*cmd[:cmd.index("--agents") + 1], "claude", *cmd[cmd.index("--agents") + 2:]]
     result = subprocess.run(more, cwd=tmp, env=env, capture_output=True, text=True)
@@ -1906,15 +1908,16 @@ def results_paths(tmp, repo, base, env):
     lines = lambda name: len((made / "derived" / name).read_text().splitlines())
     check((manifest["planned"], len(manifest["plan"]), manifest["derived_rows"]), (2, 2, dict(trials=2, pairs=lines("pairs.jsonl"))),
           "the manifest says how many trials were planned, and how many rows each derived file has")
-    public = made.name.replace("-berth-log-", "-private-")  # the suite's cases are private: so is its name
+    public = manifest["public_id"]  # the suite's cases are private: the summary is filed under the run's public id
     summary = repo / "plugins/pier-notes/.compound/evals/results" / f"{public}.json"
-    check((run.git(repo, "status", "--porcelain", "--untracked-files=all", "--", "plugins"), agents.load_json(summary)["run_id"]),
-          (f"?? plugins/pier-notes/.compound/evals/results/{public}.json", public),
-          "and the checkout shows one new file, the run's summary, left for the user to commit")
+    check((re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}-private-[0-9a-f]{8}", public) is not None, made.name in summary.read_text(),
+           run.git(repo, "status", "--porcelain", "--untracked-files=all", "--", "plugins"), agents.load_json(summary)["run_id"]),
+          (True, False, f"?? plugins/pier-notes/.compound/evals/results/{public}.json", public),
+          "and the checkout shows one new file, the run's summary under its public id, left for the user to commit")
     shutil.rmtree(repo / "plugins/pier-notes/.compound")
     result = subprocess.run(cmd + ["--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
-    check((result.returncode, result.stderr.count("Starting "), agents.load_json(made / "manifest.json")["counts"]),
-          (0, 2, dict(ok=2)), "--resume continues that run: only the smoke checks run again")
+    check((result.returncode, result.stderr.count("Starting "), agents.load_json(made / "manifest.json")["counts"], summary.is_file()),
+          (0, 2, dict(ok=2), True), "--resume continues that run: only the smoke checks run again, and the summary keeps its id")
     # No --agents: a private case is never sent to the three default agents; a resume keeps the agents the run named.
     bare = [a for i, a in enumerate(cmd) if a != "--agents" and cmd[i - 1] != "--agents"]
     before = set(root.iterdir())
@@ -1938,7 +1941,7 @@ def results_paths(tmp, repo, base, env):
     manifest = agents.load_json(made / "manifest.json")
     check((result.returncode, manifest["checkout"], manifest["complete"], set(root.iterdir()) == before,
            set((repo / "plugins/pier-notes/.compound").rglob("*")) != kept,
-           (fork / "plugins/pier-notes/.compound/evals/results" / f"{made.name.replace('-berth-log-', '-private-')}.json").is_file()),
+           (fork / "plugins/pier-notes/.compound/evals/results" / f"{manifest['public_id']}.json").is_file()),
           (0, str(fork), True, True, False, True),
           f"the fork's run and summary go to the fork, nothing to the first checkout: {result.stderr[-300:]}")
     result = subprocess.run(cmd + ["--repo", fork, "--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
@@ -2021,7 +2024,8 @@ def summary_checks(tmp, repo):
             report = score.finish(out, final=True)
         finally:
             config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\n")
-        return report, agents.load_json(out / "manifest.json"), folder / f"{name}.json"
+        manifest = agents.load_json(out / "manifest.json")
+        return report, manifest, folder / f"{name if set(case_ids) <= set(shared) else manifest['public_id']}.json"
 
     state = git_state(repo)
     # Fuzz: case texts and answers that hold a secret and a path; none of it reaches the summary.
@@ -2035,11 +2039,12 @@ def summary_checks(tmp, repo):
         check(set(data), {"format", "run_id", "date", "plugin", "suite", "harness", "status", "complete", "reps", "baseline",
                           "primary", "versions", "agents", "cases", "totals", "verdicts", "gates"}, "the summary has the fields it may have, no other")
         leaked = [bit for bit in (secret, path, str(tmp), "secret-place", "Read ", "notes.md", "yes,", "a" * 40, "b" * 40, "/ws", "/work",
-                                  "box-a", "tide-check", "no-trigger", "quaysecret", *PERSONAL) if bit in text]
+                                  "box-a", "tide-check", "no-trigger", "quaysecret", f"fuzz-{round_}", *PERSONAL) if bit in text + made.name]
         check(leaked, [], f"no case text, answer, path, commit, machine tag, host or user name, private case id or suite name in the summary "
                           f"(round {round_})")
-        check((data["suite"], sorted(data["cases"]), data["run_id"]), ("private", ["#1", "#2"], f"fuzz-{round_}"),
-              "cases not marked private: false by their place in the file, the suite as private")
+        check((data["suite"], sorted(data["cases"]), data["run_id"], re.fullmatch(r"2030-03-14-090000-private-[0-9a-f]{8}", data["run_id"]) is not None),
+              ("private", ["#1", "#2"], manifest["public_id"], True),
+              "cases not marked private: false by their place in the file, the suite as private, the run by its public id, never its folder's name")
         check((data["versions"], data["agents"]), (dict(old=dict(kind="ref", ref="origin/main"),
               new=dict(kind="path", dirty=True)), dict(claude=dict(cli="2.1.0", model="m-1"))), "the versions and agents, by name")
         check(data["cases"]["#1"]["claude"]["new"], dict(trials=1, passed=1, pass_rate=1.0, scores={}), "per case: the pass rate")
@@ -2049,14 +2054,19 @@ def summary_checks(tmp, repo):
                "commit it with the change" in report, str(tmp) in report, manifest["summary"]),
               (True, True, False, str(made)), "the report names the file inside the checkout, with no absolute path; the manifest by its path")
     check(git_state(repo), state, "nothing was committed or staged: the user commits the summary")
-    # A run id the harness made holds the suite: its part becomes `private` in the summary and its file name.
+    # A run id the harness made holds the suite: the summary and its file name carry the public id instead.
     stamp = "2030-03-14-090000-quaysecret-ab12"
     report, manifest, made = run_with(stamp, ["tide-check", "quay-secret-case"], ["plain", "plain"], "yes", answers=dict(new="no"))
-    data = json.loads(folder.joinpath("2030-03-14-090000-private-ab12.json").read_text())
-    check((made.exists(), data["run_id"], data["suite"], [sorted(v["flips"]) for v in data["verdicts"]],
-           [bit for bit in ("tide-check", "quay") if bit in json.dumps(data)]),
-          (False, "2030-03-14-090000-private-ab12", "private", [["#1", "#2"]], []),
+    data = json.loads(made.read_text())
+    check((folder.joinpath(f"{stamp}.json").exists(), data["run_id"], data["suite"], [sorted(v["flips"]) for v in data["verdicts"]],
+           [bit for bit in ("tide-check", "quay", "ab12") if bit in json.dumps(data) + made.name]),
+          (False, manifest["public_id"], "private", [["#1", "#2"]], []),
           "a private suite's name leaves the run id and the file name; a flipped case is named by its place too")
+    # Scored again: the same public id, the same file, no other.
+    files = sorted(p.name for p in folder.iterdir())
+    score.finish(tmp / "summaries" / stamp)
+    check((agents.load_json(tmp / "summaries" / stamp / "manifest.json")["public_id"], sorted(p.name for p in folder.iterdir()), made.is_file()),
+          (manifest["public_id"], files, True), "a new scoring files the summary under the same public id")
     # A suite whose every case says `"private": false` keeps its names; a mixed one keeps only the shared ids.
     report, manifest, made = run_with("shared", ["tide-check", "no-trigger"], ["plain", "plain"], "yes", shared=("tide-check", "no-trigger"))
     data = json.loads(made.read_text())
