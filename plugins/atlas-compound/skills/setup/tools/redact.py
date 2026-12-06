@@ -18,10 +18,10 @@ WORDS = (r"(?:key|token|secret|password|passwd|pass|auth|credential|cookie|sessi
 # What a rule left in place of a value: no later rule, and no second pass, takes it for a value.
 MARKED = r"\[redacted\]"
 # A value: a string in quotes (triple quotes, a prefix as in r'...', a template literal, a quote
-# escaped inside a shell string), or one word.
+# escaped inside a shell string; one that does not close runs to the end of its line), or one word.
 VALUE = (r"(?!" + MARKED + r")(?:[rRbBuUfF]{1,2}(?=\\?[\"'])|(?=`))?(?:"
          r'"""[^\n]*?(?:"""|(?=\n)|\Z)|' + r"'''[^\n]*?(?:'''|(?=\n)|\Z)|" + r'\\"\\"\\"[^\n]*?(?:\\"\\"\\"|(?=\n)|\Z)|'
-         + r"""`[^`\n]*`?|\\?"(?:[^"\\\n]|\\[^"])*\\?"|\\?'[^'\n]*\\?'|[^\s"'\\;&|)]+)""")
+         + r"""`[^`\n]*`?|\\?"(?:[^"\\\n]|\\[^"])*(?:\\?"|(?=\n)|\Z)|\\?'[^'\n]*(?:\\?'|(?=\n)|\Z)|[^\s"'\\;&|)]+)""")
 
 
 def mixed(text: str) -> bool:
@@ -44,16 +44,27 @@ def opaque(text: str) -> bool:
 # No rule may go quadratic on a long run of word characters: a name or a scheme is bounded in
 # length, or can only start where its run starts.
 RULES = (
-    ("private key block", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", MARK, None),
+    ("private key block", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)",
+     MARK, None),
     ("user part of a URL", r"\b([A-Za-z][A-Za-z0-9+.-]{0,20}://)[^\s/?#@\"'<>]+@", r"\1" + MARK + "@", None),
     ("secret key in a code literal", r"(?i)([{,]\s*(?:\\?[\"'`])?[\w.-]*?" + WORDS + r"[\w.-]{0,40}(?:\\?[\"'`])?\s*:\s*)" + VALUE,
      r"\1" + MARK, None),
     ("-p password", r"((?<![\w-])-p(?:[ \t]+(?!-))?)" + VALUE, r"\1" + MARK,
-     r"\b(?:mysql\w{0,12}|mariadb(?:-\w{1,12})?|sshpass)\b|\bdocker[ \t]+login\b"),
+     r"\b(?:mysql\w{0,12}|mariadb(?:-\w{1,12})?|sshpass|mongo(?:sh|dump|restore|export|import)?)\b|\b(?:docker|az)[ \t]+login\b"),
+    ("-a, -P or -w password", r"((?<![\w-])-[aPw](?:[ \t]+(?!-))?)" + VALUE, r"\1" + MARK,
+     r"\b(?:redis-cli|sqlcmd|zip|ldap(?:search|add|modify|delete|passwd|whoami|compare|modrdn))\b"),
     ("aws configure set", r"(\bconfigure[ \t]+set[ \t]+\S{1,80}[ \t]+)" + VALUE, r"\1" + MARK, r"\baws\b"),
     ("gh secret set body", r"((?<![\w-])(?:--body(?:=|[ \t]+)|-b[ \t]*))" + VALUE, r"\1" + MARK, r"\bgh[ \t]+secret[ \t]+set\b"),
     ("machine login password", r"\b(machine\s+\S{1,200}\s+login\s+)\S{1,200}(\s+password\s+)(?!" + MARKED + r")[^\s\"']+",
      r"\1" + MARK + r"\2" + MARK, None),
+    ("SQL password", r"(?i)((?<![\"'\w])(?:password|identified[ \t]+by)(?:[ \t]+|[ \t]*\([ \t]*))(?:'[^'\n]*'|\"[^\"\n]*\")",
+     r"\1" + MARK, None),
+    ("secret on standard input", r"(<<<[ \t]*)(?![\"']?\$)" + VALUE, r"\1" + MARK,
+     r"--password-stdin|--with-token|\bgh[ \t]+secret[ \t]+set\b|\bchpasswd\b"),
+    ("secret piped to a login", r"(\b(?:echo|printf)[ \t]+)(?![\"']?\$)" + VALUE
+     + r"(?=[ \t]*\|[^|\n]*(?:--password-stdin|--with-token|\bsudo\b[^|\n]*[ \t]-S\b|\bchpasswd\b))", r"\1" + MARK, None),
+    ("set with a secret name", r"(?i)(\b(?:setx|set[ \t]+-[A-Za-z]{1,3}|config[ \t]+set)[ \t]+[\w./:@-]{0,80}" + WORDS
+     + r"[\w.-]{0,40}[ \t]+)(?![-<])" + VALUE, r"\1" + MARK, None),
     ("authorization or cookie header", r"(?i)\b((?:proxy-)?authorization|(?:set-)?cookie)(\\?[\"']?\s*[:=]\s*\\?[\"']?)[^\"'\n]+",
      r"\1\2" + MARK, None),
     ("bearer value", r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}", r"\1" + MARK, None),
@@ -63,19 +74,23 @@ RULES = (
     # A cluster holds only curl's flags that take no value: `-XPUT` is a method.
     ("proxy user or certificate of curl", r"((?<![\w-])(?:-[fsSLkvIiNORGgjJlqZnpaBMV0-46#]{0,8}[UE](?:[ \t]|\\\n)*"
      r"|--(?:proxy-user|cert)(?:=|(?:[ \t]|\\\n)+)))" + VALUE, r"\1" + MARK, r"\bcurl\b"),
-    ("flag with a secret name", r"(?i)(?<![\w-])(--?[\w-]{0,40}" + WORDS + r"[\w-]{0,40}\s+)(?!-)" + VALUE, r"\1" + MARK, None),
+    ("flag with a secret name", r"(?i)(?<![\w-])(--?[\w-]{0,40}" + WORDS + r"[\w-]{0,40}\s+)(?![-<])" + VALUE, r"\1" + MARK, None),
     ("value with a secret name", r"(?i)(?<![\w.-])([\w.-]*?" + WORDS + r"[\w.-]{0,40}(?:\\?[\"'])?\s*[:=]\s*)" + VALUE, r"\1" + MARK, None),
+    ("password in a sentence", r"(?i)(\b(?:password|passphrase|passwd)[ \t]+(?:is|was)[ \t]+)(?![-<$])" + VALUE, r"\1" + MARK, None),
     ("GitHub token", r"\bgh[pousr]_[A-Za-z0-9]{20,}", MARK, None),
     ("GitHub fine-grained token", r"\bgithub_pat_[A-Za-z0-9_]{20,}", MARK, None),
     ("sk- key", r"\bsk-[A-Za-z0-9_-]{16,}", MARK, None),
     ("Slack token", r"\bxox[abprs]-[A-Za-z0-9-]{10,}", MARK, None),
     ("Slack webhook", r"(?i)(hooks\.slack(?:-gov)?\.com/services/)[^\s\"'<>|;&)]+", r"\1" + MARK, None),
+    ("Discord webhook", r"(?i)(discord(?:app)?\.com/api/webhooks/\d+/)[^\s\"'<>|;&)]+", r"\1" + MARK, None),
     ("Telegram bot token", r"(/bot|(?<![\w:/-])bot|(?<![\w:-]))\d{5,12}:[\w-]{30,}", r"\1" + MARK, None),
     ("AWS access key id", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", MARK, None),
     ("GitLab token", r"\bglpat-[\w-]{20,}", MARK, None),
     ("Google API key", r"\bAIza[\w-]{35}", MARK, None),
     ("Hugging Face token", r"\bhf_[A-Za-z0-9]{30,}", MARK, None),
     ("Stripe key", r"\b[rsp]k_(?:live|test)_[A-Za-z0-9]{16,}", MARK, None),
+    ("Vault token", r"\bhv[sbr]\.[A-Za-z0-9_-]{24,}", MARK, None),
+    ("crates.io token", r"\bcio[A-Za-z0-9]{32}\b", MARK, None),
     ("JSON web token", r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]*", MARK, None),
     # The net.
     ("query-string value", r"([?&][^\s=&?#\"'<>]{1,80}=)(?!" + MARKED + r")[^\s&#\"'<>]+", r"\1" + MARK, None),
