@@ -49,6 +49,7 @@ scripts/check-brain-contract.sh
 scripts/check-style.sh
 plugins/atlas-writing/skills/humanizer/tools/lint.sh --self-check
 plugins/atlas-writing/skills/translator/tools/check.sh --self-check
+(cd plugins/atlas-agents/skills/agents/tools && bun test)
 ```
 
 Bump `version` in the `plugin.json` of every plugin you changed: an unchanged version reaches nobody. The version lives only there, never in the catalog.

@@ -18,16 +18,28 @@ function codexConfig(key) {
   } catch { return null; }
 }
 
+// The MCP servers your Codex config turns on (plugins and apps are switched off as a whole).
+function codexServers(cwd) {
+  const r = spawnSync("codex", ["--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"], { cwd, encoding: "utf8", timeout: 30000 });
+  let names;
+  try { names = JSON.parse(r.stdout).filter((s) => s.enabled).map((s) => s.name); } catch { throw new Error("could not list Codex's MCP servers to turn them off"); }
+  const odd = names.find((n) => !/^[\w-]+$/.test(n)); // -c takes bare keys only
+  if (odd) throw new Error(`cannot turn off Codex MCP server ${JSON.stringify(odd)} for a read-only run`);
+  return names;
+}
+
 // r: { prompt, promptFile, outFile, schema, schemaFile, write, model, effort, resume, native, target }
 export const AGENTS = {
   codex: {
     command(r) {
       const common = ["--json", "--skip-git-repo-check", "-o", r.outFile];
-      if (r.model) common.push("-m", r.model);
+      if (r.model) common.push("-m", r.model, ...(r.native ? ["-c", `review_model="${r.model}"`] : []));
       if (r.effort) common.push("-c", `model_reasoning_effort="${r.effort}"`);
+      // Read-only also turns off exec-policy rules, plugins, apps and MCP servers: each can act outside the sandbox.
       const access = r.write
         ? ["--dangerously-bypass-approvals-and-sandbox"]
-        : ["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"'];
+        : ["--ignore-rules", "--disable", "plugins", "--disable", "apps", "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
+          ...codexServers(r.cwd).flatMap((n) => ["-c", `mcp_servers.${n}.enabled=false`])];
       if (r.native) {
         const target = r.target.mode === "branch" ? ["--base", r.target.base] : ["--uncommitted"];
         return { args: ["exec", "review", ...target, ...common, ...access] };
@@ -37,16 +49,19 @@ export const AGENTS = {
       return { args: [...head, ...common, ...schema, ...access, "-"], stdin: r.prompt };
     },
     parse(out, r) {
-      let sessionId = null, text = "", error = null, lastError = null;
+      let sessionId = null, text = "", error = null, lastError = null, completed = false;
       for (const line of out.split("\n")) {
         const e = json(line);
         if (e?.type === "thread.started") sessionId = e.thread_id;
         else if (e?.type === "item.completed" && e.item?.type === "agent_message") text = e.item.text;
+        else if (e?.type === "turn.completed") completed = true;
         else if (e?.type === "turn.failed") error = e.error?.message || "turn failed";
         else if (e?.type === "error") lastError = e.message;
       }
       try { text = fs.readFileSync(r.outFile, "utf8").trim() || text; } catch {}
-      return { text, sessionId, model: r.model || codexConfig("model"), effort: r.effort || codexConfig("model_reasoning_effort"), error, detail: lastError };
+      if (!error && !completed) error = "the turn did not complete";
+      const configModel = (r.native && codexConfig("review_model")) || codexConfig("model");
+      return { text, sessionId, configModel, configEffort: codexConfig("model_reasoning_effort"), error, detail: lastError };
     },
     resume: (id) => `codex resume ${id}`,
     login: () => lines(run("codex", ["login", "status"])),
@@ -67,14 +82,15 @@ export const AGENTS = {
       if (r.effort) a.push("--effort", r.effort);
       if (r.schema) a.push("--json-schema", r.schema);
       if (r.resume) a.push("--resume", r.resume);
-      a.push(...(r.write ? ["--dangerously-skip-permissions"] : ["--tools", "Read,Grep,Glob", "--strict-mcp-config"]));
+      // Read-only: read tools only, no MCP servers, and no hooks (print mode runs the project's hooks otherwise).
+      a.push(...(r.write ? ["--dangerously-skip-permissions"] : ["--tools", "Read,Grep,Glob", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}']));
       return { args: a, stdin: r.prompt };
     },
-    parse(out, r) {
+    parse(out) {
       const j = json(out) ?? {};
       const failed = j.is_error || (j.subtype && j.subtype !== "success");
       const text = j.structured_output ? JSON.stringify(j.structured_output) : (j.result ?? "");
-      return { text, sessionId: j.session_id, model: firstKey(j.modelUsage) || r.model, effort: r.effort, error: failed ? (j.result || j.subtype) : null };
+      return { text, sessionId: j.session_id, model: firstKey(j.modelUsage), error: failed ? (j.result || j.subtype) : null };
     },
     resume: (id) => `claude --resume ${id}`,
     login() {
@@ -87,7 +103,7 @@ export const AGENTS = {
 
   grok: {
     command(r) {
-      const a = ["--prompt-file", r.promptFile, "--output-format", "json", "--no-subagents", "--always-approve"];
+      const a = ["--prompt-file", r.promptFile, "--verbatim", "--output-format", "json", "--no-subagents", "--always-approve"];
       if (r.model) a.push("-m", r.model);
       if (r.effort) a.push("--reasoning-effort", r.effort);
       if (r.schema) a.push("--json-schema", r.schema);
@@ -97,11 +113,11 @@ export const AGENTS = {
         "--deny", "Bash", "--deny", "Edit", "--deny", "Write", "--deny", "MCPTool", "--disable-web-search");
       return { args: a };
     },
-    parse(out, r) {
+    parse(out) {
       const j = json(out) ?? {};
-      const error = j.stopReason && j.stopReason !== "end_turn" ? `stopped: ${j.stopReason}` : (j.error ?? null);
+      const error = j.type === "error" ? (j.message || "error") : j.stopReason && j.stopReason !== "end_turn" ? `stopped: ${j.stopReason}` : (j.error ?? null);
       const text = j.structured ? JSON.stringify(j.structured) : (j.text ?? "");
-      return { text, sessionId: j.sessionId, model: firstKey(j.modelUsage) || r.model, effort: r.effort, error };
+      return { text, sessionId: j.sessionId, model: firstKey(j.modelUsage), error };
     },
     resume: (id) => `grok --resume ${id}`,
     login: () => null,
@@ -116,14 +132,17 @@ export const AGENTS = {
       if (r.effort) a.push("--effort", r.effort);
       if (r.schemaFile) a.push("--json-schema", r.schemaFile);
       if (r.resume) a.push("--conversation", r.resume);
-      // Plan mode answers and reads but does not change the workspace.
-      a.push(...(r.write ? ["--dangerously-skip-permissions"] : ["--mode", "plan"]), `-p=${r.prompt}`);
+      // Read-only is plan mode in the sandbox: it answers and reads, and does not change the workspace. Plan
+      // mode needs slash expansion on, so a prompt never starts with "/" (the launcher sees to it).
+      a.push(...(r.write ? ["--dangerously-skip-permissions", "--disable-slash-commands"] : ["--mode", "plan", "--sandbox"]));
+      if (Buffer.byteLength(r.prompt) > 120 * 1024) throw new Error("the prompt is over 120 KiB, more than agy takes in one argument");
+      a.push(`-p=${r.prompt}`);
       return { args: a };
     },
-    parse(out, r) {
+    parse(out) {
       const j = json(out) ?? {};
-      const error = j.status && j.status !== "SUCCESS" ? (j.error || j.status) : null;
-      return { text: (j.response ?? "").trim(), sessionId: j.conversation_id || null, model: r.model, effort: r.effort, error };
+      const error = j.status !== "SUCCESS" ? (j.error || j.status || "no result") : null;
+      return { text: (j.response ?? "").trim(), sessionId: j.conversation_id || null, error };
     },
     resume: (id) => `agy --conversation ${id}`,
     login() { const r = run("agy", ["usage"]); return r.error ? null : r.status === 0 ? "logged in" : lines(r); },

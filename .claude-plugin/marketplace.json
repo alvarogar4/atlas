@@ -33,7 +33,7 @@
     {
       "name": "atlas-agents",
       "source": "./plugins/atlas-agents",
-      "description": "Reviews, adversarial reviews and tasks on another coding agent (Codex, Claude Code, Grok, Antigravity), from any of them, in parallel and in the background."
+      "description": "Reviews, adversarial reviews and tasks on another coding agent (Codex, Claude Code, Grok, agy), from any of them, in parallel and in the background."
     }
   ],
   "renames": {

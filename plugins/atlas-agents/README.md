@@ -1,12 +1,12 @@
 # atlas-agents
 
-Lets any coding agent call another one: Codex, Claude Code, Grok and Antigravity (`agy`) can each drive or be driven. You ask for a review, an adversarial review or a task, on one agent or several at once, and get each result back with the model, effort and session it used.
+Lets one coding agent call another. Codex, Claude Code, Grok and Antigravity (`agy`) can each run a review, an adversarial review or a task on any of the others, on one agent or several at once, and get each result back with the model, the session and the reason when it failed.
 
 ## Skills
 
 | Skill | What it does | Example request |
 | --- | --- | --- |
-| `agents` | Runs reviews and tasks on other agents in the background, tracks them as jobs, and reports model, effort, session and failures | "Have Codex and Claude review the branch, one pass on data loss and one on permissions" |
+| `agents` | Runs reviews and tasks on other agents as background jobs, then waits for, reads or cancels them | "Have Codex and Claude review the branch, one pass on data loss and one on permissions" |
 
 ## Install
 
@@ -14,18 +14,22 @@ Lets any coding agent call another one: Codex, Claude Code, Grok and Antigravity
 claude plugin install atlas-agents --marketplace alvarogar4/atlas
 ```
 
+This adds the Atlas marketplace first when you have not added it yet. Inside a session, once it is added: `/plugin install atlas-agents@atlas-marketplace`. In another agent: `bunx skills add alvarogar4/atlas --skill agents -a <agent>`.
+
 You need [Bun](https://bun.sh) and the CLI of each agent you want to call, logged in. `setup` checks them.
 
 ## How it runs
 
-Each call starts the agent's own CLI headless (`codex exec`, `claude -p`, `grok`, `agy -p`) as one job, and the job ends with the answer or at its time limit (90 minutes unless you pass `--timeout`). No server stays up between calls, and every call runs the agent version that is installed at that moment. A run that fails, runs out of quota, returns nothing or breaks the findings format comes back as `FAILED` with the reason.
+Each call starts the agent's own CLI headless (`codex exec`, `claude -p`, `grok`, `agy -p`) as a job. The job ends with the answer, at its time limit or on cancel, and stops the agent's whole process group when it does. No server stays up between calls, and each call runs the agent version installed at that moment. A run that fails, runs out of quota, returns nothing or breaks the findings format comes back as `FAILED` with the reason.
 
-Reviews and tasks without `--write` run read-only: Codex in its read-only sandbox, Claude Code with read tools only, Grok with its read tools and deny rules, agy in plan mode. A task with `--write` runs with full access and no permission prompts.
+Without `--write`, each agent runs with the read-only settings its CLI offers: Codex in its read-only sandbox with exec-policy rules, plugins, apps and MCP servers off; Claude Code with Read, Grep and Glob, no MCP servers and hooks off; Grok with its read tools and deny rules; agy in plan mode in its sandbox. Settings an agent loads on its own, such as managed policies, Grok's hooks or agy's allow rules, still apply. With `--write`, the agent gets full access and no permission prompts.
 
-Jobs live in `~/.local/state/atlas-agents/` (or `$XDG_STATE_HOME`), one folder per repository: the prompt, the agent's output and a JSON record per job.
+Jobs live in `~/.local/state/atlas-agents/`, one folder per repository: the prompt, the agent's output and a JSON record per job. Each new job clears finished jobs older than a day beyond the newest 50.
 
-## Configuration
+## Works best with
 
-Optional defaults per agent and use, in `~/.config/atlas/.env` or the environment: `ATLAS_AGENTS_<AGENT>_<REVIEW|TASK>_MODEL` and `ATLAS_AGENTS_<AGENT>_<REVIEW|TASK>_EFFORT`, for example `ATLAS_AGENTS_CODEX_REVIEW_EFFORT=high`. Unset, each agent uses its own config.
+Nothing else from Atlas. It calls the agents you have installed.
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
+
+Configuration: https://github.com/alvarogar4/atlas#configuration
