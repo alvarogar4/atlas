@@ -4,12 +4,11 @@
 //
 // A regex search in JavaScriptCore has a budget, and a search past it ends as if nothing matched (one
 // match some tens of thousands of characters long is enough). So no rule ever sees more than WINDOW
-// characters at once. A text longer than SCAN goes through each rule in turn, in windows that
-// overlap by SCAN, and a window starts no later than a word (a run without spaces) the window before
-// it cut: a match up to SCAN characters long with what the rule looks at around it, and a word up to
-// WINDOW characters long, come out as from one pass over the whole text. A match that fills a whole
-// window goes on past it: the rest of its line goes too, or, for a rule with `until` (a private key
-// block), the text through `until`.
+// characters at once. A text longer than SCAN goes through each rule in turn, as one pass over it
+// would, in windows that overlap by SCAN: a match is taken from a window that holds it whole, and a
+// window starts no later than a word (a run without spaces) the window before it cut. A match that
+// fills a whole window goes on past it: the rest of its line goes too, or, for a rule with `until`
+// (a private key block), the text through `until`.
 import { readFileSync } from "node:fs";
 
 export const MARK = "[redacted]";
@@ -241,9 +240,9 @@ function compile(block: Map<string, string>, pattern: string): Rule {
         const at = lo + m.index;
         const to = at + m[0].length;
         if (to === hi && !end && at > p) {
-          // It reaches the end of the window: the next window starts with it.
-          p = at;
-          return out + buf.slice(done, at);
+          // It reaches the end of the window: the next window starts with it, or before it.
+          p = Math.max(done, Math.min(at, resume(p, hi)));
+          return out + buf.slice(done, p);
         }
         const swapped = swap(m, at, from ?? Infinity);
         out += buf.slice(done, at) + (swapped ?? m[0]);

@@ -192,6 +192,17 @@ describe("long text", () => {
     }
   });
 
+  test("a quoted SQL password goes whole when a window ends inside it", () => {
+    const words = (n: number) => "word ".repeat(Math.ceil(n / 5)).slice(0, n);
+    for (const inside of [100, 1000, 3000, 4000]) {
+      const sql = `ALTER USER bob PASSWORD 'xx${words(inside)}identified by "abc"`;
+      for (const edge of [2 * SCAN, 3 * SCAN]) {
+        const text = `${words(edge - sql.length)}${sql} ${SECRET} more'\n${words(5000)}`;
+        expect([inside, edge, redact(text).includes(SECRET), noNet(text).includes(SECRET)]).toEqual([inside, edge, false, false]);
+      }
+    }
+  });
+
   test("a credential planted anywhere in a long text goes, as it goes from the credential alone", () => {
     const fillers = [filler, (n: number) => "word ".repeat(n / 5), (n: number) => ".".repeat(n), (n: number) => "note\n".repeat(n / 5)];
     const planted = [...FORMS.map(([, text, secret]) => [text, secret]), ...COMMAND_SECRETS.filter(([, secret]) => secret.length > 4)];
