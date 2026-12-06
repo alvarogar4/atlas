@@ -62,7 +62,7 @@ Stop at the cause. Do not propose the change and do not name the file to edit: `
 Make a temporary folder outside every repository (`mktemp -d`) and write two files in it:
 
 - `issue.md` from `{SKILL_DIR}/templates/issue.md`: the problem as a generic pattern, in the first person, for a reader who knows nothing about the user or the session.
-- `entry.md` from `{SKILL_DIR}/templates/entry.md`: everything from steps 3 and 4. Keep the line `- Working folder:` as the template writes it; the tool reads it.
+- `entry.md` from `{SKILL_DIR}/templates/entry.md`: everything from steps 3 and 4.
 
 Write the title as one line that names the component and the behavior ("tidy-notes drops nested bullets when it sorts"). It names no person, client or project.
 
@@ -75,7 +75,6 @@ Run the whole check without creating anything:
 ```
 
 - A line `NOT SAVED:` with a list under `blocked`: each item is something that must not leave the computer. Rewrite the sentence as the generic pattern and run the check again. There is no flag that lets a blocked item through.
-- A list under `check these`: words this machine knows (a folder of the working path, the machine's name) that may or may not be private here. Judge each one. Keep it only when it names nothing private.
 - `NOT SAVED: dry run:` with no GitHub remote: no issue can be created in that checkout, so the feedback cannot be saved there. Say so and stop.
 - An error about the target or the config: follow what it says and stop. Nothing is saved: say so, and say that the two files are still in the temporary folder.
 
@@ -91,7 +90,7 @@ Show the user the title, the body, and the repository the dry run named. Then sa
 
 - `saved:` with the issue link and the entry path: both halves exist. Go to step 8.
 - `NOT SAVED: waiting for the user's OK`: the repository is not private, or its visibility could not be read. The private entry is already on disk as a draft. Above the message the tool prints the repository, the title and the body exactly as they would be sent, the entry's marker line included, and the message ends with a code that stands for exactly that. Show the user what it printed and ask whether this text may be posted there. **Stop and wait.** After their OK, run `{TOOL} save --resume <entry> --public-ok <code>`.
-  - Another wording: write the new body to `<folder>/issue.md`, read it against `{SKILL_DIR}/reference/privacy.md` as in step 6, then run `{TOOL} save --resume <entry> --title "<title>" --body-file <folder>/issue.md`, without a code. Do not repeat the dry run: it would only find the draft. The tool runs its check on the new text. A list under `blocked` means the draft is unchanged: rewrite and run the command again. Otherwise the draft now holds the new text, and the tool answers with the `check these` items, if any, and a new code. Judge the items and show the user the new title and body. **Stop and wait.** Only after their OK to that text, run `--resume` with the new code. A code for an earlier text posts nothing.
+  - Another wording: write the new body to `<folder>/issue.md`, read it against `{SKILL_DIR}/reference/privacy.md` as in step 6, then run `{TOOL} save --resume <entry> --title "<title>" --body-file <folder>/issue.md`, without a code. Do not repeat the dry run: it would only find the draft. The tool runs its check on the new text. A list under `blocked` means the draft is unchanged: rewrite and run the command again. Otherwise the draft now holds the new text, and the tool answers with a new code. Show the user the new title and body. **Stop and wait.** Only after their OK to that text, run `--resume` with the new code. A code for an earlier text posts nothing.
   - No: leave the draft as it is, or close it with `{TOOL} mark <entry> --dismissed --reason "<why>"`.
 - Any other `NOT SAVED:`: the feedback is not saved. Tell the user so in the first line of your answer, with the reason the tool gave and what is left behind:
 
@@ -100,21 +99,17 @@ Show the user the title, the body, and the repository the dry run named. Then sa
 | The text holds things that must not leave | Nothing | Rewrite, then step 6 again |
 | The private entry could not be written | Nothing | Fix the folder the message names, then save again |
 | No GitHub remote, `gh` not installed or not logged in, the issue could not be created | A draft entry, with the issue text inside it | `{TOOL} save --resume <entry>` once the cause is fixed |
-| `gh` did not answer in time, or not with the address of the new issue | A draft entry, and perhaps an issue without its link | `{TOOL} save --resume <entry>`: it looks for the issue by its id before it creates one |
-| GitHub did not say whether an issue with this id exists | The draft, unchanged. No issue was created, so that there are never two | `{TOOL} save --resume <entry>` once GitHub answers |
-| The issue could not be confirmed, or `gh` answered with an issue of another repository | The draft, without a link, and perhaps the issue | `{TOOL} save --resume <entry>` |
-| An issue already carries this id with another text | The draft, unchanged. The issue is what was posted | `{TOOL} save --resume <entry>` without `--title` and `--body-file` links it as it is. Another wording is a change on GitHub: see the rule under this table |
-| Several issues carry this id, or someone else filed the one that does | The draft, unchanged | Look at the issues the tool names (`gh issue view`, read-only) and tell the user what you found. An issue that is not this entry's has to lose its marker line (`<!-- atlas-compound-feedback: <id> -->`) on GitHub before `{TOOL} save --resume <entry>`: closing it is not enough, because closed issues are searched too. That is a change on GitHub: see the rule under this table |
-| The entry was written for another repository than the checkout's origin now names | The draft, unchanged | Tell the user. Nothing is sent until origin points back, or the feedback is saved again for the new repository |
+| `gh` did not answer in time, or not with the address of a new issue of that repository | A draft entry, and perhaps an issue without its link | `{TOOL} save --resume <entry>`: it looks for the issue by its id before it creates one |
+| GitHub did not say whether an issue with this id exists | The draft, unchanged. No issue was created | `{TOOL} save --resume <entry>` once GitHub answers |
 | Interrupted, or the tool failed | What the message names | `{TOOL} save --resume <entry>` when it names a draft |
 | An entry with this title was already written today | The earlier entry | `--resume` it when it is a draft. A different problem needs a different title |
 
-Never run `save` a second time with the same texts to get past a failure: use `--resume`, so that one problem never gets two issues. One rare case still makes two: GitHub creates the issue, its answer never arrives, and more than 30 newer issues are filed in that repository before its search shows the first one, so `--resume` finds nothing and creates a second issue, which the entry then links. `status` then shows the first one as an open issue without an entry here: propose to close it as a duplicate of the issue the entry links, under the rule below.
+Never run `save` a second time with the same texts to get past a failure: use `--resume`, which looks for the issue by the entry's id before it creates one, and links an issue it finds with the text that issue was posted with.
 
 **Recovery is read-only.** Reading an issue (`gh issue view`, `gh issue list`) is fine. Never close or edit an issue on your own, in any recovery above.
 
-- To close one, show the user the exact command, with the host, the repository and the issue number, for example `GH_HOST=github.com gh issue close <number> -R <owner/name> --reason "not planned" --comment "Duplicate of #<n>"`, and ask. **Stop and wait.** Run it only after the user's yes to that command.
-- To change its text (a new wording, or a body without its marker line), never run `gh issue edit` yourself: write the text to a file and run `{TOOL} edit-issue --entry <entry> --issue <number> --body-file <file> [--title "<title>"]`. It checks the text (a list under `blocked`: rewrite and run it again), prints the repository, the issue and the text exactly as they would be sent, and ends with `NOT EDITED: waiting for the user's OK` and a code. Show the user what it printed. **Stop and wait.** After their yes, run the same command with `--public-ok <code>`: it sends the text it checked, and a file that changed since then gets a new code and sends nothing. On the issue the entry links, the tool adds the entry's marker line itself and updates the entry's copy of the text, so a later `save --resume` still finds the issue. To reword a draft's issue, link it first with `{TOOL} save --resume <entry>`.
+- To close one, show the user the exact command, with the repository and the issue number, for example `gh issue close <number> -R <owner/name> --reason "not planned" --comment "Duplicate of #<n>"`, and ask. **Stop and wait.** Run it only after the user's yes to that command.
+- To change its text, never run `gh issue edit` yourself: write the text to a file and run `{TOOL} edit-issue --entry <entry> --issue <number> --body-file <file> [--title "<title>"]`. It checks the text (a list under `blocked`: rewrite and run it again), prints the repository, the issue and the text exactly as they would be sent, and ends with `NOT EDITED: waiting for the user's OK` and a code. Show the user what it printed. **Stop and wait.** After their yes, run the same command with `--public-ok <code>`: it sends the text it checked, and a file that changed since then gets a new code and sends nothing. On the issue the entry links, the tool adds the entry's marker line itself and updates the entry's copy of the text, so a later `save --resume` still finds the issue. To reword a draft's issue, link it first with `{TOOL} save --resume <entry>`.
 
 Remove the temporary folder (`rm -r <folder>`) once you leave a draft for later: the draft holds both texts, and a later rewording starts from a new file. Keep it while the user may still answer in this conversation, and keep it when nothing was written: it then holds the only copy, so tell the user its path.
 
