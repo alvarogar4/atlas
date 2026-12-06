@@ -15,7 +15,7 @@ sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/tools/compound_config.py"
 Explain the log in these two lines, then ask:
 
 - It records, in files on this computer, that a session started and ended, each prompt and each tool call: which tool, whether it worked, how long it took and its arguments (a shell command, a file's path, a search pattern, the start of an error), each piece cut short and with every credential replaced by `[redacted]`; with a notes folder configured, also the phrases searched in it and the paths of the notes read.
-- It never records a tool's output, a file's content, an environment value or the transcript, and nothing is uploaded.
+- It never records a tool's output, a file's content or the transcript, and nothing is uploaded. It is private like your shell history, and stays on this computer.
 
 ## Process
 
@@ -34,7 +34,7 @@ Explain the log in these two lines, then ask:
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off: the key is removed
 ```
 
-Before you turn it on, check that the config names the Python the hook runs: `ATLAS_COMPOUND_PYTHON`, the path of a Python 3.13 interpreter. The hook starts that interpreter by its path. When `{CONFIG} show` lists no `python`, or a `python_problem`, record one as step 5 of `workflows/setup.md` does: `{CONFIG} find-python`, then `{CONFIG} set ATLAS_COMPOUND_PYTHON <the path it printed>` after a yes, and `uv python install 3.13` first, after a yes, when it prints `NO PYTHON 3.13`. **Stop and wait.** Without it the log stays off, unless the native hook of step 4 is built, which needs no Python.
+Before you turn it on, check that the config names the Python the hook runs: `ATLAS_COMPOUND_PYTHON`, the path of a Python 3.13 interpreter. The hook starts that interpreter by its path. When `{CONFIG} show` lists no `python`, or a `python_problem`, record one as step 5 of `workflows/setup.md` does: `{CONFIG} find-python`, then `{CONFIG} set ATLAS_COMPOUND_PYTHON <the path it printed>` after a yes, and `uv python install 3.13` first, after a yes, when it prints `NO PYTHON 3.13`. **Stop and wait.** Without it the log stays off, unless the native hook of step 4 is built, which logs tool calls and prompts without Python.
 
 Before you turn it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request to turn the log on is the yes for that folder; say which folder you pinned. If `set` refuses it (git could commit it), stop and report, and leave the log off. Keep the data folder out of every checkout.
 
@@ -57,7 +57,7 @@ When the log was turned on, check that an event reaches it. The script sends one
 sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../../scripts/check_hook.py"
 ```
 
-`LOGGED` means the log works. A note after it says when the recorded Python has a problem: say it, and offer the Python step, since after a plugin update the events go to Python until the native hook is built again. `NOT LOGGED:` gives the reason and what to do (the log is off, no interpreter is recorded, the one recorded is not Python 3.13, the data folder cannot be written): say it to the user, do what it says when it is a step of this workflow, and run the check again. When the script is not there (the skills were installed without the plugin, so there is no hook either), say that the log needs the plugin itself.
+`LOGGED` means the log works. A note after it says when the recorded Python has a problem: say it, and offer the Python step, since after a plugin update the events go to Python until the native hook is built again. `NOT LOGGED:` gives the reason and what to do (the log is off, no interpreter is recorded, the one recorded does not run, the data folder cannot be written): say it to the user, do what it says when it is a step of this workflow, and run the check again. When the script is not there (the skills were installed without the plugin, so there is no hook either), say that the log needs the plugin itself.
 
 Then run `{CONFIG} copies`. It lists, per agent, the enabled copies of this plugin when an agent runs two or more (two marketplaces, a user and a project install from another source). Every copy that an agent runs logs: no copy's hook steps aside for another. When it prints a `warning`, say it to the user with the copies it lists, and suggest switching off or uninstalling the ones they do not use. Do not switch one off yourself.
 
