@@ -211,7 +211,7 @@ def arguments(argv=None):
     return args
 
 
-def execute(args, journal):
+def execute(args, work):
     source = cc.plugin_source(args.plugin)
     if args.repo:  # the plugin as the checkout --repo names holds it, never as the first configured one does
         top = vs.checkout(args.repo)
@@ -230,23 +230,16 @@ def execute(args, journal):
     started = now()
     harness.update(args.out, run_id=args.out.name, machine=cc.machine(), plugin=args.plugin, suite=SUITE, scorer=SUITE,
                    harness=HARNESS, status="running", complete=False, started=started, ended=None, error=None)
-    journal.add("work", path=journal.work)
-    harness.erase(journal.work)
-    journal.work.mkdir(mode=0o700, parents=True)
     # The command runs on a copy of the version, like every trial of the harness.
-    version = vs.resolve(parsed, args.plugin, repo, journal.work / "versions" / name, [args.out])
+    version = vs.resolve(parsed, args.plugin, repo, work / "versions" / name, [args.out])
     version["tree_sha256"] = vs.tree_digest(version["folder"])
     exit_code = None
     if not args.import_only:
-        (journal.work / "atlas.env").write_text("")
+        (work / "atlas.env").write_text("")
         argv = command(version["folder"], raw, args.max_cost_usd, args.extra, args.trust_plugin)
         LOG.info("Starting %s", " ".join(argv[:4]))
-        with harness.supervised(argv, journal, raw, cwd=journal.work, env=agent_env(journal.work / "atlas.env")) as proc:
-            try:
-                exit_code = proc.wait()
-            except BaseException:
-                harness.stop_group(proc)
-                raise
+        with harness.supervised(argv, cwd=work, env=agent_env(work / "atlas.env")) as proc:
+            exit_code = proc.wait()
         if vs.tree_digest(version["folder"]) != version["tree_sha256"]:
             raise ValueError(f"The copy of the plugin changed during the run: {version['folder']}")
     manifest = import_result(args.out, args.plugin, name, version, exit_code, started)
@@ -277,7 +270,7 @@ def main(argv=None):
     args = arguments(argv)
     os.umask(0o077)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    harness.recover_others()
+    harness.sweep()
     if args.out:
         out = args.out.expanduser().resolve()
         unused(out, args.import_only)
@@ -292,7 +285,6 @@ def main(argv=None):
         except OSError:
             sys.exit(f"Run stopped: another run is using {out}")
         unused(out, args.import_only)  # again, with the folder to itself: another run may have filled it meanwhile
-        journal = harness.Journal(out)
 
         def interrupt(sig, frame):
             raise KeyboardInterrupt
@@ -300,14 +292,13 @@ def main(argv=None):
         signals = (signal.SIGTERM, signal.SIGHUP)
         for sig in signals:
             signal.signal(sig, interrupt)
-        entry = None
+        work = held = None
         try:
-            if not journal.undo():
-                return 1
             harness.mark_stopped(out, "interrupted")
-            entry = harness.register(out, journal.work)
+            held = harness.claim(harness.work_dir(out), out)
+            work = harness.work_dir(out)
             try:
-                return execute(args, journal)
+                return execute(args, work)
             except KeyboardInterrupt:
                 harness.mark_stopped(out, "interrupted")
                 raise
@@ -317,8 +308,9 @@ def main(argv=None):
         finally:
             for sig in signals:
                 signal.signal(sig, signal.SIG_IGN)
-            if journal.undo() and entry:
-                entry.unlink(missing_ok=True)
+            if work:
+                harness.erase(work)
+                held.close()
 
 
 if __name__ == "__main__":

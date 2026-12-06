@@ -6,7 +6,6 @@ state and cache, pinned before the first check runs, so the real config, the rea
 and the real checkouts are never touched. The whole run has git pointed at a decoy repository
 through its environment, the way a git hook would: the decoy must come out untouched.
 """
-import errno
 import fcntl
 import getpass
 import hashlib
@@ -941,9 +940,6 @@ def config_checks(tmp, new):
     # One test folder per version: skills linked for Codex and Grok, and a home of its own for each, never the user's.
     work = tmp / "cache/atlas/compound/eval-work/prep"
     work.mkdir(parents=True)
-    (tmp / "prep-out").mkdir()
-    journal = run.Journal(tmp / "prep-out", work)
-    journal.add("work", path=work)
     grok = tmp / "grok-source"
     grok.mkdir()
     (grok / "config.toml").write_text('[ui]\nyolo = true\n[telemetry]\notel_enabled = true\n')
@@ -971,13 +967,12 @@ def config_checks(tmp, new):
     run.prepare_grok(grok, work / "grokhome-zero", bare, run.grok_names(PLUGIN, []))
     check(tomllib.loads((work / "grokhome-zero/config.toml").read_text())["plugins"], dict(disabled=["pier-notes"]),
           "Grok always gets the plugin's own name switched off, whatever is installed elsewhere")
-    check(sorted(p.name for p in journal.homes()), ["codexhome-new", "grokhome-new", "grokhome-zero"], "both kinds of home hold copied credentials")
+    check(sorted(p.name for p in work.glob("*home-*") if (p / "auth.json").is_file()), ["codexhome-new", "grokhome-new", "grokhome-zero"], "both kinds of home hold copied credentials")
     # Each trial gets a fresh home copied from its version's: sign-in included, private, and swept with the others.
     one, two = run.fresh_home(gh), run.fresh_home(gh)
     check((one != two, one.parent == work, one.name.startswith("grokhome-new."), one.stat().st_mode & 0o777, (one / "auth.json").stat().st_mode & 0o777,
-           sorted(p.name for p in one.iterdir()) == sorted(p.name for p in gh.iterdir()), (one / "config.toml").read_text() == (gh / "config.toml").read_text(),
-           sorted(journal.homes()) == sorted([*journal.homes()]) and {one, two} <= set(journal.homes())),
-          (True, True, True, 0o700, 0o600, True, True, True), "a fresh private home per trial, from the version's, among the homes every cleanup deletes")
+           sorted(p.name for p in one.iterdir()) == sorted(p.name for p in gh.iterdir()), (one / "config.toml").read_text() == (gh / "config.toml").read_text()),
+          (True, True, True, 0o700, 0o600, True, True), "a fresh private home per trial, from the version's, in the work area every cleanup deletes")
     run.erase(one)
     run.erase(two)
     # A version probe never runs Codex on your home: it writes there even for `--version`.
@@ -1036,23 +1031,14 @@ def config_checks(tmp, new):
     check(run.smoke_ok(str(linked), [], "tally", None), False, "no plugin, yet the skill is on disk for the agent")
     check(run.smoke_ok("NONE", [call("Skill", '{"skill":"pier-notes:tally"}')], "tally", None), False, "no plugin, yet the skill loaded")
     check(run.smoke_ok("/nowhere/tally/SKILL.md", [], "tally", None), True, "no plugin: a path that does not exist is a guess")
-    check(journal.undo(), True, "undo the preparation")
+    run.erase(work)
     check((work.exists(), (tmp / "home/.grok").exists()), (False, False), "work area and both homes gone; nothing in the user's home")
 
 
 def recovery(tmp):
+    """Hidden paths come back when the run ends, and after a kill at the next start (sweep)."""
     out = tmp / "output"
     out.mkdir()
-    work = tmp / "cache/atlas/compound/eval-work/output-work"
-    journal = run.Journal(out, work)
-    # An entry written by an earlier version of the harness (it edited Grok's own trust file) is kept, never dropped unread.
-    journal.add("trust", path=tmp / "trust.toml", home=tmp / "test folder", created=False)
-    with patch.object(run.LOG, "error") as said:
-        check((journal.undo(), [e["action"] for e in run.Journal(out, work).entries]), (False, ["trust"]),
-              "an entry this version does not write keeps the journal")
-        check("earlier version of this harness" in str(said.call_args), True, "and says where it comes from")
-    (out / "journal.json").write_text("[]")
-    journal = run.Journal(out, work)
     workspace = tmp / "workspace"
     workspace.mkdir()
     run.git(workspace, "init", "-q")
@@ -1062,220 +1048,38 @@ def recovery(tmp):
     (private / "skip.md").write_text("keep index bit")
     run.git(workspace, "add", "keys")
     run.git(workspace, "update-index", "--skip-worktree", "--", "keys/skip.md")
-    journal.add("work", path=work)
-    (work / "versions/new").mkdir(parents=True)
-    run.hide_paths(workspace, out, ["keys", "keys/gold.md"], journal)
-    check(os.path.lexists(private), False, "hidden subtree")
+    run.hide_paths(workspace, out, ["keys", "keys/gold.md"])
+    check((os.path.lexists(private), (out / "hidden/keys/gold.md").read_text()), (False, "original"), "hidden subtree, kept in the results folder")
     check(run.git(workspace, "ls-files", "-v").splitlines(), ["S keys/gold.md", "S keys/skip.md"], "hidden index")
+    for _ in (1, 2):
+        check(run.restore_hidden(out), [], "restore")
+        check(((private / "gold.md").read_text(), (out / "hidden.json").exists(), (out / "hidden").exists()), ("original", False, False),
+              "restored subtree, nothing left on record")
+        check(run.git(workspace, "ls-files", "-v").splitlines(), ["H keys/gold.md", "S keys/skip.md"], "restore index bits")
+    for bad in (["/abs"], ["../up"], [".git/config"], ["missing"]):
+        raises(ValueError, lambda: run.hide_paths(workspace, out, bad), f"refuse to hide {bad}")
+    # A place taken while its path was hidden: both are kept, the user is told, and the entry waits for the next cleanup.
+    run.hide_paths(workspace, out, ["keys"])
+    private.mkdir()
+    (private / "gold.md").write_text("new")
+    with patch.object(run.LOG, "error") as said:
+        held = run.restore_hidden(out)
+    check(([e["path"] for e in held], (private / "gold.md").read_text(), (out / "hidden/keys/gold.md").read_text(), "kept both" in str(said.call_args)),
+          ([str(private)], "new", "original", True), "a taken place keeps both, and says so")
+    shutil.rmtree(private)
+    check((run.restore_hidden(out), (private / "gold.md").read_text()), ([], "original"), "once the place is free, the next cleanup restores it")
+    # After a kill: the work area's lock is free, and the next start (sweep) restores, marks the run and deletes the work area.
+    work = run.work_dir(out)
+    lock = run.claim(work, out)
     (work / "codexhome-main").mkdir()
     (work / "codexhome-main/auth.json").write_text("{}")
-    for _ in (1, 2):
-        check(run.Journal(out, work).undo(), True, "replay journal")
-        check((private / "gold.md").read_text(), "original", "restored subtree")
-        check(run.git(workspace, "ls-files", "-v").splitlines(), ["H keys/gold.md", "S keys/skip.md"], "restore index bits")
-        check(work.exists(), False, "work area, exported versions and credentials removed")
-    for bad in (["/abs"], ["../up"], [".git/config"], ["missing"]):
-        raises(ValueError, lambda: run.hide_paths(workspace, out, bad, journal), f"refuse to hide {bad}")
-    # A journal copied from another results folder names that folder's paths: nothing is done with them here.
-    copied = tmp / "output-copy"
-    run.hide_paths(workspace, out, ["keys"], run.Journal(out, work))
-    shutil.copytree(out, copied, symlinks=True)
-    for entry in [None, dict(action="hide", path=str(tmp / "elsewhere/notes"), saved=str(copied / "hidden/keys"), stage=run.STAGE + "0" * 32),
-                  dict(action="hide", path=str(private), saved=str(copied / "hidden/keys"), stage="keys")]:
-        if entry:
-            agents.write_json(copied / "journal.json", [entry])
-        with patch.object(run.LOG, "error") as said:
-            check((run.Journal(copied, work).undo(), os.path.lexists(private), (out / "hidden/keys/gold.md").is_file()), (False, False, True),
-                  f"a journal entry that is not this folder's own is not acted on: {entry and entry['path']}")
-            check("Not an entry of this results folder" in str(said.call_args_list), True, "and the user is told why")
-    shutil.rmtree(copied)
-    check((run.Journal(out, work).undo(), (private / "gold.md").read_text()), (True, "original"), "the folder's own journal still undoes it")
-    # Credentials go first, even when the journal never recorded the work area.
-    (work / "codexhome-pr").mkdir(parents=True)
-    (work / "codexhome-pr/auth.json").write_text("{}")
-    check((run.Journal(out, work).undo(), (work / "codexhome-pr").exists()), (True, False), "credentials deleted without a journal entry")
-    shutil.rmtree(work)
-    journal = run.Journal(out, work)
-    journal.add("work", path=tmp / "not-a-work-area")
-    (tmp / "not-a-work-area").mkdir()
-    with patch.object(run.LOG, "error"):
-        check(journal.undo(), False, "a path that is no work area is never erased")
-    check((tmp / "not-a-work-area").is_dir(), True, "and stays")
-    (out / "journal.json").write_text("[]")
-    journal = run.Journal(out, work)
-    journal.add("hide", path=private, saved=out / "hidden/keys", stage=run.STAGE + "0" * 32)
-    check(journal.undo(), True, "crash before mutation")
-    run.hide_paths(workspace, out, ["keys/gold.md"], journal)
-    gold = private / "gold.md"
-    gold.write_text("new")
-    with patch.object(run.LOG, "error") as warn:
-        check(journal.undo(), False, "conflict retained")
-        check(warn.called, True, "conflict warning")
-    check(gold.read_text(), "new", "preserve replacement")
-    check((out / "hidden/keys/gold.md").read_text(), "original", "preserve hidden copy")
-    gold.unlink()
-    check(journal.undo(), True, "resolve conflict")
-    check(gold.read_text(), "original", "recovered after conflict")
-    # Simulate two devices and a crash after taking ownership, before publishing the copy.
-    rename = run.exclusive_move
-    def two_disks(src, dst):
-        if src.is_relative_to(workspace) != dst.is_relative_to(workspace):
-            raise OSError(errno.EXDEV, "cross-device move")
-        rename(src, dst)
-    with patch.object(run, "exclusive_move", two_disks):
-        with patch.object(shutil, "copy2", side_effect=InterruptedError("interrupted copy")):
-            try:
-                run.hide_paths(workspace, out, ["keys/gold.md"], journal)
-            except InterruptedError:
-                pass
-        check(gold.exists(), False, "original held during copy")
-        gold.write_text("replacement")
-        with patch.object(run.LOG, "error"):
-            check(run.Journal(out, work).undo(), False, "conflict during cross-device copy")
-        check((out / "hidden/keys/gold.md").read_text(), "original", "complete cross-device backup")
-        check(gold.read_text(), "replacement", "preserve concurrent replacement")
-        gold.unlink()
-        check(run.Journal(out, work).undo(), True, "cross-device replay")
-        check(gold.read_text(), "original", "cross-device restore")
-        # Another writer puts a file where the copy was to be published: the original is never the one that goes.
-        copy = shutil.copy2
-        def intruder(src, dst, **more):
-            copy(src, dst, **more)
-            (out / "hidden/keys/gold.md").write_text("someone else's file")
-        with patch.object(shutil, "copy2", intruder):
-            raises(OSError, lambda: run.hide_paths(workspace, out, ["keys/gold.md"], journal), "the copy cannot be published over another file")
-        check(gold.exists(), False, "the original is held aside")
-        with patch.object(run.LOG, "error"):
-            check(run.Journal(out, work).undo(), False, "a file this run did not make sits where its copy belongs")
-        check((gold.read_text(), (out / "hidden/keys/gold.md").read_text()), ("original", "someone else's file"),
-              "the original is back in place, and the other writer's file is kept")
-        (out / "hidden/keys/gold.md").unlink()
-        check((run.Journal(out, work).undo(), gold.read_text()), (True, "original"), "resolved once the other file is gone")
-        # A kill between publishing the restored copy and erasing the kept one: both are there, and identical.
-        journal = run.Journal(out, work)
-        run.hide_paths(workspace, out, ["keys/gold.md"], journal)
-        erase = run.erase
-        def killed(path):
-            if path == out / "hidden/keys/gold.md":
-                raise KeyboardInterrupt
-            erase(path)
-        with patch.object(run, "erase", killed):
-            try:
-                run.Journal(out, work).undo()
-            except KeyboardInterrupt:
-                pass
-        check((gold.read_text(), (out / "hidden/keys/gold.md").read_text()), ("original", "original"), "restored, and the kept copy still there")
-        check((run.Journal(out, work).undo(), (out / "hidden/keys/gold.md").exists(), gold.read_text()), (True, False, "original"),
-              "identical copies: the kept one is erased, no conflict")
-    # A workspace that is no repository, while the environment points git at one: that one is not asked.
-    plain = tmp / "plain-workspace"
-    (plain / "answers").mkdir(parents=True)
-    (plain / "answers/gold.md").write_text("plain")
-    journal = run.Journal(out, work)
-    run.hide_paths(plain, out, ["answers"], journal)
-    check(([e["action"] for e in journal.entries], (plain / "answers").exists()), (["hide"], False), "hidden with no git index to mark")
-    check((journal.undo(), (plain / "answers/gold.md").read_text()), (True, "plain"), "and put back")
-    # A killed run leaves its agent running. Nothing is restored under it, and it is never signaled.
-    journal = run.Journal(out, work)
-    run.hide_paths(workspace, out, ["keys/gold.md"], journal)
-    (work / "codexhome-main").mkdir(parents=True)
-    (work / "codexhome-main/auth.json").write_text("{}")
-    agent = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"])
-    try:
-        born = run.started(agent.pid)
-        check((isinstance(born, str) and len(born) > 10, run.started(agent.pid)), (True, born), "a process has a start time, stable between two looks")
-        journal.add("child", path=out, pid=agent.pid, started=born)
-        with patch.object(run.LOG, "error") as said:
-            check(run.Journal(out, work).undo(), False, "recovery refuses while the agent of the killed run is alive")
-            check(("still running" in said.call_args[0][0], str(agent.pid) in str(said.call_args[0])), (True, True), "and says which process to stop")
-        check((gold.exists(), (out / "hidden/keys/gold.md").is_file(), (work / "codexhome-main").exists(), agent.poll()), (False, True, False, None),
-              "nothing restored, the copied credentials gone all the same, the process untouched")
-        check(run.Journal(out, work).held(), [(str(gold), str(out / "hidden/keys/gold.md"))], "what is held is listed")
-    finally:
-        agent.kill()
-        agent.wait()
-    check((run.Journal(out, work).undo(), gold.read_text()), (True, "original"), "once the process is gone, everything is restored")
-    journal = run.Journal(out, work)
-    journal.add("child", path=out, pid=os.getpid(), started="Thu Jan  1 00:00:00 1970")
-    check((journal.alive(), journal.undo()), (([], []), True), "a process id that now belongs to another process is not the run's agent")
-    check(run.started(2 ** 22 + 12345), None, "no such process")
-    # A child whose state cannot be established keeps the journal: no start time on record while its id is in use, or `ps` failing.
-    run.hide_paths(workspace, out, ["keys/gold.md"], journal)
-    entry = journal.add("child", path=out, pid=os.getpid(), started=None)
-    with patch.object(run.LOG, "error") as said:
-        check((run.Journal(out, work).undo(), gold.exists()), (False, False), "a child with no start time, its id in use: nothing restored")
-        check(("cannot tell whether process" in said.call_args[0][0], "The copied credentials were deleted; nothing else was restored." in said.call_args[0]),
-              (True, True), "and the message says what was done and what was not")
-    journal.drop(entry)
-    journal.add("child", path=out, pid=os.getpid(), started=run.started(os.getpid()))
-    journal.entries[-1]["started"] = "Thu Jan  1 00:00:00 1970"
-    with patch.object(run.subprocess, "run", side_effect=OSError("no ps")), patch.object(run.LOG, "error"):
-        check((run.Journal(out, work).undo(), gold.exists()), (False, False), "`ps` failing: nothing restored")
-    with patch.object(run.subprocess, "run", side_effect=OSError("no ps")):
-        raises(OSError, lambda: run.started(os.getpid()), "`ps` failing is not \"no such process\"", "cannot say")
-        check(run.birth(os.getpid()), None, "a child launched while `ps` fails is recorded without a start time")
-    journal = run.Journal(out, work)
-    journal.entries = [e for e in journal.entries if e["action"] != "child"]
-    journal.add("child", path=out, pid=2 ** 22 + 12345, started=None)
-    check((journal.undo(), gold.read_text()), (True, "original"), "a child with no start time whose id is gone is gone")
-    # Identical means the same entries: an empty folder or a mode is part of what was hidden.
-    box = workspace / "box"
-    (box / "pending").mkdir(parents=True)
-    (box / "pending").chmod(0o755)  # two explicit modes: the test holds under any umask
-    (box / "notes.md").write_text("n")
-    run.hide_paths(workspace, out, ["box"], journal)
-    box.mkdir()
-    (box / "notes.md").write_text("n")
-    with patch.object(run.LOG, "error"):
-        check((run.Journal(out, work).undo(), (out / "hidden/box/pending").is_dir()), (False, True),
-              "a hidden tree with an empty folder is not the same as one without it: both kept")
-    (box / "pending").mkdir()
-    (box / "pending").chmod(0o700)
-    with patch.object(run.LOG, "error"):
-        check(run.Journal(out, work).undo(), False, "nor is a folder with another mode")
-    (box / "pending").chmod((out / "hidden/box/pending").stat().st_mode & 0o7777)
-    check((run.Journal(out, work).undo(), (out / "hidden/box").exists(), sorted(p.name for p in box.iterdir())), (True, False, ["notes.md", "pending"]),
-          "the same entries, types, modes and bytes: the kept copy goes")
-    shutil.rmtree(box)
-    # The work area is this results folder's own: never one named by the folder's files, which may come from another folder.
-    other = tmp / "cache/atlas/compound/eval-work/someone-else"
-    (other / "codexhome-main").mkdir(parents=True)
-    (other / "codexhome-main/auth.json").write_text("{}")
-    journal = run.Journal(out, work)
-    journal.add("work", path=other)
-    with patch.object(run.LOG, "error"):
-        check((journal.undo(), (other / "codexhome-main/auth.json").is_file()), (False, True),
-              "a journal entry for another results folder's work area is never erased")
-    (out / "journal.json").write_text("[]")
-    copied = tmp / "copied-results"
-    copied.mkdir(mode=0o700)
-    agents.write_json(copied / "manifest.json", dict(harness=agents.HARNESS, status="complete", complete=True, work=str(other)))
-    done = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup", "--out", copied], capture_output=True, text=True)
-    check((done.returncode, (other / "codexhome-main/auth.json").is_file()), (0, True),
-          f"cleaning up a copied results folder leaves the work area its manifest names alone: {done.stderr}")
-    shutil.rmtree(other)
-    # --cleanup --out on a folder that is not a run (a checkout, say) writes nothing there: no mode change, no log, no lock.
-    stranger = tmp / "not-a-run"
-    stranger.mkdir()
-    stranger.chmod(0o755)
-    (stranger / "manifest.json").write_text('{"name": "web-app"}')
-    done = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup", "--out", stranger], capture_output=True, text=True)
-    check((done.returncode != 0, "not a results folder of this harness" in done.stderr, stranger.stat().st_mode & 0o777,
-           sorted(p.name for p in stranger.iterdir())), (True, True, 0o755, ["manifest.json"]), f"cleanup of a folder that is not a run: {done.stderr}")
-    # A journal alone does not make a run: an empty list next to another program's manifest is left as it is.
-    (stranger / "manifest.json").write_text('{"status": "running"}')
-    (stranger / "journal.json").write_text("[]")
-    done = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup", "--out", stranger], capture_output=True, text=True)
-    check((done.returncode != 0, stranger.stat().st_mode & 0o777, sorted(p.name for p in stranger.iterdir()),
-           (stranger / "manifest.json").read_text()), (True, 0o755, ["journal.json", "manifest.json"], '{"status": "running"}'),
-          f"cleanup of a folder with a journal and a foreign manifest: {done.stderr}")
-    # A folder the registry lists for a run of this machine is a run, even before its manifest is written.
-    (stranger / "manifest.json").unlink()
-    entry = run.register(stranger, tmp / "cache/atlas/compound/eval-work/never-made")
-    check(run.is_run(stranger), True, "a registered folder with a journal and no manifest is a run")
-    entry.unlink()
-    check(run.is_run(stranger), False, "the same folder unregistered is not")
-    shutil.rmtree(stranger)
+    run.hide_paths(workspace, out, ["keys"])
+    run.update(out, status="running", complete=False)
+    check((run.sweep(), work.exists(), os.path.lexists(private)), ([], True, False), "a work area whose run still holds its lock is left alone")
+    lock.close()  # the run is gone
+    check((run.sweep(), work.exists(), (private / "gold.md").read_text(), agents.load_json(out / "manifest.json")["status"]),
+          ([], False, "original", "interrupted"), "a work area whose lock is free: hidden paths back, run marked interrupted, sign-in copies gone")
+    run.restore_hidden(out)
 
 
 def capture_checks(tmp):
@@ -1300,22 +1104,6 @@ def capture_checks(tmp):
     for name in ("log/a.md", "b.txt", ".git/config"):
         (folder / name).write_text("x")
     check(run.snapshot(folder), ["b.txt", "log/a.md"], "what a trial left in its folder")
-    # While a child runs it is in the journal, with its start time; when it ends, it is out again.
-    (tmp / "child-out").mkdir()
-    journal = run.Journal(tmp / "child-out", tmp / "cache/atlas/compound/eval-work/child")
-    seen = []
-    def watch():
-        while not seen and not (tmp / "child-done").exists():
-            if journal.path.exists():
-                seen.extend(e for e in agents.load_json(journal.path) if e["action"] == "child")
-            time.sleep(.01)
-    watcher = threading.Thread(target=watch)
-    watcher.start()
-    result = run.capture([sys.executable, "-I", "-c", "import time; time.sleep(.5)"], tmp, os.environ, tmp / "tracked", 5, stop, journal)
-    (tmp / "child-done").touch()
-    watcher.join()
-    check((result["status"], len(seen), isinstance(seen[0]["pid"], int), bool(seen[0]["started"]), journal.entries, agents.load_json(journal.path)),
-          ("ok", 1, True, True, [], []), "the journal names the running child and forgets it when it ends")
     # A grandchild that closes its output and outlives the CLI ends with the trial: its whole group is ended.
     left = tmp / "grandchild.pid"
     script = ("import os, sys, time\n"
@@ -1663,8 +1451,7 @@ def runner_cli(tmp, repo):
         check(result.stderr.count("Starting "), starts, f"smoke, resume and retry: {result.stderr}")
         check(len(list((out / "raw/runs").glob("*.meta.json"))), 4, "every planned trial has a result")
         check(cases.is_file(), True, "answer key restored")
-        check(agents.load_json(out / "journal.json"), [], "normal CLI cleanup")
-        check((run.work_dir(out).exists(), list(run.registry().glob("*.json"))), (False, []), "work area removed, registry empty")
+        check(((out / "hidden.json").exists(), run.work_dir(out).exists()), (False, False), "normal CLI cleanup: nothing held, work area removed")
         manifest = agents.load_json(out / "manifest.json")
         check((manifest["status"], manifest["complete"], manifest["counts"]), ("complete", True, tally), f"manifest after attempt {attempt}")
         if attempt == 0:
@@ -1941,9 +1728,8 @@ def runner_cli(tmp, repo):
                 os.kill(child, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-    until = time.monotonic() + 10
-    while child and run.started(child) and time.monotonic() < until:
-        time.sleep(.05)
+    if child:
+        gone(child, 10)
     (gate / "hang").unlink()
     result = subprocess.run([sys.executable, "-I", HERE / "run.py", "--cleanup"], cwd=tmp, env=env, capture_output=True, text=True)
     check((result.returncode, work.exists()), (0, False), f"--cleanup removes a killed Antigravity run's copies with its work area: {result.stderr}")
@@ -1994,7 +1780,7 @@ def runner_cli(tmp, repo):
                 if proc.poll() is None:
                     proc.kill()
         check(cases.is_file(), True, f"{sig.name} restores cases")
-        check(agents.load_json(interrupted / "journal.json"), [], f"{sig.name} replays journal")
+        check((interrupted / "hidden.json").exists(), False, f"{sig.name} puts the hidden files back")
         check(run.work_dir(interrupted).exists(), False, f"{sig.name} removes the work area")
         stopped = agents.load_json(interrupted / "manifest.json")
         check((stopped["status"], stopped["complete"], stopped["ended"][-1]), ("interrupted", False, "Z"), f"a run stopped by {sig.name} says so")
@@ -2003,8 +1789,8 @@ def runner_cli(tmp, repo):
 
 
 def killed_run(tmp, base, env, cases, gate):
-    """A run killed outright is undone by the next start of any run, whatever its results folder,
-    once its agents are gone."""
+    """A run killed outright is undone by the next start of any run: its hidden files come back, it
+    is marked interrupted, and its work area goes with the sign-in copies."""
     from urllib.parse import quote
     workspace = cases.parent.parent
     home = tmp / "home"
@@ -2042,54 +1828,38 @@ def killed_run(tmp, base, env, cases, gate):
         for pid in children:
             os.killpg(pid, signal.SIGKILL)  # stopped here at once; on their own they end when their CLI does
         check([gone(pid) for pid in children], [True, True], "killed run: its agents are stopped")
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline and (any(work.glob("codexhome-*")) or any(work.glob("grokhome-*"))):
-            time.sleep(.05)
-        check((sorted(p.name for pattern in ("codexhome-*", "grokhome-*") for p in work.glob(pattern)), (work / "home-main").is_dir()), ([], True),
-              "killed run: the copies of the sign-ins are deleted with it, before any cleanup; the rest waits for one")
-        check((agents.load_json(dead / "manifest.json")["status"], len(list(run.registry().glob("*.json"))), work.is_dir(), cases.exists()),
-              ("running", 1, True, False), "killed run: everything else is still in place, and registered")
-        # An agent of the killed run that still runs: nothing is restored under it, it is not
-        # signaled, and the user is told.
-        survivor = subprocess.Popen(["sleep", "60"], start_new_session=True)
-        children = [survivor.pid]
-        run.Journal(dead, work).add("child", path=dead / "raw", pid=survivor.pid, started=run.birth(survivor.pid))
-        result = subprocess.run(cleanup, cwd=tmp, env=env, capture_output=True, text=True)
-        check((result.returncode, "still running" in result.stderr, all(f"{pid}" in result.stderr for pid in children),
-               f"It holds {workspace / 'private'} in {dead / 'hidden/private'}" in result.stderr), (1, True, True, True),
-              f"a bare --cleanup that could not undo a run says so, lists what the run holds, and exits non-zero: {result.stderr}")
-        check(((work / "codexhome-main").exists() or any(work.glob("*home-main.*")), (work / "grokhome-main").exists(), cases.exists(), (work / "home-main").is_dir(),
-               len(list(run.registry().glob("*.json"))), [run.started(pid) is not None for pid in children],
-               "The copied credentials were deleted; nothing else was restored." in result.stderr), (False, False, False, True, 1, [True], True),
-              "both homes with their sign-in copies are deleted all the same; nothing else is restored, no process is stopped, and it says so")
-        again = subprocess.run(base + ["--workspace", workspace, "--cases", cases, "--versions", "none", "--agents", "claude", "--out", tmp / "second-out"],
-                               cwd=tmp, env=env, capture_output=True, text=True)
-        check((again.returncode != 0, "An interrupted run still holds files of this workspace" in again.stderr, (tmp / "second-out").exists()),
-              (True, True, False), f"a new run on a workspace that an unresolved run still holds stops: {again.stderr}")
+        check((agents.load_json(dead / "manifest.json")["status"], work.is_dir(), cases.exists()), ("running", True, False),
+              "killed run: it is still marked running, and its work area and the hidden cases wait for the next start")
     finally:
         if proc.poll() is None:
             proc.kill()
         proc.stderr.close()
         for pid in children:
             try:
-                os.kill(pid, signal.SIGKILL)
+                os.killpg(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-        if "survivor" in locals():
-            survivor.wait()
-    until = time.monotonic() + 10
-    while any(run.started(pid) for pid in children) and time.monotonic() < until:
-        time.sleep(.05)
     (gate / "hang").unlink()
-    # The same command again. Its cases file is still held: recovery comes before the file is looked up.
+    # The place of the hidden cases was taken meanwhile: both are kept, the user is told, and a new run on that workspace stops.
+    cases.parent.mkdir()
+    cases.write_text("{}")
+    result = subprocess.run(cleanup, cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode, "kept both" in result.stderr, (dead / "hidden/private/cases.json").is_file(), sorted(p.name for p in work.iterdir())),
+          (1, True, True, [".lock", "out"]),
+          f"a bare --cleanup that cannot put a file back keeps both, says so and exits non-zero; the sign-in copies go all the same: {result.stderr}")
+    again = subprocess.run(base + ["--workspace", workspace, "--cases", cases, "--versions", "none", "--agents", "claude", "--out", tmp / "second-out"],
+                           cwd=tmp, env=env, capture_output=True, text=True)
+    check((again.returncode != 0, "An interrupted run still holds files of this workspace" in again.stderr, (tmp / "second-out").exists()),
+          (True, True, False), f"a new run on a workspace that an interrupted run still holds stops: {again.stderr}")
+    shutil.rmtree(cases.parent)
+    # The same command again: the cleanup comes before its cases file is looked up, then the run goes on to its end.
     result = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
     check(result.returncode, 0, result.stderr)
     check({p.name: p.read_bytes() for p in (home / ".grok").iterdir()}, grok_before, "killed run: the user's Grok home is byte for byte as it was")
-    check((work.exists(), cases.is_file(), list(run.registry().glob("*.json")), sessions.exists()), (False, True, [], False),
-          "killed run: credentials, work area and the Grok home with its sessions deleted, cases restored, registry emptied")
+    check((work.exists(), cases.is_file(), (dead / "hidden.json").exists(), sessions.exists()), (False, True, False, False),
+          "killed run: credentials, work area and the Grok home with its sessions deleted, cases restored")
     after = agents.load_json(dead / "manifest.json")
-    check((after["status"], after["complete"], after["counts"], "Cleaning up an interrupted run" in result.stderr), ("complete", True, dict(ok=2), True),
-          "killed run: the same command recovers it, then runs it to the end")
+    check((after["status"], after["complete"], after["counts"]), ("complete", True, dict(ok=2)), "killed run: resumed and run to its end")
     # A later start may add an agent: the plan grows and the earlier results stand.
     more = [*cmd[:cmd.index("--agents") + 1], "claude", *cmd[cmd.index("--agents") + 2:]]
     result = subprocess.run(more, cwd=tmp, env=env, capture_output=True, text=True)
@@ -2106,38 +1876,9 @@ def killed_run(tmp, base, env, cases, gate):
               f"smoke evidence on Codex and Grok: {result.stderr}")
         (gate / "unread").unlink(missing_ok=True)
     check(({p.name: p.read_bytes() for p in (home / ".grok").iterdir()}, sessions.exists()), (grok_before, False), "and the user's Grok home is as it was")
-    # A bare --cleanup undoes whatever is registered.
-    stale = tmp / "stale-out"
-    stale.mkdir(mode=0o700)
-    other = tmp / "cache/atlas/compound/eval-work/stale-work"
-    for kind in ("codexhome-main", "grokhome-main"):
-        (other / kind).mkdir(parents=True)
-        (other / kind / "auth.json").write_text("{}")
-    run.Journal(stale, other).add("work", path=other)
-    agents.write_json(stale / "manifest.json", dict(status="running", complete=False))
-    agents.write_json(run.registry() / run.registry_name(stale), dict(out=str(stale), work=str(other)))
-    result = subprocess.run(cleanup, cwd=tmp, env=env, capture_output=True, text=True)
-    check(result.returncode, 0, result.stderr)
-    check((other.exists(), list(run.registry().glob("*.json")), agents.load_json(stale / "manifest.json")["status"]), (False, [], "interrupted"),
-          "a bare --cleanup recovers registered runs, with the work area this machine registered for them")
-    # With nothing registered it creates nothing, and what a kill left of a registration is removed.
-    result = subprocess.run(cleanup, cwd=tmp, env=dict(env, XDG_STATE_HOME=str(tmp / "state-two")), capture_output=True, text=True)
-    check((result.returncode, (tmp / "state-two").exists()), (0, False), "a bare --cleanup with no registry creates nothing")
-    names = []
-
-    def cut(src, dst):
-        names.append(Path(src).name)
-        raise KeyboardInterrupt
-
-    with patch.object(agents.os, "replace", cut):
-        try:
-            run.register(tmp / "cut-out", tmp / "cut-work")
-        except KeyboardInterrupt:
-            pass
-    check(re.fullmatch(r"[0-9a-f]{16}\.json\..+\.tmp", names[0]) is not None, True, "a registration's staging file carries the entry's name")
-    (run.registry() / names[0]).write_text("{")
-    result = subprocess.run(cleanup, cwd=tmp, env=env, capture_output=True, text=True)
-    check((result.returncode, list(run.registry().iterdir())), (0, []), "a registration cut short by a kill is removed by the next cleanup")
+    # With nothing to undo, a bare --cleanup creates nothing.
+    result = subprocess.run(cleanup, cwd=tmp, env=dict(env, XDG_CACHE_HOME=str(tmp / "cache-two")), capture_output=True, text=True)
+    check((result.returncode, (tmp / "cache-two").exists()), (0, False), "a bare --cleanup with no work area creates nothing")
 
 
 def results_paths(tmp, repo, base, env):
@@ -2537,8 +2278,7 @@ exit "${FAKE_EXIT:-0}"
            manifest["native"]["exit_code"], manifest["verdicts"][0]["label"]), ("complete", True, "path", digest, 0, "No evidence"), "a wrapped run")
     check((cli / "report.md").read_text().rstrip().splitlines()[-1].startswith("**No evidence**: `example` against the baseline `none` on claude. Cases: 1 won, 0 lost, 1 tied."),
           True, "the wrapped run's report ends with the label")
-    check((vs.tree_digest(example), run.work_dir(cli).exists(), list(run.registry().glob("*.json")), agents.load_json(cli / "journal.json")),
-          (digest, False, [], []), "the plugin folder is untouched, the work area and the registry entry are gone")
+    check((vs.tree_digest(example), run.work_dir(cli).exists()), (digest, False), "the plugin folder is untouched, the work area is gone")
     # A results folder that holds a native result is never run into again, and a refused command touches nothing.
     kept = [(cli / name).read_bytes() for name in ("raw/aggregate-result.json", "manifest.json")]
     costly = [*cmd[:cmd.index("--max-cost-usd") + 1], "nan", *cmd[cmd.index("--max-cost-usd") + 2:]]
@@ -2554,20 +2294,6 @@ exit "${FAKE_EXIT:-0}"
 
     def fresh(name):
         return [*cmd[:cmd.index("--out") + 1], tmp / name, *cmd[cmd.index("--out") + 2:]]
-
-    # Two runs into one folder: the second passes the first look, then the first fills the folder before the lock is free.
-    raced = tmp / "native-raced"
-    flock = plugin_eval.fcntl.flock
-    def late(fd, how):
-        if str(raced) in str(getattr(fd, "name", "")):  # the results folder's own lock, not the registry's
-            (raced / "raw").mkdir(parents=True, exist_ok=True)
-            (raced / "raw/aggregate-result.json").write_text("the first run's result")
-        return flock(fd, how)
-    with patch.object(plugin_eval.fcntl, "flock", late), patch.dict(os.environ, PATH=env["PATH"], FIXTURE=str(recorded)):
-        raises(ValueError, lambda: plugin_eval.main([str(a) for a in fresh("native-raced")[3:]]), "a folder filled while waiting for its lock",
-               "already holds a native result")
-    check(((raced / "raw/aggregate-result.json").read_text(), (raced / "manifest.json").exists()), ("the first run's result", False),
-          "the first run's result is untouched")
 
     low = subprocess.run(fresh("native-low"), cwd=tmp, env=dict(env, FAKE_EXIT="1"), capture_output=True, text=True)
     manifest = agents.load_json(tmp / "native-low/manifest.json")
@@ -2642,8 +2368,7 @@ def judge_checks(tmp):
     # A judge is sent the case, the answers and the tool text: a case is private unless its file says `"private": false`.
     raises(ValueError, lambda: score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE, judge=True),
            "--judge with no case marked shareable", '"private": false, and no case')
-    check(((out / "manifest.json").read_bytes() == before, run.work_dir(out).exists(), list(run.registry().glob("*.json"))), (True, False, []),
-          "and nothing is registered, copied or written")
+    check(((out / "manifest.json").read_bytes() == before, run.work_dir(out).exists()), (True, False), "and nothing is copied or written")
     raw = agents.load_json(FIX / "retrieval-cases.json")
     bad = tmp / "private-word.json"
     agents.write_json(bad, dict(raw, cases=[dict(raw["cases"][0], private="no")]))
@@ -2661,10 +2386,6 @@ out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
 mode=$(stat -c %a "$CODEX_HOME/auth.json" 2>/dev/null || stat -f %Lp "$CODEX_HOME/auth.json")
 printf '%s\\n' "$CODEX_HOME" "$mode" "$(ls -A "$CODEX_HOME" | tr '\\n' ' ')" "$(wc -c < "$CODEX_HOME/config.toml" | tr -d ' ')" "$PWD" "$(ls -A "$PWD" | wc -l | tr -d ' ')" > "$JUDGE_LOG.codex"
-printf '%s' "$$" > "$JUDGE_LOG.pid"
-# the harness writes the child down once it has its process id and start time: wait for it (a fast start beats it)
-i=0; while ! grep -q '"child"' "$JUDGE_OUT/journal.json" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
-cp "$JUDGE_OUT/journal.json" "$JUDGE_LOG.journal"
 printf '%s' '""" + vote + """' > "$out"
 """)
     (bin_dir / "claude").write_text("""#!/bin/sh
@@ -2673,7 +2394,7 @@ printf '%s' '""" + json.dumps(dict(result=vote)) + """'
 """)
     for name in ("codex", "claude"):
         # The judges get no variable of the test: the shims carry their folders in their own text, and write down what they got.
-        text = (bin_dir / name).read_text().replace('"$JUDGE_LOG', f'"{log}').replace('"$JUDGE_OUT', f'"{out}')
+        text = (bin_dir / name).read_text().replace('"$JUDGE_LOG', f'"{log}')
         (bin_dir / name).write_text(text.replace("#!/bin/sh\n", f"#!/bin/sh\nenv > '{log}.{name}-env'\n", 1))
         (bin_dir / name).chmod(0o755)
     work = run.work_dir(out)
@@ -2688,9 +2409,6 @@ printf '%s' '""" + json.dumps(dict(result=vote)) + """'
     home, mode, held, config, cwd, files = Path(f"{log}.codex").read_text().splitlines()
     check((home, mode, held.split(), config, Path(cwd).parent, files), (str(work / "codexhome-judge"), "600", ["auth.json", "config.toml"], "0", work, "0"),
           "the Codex judge signs in from a copy of the credentials in a home of its own: no config, no plugin, an empty folder")
-    seen = [e for e in agents.load_json(f"{log}.journal") if e["action"] == "child"]
-    check([(e["pid"], bool(e["started"])) for e in seen], [(int(Path(f"{log}.pid").read_text()), True)],
-          "a judge is in the journal while it runs, with its start time")
     said = Path(f"{log}.claude").read_text().split("\n")
     off = json.loads(said[said.index("--settings") + 1])["enabledPlugins"]
     check((said[said.index("--tools") + 1], "--strict-mcp-config" in said, "--no-session-persistence" in said, sorted(off), set(off.values())),
@@ -2699,21 +2417,20 @@ printf '%s' '""" + json.dumps(dict(result=vote)) + """'
     ok = {(r["agent"], r["case"], r["rep"], r["version"]) for r in ok if r["status"] == "ok"}
     matched = sum((a, c, r, "pr") in ok for a, c, r, v in ok if v == "main")
     kept = sum((a, c, r, "pr") in ok for a, c, r, v in ok if v == "main" and c != "c01")
-    check((work.exists(), agents.load_json(out / "journal.json"), list(run.registry().glob("*.json")), "## Blind judges" in (out / "report.md").read_text(),
-           len(list((out / "judge").rglob("*.json"))), matched, kept), (False, [], [], True, 2 * kept, 11, 8),
+    check((work.exists(), "## Blind judges" in (out / "report.md").read_text(), len(list((out / "judge").rglob("*.json"))), matched, kept),
+          (False, True, 2 * kept, 11, 8),
           "the judge's home and its credentials are gone; two votes per matched pair of a shared case are kept")
     said = "\n".join(Path(f"{log}.claude").read_text().split("\n"))
     check((list((out / "judge").rglob("c01")), "Which build runs on the Quay tally board?" in said, "1 private cases were not" in (out / "report.md").read_text()),
           ([], False, True), "the private case is never sent to a judge, and the report says so")
-    # A scoring killed while the judges ran is found and undone like a killed run.
-    journal = run.Journal(out)
-    entry = run.register(out, journal.work)
-    journal.add("work", path=journal.work)
-    journal.work.mkdir(parents=True)
-    run.prepare_codex(tmp / "home/.codex", journal.work / "codexhome-judge", [], bare=True)
-    check((journal.work / "codexhome-judge/auth.json").is_file(), True, "a judge's credentials copy, left by a kill")
+    # A scoring killed while the judges ran leaves its work area: the next start of any run deletes it.
+    held = run.claim(work, out)
+    run.prepare_codex(tmp / "home/.codex", work / "codexhome-judge", [], bare=True)
+    check((work / "codexhome-judge/auth.json").is_file(), True, "a judge's credentials copy, left by a kill")
+    held.close()
     with patch.object(run.LOG, "warning"):
-        check((run.recover_others(), journal.work.exists(), entry.exists()), ([], False, False), "and removed by the next recovery")
+        check((run.sweep(), work.exists(), agents.load_json(out / "manifest.json")["status"]), ([], False, "complete"),
+              "and removed by the next start; a finished run stays as it was")
 
 
 def main():

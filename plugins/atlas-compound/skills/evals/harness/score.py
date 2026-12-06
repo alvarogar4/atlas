@@ -385,18 +385,17 @@ def judge_command(judge, prompt, output, settings):
             "--settings", settings, "--no-session-persistence"]
 
 
-def judge_vote(judge, prompt, env, settings, journal):
-    """One vote, from an empty folder in the run's work area. The judge runs like a trial's agent:
-    in the journal while it runs, in a process group that ends with its vote."""
+def judge_vote(judge, prompt, env, settings, work):
+    """One vote, from an empty folder in the scoring's work area. The judge runs like a trial's
+    agent, in a process group that ends with its vote."""
     import run as harness
-    work = journal.work
     scratch = Path(tempfile.mkdtemp(prefix="judge-", dir=work))
     try:
         output = scratch / "answer"
         argv = judge_command(judge, prompt, output, settings)
         if judge == "codex":
             env = dict(env, CODEX_HOME=str(work / "codexhome-judge"))
-        with harness.supervised(argv, journal, scratch, cwd=scratch, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as proc:
+        with harness.supervised(argv, cwd=scratch, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as proc:
             raw, _ = proc.communicate()
         if proc.returncode:
             raise subprocess.CalledProcessError(proc.returncode, argv[0])  # never the argv: it holds the prompt
@@ -414,20 +413,18 @@ def shared(spec):
 def judges(out, manifest, cases, rows):
     """Optional and advisory: two blind judges per matched pair of the cases given (shared()), and
     no other: a private case is never sent. They never change a label. The Codex judge signs in
-    from a copy of the credentials in a home of its own, journaled like a trial's and deleted first
+    from a copy of the credentials in a home of its own, in the work area, deleted
     when the scoring ends or is found interrupted."""
     import run as harness
     summary, private = [], set()
-    journal = harness.Journal(out)
-    entry = harness.register(out, journal.work)
+    harness.sweep()
+    work = harness.work_dir(out)
+    held = harness.claim(work, out)
     try:
-        journal.add("work", path=journal.work)
-        harness.erase(journal.work)
-        journal.work.mkdir(mode=0o700, parents=True)
         source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
-        harness.prepare_codex(source, journal.work / "codexhome-judge", [], bare=True)
-        (journal.work / "atlas.env").write_text("")
-        env = agents.judge_env(journal.work / "atlas.env")
+        harness.prepare_codex(source, work / "codexhome-judge", [], bare=True)
+        (work / "atlas.env").write_text("")
+        env = agents.judge_env(work / "atlas.env")
         settings = claude_settings(sorted({*vs.inventory(), *manifest.get("disabled", [])}))  # every plugin off
         for x, y in combinations(manifest["versions"], 2):
             votes = {name: Counter() for name in ("codex", "sonnet")}
@@ -445,7 +442,7 @@ def judges(out, manifest, cases, rows):
                     path = folder / f"{name}.json"
                     try:
                         if not path.exists():
-                            vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), env, settings, journal)
+                            vote = judge_vote(name, judge_prompt(pair, cases[l["case"]], manifest), env, settings, work)
                             mapped = {k: marks[vote[k]] for k in ("answer_winner", "trajectory_winner", "overall_winner")}
                             scores = {marks[k]: vote["answer_scores"][k] for k in "AB"}
                             write_json(path, dict(**mapped, answer_scores=scores, reason=vote["reason"], labels=marks))
@@ -460,8 +457,8 @@ def judges(out, manifest, cases, rows):
                 for field in ("answer", "trajectory", "overall"):
                     summary.append([x, y, name, field, *[tally_by[field, v] for v in (x, y, "tie")], errors[name]])
     finally:
-        if journal.undo():
-            entry.unlink(missing_ok=True)
+        harness.erase(work)
+        held.close()
     return ["## Blind judges", "", "Advisory only: a judge's vote never changes the verdict. Only the cases marked "
             f"`\"private\": false` were sent to the judges; {len(private)} private cases were not.", ""] + table(
         ["A", "B", "Judge", "Decision", "A wins", "B wins", "Ties", "Failed"], summary)

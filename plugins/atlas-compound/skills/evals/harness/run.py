@@ -11,11 +11,8 @@ with no personal data goes to `<plugin folder>/.compound/evals/results/<run-id>.
 to commit with the change. Standard library only.
 """
 import argparse
-import atexit
 import concurrent.futures
 import contextlib
-import ctypes
-import errno
 import fcntl
 import hashlib
 import json
@@ -30,14 +27,12 @@ import selectors
 import shlex
 import shutil
 import signal
-import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import tomllib
-import uuid
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -59,7 +54,6 @@ SMOKE = ('Load the skill named "{skill}" (with your skill tool if you have one, 
 # the session ends, and the evidence is the plugin list Claude Code prints.
 READY = "Reply with the single word READY and do nothing else: no tools, no files."
 QUOTA = re.compile(rb"\b(?:http(?:[/ ]\d+(?:\.\d+)?)?\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b", re.I)
-STAGE = ".atlas-evals-"
 LOG = logging.getLogger("evals")
 
 
@@ -154,71 +148,11 @@ def fresh_home(template):
     return home
 
 
-def exclusive_move(src, dst):
-    """Publish without replacing a file or even an empty directory created during the run."""
-    libc = ctypes.CDLL(None, use_errno=True)
-    if sys.platform == "darwin":
-        rc = libc.renamex_np(os.fsencode(src), os.fsencode(dst), 4)
-    else:
-        rc = libc.renameat2(-100, os.fsencode(src), -100, os.fsencode(dst), 1)
-    if rc:
-        code = ctypes.get_errno()
-        raise OSError(code, os.strerror(code), str(dst))
-
-
 def erase(path):
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
     else:
         path.unlink(missing_ok=True)
-
-
-HOMES = ("codexhome-*", "grokhome-*")  # the Codex and Grok homes of a work area: they hold copied credentials
-# Deletes a work area's copied credentials once the harness is gone, a `kill -9` included: it waits on
-# a pipe whose only write end the harness holds. The journal undoes the rest.
-SWEEP = """import os, shutil, sys
-from pathlib import Path
-while os.read(int(sys.argv[1]), 1):
-    pass
-for home in [home for pattern in HOMES for home in Path(sys.argv[2]).glob(pattern)]:
-    try:
-        shutil.rmtree(home) if home.is_dir() and not home.is_symlink() else home.unlink()
-    except OSError:
-        pass
-""".replace("HOMES", repr(HOMES))
-
-
-def sweeper(work):
-    """SWEEP for `work`, in a session of its own, and the write end of its pipe: closing it runs it."""
-    lifeline, held = os.pipe()
-    try:
-        proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", SWEEP, str(lifeline), str(work)], start_new_session=True,
-                                pass_fds=(lifeline,), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except BaseException:
-        os.close(held)
-        raise
-    finally:
-        os.close(lifeline)
-    return proc, held
-
-
-def move(src, dst, staging, holding=None):
-    """Across disks, take the file out of circulation before copying its contents."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        exclusive_move(src, dst)
-    except OSError as exc:
-        if exc.errno != errno.EXDEV:
-            raise
-        if holding:
-            exclusive_move(src, holding)
-            src = holding
-        if src.is_dir() and not src.is_symlink():
-            shutil.copytree(src, staging, symlinks=True)
-        else:
-            shutil.copy2(src, staging, follow_symlinks=False)
-        exclusive_move(staging, dst)
-        erase(src)
 
 
 def work_dir(out):
@@ -234,247 +168,116 @@ def work_root():
     return Path(cache if cache and cache.startswith("/") else Path.home() / ".cache") / "atlas" / "compound" / "eval-work"
 
 
-def same(a, b):
-    """Whether two paths hold the same thing: the same entries (files, folders, links) at the same
-    relative paths, with the same types, modes, link targets and file bytes."""
-    def entry(path):
-        info = path.lstat()
-        if stat.S_ISLNK(info.st_mode):
-            return "link", os.readlink(path)
-        if stat.S_ISREG(info.st_mode):
-            return "file", stat.S_IMODE(info.st_mode), hashlib.sha256(path.read_bytes()).digest()
-        return stat.S_IFMT(info.st_mode), stat.S_IMODE(info.st_mode)
-
-    def state(root):
-        found = {".": entry(root)}
-        if root.is_dir() and not root.is_symlink():
-            for folder, dirs, files in os.walk(root):  # a link to a folder is listed, never followed
-                for name in dirs + files:
-                    path = Path(folder) / name
-                    found[path.relative_to(root).as_posix()] = entry(path)
-        return found
-    try:
-        return state(a) == state(b)
-    except OSError:
-        return False
+def claim(work, out):
+    """Make the work area `work` of the results folder `out`, empty, and hold it: its `.lock` stays
+    locked while the run lasts, and `out` names the results folder, so the next start can undo a run
+    that was killed (sweep). Returns the open lock: closing it, or the end of the process, lets go."""
+    erase(work)
+    work.mkdir(mode=0o700, parents=True)
+    lock = (work / ".lock").open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    (work / "out").write_text(str(out))
+    return lock
 
 
-def started(pid):
-    """When a process started, as `ps` prints it; None when there is no such process. A process
-    id alone says nothing (ids are reused): the id and the start time together name one process.
-    Raises OSError when `ps` cannot say."""
-    try:
-        done = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True, timeout=10,
-                              stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C"))
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise OSError(f"ps cannot say whether process {pid} runs: {exc}") from exc
-    if done.stdout.strip():
-        return done.stdout.strip()
-    if done.returncode not in (0, 1):  # exit code 1 and no line: no such process
-        raise OSError(f"ps cannot say whether process {pid} runs (exit code {done.returncode})")
-    return None
-
-
-def birth(pid):
-    """The start time to record for a child just launched; None when `ps` cannot say. A child on
-    record without one keeps a killed run's journal for as long as its process id is in use."""
-    try:
-        return started(pid)
-    except OSError:
-        return None
-
-
-class Journal:
-    """Every change outside the results folder, written down before it is made and undone in
-    reverse. The journal lives in the results folder: a cache is no place for a record that
-    brings the user's files back."""
-
-    def __init__(self, out, work=None):
-        """`work` is this results folder's own work area: derived from the folder, or what this
-        machine's registry recorded for it. Never a path read from the folder's own files, which
-        may have been copied from another results folder."""
-        self.out = out
-        self.path = out / "journal.json"
-        self.entries = load_json(self.path) if self.path.exists() else []
-        self.work = Path(work) if work else work_dir(out)
-        self.lock = threading.RLock()  # trials record their agent process from their own threads
-        self.sweep = None  # the work area's sweeper, from its entry to the undo
-
-    def add(self, action, **fields):
-        entry = dict(action=action, **{k: str(v) if isinstance(v, Path) else v for k, v in fields.items()})
-        with self.lock:
-            self.entries.append(entry)
-            write_json(self.path, self.entries)
-        if action == "work" and not self.sweep:
-            self.sweep = sweeper(self.work)
-        return entry
-
-    def drop(self, entry):
-        with self.lock:
-            self.entries = [e for e in self.entries if e is not entry]
-            write_json(self.path, self.entries)
-
-    def homes(self):
-        """The Codex and Grok homes of this run's own work area: they hold copied credentials."""
-        return [home for pattern in HOMES for home in self.work.glob(pattern)]
-
-    def held(self):
-        """(where it was, where it is kept) for every path of the user's that this run still holds."""
-        return [(e["path"], e["saved"]) for e in self.entries if e["action"] == "hide" and os.path.lexists(e["saved"])]
-
-    def alive(self):
-        """(running, unknown): the agent processes this run started that still run (same id, same
-        start time), and the ones whose state cannot be established (no start time on record while
-        the id is in use, or `ps` failed). Either keeps the journal."""
-        running, unknown = [], []
-        for e in self.entries:
-            if e["action"] != "child":
-                continue
+def sweep():
+    """Undo what a killed run or scorer left: every work area whose lock is free (its process is
+    gone) and that names its results folder. The results folder's hidden paths are put back and its
+    run is marked interrupted, then the work area goes, sign-in copies included. A run that still
+    holds hidden paths (restore_hidden kept both copies) keeps only its lock and `out` file, for the
+    next start to try again; it is returned with those paths."""
+    root, unresolved = work_root(), []
+    for work in sorted(root.iterdir()) if root.is_dir() else []:
+        if not (work / "out").is_file():
+            continue
+        with (work / ".lock").open("a") as lock:
             try:
-                now_ = started(e["pid"])
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
-                unknown.append(e["pid"])
-                continue
-            if now_ and not e.get("started"):
-                unknown.append(e["pid"])
-            elif now_ and now_ == e["started"]:
-                running.append(e["pid"])
-        return running, unknown
-
-    def undo(self):
-        # Copied credentials go first, whatever else fails (a full disk can stop the journal write).
-        for home in self.homes():
-            try:
-                erase(home)
-            except OSError as exc:
-                LOG.error("CLEANUP REQUIRED: delete %s (copied credentials): %s", home, exc)
-        if self.sweep:
-            proc, held = self.sweep
-            self.sweep = None
-            os.close(held)
-            proc.wait()
-        running, unknown = self.alive()
-        if running or unknown:
-            # Never restore files or erase folders under an agent that still works on them, and never
-            # signal a process from a record: the user stops it.
-            done = ("The copied credentials were deleted; nothing else was restored." if not self.homes()
-                    else "Nothing was restored, and the copied credentials could not all be deleted.")
-            if running:
-                LOG.error("CLEANUP REQUIRED: an agent of the interrupted run is still running (process %s). Stop it "
-                          "(kill %s), then run --cleanup again. %s", ", ".join(map(str, running)),
-                          " ".join(map(str, running)), done)
-            if unknown:
-                LOG.error("CLEANUP REQUIRED: cannot tell whether process %s is an agent of the interrupted run (no start "
-                          "time on record, or `ps` failed). Make sure it is not, then run --cleanup again; if it is "
-                          "another program, remove its `child` entry from %s. %s", ", ".join(map(str, unknown)),
-                          self.path, done)
-            return False
-        pending = []
-        for entry in reversed(self.entries):
-            try:
-                self.undo_one(entry)
-            except (OSError, subprocess.SubprocessError, ValueError) as exc:
-                LOG.error("CLEANUP REQUIRED: %s: %s", entry, exc)
-                pending.append(entry)
-        with self.lock:
-            self.entries = pending[::-1]
-            write_json(self.path, self.entries)
-        return not pending and not self.homes()
-
-    def ours(self, e):
-        """Refuse a `hide` or `index` entry that is not this results folder's own: its kept copy must
-        be in this folder's hidden/ (for `hide`, under the relative path of the file it stands for,
-        with a staging name this harness makes). A journal copied from another results folder names that
-        folder's paths, and is never acted on here."""
-        saved, path = Path(e["saved"]), Path(e["path"])
-        try:
-            rel = saved.relative_to(self.out / "hidden")
-        except ValueError:
-            rel = None
-        good = (rel is not None and rel.parts and ".." not in rel.parts and path.is_absolute() and ".." not in path.parts
-                and (e["action"] != "hide" or (path.parts[-len(rel.parts):] == rel.parts
-                                               and re.fullmatch(re.escape(STAGE) + "[0-9a-f]{32}", str(e.get("stage", ""))))))
-        if not good:
-            raise ValueError(f"Not an entry of this results folder (was its journal copied from another one?): {e['action']} "
-                             f"{e['saved']}. If no run of yours holds that file, remove the entry from {self.path}")
-
-    def undo_one(self, e):
-        action, path = e["action"], Path(e["path"])
-        if action in ("hide", "index"):
-            self.ours(e)
-        if action == "work":
-            if path != self.work or path.parent.name != "eval-work":
-                raise ValueError(f"Not the work area of this results folder: {path}")
-            erase(path)
-        elif action == "child":
-            pass  # alive() found it gone
-        elif action == "index":
-            if os.path.lexists(e["saved"]):
-                raise ValueError("Waiting for the hidden files to be restored")
-            git(path, "update-index", "--no-skip-worktree", "--", *e["files"])
-        elif action == "hide":
-            saved = Path(e["saved"])
-            stage = e["stage"]
-            if path.parent.resolve() != path.parent:
-                raise ValueError(f"RESTORE CONFLICT: parent of {path} is now a symlink; kept {saved}")
-            outbound = saved.with_name(stage)
-            inbound = path.with_name(stage + "-return")
-            holding = path.with_name(stage)
-            erase(outbound)
-            erase(inbound)
-            if os.path.lexists(holding):
-                # Across disks the original waits here while its copy is made. It goes only when the
-                # copy at `saved` is this run's own, complete copy: anything else there is not ours.
-                if os.path.lexists(saved) and same(holding, saved):
-                    erase(holding)
-                elif not os.path.lexists(path):
-                    exclusive_move(holding, path)
-                elif not os.path.lexists(saved):
-                    move(holding, saved, outbound)
-                else:
-                    raise FileExistsError(f"RESTORE CONFLICT: kept the original at {holding}; {path} and {saved} "
-                                          "both exist and neither is its copy")
-            if os.path.lexists(saved):
-                if not os.path.lexists(path):
-                    move(saved, path, inbound)
-                elif same(saved, path):
-                    erase(saved)  # the restore was complete: only the kept copy was left to remove
-                else:
-                    raise FileExistsError(f"RESTORE CONFLICT: {path} exists and differs from {saved}; kept both. "
-                                          "Remove the one you do not want, then run --cleanup again")
-        else:
-            # An entry this version of the harness does not write (an earlier one edited Grok's own
-            # trust file and session folders): kept, never dropped unread.
-            raise ValueError(f"A `{action}` entry, written by an earlier version of this harness: undo it with "
-                             "the version that wrote it, or by hand, then remove it from the journal")
+                continue  # its run is still on
+            out = Path((work / "out").read_text())
+            held = []
+            if out.is_dir():
+                LOG.warning("Cleaning up an interrupted run in %s", out)
+                held = restore_hidden(out)
+                mark_stopped(out, "interrupted")
+            if held:
+                unresolved.append(dict(out=out, paths=[e["path"] for e in held]))
+                for item in work.iterdir():
+                    if item.name not in (".lock", "out"):
+                        erase(item)
+            else:
+                erase(work)
+    return unresolved
 
 
-def hide_paths(workspace, out, paths, journal):
+def hide_paths(workspace, out, paths):
+    """Move paths of the workspace out of sight, into <out>/hidden/, each written down in
+    <out>/hidden.json before it moves. Tracked files get git's skip-worktree bit meanwhile, so the
+    workspace's repository shows no deletion. restore_hidden puts everything back."""
     unique = set()
     for name in paths:
         rel = Path(name)
         if rel.is_absolute() or ".." in rel.parts or ".git" in rel.parts or not rel.parts:
             raise ValueError(f"Expected a path below the workspace: {name}")
-        src = workspace / rel
-        if src.parent.resolve() != src.parent or not os.path.lexists(src):
-            raise ValueError(f"Missing path or symlinked parent: {src}")
+        if not os.path.lexists(workspace / rel):
+            raise ValueError(f"Missing path: {workspace / rel}")
         unique.add(rel)
+    record = out / "hidden.json"
+    entries = load_json(record) if record.exists() else []
     for rel in sorted(unique):
         if any(p in unique for p in rel.parents):
             continue
         src, saved = workspace / rel, out / "hidden" / rel
         if os.path.lexists(saved):
             raise FileExistsError(f"Hidden copy already exists: {saved}")
+        files = []
         if subprocess.run(["git", "--no-optional-locks", "-C", workspace, "rev-parse", "--is-inside-work-tree"],
                           capture_output=True, env=cc.git_env()).returncode == 0:
             listing = git(workspace, "--literal-pathspecs", "ls-files", "-v", "-z", "--", rel)
             files = [s[2:] for s in listing.split("\0") if s and s[0].upper() != "S"]
-            if files:
-                journal.add("index", path=workspace, files=files, saved=saved)
-                git(workspace, "update-index", "--skip-worktree", "--", *files)
-        stage = STAGE + uuid.uuid4().hex
-        journal.add("hide", path=src, saved=saved, stage=stage)
-        move(src, saved, saved.with_name(stage), holding=src.with_name(stage))
+        entries.append(dict(path=str(src), saved=str(saved), workspace=str(workspace), files=files))
+        write_json(record, entries)
+        if files:
+            git(workspace, "update-index", "--skip-worktree", "--", *files)
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(src, saved)
+
+
+def restore_hidden(out):
+    """Put back what hide_paths moved out of sight for the results folder `out`, and undo the
+    skip-worktree bits. A path whose place was taken meanwhile is not moved: both copies are kept,
+    the user is told, and the entry waits in hidden.json for the next cleanup. Returns those entries."""
+    record = out / "hidden.json"
+    if not record.exists():
+        return []
+    held = []
+    for entry in reversed(load_json(record)):
+        src, saved = Path(entry["path"]), Path(entry["saved"])
+        try:
+            if os.path.lexists(saved):
+                if os.path.lexists(src):
+                    LOG.error("RESTORE CONFLICT: %s exists again; kept both, the hidden one in %s. Move the one you do not want "
+                              "away, then run --cleanup again", src, saved)
+                    held.append(entry)
+                    continue
+                src.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(saved, src)
+            if entry["files"]:
+                git(Path(entry["workspace"]), "update-index", "--no-skip-worktree", "--", *entry["files"])
+        except (OSError, subprocess.SubprocessError) as exc:
+            LOG.error("CLEANUP REQUIRED: %s in %s: %s", src, saved, exc)
+            held.append(entry)
+    if held:
+        write_json(record, held[::-1])
+        return held[::-1]
+    record.unlink()
+    for folder in sorted((out / "hidden").rglob("*"), reverse=True) if (out / "hidden").is_dir() else []:
+        with contextlib.suppress(OSError):
+            folder.rmdir()  # empty folders only
+    with contextlib.suppress(OSError):
+        (out / "hidden").rmdir()
+    return []
 
 
 def same_value(a, b):
@@ -523,8 +326,7 @@ def workspace_copies(cwd, folder, plugin):
     version under test: no home of its own (it signs in from your home), no plugin switch. The
     version's skills are copied into `.agents/skills` and the version itself into
     `.agents/plugins/<plugin>`: `agy` skips a skill that is a link to a folder outside the workspace.
-    The copies sit in the trial's working folder, inside the run's work area, so the journal's
-    `work` entry removes them with it after a kill. Returns the copied folders, relative to `cwd`,
+    The copies sit in the trial's working folder, inside the run's work area, so they go with it. Returns the copied folders, relative to `cwd`,
     which the trial's file listing leaves out."""
     skills, plugins = cwd / ".agents/skills", cwd / ".agents/plugins"
     skills.mkdir(parents=True)
@@ -549,21 +351,14 @@ GONE = 5  # seconds an agent's group gets to end after SIGTERM, before SIGKILL
 
 
 @contextlib.contextmanager
-def supervised(argv, journal=None, path=None, **popen):
-    """Start `argv` in a process group of its own, written in the journal while it runs. However
-    the scope ends, the whole group is ended on the way out (stop_group): a grandchild that
-    outlived the agent's CLI (an MCP server) goes with it. Then the journal entry goes."""
+def supervised(argv, **popen):
+    """Start `argv` in a process group of its own. However the scope ends, the whole group is ended
+    on the way out (stop_group): a grandchild that outlived the agent's CLI (an MCP server) goes with it."""
     proc = subprocess.Popen([str(a) for a in argv], start_new_session=True, **popen)
-    child = None
     try:
-        child = journal.add("child", path=path, pid=proc.pid, started=birth(proc.pid)) if journal else None
         yield proc
     finally:
-        try:
-            stop_group(proc)
-        finally:
-            if child:
-                journal.drop(child)
+        stop_group(proc)
 
 
 def stop_group(proc):
@@ -581,10 +376,10 @@ def stop_group(proc):
     proc.wait()
 
 
-def capture(argv, cwd, env, base, timeout, stop, journal=None):
-    """A silent child, partial line or grandchild holding stdout must still time out. The child is
-    written in the journal while it runs, and runs in a group of its own (supervised): the whole
-    group ends with the trial. A CLI that is not installed is an error with exit code 127."""
+def capture(argv, cwd, env, base, timeout, stop):
+    """A silent child, partial line or grandchild holding stdout must still time out. The child runs
+    in a group of its own (supervised): the whole group ends with the trial. A CLI that is not
+    installed is an error with exit code 127."""
     start = time.monotonic()
     expired = False
     rc = -1
@@ -594,7 +389,7 @@ def capture(argv, cwd, env, base, timeout, stop, journal=None):
             err.write(f"{argv[0]}: command not found\n".encode())
             rc = 127
         else:
-            with supervised(argv, journal, base, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            with supervised(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=err) as proc, proc.stdout, selectors.DefaultSelector() as poll:
                 poll.register(proc.stdout, selectors.EVENT_READ)
                 pending = b""
@@ -692,7 +487,7 @@ def trial(run, base, agent, name, case, rep, prompt, stop, files=None, skill=Non
         argv = command(agent, prompt, cwd, version["folder"], run.workspace, run.models.get(agent), run.settings)
         LOG.info("Starting %s", base.name)
         meta = dict(agent=agent, version=name, case=case, rep=rep, started=now(), machine=run.machine)
-        meta.update(capture(argv, cwd, env, base, run.timeout, stop, run.journal))
+        meta.update(capture(argv, cwd, env, base, run.timeout, stop))
         record = parse(agent, artifact(base, ".jsonl"), artifact(base, ".times"))
         meta["model"] = record.get("model") or run.effective[agent]
         if stop.is_set() and meta["status"] == "timeout" and meta["secs"] < run.timeout:
@@ -850,16 +645,13 @@ def update(out, **fields):
 
 
 def is_run(out):
-    """Whether a folder is a run of this harness: its manifest names the harness, or this machine's
-    registry lists the folder (a run killed before its manifest was written). A journal alone is not enough."""
+    """Whether a folder is a run of this harness: its manifest names the harness, or it holds hidden paths."""
     try:
         manifest = load_json(out / "manifest.json") if (out / "manifest.json").is_file() else {}
-        entry = registry(create=False) / registry_name(out)
-        listed = entry.is_file() and load_json(entry).get("out") == str(out)
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError):
         return False
     named = isinstance(manifest, dict) and str(manifest.get("harness", "")).split("/")[0] == HARNESS.split("/")[0]
-    return named or listed
+    return named or (out / "hidden.json").is_file()
 
 
 def mark_stopped(out, status, **fields):
@@ -1102,12 +894,8 @@ def same_setup(old, fixed, recorded, described):
             refuse(f"the CLI version of {agent}")
 
 
-def execute(run, journal, stop):
-    run.journal = journal
-    run.work = journal.work
-    journal.add("work", path=run.work)
-    erase(run.work)
-    run.work.mkdir(mode=0o700, parents=True)
+def execute(run, work, stop):
+    run.work = work
     private = [run.out, run.cases_path, *([run.workspace / h for h in run.hide] if run.workspace else [])]
     run.versions = {name: vs.resolve(spec, run.plugin, run.source_repo, run.work / "versions" / name, private)
                     for name, spec in run.specs.items()}
@@ -1190,12 +978,12 @@ def execute(run, journal, stop):
     if run.hide:
         LOG.info("Holding %s of the workspace in %s until the run ends. If the run is killed, `--cleanup` puts "
                  "them back.", ", ".join(run.hide), run.out / "hidden")
-        hide_paths(run.workspace, run.out, run.hide, journal)
+        hide_paths(run.workspace, run.out, run.hide)
     smoke = jobs(run, stop)
     changed = sorted(name for name, v in run.versions.items() if vs.tree_digest(v["folder"]) != digests[name])
     # Put everything back before scoring: the cases file may be among the hidden paths, and the
     # machine stays changed no longer than the trials need.
-    if not journal.undo():
+    if restore_hidden(run.out):
         raise RuntimeError("Cleanup incomplete; resolve the reported conflict and run --cleanup")
     seen = {}
     for agent, name, case, rep in plan:
@@ -1216,93 +1004,12 @@ def execute(run, journal, stop):
     return summary(run, smoke)
 
 
-def registry(create=True):
-    folder = cc.state_dir() / "eval-runs"
-    if create:
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return folder
-
-
-def registry_lock(folder):
-    fd = os.open(folder, os.O_RDONLY)
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    return fd
-
-
-def registry_name(out):
-    return hashlib.sha256(os.fsencode(str(out))).hexdigest()[:16] + ".json"
-
-
-def register(out, work):
-    """Write down that this results folder has a run in progress, for the next run to find if this
-    one is killed. One writer at a time: a staging file that another process sees was left by a kill."""
-    folder = registry()
-    entry = folder / registry_name(out)
-    fd = registry_lock(folder)
-    try:
-        write_json(entry, dict(out=str(out), work=str(work)))
-    finally:
-        os.close(fd)
-    return entry
-
-
-def recover_others():
-    """Undo what a killed run left (copied credentials, hidden files, its work area),
-    whatever its results folder, and say in its manifest that it was interrupted. Returns the
-    runs that could not be undone, each with the paths it still holds. Creates nothing."""
-    folder = registry(create=False)
-    if not folder.is_dir():
-        return []
-    fd = registry_lock(folder)
-    try:
-        for stale in folder.glob("*.json.*.tmp"):
-            stale.unlink(missing_ok=True)  # a registration cut short: that run had changed nothing yet
-    finally:
-        os.close(fd)
-    unresolved = []
-    for entry in sorted(folder.glob("*.json")):
-        try:
-            data = load_json(entry)
-            out = Path(data["out"])
-        except (OSError, ValueError, KeyError, TypeError):
-            LOG.warning("Registry entry %s cannot be read; delete it if no run of yours was interrupted", entry)
-            unresolved.append(dict(out=entry, paths=[]))
-            continue
-        if not out.is_dir():
-            LOG.warning("Interrupted run %s is not reachable; run --cleanup --out on it", out)
-            unresolved.append(dict(out=out, paths=[]))
-            continue
-        info = out.stat()
-        if info.st_uid != os.getuid() or info.st_mode & 0o077 or not (out / "journal.json").is_file():
-            LOG.warning("Skipping registry entry %s: not a private run folder", out)
-            unresolved.append(dict(out=out, paths=[]))
-            continue
-        with (out / ".lock").open("a") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                continue  # still running
-            LOG.warning("Cleaning up an interrupted run in %s", out)
-            # The work area this machine registered for that very folder (the entry is named after it).
-            journal = Journal(out, data.get("work") if entry.name == registry_name(out) else None)
-            for path, saved in journal.held():
-                LOG.warning("It holds %s in %s", path, saved)
-            if journal.undo():
-                mark_stopped(out, "interrupted")
-                entry.unlink(missing_ok=True)
-            else:
-                for path, saved in journal.held():
-                    LOG.error("Still held: %s in %s", path, saved)
-                unresolved.append(dict(out=out, paths=[e["path"] for e in journal.entries if e["action"] in ("hide", "index")]))
-    return unresolved
-
-
 def main(argv=None):
     args = arguments(argv)
     os.umask(0o077)  # transcripts hold what the agents read
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     # First, before any path of this run is looked up: a killed run may hold the very cases file.
-    unresolved = recover_others()
+    unresolved = sweep()
     if args.cleanup and not (args.out or args.resume):
         if unresolved:
             LOG.error("%d interrupted run%s could not be cleaned up: see above", len(unresolved), "" if len(unresolved) == 1 else "s")
@@ -1314,7 +1021,7 @@ def main(argv=None):
         if not out.is_dir():
             raise ValueError(f"No results folder at {out}")
         if not is_run(out):
-            raise ValueError(f"{out} is not a results folder of this harness (no run manifest, not in the run registry): nothing to clean up")
+            raise ValueError(f"{out} is not a results folder of this harness (no run manifest): nothing to clean up")
     else:
         check_folders(args, out, unresolved)
         if out is None or not out.exists():
@@ -1334,7 +1041,6 @@ def main(argv=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             sys.exit(f"Run stopped: another run is using {out}")
-        journal = Journal(out)  # its work area comes from the folder itself, never from a file in it
         stop = threading.Event()
 
         def interrupt(sig, frame):
@@ -1344,20 +1050,20 @@ def main(argv=None):
         signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
         for sig in signals:
             signal.signal(sig, interrupt)
-        atexit.register(journal.undo)
-        entry = None
+        work = held = None
         try:
-            if not journal.undo():
+            if restore_hidden(out):  # this folder's own earlier run, if it was killed
                 return 1
-            mark_stopped(out, "interrupted")  # this folder's own earlier run, if it was killed
+            mark_stopped(out, "interrupted")
             if args.cleanup:
                 return 0
-            entry = register(out, journal.work)
+            held = claim(work_dir(out), out)
+            work = work_dir(out)
             try:
                 if not planned_before:
                     args.cases_given = suites.find_cases(args.cases)
                     plan_run(args)
-                return execute(args, journal, stop)
+                return execute(args, work, stop)
             except KeyboardInterrupt:
                 mark_stopped(out, "interrupted")
                 raise
@@ -1367,12 +1073,11 @@ def main(argv=None):
         finally:
             for sig in signals:
                 signal.signal(sig, signal.SIG_IGN)
-            clean = journal.undo()
-            atexit.unregister(journal.undo)
-            if clean and entry:
-                entry.unlink(missing_ok=True)
-            if not clean:
-                raise RuntimeError("Cleanup incomplete; resolve the reported conflict and run --cleanup")
+            # The sign-in copies go first, with the work area; then the hidden paths come back.
+            if work:
+                erase(work)
+                held.close()
+            restore_hidden(out)
 
 
 if __name__ == "__main__":

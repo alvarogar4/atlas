@@ -71,18 +71,13 @@ Run the same command again with the same `--out`, or with `--resume <run-id>` in
 
 ### 6. Clean up after a crash
 
-After a run that was killed outright (a kill signal, a power cut), run `--cleanup`: it removes the copies of the Codex and Grok sign-in files from the work area and puts hidden paths back.
+After a run that was killed outright (a kill signal, a power cut), run `--cleanup`:
 
 ```bash
 {RUN} --cleanup
 ```
 
-That undoes every registered run, lists what each one still held, and marks each `interrupted`. The next start of any run does the same on its own, before anything else. It exits non-zero when a run could not be undone:
-
-- **An agent of the killed run is still running.** Nothing is restored under it. The message names the process: stop it (`kill <pid>`), then run `--cleanup` again. The harness never stops a process itself.
-- **A conflict** (a file appeared where a hidden one belongs). It keeps both copies and prints the paths: move the one you do not want away and run `{RUN} --cleanup --out <results>` again.
-
-Until it is resolved, a new run on the same workspace stops.
+It deletes the work area of every killed run, with the copies of the Codex and Grok sign-in files, puts hidden paths back and marks the run `interrupted`. The next start of any run does the same on its own, before anything else. When a file appeared where a hidden one belongs, it keeps both copies, prints the paths and exits non-zero: move the one you do not want away and run `--cleanup` again. Until then, a new run on the same workspace stops.
 
 After a run that ended badly, check three things: the workspace has its files back, a second `--cleanup` prints nothing and exits with 0, and the work area under the cache folder is gone.
 
