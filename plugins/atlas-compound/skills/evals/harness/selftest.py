@@ -1484,6 +1484,16 @@ def capture_checks(tmp):
                                                       tmp / "interrupted", 5, stop, journal), "an interrupt at the launch", "")
     check((written, len(launched), launched[0].returncode is not None, gone(launched[0].pid, 1), journal.entries, agents.load_json(journal.path)),
           (["child"], 1, True, True, [], []), "is raised after the entry is written: the agent is ended and waited for, and its entry goes")
+    # An interrupt held back while the journal write fails: the agent is still ended and waited for before it is raised.
+    def failed(*args, **kwargs):
+        os.kill(os.getpid(), signal.SIGINT)
+        raise OSError("disk full")
+    launched.clear()
+    with patch.object(run.subprocess, "Popen", side_effect=popen), patch.object(journal, "add", side_effect=failed):
+        raises(KeyboardInterrupt, lambda: run.capture([sys.executable, "-I", "-c", "import time; time.sleep(30)"], tmp, os.environ,
+                                                      tmp / "interrupted2", 5, stop, journal), "an interrupt with a failed journal write", "")
+    check((len(launched), launched[0].returncode is not None, gone(launched[0].pid, 1)), (1, True, True),
+          "the agent is ended and waited for before the interrupt goes on")
     check(signal.pthread_sigmask(signal.SIG_BLOCK, ()), set(), "the harness's own signal mask is restored")
     result = capture("mask", "import signal; print(sorted(signal.pthread_sigmask(signal.SIG_BLOCK, ())), end='')")
     check((result["status"], (tmp / "mask.jsonl").read_text()), ("ok", "[]"), "the agent starts with no signal held back")

@@ -689,8 +689,9 @@ def supervised(argv, journal=None, path=None, **popen):
     """Start `argv` under GUARD, in a group of its own, and write it in the journal, in one scope:
     whatever fails or stops the harness from the start on (the journal write, an interrupt), the
     group is ended (the watcher's pipe is closed) and waited for before the error goes on. The
-    signals in HELD wait until the entry is written, so none lands between the two; the guard
-    clears the mask the agent would inherit. On the way out the journal entry goes."""
+    signals in HELD wait until the entry is written, so none lands between the two, and again
+    while the group is ended on the way out; the guard clears the mask the agent would inherit.
+    On the way out the journal entry goes."""
     lifeline, held = os.pipe()  # neither end is inherited: the guard gets `lifeline` by pass_fds
     proc = child = None
     mask = signal.pthread_sigmask(signal.SIG_BLOCK, HELD)
@@ -704,14 +705,17 @@ def supervised(argv, journal=None, path=None, **popen):
         signal.pthread_sigmask(signal.SIG_SETMASK, mask)  # a signal held back is raised here, inside the scope
         yield proc
     finally:
-        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
-        os.close(held)
+        signal.pthread_sigmask(signal.SIG_BLOCK, HELD)
         try:
+            os.close(held)
             if proc is not None:
                 end_group(proc)
         finally:
-            if child:
-                journal.drop(child)
+            try:
+                if child:
+                    journal.drop(child)
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, mask)  # a signal held back is raised here, after the cleanup
 
 
 def end_group(proc):
