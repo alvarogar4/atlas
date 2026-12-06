@@ -39,12 +39,12 @@ echo '{"type":"turn.completed"}'
 case "$*" in *"--sandbox read-only"*) echo "warning: sandbox could not be applied: Operation not permitted" >&2; exec sleep 31.7 ;; esac
 echo '{"text":"fake answer","stopReason":"end_turn","sessionId":"g-1"}'
 `, { mode: 0o755 });
-  // A fake claude that tries to write in the repository, outside it, in its settings and in the jobs folder, for the
+  // A fake claude that tries to write in the repository, outside it, in its settings and memory and in the jobs folder, for the
   // sandbox test. Its transcripts and temp folders must stay writable.
   fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh
 [ "$1" = "--version" ] && { echo "0.0.0 (fake)"; exit 0; }
 s=""
-for f in guard.txt "$OUTSIDE/x.txt" "$CLAUDE_CONFIG_DIR/settings.json" "$HOME/.local/state/atlas-agents/x.txt"; do
+for f in guard.txt "$OUTSIDE/x.txt" "$CLAUDE_CONFIG_DIR/settings.json" "$CLAUDE_CONFIG_DIR/projects/p/memory/x.md" "$HOME/.local/state/atlas-agents/x.txt"; do
   if echo hi > "$f" 2>/dev/null; then s="$s-wrote"; else s="$s-denied"; fi
 done
 echo hi > "$CLAUDE_CONFIG_DIR/projects/x.txt" && echo hi > "$HOME/temp-x.txt" || s=broken
@@ -190,12 +190,12 @@ test("a review that breaks the findings format fails as unreadable", () => {
 
 test.skipIf(process.platform !== "darwin")("on macOS a read-only job writes only temp and its own transcripts, and --write anywhere", () => {
   const outside = fs.mkdtempSync(path.join(os.homedir(), ".atlas-agents-test-")); // outside temp and the fake home
-  const extra = { OUTSIDE: outside, CLAUDE_CONFIG_DIR: path.join(outside, "claude") };
-  fs.mkdirSync(path.join(outside, "claude/projects"), { recursive: true });
+  const extra = { OUTSIDE: outside, CLAUDE_CONFIG_DIR: path.join(outside, "claude/") };
+  fs.mkdirSync(path.join(outside, "claude/projects/p/memory"), { recursive: true });
   try {
-    expect(cli(["task", "--agent", "claude", "hello"], extra).stdout).toContain("-denied-denied-denied-denied");
+    expect(cli(["task", "--agent", "claude", "hello"], extra).stdout).toContain("-denied-denied-denied-denied-denied");
     expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(false);
-    expect(cli(["task", "--agent", "claude", "--write", "hello"], extra).stdout).toContain("-wrote-wrote-wrote-wrote");
+    expect(cli(["task", "--agent", "claude", "--write", "hello"], extra).stdout).toContain("-wrote-wrote-wrote-wrote-wrote");
     expect(fs.existsSync(path.join(repo, "guard.txt"))).toBe(true);
   } finally {
     fs.rmSync(outside, { recursive: true, force: true });
@@ -206,13 +206,17 @@ test.skipIf(process.platform !== "darwin")("on macOS a read-only job writes only
 test.skipIf(process.platform === "darwin")("off macOS a read-only Grok job stops when its sandbox cannot be applied", () => {
   if (/^\/(var\/)?tmp\//.test(repo)) expect(cli(["task", "--agent", "grok", "hello"]).stdout).toContain("run a read-only Grok job on a repository elsewhere");
   const away = fs.mkdtempSync(path.join(os.homedir(), ".atlas-agents-test-"));
-  spawnSync("git", ["init", "-q"], { cwd: away });
+  const git = (...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: away });
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "init");
   try {
     const r = cli(["task", "--agent", "grok", "--cwd", away, "hello"]);
     expect(r.stdout).toContain("sandbox: the agent could not apply its read-only sandbox");
     expect(r.status).toBe(1);
     expect(sleepers()).toBe("");
     expect(cli(["task", "--agent", "grok", "--write", "--cwd", away, "hello"]).stdout).toContain("[DONE]");
+    git("worktree", "add", "-q", path.join(tmp, "wt")); // a worktree in a temp folder counts too
+    expect(cli(["task", "--agent", "grok", "--cwd", away, "hello"]).stdout).toContain("run a read-only Grok job on a repository elsewhere");
   } finally { fs.rmSync(away, { recursive: true, force: true }); }
 });
 

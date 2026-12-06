@@ -91,30 +91,38 @@ async function reap(pgid) {
   if (!gone()) { try { process.kill(-pgid, "SIGKILL"); } catch {} }
 }
 
-// On macOS a read-only job runs inside a sandbox that lets it write only temp folders and the agent's own transcripts,
-// logs and login, never the repository, whatever the agent's own settings, hooks or servers would allow. The repository
-// covers the working tree, every worktree, its git folders, and the jobs folder. Codex is left out: it runs its
-// commands in its own macOS sandbox, which cannot start inside another one.
-function readOnlyBox(cwd, state = []) {
-  if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec")) return null;
+// The repository as real paths: the working tree, every worktree and its git folders.
+function repoPaths(cwd) {
   const git = (args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8" }); return r.status === 0 ? r.stdout.trim().split("\n") : []; };
   const [top, ...gitPaths] = git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--git-path", "index", "--git-path", "objects"]);
   const trees = [top ?? cwd, ...git(["worktree", "list", "--porcelain"]).filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9))];
-  const repo = [...trees, ...gitPaths.map((p, n) => (n === 2 ? path.dirname(p) : p))].filter((p) => fs.existsSync(p)).map((p) => fs.realpathSync(p));
+  return [...trees, ...gitPaths.map((p, n) => (n === 2 ? path.dirname(p) : p))].filter((p) => fs.existsSync(p)).map((p) => fs.realpathSync(p));
+}
+
+// On macOS a read-only job runs inside a sandbox that lets it write only temp folders and the agent's own transcripts,
+// logs and login, never the repository, whatever the agent's own settings, hooks or servers would allow. The repository
+// covers the working tree, every worktree, its git folders, and the jobs folder. Codex is left out: it runs its
+// commands in its own macOS sandbox, which cannot start inside another one. state: paths and patterns the agent may
+// write; shut: patterns inside them it may not.
+function readOnlyBox(cwd, state = [], shut = []) {
+  if (process.platform !== "darwin" || !fs.existsSync("/usr/bin/sandbox-exec")) return null;
+  const repo = repoPaths(cwd);
   const home = fs.realpathSync(os.homedir());
   if (repo.some((p) => home === p || home.startsWith(`${p}/`))) throw new Error("a read-only run cannot sandbox a repository that holds your home folder: run it from another folder");
   const paths = [...new Set([...repo, path.join(home, ".local/state/atlas-agents")])];
   // A path ending in / is a folder: its prefix rule then matches what is inside it, never a sibling that shares its name.
   const real = (p) => { const q = p.replace(/\/$/, ""); return fs.existsSync(q) ? fs.realpathSync(q) + p.slice(q.length) : p; };
-  const own = [...new Set(state.flatMap((p) => [p, real(p)]))];
+  const own = [...new Set(state.flatMap((p) => (p instanceof RegExp ? [] : [p, real(p)])))];
   const kept = own.find((p) => paths.some((d) => p.startsWith(`${d}/`)));
   if (kept) throw new Error(`a read-only run cannot sandbox an agent that keeps ${kept} inside the repository`);
   const writable = [...new Set(["/dev/", "/private/tmp/", "/private/var/tmp/", "/private/var/folders/", `${home}/Library/Keychains/`, ...own])];
-  if ([...paths, ...writable].some((p) => /["\\]/.test(p))) throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
-  const allow = (p) => (p.endsWith("/") ? `(literal "${p.slice(0, -1)}") (prefix "${p}")` : `(prefix "${p}")`);
+  const patterns = state.filter((p) => p instanceof RegExp);
+  if ([...paths, ...writable].some((p) => /["\\]/.test(p)) || [...patterns, ...shut].some((p) => p.source.includes('"')))
+    throw new Error("a read-only run cannot sandbox a path with a quote or a backslash");
+  const rule = (p) => (p instanceof RegExp ? `(regex #"${p.source}")` : p.endsWith("/") ? `(literal "${p.slice(0, -1)}") (prefix "${p}")` : `(prefix "${p}")`);
   // The last matching rule wins, so the repository stays closed even where it sits in a temp folder.
-  return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write*)(allow file-write* ${writable.map(allow).join(" ")})` +
-    `(deny file-write* ${paths.map((p) => `(subpath "${p}")`).join(" ")})`];
+  return ["/usr/bin/sandbox-exec", "-p", `(version 1)(allow default)(deny file-write*)(allow file-write* ${[...writable, ...patterns].map(rule).join(" ")})` +
+    `(deny file-write* ${[...shut.map(rule), ...paths.map((p) => `(subpath "${p}")`)].join(" ")})`];
 }
 
 // The stored status, corrected on read: a cancel wins once nothing of the job runs, and a worker that is gone
@@ -238,11 +246,11 @@ async function worker(dir, id) {
   let child = null, timedOut = false, signalled = false, spawnError = null;
   process.on("SIGTERM", () => { signalled = true; if (child) reap(child.pid); });
   if (ended(dir, id)) return;
-  const box = !job.request.write && job.agent !== "codex" ? readOnlyBox(job.cwd, a.state()) : null;
+  const box = !job.request.write && job.agent !== "codex" ? readOnlyBox(job.cwd, a.state(), a.shut?.()) : null;
   const boxed = (args) => [...(box ?? []), bin, ...args];
   const [probe, ...probeArgs] = boxed(["--version"]);
   const version = spawnSync(probe, probeArgs, { encoding: "utf8", timeout: 20000 });
-  const cmd = a.command({ ...r, boxed: Boolean(box) });
+  const cmd = a.command({ ...r, boxed: Boolean(box), repo: job.request.write ? [] : repoPaths(job.cwd) });
   const argv = boxed(cmd.args);
   Object.assign(job, { status: "running", pid: process.pid, started: new Date().toISOString(), version: (version.stdout || "").trim().split("\n")[0],
     argv: argv.map((x) => (r.prompt && x.endsWith(r.prompt) ? "<prompt>" : x)) });

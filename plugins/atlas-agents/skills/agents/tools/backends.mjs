@@ -8,7 +8,11 @@ const run = (bin, args) => spawnSync(bin, args, { encoding: "utf8", timeout: 300
 const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const firstKey = (o) => (o && Object.keys(o)[0]) || null;
 const lines = (r) => (r.error ? null : `${r.stdout}${r.stderr}`.trim());
-const grokHome = () => process.env.GROK_HOME || path.join(os.homedir(), ".grok");
+const folder = (env, name) => (process.env[env] || path.join(os.homedir(), name)).replace(/(.)\/+$/, "$1");
+const grokHome = () => folder("GROK_HOME", ".grok");
+const claudeHome = () => folder("CLAUDE_CONFIG_DIR", ".claude");
+const real = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : p);
+const pattern = (p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
 
 // A top-level key of Codex's config.toml (before the first [section]), so a result can name the model that ran.
@@ -29,8 +33,9 @@ function codexServers(cwd) {
   return names;
 }
 
-// state: the folders (ending in /) and files a read-only run may write on macOS: transcripts, logs and login, never
-// settings, hooks or code. r: { prompt, promptFile, outFile, schema, schemaFile, write, model, effort, resume, native, target }
+// state: the folders (ending in /), files and patterns a read-only run may write on macOS: transcripts, logs and
+// login, never settings, hooks or code. shut: patterns inside them it may not write.
+// r: { prompt, promptFile, outFile, schema, schemaFile, write, model, effort, resume, native, target, repo }
 export const AGENTS = {
   codex: {
     command(r) {
@@ -78,7 +83,8 @@ export const AGENTS = {
   },
 
   claude: {
-    state: () => [`${process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude")}/projects/`, path.join(os.homedir(), ".local/state/claude/")],
+    state: () => [`${claudeHome()}/projects/`, path.join(os.homedir(), ".local/state/claude/")],
+    shut: () => [new RegExp(`^${pattern(real(claudeHome()))}/projects/[^/]+/memory(/|$)`)], // memory every later session loads
     command(r) {
       const a = ["-p", "--output-format", "json"];
       if (r.model) a.push("--model", r.model);
@@ -105,11 +111,12 @@ export const AGENTS = {
   },
 
   grok: {
-    state: () => [`${grokHome()}/sessions/`, `${grokHome()}/logs/`, `${grokHome()}/auth.json`],
+    // Grok saves a refreshed login through a temporary .<pid>.<n>.tmp file beside auth.json.
+    state: () => [`${grokHome()}/sessions/`, `${grokHome()}/logs/`, `${grokHome()}/auth.json`, new RegExp(`^${pattern(real(grokHome()))}/\\.[0-9]+\\.[0-9]+\\.tmp$`)],
     command(r) {
       // Off macOS, Grok's read-only sandbox lets it write temp folders and its own folder, so the repository must be elsewhere.
-      const cwd = fs.realpathSync(r.cwd), home = fs.existsSync(grokHome()) ? fs.realpathSync(grokHome()) : grokHome();
-      if (!r.write && !r.boxed && ["/tmp", "/var/tmp", home].some((d) => cwd === d || cwd.startsWith(`${d}/`)))
+      const open = ["/tmp", "/var/tmp", grokHome()].map(real);
+      if (!r.write && !r.boxed && (r.repo ?? []).some((p) => open.some((d) => p === d || p.startsWith(`${d}/`))))
         throw new Error("Grok's read-only sandbox can write /tmp, /var/tmp and its own folder: run a read-only Grok job on a repository elsewhere");
       const a = ["--prompt-file", r.promptFile, "--verbatim", "--output-format", "json", "--no-subagents", "--always-approve"];
       if (r.model) a.push("-m", r.model);
