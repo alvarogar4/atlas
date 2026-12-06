@@ -1,63 +1,44 @@
 # Bring another machine's files over
 
-`{SKILL_DIR}` is the `analytics` skill's folder. Use this when the user works on more than one computer and wants one answer across them.
+`{SKILL_DIR}` is the `analytics` skill's folder. **Copy only when the user asks**: it moves their data between two of their own machines, over their own `ssh`.
 
-Every machine has a tag (`ATLAS_MACHINE` in the Atlas config, or a random one kept in the state folder's `machine-id`), and the tag is in every path and in every record. So one machine's files never have the name of another's, and bringing them together is a plain copy: nothing is overwritten, nothing has to be loaded, and the next query sees both machines.
-
-**Copy only when the user asks.** The copy moves the user's data between two of their own machines, over their own `ssh`. Nothing else in this plugin moves data anywhere.
+Every machine has a tag (`ATLAS_MACHINE` in the Atlas config, or a random one in the state folder's `machine-id`) in every path and record. So a copy overwrites nothing and the next query sees both machines.
 
 ## What to copy
 
-Each of these folders holds one folder per machine. Copy the other machine's folder into the same place here. In the examples the other machine's tag is `server`, it is reached as `server` over `ssh`, and this machine's tag is `laptop`.
+Each of these folders holds one folder per machine tag: copy the other machine's into the same place here. `"{SKILL_DIR}/tools/query.sh" --paths`, run on each machine, prints the real paths.
 
-| What | Folder on each machine |
+| What | Folder |
 | --- | --- |
 | The session log | `<data dir>/logs/<tag>/` |
 | A plugin's eval runs | `<checkout>/.compound/.local/<plugin>/evals/<tag>/` |
 | Eval runs of a plugin with no configured source | `<data dir>/evals/<plugin>/<tag>/` |
-| Feedback entries | `<checkout>/.compound/.local/<plugin>/feedback/<tag>/`, and `<checkout>/.compound/.local/_repo/feedback/<tag>/` |
+| Feedback entries | `<checkout>/.compound/.local/<plugin>/feedback/<tag>/` and `<checkout>/.compound/.local/_repo/feedback/<tag>/` |
 
-`<checkout>` is the plugin's main checkout on that machine. For a repository that is one plugin, or a checkout the config does not name, `<checkout>/.compound/.local/` is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/` instead. When the two machines keep the checkout in different places, copy into the folder this machine uses. What a checkout saved before the config named it (or before it became one plugin) stays in the other of those two places, and analytics reads both: `--paths` lists the folder in use first. Copy into that one: a machine copied into both shows twice.
-
-To get the real paths, run this on each machine. It prints the data folder, the log's machines and every folder of eval runs and feedback:
-
-```bash
-"{SKILL_DIR}/tools/query.sh" --paths
-```
+`<checkout>` is the plugin's main checkout on that machine. For a repository that is one plugin, or a checkout the config does not name, `<checkout>/.compound/.local/` is `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/`. Analytics reads both places, since data saved before the config named the checkout stays in the other one: copy into the folder `--paths` lists first, and into one only, or that machine shows twice.
 
 ## The pull tool
 
 ```bash
 "{SKILL_DIR}/tools/pull.sh" --dry-run server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
-"{SKILL_DIR}/tools/pull.sh" server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
 "{SKILL_DIR}/tools/pull.sh" server:Code/tool-shed/.compound/.local/demo-plugin/evals/server ~/Code/tool-shed/.compound/.local/demo-plugin/evals
 ```
 
-The first argument is the other machine's folder, the one named after its tag: `host:path` copies over `ssh`, a plain path copies from this computer. The second is the folder on this machine that holds one folder per machine, one of the folders `--paths` lists. The tool runs `rsync -a --update --no-links --no-devices --no-specials` from the first into `<second>/<tag>/` and prints the files that arrived. Only regular files and folders are copied: a link, a device or a named pipe on the other side stays there. `--dry-run` shows what would arrive and copies nothing. Run it again later: only what is new or has grown is copied, and a file that is newer here than on the other side is kept.
+Here the other machine is `server` over `ssh`, and `server` is its tag too. The first argument is the other machine's tag folder (`host:path` over `ssh`, or a local path). The second is the folder here, one that `--paths` lists, that holds one folder per machine. The tool runs `rsync -a --update --no-links --no-devices --no-specials` into `<second>/<tag>/` and prints what arrived. `--dry-run` copies nothing. A later run copies only what is new or has grown, and keeps a file that is newer here. It refuses any `rsync` option, a source whose last folder is this machine's tag or no tag, a local folder analytics does not read or that is one machine's folder, and two sides of different kinds (`logs/` into `evals/`).
 
-It refuses:
-
-- any `rsync` option, so there is never a `--delete`;
-- a source whose last folder is this machine's own tag (the one in the Atlas config file, as the log hook reads it), or is not a tag at all;
-- a local folder that analytics does not read, or that is itself one machine's folder;
-- two sides that are not the same kind of folder (a source under `logs/` into a local `evals/`).
-
-## The same by hand
-
-One `rsync` per folder, regular files only, with no `--delete`, and the tag at the end of both sides:
+By hand: one `rsync` per folder, regular files only, no `--delete`, the tag at the end of both sides.
 
 ```bash
 rsync -a --update --no-links --no-devices --no-specials server:.local/state/atlas/compound/logs/server/ ~/.local/state/atlas/compound/logs/server/
-rsync -a --update --no-links --no-devices --no-specials server:Code/tool-shed/.compound/.local/demo-plugin/evals/server/ ~/Code/tool-shed/.compound/.local/demo-plugin/evals/server/
 ```
 
 ## Rules
 
-- **No two machines with the same tag.** If `--paths` shows the same tag on both, set a different `ATLAS_MACHINE` on one of them (`/atlas-compound:setup`) before anything is copied. Records written before the change keep the old tag.
-- **Never `--delete`, and never into this machine's own folder.** A machine's folder is written by that machine only. The copy of another machine's folder here is for reading: do not edit it: the next pull replaces a file that changed on the other side, unless the copy here is newer.
-- **Copy from the machine that wrote the files.** To bring this machine's files to the other one, run the pull there, with this machine's tag.
+- **One tag per machine.** When `--paths` shows the same tag on both, set another `ATLAS_MACHINE` on one of them (`/atlas-compound:setup`) before copying. Older records keep the old tag.
+- **Never `--delete`, and never into this machine's own folder.** A machine's folder is written by that machine only. Do not edit the copy here: the next pull replaces what changed there, unless the copy here is newer.
+- **Pull from the machine that wrote the files.** To send this machine's files to the other, run the pull there.
 
-## Check it
+Check:
 
 ```bash
 "{SKILL_DIR}/tools/query.sh" "SELECT machine, count(*) AS sessions, min(started) AS first, max(ended) AS last FROM sessions GROUP BY ALL ORDER BY machine"

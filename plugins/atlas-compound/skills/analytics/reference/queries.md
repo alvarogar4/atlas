@@ -1,30 +1,10 @@
 # Query cookbook
 
-`{SKILL_DIR}` is the `analytics` skill's folder. Every query here is tested: the skill's self-test runs each one on an empty data folder and on a generated log. Run one with:
+`{SKILL_DIR}` is the `analytics` skill's folder. The self-test runs every query here. Run one with `"{SKILL_DIR}/tools/query.sh" "<the query>"`, starting from the closest and changing it. `SHOW TABLES` and `DESCRIBE <table>` list what there is; `schema.md` says what it means.
 
-```bash
-"{SKILL_DIR}/tools/query.sh" "<the query>"
-```
-
-Start from the closest query and change it. The tables and their columns are in `schema.md`. Times are shown in this computer's time zone. Where a query looks back a number of days (`INTERVAL 14 DAY`), change the number.
-
-A session is a machine, an agent and a session id together: two machines, or two agents on one machine, can log the same id. Join and count on all three.
-
-With `--json`, DuckDB writes a `sum()` of whole numbers as text. When a program reads the result, cast it: `CAST(sum(tool_calls) AS BIGINT)`.
-
-## Find your way
-
-### What can I query?
-
-```sql
-SHOW TABLES;
-```
-
-### What columns does a table have?
-
-```sql
-DESCRIBE tool_calls;
-```
+- A session is a machine, an agent and a session id together: join and count on all three.
+- Times show in this computer's time zone. Change `INTERVAL 14 DAY` to look back further.
+- With `--json`, a `sum()` of whole numbers comes back as text: cast it (`CAST(sum(tool_calls) AS BIGINT)`) when a program reads the result.
 
 ### What happened in the latest session, call by call?
 
@@ -63,7 +43,7 @@ ORDER BY day DESC, agent;
 
 ### What did the sessions cost, in tokens and money?
 
-Claude Code reports tokens and cost when a session ends, Codex reports tokens, Grok reports neither. A session that never ended (a crash, a closed terminal) has none. Antigravity reports the session's tokens so far at the end of each turn (`turns`) and never ends a session.
+Only sessions that ended (`closed`) carry tokens, and Antigravity sessions per turn (`turns`). Grok reports none.
 
 ```sql
 SELECT CAST(started AS DATE) AS day, agent, model, count(*) AS sessions,
@@ -89,8 +69,6 @@ ORDER BY times DESC, command;
 
 ### Which tools fail most, by tool and agent?
 
-`unknown` counts the calls whose outcome the agent does not report (every Codex shell command, Grok tools other than its shell): they are left out of the rate.
-
 ```sql
 SELECT agent, tool, count(*) AS calls,
        count(*) FILTER (WHERE ok = false) AS failed,
@@ -103,7 +81,7 @@ ORDER BY failed DESC, calls DESC, agent, tool;
 
 ### Which failures come back most often?
 
-A failure is told by its tool, the program a shell command ran or the file a call was given, and the exit status. `error` shows the start of the latest error, credentials redacted.
+A failure is its tool, the program or file it was given, and the exit status. `error` is the start of the latest one.
 
 ```sql
 SELECT agent, tool, COALESCE(program, path) AS what, "exit", count(*) AS times,
@@ -117,7 +95,7 @@ LIMIT 20;
 
 ### Which programs do I run in the shell?
 
-`program` is the first word of a shell command; the whole command is in `command`, so a program after `|` or `&&` is found by searching it.
+`program` is a shell command's first word. Search `command` for a program after `|` or `&&`.
 
 ```sql
 SELECT program, count(*) AS runs, count(DISTINCT (machine, agent, session)) AS sessions,
@@ -130,8 +108,6 @@ LIMIT 30;
 
 ### Which tools are slowest?
 
-Codex does not report how long a tool took, so it has no rows here.
-
 ```sql
 SELECT agent, tool, count(*) AS timed_calls, round(median(duration_ms)) AS median_ms,
        round(quantile_cont(duration_ms, 0.95)) AS p95_ms, max(duration_ms) AS max_ms,
@@ -143,21 +119,11 @@ ORDER BY total_minutes DESC, median_ms DESC
 LIMIT 20;
 ```
 
-### Which single calls took longest?
-
-```sql
-SELECT ts, agent, tool, duration_ms, COALESCE(command, path, skill) AS what, session
-FROM tool_calls
-WHERE duration_ms IS NOT NULL AND tool_class <> 'agent'
-ORDER BY duration_ms DESC
-LIMIT 20;
-```
-
 ## Skills and subagents
 
-### Which skills were loaded each day?
+`how` says how a load was seen: the Skill tool, a typed command, or a read of the skill's `SKILL.md`. `plugin_skills` lists the skills of the configured checkouts' plugins.
 
-`how` says how the load was seen: the Skill tool, a command the user typed, or a read of the skill's `SKILL.md` (the only sign Codex, Grok and Antigravity give).
+### Which skills were loaded each day?
 
 ```sql
 SELECT CAST(ts AS DATE) AS day, name AS skill, count(*) AS loads, count(DISTINCT (machine, agent, session)) AS sessions,
@@ -169,8 +135,6 @@ ORDER BY day DESC, loads DESC, skill;
 ```
 
 ### Which skills of my plugins were not loaded in the last 30 days?
-
-`plugin_skills` lists the skills of the plugins in the configured checkouts. A skill with no load here was not loaded in Claude Code. For Codex, Grok and Antigravity it means only that no read of its `SKILL.md` was seen.
 
 ```sql
 SELECT k.plugin, k.skill, max(l.ts) AS last_loaded
@@ -197,8 +161,6 @@ ORDER BY last_loaded NULLS FIRST, w.skill;
 
 ### Which subagent types do I use, and what do they cost?
 
-Claude Code reports a subagent's tokens when it returns. `tool_calls` and `failed_calls` are counted from the log, in every agent that has subagents.
-
 ```sql
 SELECT agent, COALESCE(subagent_type, '(not named)') AS subagent_type, count(*) AS runs,
        round(median(COALESCE(reported_ms, duration_ms)) / 1000.0, 1) AS median_seconds,
@@ -211,11 +173,11 @@ ORDER BY tokens DESC NULLS LAST, runs DESC, agent, subagent_type;
 
 ## Brain lookups
 
-A lookup is a search or a read of the notes folder the Atlas config names (`ATLAS_BRAIN_PATH`). With no such folder configured, these return nothing.
+A lookup is a search or a read of the notes folder `ATLAS_BRAIN_PATH` names: without one, these return nothing. Whether a session missed a newer note takes rerunning its searches: `tools/newer.py` (see `SKILL.md`).
 
 ### How do agents find notes, per day and agent?
 
-For the sessions that searched or read the brain: the searches per session, the kind of search they usually start with, the searches and the seconds until the first note is read, the share of searches that follow another search with no note read in between, and the sessions that read no note.
+Per day and agent, over the sessions that searched or read the brain: searches per session, the usual first kind of search, searches and seconds to the first note read, the share of searches that follow a search with no read between, and sessions with no read.
 
 ```sql
 WITH l AS (
@@ -243,22 +205,6 @@ GROUP BY day, agent
 ORDER BY day DESC, agent;
 ```
 
-### Which kind of search does a session start with?
-
-```sql
-WITH first AS (
-  SELECT machine, agent, session,
-         COALESCE(arg_min(kind, ts) FILTER (WHERE kind <> 'read'), '(read only)') AS first_search
-  FROM lookups
-  GROUP BY machine, agent, session
-), tally AS (
-  SELECT agent, first_search, count(*) AS sessions FROM first GROUP BY agent, first_search
-)
-SELECT agent, first_search, sessions, round(100.0 * sessions / sum(sessions) OVER (PARTITION BY agent)) AS pct
-FROM tally
-ORDER BY agent, sessions DESC, first_search;
-```
-
 ### Which searches found nothing?
 
 ```sql
@@ -269,10 +215,6 @@ GROUP BY ALL
 ORDER BY times DESC, last_seen DESC
 LIMIT 20;
 ```
-
-### Did a session miss a newer note?
-
-SQL cannot tell: it takes rerunning the search. Run `tools/newer.py` (see `SKILL.md`), which reruns this machine's searches through QMD and lists a newer note on the same topic that the session never read.
 
 ### Which notes are read most?
 
@@ -286,7 +228,7 @@ LIMIT 20;
 
 ## Eval runs
 
-`eval_trials` and `eval_pairs` hold complete runs only, and only those whose derived files were read whole (`loaded`). To look at a run that is still going, that stopped or that was not read whole, use `eval_trials_all` and `eval_pairs_all`. A run is its machine and its run id together: two machines can have a run with the same id.
+`eval_trials` and `eval_pairs` hold complete runs whose derived files were read whole. For a run still going, stopped or not read whole, use `eval_trials_all` and `eval_pairs_all`. A run is its machine and its run id together.
 
 ### Which eval runs are there?
 
@@ -298,7 +240,7 @@ ORDER BY started DESC NULLS LAST, run_id DESC;
 
 ### How did each version do, per run and agent?
 
-`scored` leaves out the trials that did not finish (`not_ok`); the rate is over the scored ones.
+`scored` leaves out the trials that did not finish (`not_ok`), and the rate is over the scored ones.
 
 ```sql
 SELECT plugin, suite, machine, run_id, agent, version, count(*) AS trials, count(passed) AS scored,
@@ -347,7 +289,7 @@ ORDER BY entries DESC, plugin, category, status;
 
 ### What happened in the sessions that led to feedback?
 
-An entry names its session and its agent when the agent knew them, and the machine it was written on is the machine of that session. The join finds the ones whose session is in the log: an entry that does not name one of the three agents finds none.
+It joins each entry to its session in the log, by machine, agent and session id, when the entry names them.
 
 ```sql
 SELECT f.date, f.plugin, f.title, f.status, s.machine, s.agent, s.model, s.tool_calls, s.failed_calls, s.subagents,
