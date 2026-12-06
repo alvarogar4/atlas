@@ -24,7 +24,6 @@ import compound_config as cc
 import run as harness
 import score
 import versions as vs
-import agents
 from agents import HARNESS, agent_env, load_json, now, write_jsonl, write_text
 
 SUITE = "plugin-eval"
@@ -231,7 +230,6 @@ def execute(args, journal):
     started = now()
     harness.update(args.out, run_id=args.out.name, machine=cc.machine(), plugin=args.plugin, suite=SUITE, scorer=SUITE,
                    harness=HARNESS, status="running", complete=False, started=started, ended=None, error=None)
-    harness.check_work(journal.work, [*cc.repos(), repo, *(source or ()), *([Path(parsed["path"]).expanduser()] if parsed["kind"] == "path" else [])])
     journal.add("work", path=journal.work)
     harness.erase(journal.work)
     journal.work.mkdir(mode=0o700, parents=True)
@@ -283,7 +281,6 @@ def main(argv=None):
     if args.out:
         out = args.out.expanduser().resolve()
         unused(out, args.import_only)
-        agents.private_output(out, agents.RESULT_FILES + ("raw/aggregate-result.json",))
         out.mkdir(mode=0o700, parents=True, exist_ok=True)
     else:
         out = harness.default_out(args.plugin, SUITE, checkout=harness.measured_checkout(args.plugin, args.repo))

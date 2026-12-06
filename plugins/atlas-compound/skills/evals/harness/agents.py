@@ -3,7 +3,6 @@ import json
 import os
 import re
 import shlex
-import subprocess
 import sys
 import tempfile
 import time
@@ -473,35 +472,6 @@ def succeeded(call):
     return call.get("done") is True and not call["error"] and call.get("exit_code") in (None, 0)
 
 
-# The files a run writes in its results folder, by the names an ignore rule could re-include.
-RESULT_FILES = ("report.md", "manifest.json", "progress.log", ".lock", "derived/trials.jsonl", "derived/pairs.jsonl",
-                "raw/runs/x.meta.json", "raw/runs/x.record.json", "raw/runs/x.stream.jsonl", "raw/smoke/x.meta.json")
-
-
-def private_output(path, files=None):
-    """Refuse an output folder (`files`: the names written in it) or file (`files` None) where git
-    could commit it or a plugin install could copy it: compound_config.ensure_ignored on its folder,
-    links followed, and inside a checkout, git's answer for each exact name too, since a rule can
-    ignore a folder's probe names and still re-include `report.md`."""
-    real = Path(os.path.realpath(path))
-    folder, names = (real, files) if files is not None else (real.parent, (real.name,))
-    cc.ensure_ignored(folder)
-    if not cc.inside_checkout(folder):
-        return
-    start = folder
-    while not start.is_dir() and start != start.parent:
-        start = start.parent
-    git = ["git", "--no-optional-locks", "-C", str(start)]
-    top = subprocess.run([*git, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=20, env=cc.git_env())
-    paths = [str(folder / name) for name in names]
-    probe = subprocess.run(["git", "--no-optional-locks", "-C", top.stdout.strip() or str(start), "check-ignore", "--", *paths],
-                           capture_output=True, text=True, timeout=20, env=cc.git_env())
-    missing = sorted(set(paths) - set(probe.stdout.splitlines())) if top.returncode == 0 and probe.returncode in (0, 1) else paths
-    if missing:
-        raise cc.ConfigError(f"{folder} is inside a git checkout that does not ignore {', '.join(Path(m).name for m in missing)} "
-                             "there: add a rule that covers it, or use a folder outside the checkout")
-
-
 def write_json(path, data):
     """Publish complete JSON so resume never mistakes half a write for completion."""
     path = Path(path)
@@ -518,17 +488,7 @@ def write_json(path, data):
 
 
 def write_text(path, text):
-    """Publish a text file by renaming a complete copy into place: a link at `path` is replaced,
-    never written through."""
-    path = Path(path)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp",
-                                     delete=False) as tmp:
-        try:
-            tmp.write(text)
-            tmp.flush()
-            os.replace(tmp.name, path)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+    Path(path).write_text(text, encoding="utf-8")
 
 
 def write_jsonl(path, rows):

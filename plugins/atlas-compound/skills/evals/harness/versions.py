@@ -143,16 +143,14 @@ RESULTS = ".compound/evals/results"  # the summaries eval runs leave in a plugin
 
 
 def stage(source, dest, exclude=()):
-    """A copy of a plugin folder for the run: without its git folder and its `.local` data, and
-    with every link replaced by what it points at. The agents get the copy, so a trial cannot
-    write into the folder it came from, and the copy's hash covers what a link leads to. A link
-    that leads out of the plugin folder is refused, as in an export of a commit: the copy would
-    hand the agents whatever it points at, a private folder included. Nothing
-    that resolves into the plugin's `.local` or into an `exclude` folder (the results folder, the
-    hidden paths) is copied, whatever link or name leads there, and nothing in a `.local` folder at any
-    depth below the part of its path it shares with the source (a plugin may itself live in one). The
-    summaries of earlier runs (RESULTS) stay out too: a run that writes one changes no version."""
-    roots = [Path(os.path.realpath(r)) for r in (Path(source) / LOCAL, Path(source) / RESULTS, *exclude)]  # its own .local, even as a link
+    """A copy of a plugin folder for the run: without its git folder, its `.local` data and the
+    summaries of earlier runs (RESULTS: output, never what a version is), and with every link
+    replaced by what it points at. The agents get the copy, so a trial cannot write into the folder
+    it came from, and the copy's hash covers what a link leads to. Nothing that resolves into the
+    plugin's `.local`, its RESULTS or an `exclude` folder (the results folder, the cases file, the
+    hidden paths) is copied, whatever link or name leads there, and nothing in a `.local` folder at
+    any depth below the part of its path it shares with the source (a plugin may itself live in one)."""
+    roots = [Path(os.path.realpath(r)) for r in (Path(source) / LOCAL, Path(source) / RESULTS, *exclude)]
     base = Path(os.path.realpath(source))
 
     def private(real):
@@ -161,15 +159,6 @@ def stage(source, dest, exclude=()):
 
     def ignore(folder, names):
         return {name for name in names if name in SKIP or private(Path(os.path.realpath(Path(folder) / name)))}
-    for root, dirs, files in os.walk(source):
-        dirs[:] = [d for d in dirs if d not in SKIP]
-        for name in dirs + files:
-            path = Path(root) / name
-            real = Path(os.path.realpath(path))
-            if path.is_symlink() and not real.is_relative_to(base) and not private(real):
-                raise ValueError(f"{source}: {path.relative_to(source)} is a link to {os.readlink(path)}, outside the plugin's "
-                                 "folder: the copy the agents get would hold what it points at. Copy what you mean to test into "
-                                 "the plugin folder, or remove the link")
     try:
         shutil.copytree(source, dest, symlinks=False, ignore=ignore)
     except (shutil.Error, OSError, RecursionError) as exc:
@@ -287,14 +276,6 @@ def export(repo, sha, plugin, dest):
     error = _archive(repo, sha, rel.as_posix() if rel.parts else None, dest)
     if error or not (dest / rel).is_dir():
         raise ValueError(f"Could not export {plugin} at {sha[:12]}: {error or 'its folder is not in that commit'}")
-    folder = (dest / rel).resolve()
-    # A link out of the export would let a trial write into a live folder through the copy.
-    for root, dirs, files in os.walk(folder):
-        for name in dirs + files:
-            path = Path(root) / name
-            if path.is_symlink() and not Path(os.path.realpath(path)).is_relative_to(folder):
-                raise ValueError(f"{plugin} at {sha[:12]}: {path.relative_to(folder)} is a link to {os.readlink(path)}, "
-                                 "outside the plugin's folder: an agent could write through it")
     return dest / rel
 
 

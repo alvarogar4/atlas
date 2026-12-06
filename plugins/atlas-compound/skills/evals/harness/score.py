@@ -421,7 +421,6 @@ def judges(out, manifest, cases, rows):
     journal = harness.Journal(out)
     entry = harness.register(out, journal.work)
     try:
-        harness.check_work(journal.work, [*cc.repos(), *(cc.plugin_source(manifest["plugin"]) or ())])
         journal.add("work", path=journal.work)
         harness.erase(journal.work)
         journal.work.mkdir(mode=0o700, parents=True)
@@ -624,9 +623,6 @@ def write_summary(manifest, spec, rows, failed, comparisons, checks):
     hits = lambda found: "; ".join(f"{h.rule} ({h.why}) at {h.line if isinstance(h.line, str) else f'line {h.line}'}" for h in found)
     try:
         data = summary(manifest, spec, rows, failed, comparisons, checks)
-        run_id = data["run_id"]
-        if Path(run_id).name != run_id or run_id.startswith("."):
-            raise ValueError(f"{run_id!r} is not a file name")
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "feedback" / "tools"))
         import feedback as fb
         # The scrub reads the exact text that is written (no `\u` escape hides a letter from it), and
@@ -637,16 +633,10 @@ def write_summary(manifest, spec, rows, failed, comparisons, checks):
         if blocked:
             note = "NOT WRITTEN: the feedback scrub blocks it: " + hits(blocked)
             return note, note
-        folder = source[0]
-        for part in (".compound", "evals", "results"):
-            folder = folder / part
-            if folder.is_symlink():
-                raise ValueError(f"{folder.relative_to(source[1])} is a link")
-            folder.mkdir(exist_ok=True)
-        target = folder / f"{run_id}.json"
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=folder, prefix=".summary-", suffix=".tmp", delete=False) as tmp:
-            tmp.write(text)
-        os.replace(tmp.name, target)
+        folder = source[0] / ".compound" / "evals" / "results"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / f"{data['run_id']}.json"
+        target.write_text(text, encoding="utf-8")
     except Exception as exc:  # an absent feedback skill, a scrub list that cannot be read, a full disk
         note = f"NOT WRITTEN: {type(exc).__name__}: {str(exc).replace(str(source[1]), '<checkout>')}"
         return note, note
@@ -662,20 +652,9 @@ def finish(out, cases=None, workspace=None, reparse=False, judge=False, baseline
     already, any other caller takes it or stops."""
     out = Path(out)
     if extra_report:
-        # The report quotes answers: a new file only, outside the configured plugin checkouts, and
-        # anywhere else only where git would not commit it and an install would not copy it.
         extra_report = Path(extra_report).absolute()
-        real = extra_report.parent.resolve() / extra_report.name
-        tops = {top for value in cc.read_keys("ATLAS_COMPOUND_REPO") for top in (
-            Path(value).expanduser().resolve(), cc.main_checkout(Path(value).expanduser().resolve()))}
-        near = next(folder for folder in real.parents if folder.is_dir())  # a linked worktree of one counts too
-        if os.path.lexists(extra_report) or any(real.is_relative_to(top) for top in tops) or cc.main_checkout(near) in tops:
-            raise ValueError(f"--report {extra_report}: name a new file outside the configured plugin checkouts (a file "
-                             "there could be overwritten or committed)")
-        try:
-            agents.private_output(extra_report)
-        except cc.ConfigError as exc:
-            raise ValueError(f"--report {extra_report}: {exc}") from None
+        if os.path.lexists(extra_report):
+            raise ValueError(f"--report {extra_report}: name a new file")
     with (out / ".lock").open("a") as lock:
         if not final:
             try:
@@ -700,11 +679,6 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
     if judge and not shared(spec):
         raise ValueError(f"--judge sends each case's task, expected answer and facts, both answers and the text of every tool call "
                          f"to Anthropic and OpenAI: it judges only cases marked \"private\": false, and no case in {cases_path} is")
-    if judge:
-        info = out.stat()
-        if info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise ValueError(f"{out} is not a private folder of yours (mode 700): the judges copy credentials next to it. "
-                             "Make it private, then score again")
     workspace = Path(workspace).absolute() if workspace else (Path(manifest["workspace"]) if manifest.get("workspace") else None)
     manifest["baseline"] = baseline or manifest.get("baseline") or next(iter(manifest["versions"]))
     manifest["primary"] = primary or manifest.get("primary") or next(iter(manifest["agents"]))
@@ -759,7 +733,7 @@ def _finish(out, cases, workspace, reparse, judge, baseline, primary, extra_repo
         fields["summary"] = written[1]
     lines += closing(manifest, comparisons, checks)
     markdown = "\n".join(lines)
-    write_text(out / "report.md", markdown)  # a link there is replaced, never written through
+    write_text(out / "report.md", markdown)
     if extra_report:
         with Path(extra_report).open("x") as extra:  # never an existing file, even one made meanwhile
             extra.write(markdown)

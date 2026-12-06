@@ -154,41 +154,11 @@ def scoring(tmp):
     check("| codex | pr | c03 | 1 | quota |" in report, True, "quota row visible")
     check("| main | pr | Overall | 1 | 7 | 3 | 0.0703125 |" in report, True, "paired report")
     check(all(s in report for s in ("2030-03-14", "1 FAILED", "## Cases", "## Flags", "superseded_only")), True, "sections")
-    # --report never replaces a file, and never writes into a configured plugin checkout (a link to one included).
-    checkout = tmp / "plugin-checkout"
-    seed_repo(checkout)
-    run.git(checkout, "worktree", "add", "-q", "--detach", tmp / "plugin-worktree")
-    plain = tmp / "plain-checkout"  # a configured folder outside git: only the link's own target says where it is
-    (plain / "notes").mkdir(parents=True)
-    (tmp / "checkout-link").symlink_to(plain)
+    # --report never replaces a file.
     kept = [(out / name).read_bytes() for name in ("manifest.json", "report.md")]
-    for label, target, said in [("an existing file", tmp / "copy.md", "name a new file"), ("a configured checkout", checkout / "r.md", "outside the configured"),
-                                ("a link into one outside git", tmp / "checkout-link/notes/r.md", "outside the configured"),
-                                ("a linked worktree of one", tmp / "plugin-worktree/r.md", "outside the configured")]:
-        configured = plain if "outside git" in label else checkout
-        refused = subprocess.run([*cmd[:-1], target], env=dict(os.environ, ATLAS_COMPOUND_REPO=str(configured)), capture_output=True, text=True)
-        check((refused.returncode != 0, said in refused.stderr, [(out / name).read_bytes() for name in ("manifest.json", "report.md")] == kept,
-               (tmp / "copy.md").read_text() == report, [p for p in (checkout / "r.md", plain / "notes/r.md", tmp / "plugin-worktree/r.md") if p.exists()]), (True, True, True, True, []),
-              f"--report on {label} is refused before anything is written: {refused.stderr}")
-    # Any other checkout too, configured or not: only where git ignores that very file name (a rule can ignore a folder and
-    # re-include report.md), and never in a plugin folder.
-    loose = tmp / "loose-checkout"
-    seed_repo(loose)
-    (loose / ".gitignore").write_text("out/\nmixed/*\n!mixed/r.md\n")
-    (loose / "kit/.claude-plugin").mkdir(parents=True)
-    (loose / "kit/.claude-plugin/plugin.json").write_text("{}")
-    (tmp / "kit-outside/.claude-plugin").mkdir(parents=True)
-    (tmp / "kit-outside/.claude-plugin/plugin.json").write_text("{}")
-    for label, target, said in [("a checkout that does not ignore it", loose / "r.md", "git does not ignore it"),
-                                ("a folder whose rule re-includes report.md", loose / "mixed/r.md", "does not ignore r.md"),
-                                ("a plugin folder outside any checkout", tmp / "kit-outside/r.md", "inside the plugin folder")]:
-        refused = subprocess.run([*cmd[:-1], target], capture_output=True, text=True)
-        check((refused.returncode != 0, said in refused.stderr, target.exists(), [(out / name).read_bytes() for name in ("manifest.json", "report.md")] == kept),
-              (True, True, False, True), f"--report in {label} is refused before anything is written: {refused.stderr}")
-    (loose / "out").mkdir()
-    allowed = subprocess.run([*cmd[:-1], loose / "out/r.md"], capture_output=True, text=True)
-    check((allowed.returncode, (loose / "out/r.md").is_file()), (0, True), f"--report where git ignores it is written: {allowed.stderr}")
-    shutil.rmtree(loose)
+    refused = subprocess.run(cmd, capture_output=True, text=True)
+    check((refused.returncode != 0, "name a new file" in refused.stderr, [(out / name).read_bytes() for name in ("manifest.json", "report.md")] == kept,
+           (tmp / "copy.md").read_text() == report), (True, True, True, True), f"--report on an existing file is refused: {refused.stderr}")
     cmd[-1] = tmp / "copy-again.md"
     check(subprocess.check_output(cmd + ["--reparse"], text=True), report, "cache and reparse agree")
     # The case is the unit: claude wins c01, c02 and c04 on pr and ties c03. Three untied cases decide nothing.
@@ -230,14 +200,7 @@ def scoring(tmp):
     check({p: p.read_bytes() for p in kept} == kept, True, "and writes nothing")
     sha = agents.load_json(out / "manifest.json")["cases_sha256_end"]
     run.update(out, cases_sha256_end="0" * 64)
-    # A report.md that is a link (a results folder someone sent you) is replaced, never written through.
-    target = tmp / "tracked-file.md"
-    target.write_text("someone's file\n")
-    (out / "report.md").unlink(missing_ok=True)
-    (out / "report.md").symlink_to(target)
     score.finish(out, cases=FIX / "retrieval-cases.json", workspace=WORKSPACE)
-    check((target.read_text(), (out / "report.md").is_symlink(), (out / "report.md").read_text().startswith("# Eval report")),
-          ("someone's file\n", False, True), "a linked report.md is replaced by the report, and what it pointed at is untouched")
     check([g["gate"] for g in agents.load_json(out / "manifest.json")["gates"]["pr"] if not g["passed"]],
           ["Cases file unchanged"], "a cases file that changed during the run fails its gate")
     run.update(out, cases_sha256_end=sha)
@@ -734,15 +697,7 @@ def version_checks(tmp):
     (loose / "skills/tally/SKILL.md").write_text("# tally\n")
     plain = vs.resolve(dict(kind="path", path=str(loose)), PLUGIN, None, work / "l1")
     check((plain["commit"], plain["dirty"]), (None, None), "a folder outside git has no commit")
-    # The copy leaves out git and the plugin's local data, and holds what a link inside the plugin points at.
-    # A link out of the plugin folder is refused: the agents would get whatever it leads to.
-    outside = tmp / "outside-skill"
-    outside.mkdir()
-    (outside / "SKILL.md").write_text("# knot: private\n")
-    (loose / "skills/knot").symlink_to(outside)
-    raises(ValueError, lambda: vs.stage(loose, work / "l-out"), "a link out of the plugin folder stops the copy", "outside the plugin's folder")
-    check((work / "l-out").exists(), False, "before anything is copied")
-    (loose / "skills/knot").unlink()
+    # The copy leaves out git and the plugin's local data, and holds what a link points at.
     shared = loose / "lib/shared-skill"
     shared.mkdir(parents=True)
     (shared / "SKILL.md").write_text("# knot: one\n")
@@ -834,7 +789,6 @@ def version_checks(tmp):
     check(sorted(p.name for p in staged.iterdir()), [".claude-plugin", "extra", "lib", "skills", "sub"],
           "no link into .local at any depth, the results folder, a hidden path or the cases file is followed into the copy")
     check(sorted(p.name for p in (staged / "sub").iterdir()), [], "and a nested .local is left out by name too")
-    raises(ValueError, lambda: vs.stage(loose, work / "l6-out"), "the same link out, when it leads to no hidden path, stops the copy", "keys is a link")
     (loose / "keys").unlink()
     outside = tmp / "outside-notes"
     outside.mkdir()
@@ -857,7 +811,7 @@ def version_checks(tmp):
     shutil.copytree(loose, nested, symlinks=True)
     check(sorted(p.name for p in vs.stage(nested, work / "l6b").iterdir()), [".claude-plugin", "extra", "lib", "skills"],
           "a plugin below a .local folder of its own path is copied whole")
-    # A ref whose export holds a link out of the plugin's folder is refused before any agent starts.
+    # A ref whose export holds a link inside the plugin's own folder.
     linked = tmp / "linked-repo"
     linked.mkdir()
     run.git(linked, "init", "-q")
@@ -865,14 +819,7 @@ def version_checks(tmp):
     (linked / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name=PLUGIN)))
     (linked / "skills/tally").mkdir(parents=True)
     (linked / "skills/tally/SKILL.md").write_text("# tally\n")
-    (linked / "skills/tally/helper.md").symlink_to(tmp / "live-helper.md")
     (linked / "skills/inner.md").symlink_to("tally/SKILL.md")
-    run.git(linked, "add", "-A")
-    obj = f"tree {run.git(linked, 'write-tree')}\nauthor F <f@example.invalid> 1 +0000\ncommitter F <f@example.invalid> 1 +0000\n\nlinks\n"
-    run.git(linked, "update-ref", "HEAD", run.git(linked, "hash-object", "-t", "commit", "-w", "--stdin", input=obj.encode()))
-    raises(ValueError, lambda: vs.resolve(dict(kind="ref", ref="HEAD"), PLUGIN, linked, work / "linked"), "a ref with a link out of the export",
-           "skills/tally/helper.md is a link to " + str(tmp / "live-helper.md"))
-    (linked / "skills/tally/helper.md").unlink()
     run.git(linked, "add", "-A")
     obj = f"tree {run.git(linked, 'write-tree')}\nauthor F <f@example.invalid> 2 +0000\ncommitter F <f@example.invalid> 2 +0000\n\ninner\n"
     run.git(linked, "update-ref", "HEAD", run.git(linked, "hash-object", "-t", "commit", "-w", "--stdin", input=obj.encode()))
@@ -950,9 +897,6 @@ def config_checks(tmp, new):
         if "other" in text:
             check(parsed["plugins"]["other"]["enabled"], True, "neighbor plugin")
     check(run.codex_config("model = \"m\"\n", []), "model = \"m\"\n", "nothing to switch off leaves the config alone")
-    for form in ('[plugins]\n"pier-notes@harbor-market" = { enabled = true }\n', 'plugins."pier-notes@harbor-market".enabled = true\n'):
-        raises(ValueError, lambda: run.codex_config(form, ids[:1]), "a plugin written as an inline table or a dotted key stops the run",
-               "as an inline table or a dotted key")
     (source / "config.toml").write_text('model = "fixture-model"\n[plugins."pier-notes@harbor-market"]\nenabled = true\n'
                                         '[otel]\nexporter = "otlp-http"\n')
     (source / "auth.json").write_text('{"sample":true}')
@@ -994,8 +938,6 @@ def config_checks(tmp, new):
                            ('[plugins]\npaths = ["~/p"]\ndisabled = ["noisy"] # mine\n[plugins.x]\na = 1\n[ui]\nyolo = true\n',
                             dict(plugins=dict(paths=["~/p"], disabled=["noisy", "pier-notes"], x=dict(a=1)), ui=dict(yolo=True)))]:
         check(tomllib.loads(run.grok_config(text, ["pier-notes"])), expected, f"Grok config copy of {text!r}")
-    for form in ('plugins = { disabled = ["a"] }\n', 'plugins.disabled = ["a"]\n', '[plugins]\ndisabled = "a"\n', '[plugins]\nx = { a = 1 }\n'):
-        raises(ValueError, lambda: run.grok_config(form, ["pier-notes"]), f"a Grok config this harness cannot copy: {form!r}", "Write it as a [plugins] table")
     # One test folder per version: skills linked for Codex and Grok, and a home of its own for each, never the user's.
     work = tmp / "cache/atlas/compound/eval-work/prep"
     work.mkdir(parents=True)
@@ -1760,43 +1702,13 @@ def runner_cli(tmp, repo):
 
     # A command that is refused leaves nothing behind: the folders are checked before one is made.
     start = base + ["--cases", cases, "--versions", "main=ref:HEAD", "--agents", "claude"]
-    (repo / "notes").mkdir()
-    (workspace / "plugin-link").symlink_to(repo / "plugins")
-    made = (workspace / "results", repo / "results", tmp / "refused-out", repo / "mixed/run")
-    exclude = (repo / ".git/info/exclude").read_text() if (repo / ".git/info/exclude").is_file() else ""
-    (repo / ".git/info/exclude").write_text(exclude + "/mixed/run/*\n!/mixed/run/report.md\n")  # every probe name ignored, report.md not
+    made = (workspace / "results", tmp / "refused-out")
     for label, extra, text in [
             ("results inside the workspace", ["--workspace", workspace, "--out", made[0]], "Keep the results folder outside the workspace"),
-            ("results in a checkout that does not ignore them", ["--workspace", workspace, "--out", made[1]], "git does not ignore it"),
-            ("results where a rule re-includes report.md", ["--workspace", workspace, "--out", made[3]], "does not ignore report.md"),
-            ("a workspace inside the checkout of the plugin under test", ["--workspace", repo / "notes", "--out", made[2]], "inside the checkout of the plugin under test"),
-            ("a hidden path inside that checkout", ["--workspace", workspace, "--hide", "plugin-link", "--out", made[2]], "inside the checkout of the plugin under test"),
-            ("a workspace that is not there", ["--workspace", tmp / "nowhere", "--out", made[2]], "No workspace folder")]:
+            ("a workspace that is not there", ["--workspace", tmp / "nowhere", "--out", made[1]], "No workspace folder")]:
         refused = subprocess.run(start + extra, cwd=tmp, env=env, capture_output=True, text=True)
         check((refused.returncode != 0, text in refused.stderr, [p for p in made if p.exists()], cases.is_file()), (True, True, [], True),
               f"{label}: refused, and nothing is created: {refused.stderr}")
-    (workspace / "plugin-link").unlink()
-    (repo / "notes").rmdir()
-    (repo / ".git/info/exclude").write_text(exclude)
-    # The installed copy under test is guarded like a checkout: a workspace inside it is refused.
-    inside = tmp / "home/.claude/plugins/cache/harbor-market/pier-notes/1.1.0/notes"
-    inside.mkdir()
-    refused = subprocess.run(start + ["--versions", "cur=installed:pier-notes@harbor-market", "--workspace", inside, "--out", made[2]],
-                             cwd=tmp, env=env, capture_output=True, text=True)
-    check((refused.returncode != 0, "or its installed copy" in refused.stderr, made[2].exists()), (True, True, False),
-          f"a workspace inside the installed copy under test: refused: {refused.stderr}")
-    inside.rmdir()
-    # The work area gets copies of the sign-ins: never inside a checkout or a plugin folder, whatever XDG_CACHE_HOME says.
-    for label, cache in [("the checkout of the plugin under test", repo / ".cache"), ("a plugin folder", repo / "plugins" / PLUGIN / ".cache"),
-                         ("a link into the checkout", tmp / "cache-link")]:
-        if label.startswith("a link"):
-            cache.symlink_to(repo / "linked-cache")
-        refused = subprocess.run(start + ["--workspace", workspace, "--out", made[2]], cwd=tmp, env=dict(env, XDG_CACHE_HOME=str(cache)),
-                                 capture_output=True, text=True)
-        check((refused.returncode != 0, "The eval work area" in refused.stderr, made[2].exists(), os.path.exists(cache)), (True, True, False, False),
-              f"a work area inside {label}: refused before anything is made: {refused.stderr}")
-        if cache.is_symlink():
-            cache.unlink()
 
     cmd = base + ["--workspace", workspace, "--cases", cases, "--refs", "main=HEAD", "pr=HEAD", "--agents", "opus",
                   "--only-cases", "c01,c02", "--reps", "1", "--parallel", "2", "--out", out.relative_to(tmp)]
@@ -2164,12 +2076,7 @@ def killed_run(tmp, base, env, cases, gate):
     dead = tmp / "killed-out"
     cmd = base + ["--workspace", workspace, "--cases", cases, "--versions", "main=ref:HEAD", "--agents", "codex,grok",
                   "--only-cases", "c01", "--reps", "1", "--skip-smoke", "--out", dead]
-    # A Codex config this harness cannot edit stops the run before anything is made.
-    (home / ".codex/config.toml").write_text('[plugins]\n"pier-notes@dock-market" = { enabled = true }\n')
-    refused = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True)
-    check((refused.returncode != 0, "as an inline table or a dotted key" in refused.stderr, dead.exists()), (True, True, False),
-          f"a plugin that the Codex config writes as an inline table: {refused.stderr}")
-    (home / ".codex/config.toml").write_text('[plugins."pier-notes@dock-market"]\nenabled = true\n[otel]\nexporter = "otlp-http"\n')
+    (home / ".codex/config.toml").write_text('[plugins."pier-notes@dock-market"]\nenabled = true\n')
     work = run.work_dir(dead)
     cleanup = [sys.executable, "-I", HERE / "run.py", "--cleanup"]
     children = []
@@ -2317,21 +2224,6 @@ def results_paths(tmp, repo, base, env):
     check(same[0] != same[1] and same[0].name.startswith("2030-01-01-0900-pier-"), True, "two runs with one id get two work areas")
     with patch.dict(os.environ, XDG_CACHE_HOME="relative/cache"):
         check(run.work_root(), tmp / "home/.cache/atlas/compound/eval-work", "a relative XDG_CACHE_HOME is ignored")
-    # The work area holds copies of the sign-ins: never in a Git checkout, one that ignores it included, nor in a plugin folder.
-    other = tmp / "other-checkout"
-    other.mkdir()
-    run.git(other, "init", "-q")
-    (other / ".gitignore").write_text("cache/\n")
-    raises(ValueError, lambda: run.check_work(other / "cache/eval-work"), "a checkout, even one that ignores the work area", "inside a Git checkout")
-    raises(ValueError, lambda: run.check_work(other / "cache/eval-work", [other]), "the run's own checkout",
-           "a checkout or a plugin folder of this run")
-    shutil.rmtree(other)
-    kit = tmp / "loose-kit"
-    (kit / ".claude-plugin").mkdir(parents=True)
-    (kit / ".claude-plugin/plugin.json").write_text("{}")
-    raises(ValueError, lambda: run.check_work(kit / "cache/eval-work"), "a plugin folder outside any checkout", "inside the plugin folder")
-    shutil.rmtree(kit)
-    run.check_work(tmp / "plain-cache/eval-work")
     # The same through the CLI: no --out, then --resume with the run id.
     # The suite is named, not given as a path: it is looked up in the private cases folder.
     config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
@@ -2710,12 +2602,10 @@ exit "${FAKE_EXIT:-0}"
                               ("a second cost ceiling after --", cmd + ["--max-cost-usd", "500"], "set by this wrapper"),
                               ("a cost ceiling that is not a number", costly, "positive, finite"),
                               ("an import over a run filed with its exit code", [*cmd[:cmd.index("--")], "--import-only", *cmd[cmd.index("--"):]],
-                               "already filed with its exit code"),
-                              ("results in a checkout that does not ignore them", [*cmd[:cmd.index("--out") + 1], repo / "native-results", *cmd[cmd.index("--out") + 2:]],
-                               "git does not ignore it")]:
+                               "already filed with its exit code")]:
         refused = subprocess.run(argv, cwd=tmp, env=dict(env, FAKE_EXIT="1"), capture_output=True, text=True)
-        check((refused.returncode != 0, text in refused.stderr, [(cli / name).read_bytes() for name in ("raw/aggregate-result.json", "manifest.json")] == kept,
-               (repo / "native-results").exists()), (True, True, True, False), f"{label} stops before anything is touched: {refused.stderr}")
+        check((refused.returncode != 0, text in refused.stderr, [(cli / name).read_bytes() for name in ("raw/aggregate-result.json", "manifest.json")] == kept),
+              (True, True, True), f"{label} stops before anything is touched: {refused.stderr}")
 
     def fresh(name):
         return [*cmd[:cmd.index("--out") + 1], tmp / name, *cmd[cmd.index("--out") + 2:]]
@@ -2817,13 +2707,6 @@ def judge_checks(tmp):
     agents.write_json(shared, dict(raw, cases=[dict(c, private=False) if c["id"] != "c01" else c for c in raw["cases"]]))
     sha = hashlib.sha256(shared.read_bytes()).hexdigest()
     run.update(out, cases_path=str(shared), cases_sha256=sha, cases_sha256_end=sha)
-    out.chmod(0o755)
-    before = (out / "manifest.json").read_bytes()
-    raises(ValueError, lambda: score.finish(out, cases=shared, workspace=WORKSPACE, judge=True),
-           "judges never run from a folder that is not private", "not a private folder of yours")
-    check(((out / "manifest.json").read_bytes() == before, run.work_dir(out).exists(), list(run.registry().glob("*.json"))), (True, False, []),
-          "and nothing is registered, copied or written")
-    out.chmod(0o700)
     before = (out / "manifest.json").read_bytes()
     log, bin_dir = tmp / "judge-log", tmp / "judge-bin"
     bin_dir.mkdir()

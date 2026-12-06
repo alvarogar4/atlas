@@ -45,7 +45,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
 import suite as suites
 import versions as vs
-import agents
 from agents import (AGENTS, DEFAULT_MODEL, HARNESS, READ_TOOLS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
                     evidence, isolation, load_json, loads_skill, now, parse, skill_paths, succeeded, write_json)
 from versions import git
@@ -88,10 +87,6 @@ def codex_config(text, ids):
         header = f"[plugins.{json.dumps(plugin, ensure_ascii=False)}]\n"
         span = table_span(text, "plugins", plugin)
         if not span:
-            if plugin in (tomllib.loads(text).get("plugins") or {}):
-                raise ValueError(f"The Codex config defines the plugin {plugin} as an inline table or a dotted key. "
-                                 f"This harness switches a plugin off in a table of its own: write it as "
-                                 f"[plugins.{json.dumps(plugin)}] with `enabled = true` on the next line")
             text = (text.rstrip("\n") + "\n" if text.strip() else "") + header + "enabled = false\n"
             continue
         _, start, end = span
@@ -112,9 +107,6 @@ def prepare_codex(source, dest, ids, bare=False):
     dest.mkdir(mode=0o700)
     config = source / "config.toml"
     text = "" if bare else codex_config(config.read_text() if config.exists() else "", ids)
-    tables = tomllib.loads(text).get("plugins", {})
-    if any(tables[plugin].get("enabled") is not False for plugin in ids):
-        raise ValueError("Could not switch the installed plugin off in the Codex config")
     (dest / "config.toml").write_text(text)
     auth = source / "auth.json"
     if auth.is_file():
@@ -126,28 +118,13 @@ def prepare_codex(source, dest, ids, bare=False):
 
 def grok_config(text, names):
     """The user's Grok config with these plugin names added to `[plugins] disabled`, the rest as it was."""
-    inline = ValueError("The Grok config writes `plugins` as an inline table, a dotted key or a value this harness "
-                        "cannot copy. Write it as a [plugins] table of plain values for the run")
     span = table_span(text, "plugins")
     if span is None:
-        if "plugins" in tomllib.loads(text):
-            raise inline
         return (text.rstrip("\n") + "\n\n" if text.strip() else "") + "[plugins]\ndisabled = " + json.dumps(sorted(names)) + "\n"
     _, start, end = span
     body = tomllib.loads(text[start:end])
-    disabled = body.get("disabled", [])
-    if any(isinstance(v, dict) for v in body.values()) or not (
-            isinstance(disabled, list) and all(isinstance(n, str) for n in disabled)):
-        raise inline
-    body["disabled"] = sorted({*disabled, *names})
-    try:
-        lines = "".join(f"{json.dumps(k)} = {json.dumps(v, allow_nan=False)}\n" for k, v in body.items())
-        result = text[:start] + lines + text[end:]
-        if not set(names) <= set(tomllib.loads(result)["plugins"]["disabled"]):
-            raise ValueError
-    except (TypeError, ValueError, tomllib.TOMLDecodeError):
-        raise inline from None
-    return result
+    body["disabled"] = sorted({*body.get("disabled", []), *names})
+    return text[:start] + "".join(f"{json.dumps(k)} = {json.dumps(v)}\n" for k, v in body.items()) + text[end:]
 
 
 def prepare_grok(source, dest, folder, names):
@@ -255,23 +232,6 @@ def work_dir(out):
 def work_root():
     cache = os.environ.get("XDG_CACHE_HOME")
     return Path(cache if cache and cache.startswith("/") else Path.home() / ".cache") / "atlas" / "compound" / "eval-work"
-
-
-def check_work(work, folders=()):
-    """Refuse a work area where the sign-in copies it gets (Codex's and Grok's auth.json) could be
-    committed or installed: inside a plugin folder (an install copies it whole), inside one of
-    `folders` (the configured checkouts, the plugin's source, the versions' folders), or inside any
-    Git checkout, one that ignores it included. Links are followed first."""
-    real = Path(os.path.realpath(work))
-    plugin = cc.plugin_folder_of(real)
-    inside = [folder for folder in folders if folder and real.is_relative_to(Path(os.path.realpath(folder)))]
-    why = (f"inside the plugin folder {plugin}" if plugin else
-           f"inside {inside[0]}, a checkout or a plugin folder of this run" if inside else
-           "inside a Git checkout" if cc.inside_checkout(real) else None)
-    if why:
-        raise ValueError(f"The eval work area {real} is {why}: the copied sign-ins would sit where Git could commit them "
-                         "or an install could copy them. Point XDG_CACHE_HOME at a folder outside every checkout and "
-                         "plugin folder, or unset it")
 
 
 def same(a, b):
@@ -1171,36 +1131,7 @@ def plan_run(run):
                 folder = key.parent.relative_to(root)
                 if not folder.parts:
                     raise ValueError("Keep the cases file in a subfolder; hiding its parent would hide the whole workspace")
-                # A symlinked directory can expose a key whose target lives outside the workspace.
-                rel = Path()
-                for part in folder.parts:
-                    rel /= part
-                    if (run.workspace / rel).is_symlink():
-                        break
-                run.hide.append(str(rel))
-        # Hiding moves files and marks them in the git index of the folder they are in. That is
-        # never done to the checkout of the plugin under test.
-        tops = {source[1]} if source else set()
-        tops |= {run.source_repo} if run.source_repo else set()
-        for spec in run.specs.values():
-            if spec["kind"] in ("path", "installed"):
-                folder = (Path(spec["path"]).expanduser().resolve() if spec["kind"] == "path"
-                          else vs.install_path(spec, run.plugin)[2])
-                try:
-                    tops.add(Path(git(folder, "rev-parse", "--show-toplevel")).resolve())
-                except (subprocess.CalledProcessError, OSError):
-                    tops.add(folder)
-        for top in tops:
-            if run.workspace.is_relative_to(top) or any(overlaps((run.workspace / h).resolve(), top) for h in run.hide):
-                raise ValueError(f"The workspace, or a path to hide, lies inside the checkout of the plugin under test "
-                                 f"or its installed copy ({top}). Use a copy of that folder as the workspace")
-        for private in {cc.state_dir() / "repos", cc.data_dir(create=False), *(cc.private_base(r) for r in cc.repos())}:
-            private = private.resolve()
-            if private.is_dir() and private.is_relative_to(run.workspace):
-                rel = private.relative_to(run.workspace)
-                if not any(rel == Path(h) or Path(h) in rel.parents for h in run.hide):
-                    LOG.warning("The workspace holds %s (earlier results, feedback): the agents can read it. "
-                                "Use another workspace, or --hide %s.", private, rel)
+                run.hide.append(str(folder))
     elif run.hide:
         raise ValueError("--hide names paths inside --workspace: give one")
     run.hide = sorted(set(run.hide))
@@ -1216,7 +1147,6 @@ def plan_run(run):
     if "grok" in run.agents:
         grok_config(run.grok_text, grok_names(run.plugin, run.off))
     run.settings = claude_settings(run.off)
-    check_work(work_root(), guarded_folders(run))  # before anything is made, and before a sign-in is copied there
     run.machine = cc.machine()
     run.effective = {a: run.models.get(a) or DEFAULT_MODEL.get(a) or (tomllib.loads(run.codex_text).get("model")
                                                                         if a == "codex" else None) or "default"
@@ -1245,20 +1175,6 @@ def same_setup(old, fixed, recorded, described):
             refuse(f"the model of {agent}")
         if before and before.get("cli") != now_["cli"]:
             refuse(f"the CLI version of {agent}")
-
-
-def guarded_folders(run):
-    """The folders a work area must stay out of: the configured checkouts, the measured one, the
-    plugin's source and the folder of each `path` or `installed` version."""
-    folders = [*cc.repos(), run.source_repo]
-    source = cc.plugin_source(run.plugin)
-    folders += [source[0]] if source else []
-    for spec in run.specs.values():
-        if spec["kind"] == "path":
-            folders.append(Path(spec["path"]).expanduser())
-        elif spec["kind"] == "installed":
-            folders.append(vs.install_path(spec, run.plugin)[2])
-    return [f for f in folders if f]
 
 
 def execute(run, journal, stop):
@@ -1476,8 +1392,6 @@ def main(argv=None):
             raise ValueError(f"{out} is not a results folder of this harness (no run manifest, not in the run registry): nothing to clean up")
     else:
         check_folders(args, out, unresolved)
-        if args.out:
-            agents.private_output(out, agents.RESULT_FILES)  # inside a git checkout, results go only where git ignores them
         if out is None or not out.exists():
             # A new folder has nothing to recover: check the whole command before making it.
             args.cases_given = suites.find_cases(args.cases)
@@ -1486,11 +1400,7 @@ def main(argv=None):
             out = default_out(args.plugin, args.spec["suite"], checkout=args.checkout) if out is None else out
             out.mkdir(mode=0o700, parents=True, exist_ok=True)
     args.out = out
-    if out.stat().st_uid != os.getuid():
-        sys.exit(f"Run stopped: {out} belongs to another user")
     out.chmod(0o700)
-    if (out / "progress.log").is_symlink():
-        sys.exit(f"Run stopped: {out / 'progress.log'} is a link; the run log is never written through one")
     record = logging.FileHandler(out / "progress.log")
     record.setFormatter(logging.Formatter("%(message)s"))
     logging.getLogger().addHandler(record)
