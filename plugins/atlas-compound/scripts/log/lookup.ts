@@ -4,7 +4,7 @@
 // inside the brain. The tool's output never goes in.
 import { existsSync, lstatSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
 import { basename, relative, resolve, sep } from "node:path";
-import { head } from "./redact";
+import { head } from "../../skills/setup/tools/redact";
 
 export const QUERY_MAX = 300; // characters kept of a search phrase, the mark of a cut included
 const SCAN = 4096; // characters of a command line the parser reads

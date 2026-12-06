@@ -1,14 +1,20 @@
-// Credentials out of a text, by the rules of ../../skills/setup/tools/redact-rules.txt (redact.py reads
-// the same file). The rules are read once per process; a file that cannot be read or a rule that
-// does not compile throws, and the hook then writes nothing.
+// Credentials out of a text, by the rules of redact-rules.txt beside this file: one module for the
+// log hook and every tool. The rules are read once per process; a file that cannot be read or a rule
+// that does not compile throws, and the caller then writes nothing.
+//
+// A regex search in JavaScriptCore has a budget, and a search past it ends as if nothing matched. So
+// no rule ever sees more than SCAN characters: redact() cuts a longer text into windows at line ends
+// (else at the last space, else where the window ends), and carries a `check: after` hit and an open
+// `until` match (a private key block) from one window to the next.
 import { readFileSync } from "node:fs";
 
 export const MARK = "[redacted]";
-export const SCAN = 4096; // characters of a text the rules look at; nothing kept is longer than a fraction of this
-const RULES_FILE = new URL("../../skills/setup/tools/redact-rules.txt", import.meta.url);
-const SPACE = "\\t\\n\\v\\f\\r "; // \s as Python's `re` reads it with re.ASCII
+export const SCAN = 4096; // characters of a text one rule looks at at once
+const RULES_FILE = new URL("./redact-rules.txt", import.meta.url);
+const SPACE = "\\t\\n\\v\\f\\r "; // \s as the rules mean it: ASCII only
 
-export type Rule = { name: string; net: boolean; apply: (text: string) => string };
+type Window = { after: boolean[]; open: boolean[] }; // per rule: its `after` seen, its `until` match still open
+export type Rule = { name: string; net: boolean; apply: (text: string, state?: Window, index?: number) => string };
 
 let loaded: readonly Rule[] | undefined;
 
@@ -17,8 +23,33 @@ export function rules(): readonly Rule[] {
   return loaded;
 }
 
-export function redact(text: string): string {
-  return rules().reduce((done, rule) => rule.apply(done), text);
+// Every credential in `text` replaced by [redacted]. With net = false the net (the last rules: token
+// shapes nobody listed, which also catch commit hashes and checksums) is left out.
+export function redact(text: string, net = true): string {
+  const active = net ? rules() : rules().filter((rule) => !rule.net);
+  if (text.length <= SCAN) return active.reduce((done, rule) => rule.apply(done), text);
+  const state: Window = { after: active.map(() => false), open: active.map(() => false) };
+  let out = "";
+  for (let start = 0; start < text.length; ) {
+    const end = cut(text, start);
+    out += active.reduce((done, rule, i) => rule.apply(done, state, i), text.slice(start, end));
+    start = end;
+  }
+  return out;
+}
+
+// Where the window that starts at `start` ends: after its last line break, else its last space or
+// tab, else at SCAN characters (never between the two halves of a character).
+function cut(text: string, start: number): number {
+  const end = start + SCAN;
+  if (end >= text.length) return text.length;
+  const window = text.slice(start, end);
+  const at = Math.max(window.lastIndexOf("\n"), window.lastIndexOf(" "), window.lastIndexOf("\t"));
+  const line = window.lastIndexOf("\n");
+  if (line > 0) return start + line + 1;
+  if (at > 0) return start + at + 1;
+  const c = text.charCodeAt(end - 1);
+  return c >= 0xd800 && c < 0xdc00 ? end - 1 : end;
 }
 
 // The first `n` characters (code points) of a string, read no further than that.
@@ -57,7 +88,7 @@ export function opaque(text: string): boolean {
   return pieces.some((p) => [...p].length >= 20 && /\p{N}/u.test(p) && /\p{Ll}/u.test(p) && /\p{Lu}/u.test(p));
 }
 
-// Python's \s and \S are ASCII; JavaScript's also match Unicode spaces. Spell them out.
+// \s and \S in the rules are ASCII; JavaScript's also match Unicode spaces. Spell them out.
 function asciiSpace(pattern: string): string {
   let out = "";
   let inClass = false;
@@ -105,28 +136,45 @@ function load(text: string): Rule[] {
     });
     const part = block.get("part");
     if (part !== undefined) parts.set(part, pattern);
-    else found.push(compile(block, pattern));
+    else {
+      if (found.at(-1)?.net && block.get("net") !== "yes") throw new Error(`rule ${block.get("rule")} comes after the net`);
+      found.push(compile(block, pattern));
+    }
   }
   if (!found.length) throw new Error("no rules");
   return found;
 }
 
 function compile(block: Map<string, string>, pattern: string): Rule {
-  const regex = new RegExp(asciiSpace(pattern), block.get("flags") === "i" ? "gisu" : "gsu"); // u: a character is a code point, as in Python
+  const flags = block.get("flags") === "i" ? "gisu" : "gsu"; // u: a character is a code point
+  const regex = new RegExp(asciiSpace(pattern), flags);
   const groups = (new RegExp(`${regex.source}|`, "u").exec("") ?? []).length - 1;
   const replacement = block.get("replace") ?? MARK;
   const check = block.get("check");
   const after = check?.startsWith("after ") ? new RegExp(asciiSpace(check.slice(6)), "u") : undefined;
   const value = check === "mixed" ? mixed : check === "opaque" ? opaque : undefined;
   if (check && !after && !value) throw new Error(`unknown check ${check}`);
-  const apply = (text: string): string => {
-    const first = after?.exec(text);
-    if (after && !first) return text;
-    const from = first ? first.index + first[0].length : 0;
+  const until = block.has("until") ? new RegExp(asciiSpace(block.get("until") ?? ""), "u") : undefined;
+  const apply = (text: string, state?: Window, index = 0): string => {
+    if (until && state?.open[index]) {
+      // The rest of a match a window before this one ended in: up to `until`, gone with it.
+      const end = until.exec(text);
+      state.open[index] = !end;
+      text = end ? text.slice(end.index + end[0].length) : "";
+    }
+    let from = 0;
+    if (after && !state?.after[index]) {
+      const first = after.exec(text);
+      if (!first) return text;
+      from = first.index + first[0].length;
+      if (state) state.after[index] = true;
+    }
     return text.replace(regex, (...args: unknown[]) => {
       const match = String(args[0]);
+      const at = Number(args[groups + 1]);
       const found = args.slice(0, groups + 1).map((g) => (typeof g === "string" ? g : ""));
-      if (Number(args[groups + 1]) < from || (value && !value(groups ? found[groups] : match))) return match;
+      if (at < from || (value && !value(groups ? found[groups] : match))) return match;
+      if (until && state && at + match.length === text.length && !until.test(match)) state.open[index] = true;
       return replacement.replace(/\\(\d)/g, (_, n: string) => found[Number(n)] ?? "");
     });
   };

@@ -6,19 +6,17 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { dlopen, FFIType } from "bun:ffi";
 import { home, makeBrain, realpath, statOf } from "./lookup";
 import { build, encode, isObject, stem } from "./record";
+import { flock, LOCK_EX, LOCK_NB } from "../../skills/setup/tools/lock";
 
 const INPUT_MAX = 64 * 1024 * 1024; // bytes of one event; a larger one is not logged
 const DEADLINE = 2000; // ms all of it may take: an agent waits for some hooks
 const OPEN_TRIES = 8; // opens of a log file that may fail with ENOENT while another hook creates it
 const MACHINE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const SPACE = "[\\t\\n\\v\\f\\r ]";
-const LOCK_EX = 2;
-const LOCK_NB = 4;
 
-// One key of the config file as compound_config.py reads it: `export` and spaces around the name
+// One key of the config file as config.ts reads it: `export` and spaces around the name
 // allowed, quotes around the value dropped, a leading ~/ the home folder, the last line wins.
 export function readKey(text: string, name: string): string | undefined {
   const pattern = new RegExp(`^${SPACE}*(?:export${SPACE}+)?${name}${SPACE}*=(.*)$`, "s");
@@ -90,14 +88,9 @@ function logFile(config: string, tag: string, record: Record<string, unknown>): 
   return join(folder, `${stem(String(record.session))}.jsonl`);
 }
 
-let flock: ((fd: number, operation: number) => number) | undefined;
-
 // One line added to a log file under an exclusive lock, so lines that hooks write at the same moment
 // never mix. The lock is tried until the deadline.
 function append(path: string, line: Buffer, deadline: number): void {
-  flock ??= dlopen(process.platform === "darwin" ? "libc.dylib" : "libc.so.6", {
-    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-  }).symbols.flock;
   let fd: number | undefined;
   for (let tries = OPEN_TRIES; fd === undefined; tries--) {
     try {

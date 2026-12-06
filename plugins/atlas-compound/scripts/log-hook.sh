@@ -18,7 +18,7 @@ case "$cfg" in /*) ;; *) exit 0 ;; esac
 case "$0" in /*) here=${0%/*} ;; */*) here=$PWD/${0%/*} ;; *) exit 0 ;; esac
 [ -f "$cfg" ] && [ -r "$cfg" ] || exit 0
 
-# ATLAS_COMPOUND_LOG as compound_config.py reads it (`export` and spaces allowed, quotes dropped,
+# ATLAS_COMPOUND_LOG as config.ts reads it (`export` and spaces allowed, quotes dropped,
 # the last line wins), with the shell alone: this runs on every tool call. hook.ts reads it again.
 on=
 while IFS= read -r line || [ -n "$line" ]; do
@@ -35,15 +35,19 @@ done < "$cfg"
 [ "$on" = 1 ] || exit 0
 cd / || exit 0
 
-# Bun from the first absolute PATH folder that has it, else where its installer puts it (an app started
-# from the macOS Dock has a short PATH). compound_config.py's bun_path() looks the same way.
-bun=$HOME/.bun/bin/bun
+# Bun from the first absolute PATH folder that has it, else where its installer or Homebrew puts it (an
+# app started from the macOS Dock has a short PATH). config.ts's bunPath() looks the same way.
+bun=
 set -f; IFS=:
 for dir in $PATH; do
   case "$dir" in /*) if [ -f "$dir/bun" ] && [ -x "$dir/bun" ]; then bun=$dir/bun; break; fi ;; esac
 done
 unset IFS; set +f
-[ -f "$bun" ] && [ -x "$bun" ] || exit 0
+for dir in "$HOME/.bun/bin" /opt/homebrew/bin /usr/local/bin; do
+  [ -n "$bun" ] && break
+  if [ -f "$dir/bun" ] && [ -x "$dir/bun" ]; then bun=$dir/bun; fi
+done
+[ -n "$bun" ] || exit 0
 unset BUN_OPTIONS  # Bun's flags come from this line only
 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$bun" --no-env-file --no-install "$here/log/hook.ts" "$cfg" >/dev/null
 exit 0

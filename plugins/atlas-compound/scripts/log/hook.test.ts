@@ -12,9 +12,10 @@ import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { readKey } from "./hook";
 import { instructions } from "./instructions";
-import { headerExit, makeBrain, realpath, shellEvents, toolEvents } from "./lookup";
+import { headerExit, makeBrain, realpath, shellEvents, statOf, toolEvents } from "./lookup";
 import { agentOf, build, chars, COMMAND_MAX, encode, ID_MAX, ident, LINE_MAX, LOOKUPS, number, PATH_MAX, place, stem, TEXT_MAX, toolClass } from "./record";
-import { keep, MARK, redact, rules, SCAN } from "./redact";
+import { keep, MARK } from "../../skills/setup/tools/redact";
+import { COMMAND_PLAIN, COMMAND_SECRETS } from "../../skills/setup/tools/redact-corpus";
 
 type Json = Record<string, any>;
 
@@ -135,124 +136,6 @@ async function quiet(procs: Bun.Subprocess<Blob, "pipe", "pipe">[]): Promise<voi
   expect(new Set(outputs.map((o) => JSON.stringify(o)))).toEqual(new Set([JSON.stringify([0, "", ""])]));
 }
 
-// --- the credential corpus (byte for byte the one of the Python selftest) --------------------
-
-// One positive and one negative case per redaction rule, by rule name: (text, what must be gone)
-// and a text the rule must leave alone, which the other rules leave alone too.
-const REDACTION: Record<string, [[string, string], string]> = {
-  "private key block": [["echo '-----BEGIN RSA PRIVATE KEY-----\nMIIEow1\nabc2\n-----END RSA PRIVATE KEY-----' > k", "MIIEow1"], "cat key.pem && echo '-----BEGIN CERTIFICATE-----'"],
-  "user part of a URL": [["git remote set-url origin https://tok@example.com/o/r.git", "tok@"], "git clone https://example.com/o/r.git"],
-  "secret key in a code literal": [["node -e \"login({user: 'bob', password: 'a b'})\"", "a b"], "jq '{name: .user, id: .id}' f.json"],
-  "-p password": [["mysql -uroot -phunter2 db", "hunter2"], "psql -p 5432 db && mkdir -p a/b"],
-  "-a, -P or -w password": [["redis-cli -h db -a hunter2", "hunter2"], "ls -a && redis-cli -p 6379"],
-  "SQL password": [["psql -c \"ALTER USER bob WITH PASSWORD 'hunter2'\"", "hunter2"], "grep -rn \"password\" src/ && echo password-reset"],
-  "secret on standard input": [["docker login -u bob --password-stdin <<< hunter2", "hunter2"], "cat <<< hello && gh secret list"],
-  "secret piped to a login": [["echo hunter2 | sudo -S apt update", "hunter2"], "echo \"$PW\" | sudo -S true && echo hi | sudo tee f"],
-  "set with a secret name": [["setx API_KEY hunter2", "hunter2"], "set -x PATH /usr/bin && git config set core.editor vim"],
-  "password in a sentence": [["say my password is hunter2 ok", "hunter2"], "the password field is required"],
-  "aws configure set": [["aws configure set region_key plainword --profile x", "plainword"], "aws configure list; aws configure get region"],
-  "gh secret set body": [["gh secret set DEPLOY_KEY --body plainword", "plainword"], "gh pr create -b notes --body text"],
-  "machine login password": [["echo 'machine example.com login bob password hunter2' >> ~/.netrc", "hunter2"], "Fix the login form password validation"],
-  "authorization or cookie header": [["printf 'Authorization: Basic YWxhZGRpbg' > h.txt", "YWxhZGRpbg"], "grep -rn Authorization src/"],
-  "bearer value": [["say bearer abcdef123456 now", "abcdef123456"], "the bearer of news"],
-  "-u user:password": [["curl -u alice:s3cret https://example.com", "s3cret"], "sort -u names.txt && curl -u alice https://example.com"],
-  "proxy user or certificate of curl": [["curl -E client.pem:s3cret https://example.com", "s3cret"], "grep -E 'a:b' f.txt && sed -E 's/a:b/c/' f"],
-  "flag with a secret name": [["db --password hunter2 --host db1", "hunter2"], "db --verbose value --host db1"],
-  "value with a secret name": [["echo API_KEY: abc123", "abc123"], "grep -rn API_KEY src/ && echo password-reset"],
-  "GitHub token": [["echo ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ghp_abcdefghij"], "echo ghp_short"],
-  "GitHub fine-grained token": [["echo github_pat_11ABCDEFG0abcdefghij_klmnopqrstuv", "github_pat_11"], "echo github_pat_x"],
-  "sk- key": [["echo sk-test-abcdefghijklmnop", "sk-test-abc"], "echo sk-learn"],
-  "Slack token": [["echo xoxb-1234567890-abcdefghij", "xoxb-1234"], "echo xoxo-hugs"],
-  "Slack webhook": [["curl -d @m.json 'https://hooks.slack.com/services/T0A1/B0B2/zz9ab'", "B0B2/zz9ab"], "open https://hooks.slack.com/ && echo api.slack.com/services"],
-  "Discord webhook": [["curl -d @m.json https://discord.com/api/webhooks/123/zz9ab-cd", "zz9ab"], "open https://discord.com/api/"],
-  "Telegram bot token": [["curl https://api.telegram.org/bot123456:AAE-x_9abcdefghijklmnopqrstuvwxyz01/getMe", "AAE-x_9abc"], "curl https://api.telegram.org/bot/help"],
-  "AWS access key id": [["echo AKIAABCDEFGHIJKLMNOP", "AKIAABCDEFGH"], "echo AKIA123"],
-  "GitLab token": [["echo glpat-abcdefghij0123456789", "glpat-abcdefghij"], "echo glpat-short"],
-  "Google API key": [["echo AIzaAbCdEfGhIjKlMnOpQrStUvWxYz012345678", "AIzaAbCdEfGh"], "echo AIzaShort"],
-  "Hugging Face token": [["echo hf_abcdefghijklmnopqrstuvwxyz01234", "hf_abcdefghij"], "echo hf_short && cat hf_config.json"],
-  "Stripe key": [["echo sk_live_abcdefghij0123456789", "sk_live_abcdef"], "echo sk_live_ && pk_test_x"],
-  "Vault token": [["vault login hvs.CAESIabcdefghijklmnopqrstuv", "CAESIabc"], "echo hvs.short"],
-  "crates.io token": [["cargo login cio" + "AbCdEfGhIjKlMnOpQrStUvWxYz012345", "cioAbCdEf"], "cargo login && echo cio"],
-  "credential in a query string": [["curl 'https://acct.blob.core.windows.net/c/f?sv=2024&sig=Zm9vYmFy'", "Zm9vYmFy"], "open https://example.com/docs/signature-keys"],
-  "JSON web token": [["echo eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcDEF123", "eyJhbGciOiJIUzI1NiJ9"], "echo eyJhbGci"],
-  "query-string value": [["curl 'https://example.com/cb?ticket=abc123&x=1#top'", "abc123"], "curl 'https://example.com/a?x' -X GET"],
-  "assignment with a long opaque value": [["RELEASE=a1b2c3d4e5f6g7h8i9j0k1l2m3 ./run.sh", "a1b2c3d4e5f6"], "echo a1b2c3d4e5f6g7h8i9j0k1l2m3"],
-  "long hex run": [["git show 0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123"], "git show 0123456789abcdef0123456789abcde 11111111-2222-4333-8444-555555555555"],
-  "long base64 run": [["echo QWxhZGRpbjpvcGVuIHNlc2FtZQ/abc123XYZabc123XYZabc123XYZ== | base64 -d", "QWxhZGRpbjpv"], "cat /private/tmp/demo/s/123456789012/scratch/notes/work/note.txt /var/folders/ab/c1d2e3f4g5h6i7j8k9l0m1n2o3p4q5/T/tmp.AbCd1234 /home/someone/code/toolShed2/plugins/demoPlugin3/skills/x.md ~/.claude/projects/-Users-sam-Code-tide-desk-v2-Workspace-Repo/memory/MEMORY.md"],
-};
-// Command lines with a credential in each common place and in awkward spellings, and what must be gone
-// from each. The values are plain words on purpose: only the place says they are secrets.
-const COMMAND_SECRETS: [string, string][] = [
-  ["export API_TOKEN=plainword", "plainword"], ["export GITHUB_TOKEN='two words' && ./run.sh", "two words"],
-  ["export DB_PASSWORD=\"two words\"", "two words"], ["API_KEY=plainword ./run.sh", "plainword"],
-  ["docker run -e DB_PASSWORD=plainword img", "plainword"], ["docker run --env API_SECRET=plainword img", "plainword"],
-  ["bash -lc 'API_TOKEN=plainword cmd'", "plainword"], ["curl -H 'Authorization: Basic plainword' https://example.com", "plainword"],
-  ["curl -H \"Authorization: Bearer plain.word-1\" https://example.com", "plain.word-1"],
-  ["curl -H 'X-Api-Key: plainword' https://example.com", "plainword"], ["curl -H \"X-Api-Key: plainword\" https://example.com", "plainword"],
-  ["curl --header 'Cookie: sid=plainword' https://example.com", "plainword"], ["curl -u alice:plainword https://example.com", "plainword"],
-  ["curl --user alice:plainword https://example.com", "plainword"], ["mysql -uroot -pplainword db", "plainword"],
-  ["mysql -u root -p plainword db", "plainword"], ["mariadb -pplainword", "plainword"], ["mysqldump -p plainword db", "plainword"],
-  ["sshpass -p plainword ssh host", "plainword"], ["psql postgres://bob:plainword@db.example.com/app", "plainword"],
-  ["git clone https://bob:plainword@example.com/o/r.git", "plainword"],
-  ["git remote set-url origin https://plainword@example.com/o/r.git", "plainword"],
-  ["docker login -u bob -p plainword registry.example.com", "plainword"], ["gh secret set NAME --body plainword", "plainword"],
-  ["gh secret set NAME -b plainword", "plainword"], ["gh secret set NAME --body=plainword", "plainword"],
-  ["gh secret set NAME --body 'two words'", "two words"], ["aws configure set aws_secret_access_key plainword", "plainword"],
-  ["curl -d '{\"password\": \"plainword\", \"user\": \"bob\"}' https://example.com", "plainword"],
-  ["curl -d \"{\\\"password\\\": \\\"two words\\\"}\" https://example.com", "two words"],
-  ["curl --data 'password=plainword&user=bob' https://example.com", "plainword"], ["curl -dtoken=plainword https://example.com", "plainword"],
-  ["curl -F token=plainword https://example.com", "plainword"], ["curl --json '{\"token\": \"plainword\"}' https://example.com", "plainword"],
-  ["echo 'machine example.com login bob password plainword' >> ~/.netrc", "plainword"],
-  ["cat > key.pem <<'EOF'\n-----BEGIN OPENSSH PRIVATE KEY-----\nplainword\n-----END OPENSSH PRIVATE KEY-----\nEOF", "plainword"],
-  ["curl 'https://example.com/a?ticket=plainword'", "plainword"], ["curl https://example.com/a?x=1&pin=plainword", "plainword"],
-  ["tool --password=ab,cd", ",cd"], ["tool --password=ab,cd --verbose", "ab,cd"], ["tool --password 'two words'", "two words"],
-  ["tool --password \"two words\"", "two words"], ["tool --password plainword", "plainword"], ["tool --password=plainword", "plainword"],
-  ["{\"password\":\"plainword\",\"user\":\"bob\"}", "plainword"], ["export PASSWORD=plainword", "plainword"],
-  ["tool --token=a,b}c]d --verbose", "b}c]d"], ["echo {token: plainword}", "plainword"],
-  ["curl -su alice:plainword https://example.com", "plainword"], ["curl -fsSLu me:plainword https://example.com", "plainword"],
-  ["curl -u :plainword https://example.com", "plainword"], ["curl -u 'demo:blue marble' https://example.com", "marble"],
-  ["curl -u \"demo:blue marble\" https://example.com", "blue"],
-  ["doctl auth init -t dop_v1_0123456789abcdef0123456789abcdef", "0123456789abcdef0123"],
-  ["python -c \"import requests; requests.get(u, headers={'X-Api-Key': 'plainword'})\"", "plainword"],
-  ["node -e \"const o={password: 'plainword'}; login(o)\"", "plainword"], ["python -c 'd=[{\"token\": \"plainword\"}]'", "plainword"],
-  ["python -c 'h={\"Authorization\": \"Basic plainword\"}'", "plainword"], ["tool --db-pw plainword", "plainword"],
-  ["node -e \"connect({pwd: 'plain word'})\"", "plain word"], ["echo PW: plainword", "plainword"],
-  ["curl -U bob:plainword https://example.com", "plainword"], ["curl --proxy-user bob:plainword https://example.com", "plainword"],
-  ["curl --cert client.pem:plainword https://example.com", "plainword"], ["curl -sE client.pem:plainword https://example.com", "plainword"],
-  ["node -e \"const auth={password:'plainword'}\"", "plainword"], ["python -c \"f({'password': r'plain word'})\"", "plain word"],
-  ["node -e \"f({dbPwd: 'plain word'})\"", "plain word"], ["node -e \"f({token: `plain word`})\"", "plain word"],
-  ["curl -U bob:amber -E client.pem:plainword https://example.com", "plainword"],
-  ["curl -E client.pem:amber -U bob:plainword https://example.com", "plainword"],
-  ["curl 'https://example.com/?a=1&b=2' -E client.pem:plainword", "plainword"],
-  ["curl --cert 'Team Files/client.pem:plain word' https://example.com", "plain word"], ["curl -U 'amy:plain word' https://e.com", "plain word"],
-  ["curl https://hooks.slack-gov.com/services/T0/B0/plainword", "plainword"], ["curl HTTPS://HOOKS.SLACK.COM/services/T/B/plainword", "plainword"],
-  ["echo 123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11", "ABC-DEF1234"], ["curl -nE client.pem:plainword https://example.com", "plainword"],
-  ["curl -pU sam:plainword https://example.com", "plainword"], ["curl --proxy-user \\\n  sam:plainword https://example.com", "plainword"],
-  ["curl -U \\\n sam:plainword https://e.com", "plainword"], ["python -c 'send({\"password\": \"\"\"plain word\"\"\"})'", "plain word"],
-  ["python -c \"f({'token': '''plain word'''})\"", "plain word"],
-  ["python -c \"send({'password': \\\"\\\"\\\"plain word\\\"\\\"\\\"})\"", "plain word"],
-  ["curl https://example.com/123456789:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789ab", "ABCdefGHI"], ["export PASSWORD=\"plain word\nls", "plain word"],
-  ["export TOKEN='plain word", "plain word"],
-  ["echo '-----BEGIN PGP PRIVATE KEY BLOCK-----\nplainword\n-----END PGP PRIVATE KEY BLOCK-----'", "plainword"],
-  ["mongosh -u bob -p plainword", "plainword"], ["sqlcmd -S db -U sa -P plainword", "plainword"], ["az login -u app -p plainword", "plainword"],
-  ["ldapsearch -D cn=admin -w plainword -b dc=x", "plainword"], ["zip -P plainword out.zip f", "plainword"],
-  ["mysql -e \"CREATE USER bob IDENTIFIED BY 'plain word'\"", "plain word"], ["gh secret set NAME <<< plainword", "plainword"],
-  ["printf plainword | gh auth login --with-token", "plainword"], ["set -x PASSWORD plainword", "plainword"],
-  ["yarn config set npmAuthToken plainword", "plainword"], ["echo 'the password was plainword'", "plainword"],
-  ["CREATE USER \"alice\" WITH PASSWORD 'plain word';", "plain word"], ["ALTER USER 'bob'@'localhost' WITH PASSWORD 'plainword'", "plainword"],
-  ["CREATE ROLE app\n  WITH LOGIN PASSWORD 'plainword';", "plainword"],
-];
-// What the rules must leave alone, byte for byte.
-const COMMAND_PLAIN = [
-  "psql -p 5432 -h db1 db", "mkdir -p a/b", "docker ps -p", "docker run -d img", "cut -d , -f 1 file.csv", "FOO=bar make",
-  "export PATH=/usr/local/bin:$PATH", "docker run -e MODE=fast img", "curl -H 'Accept: application/json' u",
-  "curl -d '{\"name\": \"bob\"}' https://example.com", "grep -H needle file.txt", "git clone https://example.com/o/r.git", "git log --format=%H",
-  "ls -la src", "echo \"$TOKEN\" | docker login -u bob --password-stdin", "echo 'Click Reset password \"Confirm new\" to finish'",
-  "grep -rn \"user's password 'reset'\" docs", "aws configure list", "test \"$a\" == \"$b\"", "pytest --stepwise tests", "tool --upward 3",
-  "cd \"$(pwd)/sub\"", "grep -rnE 'id:[0-9]+' src", "psql -U postgres db", "docker run -v \"$PWD:/work\" image",
-  "kubectl cp default/bot1:logs/output .", "curl -XDELETE https://example.com/items/1", "curl -XPUT https://example.com/x",
-  "echo plainword | tool login",
-];
 // Text the log keeps, through the redaction rules.
 const KEPT = {
   prompt: "PROMPT-TEXT fix the flaky test in the billing module", skill_args: "SKILL-ARGS-TEXT", error: "ERROR-TEXT of a failed call",
@@ -475,7 +358,6 @@ const AGY_WANT = [
 
 const tool = (more: Json) => build({ hook_event_name: "PostToolUse", session_id: "s", cwd: "/w", ...more }, "box-a", undefined, 0) as Json;
 const bash = (command: unknown, more: Json = {}) => tool({ tool_name: "Bash", tool_input: { command }, ...more });
-const noNet = (text: string) => rules().filter((r) => !r.net).reduce((done, r) => r.apply(done), text);
 
 // The best of five runs, in ms, so a busy machine does not fail a time check.
 function best(work: () => void): number {
@@ -488,72 +370,7 @@ function best(work: () => void): number {
   return Math.min(...times);
 }
 
-// --- redaction -------------------------------------------------------------------------------
-
-describe("redaction", () => {
-  test("every rule has a positive and a negative case, alone and with all rules", () => {
-    expect(Object.keys(REDACTION).sort()).toEqual(rules().map((r) => r.name).sort());
-    for (const rule of rules()) {
-      const [[text, secret], plain] = REDACTION[rule.name];
-      const alone = rule.apply(text);
-      expect([rule.name, alone.includes(secret), alone.includes(MARK)]).toEqual([rule.name, false, true]);
-      expect(rule.apply(plain)).toBe(plain);
-      expect([rule.name, redact(text).includes(secret)]).toEqual([rule.name, false]);
-      expect(redact(plain)).toBe(plain);
-    }
-  });
-
-  test("every planted credential goes, every plain command stays byte for byte", () => {
-    for (const [text, secret] of COMMAND_SECRETS) expect([text, redact(text).includes(secret)]).toEqual([text, false]);
-    for (const text of COMMAND_PLAIN) expect(redact(text)).toBe(text);
-  });
-
-  test("a Claude Code project folder is path segments, a token elsewhere stays a token", () => {
-    const slug = "~/.claude/projects/-private-var-folders-q1-a2b3c4d5e6f7g8h9i0j1k2l3m4-T-tmpXy9-repo/memory/MEMORY.md";
-    expect(keep(slug, 300)).toBe(slug);
-    const token = "AbCdEf0123456789-GhIjKlMnOpQrStUvWxYz98765";
-    for (const text of [`~/.claude/projects/${token}/memory/MEMORY.md`, `~/.claude/notes/-${token}/x.md`, `cat /tmp/-${token}`]) {
-      expect(redact(text).includes(token.slice(-20))).toBe(false);
-    }
-  });
-
-  test("what a redaction keeps: names, the rest of a line, query names", () => {
-    expect(redact("curl -H 'X-Api-Key: plainword' https://example.com")).toBe("curl -H 'X-Api-Key: [redacted]' https://example.com");
-    expect(redact("tool --password=ab,cd --verbose")).toBe("tool --password=[redacted] --verbose");
-    expect(redact("curl 'https://example.com/a?ticket=x1&page=2'")).toBe("curl 'https://example.com/a?ticket=[redacted]&page=[redacted]'");
-  });
-
-  test("without the net a hash, a checksum and a query string stay, a credential still goes", () => {
-    const plain = `git show 0123456789abcdef0123456789abcdef01234567 && curl 'https://example.com/a?page=2' sha256:${"ab".repeat(32)}`;
-    expect(noNet(plain)).toBe(plain);
-    expect(redact(plain)).not.toBe(plain);
-    for (const [text, secret] of COMMAND_SECRETS.slice(0, 30)) expect([text, noNet(text).includes(secret)]).toEqual([text, false]);
-  });
-
-  test("redacting twice changes nothing, no rule eats another rule's mark", () => {
-    const once = redact("curl -H 'Authorization: Bearer abc.def-123' -u bob:pw https://bob:pw@example.com TOKEN=abc 'https://e.com/?a=b'");
-    expect(redact(once)).toBe(once);
-    expect(once.split("[redacted]]").length + once.split("[[redacted]").length).toBe(2);
-  });
-
-  test("keep(): redact, then cut within the cap, the mark included", () => {
-    expect(keep(`TOKEN=${"a".repeat(600)}`, 20)).toBe("TOKEN=[redacted]");
-    expect(keep("word ".repeat(200), 23)).toBe("word word word word wo…");
-    expect(chars(keep("x ".repeat(2500), 300) ?? "")).toBe(300);
-    const text = "x ".repeat(2040) + "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
-    expect([text.length > SCAN, keep(text, 5000)?.includes("ghp_")]).toEqual([true, false]);
-    expect([keep(null, 5), keep(7, 5), keep(["a"], 5)]).toEqual([undefined, undefined, undefined]);
-  });
-
-  test("the rules stay fast on hostile input", () => {
-    const nasty = ["a.".repeat(2048), "a-".repeat(2048), `--${"a".repeat(4000)}`, "x".repeat(4096), "=".repeat(4096), "a=b ".repeat(1000),
-      "://".repeat(1300), "-----BEGIN PRIVATE KEY-----".repeat(150), '"'.repeat(4096), "key".repeat(1300), "curl ".repeat(820),
-      "curl -E".repeat(586), "/bot1".repeat(820), `{${"a".repeat(4095)}`, "{token:".repeat(585), ",pw".repeat(1365), "123456:".repeat(585)];
-    const started = performance.now();
-    for (const text of nasty) keep(text, 500);
-    expect(performance.now() - started).toBeLessThan(2000);
-  });
-
+describe("redaction in the hook", () => {
   test("a crafted 4,096-character command goes through keep() and the lookup parser in under 100 ms", () => {
     const brain = makeBrain(tmpdir(), "", "");
     const crafted = ["A=1 ".repeat(1024), `curl ${"-d a ".repeat(818)}`, `mysql ${"-p a ".repeat(818)}`, "a=$(".repeat(1024), `x=${"(".repeat(4094)}`,
@@ -579,6 +396,8 @@ describe("record", () => {
     }
     for (const text of COMMAND_PLAIN) expect(bash(text).args.command).toBe(text);
     expect(bash(["bash", "-lc", "git log --oneline | head -3"]).args).toEqual({ command: "bash -lc 'git log --oneline | head -3'", command_chars: 38 });
+    const words = ["bash", "-lc", "export DATABASE_PASSWORD='plain word' && ./migrate"];
+    expect(bash(words).args).toEqual({ command: `bash -lc 'export DATABASE_PASSWORD=[redacted] && ./migrate'`, command_chars: 69 });
     expect(tool({ tool_name: "Bash", tool_input: { command: "sleep 9", run_in_background: true } }).args.background).toBe(true);
     const long = bash(`echo ${"word ".repeat(1000)}`).args;
     expect([chars(long.command), long.command.at(-1), long.command_chars]).toEqual([COMMAND_MAX, "…", 5005]);
@@ -973,16 +792,18 @@ describe("the gate", () => {
     }
   }, 60_000);
 
-  test("no Bun on PATH: Bun from $HOME/.bun/bin, else nothing", () => {
+  test("no Bun on PATH: Bun from $HOME/.bun/bin, then Homebrew's folders, else nothing", () => {
     const empty = fresh("path");
     const box = new Box();
+    const brewed = ["/opt/homebrew/bin/bun", "/usr/local/bin/bun"].some((p) => statOf(p)?.isFile());
     const before = files(box.root);
     box.run(event, { env: { PATH: empty } });
-    expect(files(box.root)).toEqual(before);
+    if (brewed) expect(records(box.data).length).toBe(1);
+    else expect(files(box.root)).toEqual(before);
     mkdirSync(join(box.home, ".bun", "bin"), { recursive: true });
     symlinkSync(BUN, join(box.home, ".bun", "bin", "bun"));
     box.run(event, { env: { PATH: empty } });
-    expect(records(box.data).length).toBe(1);
+    expect(records(box.data).length).toBe(brewed ? 2 : 1);
   }, 60_000);
 
   test("Bun takes its flags from the launcher alone: a BUN_OPTIONS preload never runs", () => {
@@ -1178,10 +999,17 @@ describe("lookups", () => {
     symlinkSync(join(root, "three"), join(root, "two"));
     symlinkSync(join(root, "one"), join(root, "three"));
     mkdirSync(join(root, "archive"));
-    symlinkSync(join(root, "archive"), Buffer.from(`${root}/caf\xe9`, "latin1")); // a name that is not UTF-8
-    symlinkSync(Buffer.from(`${root}/caf\xe9`, "latin1"), join(root, "legacy"));
-    expect(["data", "chain-0", "one/x", "legacy/new"].map((p) => realpath(join(root, p))))
-      .toEqual([join(root, "physical", "new-dir"), join(root, "target"), join(root, "one", "x"), join(root, "archive", "new")]);
+    let latin1 = true; // a name that is not UTF-8, where the file system takes one (APFS does not)
+    try {
+      symlinkSync(join(root, "archive"), Buffer.from(`${root}/caf\xe9`, "latin1"));
+      symlinkSync(Buffer.from(`${root}/caf\xe9`, "latin1"), join(root, "legacy"));
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "EILSEQ")) throw error;
+      latin1 = false;
+    }
+    expect(["data", "chain-0", "one/x"].map((p) => realpath(join(root, p))))
+      .toEqual([join(root, "physical", "new-dir"), join(root, "target"), join(root, "one", "x")]);
+    if (latin1) expect(realpath(join(root, "legacy/new"))).toBe(join(root, "archive", "new"));
     expect(realpath("")).toBe(realpathSync(process.cwd()));
     expect(() => realpath(`${root}/bad\u0000/../x`)).toThrow(); // as Python's ValueError: no `..` makes it a path
   });

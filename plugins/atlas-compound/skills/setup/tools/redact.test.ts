@@ -1,0 +1,163 @@
+// Checks for the credential rules (redact-rules.txt) and redact.ts: `bun test skills/setup` from the
+// plugin's folder. Every value is invented; token shapes are built at run time.
+import { describe, expect, test } from "bun:test";
+import { COMMAND_PLAIN, COMMAND_SECRETS, REDACTION } from "./redact-corpus";
+import { keep, MARK, redact, rules, SCAN } from "./redact";
+
+const noNet = (text: string) => redact(text, false);
+const run = (n: number, set = "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xYz") => Array.from({ length: n }, (_, i) => set[(i * 7 + 3) % set.length]).join("");
+const SECRET = `Zq${run(12)}`;
+
+// Credentials as tools and services write them: (form, text, what must be gone). Each goes with the
+// net off as well.
+const FORMS: [string, string, string][] = [
+  ["Slack app token", `xapp-1-A${run(10).toUpperCase()}-1234567890123-${run(64, "0123456789abcdef")}`, run(64, "0123456789abcdef")],
+  ["PyPI token", `pypi-AgEIcHlwaS5vcmc${run(60)}`, run(60)],
+  ["Stripe webhook secret", `whsec_${run(32)}`, run(32)],
+  ["Docker token", `dckr_pat_${run(27)}`, run(27)],
+  ["Google access token", `ya29.a0Af${run(60)}`, run(60)],
+  ["Google client secret", `GOCSPX-${run(28)}`, run(28)],
+  ["Google refresh token", `1//0g${run(40)}`, run(40)],
+  ["npm token", `npm_${run(36)}`, run(36)],
+  ["Notion token", `ntn_${run(46)}`, run(46)],
+  ["Notion integration secret", `secret_${run(43)}`, run(43)],
+  ["SendGrid key", `SG.${run(22)}.${run(43)}`, run(43)],
+  ["AWS secret key in an INI file", `aws_secret_access_key = ${SECRET}/K7MDENG`, SECRET],
+  ["AWS secret key in the environment", `AWS_SECRET_ACCESS_KEY=${SECRET}`, SECRET],
+  ["AWS --secret-string", `aws secretsmanager create-secret --name prod --secret-string '${SECRET}'`, SECRET],
+  ["AWS --secret-string JSON", `aws secretsmanager put-secret-value --secret-id x --secret-string '{"password":"${SECRET}"}'`, SECRET],
+  ["az login -p", `az login --service-principal -u app-id -p ${SECRET} --tenant t`, SECRET],
+  ["curl -b", `curl -b 'sid=${SECRET}' https://api.example.com`, SECRET],
+  ["curl --cookie", `curl --cookie "JSESSIONID=${SECRET}" https://x.example.com`, SECRET],
+  ["short X-Api-Key", `curl -H "X-Api-Key: Zq12345" https://x.example.com`, "Zq12345"],
+  ["printf piped to a login", `printf '%s\\n' '${SECRET}' | docker login -u me --password-stdin`, SECRET],
+  ["numeric JSON password", `{"user": "app", "password": 98765432}`, "98765432"],
+  ["Docker registry auth", `{"auths": {"https://index.docker.io/v1/": {"auth": "${SECRET}=="}}}`, SECRET],
+  ["password in prose", `The password for the staging database is ${SECRET}.`, SECRET],
+  ["SQL role over three lines", `CREATE ROLE app\n  WITH LOGIN\n  PASSWORD '${SECRET}';`, SECRET],
+  ["Kubernetes env entry", `env:\n  - name: DB_PASSWORD\n    value: ${SECRET}\n`, SECRET],
+  ["Kubernetes env entry, quoted", `env:\n  - name: "API_TOKEN"\n    value: "${SECRET}"\n`, SECRET],
+  ["HAR authorization header", `{"name": "Authorization", "value": "Basic ${SECRET}"}`, SECRET],
+  ["HAR cookie", `"cookies": [{"name": "sid", "value": "${SECRET}", "path": "/"}]`, SECRET],
+  ["HAR cookie header", `{"name": "Cookie", "value": "sid=${SECRET}"}`, SECRET],
+  ["a password in a URL used as a key", `{"https://me:${SECRET}@registry.example.com": {"ok": true}}`, SECRET],
+];
+
+describe("redaction", () => {
+  test("every rule has a positive and a negative case, alone and with all rules", () => {
+    expect(Object.keys(REDACTION).sort()).toEqual(rules().map((r) => r.name).sort());
+    for (const rule of rules()) {
+      const [[text, secret], plain] = REDACTION[rule.name];
+      const alone = rule.apply(text);
+      expect([rule.name, alone.includes(secret), alone.includes(MARK)]).toEqual([rule.name, false, true]);
+      expect(rule.apply(plain)).toBe(plain);
+      expect([rule.name, redact(text).includes(secret)]).toEqual([rule.name, false]);
+      expect(redact(plain)).toBe(plain);
+    }
+  });
+
+  test("every planted credential goes, every plain command stays byte for byte", () => {
+    for (const [text, secret] of COMMAND_SECRETS) expect([text, redact(text).includes(secret)]).toEqual([text, false]);
+    for (const text of COMMAND_PLAIN) expect(redact(text)).toBe(text);
+  });
+
+  test("a Claude Code project folder is path segments, a token elsewhere stays a token", () => {
+    const slug = "~/.claude/projects/-private-var-folders-q1-a2b3c4d5e6f7g8h9i0j1k2l3m4-T-tmpXy9-repo/memory/MEMORY.md";
+    expect(keep(slug, 300)).toBe(slug);
+    const token = "AbCdEf0123456789-GhIjKlMnOpQrStUvWxYz98765";
+    for (const text of [`~/.claude/projects/${token}/memory/MEMORY.md`, `~/.claude/notes/-${token}/x.md`, `cat /tmp/-${token}`]) {
+      expect(redact(text).includes(token.slice(-20))).toBe(false);
+    }
+  });
+
+  test("what a redaction keeps: names, the rest of a line, query names", () => {
+    expect(redact("curl -H 'X-Api-Key: plainword' https://example.com")).toBe("curl -H 'X-Api-Key: [redacted]' https://example.com");
+    expect(redact("tool --password=ab,cd --verbose")).toBe("tool --password=[redacted] --verbose");
+    expect(redact("curl 'https://example.com/a?ticket=x1&page=2'")).toBe("curl 'https://example.com/a?ticket=[redacted]&page=[redacted]'");
+  });
+
+  test("without the net a hash, a checksum and a query string stay, a credential still goes", () => {
+    const plain = `git show 0123456789abcdef0123456789abcdef01234567 && curl 'https://example.com/a?page=2' sha256:${"ab".repeat(32)}`;
+    expect(noNet(plain)).toBe(plain);
+    expect(redact(plain)).not.toBe(plain);
+    for (const [text, secret] of COMMAND_SECRETS.slice(0, 30)) expect([text, noNet(text).includes(secret)]).toEqual([text, false]);
+  });
+
+  test("redacting twice changes nothing, no rule eats another rule's mark", () => {
+    const once = redact("curl -H 'Authorization: Bearer abc.def-123' -u bob:pw https://bob:pw@example.com TOKEN=abc 'https://e.com/?a=b'");
+    expect(redact(once)).toBe(once);
+    expect(once.split("[redacted]]").length + once.split("[[redacted]").length).toBe(2);
+  });
+
+  test("keep(): redact, then cut within the cap, the mark included", () => {
+    expect(keep(`TOKEN=${"a".repeat(600)}`, 20)).toBe("TOKEN=[redacted]");
+    expect(keep("word ".repeat(200), 23)).toBe("word word word word wo…");
+    expect(Array.from(keep("x ".repeat(2500), 300) ?? "").length).toBe(300);
+    const text = "x ".repeat(2040) + "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    expect([text.length > SCAN, keep(text, 5000)?.includes("ghp_")]).toEqual([true, false]);
+    expect([keep(null, 5), keep(7, 5), keep(["a"], 5)]).toEqual([undefined, undefined, undefined]);
+  });
+
+  test("the rules stay fast on hostile input", () => {
+    const nasty = ["a.".repeat(2048), "a-".repeat(2048), `--${"a".repeat(4000)}`, "x".repeat(4096), "=".repeat(4096), "a=b ".repeat(1000),
+      "://".repeat(1300), "-----BEGIN PRIVATE KEY-----".repeat(150), '"'.repeat(4096), "key".repeat(1300), "curl ".repeat(820),
+      "curl -E".repeat(586), "/bot1".repeat(820), `{${"a".repeat(4095)}`, "{token:".repeat(585), ",pw".repeat(1365), "123456:".repeat(585)];
+    const started = performance.now();
+    for (const text of nasty) keep(text, 500);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+});
+
+describe("credential forms", () => {
+  test.each(FORMS)("%s is redacted, with the net and without it", (_, text, secret) => {
+    expect(redact(text).includes(secret)).toBe(false);
+    expect(noNet(text).includes(secret)).toBe(false);
+  });
+
+  test("plain name and value pairs stay", () => {
+    for (const text of ['{"name": "Accept", "value": "text/html"}', "- name: LOG_LEVEL\n  value: debug", "the password field is required"]) {
+      expect(redact(text)).toBe(text);
+    }
+  });
+});
+
+describe("long text", () => {
+  const filler = (n: number) => "the quick brown fox jumps over the lazy dog\n".repeat(Math.ceil(n / 44)).slice(0, n);
+
+  test("a credential anywhere in a long text goes, near every window edge too", () => {
+    for (let at = SCAN - 40; at <= SCAN + 40; at += 8) {
+      const text = `${filler(at)} password=${SECRET} ${filler(3000)}`;
+      expect([at, redact(text).includes(SECRET), noNet(text).includes(SECRET)]).toEqual([at, false, false]);
+    }
+    const big = `${filler(5_000_000)}\ngh${"p_"}${run(36)}\n`;
+    expect(redact(big).includes(run(36))).toBe(false);
+  });
+
+  test("a quoted value of 64 KB after a secret name goes", () => {
+    const text = `password="${SECRET} ${"a b ".repeat(16_384)}"`;
+    expect(redact(text).includes(SECRET)).toBe(false);
+  });
+
+  test("a private key longer than a window goes whole, and the text after it stays", () => {
+    const body = Array.from({ length: 200 }, (_, i) => `${run(60)}${String(i).padStart(4, "0")}`).join("\n");
+    const text = `${filler(3000)}\n-----BEGIN RSA PRIVATE KEY-----\n${body}\n-----END RSA PRIVATE KEY-----\nafter the key\n`;
+    for (const out of [redact(text), noNet(text)]) {
+      expect(out.includes("0123")).toBe(false);
+      expect(out.includes("0199")).toBe(false);
+      expect(out.endsWith("after the key\n")).toBe(true);
+    }
+    const open = `${filler(3000)}\n-----BEGIN PRIVATE KEY-----\n${body}`;
+    expect(noNet(open).includes("0150")).toBe(false);
+  });
+
+  test("a flag's program seen in one window counts in the next", () => {
+    const text = `curl -s https://example.com \\\n${filler(SCAN)} -b 'sid=${SECRET}'`;
+    expect(redact(text).includes(SECRET)).toBe(false);
+  });
+
+  test("a long text without a credential comes back byte for byte", () => {
+    const text = `${filler(20_000)}${"\u00e9\u{1F600} ".repeat(3000)}${"x".repeat(9000)}`;
+    expect(noNet(text)).toBe(text);
+  });
+});

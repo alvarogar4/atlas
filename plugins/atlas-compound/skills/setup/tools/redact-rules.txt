@@ -1,9 +1,9 @@
 # Credentials in a text, each replaced by [redacted].
 #
-# Read by the log hook (hook/redact.ts) and by redact.py beside this file (memory-review, feedback
-# entries, eval transcripts). Both read every pattern the same way, so write only what Python's `re`
-# and JavaScript share: `.` matches a newline too, \s \w \d \b are ASCII, (?!.) is the end of the
-# text (never \Z or $), and case-insensitive is `flags: i`, with (?-i:...) to turn it off inside.
+# Read by redact.ts beside this file, which the log hook and every tool use. A pattern is a
+# JavaScript regular expression run with the s and u flags: `.` matches a newline too, \s and \S
+# are ASCII (redact.ts spells them out), (?!.) is the end of the text, and case-insensitive is
+# `flags: i`, with (?-i:...) to turn it off inside.
 #
 # One block of `key: value` lines per rule, a blank line between blocks:
 #   rule     the rule's name
@@ -13,10 +13,12 @@
 #   check    mixed: the value mixes letters and digits; opaque: the value reads as encoded data;
 #            after <regex>: only after the first place <regex> matches (the program a flag is for).
 #            The value is the pattern's last group, else the whole match
+#   until    where a match that reaches the end of a window goes on to: a text longer than 4096
+#            characters is redacted in windows, cut at line ends
 #   net      yes: a rule of the net, which catches token shapes nobody listed, and commit hashes
-#            too. Memory-review, feedback entries and eval transcripts skip the net
+#            too. The net comes last; redact(text, false) runs the rules without it
 #
-# Rules run in order, each over the whole text. No rule may go quadratic on a long run of word
+# Rules run in order, each over the whole window. No rule may go quadratic on a long run of word
 # characters: a name or a scheme is bounded in length, or starts only where its run starts.
 
 part: MARKED
@@ -35,6 +37,7 @@ pattern: (?!{MARKED})(?:[rRbBuUfF]{1,2}(?=\\?["'])|(?=`))?(?:"""[^\n]*?(?:"""|(?
 
 rule: private key block
 pattern: -----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?!.))
+until: -----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----
 
 rule: user part of a URL
 pattern: \b([A-Za-z][A-Za-z0-9+.-]{0,20}://)[^\s/?#@"'<>]+@
@@ -44,6 +47,19 @@ rule: secret key in a code literal
 flags: i
 pattern: ([{,]\s*(?:\\?["'`])?[\w.-]*?{WORDS}[\w.-]{0,40}(?:\\?["'`])?\s*:\s*){VALUE}
 replace: \1[redacted]
+
+# A pair that names a secret in one field and holds it in the next: Kubernetes env entries
+# (`name: DB_PASSWORD` then `value: ...`), HAR headers ({"name": "Authorization", "value": ...}).
+rule: secret in a name and value pair
+flags: i
+pattern: (\bname\\?["']?\s*[:=]\s*\\?["']?(?:[\w.-]{0,40}?{WORDS}[\w.-]{0,40}|(?:proxy-)?authorization|(?:set-)?cookie)\\?["']?\s*[,;]?\s*\\?["']?value\\?["']?\s*[:=]\s*){VALUE}
+replace: \1[redacted]
+
+# HAR cookies: every value in a list of cookies.
+rule: cookie in a list of cookies
+pattern: (\\?["']name\\?["']\s*:\s*\\?"[^"\\\n]{1,200}\\?"\s*,\s*\\?["']value\\?["']\s*:\s*){VALUE}
+replace: \1[redacted]
+check: after \\?["'][Cc]ookies\\?["']\s*:
 
 rule: -p password
 pattern: ((?<![\w-])-p(?:[ \t]+(?!-))?){VALUE}
@@ -80,7 +96,7 @@ replace: \1[redacted]
 check: after --password-stdin|--with-token|\bgh[ \t]+secret[ \t]+set\b|\bchpasswd\b
 
 rule: secret piped to a login
-pattern: (\b(?:echo|printf)[ \t]+)(?!["']?\$){VALUE}(?=[ \t]*\|[^|\n]*(?:--password-stdin|--with-token|\bsudo\b[^|\n]*[ \t]-S\b|\bchpasswd\b))
+pattern: (\b(?:echo|printf)[ \t]+(?:-[A-Za-z]{1,3}[ \t]+)?(?:(?:'[^'\n]{0,40}%[^'\n]{0,40}'|"[^"\n]{0,40}%[^"\n]{0,40}")[ \t]+)?)(?!["']?\$){VALUE}(?=[ \t]*\|[^|\n]*(?:--password-stdin|--with-token|\bsudo\b[^|\n]*[ \t]-S\b|\bchpasswd\b))
 replace: \1[redacted]
 
 rule: set with a secret name
@@ -109,6 +125,11 @@ pattern: ((?<![\w-])(?:-[fsSLkvIiNORGgjJlqZnpaBMV0-46#]{0,8}[UE](?:[ \t]|\\\n)*|
 replace: \1[redacted]
 check: after \bcurl\b
 
+rule: cookie of curl
+pattern: ((?<![\w-])(?:-[fsSLkvIiNORGgjJlqZnpaBMV0-46#]{0,8}b(?:[ \t]|\\\n)*|--cookie(?:=|(?:[ \t]|\\\n)+))){VALUE}
+replace: \1[redacted]
+check: after \bcurl\b
+
 rule: flag with a secret name
 flags: i
 pattern: (?<![\w-])(--?[\w-]{0,40}{WORDS}[\w-]{0,40}\s+)(?![-<]){VALUE}
@@ -121,7 +142,7 @@ replace: \1[redacted]
 
 rule: password in a sentence
 flags: i
-pattern: (\b(?:password|passphrase|passwd)[ \t]+(?:is|was)[ \t]+)(?![-<$]){VALUE}
+pattern: (\b(?:password|passphrase|passwd)(?:[ \t]+(?:for|of|to|on)\b[^\n.:;=]{0,60}?)?[ \t]+(?:is|was)[ \t]+)(?![-<$]){VALUE}
 replace: \1[redacted]
 
 rule: GitHub token
@@ -134,7 +155,7 @@ rule: sk- key
 pattern: \bsk-[A-Za-z0-9_-]{16,}
 
 rule: Slack token
-pattern: \bxox[abprs]-[A-Za-z0-9-]{10,}
+pattern: \bx(?:ox[abeprs]|app)-[A-Za-z0-9-]{10,}
 
 rule: Slack webhook
 flags: i
@@ -164,6 +185,27 @@ pattern: \bhf_[A-Za-z0-9]{30,}
 
 rule: Stripe key
 pattern: \b[rsp]k_(?:live|test)_[A-Za-z0-9]{16,}
+
+rule: Stripe webhook secret
+pattern: \bwhsec_[A-Za-z0-9+/=]{24,}
+
+rule: Docker token
+pattern: \bdckr_(?:pat|oat)_[A-Za-z0-9_-]{20,}
+
+rule: PyPI token
+pattern: \bpypi-[A-Za-z0-9_-]{50,}
+
+rule: npm token
+pattern: \bnpm_[A-Za-z0-9]{30,}
+
+rule: Notion token
+pattern: \b(?:ntn_[A-Za-z0-9]{40,}|secret_[A-Za-z0-9]{43}\b)
+
+rule: SendGrid key
+pattern: \bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}
+
+rule: Google OAuth token or client secret
+pattern: \bya29\.[A-Za-z0-9_-]{20,}|\bGOCSPX-[A-Za-z0-9_-]{20,}|(?<![\w/])1//0[A-Za-z0-9_-]{30,}
 
 rule: Vault token
 pattern: \bhv[sbr]\.[A-Za-z0-9_-]{24,}

@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { statOf } from "./lookup";
-import { keep } from "./redact";
+import { keep } from "../../skills/setup/tools/redact";
 
 const FILES = 16; // files listed for one session
 const READ_MAX = 1 << 20; // bytes hashed of one file

@@ -12,7 +12,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { instructions } from "./instructions";
 import { type Brain, expandUser, headerExit, home, lineCount, type Lookup, outcome as lookupOutcome, QUERY_MAX, shellJoin, statOf, toolEvents, truthy } from "./lookup";
-import { head, keep, SCAN } from "./redact";
+import { head, keep, SCAN } from "../../skills/setup/tools/redact";
 
 export const LINE_MAX = 16384; // bytes of one record, its newline included
 export const COMMAND_MAX = 2000; // every cap counts the mark of a cut
@@ -227,10 +227,12 @@ export function toolClass(tool: string, agent: string): string {
 }
 
 function shellArgs(data: Json): Json {
-  let command = pick(data, "command", "cmd");
-  if (Array.isArray(command)) command = shellJoin(command); // Codex sends the words of a command
+  const sent = pick(data, "command", "cmd");
+  // Codex sends the words of a command: each is redacted before the quoting a join adds.
+  const command = Array.isArray(sent) ? shellJoin(sent.map((word) => (typeof word === "string" ? keep(word, SCAN) : word))) : sent;
   if (typeof command !== "string") return {};
-  const args: Json = { command: keep(command, COMMAND_MAX), command_chars: chars(command) };
+  const length = Array.isArray(sent) ? chars(shellJoin(sent)) : chars(command);
+  const args: Json = { command: keep(command, COMMAND_MAX), command_chars: length };
   if (pick(data, "run_in_background", "background") === true) args.background = true;
   return args;
 }
