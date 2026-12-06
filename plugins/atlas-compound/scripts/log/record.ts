@@ -361,7 +361,7 @@ function tailLines(path: Value, limit = TAIL, entire = false): Buffer[] {
   }
   const lines: Buffer[] = [];
   for (let end = data.length; end >= 0; ) {
-    const from = data.lastIndexOf(10, end - 1);
+    const from = end > 0 ? data.lastIndexOf(10, end - 1) : -1; // a negative offset counts from the end
     if (from < 0 && start > 0) break; // the end of a line that began before the window
     const line = data.subarray(from + 1, end);
     if (line.toString("latin1").trim()) lines.push(line);

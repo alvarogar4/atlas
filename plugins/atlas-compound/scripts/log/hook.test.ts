@@ -734,6 +734,16 @@ describe("record", () => {
     }
   });
 
+  test("a transcript whose read part starts with a line break ends the session", () => {
+    const line = '{"type": "assistant", "message": {"model": "claude-x"}}\n';
+    const long = `${"x".repeat(100)}\n${line.repeat(Math.ceil(TAIL / line.length)).slice(-(TAIL - 1))}`; // byte size - TAIL is the break
+    for (const [session, text] of [["short", `\n${line}`], ["long", long]]) {
+      const box = new Box();
+      box.direct({ hook_event_name: "SessionEnd", session_id: session, transcript_path: write(join(box.root, "t.jsonl"), text) });
+      expect(records(box.data).map((r) => [r.session, r.model])).toEqual([[session, "claude-x"]]);
+    }
+  });
+
   test("file names: an id that is no plain file name gets its start and a hash", () => {
     const [a, b] = [`${"z".repeat(64)}-one`, `${"z".repeat(64)}-two`];
     expect([ident(a), stem(a) !== stem(b), stem(a).length <= STEM_MAX]).toEqual([a, true, true]);
