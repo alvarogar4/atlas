@@ -24,7 +24,7 @@ import compound_config as cc
 import run as harness
 import score
 import versions as vs
-from agents import HARNESS, agent_env, load_json, now, write_jsonl, write_text
+from agents import HARNESS, agent_env, load_json, now, redact_file, write_jsonl, write_text
 
 SUITE = "plugin-eval"
 RESULT = "aggregate-result.json"
@@ -242,6 +242,9 @@ def execute(args, work):
             exit_code = proc.wait()
         if vs.tree_digest(version["folder"]) != version["tree_sha256"]:
             raise ValueError(f"The copy of the plugin changed during the run: {version['folder']}")
+    for path in sorted(raw.rglob("*")):
+        if path.is_file():
+            redact_file(path)
     manifest = import_result(args.out, args.plugin, name, version, exit_code, started)
     LOG.info("Report: %s", args.out / "report.md")
     for v in manifest["verdicts"]:

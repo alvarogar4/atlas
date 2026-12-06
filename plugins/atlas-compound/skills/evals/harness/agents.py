@@ -12,6 +12,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
 import compound_config as cc
+import redact
 
 AGENTS = ("claude", "codex", "grok", "antigravity")
 # These load a plugin's skills and nothing else of it. Antigravity may also load the plugin from its
@@ -500,6 +501,38 @@ def write_json(path, data):
 
 def write_text(path, text):
     Path(path).write_text(text, encoding="utf-8")
+
+
+def clean(value):
+    """`value` with credentials redacted in every string it holds (redact.py, without the net, so
+    a commit hash or a checksum in an answer stays)."""
+    if isinstance(value, str):
+        return redact.redact(value, net=False)
+    if isinstance(value, list):
+        return [clean(v) for v in value]
+    if isinstance(value, dict):
+        return {k: clean(v) for k, v in value.items()}
+    return value
+
+
+def redact_file(path):
+    """Rewrite a captured file with its credentials redacted: a JSON file, and each JSON line of a
+    stream, keeps its structure; any other text is redacted as it is."""
+    path = Path(path)
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if path.suffix == ".json":
+        try:
+            return write_json(path, clean(json.loads(text)))
+        except ValueError:
+            pass
+    lines = text.split("\n") if path.suffix == ".jsonl" else [text]
+    out = []
+    for line in lines:
+        try:
+            out.append(json.dumps(clean(json.loads(line)), ensure_ascii=False, separators=(",", ":")) if line.strip() else line)
+        except ValueError:
+            out.append(clean(line))
+    write_text(path, "\n".join(out))
 
 
 def write_jsonl(path, rows):

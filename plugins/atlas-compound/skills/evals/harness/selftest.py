@@ -578,6 +578,11 @@ def decide(tmp):
         dict(prompt="q", expect=dict(answer_matches=["yes"]), facts="f"), dict(work="/w", versions=dict(new=dict(path="/p"), old={})))
     check(("/w/home-new" in judge, "/w/versions/new" in judge, "/p/skills" in judge, judge.count("/trial"), '"task": "q"' in judge),
           (False, False, False, 3, True), "the judge prompt names no version")
+    token = "ghp_" + "a1B2" * 9
+    judge = score.judge_prompt([dict(version="new", secs=1, record=dict(answer=f"use {token}", calls=[
+        call("Bash", "env", f"GITHUB_TOKEN={token}")])), dict(version="old", secs=2, record=dict(answer="b", calls=[]))],
+        dict(prompt="q", expect=dict(answer_matches=["yes"]), facts="f"), dict(work="/w", versions=dict(new={}, old={})))
+    check((token in judge, judge.count("[redacted]")), (False, 2), "the judge prompt holds no credential")
 
 
 def seed_repo(folder, mark=""):
@@ -1068,6 +1073,12 @@ def capture_checks(tmp):
     offsets = (tmp / "timed.times").read_text().splitlines()
     check(len(offsets), 2, "offset count")
     check(float(offsets[1]) - float(offsets[0]) >= .08, True, "arrival offsets")
+    token = "ghp_" + "a1B2" * 9
+    capture("secret", "import json, sys; print(json.dumps({'output': 'password=Hunter2-Q7 and %s'})); print('plain'); "
+                      "print('token %s', file=sys.stderr)" % (token, token))
+    stream = (tmp / "secret.jsonl").read_text().split("\n")
+    check((json.loads(stream[0])["output"], stream[1:], (tmp / "secret.stderr").read_text()),
+          ("password=[redacted] and [redacted]", ["plain", ""], "token [redacted]\n"), "a captured stream keeps its lines, credentials redacted")
     result = capture("silent", "import time; time.sleep(30)", .2)
     check(result["status"], "timeout", "silent child")
     check(result["rc"], -signal.SIGTERM, "terminate process group")

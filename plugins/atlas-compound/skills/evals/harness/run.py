@@ -41,7 +41,7 @@ import compound_config as cc
 import suite as suites
 import versions as vs
 from agents import (AGENTS, DEFAULT_MODEL, HARNESS, SKILLS_ONLY, TERMINAL, agent_env, artifact, canonical, claude_settings, command,
-                    evidence, isolation, load_json, loads_skill, now, parse, public_id, succeeded, write_json)
+                    evidence, isolation, load_json, loads_skill, now, parse, public_id, redact_file, succeeded, write_json)
 from versions import git
 
 # Ask the agent to load the skill and repeat the marker written into the version's copy of it
@@ -416,6 +416,8 @@ def capture(argv, cwd, env, base, timeout, stop):
                     times.write(f"{offset:.2f}\n")
                 rc = proc.wait()
     elapsed = time.monotonic() - start
+    for suffix in (".jsonl", ".stderr"):
+        redact_file(artifact(base, suffix))
     with artifact(base, ".stderr").open("rb") as err, artifact(base, ".jsonl").open("rb") as raw:
         quota = any(QUOTA.search(line) for stream in (err, raw) for line in stream)
     # Only a failed run can be a quota failure: files and answers may mention rate limits.
