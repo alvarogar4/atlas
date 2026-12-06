@@ -1,6 +1,6 @@
 """Credentials out of a string: each one replaced by [redacted].
 
-The rules are in redact-rules.txt beside this file, which the log hook reads too. redact(text)
+The rules are in redact-rules.txt beside this file, which the log hook (scripts/log/redact.ts) reads too. redact(text)
 runs them in order; redact(text, net=False) skips the net, the last rules, which catch token
 shapes nobody listed and also commit hashes and checksums.
 """
@@ -8,7 +8,6 @@ import re
 from pathlib import Path
 
 MARK = "[redacted]"
-SCAN = 4096  # characters of a string the rules look at; nothing kept is longer than a fraction of this
 RULES_FILE = Path(__file__).resolve().with_name("redact-rules.txt")
 
 
@@ -89,22 +88,3 @@ def redact(text: str, net: bool = True) -> str:
         text = apply(text)
     return text
 
-
-def keep(text, limit: int):
-    """`text` as the log may hold it: credentials replaced, then cut to `limit` characters, the
-    final … that shows a cut included. None for anything that is not a string. Only the first SCAN
-    characters are looked at; when the string is longer, the word that cut falls in is dropped, so
-    half a secret never slips past a rule."""
-    if not isinstance(text, str):
-        return None
-    cut = len(text) > SCAN
-    if cut:
-        text = text[:SCAN]
-        text = text[:max(text.rfind(" "), text.rfind("\n"), text.rfind("\t")) + 1]
-    text = redact(text)
-    return text[:max(limit - 1, 0)] + "…" if cut or len(text) > limit else text
-
-
-def size(value) -> int:
-    """Bytes of a string as UTF-8."""
-    return len(value.encode("utf-8", "replace"))

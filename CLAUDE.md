@@ -12,7 +12,7 @@ This repo is a Claude Code plugin marketplace with six plugins. It holds method 
 | `plugins/atlas-marketing` | `brand`, `editorial`, `content`, `content-review`; agent `content_reviewer`. Depends on `atlas-writing` |
 | `plugins/atlas-media` | `images`, `diagrams`, `video` |
 | `plugins/atlas-customers` | `calls`, `customer-success`, `sales` |
-| `plugins/atlas-compound` | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review`; the session and tool-call log hook, in Python. Works on any plugin, and its Python tools share `skills/setup/tools/compound_config.py` |
+| `plugins/atlas-compound` | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review`; the session and tool-call log hook, on Bun (`scripts/log/`). Works on any plugin, and its Python tools share `skills/setup/tools/compound_config.py` |
 | `scripts/` | Repo checks. Nothing here ships in a plugin |
 
 ## Rules for skills
@@ -49,6 +49,7 @@ scripts/check-brain-contract.sh
 scripts/check-style.sh
 plugins/atlas-writing/skills/humanizer/tools/lint.sh --self-check
 plugins/atlas-writing/skills/translator/tools/check.sh --self-check
+(cd plugins/atlas-compound && bun test)
 for t in $(find plugins/atlas-compound -name selftest.py | sort); do uv run --no-project --no-config --python 3.13 --quiet python -I "$t" || echo "FAILED $t"; done
 ```
 

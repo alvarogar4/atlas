@@ -5,7 +5,7 @@ second machine's tree) and checks what query.py and pull.py make of it: the tabl
 an empty data folder and on a generated log, every query of ../reference/queries.md, both places
 eval runs live in, the feedback entries, the lock on DuckDB, and the merge of a second machine's
 files. The data is made by the tools that write it, so a change of shape there fails here: the
-log by the hook's own record builder (../../../scripts/log_record.py), feedback entries by the
+log by the hook's own record builder (../../../scripts/log/record.ts, on Bun), feedback entries by the
 feedback tool's own writer (../../feedback/tools/feedback.py), eval runs by the harness itself
 (../../evals/harness: its stand-in trials scored by score.py, and a `claude plugin eval` result
 imported by plugin_eval.py, both from the harness's own fixtures). Next to them sit files no
@@ -37,14 +37,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parents[2]
 HARNESS = PLUGIN / "skills" / "evals" / "harness"
-sys.path[:0] = [str(HERE), str(PLUGIN / "scripts"), str(PLUGIN / "skills" / "setup" / "tools"),
+sys.path[:0] = [str(HERE), str(PLUGIN / "skills" / "setup" / "tools"),
                 str(PLUGIN / "skills" / "feedback" / "tools"), str(HARNESS)]
 
 import agents as harness_agents
 import compound_config as cc
 import feedback as fb
-import log_lookup
-import log_record
 import plugin_eval
 import pull
 import query
@@ -206,21 +204,38 @@ class World:
         return source
 
 
+BUILD = """import { build, encode, stem } from %s; import { makeBrain } from %s;
+const [event, machine, brain, now] = JSON.parse(await Bun.stdin.text());
+const record = build(event, machine, brain ? () => makeBrain(brain, "", "") : undefined, now ?? Date.now());
+if (record) process.stdout.write(JSON.stringify([record.ts, stem(String(record.session)), encode(record)?.toString()]));
+""" % (json.dumps(str(PLUGIN / "scripts" / "log" / "record.ts")), json.dumps(str(PLUGIN / "scripts" / "log" / "lookup.ts")))
+
+
+def hook_line(event: dict, machine: str, when: float = None, brain: Path = None):
+    """(timestamp, file name stem, line) for one event, by the hook's record builder; None for an event it does not keep."""
+    done = subprocess.run(["bun", "--no-env-file", "--no-install", "-e", BUILD], capture_output=True, timeout=60, cwd="/",
+                          input=json.dumps([event, machine, str(brain) if brain else None, None if when is None else round(when * 1000)]).encode(),
+                          env=dict(os.environ, BUN_RUNTIME_TRANSPILER_CACHE_PATH="0"))
+    if done.returncode != 0:
+        raise AssertionError(f"the record builder failed: {done.stderr.decode()}")
+    return json.loads(done.stdout) if done.stdout else None
+
+
 class Log:
     """Writes log files the way the hook does, with the hook's own record builder."""
 
     def __init__(self, data: Path, machine: str, brain: Path = None):
-        self.data, self.machine = data, machine
-        self.brain = log_lookup.Brain(str(brain), "", "") if brain else None
+        self.data, self.machine, self.brain = data, machine, brain
 
     def add(self, when: float, event: dict):
-        record = log_record.build(event, self.machine, brain=lambda: self.brain, now=when)
-        if record is None:  # an event the log does not keep (Antigravity's later model calls of a turn)
+        built = hook_line(event, self.machine, when, self.brain)
+        if built is None:  # an event the log does not keep (Antigravity's later model calls of a turn)
             return
-        folder = self.data / "logs" / self.machine / record["ts"][:7]
+        ts, stem, line = built
+        folder = self.data / "logs" / self.machine / ts[:7]
         folder.mkdir(parents=True, exist_ok=True)
-        with open(folder / f"{log_record.stem(record['session'])}.jsonl", "ab") as f:
-            f.write(log_record.encode(record))
+        with open(folder / f"{stem}.jsonl", "ab") as f:
+            f.write(line.encode("utf-8"))
 
 
 def claude(session, name, cwd, **fields):
@@ -368,9 +383,9 @@ def generate(world: World, tmp: Path, now: float) -> Path:
     far.add(t + 3, claude(S4, "SessionEnd", "/srv/work", reason="other"))
     far.add(now - 3 * DAY, claude(S1, "UserPromptSubmit", "/srv/work", prompt="same id, other machine"))
     far.add(t + 3600, claude(S3, "UserPromptSubmit", "/srv/work", prompt="the latest session, an id the laptop has too"))
-    wrong = log_record.build(claude(S4, "UserPromptSubmit", "/srv/work", prompt="tagged as the laptop"), "laptop", now=t + 4)
+    wrong = hook_line(claude(S4, "UserPromptSubmit", "/srv/work", prompt="tagged as the laptop"), "laptop", t + 4)[2]
     with open(next((other / "logs" / "server").rglob(f"{S4}.jsonl")), "ab") as f:
-        f.write(log_record.encode(wrong))
+        f.write(wrong.encode("utf-8"))
     return other
 
 
@@ -1107,7 +1122,7 @@ def test_merge(world: World, other: Path, queries: list):
     check(world.run(str(other / "logs" / "server"), str(logs), tool="pull.py").stdout.splitlines()[-1], f"0 file(s) arrived in {logs / 'server'}",
           "pull again: nothing new")
     with open(next((other / "logs" / "server").rglob(f"{S4}.jsonl")), "ab") as f:  # the other machine went on working
-        f.write(log_record.encode(log_record.build(claude(S4, "UserPromptSubmit", "/srv/work", prompt="more"), "server")))
+        f.write(hook_line(claude(S4, "UserPromptSubmit", "/srv/work", prompt="more"), "server")[2].encode("utf-8"))
     check(world.run(str(other / "logs" / "server"), str(logs), tool="pull.py").stdout.splitlines()[-1], f"1 file(s) arrived in {logs / 'server'}",
           "pull after the other machine wrote more: the file that grew arrives")
     check(world.run(str(other / "logs" / "server"), str(logs / "laptop"), tool="pull.py").returncode, 2, "pull: never into a machine's own folder")

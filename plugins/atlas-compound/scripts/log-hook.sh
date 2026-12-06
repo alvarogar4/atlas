@@ -3,62 +3,41 @@
 # PostToolUseFailure, SubagentStart and SubagentStop, in Claude Code, Codex and Grok, and for
 # SessionStart, PreInvocation, PostToolUse and Stop in Antigravity.
 #
-# Off unless the Atlas config has ATLAS_COMPOUND_LOG=1. Off means this script ends right here:
-# Python never starts and nothing is written. On, the event goes to log_hook.py on the Python 3.13
-# interpreter setup recorded (ATLAS_COMPOUND_PYTHON), which appends one line about it to
-# <data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl: what happened, the text cut short and with
-# credentials redacted (no tool output, no file content, no environment value). Nothing leaves this
-# computer.
+# Off unless the Atlas config has ATLAS_COMPOUND_LOG=1: off, it ends here and nothing else starts.
+# On, Bun runs log/hook.ts, which appends one line about the event to
+# <data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl. No Bun: nothing is logged.
 #
-# It prints nothing (Grok shows a PostToolUse hook's output to the model; Claude Code and Codex
-# add a SessionStart or UserPromptSubmit hook's output to the conversation) and always exits 0.
-# The one exception is Antigravity, whose hooks.json passes `antigravity`: it reads a hook's
-# output as a JSON object, and gets `{}`, the answer its docs give for a hook with nothing to say
-# (it allows a Stop and changes no step). Antigravity also reads a PreToolUse hook's output as a
-# decision, where `{}` denies the call: the plugin's hooks.json hooks no PreToolUse.
-
-# The hook runs in whatever folder the agent is working in. Nothing here may depend on that
-# folder: the config and this script's other half are reached by absolute path only. The keys are
-# read from the config file, never from the environment. Nothing it does may print a word.
+# It prints nothing and always exits 0. Antigravity's hooks.json passes `antigravity`: it reads a
+# hook's output as a JSON object and gets `{}`, which allows the step and changes nothing (the
+# plugin hooks no PreToolUse, where `{}` would deny the call).
 exec 2>/dev/null
 case "${1-}" in antigravity) trap 'printf "{}\n"' EXIT ;; esac
 cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"
 case "$cfg" in /*) ;; *) exit 0 ;; esac
-# Antigravity runs a plugin's hook by the relative path in its hooks.json (./scripts/log-hook.sh),
-# from the folder that holds that file, and sets no variable that names the plugin: a path with a
-# slash is taken from the folder the hook starts in. A bare name says nothing about where it is.
+# Antigravity runs the hook by the relative path in its hooks.json, from the plugin's folder.
 case "$0" in /*) here=${0%/*} ;; */*) here=$PWD/${0%/*} ;; *) exit 0 ;; esac
 [ -f "$cfg" ] && [ -r "$cfg" ] || exit 0
 
-# The values of ATLAS_COMPOUND_LOG and ATLAS_COMPOUND_PYTHON as compound_config.py reads them:
-# `export` and spaces around the name are allowed, quotes around the value are dropped, and the
-# last line that sets a key wins, so a later empty value switches the log off. Done with the shell
-# alone: this runs on every tool call, and starting no other program keeps it at a few
-# milliseconds. log_hook.py asks compound_config.py again before it writes, so this loop alone
-# never turns the log on.
-on= py=
+# ATLAS_COMPOUND_LOG as compound_config.py reads it (`export` and spaces allowed, quotes dropped,
+# the last line wins), with the shell alone: this runs on every tool call. hook.ts reads it again.
+on=
 while IFS= read -r line || [ -n "$line" ]; do
-  case "$line" in *ATLAS_COMPOUND_*) ;; *) continue ;; esac
+  case "$line" in *ATLAS_COMPOUND_LOG*) ;; *) continue ;; esac
   line=${line#"${line%%[![:space:]]*}"}
   case "$line" in export[[:space:]]*) line=${line#export}; line=${line#"${line%%[![:space:]]*}"} ;; esac
-  case "$line" in
-    ATLAS_COMPOUND_LOG*) key=log; line=${line#ATLAS_COMPOUND_LOG} ;;
-    ATLAS_COMPOUND_PYTHON*) key=py; line=${line#ATLAS_COMPOUND_PYTHON} ;;
-    *) continue ;;
-  esac
+  case "$line" in ATLAS_COMPOUND_LOG*) line=${line#ATLAS_COMPOUND_LOG} ;; *) continue ;; esac
   line=${line#"${line%%[![:space:]]*}"}
   case "$line" in =*) value=${line#=} ;; *) continue ;; esac
   value=${value#"${value%%[![:space:]]*}"}; value=${value%"${value##*[![:space:]]}"}
   case "$value" in \"*\") value=${value#\"}; value=${value%\"} ;; \'*\') value=${value#\'}; value=${value%\'} ;; esac
-  case $key in log) on=$value ;; *) py=$value ;; esac
+  on=$value
 done < "$cfg"
 [ "$on" = 1 ] || exit 0
 cd / || exit 0
 
-# The Python half: the interpreter setup recorded, by its absolute path, started from / with -I
-# and -S (log_hook.py needs the standard library only, and starts faster without site). No
-# interpreter recorded: nothing is logged, and setup's check after `log on` says so.
-case "$py" in /*) ;; *) exit 0 ;; esac
-[ -f "$py" ] && [ -x "$py" ] || exit 0
-"$py" -I -S "$here/log_hook.py" "$cfg" >/dev/null
+# Bun from PATH, else where its installer puts it (an app started from the macOS Dock has a short PATH).
+bun=$(command -v bun) || bun=
+case "$bun" in /*) ;; *) bun=$HOME/.bun/bin/bun ;; esac
+[ -f "$bun" ] && [ -x "$bun" ] || exit 0
+BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$bun" --no-env-file --no-install "$here/log/hook.ts" "$cfg" >/dev/null
 exit 0

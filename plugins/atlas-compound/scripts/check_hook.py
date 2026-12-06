@@ -24,7 +24,6 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "skills" / "setup" / "tools")]
 
 import compound_config as cc  # noqa: E402
-import log_record  # noqa: E402
 
 
 def why_not(config: Path) -> str:
@@ -35,16 +34,9 @@ def why_not(config: Path) -> str:
         cc.machine(env=False, path=config)
     except cc.ConfigError as exc:
         return f"this machine's tag cannot be read: {exc}"
-    interpreter = cc.read_key("ATLAS_COMPOUND_PYTHON", env=False, path=config)
-    hint = "record a Python 3.13 interpreter (setup's Python step)"
-    if not interpreter:
-        return f"no ATLAS_COMPOUND_PYTHON in the config: {hint}"
-    if not (interpreter.startswith("/") and os.path.isfile(interpreter) and os.access(interpreter, os.X_OK)):
-        return f"ATLAS_COMPOUND_PYTHON is not an absolute path to a program that runs: {hint}"
-    done = subprocess.run([interpreter, "-I", "-S", "-c", "import sys"], capture_output=True, timeout=30, cwd="/")
-    if done.returncode != 0:
-        return f"ATLAS_COMPOUND_PYTHON does not run Python: {hint}"
-    return f"the Python hook ran and wrote nothing: check that the data folder {cc.log_root(env=False, path=config)} can be written"
+    if not cc.bun_path():
+        return "no Bun on PATH or in ~/.bun/bin: install it from https://bun.sh"
+    return f"the hook ran and wrote nothing: check that the data folder {cc.log_root(env=False, path=config)} can be written"
 
 
 def main(argv: list) -> int:
@@ -58,7 +50,7 @@ def main(argv: list) -> int:
     subprocess.run(["sh", str(HERE / "log-hook.sh")], input=event, env=env, capture_output=True, timeout=30, cwd="/")
     try:
         root = Path(os.path.realpath(cc.log_root(env=False, path=config))) / "logs" / cc.machine(env=False, path=config)
-        made = sorted(root.glob(f"*/{log_record.stem(session)}.jsonl"))
+        made = sorted(root.glob(f"*/{session}.jsonl"))
     except (cc.ConfigError, OSError, ValueError):
         made = []
     logged = False

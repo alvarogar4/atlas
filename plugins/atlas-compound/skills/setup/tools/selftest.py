@@ -334,6 +334,9 @@ def main():
         check((run("set", "ATLAS_COMPOUND_DATA", str(market / ".local/data")).returncode, run("set", "ATLAS_COMPOUND_LOG", "1").returncode,
                json.loads(run("show").stdout)["log"]), (0, 0, True), "cli pins an ignored folder and turns the log on")
         check((run("unset", "ATLAS_COMPOUND_LOG").returncode, run("unset", "ATLAS_COMPOUND_DATA").returncode), (0, 0), "and off, then unpinned")
+        nobun = run("set", "ATLAS_COMPOUND_LOG", "1", PATH="/usr/bin:/bin", HOME=str(tmp / "no-bun-home"))
+        check((nobun.returncode, nobun.stderr.count("\n"), "bun.sh" in nobun.stderr, run("get", "ATLAS_COMPOUND_LOG").stdout), (1, 1, True, "\n"),
+              "cli refuses to turn the log on without Bun, in one line, and writes nothing")
         env["ATLAS_COMPOUND_LOG"] = "1"
         check(json.loads(run("show").stdout)["log"], False, "show reports the log as the hook sees it: from the file, not the environment")
         del env["ATLAS_COMPOUND_LOG"]

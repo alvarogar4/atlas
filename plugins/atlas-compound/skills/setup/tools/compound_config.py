@@ -21,7 +21,7 @@ Config keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines):
     ATLAS_COMPOUND_DATA   where compound keeps its own data (default: see data_dir)
     ATLAS_COMPOUND_CASES  a folder of private eval case files
     ATLAS_COMPOUND_SCRUB  a private file of words that must never reach an issue or a PR
-    ATLAS_COMPOUND_PYTHON the Python 3.13 the tools and the log hook run (setup records it)
+    ATLAS_COMPOUND_PYTHON the Python 3.13 the tools run (setup records it); the log hook runs on Bun
 
 Nothing here talks to the network. Standard library only, Python 3.13, through the launcher (`python.sh` beside this file).
 """
@@ -654,6 +654,14 @@ def find_python() -> str:
     return found
 
 
+def bun_path():
+    """The Bun the log hook runs, found as scripts/log-hook.sh finds it (PATH, then ~/.bun/bin), or None."""
+    found = shutil.which("bun")
+    if not (found and os.path.isabs(found)):
+        found = str(Path.home() / ".bun" / "bin" / "bun")
+    return found if os.path.isfile(found) and os.access(found, os.X_OK) else None
+
+
 # --- command line --------------------------------------------------------------------------
 
 def show() -> dict:
@@ -754,6 +762,9 @@ def main(argv: list) -> int:
                 if not Path(value).expanduser().is_absolute():
                     raise ConfigError("ATLAS_COMPOUND_DATA: use an absolute path")
                 ensure_ignored(Path(value).expanduser())
+            if name == "ATLAS_COMPOUND_LOG" and _value(value) == "1" and not bun_path():
+                raise ConfigError("ATLAS_COMPOUND_LOG: the log hook runs on Bun, and there is none on PATH or in ~/.bun/bin: "
+                                  "install it from https://bun.sh, then run this again")
             if name == "ATLAS_COMPOUND_PYTHON" and python_problem(value):
                 raise ConfigError(f"ATLAS_COMPOUND_PYTHON={value}: {python_problem(value)}")
             print(write_key(name, value, add=add))
