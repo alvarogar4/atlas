@@ -123,15 +123,23 @@ done
 exec "{git}" "$@"
 '''
 
-# `ssh -G -- <host>`: the configuration of a host, as a test sets it in FAKE_SSH_G ("alias=hostname[=keyalias] ...");
-# any other host is its own HostName, as with no configuration at all.
+# `ssh -G [-p port] -- [user@]<host>`: the configuration of a host, as a test sets it in FAKE_SSH_G
+# ("[user@]alias=hostname[=keyalias] ...", a pair with the user winning over one without, as a
+# `Match user` rule would); any other host is its own HostName, as with no configuration at all.
 FAKE_SSH_G = '''#!/bin/sh
-[ "$1" = "-G" ] && [ "$2" = "--" ] || exit 255
-name=$3 alias=
+[ "$1" = "-G" ] || exit 255
+shift
+port=22
+if [ "$1" = "-p" ]; then port=$2; shift 2; fi
+[ "$1" = "--" ] || exit 255
+target=$2 host=${2#*@}
+name=$host alias= exact=
 for pair in $FAKE_SSH_G; do
-  case "$pair" in "$3="*) name=${pair#*=}; case "$name" in *=*) alias=${name#*=}; name=${name%%=*} ;; esac ;; esac
+  value=
+  case "$pair" in "$target="*) value=${pair#*=}; exact=1 ;; "$host="*) [ -n "$exact" ] || value=${pair#*=} ;; esac
+  if [ -n "$value" ]; then name=$value alias=; case "$name" in *=*) alias=${name#*=}; name=${name%%=*} ;; esac; fi
 done
-printf 'user git\\nhostname %s\\nport 22\\n' "$name"
+printf 'user git\\nhostname %s\\nport %s\\n' "$name" "$port"
 [ -z "$alias" ] || printf 'hostkeyalias %s\\n' "$alias"
 '''
 
@@ -975,6 +983,8 @@ def main():
                                        isCrossRepository=False),
                                   dict(stranger, number=15, repo=slug, url=pr[:-1] + "15", body="Closes #1", closingIssuesReferences=[ref(slug, 1)],
                                        state="MERGED"),
+                                  dict(mine, number=16, repo=slug, url=pr[:-1] + "16", body="Closes #1", closingIssuesReferences=[ref(slug, 1)],
+                                       state="CLOSED"),
                                   {"number": 8, "repo": slug, "url": pr[:-1] + "8", "body": "Other work.\n\nCloses #44\n", "closingIssuesReferences": [ref(slug, 44)]},
                                   {"number": 9, "repo": slug, "url": pr[:-1] + "9", "body": "Keeps nesting.\n\nCloses #1\n", "closingIssuesReferences": []},
                                   {"number": 10, "repo": slug, "url": "https://github.com/someone-else/fork/pull/10", "body": "Closes #1", "closingIssuesReferences": [ref(slug, 1)]},
@@ -987,7 +997,8 @@ def main():
                               (12, "that closes an issue with the same number in another repository"),
                               (9, "whose text has the closing line while GitHub lists no closing reference"),
                               (13, "that a stranger opened from a fork with `Closes #1`"),
-                              (14, "that someone else opened from a branch of the repository, still open")):
+                              (14, "that someone else opened from a branch of the repository, still open"),
+                              (16, "of your own that was closed without a merge")):
             out = run("mark", str(applied), "--applied", "--pr", pr[:-1] + str(number))
             check((out.returncode, fb.parse_entry(applied)[0]["status"]), (1, "pending"), f"mark: a pull request {label} is refused")
         check("stays pending" in out.stderr, True, "mark: the entry stays pending, and the tool says why")
@@ -1403,6 +1414,27 @@ def main():
               "push: a change made in a merge commit is read, whatever log.diffMerges says")
         git(wt, "reset", "-q", "--hard", tip)
         git(wt, "branch", "-q", "-D", "feedback/side")
+        # Merging the default branch in: what any parent holds is not new, what the merge adds itself is.
+        git(wt, "checkout", "-q", "-b", "feedback/main-moved", tip)
+        (wt / "docs.md").write_text("The notes live in ~/notes by default, for zeppelin.\n")
+        git(wt, "add", "docs.md")
+        git(wt, "commit", "-q", "-m", "docs")
+        git(wt, "checkout", "-q", branch)
+        (wt / "own.md").write_text("own line\n")
+        git(wt, "add", "own.md")
+        git(wt, "commit", "-q", "-m", "own")
+        new_in = lambda sha: [h.rule for _, before, after in fb.commit_changes(wt, sha)[1]
+                              for h in fb.new_hits(fb.scrub([("f", before)])[0] if before else [], fb.scrub([("f", after)])[0])]
+        merged = git(wt, "merge", "-q", "--no-ff", "-m", "merge main", "feedback/main-moved")
+        check(sorted(new_in(merged)), [], "push: a merge brings nothing new that one of its parents holds")
+        git(wt, "reset", "-q", "--hard", "HEAD^1")
+        git(wt, "merge", "-q", "--no-ff", "--no-commit", "feedback/main-moved")
+        (wt / "docs.md").write_text("The notes live in ~/notes by default, for zeppelin.\nAnd in ~/vault too.\n")
+        git(wt, "add", "docs.md")
+        merged = git(wt, "commit", "-q", "-m", "merge main, and a line of its own")
+        check(sorted(new_in(merged)), ["home-path"], "push: and a line the merge adds itself is new")
+        git(wt, "reset", "-q", "--hard", tip)
+        git(wt, "branch", "-q", "-D", "feedback/main-moved")
         git(wt, "checkout", "-q", "--orphan", "feedback/root")
         git(wt, "rm", "-q", "-rf", ".")
         (wt / "root.md").write_text("a fresh start for zeppelin\n")
@@ -1438,10 +1470,26 @@ def main():
         out = push("--entry", str(pending), FAKE_SSH_G="github.com=mirror.example.invalid")
         check((out.returncode, "another host than github.com" in out.stdout, sent()), (1, True, []), "push: the plain github.com address too")
         git(market, "remote", "set-url", "origin", "git@github.com-review:example-owner/market.git")
+        user_rule = push("--entry", str(pending), FAKE_SSH_G="github.com-review=github.com git@github.com-review=mirror.example.invalid")
         out = push("--entry", str(pending), FAKE_SSH_G="github.com-review=github.com")
         git(market, "remote", "set-url", "origin", "git@github.com:example-owner/market.git")
+        check((user_rule.returncode, "another host than github.com" in user_rule.stdout), (1, True),
+              "push: an alias whose rule for the user git connects as leads elsewhere is refused")
         check((out.returncode, "reached at ssh://github.com" in out.stdout, len(sent())), (0, True, 1), "push: an ssh alias that leads to github.com pushes")
         pushes.unlink()
+        asked = []
+        real_run = fb.subprocess.run
+        fb.subprocess.run = lambda args, **kw: asked.append(args) or real_run(["true"], **kw)
+        try:
+            for url in ("ssh://git@github.com:2222/example-owner/market.git", "git@github.com:example-owner/market.git"):
+                try:
+                    fb.endpoint(url)
+                except fb.Stop:
+                    pass
+        finally:
+            fb.subprocess.run = real_run
+        check(asked, [["ssh", "-G", "-p", "2222", "--", "git@github.com"], ["ssh", "-G", "--", "git@github.com"]],
+              "push: ssh -G is asked with the user and the port git connects with")
         for url in ("http://github.com/example-owner/market.git", "https://github.com:8443/example-owner/market.git"):
             try:
                 fb.endpoint(url)

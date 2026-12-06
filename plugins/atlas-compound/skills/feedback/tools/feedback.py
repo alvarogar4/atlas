@@ -1407,18 +1407,19 @@ def cmd_mark(a) -> int:
                 home = PR_URL.match(pr.get("url") or "")
                 author = str((pr.get("author") or {}).get("login") or "")
                 merged = pr.get("state") == "MERGED"
-                ours = pr.get("isCrossRepository") is False and author and author.lower() == (gh_login() or "").lower()
+                ours = (pr.get("state") == "OPEN" and pr.get("isCrossRepository") is False and author
+                        and author.lower() == (gh_login() or "").lower())
             except (GhError, ValueError, AttributeError) as exc:
                 raise Stop(f"pull request #{m.group(2)} of {target.slug} could not be read ({exc}): the entry was not marked", 1) from exc
             if not home or home.group(1).lower() != target.slug.lower():
                 raise Stop(f"pull request #{m.group(2)} is not one of {target.slug}: the entry was not marked", 1)
             # Anyone can write `Closes #<n>` in a pull request. One counts when it was merged, or when it is
-            # yours, from a branch of the repository itself, as improve opens it: a stranger's open pull
-            # request, from a fork or not, is no change made.
+            # yours, open, from a branch of the repository itself, as improve opens it: a stranger's open pull
+            # request, from a fork or not, is no change made, and nor is one closed without a merge.
             if not (merged or ours):
-                raise Stop(f"pull request #{m.group(2)} is open and was not opened by you ({gh_login() or 'gh did not say who you are'}) "
-                           f"from a branch of {target.slug}: the entry stays {meta['status']}. Mark it applied once that pull "
-                           "request is merged.", 1)
+                raise Stop(f"pull request #{m.group(2)} is not merged, and is not an open pull request you "
+                           f"({gh_login() or 'gh did not say who you are'}) opened from a branch of {target.slug}: the entry "
+                           f"stays {meta['status']}. Mark it applied once a pull request that closes its issue is open or merged.", 1)
             if meta["issue_url"].lower().rstrip("/") not in closes:
                 raise Stop(f"GitHub lists no closing reference from pull request #{m.group(2)} to issue #{number} of "
                            f"{target.slug} ({meta['issue_url']}), the issue of this entry: the entry stays {meta['status']}. "
@@ -1536,15 +1537,9 @@ def text_of(work: Path, blob: str, mode: str) -> tuple:
         return None, "it is not UTF-8 text"
 
 
-def commit_changes(work: Path, sha: str) -> tuple:
-    """(file names, [(name, text before, text after)], added lines) of one commit against its
-    first parent, or against nothing for a root commit. Read with plumbing (`git diff-tree` on
-    two trees, `git cat-file`), so no setting (`log.diffMerges`, `log.showRoot`, a gitattributes
-    rule, a diff driver) changes what is read: a merge and a root commit are read like any other.
-    Every changed file is read whole, as git will send it. Stop when one cannot be read as text."""
-    short = sha[:7]
-    parent = git(work, "rev-parse", "--verify", "-q", f"{sha}^1^{{commit}}")
-    trees = [parent, sha] if parent else ["--root", sha]
+def tree_changes(work: Path, trees: list, short: str) -> list:
+    """[(old mode, mode, old blob, blob, status, file name)] of `git diff-tree` on two trees (or
+    `--root` and one): plumbing, so no setting changes what is read. Stop when it cannot be read."""
     raw = git_bytes(work, "diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", "--no-commit-id", *trees)
     if raw is None:
         raise Stop(f"git could not list the files of commit {short}: nothing was pushed", 1)
@@ -1553,16 +1548,38 @@ def commit_changes(work: Path, sha: str) -> tuple:
         fields.pop()
     if len(fields) % 2:
         raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
-    names, files, added = [], [], []
+    found = []
     for head, path in zip(fields[0::2], fields[1::2]):
         info = head.decode("ascii", "replace").lstrip(":").split()
         if len(info) != 5:
             raise Stop(f"git described commit {short} in a form this tool does not read: nothing was pushed", 1)
-        old_mode, mode, old, blob, status = info
         try:
-            name = path.decode("utf-8")
+            found.append((*info, path.decode("utf-8")))
         except UnicodeDecodeError:
             raise Stop(f"commit {short} touches a file whose name is not UTF-8 text: nothing was pushed", 1) from None
+    return found
+
+
+def commit_changes(work: Path, sha: str) -> tuple:
+    """(file names, [(name, text before, text after)], added lines) of one commit against its
+    first parent, or against nothing for a root commit. Read with plumbing (`git diff-tree` on
+    two trees, `git cat-file`), so no setting (`log.diffMerges`, `log.showRoot`, a gitattributes
+    rule, a diff driver) changes what is read: a merge and a root commit are read like any other.
+    Every changed file is read whole, as git will send it. Stop when one cannot be read as text.
+    For a merge, the text before is the file as every parent has it: what any parent holds is not
+    new (a merge of the default branch brings text that is public already, and a parent that is
+    not is checked in its own commits)."""
+    short = sha[:7]
+    parent = git(work, "rev-parse", "--verify", "-q", f"{sha}^1^{{commit}}")
+    trees = [parent, sha] if parent else ["--root", sha]
+    others = []  # each further parent of a merge: {file name: (old mode, old blob)} of what differs from it
+    while parent:
+        more = git(work, "rev-parse", "--verify", "-q", f"{sha}^{len(others) + 2}^{{commit}}")
+        if not more:
+            break
+        others.append({name: (old_mode, old) for old_mode, _, old, _, _, name in tree_changes(work, [more, sha], short)})
+    names, files, added = [], [], []
+    for old_mode, mode, old, blob, status, name in tree_changes(work, trees, short):
         names.append(name)
         if status.startswith("D"):
             continue
@@ -1575,11 +1592,16 @@ def commit_changes(work: Path, sha: str) -> tuple:
         before = ""
         if set(old) != {"0"}:
             before = text_of(work, old, old_mode)[0] or ""  # a text before that cannot be read counts as none: every hit is new
-        files.append((name, before, after))
         # The two header lines come first (`---`, `+++`): skipped by place, so an added line that
         # itself starts with `++` (`++counter;`) is kept.
         diff = list(difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0))
         added += [line[1:] for line in diff[2:] if line.startswith("+")]
+        versions = [before]
+        for changed in others:  # a file no further parent lists is the same there as after the merge
+            old_mode, old = changed.get(name, (mode, blob))
+            versions.append(text_of(work, old, old_mode)[0] or "" if set(old) != {"0"} else "")
+        # one line of its own between the versions, which no phrase rule reads across
+        files.append((name, "\n\0\n".join(v for v in versions if v) if others else before, after))
     return names, files, "\n".join(added)
 
 
@@ -1600,10 +1622,14 @@ def new_hits(before: list, after: list) -> list:
 
 
 def ssh_host(url: str):
-    """The host of an ssh address (`git@host:owner/name.git`, `ssh://git@host/owner/name.git`),
-    or None for any other kind of address."""
-    m = re.fullmatch(r"ssh://(?:[^/@\s]*@)?([^/:@\s]+)(?::\d+)?/.*", url) or re.fullmatch(r"(?:[^/@:\s]+@)?([^/:@\s]+):(?!/).*", url)
-    return m.group(1) if m else None
+    """(user, host, port) of an ssh address (`git@host:owner/name.git`,
+    `ssh://git@host:port/owner/name.git`), each None when the address has none, or None for any
+    other kind of address."""
+    m = re.fullmatch(r"ssh://(?:([^/@\s]*)@)?([^/:@\s]+)(?::(\d+))?/.*", url)
+    if m:
+        return m.group(1), m.group(2), m.group(3)
+    m = re.fullmatch(r"(?:([^/@:\s]+)@)?([^/:@\s]+):(?!/).*", url)
+    return (m.group(1), m.group(2), None) if m else None
 
 
 def endpoint(url: str) -> str:
@@ -1612,8 +1638,8 @@ def endpoint(url: str) -> str:
     and no other HostKeyAlias. An ssh alias (`github.com-work`) is fine when it leads there; one
     that leads to another host, or a `Host github.com` entry that does, is refused. Returns
     `https://github.com` or `ssh://<host>`, which the user's OK covers too."""
-    host = ssh_host(url)
-    if host is None:
+    found = ssh_host(url)
+    if found is None:
         try:
             parts = urlsplit(url)
             port = parts.port
@@ -1623,8 +1649,12 @@ def endpoint(url: str) -> str:
             raise Stop("a push address of `origin` is neither https://github.com nor an ssh address of github.com: nothing was "
                        "pushed. Look at `git remote -v`.", 1)
         return "https://github.com"
+    user, host, port = found
+    # As git connects: the user and the port count, since a `Match user` or `Match originalhost`
+    # rule can send one user of an alias to another host.
+    ask = ["ssh", "-G"] + (["-p", port] if port else []) + ["--", f"{user}@{host}" if user else host]
     try:
-        out = subprocess.run(["ssh", "-G", "--", host], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+        out = subprocess.run(ask, capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         out = None
     if out is None or out.returncode != 0:
