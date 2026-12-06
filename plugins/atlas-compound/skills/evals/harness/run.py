@@ -182,10 +182,11 @@ def claim(work, out):
 
 def sweep():
     """Undo what a killed run or scorer left: every work area whose lock is free (its process is
-    gone) and that names its results folder. The results folder's hidden paths are put back and its
-    run is marked interrupted, then the work area goes, sign-in copies included. A run that still
-    holds hidden paths (restore_hidden kept both copies) keeps only its lock and `out` file, for the
-    next start to try again; it is returned with those paths."""
+    gone) and that names its results folder. The sign-in copies go first, with everything else in
+    the work area but its lock and `out` file; then the results folder's hidden paths are put back,
+    its run is marked interrupted and the work area goes. A run that still holds hidden paths
+    (restore_hidden kept both copies) keeps its lock and `out` file, for the next start to try
+    again; it is returned with those paths."""
     root, unresolved = work_root(), []
     for work in sorted(root.iterdir()) if root.is_dir() else []:
         if not (work / "out").is_file():
@@ -195,6 +196,9 @@ def sweep():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 continue  # its run is still on
+            for item in work.iterdir():
+                if item.name not in (".lock", "out"):
+                    erase(item)
             out = Path((work / "out").read_text())
             held = []
             if out.is_dir():
@@ -203,9 +207,6 @@ def sweep():
                 mark_stopped(out, "interrupted")
             if held:
                 unresolved.append(dict(out=out, paths=[e["path"] for e in held]))
-                for item in work.iterdir():
-                    if item.name not in (".lock", "out"):
-                        erase(item)
             else:
                 erase(work)
     return unresolved

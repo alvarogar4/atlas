@@ -1290,6 +1290,8 @@ if plugin_dir != "None" and not prompt.startswith("Load the skill"):
 if prompt.startswith("Load the skill"):
     assert here() == [], "a fresh working folder"
     skill = prompt.split('"')[1]
+    if (gate / "alter-smoke").exists() and plugin_dir != "None":
+        (Path(plugin_dir) / "skills" / skill / "notes.md").write_text("added by a smoke check\n")
     path = (Path(plugin_dir) / "skills" if agent == "claude" else (Path.cwd() if agent == "antigravity" else Path.cwd().parent) / ".agents/skills") / skill / "SKILL.md"
     answer = "NONE" if plugin_dir == "None" else str(path)
     if plugin_dir != "None" and not (gate / "unread").exists():
@@ -1673,6 +1675,14 @@ def runner_cli(tmp, repo):
     said = [line for line in result.stderr.splitlines() if "FAILED antigravity-pr.meta.json" in line]
     check((result.returncode, len(said), "smoke check" in "".join(said), "stderr line" in "".join(said)), (1, 1, True, False),
           f"a failed Antigravity smoke check names the check as its reason: {said}")
+    # A smoke check that changes its copy of the version beyond the marker stops the run before any trial.
+    (gate / "alter-smoke").touch()
+    result = subprocess.run(base + small + ["--versions", "new=ref:HEAD", "--agents", "claude", "--smoke-skill", "tally", "--out", tmp / "smoke-altered"],
+                            cwd=tmp, env=env, capture_output=True, text=True)
+    (gate / "alter-smoke").unlink()
+    check((result.returncode != 0, "changed during the smoke checks" in result.stderr, result.stderr.count("Starting "),
+           agents.load_json(tmp / "smoke-altered/manifest.json")["status"]), (True, True, 1, "failed"),
+          f"a copy changed during the smoke checks: the run stops before any trial: {result.stderr[-300:]}")
     # One version and nothing to compare it with: the report still shows its validity gates.
     report = (tmp / "agy-smoke/report.md").read_text()
     gates_ = {g["gate"]: g["passed"] for g in agents.load_json(tmp / "agy-smoke/manifest.json")["gates"]["pr"]}
@@ -1806,7 +1816,7 @@ def killed_run(tmp, base, env, cases, gate):
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait(timeout=15)
         for pid in children:
-            os.killpg(pid, signal.SIGKILL)  # stopped here at once; on their own they end when their CLI does
+            os.killpg(pid, signal.SIGKILL)  # the test stops them here
         check([gone(pid) for pid in children], [True, True], "killed run: its agents are stopped")
         check((agents.load_json(dead / "manifest.json")["status"], work.is_dir(), cases.exists()), ("running", True, False),
               "killed run: it is still marked running, and its work area and the hidden cases wait for the next start")
