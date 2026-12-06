@@ -275,7 +275,17 @@ def main():
                 ('config {"password": "hunter2hunter2"}', "secret"), ('password = "hunter"', "secret"), ("secret=hunter", "secret"),
                 ("password: hunter", "secret"), ("  - token: plainword", "secret"), ('{"password": "123456"}', "secret"),
                 ("pin_token: '0042'", "secret"), ('password = "${DB_PASSWORD}"', "secret"), ("aws_secret_access_key = wJalrXUtnFEMI", "secret"),
-                ("export DB_PASS=hunt", "secret"), ("db-pass: hunter2x", "secret"), ("MYSQL_PWD=hunter2 mysql", "secret")]:
+                ("export DB_PASS=hunt", "secret"), ("db-pass: hunter2x", "secret"), ("MYSQL_PWD=hunter2 mysql", "secret"),
+                ("gpg --passphrase hunter2 -d f", "secret"), ("mongosh -u bob -p hunter2", "secret"), ("redis-cli -h db -a hunter2", "secret"),
+                ("sqlcmd -S db -U sa -P hunter2", "secret"), ("ldapsearch -D cn=admin -w hunter2", "secret"),
+                ("ALTER USER bob WITH PASSWORD 'hunter2'", "secret"), ("CREATE USER bob IDENTIFIED BY 'hunter2'", "secret"),
+                ("docker login --password-stdin <<< hunter2", "secret"), ("echo hunter2 | sudo -S apt update", "secret"),
+                ("gh secret set NAME <<< hunter2", "secret"), ("setx API_KEY hunter2x", "secret"), ("yarn config set npmAuthToken hunter2x", "secret"),
+                ("vault login hvs." + "a1B2c3D4" * 3, "secret"), ("cargo login cio" + "a1B2c3D4" * 4, "secret"),
+                ("https://hooks.slack.com/services/T0A1B2C3/B0B2C3D4/" + "a1B2" * 6, "secret"),
+                ("https://discord.com/api/webhooks/123456789/" + "a1B2-" * 6, "secret"),
+                ("https://api.telegram.org/bot123456789:" + "AAE-x_9abc" * 4 + "/getMe", "secret"),
+                ("https://acct.blob.core.windows.net/c/f?sv=2024&sig=" + "a1B2c3D4" * 4, "secret")]:
             check(rule in rules(text), True, f"scrub blocks {rule}: {text[:30]!r}")
         for text in ["see src/users/model.py and skills/home/SKILL.md", "the route /api/users/42 returns one user",
                      "see /docs/home/index.md in the repository", "read https://docs.github.com/en/rest/users/users first",
@@ -290,7 +300,10 @@ def main():
                      "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "curl -u https://e.example.com",
                      "mysql -u root -p mydb", "mysql -P 3306 -h db", "sshpass -p $SSHPASS ssh box", "docker login -u demo -p $TOKEN",
                      "the bypass = true flag", "compass = north", "pwd = os.getcwd()", "self.pwd = path", "Cookie: <name>=<value>",
-                     "the passphrase: a phrase you pick", "passphrase: ${PASSPHRASE}", "PASS=1"]:
+                     "the passphrase: a phrase you pick", "passphrase: ${PASSPHRASE}", "PASS=1",
+                     "redis-cli -h db -p 6379", "mongosh --port 27017", "echo $TOKEN | docker login -u demo --password-stdin",
+                     "gh secret set NAME < key.txt", "git config set core.editor vim", "set -x PATH /usr/bin", "the password field is required",
+                     "see https://api.example.com/search?q=sorting&page=2", "https://github.com/o/r?tab=readme-ov-file"]:
             check(rules(text), [], f"scrub passes: {text[:36]!r}")
         # Sends that must pass: what an issue and an eval summary hold in ordinary use.
         sha = "9c1e4b7a" * 5

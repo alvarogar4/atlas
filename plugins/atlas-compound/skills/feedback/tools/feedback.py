@@ -444,7 +444,7 @@ HARD = [
     ("secret", r"-----BEGIN PGP [A-Z ]+-----", "a PGP block (a key, a message or a signature names its owner)"),
     # A password given to a flag (`--password x`, `--db-token=x`) or to curl's -u (`-u user:pass`, `-su user:pass`,
     # `--user user:pass`): the value is the credential, whatever it looks like.
-    ("secret", r"(?i)(?<![\w-])--[\w-]*(?:password|passwd|secret|token|api-?key|credential)(?:=|[ \t]+)(?![-$<{%]|\.\.\.|…)['\"]?[^\s'\"`]+",
+    ("secret", r"(?i)(?<![\w-])--[\w-]*(?:password|passwd|passphrase|secret|token|api-?key|credential)(?:=|[ \t]+)(?![-$<{%]|\.\.\.|…)['\"]?[^\s'\"`]+",
      "a value given to a password or token flag"),
     ("secret", r"(?<![\w-])(?:-[A-Za-z]*u|--(?:proxy-)?user)[ \t]*['\"]?[^\s:'\"@/]+:(?!//)[^\s'\"]+", "a user and password given to -u or --user"),
     ("secret", r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}|\bauthorization\s*:\s*(?:basic|token|digest)\s+\S{8,}", "a credential"),
@@ -453,6 +453,15 @@ HARD = [
      "a password given to mysql's -p"),
     ("secret", r"(?<![\w-])(?:sshpass\b|(?:docker|podman)[ \t]+login\b)[^\n|;&]*?[ \t]-p[ \t]*['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`]+",
      "a password given to -p"),
+    ("secret", r"(?<![\w-])(?:mongo(?:sh|dump|restore|export|import)?\b[^\n|;&]*?[ \t]-p|redis-cli\b[^\n|;&]*?[ \t]-a"
+     r"|(?:sqlcmd|zip)\b[^\n|;&]*?[ \t]-P|ldap\w{3,8}\b[^\n|;&]*?[ \t]-w)[ \t]*['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`]+",
+     "a password given to a short flag"),
+    ("secret", r"(?i)(?<![\"'\w])(?:password|identified[ \t]+by)(?:[ \t]+|[ \t]*\([ \t]*)['\"]" + NO_PLACEHOLDER + r"[^'\"\n]{4,}['\"]", "a password in SQL"),
+    ("secret", r"(?i)(?:--password-stdin|--with-token|\bgh[ \t]+secret[ \t]+set\b[^<\n]*|\bchpasswd\b[^<\n]*)[ \t]*<<<[ \t]*['\"]?"
+     + NO_PLACEHOLDER + r"[^\s'\"`]+|\b(?:echo|printf)[ \t]+['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`|]+['\"]?[ \t]*\|[^|\n]*"
+     r"(?:--password-stdin|--with-token|\bsudo\b[^|\n]*[ \t]-S\b|\bchpasswd\b)", "a secret given on standard input"),
+    ("secret", r"(?i)\b(?:setx|set[ \t]+-[A-Za-z]{1,3}|config[ \t]+set)[ \t]+[\w./:@-]*(?:password|passwd|secret|token|api[_-]?key|credential)"
+     r"[\w.-]*[ \t]+['\"]?" + NO_PLACEHOLDER + r"[^\s'\"`]{4,}", "a value set under a secret-looking name"),
     ("secret", r"(?i)\b(?:set-)?cookie[ \t]*:[ \t]*[^\s=;:]+=" + NO_PLACEHOLDER + r"[^\s;'\"`]+", "a cookie value"),
     ("secret", r"(?im)^[ \t>*-]*passphrase[ \t]*[:=][ \t]*" + NO_PLACEHOLDER + r"\S.*$", "a passphrase"),
     ("secret", r"\b[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE)[A-Z0-9_]*\s*[=:]\s*['\"]?[^\s'\"`]{8,}",
@@ -461,6 +470,12 @@ HARD = [
     ("secret", r"(?i)[\"']" + SECRET_NAME + r"[\"']\s*[:=]\s*[\"']?" + OPAQUE, "a value after a secret-looking name"),
     ("secret", r"(?i)\b" + SECRET_NAME + r"\s*:\s*[\"']?" + OPAQUE, "a value after a secret-looking name"),
     ("secret", r"\b[A-Z][A-Z0-9_]{2,}=['\"]?[A-Za-z0-9+=_-]{20,}", "a long value after KEY="),
+    ("secret", r"\bhv[sbr]\.[A-Za-z0-9_-]{24,}|\bcio[A-Za-z0-9]{32}\b", "a token"),
+    ("secret", r"(?i)\bhooks\.slack(?:-gov)?\.com/services/[A-Za-z0-9/_-]{16,}|\bdiscord(?:app)?\.com/api/webhooks/\d+/[\w-]{16,}",
+     "a webhook address"),
+    ("secret", r"(?:/bot|(?<![\w:/-]))\d{6,12}:[A-Za-z0-9_-]{30,}", "a bot token"),
+    ("secret", r"(?i)[?&](?:sig|signature|x-amz-signature|x-goog-signature|access_token|token|key|api_?key|secret|password|auth)="
+     + NO_PLACEHOLDER + r"[^\s&#'\"`<>]{8,}", "a credential in a link"),
     # A password in a link (`https://user:password@host`). The scheme is at most 64 characters, so
     # a long run of word characters costs one pass, not one per start.
     ("secret", r"\b[A-Za-z][A-Za-z0-9+.-]{0,63}://[^\s/?#@:'\"`<>]*:[^\s/?#@'\"`<>]+@", "a password in a link"),
