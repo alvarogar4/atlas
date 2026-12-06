@@ -915,6 +915,15 @@ describe("diff", () => {
     expect(out).toEqual(expected);
   });
 
+  test("a name and its value on two lines are flagged together, and a change to the value is not shown", () => {
+    const [value, next] = [`Kq9${"zLmW4rT"}x1`, `Kq9${"zLmW4rT"}x2`];
+    expect([...secretLines(["- name: LOG_LEVEL", "  value: debug"])[0]]).toEqual([]);
+    const path = write(`${HOME}/diff/pair.md`, `- Keep answers short.\n- name: DB_PASSWORD\n  value: ${value}\n`);
+    expect([...secretLines(readFileSync(path, "utf8").split("\n"))[0]]).toEqual([2, 3]);
+    const out = shown(path, () => write(path, readFileSync(path, "utf8").replace(value, next)));
+    expect([out.includes("content not shown"), out.includes(value), out.includes(next)]).toEqual([true, false, false]);
+  });
+
   test("fuzzed credentials in the common forms: no output of the inventory or of diff carries one", () => {
     let seed = 20261205;
     const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;

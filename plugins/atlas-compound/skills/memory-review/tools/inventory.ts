@@ -369,6 +369,11 @@ export function secretLines(lines: string[]): [Set<number>, Set<number>] {
       if (inside || end) body.add(n);
     } else if (keyMark(KEY_BEGIN, line)) inside = !keyMark(KEY_END, line);
     if (body.has(n) || mask(line) !== line) found.add(n);
+    else if (i > 0 && !found.has(n - 1)) {
+      // A name on one line and its value on the next, as YAML writes an env entry.
+      const pair = `${lines[i - 1]}\n${line}`;
+      if (mask(pair) !== pair) found.add(n - 1).add(n);
+    }
   });
   return [found, body];
 }
