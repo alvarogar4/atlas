@@ -280,7 +280,7 @@ def generate(world: World, tmp: Path, now: float) -> Path:
                           tool_input={"command": f"grep -rn 'acme' {brain}"},
                           tool_response={"stdout": "", "returnCodeInterpretation": "No matches found"}))
     log.add(t + 6, claude(S1, "PostToolUse", work, tool_name="Bash", tool_use_id="t1-5", duration_ms=900,
-                          tool_input={"command": f"cd {brain} && qmd query 'acme price'"}, tool_response={"stdout": "a\nb\n"}))
+                          tool_input={"command": f"cd {brain} && qmd query -c {brain.name} 'acme price'"}, tool_response={"stdout": "a\nb\n"}))
     log.add(t + 9, claude(S1, "PostToolUse", work, tool_name="Read", tool_use_id="t1-6", duration_ms=4,
                           tool_input={"file_path": str(brain / "inbox" / "a.md")},
                           tool_response={"file": {"numLines": 1}}))
