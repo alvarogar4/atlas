@@ -303,6 +303,9 @@ def main():
         check(exclude.read_text() if exclude.exists() else None, exclude_before, "and no line was added to .git/info/exclude")
         cc.ensure_ignored(market / ".local" / "data")  # the repository's own rule covers it
         cc.ensure_ignored(tmp / "outside")  # outside every checkout: nothing to check
+        (single / ".gitignore").write_text("*.jsonl\n")
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(single / "data"), "a rule for one kind of file does not cover the folder")
+        (single / ".gitignore").unlink()
 
         # Data folder: an override, else the state folder, also when a checkout holds atlas-compound.
         check((cc.data_dir(create=False), cc.data_source()[1]), (tmp / "state/atlas/compound", "state folder"),

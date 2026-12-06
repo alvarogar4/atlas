@@ -393,7 +393,7 @@ def ensure_ignored(folder: Path) -> None:
     start = folder
     while not start.is_dir() and start != start.parent:  # a folder still to be made: ask from the first one that exists
         start = start.parent
-    probe = subprocess.run(["git", "--no-optional-locks", "-C", str(start), "check-ignore", "-q", "--", str(folder / "x.jsonl")],
+    probe = subprocess.run(["git", "--no-optional-locks", "-C", str(start), "check-ignore", "-q", "--", str(folder / "x")],
                            capture_output=True, timeout=20, env=git_env())
     if probe.returncode != 0:
         raise ConfigError(f"{folder} is inside a git checkout and git does not ignore it; add a rule for it to that checkout's "
