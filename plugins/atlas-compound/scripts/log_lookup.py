@@ -18,7 +18,8 @@ CHECKS = 64      # paths of one tool call that are looked up in the brain
 FILE_KEYS = ("file_path", "target_file", "path")  # where a read tool names its file
 SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack", "find", "fd"}
 READERS = {"cat", "sed", "head", "tail", "less", "more", "bat", "nl", "awk", "wc"}
-SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")", "\n"}
+OPERATOR = ";&|()\n"  # the characters of an operator, when no quote or backslash covers them
+OP, WORD, QUOTED = "op", "word", "quoted"  # the kinds of lex()'s tokens
 # The header a harness puts before a command's output when it reports the exit status in text.
 HEADER_EXIT = re.compile(r"(?:Exit code|Process exited with code)[: ]+(\d{1,9})\b")
 
@@ -32,9 +33,11 @@ class Brain:
         self.vaults = {os.path.basename(self.root), os.path.basename(path.rstrip("/"))}
         self.left = CHECKS
 
-    def rel(self, path: str, cwd: str):
+    def rel(self, path: str, cwd: str, guess: bool = True):
         """Brain-relative path, or None when the path is outside the brain. Each call asks the
-        file system: after CHECKS of them for one tool call the answer is None."""
+        file system: after CHECKS of them for one tool call the answer is None. `guess` takes a
+        relative path that names nothing in `cwd` and a file of the brain as the brain's (a read
+        only: a search keeps its phrase, so it needs the path itself to be in the brain)."""
         if self.left <= 0:
             return None
         self.left -= 1
@@ -48,7 +51,7 @@ class Brain:
             return os.path.relpath(full, self.root)
         # Claude Code reports the session's folder, not the shell's after a `cd` into the brain:
         # a relative path that exists in the brain is taken as the brain's.
-        if (path and not os.path.isabs(path) and not path.startswith(("~", ".."))
+        if (guess and path and not os.path.isabs(path) and not path.startswith(("~", ".."))
                 and not os.path.exists(os.path.join(cwd, path))):
             inside = os.path.realpath(os.path.join(self.root, path))
             if inside.startswith(self.root + os.sep) and os.path.exists(inside):
@@ -60,70 +63,111 @@ class Brain:
 
 
 def lex(command: str, partial: bool = False) -> list:
-    """The shell words and operators of a command line. Only the start of a long command is
-    read. $'..' quoting becomes '..'. An unclosed quote or a backslash at the end raises
-    ValueError; with `partial`, the reading stops there and keeps the tokens before it (a commit
-    message opened with `"$(cat <<'EOF'` still gives `git commit -m`)."""
+    """The shell words and operators of a command line, as (text, kind) pairs: kind is OP for an
+    operator (a run of `;&|()` and newlines that no quote or backslash covers), WORD for a word
+    written plainly and QUOTED for one with a quote or a backslash in it, whose text is the word
+    with them removed. Only the start of a long command is read. A backslash before a newline
+    joins the two lines; a `#` that starts a word starts a comment, to the end of its line; `&` and
+    `|` next to `<` or `>` belong to the redirection (`2>&1`, `&>f`, `>|f`); $'..' is read like '..'
+    with `\'` for a quote, and any other backslash kept as it is. An unclosed quote or a backslash at the end
+    raises ValueError; with `partial`, the reading stops there and keeps the tokens before it (a
+    commit message opened with `"$(cat <<'EOF'` still gives `git commit -m`)."""
     if len(command) > SCAN:
         command = command[:SCAN]
         command = command[:command.rfind(" ") + 1]  # without the word the cut falls in
-    command = command.replace("$'", "'")
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    found = []
+    found, word, kind, i, n, last = [], [], None, 0, len(command), ""
     try:
-        for token in lexer:
-            found.append(token)
+        while i < n:
+            c = command[i]
+            if c == "\\":
+                if command.startswith("\n", i + 1) or command.startswith("\r\n", i + 1):
+                    i += 2 if command[i + 1] == "\n" else 3  # a line that goes on
+                    continue
+                if i + 1 >= n:
+                    raise ValueError("no escaped character")
+                word.append(command[i + 1])
+                kind, last, i = QUOTED, "", i + 2
+            elif c == "'" or (c == "$" and command.startswith("'", i + 1)):
+                ansi = c == "$"
+                i += 2 if ansi else 1
+                while True:
+                    if i >= n:
+                        raise ValueError("no closing quotation")
+                    if command[i] == "'":
+                        break
+                    if ansi and command[i] == "\\" and i + 1 < n:
+                        if command[i + 1] != "'":
+                            word.append("\\")  # kept: a QMD query's `\n` is read later
+                        i += 1
+                    word.append(command[i])
+                    i += 1
+                kind, last, i = QUOTED, "", i + 1
+            elif c == '"':
+                i += 1
+                while True:
+                    if i >= n:
+                        raise ValueError("no closing quotation")
+                    if command[i] == '"':
+                        break
+                    if command[i] == "\\" and i + 1 < n and command[i + 1] in '"\\$`\n':
+                        i += 1
+                        if command[i] == "\n":
+                            i += 1
+                            continue
+                    word.append(command[i])
+                    i += 1
+                kind, last, i = QUOTED, "", i + 1
+            elif c in " \t\r":
+                if kind:
+                    found.append(("".join(word), kind))
+                word, kind, last, i = [], None, "", i + 1
+            elif c == "#" and not kind:
+                end = command.find("\n", i)
+                i = n if end < 0 else end
+            elif c in OPERATOR and not (c in "&|" and last in ("<", ">")) and not (c == "&" and command.startswith(">", i + 1)):
+                if kind:
+                    found.append(("".join(word), kind))
+                end = i
+                while end < n and command[end] in OPERATOR:
+                    end += 1
+                found.append((command[i:end], OP))
+                word, kind, last, i = [], None, "", end
+            else:
+                word.append(c)
+                kind, last, i = kind or WORD, c, i + 1
+        if kind:
+            found.append(("".join(word), kind))
     except ValueError:
         if not partial:
             raise
     return found
 
 
-def operator(token: str) -> bool:
-    return token in SEPARATORS or set(token) <= set(";&|()\n")
-
-
-def split(command: str) -> list:
-    """The simple commands of a command line as shell words."""
-    found, current = [], []
-    for token in lex(command):
-        if operator(token):
-            if current:
-                found.append(current)
-            current = []
-        else:
-            current.append(token)
-    if current:
-        found.append(current)
-    return found
-
-
-def words(command: str) -> list:
-    """Shell words of a command, split into simple commands, for its lookups; nothing for a
-    command with a heredoc or a here-string: it carries text (often a note being written)."""
-    return [] if "<<" in command else split(command)
-
-
-def commands(command: str) -> list:
-    """The simple commands of a command line, for the programs it runs: what stands before its
-    first `<<` (a heredoc or a here-string carries text), read up to an unclosed quote. A `(`
-    starts a command of its own (a subshell, `$(..)`, `<(..)`) and the words after its `)` go on
-    with the command it stood in; `((..))` and `name=(..)` hold no command, and their words are
-    dropped."""
-    current, outer, skip = [], [], 0
+def commands(command: str, partial: bool = True) -> list:
+    """The simple commands of a command line as shell words, for the programs it runs and its
+    lookups: what stands before its first `<<` (a heredoc or a here-string carries text), read up
+    to an unclosed quote (with `partial`; else that raises ValueError). A `(` starts a command of
+    its own (a subshell, `$(..)`, `<(..)`) and the words after its `)` go on with the command it
+    stood in; `((..))` and `name=(..)` hold no command, and their words are dropped. Inside
+    `[[ .. ]]` an operator is a word of the test. The reading stops at a `case`: its patterns
+    (`a|b)`) look like commands, so a command line with one keeps only the commands before it."""
+    current, outer, skip, test = [], [], 0, False
     found = [current]
-    for token in lex(command.partition("<<")[0], partial=True):
-        if not operator(token):
+    for text, kind in lex(command.partition("<<")[0], partial):
+        if kind == WORD and text == "case":
             if not skip:
-                current.append(token)
+                current.append(text)
+            break
+        if kind != OP or test:
+            if not skip:
+                current.append(text)
+            if kind == WORD:
+                test = text == "[[" or (test and text != "]]")
             continue
-        for i, c in enumerate(token):
+        for i, c in enumerate(text):
             if skip:
                 skip += {"(": 1, ")": -1}.get(c, 0)
-            elif c == "(" and (token.startswith("((", i) or (current and current[-1].endswith("="))):
+            elif c == "(" and (text.startswith("((", i) or (current and current[-1].endswith("="))):
                 skip = 1  # arithmetic or an array: words, no command
             elif c == "(":
                 outer.append(current)
@@ -137,6 +181,12 @@ def commands(command: str) -> list:
                 current = []
                 found.append(current)
     return [argv for argv in found if argv]
+
+
+def words(command: str) -> list:
+    """Shell words of a command, split into simple commands, for its lookups; nothing for a
+    command with a heredoc or a here-string: it carries text (often a note being written)."""
+    return [] if "<<" in command else commands(command, partial=False)
 
 
 def first_operand(args, takes_value=("-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type")):
@@ -161,7 +211,7 @@ def shell_events(command: str, cwd: str, brain: Brain):
 
     def in_brain() -> bool:
         if here not in folders:
-            folders[here] = brain.rel(here, "/") is not None
+            folders[here] = brain.rel(here, "/", guess=False) is not None
         return folders[here]
 
     try:
@@ -180,7 +230,9 @@ def shell_events(command: str, cwd: str, brain: Brain):
         if name == "cd" and args:
             here = os.path.join(here, os.path.expanduser(args[0]))
             continue
-        # QMD and Obsidian can serve other vaults: count them only when they are the brain's.
+        # QMD and Obsidian can serve other vaults: count them only when they are the brain's. A QMD
+        # search is the brain's when each collection it names with -c is named like the brain's
+        # folder; with none named it searches every collection, which says nothing.
         is_qmd = (brain.qmd and argv[0] == brain.qmd) or (
             (name == "qmd" or re.match(r"^\$\{?\w+\}?$", argv[0])) and in_brain())
         if is_qmd and args and args[0] in ("query", "search", "vsearch", "get"):
@@ -193,6 +245,10 @@ def shell_events(command: str, cwd: str, brain: Brain):
                 path = brain.rel(re.sub(r":\d+\Z", "", operand), here) if operand and not operand.startswith("#") else None
                 if path:
                     events.append({"kind": "read", "tool": "qmd", "paths": [path]})
+                continue
+            named = [rest[i + 1] for i, a in enumerate(rest[:-1]) if a in ("-c", "--collection")]
+            named += [a.partition("=")[2] for a in rest if a.startswith("--collection=")]
+            if not named or any(c not in brain.vaults for c in named):
                 continue
             kind = "qmd_search" if sub == "search" else "qmd_query"
             events.append({"kind": kind, "tool": "qmd", "query": (operand or "").replace("\\n", "\n")})
@@ -226,7 +282,7 @@ def shell_events(command: str, cwd: str, brain: Brain):
                 pattern = names[0] if names else (pattern if name == "fd" else None)
             else:
                 targets = rest
-            touched = in_brain() if not targets else any(brain.rel(t, here) is not None for t in targets)
+            touched = in_brain() if not targets else any(brain.rel(t, here, guess=False) is not None for t in targets)
             if touched and pattern:
                 events.append({"kind": "grep", "tool": name, "query": pattern})
             continue
@@ -260,9 +316,9 @@ def tool_events(event: dict, brain: Brain, kind: str):
         return [{"kind": "read", "tool": name, "paths": [path]}] if path and path.endswith(".md") else []
     if kind == "search":
         where = data.get("path") or cwd
-        if brain.rel(where, cwd) is None:
+        if brain.rel(where, cwd, guess=False) is None:
             return []
-        return [{"kind": "grep", "tool": name, "query": str(data.get("pattern") or "")}]
+        return [{"kind": "grep", "tool": name, "query": str(data.get("pattern") or data.get("query") or "")}]
     return []
 
 

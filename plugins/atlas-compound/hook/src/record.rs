@@ -251,6 +251,15 @@ fn programs(command: &str, inline: bool) -> (Vec<String>, i64) {
 /// `programs(command)`, for the parity probe.
 pub fn programs_for_probe(command: &str) -> (Vec<String>, i64) { programs(command, true) }
 
+/// `inline(command)`: the script of a command line that is only a shell started with one.
+fn inline(command: &str) -> Option<String> {
+    let found = lookup::commands(command);
+    match found.as_slice() {
+        [argv] if argv.len() == 3 && SHELLS.contains(&basename(&argv[0])) && matches(regex!(RE_INLINE), &argv[1]) => Some(argv[2].clone()),
+        _ => None,
+    }
+}
+
 fn shell_args(data: &Dict) -> Dict {
     let mut args = Dict::new();
     let command = match pick(data, &["command", "cmd"]) {
@@ -262,7 +271,9 @@ fn shell_args(data: &Dict) -> Dict {
     args.insert("programs", V::List(found.into_iter().map(V::Str).collect()));
     args.insert("argc", int(count));
     args.insert("command_chars", int(len(&command) as i64));
-    let head: Vec<char> = command.find("<<").map_or(command.as_str(), |i| &command[..i]).chars().take(RECORD_SKILL_SCAN as usize).collect();
+    let script = inline(&command);
+    let text = script.as_deref().unwrap_or(&command);
+    let head: Vec<char> = text.find("<<").map_or(text, |i| &text[..i]).chars().take(RECORD_SKILL_SCAN as usize).collect();
     if let Some(m) = regex!(RE_SHELL_READ).match_at(&head, 0) {
         if regex!(RE_SED_SCRIPT).match_at(&head, 0).is_none() {
             let file: String = group(&head, &m, 1).unwrap().iter().collect();
@@ -577,7 +588,7 @@ fn tool_record(event: &Dict, agent: &str, failed: bool, brain: &mut dyn FnMut() 
             let mut out = Vec::new();
             for mut item in lookups {
                 if kind != "shell" { item.insert("tool", opt(tool_label.clone())) }
-                if let Some(V::Str(q)) = item.get("query") { let q = keep(q, QUERY_MAX); item.insert("query", s(q)) }
+                if let Some(V::Str(q)) = item.get("query") { let q = crate::redact::query(q, QUERY_MAX); item.insert("query", s(q)) }
                 if let Some(V::List(p)) = item.get("paths") {
                     let p: Vec<V> = p.iter().take(RECORD_LOOKUPS as usize).map(|x| s(place(x.str().unwrap_or(""), RECORD_PATH_MAX as usize))).collect();
                     item.insert("paths", V::List(p));

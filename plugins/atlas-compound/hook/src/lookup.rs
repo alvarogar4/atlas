@@ -4,8 +4,8 @@ use crate::paths::{basename, exists, expand_user, isabs, isfile, join, realpath,
 use crate::pyjson::{str_of, Dict, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::{int_of, py_lower, splitlines};
-use crate::python::{CHECKS, FILE_KEYS, HEADER_EXIT, LOOKUP_SCAN, READERS, SEARCHERS, SEPARATORS};
-use crate::shlex;
+use crate::python::{CHECKS, FILE_KEYS, HEADER_EXIT, LOOKUP_SCAN, READERS, SEARCHERS};
+use crate::shlex::{self, Kind};
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -23,8 +23,8 @@ impl Brain {
 
     fn inside(&self, p: &str) -> bool { p.starts_with(&format!("{}/", self.root)) }
 
-    /// `rel(path, cwd)`; `cwd` is None when the event gave a folder that is not a string.
-    pub fn rel(&mut self, path: &str, cwd: Option<&str>) -> R<Option<String>> {
+    /// `rel(path, cwd, guess)`; `cwd` is None when the event gave a folder that is not a string.
+    pub fn rel(&mut self, path: &str, cwd: Option<&str>, guess: bool) -> R<Option<String>> {
         if self.left <= 0 { return Ok(None) }
         self.left -= 1;
         if let Some(rest) = path.strip_prefix("qmd://") {
@@ -35,7 +35,7 @@ impl Brain {
         let cwd = cwd.ok_or(Raise)?;
         let full = realpath(&join(cwd, &expand_user(path)?))?;
         if full == self.root || self.inside(&full) { return Ok(Some(relpath(&full, &self.root)?)) }
-        if !path.is_empty() && !isabs(path) && !path.starts_with('~') && !path.starts_with("..") && !exists(&join(cwd, path)) {
+        if guess && !path.is_empty() && !isabs(path) && !path.starts_with('~') && !path.starts_with("..") && !exists(&join(cwd, path)) {
             let inside = realpath(&join(&self.root, path))?;
             if self.inside(&inside) && exists(&inside) { return Ok(Some(relpath(&inside, &self.root)?)) }
         }
@@ -44,51 +44,40 @@ impl Brain {
 }
 
 /// `lex(command, partial)`: the shell words and operators of a command line; Err where Python raises.
-fn lex(command: &str, partial: bool) -> Result<Vec<String>, shlex::Unclosed> {
+fn lex(command: &str, partial: bool) -> Result<Vec<(String, Kind)>, shlex::Unclosed> {
     let mut c = chars(command);
     if c.len() > LOOKUP_SCAN {
         c.truncate(LOOKUP_SCAN);
         let k = c.iter().rposition(|&x| x == ' ').map_or(0, |k| k + 1);
         c.truncate(k);
     }
-    let text: String = c.into_iter().collect();
-    let text: Vec<char> = text.replace("$'", "'").chars().collect();
-    if partial { Ok(shlex::tokens_partial(&text)) } else { shlex::tokens(&text) }
-}
-
-fn operator(token: &str) -> bool { SEPARATORS.contains(&token) || token.chars().all(|c| ";&|()\n".contains(c)) }
-
-/// `split(command)`: the simple commands of a command line; Err where Python raises.
-fn split(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
-    let mut out = vec![];
-    let mut current: Vec<String> = vec![];
-    for token in lex(command, false)? {
-        if operator(&token) {
-            if !current.is_empty() { out.push(std::mem::take(&mut current)) }
-        } else {
-            current.push(token);
-        }
-    }
-    if !current.is_empty() { out.push(current) }
-    Ok(out)
+    shlex::lex(&c, partial)
 }
 
 /// `words(command)`: the simple commands, for the lookups; none for a heredoc or a here-string.
 fn words(command: &str) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
     if command.contains("<<") { return Ok(vec![]) }
-    split(command)
+    commands_of(command, false)
 }
 
-/// `commands(command)`: the simple commands before the first `<<`, read up to an unclosed quote,
-/// a `(` starting a command of its own; the words of `((..))` and `name=(..)` dropped.
-pub fn commands(command: &str) -> Vec<Vec<String>> {
+/// `commands(command)`: the simple commands before the first `<<`, read up to an unclosed quote.
+pub fn commands(command: &str) -> Vec<Vec<String>> { commands_of(command, true).unwrap_or_default() }
+
+/// `commands(command, partial)`: a `(` starts a command of its own; the words of `((..))` and
+/// `name=(..)` dropped; an operator inside `[[ .. ]]` a word; the reading stops at a `case`.
+fn commands_of(command: &str, partial: bool) -> Result<Vec<Vec<String>>, shlex::Unclosed> {
     let head = command.find("<<").map_or(command, |i| &command[..i]);
     // `current` and `outer` are indices into `found`, which keeps the commands in the order they
     // start; `live` is false for the words after a subshell, which Python keeps out of `found`
-    let (mut found, mut live, mut current, mut outer, mut skip): (Vec<Vec<String>>, Vec<bool>, usize, Vec<usize>, i64) =
-        (vec![vec![]], vec![true], 0, vec![], 0);
-    for token in lex(head, true).unwrap_or_default() {
-        if !operator(&token) {
+    let (mut found, mut live, mut current, mut outer, mut skip, mut test): (Vec<Vec<String>>, Vec<bool>, usize, Vec<usize>, i64, bool) =
+        (vec![vec![]], vec![true], 0, vec![], 0, false);
+    for (token, kind) in lex(head, partial)? {
+        if kind == Kind::Word && token == "case" {
+            if skip == 0 { found[current].push(token) }
+            break;
+        }
+        if kind != Kind::Op || test {
+            if kind == Kind::Word { test = token == "[[" || (test && token != "]]") }
             if skip == 0 { found[current].push(token) }
             continue;
         }
@@ -117,7 +106,7 @@ pub fn commands(command: &str) -> Vec<Vec<String>> {
             }
         }
     }
-    found.into_iter().zip(live).filter(|(argv, live)| *live && !argv.is_empty()).map(|(argv, _)| argv).collect()
+    Ok(found.into_iter().zip(live).filter(|(argv, live)| *live && !argv.is_empty()).map(|(argv, _)| argv).collect())
 }
 
 const TAKES: &[&str] = &["-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type"];
@@ -157,7 +146,7 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
         }
         let mut in_brain = |brain: &mut Brain, here: &Option<String>| -> R<bool> {
             if let Some(&known) = folders.get(here) { return Ok(known) }
-            let found = brain.rel(here.as_deref().ok_or(Raise)?, Some("/"))?.is_some();
+            let found = brain.rel(here.as_deref().ok_or(Raise)?, Some("/"), false)?.is_some();
             folders.insert(here.clone(), found);
             Ok(found)
         };
@@ -170,13 +159,17 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
                 let path = match operand {
                     Some(o) if !o.is_empty() && !o.starts_with('#') => {
                         let stripped: String = re(&LINE_NO, r":\d+\Z").sub(&chars(o), "").into_iter().collect();
-                        brain.rel(&stripped, here.as_deref())?
+                        brain.rel(&stripped, here.as_deref(), true)?
                     }
                     _ => None,
                 };
                 if let Some(p) = path.filter(|p| !p.is_empty()) { let mut e = item("read", "qmd"); e.insert("paths", list(vec![p])); events.push(e) }
                 continue;
             }
+            let rest = &args[1..];
+            let mut named: Vec<&str> = (0..rest.len().saturating_sub(1)).filter(|&i| rest[i] == "-c" || rest[i] == "--collection").map(|i| rest[i + 1].as_str()).collect();
+            named.extend(rest.iter().filter_map(|a| a.strip_prefix("--collection=")));
+            if named.is_empty() || named.iter().any(|c| !brain.vaults.contains(*c)) { continue }
             let mut e = item(if sub == "search" { "qmd_search" } else { "qmd_query" }, "qmd");
             e.insert("query", V::Str(operand.map_or(String::new(), |o| o.replace("\\n", "\n"))));
             events.push(e);
@@ -191,11 +184,11 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
                 let mut e = item(if sub == "read" { "read" } else { "obsidian" }, &format!("obsidian {sub}"));
                 let nonempty = |k: &str| opts.get(k).copied().filter(|v| !v.is_empty());
                 if let Some(q) = nonempty("query").or(nonempty("name")) { e.insert("query", V::Str(q.into())) }
-                let path = if let Some(p) = nonempty("path") { brain.rel(p, here.as_deref())? }
+                let path = if let Some(p) = nonempty("path") { brain.rel(p, here.as_deref(), true)? }
                     else if let Some(f) = nonempty("file") {
                         let f = if f.ends_with(".md") { f.to_string() } else { format!("{f}.md") };
                         let root = brain.root.clone();
-                        brain.rel(&f, Some(&root))?
+                        brain.rel(&f, Some(&root), true)?
                     } else { None };
                 if let Some(p) = path.filter(|p| !p.is_empty()) { e.insert("paths", list(vec![p])) }
                 events.push(e);
@@ -213,7 +206,7 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
             } else { rest.iter().collect() };
             let touched = if targets.is_empty() { in_brain(brain, &here)? } else {
                 let mut any = false;
-                for t in targets { if brain.rel(t, here.as_deref())?.is_some() { any = true; break } }
+                for t in targets { if brain.rel(t, here.as_deref(), false)?.is_some() { any = true; break } }
                 any
             };
             if let Some(p) = pattern.filter(|p| touched && !p.is_empty()) { let mut e = item("grep", &name); e.insert("query", V::Str(p.clone())); events.push(e) }
@@ -223,7 +216,7 @@ pub fn shell_events(command: &str, cwd: Option<String>, brain: &mut Brain) -> R<
             if args.iter().any(|a| a.starts_with('>') || a == "-i" || a == "--in-place") { continue }
             let mut paths = vec![];
             for a in args.iter().filter(|a| a.ends_with(".md") && !a.starts_with('-')) {
-                if let Some(p) = brain.rel(a, here.as_deref())?.filter(|p| !p.is_empty()) { paths.push(p) }
+                if let Some(p) = brain.rel(a, here.as_deref(), true)?.filter(|p| !p.is_empty()) { paths.push(p) }
             }
             if !paths.is_empty() { let mut e = item("read", &name); e.insert("paths", list(paths)); events.push(e) }
         }
@@ -253,7 +246,7 @@ pub fn tool_events(event: &Dict, brain: &mut Brain, kind: &str) -> R<Vec<Dict>> 
     }
     if kind == "read" {
         let path = match FILE_KEYS.iter().filter_map(|k| data.get(k)).find(|v| v.truthy()) { None => String::new(), Some(V::Str(s)) => s.clone(), Some(_) => return Err(Raise) };
-        let found = brain.rel(&path, event_cwd.as_deref())?;
+        let found = brain.rel(&path, event_cwd.as_deref(), true)?;
         return Ok(match found {
             Some(p) if !p.is_empty() && p.ends_with(".md") => {
                 let tool = or(event, &["tool_name", "toolName"]).map_or(String::new(), str_of);
@@ -266,10 +259,11 @@ pub fn tool_events(event: &Dict, brain: &mut Brain, kind: &str) -> R<Vec<Dict>> 
     }
     if kind == "search" {
         let where_ = match data.get("path").filter(|v| v.truthy()) { Some(V::Str(s)) => s.clone(), Some(_) => return Err(Raise), None => event_cwd.clone().ok_or(Raise)? };
-        if brain.rel(&where_, event_cwd.as_deref())?.is_none() { return Ok(vec![]) }
+        if brain.rel(&where_, event_cwd.as_deref(), false)?.is_none() { return Ok(vec![]) }
         let tool = or(event, &["tool_name", "toolName"]).map_or(String::new(), str_of);
         let mut e = item("grep", &tool);
-        e.insert("query", V::Str(data.get("pattern").filter(|v| v.truthy()).map_or(String::new(), str_of)));
+        let query = data.get("pattern").filter(|v| v.truthy()).or_else(|| data.get("query").filter(|v| v.truthy()));
+        e.insert("query", V::Str(query.map_or(String::new(), str_of)));
         return Ok(vec![e]);
     }
     Ok(vec![])

@@ -633,8 +633,14 @@ def test_shell_words():
                           ("head -40 skills/x/SKILL.md | tail -3", "skills/x/SKILL.md"),
                           ("ls skills/x/SKILL.md", None), ("grep -n a skills/x/SKILL.md", None), ("echo hi | cat skills/x/SKILL.md", None),
                           ("sed -f skills/x/SKILL.md in.txt", None), ("sed 's/skills\\/x\\/SKILL.md/y/' f", None),
-                          ("cat skills/x/SKILL.md.bak", None), ("cat skills/x/README.md", None)):
+                          ("cat skills/x/SKILL.md.bak", None), ("cat skills/x/README.md", None),
+                          # a shell started with the read as its script (Codex), a comment, a read that never runs
+                          ("bash -lc 'cat skills/x/SKILL.md'", "skills/x/SKILL.md"), ("cat /dev/null # skills/x/SKILL.md", None),
+                          ("true || cat skills/x/SKILL.md", None), ("bash -lc 'true || cat skills/x/SKILL.md'", None),
+                          ("cat <<< skills/x/SKILL.md", None), ("bash -lc 'cat skills/x/SKILL.md'; ls", None)):
         check(shell(command).get("path"), path, f"a printed SKILL.md: {command}")
+    check(rec.shell_args({"command": ["bash", "-lc", "cat skills/x/SKILL.md"]}, None).get("path"), "skills/x/SKILL.md",
+          "a printed SKILL.md: Codex's argv form of a shell with a script")
     home = os.path.expanduser("~")
     check(shell(f"cat {home}/.claude/skills/a/SKILL.md")["path"], "~/.claude/skills/a/SKILL.md", "a SKILL.md path from ~")
     # A Codex patch sent as a shell command is an edit, by its headers.
@@ -643,6 +649,87 @@ def test_shell_words():
                         "tool_input": {"command": ["apply_patch", patch]}, "tool_response": "Exit code: 0\nWall time: 1\nOutput:\nok"}, "box-a")
     check((record["tool_class"], record["args"], record.get("exit"), NEVER["patch"] in json.dumps(record)),
           ("edit", {"paths": ["a.py"], "files": 1, "bytes": len(patch)}, 0, False), "codex: apply_patch under a shell tool is an edit")
+
+
+POSITIONS = (  # a word that is no program, in each shape the shell reads that way (the canary: CANARYWORD)
+    ("printf '%s' ';' CANARYWORD", ["printf"]), ("printf '%s ' '|' CANARYWORD > draft.txt", ["printf"]),
+    ("git status # docs; CANARYWORD here", ["git status"]), ("# CANARYWORD is the password\nls -la", ["ls"]),
+    ("mysql -u root -p \\\n  CANARYWORD", ["mysql"]), ("git add \\\n  src/CANARYWORD.ts \\\n  docs/CANARYWORD.md", ["git add"]),
+    ("echo a \\\r\n CANARYWORD", ["echo"]), ("find . -exec grep -l x {} \\; CANARYWORD", ["find"]),
+    ("echo one \\&\\& CANARYWORD two", ["echo"]), ("echo \\| CANARYWORD", ["echo"]),
+    ("case $x in a|CANARYWORD) echo y ;; esac", ["case"]), ("if true; then case $x in a|CANARYWORD) ;; esac; fi", ["if", "then"]),
+    ("[[ -f x && CANARYWORD == y ]] && ls", ["[2 chars]", "ls"]), ("[[ x == ']]' || CANARYWORD ]]", ["[2 chars]"]),
+    ("cmd >&CANARYWORD", ["cmd"]), ("cmd 2>&1 | tail -3", ["cmd", "tail"]), ("ls &>CANARYWORD; pwd", ["ls", "pwd"]),
+    ("echo x >| CANARYWORD; pwd", ["echo", "pwd"]), ("echo a#b ${v#CANARYWORD}; ls", ["echo", "ls"]),
+    ("echo $'a\\'CANARYWORD'; ls", ["echo", "ls"]), ('echo "a \\\n CANARYWORD"; ls', ["echo", "ls"]),
+    ("bash -lc 'echo \\\n  CANARYWORD'", ["echo"]), ("bash -lc 'printf \"%s\" \";\" CANARYWORD'", ["printf"]),
+)
+
+
+def test_positions(tmp: Path):
+    """A word that is not in a command's place (quoted or escaped operators, comments, a line that
+    goes on, case patterns, a test's && and ||, redirections) is never logged as a program, in
+    the four agents' shapes and in both of Codex's."""
+    for command, programs in POSITIONS:
+        args = rec.shell_args({"command": command}, None)
+        check((args["programs"], "CANARYWORD" in json.dumps(args)), (programs, False), f"the programs of {command[:40]!r}, no other word")
+    box = Box(tmp, "positions")
+    for i, (command, _) in enumerate(POSITIONS):
+        for event in (dict(hook_event_name="PostToolUse", session_id="p", cwd="/w", tool_name="Bash", tool_input={"command": command}),
+                      dict(hook_event_name="PostToolUse", session_id="p", turn_id="t", cwd="/w", tool_name="Bash", tool_input={"command": command},
+                           tool_response="Exit code: 0\nWall time: 0 seconds\nOutput:\n"),
+                      dict(hook_event_name="PostToolUse", session_id="p", turn_id="t", cwd="/w", tool_name="shell",
+                           tool_input={"command": ["bash", "-lc", command]}, tool_response="x"),
+                      dict(hookEventName="post_tool_use", hook_event_name="PostToolUse", sessionId="p", session_id="p", cwd="/w",
+                           toolName="run_terminal_command", tool_name="run_terminal_command", toolInput={"command": command},
+                           tool_input={"command": command}, toolResult={"exit_code": 0, "output": [104]})):
+            box.sh(event)
+        box.sh(dict(conversationId="p", hookEventName="PostToolUse", cwd="/w", toolCall={"name": "run_command", "id": f"c{i}",
+                                                                                       "args": {"CommandLine": command}},
+                    error="", result="Command exited with code 0.\n\nCommand output:\nx"), shell="sh")
+    text = log_text(box.data)
+    check((text.count("\n"), "CANARYWORD" in text), (5 * len(POSITIONS), False), "every shape is logged, and no such word is")
+
+
+def test_lookup_evidence(tmp: Path):
+    """A brain search keeps its phrase only when the search is the brain's for sure: a QMD search
+    names the brain's collection, a grep names a folder in the brain or runs in it (never a
+    same-named folder found by guessing), and the phrase loses every home folder and local name."""
+    brain = tmp / "evidence" / "brain"
+    (brain / "inbox").mkdir(parents=True)
+    (brain / "inbox" / "a.md").write_text("note\n", encoding="utf-8")
+    away = tmp / "evidence-away"
+    away.mkdir()
+    box = Box(tmp, "evidence-box", extra=f"ATLAS_BRAIN_PATH={brain}\nATLAS_QMD_CMD=/opt/q/qmd\n")
+    login, host = REAL_USER, REAL_HOST
+
+    def bash(command, cwd=str(away)):
+        return dict(hook_event_name="PostToolUse", session_id="ev", cwd=cwd, tool_name="Bash", tool_input=dict(command=command))
+
+    none = [bash("cd /etc && grep -r 'CANARYPHRASE one' inbox"), bash("grep -r 'CANARYPHRASE two' inbox"),
+            bash("qmd query 'CANARYPHRASE three'", cwd=str(brain)), bash("/opt/q/qmd query 'CANARYPHRASE four' -n 5"),
+            bash("/opt/q/qmd search 'CANARYPHRASE five' -c other"), bash("/opt/q/qmd query 'CANARYPHRASE six' -c brain -c other"),
+            dict(hook_event_name="PostToolUse", session_id="ev", cwd=str(away), tool_name="Grep", tool_input=dict(pattern="CANARYPHRASE seven", path="inbox")),
+            bash(f"printf '%s ' rg 'CANARYPHRASE eight' {brain}")]
+    for event in none:
+        box.sh(event)
+    check((len(records(box.data)), "CANARYPHRASE" in log_text(box.data)), (len(none), False),
+          "no evidence that a search is the brain's: no lookup, no phrase")
+    kept = Box(tmp, "evidence-kept", extra=f"ATLAS_BRAIN_PATH={brain}\nATLAS_QMD_CMD=/opt/q/qmd\n")
+    phrase = f"kept {login} at {REAL_HOME}/notes /home/{login}/x /System/Volumes/Data/Users/{login}/y /users/{login}/z ~{login}/w on {host}"
+    for event in (bash(f"/opt/q/qmd query '{phrase}' -c brain"), bash(f"qmd search '{phrase}' --collection=brain", cwd=str(brain)),
+                  bash(f"grep -rn '{phrase}' {brain}"), bash(f"cd {brain} && rg '{phrase}' inbox"),
+                  dict(conversationId="ev", hookEventName="PostToolUse", cwd=str(away),
+                       toolCall={"name": "grep_search", "id": "g1", "args": {"SearchPath": str(brain), "Query": phrase}}, error="", result="x")):
+        kept.sh(event, shell="sh")
+    queries = [item["query"] for r in records(kept.data) for item in r.get("lookup", [])]
+    check((len(queries), all(q.startswith("kept ") for q in queries)), (5, True), "a search that is the brain's keeps its phrase, Antigravity's too")
+    for q in queries:
+        for what, marker in (("the login name", login), ("the host name", host), ("the home folder", REAL_HOME)):
+            if len(marker) >= 3:
+                check(marker.lower() in q.lower(), False, f"a kept phrase holds no {what}")
+        check([x in q for x in ("/home/*/x", "/System/Volumes/Data/Users/*/y", "/users/*/z", "~*/w")], [True] * 4,
+              "a kept phrase: every other home folder loses its name, and only that")
 
 
 def test_places():
@@ -656,7 +743,10 @@ def test_places():
                        (f"/tmp/projects/{slug}x/y", f"/tmp/projects/{slug}x/y"),
                        # the folder of an agent's task output, named after the home folder too
                        (f"/tmp/claude-1000/{slug}-Code-app/tasks/b1.output", "/tmp/claude-1000/~-Code-app/tasks/b1.output"),
-                       (f"/tmp/a{slug}/x", f"/tmp/a{slug}/x")):
+                       (f"/tmp/a{slug}/x", f"/tmp/a{slug}/x"),
+                       # another user's home as macOS also shows it, in any letter case
+                       ("/System/Volumes/Data/Users/someone/x.md", "/System/Volumes/Data/Users/*/x.md"), ("/users/someone/x", "/users/*/x"),
+                       ("/Volumes/Backup/Users/someone/x.md", "/Volumes/Backup/Users/*/x.md"), ("/HOME/Some One/x", "/HOME/*/x")):
         check(red.place(path, 300), want, f"a path from ~, no user's name: {path[-30:]}")
     check(red.place(None, 300), None, "only strings")
     (Path(home) / ".git").mkdir()
@@ -744,15 +834,23 @@ def test_privacy(tmp: Path):
     brain = looked.root / "home" / "notes"
     (brain / "inbox").mkdir(parents=True)
     for event in (dict(hook_event_name="PostToolUse", session_id="b", cwd=str(brain), tool_name="Bash",
-                       tool_input={"command": f"cd {brain} && qmd query '{canary}' -n 5"}, tool_response={"stdout": canary}),
+                       tool_input={"command": f"cd {brain} && qmd query '{canary}' -c notes -n 5"}, tool_response={"stdout": canary}),
                   dict(hook_event_name="PostToolUse", session_id="b", cwd=str(looked.root / "home"), tool_name="Bash",
                        tool_input={"command": f"grep -rn '{canary}' {brain}"}, tool_response={"stdout": canary}),
                   dict(hook_event_name="PostToolUse", session_id="b", turn_id="t", cwd=str(brain), tool_name="Bash",
-                       tool_input={"command": f"qmd search '{canary}'"}, tool_response=canary)):
+                       tool_input={"command": f"qmd search '{canary}' -c notes"}, tool_response=canary)):
         looked.sh(event)
     found = records(looked.data)
     check(sum(bool(r.get("lookup")) for r in found), 3, "privacy: the brain searches were logged as lookups")
     check(all("PRIVATE-TEXT" in item["query"] for r in found for item in r["lookup"]), True, "privacy: a brain search keeps its phrase")
+    phrases = "\n".join(item["query"] for r in found for item in r["lookup"])
+    for marker, what in ((f"/home/{user}", "another home with the name"), (f"/Users/{user}", "another home with the name"),
+                         (REAL_HOME, "the user's home folder")):
+        check(marker in phrases, False, f"privacy: a kept phrase: {what} never reaches the log")
+    if len(user) >= 3:
+        check(user.lower() in phrases.lower(), False, "privacy: a kept phrase: the user's name never reaches the log")
+    if len(host) >= 3:
+        check(host.lower() in phrases.lower(), False, "privacy: a kept phrase: this computer's name never reaches the log")
     outside = "\n".join(text for r in found for field, text in leaves(r) if not field.startswith("lookup.query"))
     texts = {"the events": text, "the brain searches": log_text(looked.data), "a brain search but its phrase": outside}
     for where, logged in texts.items():
@@ -1275,7 +1373,7 @@ def test_lookups(tmp: Path):
         return dict(hook_event_name="PostToolUse", session_id="look", cwd=cwd, tool_name="Bash", tool_input=dict(command=command), **extra)
 
     events = [
-        bash(f"cd {brain} && /opt/q/qmd query $'lex: acme price\\nvec: what acme pays' -n 5; sed -n 1,9p inbox/a.md"),
+        bash(f"cd {brain} && /opt/q/qmd query $'lex: acme price\\nvec: what acme pays' -c brain -n 5; sed -n 1,9p inbox/a.md"),
         bash(f"grep -rn 'ACME-4821' {brain}", tool_response=dict(stdout="x\ny\n", returnCodeInterpretation="No matches found")),
         bash(f"cat > {brain}/inbox/new.md <<'NOTE-END'\n{NEVER['heredoc']}\ncd {brain} && qmd query 'heredoc phrase'\nNOTE-END"),
         bash("obsidian vault=other search query='other vault'"),
@@ -2310,6 +2408,8 @@ def main(argv: list):
         test_off(tmp)
         test_where(tmp)
         test_lookups(tmp)
+        test_positions(tmp)
+        test_lookup_evidence(tmp)
         test_caps(tmp)
         test_launch(tmp)
         test_fields(tmp)

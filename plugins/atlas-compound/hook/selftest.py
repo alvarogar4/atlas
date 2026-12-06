@@ -38,6 +38,7 @@ import pwd
 import random
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import tempfile
@@ -155,6 +156,7 @@ def corpus(rng: random.Random, n: int) -> list:
 
 PATTERNS = ([(p, True) for _, p, _, _ in red.RULES] + [(c, False) for _, _, _, c in red.RULES if isinstance(c, str)]
             + [(red.MARKED, False), (red.INNER.pattern, False), (log_lookup.HEADER_EXIT.pattern, False), (cc.MACHINE.pattern, False)]
+            + [(red.OTHER_HOME.pattern, False), (red.TILDE_USER.pattern, False), (red.LOCAL_NAME.pattern, False)]
             + [(getattr(rec, n).pattern, False) for n in ("COMMAND", "ID", "NAME", "KEY", "STEM", "ODD")]
             + [(p, False) for p in (r"[^A-Za-z0-9_.-]", r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", r"Exit code:? (\d{1,9})\Z",
                                     r"^\w+=", r"^\$\{?\w+\}?$", r":\d+\Z", r"[^a-z0-9_-]+", r"\Av[a-fA-F0-9]+\..+\Z",
@@ -196,6 +198,8 @@ def python_answer(task):
         return list(rec.programs(t))
     if op == "place":
         return red.place(t, task["limit"])
+    if op == "query":
+        return red.query(t, task["limit"])
     if op == "loads":
         try:
             value = json.loads(bytes(task["bytes"]))
@@ -329,7 +333,11 @@ SHELL_LINES = ["git -C x stash pop", "git stash list && gh pr view 3", "FOO=1 BA
                "echo $(date) word", "echo a$(b)c d", "(cd x && make) || y", "x=$(git rev-parse HEAD) make", "echo $((a + (b * 2))) c",
                "names=(a b) ; ls", "x+=(a)", "diff <(ls a) <(ls b)", "f() { g; }", "a)b(c", "))((", "$((", "echo $(( ", "a ( b",
                "case x in y) z;; esac", "echo \"$(date) w\"", "echo $(a $(b) c) d", "((i++)) && j", "(cd x) > log; y", "(a) (b) c",
-               "(a) x=(b) c; d", "$(a) b"]
+               "(a) x=(b) c; d", "$(a) b"] + [command for command, _ in base.POSITIONS] + [
+               "a\\\nb", "a \\\n", "a\\\r\nb; c", "a '#' b; c", "a #b\nc", "a#b; c", "#\n#x\nc", "x=\\; y", "a 2>&1 b; c", "a &>b c", "a >|b c",
+               "a <&3 b", "a & b", "a |& b", "a\\ b c", "$'a\\nb' c", "$'a\\'b' c", "$'a", "\"a\\\"b\" c", "\"a\\$b\\`c\" d", "\"a\\\nb\" c",
+               "[[ a ]] && b", "[[ a && b ]] || c", "[[ ( a ) ]]; d", "x [[ y; z", "case", "echo case; x", "\"case\" x; y", "a; case b in c) d;; esac; e",
+               "$((a)) case", "if a; then b; fi", "a && # c\nd", "a \\# b; c"]
 
 
 def path_tasks(tmp: Path) -> list:
@@ -364,14 +372,20 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
     regex += [{"op": "regex", "pattern": p, "dotall": True, "text": t, "mode": "sub", "template": r} for _, p, r, _ in red.RULES
               if isinstance(r, str) for t in sample[:120]]
     compare(probe, regex, "the regex engine")
-    compare(probe, [{"op": "words", "text": t} for t in texts], "shell words")
+    compare(probe, [{"op": "words", "text": t} for t in texts + SHELL_LINES], "shell words")
     compare(probe, [{"op": op, "text": t} for t in texts + SHELL_LINES for op in ("commands", "programs")], "simple commands and their programs")
     home = os.path.expanduser("~").rstrip("/")
     slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
     places = [home, home + "/", f"{home}/a/b.md", home + "x/y", "/home/someone/x", "/home/", "/home//x", "/Users/a", "~a", "~a/b", "~/a", "~",
               f"/x/.claude/projects/{slug}", f"/x/.claude/projects/{slug}-a/m", f"/x/projects/{slug}x", f"/projects/{slug}/projects/{slug}-",
               f"/tmp/claude-1000/{slug}-w/tasks/x.output", f"/tmp/a{slug}/x", f"/{slug}", f"/{slug}/{slug}"]
+    places += ["/System/Volumes/Data/Users/a/x", "/users/a", "/Volumes/D/Users/a/x", "/HOME/a b/c", "/volumes/x/home/a", "/Users/",
+               "/System/Volumes/Data/Users/", "/u\u017fers/a/x"]
     compare(probe, [{"op": "place", "text": p, "limit": lim} for p in places + sample for lim in (300, 20)], "paths from ~")
+    login, host = pwd.getpwuid(os.getuid()).pw_name, socket.gethostname().split(".")[0]
+    phrases = [f"look {home}/a and {home}x /home/{login}/b ~{login}/c on {host} by {login.upper()}", f"{login}{login} {login}_x x{login}",
+               f"{host}.{login} -{login}- ~ ~/a ~x/y a~b (~z", f"{home}", f"{home}/", "x" * 5000 + f" {login}", f"{login} " * 900]
+    compare(probe, [{"op": "query", "text": t, "limit": lim} for t in phrases + places + sample for lim in (300, 20)], "a brain search's phrase")
     compare(probe, [{"op": "loads", "bytes": list(b)} for b in byte_inputs(rng)], "json.loads, str() and json.dumps")
     compare(probe, [{"op": "url", "text": u} for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)]], "urlsplit")
     compare(probe, path_tasks(tmp), "path functions")

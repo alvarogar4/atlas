@@ -61,7 +61,9 @@ fn built_from(plugin: &Path) -> bool {
     })
 }
 
-/// This build's own identity: a hash of the sources it was made from, worked out by the compiler.
+/// This build's own identity: a hash of the sources it was made from, worked out by the compiler
+/// (several megabytes of them: past the step count the compiler warns about by default).
+#[allow(long_running_const_eval)]
 const BUILD: u64 = {
     let mut h = 0xcbf29ce484222325u64;
     let mut i = 0;

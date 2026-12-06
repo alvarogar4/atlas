@@ -75,44 +75,62 @@ pub fn expand_user(p: &str) -> R<String> {
     })
 }
 
-/// The `pw_dir` of a user by name, through getpwnam_r as CPython's pwd module calls it.
-fn home_of(name: &[u8]) -> Option<String> {
-    use std::ffi::{c_char, c_int, CStr, CString};
-    #[repr(C)]
-    struct Passwd {
-        pw_name: *mut c_char,
-        pw_passwd: *mut c_char,
-        pw_uid: u32,
-        pw_gid: u32,
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
-        pw_change: i64,
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
-        pw_class: *mut c_char,
-        pw_gecos: *mut c_char,
-        pw_dir: *mut c_char,
-        pw_shell: *mut c_char,
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
-        pw_expire: i64,
-        #[cfg(any(target_os = "freebsd", target_os = "dragonfly"))]
-        pw_fields: c_int,
-    }
-    extern "C" {
-        fn getpwnam_r(name: *const c_char, pwd: *mut Passwd, buf: *mut c_char, size: usize, result: *mut *mut Passwd) -> c_int;
-    }
-    let name = CString::new(name).ok()?;
+use std::ffi::{c_char, c_int, CStr, CString};
+
+#[repr(C)]
+struct Passwd {
+    pw_name: *mut c_char,
+    pw_passwd: *mut c_char,
+    pw_uid: u32,
+    pw_gid: u32,
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
+    pw_change: i64,
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
+    pw_class: *mut c_char,
+    pw_gecos: *mut c_char,
+    pw_dir: *mut c_char,
+    pw_shell: *mut c_char,
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "dragonfly"))]
+    pw_expire: i64,
+    #[cfg(any(target_os = "freebsd", target_os = "dragonfly"))]
+    pw_fields: c_int,
+}
+
+extern "C" {
+    fn getpwnam_r(name: *const c_char, pwd: *mut Passwd, buf: *mut c_char, size: usize, result: *mut *mut Passwd) -> c_int;
+    fn getpwuid_r(uid: u32, pwd: *mut Passwd, buf: *mut c_char, size: usize, result: *mut *mut Passwd) -> c_int;
+}
+
+/// One field of a password database entry, as CPython's pwd module reads it: `ask` fills the
+/// entry, `field` picks the field; None when there is no entry or the field is empty.
+fn passwd(ask: impl Fn(&mut Passwd, &mut [c_char], &mut *mut Passwd) -> c_int, field: fn(&Passwd) -> *mut c_char) -> Option<String> {
     let mut size = 16 * 1024;
     while size <= 1 << 20 {
         let mut buf = vec![0 as c_char; size];
         // SAFETY: every pointer is to a live, writable buffer of the given size, and the struct
-        // matches the platform's `struct passwd`; pw_dir is read only when an entry was found.
+        // matches the platform's `struct passwd`; a field is read only when an entry was found.
         let (mut entry, mut found): (Passwd, *mut Passwd) = unsafe { (std::mem::zeroed(), std::ptr::null_mut()) };
-        let rc = unsafe { getpwnam_r(name.as_ptr(), &mut entry, buf.as_mut_ptr(), size, &mut found) };
+        let rc = ask(&mut entry, &mut buf, &mut found);
         if rc == 34 /* ERANGE */ { size *= 4; continue }
-        if rc != 0 || found.is_null() || entry.pw_dir.is_null() { return None }
-        let dir = unsafe { CStr::from_ptr(entry.pw_dir) };
-        return Some(decode_utf8(dir.to_bytes(), true));
+        if rc != 0 || found.is_null() || field(&entry).is_null() { return None }
+        let text = unsafe { CStr::from_ptr(field(&entry)) };
+        return Some(decode_utf8(text.to_bytes(), true));
     }
     None
+}
+
+/// The `pw_dir` of a user by name, through getpwnam_r as CPython's pwd module calls it.
+fn home_of(name: &[u8]) -> Option<String> {
+    let name = CString::new(name).ok()?;
+    // SAFETY: as in passwd(); `name` is a NUL-terminated string that outlives the call.
+    passwd(|e, buf, found| unsafe { getpwnam_r(name.as_ptr(), e, buf.as_mut_ptr(), buf.len(), found) }, |e| e.pw_dir)
+}
+
+/// `pwd.getpwuid(os.getuid()).pw_name`: this process's login name, None when the database has no entry.
+pub fn login() -> Option<String> {
+    let uid = rustix::process::getuid().as_raw();
+    // SAFETY: as in passwd().
+    passwd(|e, buf, found| unsafe { getpwuid_r(uid, e, buf.as_mut_ptr(), buf.len(), found) }, |e| e.pw_name)
 }
 
 /// `os.path.realpath(p)` (not strict): links are followed as far as they lead, a part that is

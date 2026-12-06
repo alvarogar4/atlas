@@ -151,11 +151,13 @@ SUBCOMMANDS = {key: tuple(words.split()) for key, words in {
 # A shell command that prints a skill's SKILL.md (how Codex, Grok and Antigravity load a skill):
 # a reader, after an optional `cd <folder> &&`, with the file as one whole word of its own, quoted
 # or not. A word is a quoted string or a run of characters that ends at a space, a quote, `;`, `&`,
-# `|`, `<` or `>`, so a path inside a quoted `sed` script or after a pipe is never one. The file is
-# the first group. Only the first SKILL_SCAN characters of a command line are read for it.
+# `|`, `<` or `>`, so a path inside a quoted `sed` script or after a pipe is never one; a word
+# that starts with `#` starts a comment, so neither it nor what follows is one. The file is the
+# first group. Only the first SKILL_SCAN characters of a command line are read for it, or of the
+# script of a shell started with one (`bash -lc '<script>'`).
 WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'";&|<>])+"""
-SKILL_FILE = r"""['"]?((?:[^\s'";&|<>=-][^\s'";&|<>=]*/)?skills/[A-Za-z0-9][\w.-]*/SKILL\.md)['"]?(?:\s|[|;&<>]|\Z)"""
-SHELL_READ = re.compile(r"\s*(?:cd\s+" + WORD + r"\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)(?:\s+" + WORD + r")*?\s+"
+SKILL_FILE = r"""['"]?((?:[^\s'";&|<>=#-][^\s'";&|<>=]*/)?skills/[A-Za-z0-9][\w.-]*/SKILL\.md)['"]?(?:\s|[|;&<>]|\Z)"""
+SHELL_READ = re.compile(r"\s*(?:cd\s+" + WORD + r"\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)(?:\s+(?!#)" + WORD + r")*?\s+"
                         + SKILL_FILE)
 SED_SCRIPT = re.compile(r"\s*(?:cd\s+" + WORD + r"\s*&&\s*)?sed\s(?:.*\s)?(?:-[ef]|--file|--expression)(?:\s+|=)"
                         + SKILL_FILE)  # the file is sed's script, not its input
@@ -380,6 +382,15 @@ def programs(command: str, inline: bool = True):
     return found[:PROGRAMS], count
 
 
+def inline(command: str):
+    """The script of a command line that is only a shell started with one (`bash -lc '<script>'`,
+    as Codex sends a command), else None."""
+    found = lookup.commands(command)
+    if len(found) == 1 and len(found[0]) == 3 and os.path.basename(found[0][0]) in SHELLS and INLINE.match(found[0][1]):
+        return found[0][2]
+    return None
+
+
 def shell_args(data: dict, response) -> dict:
     """What a shell command was: the programs it runs, how many words and characters it has, and
     the SKILL.md it prints, if any. No other word of it: an `echo` into a file, a commit message,
@@ -391,7 +402,8 @@ def shell_args(data: dict, response) -> dict:
         return {}
     found, count = programs(command)
     args = {"programs": found, "argc": count, "command_chars": len(command)}
-    head = command.partition("<<")[0][:SKILL_SCAN]
+    script = inline(command)
+    head = (command if script is None else script).partition("<<")[0][:SKILL_SCAN]
     read = SHELL_READ.match(head)
     if read and not SED_SCRIPT.match(head):
         args["path"] = red.place(read.group(1), PATH_MAX)
@@ -719,7 +731,7 @@ def tool_record(event: dict, agent: str, failed: bool, brain) -> dict:
             if kind != "shell":
                 item["tool"] = fields["tool"]
             if "query" in item:
-                item["query"] = red.keep(item["query"], lookup.QUERY_MAX)
+                item["query"] = red.query(item["query"], lookup.QUERY_MAX)
             if "paths" in item:
                 item["paths"] = [red.place(str(path), PATH_MAX) for path in item["paths"][:LOOKUPS]]
             if len(lookups) == 1:  # the agent reports one exit code and one output for the whole command

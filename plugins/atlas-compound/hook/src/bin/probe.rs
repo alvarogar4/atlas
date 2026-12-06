@@ -64,6 +64,7 @@ fn answer(task: &Dict) -> V {
         "commands" => list(lookup::commands(&t), |c| list(c, s)),
         "programs" => { let (found, count) = record::programs_for_probe(&t); V::List(vec![list(found, s), V::Int(Int::Small(count))]) }
         "place" => s(redact::place(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
+        "query" => s(redact::query(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
         "loads" => {
             let bytes: Vec<u8> = match task.get("bytes") { Some(V::List(l)) => l.iter().map(|b| match b { V::Int(Int::Small(x)) => *x as u8, _ => 0 }).collect(), _ => vec![] };
             match loads(&bytes, true) {

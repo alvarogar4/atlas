@@ -14,7 +14,9 @@ RULES is data: one rule per line, tried in order. A rule is (name, pattern, repl
   it is: `-p` is a password for some programs and a port for others).
 """
 import os
+import pwd
 import re
+import socket
 
 MARK = "[redacted]"
 SCAN = 4096  # characters of a string the rules look at; nothing kept is longer than a fraction of this
@@ -251,7 +253,12 @@ def size(value) -> int:
     return len(value.encode("utf-8", "replace"))
 
 
-HOMES = ("/home/", "/Users/")  # where the home folders of other users are, whose names the log does not keep
+# Another user's home folder, whose name the log does not keep: /home/<name> and /Users/<name> in
+# any letter case, also as macOS shows them on the data volume or on another disk. The name, the
+# second group, runs to the next `/`.
+OTHER_HOME = re.compile(r"(?i)((?:/system/volumes/data|/volumes/[^/]+)?/(?:home|users)/)([^/]+)")
+TILDE_USER = re.compile(r"(?<![^\s'\"=:(])~[A-Za-z_][A-Za-z0-9_.-]*")  # `~name`: another user's home folder
+LOCAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{2,}\Z")  # a login or host name that identity() looks for as a word
 
 
 def place(path, limit: int):
@@ -268,12 +275,8 @@ def place(path, limit: int):
     elif path.startswith("~") and path != "~" and not path.startswith("~/"):
         slash = path.find("/")
         path = "~*" + (path[slash:] if slash >= 0 else "")
-    else:
-        for base in HOMES:
-            if path.startswith(base) and len(path) > len(base) and path[len(base)] != "/":
-                slash = path.find("/", len(base))
-                path = base + "*" + (path[slash:] if slash >= 0 else "")
-                break
+    elif other := OTHER_HOME.match(path):
+        path = other.group(1) + "*" + path[other.end():]
     if home.startswith("/"):
         # a folder named after the home folder, `/` made `-` (Claude Code's projects/, its task output)
         slug = "/" + "".join(c if c.isascii() and c.isalnum() else "-" for c in home)
@@ -285,3 +288,41 @@ def place(path, limit: int):
             i = after
         path = "".join(out) + path[i:]
     return keep(path, limit)
+
+
+def identity(text: str) -> str:
+    """`text` with no name of a user of this computer: the home folder becomes `~`, another home
+    folder (OTHER_HOME, `~name`) loses its name to `*`, and the login name (the password
+    database's, for this process's user) and the first label of the host name, as words in any
+    letter case, become `*`. For a brain lookup's search phrase, the one free text the log keeps."""
+    home = os.path.expanduser("~").rstrip("/")
+    if home.startswith("/"):
+        out, i = [], 0
+        while (found := text.find(home, i)) >= 0:
+            after = found + len(home)
+            out.append(text[i:found])
+            out.append("~" if after == len(text) or not (text[after].isascii() and (text[after].isalnum() or text[after] in "_.-")) else home)
+            i = after
+        text = "".join(out) + text[i:]
+    text = OTHER_HOME.sub(lambda m: m.group(1) + "*", text)
+    text = TILDE_USER.sub("~*", text)
+    try:
+        login = pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        login = ""
+    for name in sorted((login, socket.gethostname().split(".")[0]), key=len, reverse=True):  # a longer name may hold the other
+        if LOCAL_NAME.match(name):
+            word = name.replace(".", "\\.").replace("-", "\\-")
+            text = re.sub(r"(?i)(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", "*", text)
+    return text
+
+
+def query(text, limit: int):
+    """A brain lookup's search phrase as the log may hold it: keep() of identity(). A phrase longer
+    than SCAN is cut first, as keep() cuts it, and shows the cut."""
+    if not isinstance(text, str):
+        return None
+    if len(text) > SCAN:
+        text = text[:SCAN]
+        text = text[:max(text.rfind(" "), text.rfind("\n"), text.rfind("\t")) + 1] + "…"
+    return keep(identity(text), limit)

@@ -152,7 +152,8 @@ def python() -> str:
     lines += ["pub static RULES: &[(&str, &str, Repl, Check)] = &[", *rules, "];"]
     const("TOKENS", "usize", log_redact.TOKENS)
     const("USER_PART", "usize", log_redact.USER_PART)
-    const("HOMES", "&[&str]", strs(log_redact.HOMES))
+    for name in ("OTHER_HOME", "TILDE_USER", "LOCAL_NAME"):
+        const(f"RE_{name}", "&str", rs(getattr(log_redact, name).pattern))
     const("MARK", "&str", rs(log_redact.MARK))
     const("SCAN", "usize", log_redact.SCAN)
     const("MARKED", "&str", rs(log_redact.MARKED))
@@ -181,7 +182,7 @@ def python() -> str:
     const("FILE_KEYS", "&[&str]", strs(k.FILE_KEYS))
     const("SEARCHERS", "&[&str]", strs(sorted(k.SEARCHERS)))
     const("READERS", "&[&str]", strs(sorted(k.READERS)))
-    const("SEPARATORS", "&[&str]", strs(sorted(k.SEPARATORS)))
+    const("OPERATOR", "&str", rs(k.OPERATOR))
     const("HEADER_EXIT", "&str", rs(k.HEADER_EXIT.pattern))
     const("MACHINE", "&str", rs(cc.MACHINE.pattern))
     # urllib.parse refuses a netloc that NFKC normalization would give one of these characters
