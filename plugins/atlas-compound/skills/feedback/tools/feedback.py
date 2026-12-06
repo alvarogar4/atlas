@@ -959,26 +959,34 @@ def outgoing_text(work: Path, base: str, head: str):
     """[(sha, identity lines, message, file names, added lines)] of every commit from
     origin/<base> to `head`, oldest first, from one `git log -p`, or None when git cannot list them. The
     added lines are the `+` lines of each file's diff, every file read as text; of a merge, the lines
-    its combined diff adds to every parent (`++`), which is what the merge itself wrote. The fields are
-    split at a random mark, since file content may hold any byte."""
+    its combined diff adds to every parent (`++`), which is what the merge itself wrote, and the whole
+    of a file that diff shows as binary. The fields are split at a random mark, since file content may
+    hold any byte."""
     mark = secrets.token_hex(16)
     raw = git_bytes(work, "-c", "core.quotePath=false", "log", "--root", "--reverse", "--no-color", "--no-ext-diff", "--no-textconv",
-                    "--text", "--cc", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p",
+                    "--text", "--cc", "--full-index", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p",
                     f"--format={mark}%H{mark}%an <%ae>{mark}%cn <%ce>{mark}%B{mark}", f"origin/{base}..{head}")
     if raw is None:
         return None
     fields = raw.decode("utf-8", "replace").split(mark)[1:]
     commits = []
     for sha, author, committer, message, patch in zip(*[iter(fields)] * 5):
-        names, added, header, plus = [], [], False, "+"
+        names, added, header, plus, blob = [], [], False, "+", ""
         for line in patch.split("\n"):
             if line.startswith("diff --git "):
                 pair, header, plus = line[len("diff --git "):], True, "+"
                 name = pair[(len(pair) + 1) // 2:].strip('"')[2:]  # `a/<name> b/<name>`: no renames, so both halves name it
                 names += [name] if name not in names else []
             elif line.startswith("diff --cc "):
-                name, header, plus = line[len("diff --cc "):].strip('"'), True, "++"
+                name, header, plus, blob = line[len("diff --cc "):].strip('"'), True, "++", ""
                 names += [name] if name not in names else []
+            elif header and plus == "++" and line.startswith("index "):
+                blob = line.rpartition("..")[2].split(" ")[0]  # the merge's own copy of the file
+            elif header and plus == "++" and line == "Binary files differ" and blob.strip("0"):
+                data = git_bytes(work, "cat-file", "blob", blob)
+                if data is None:
+                    return None
+                added += data.decode("utf-8", "replace").split("\n")
             elif line.startswith("@@"):
                 header = False
             elif not header and line.startswith(plus):

@@ -826,13 +826,13 @@ def main():
             git(wt, "add", "-A")
             return git(wt, "commit", "-q", "-m", "tidy: add a file")
 
-        def merge_resolution():
+        def merge_resolution(name="merge.md", lead=b""):
             git(wt, "checkout", "-q", "-b", "side")
-            commit_file("merge.md", b"side\n")
+            commit_file(name, lead + b"side\n")
             git(wt, "checkout", "-q", branch)
-            commit_file("merge.md", b"ours\n")
+            commit_file(name, lead + b"ours\n")
             subprocess.run(["git", "-C", str(wt), "merge", "-q", "side"], capture_output=True, env=cc.git_env())
-            (wt / "merge.md").write_bytes(b"zeppelin\n")
+            (wt / name).write_bytes(lead + b"zeppelin\n")
             git(wt, "add", "-A")
             git(wt, "commit", "-q", "--no-edit")
             git(wt, "branch", "-q", "-D", "side")
@@ -844,7 +844,8 @@ def main():
                 ("an added line in a file", lambda: commit_file("notes.md", b"plain\nzeppelin\n"), "word"),
                 ("a line in a file git reads as binary", lambda: commit_file("blob.dat", b"\0\nzeppelin\n"), "word"),
                 ("a line in a file marked -diff", lambda: commit_file("cfg.txt", b"zeppelin\n", "cfg.txt -diff\n"), "word"),
-                ("a line a merge resolution adds", merge_resolution, "word")):
+                ("a line a merge resolution adds", merge_resolution, "word"),
+                ("a line a merge resolution adds to a binary file", lambda: merge_resolution("merge.dat", b"\0"), "word")):
             config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
             change()
             out = push("--entry", str(pending))
