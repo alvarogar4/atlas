@@ -873,12 +873,18 @@ def copies() -> dict:
         return {"copies": {}, "warning": None}
     sys.path.insert(0, str(plugin / "scripts"))
     import log_copies as lc
-    found = {}
+    found, unsure = {}, False
     for agent in ("claude", "codex", "antigravity"):
         try:
             listed = list(dict.fromkeys(lc.READERS[agent]({"cwd": os.getcwd()})))
         except Exception:  # a record that cannot be read: no copy listed
             listed = []
+        if agent == "antigravity" and len(listed) >= 2:
+            states = agy_enabled()
+            if states is None:
+                unsure = True  # every copy on disk is listed
+            else:  # a copy agy does not list is counted as on
+                listed = [(version, path) for version, path in listed if states.get(path, True)]
         if len(listed) >= 2:
             found[agent] = [{"version": version, "path": path} for version, path in listed]
     warning = None
@@ -888,8 +894,28 @@ def copies() -> dict:
                    + ("Claude Code runs the hooks of one of them, picked by load order and not by version, so each event is logged once, "
                       "by a copy that may be the older one. " if "claude" in found else "")
                    + (f"In {' and '.join(twice)} every copy logs, so each event is logged twice. " if twice else "")
+                   + ("`agy plugin list --json` did not answer, so the Antigravity copies listed may include one that is switched off. "
+                      if unsure and "antigravity" in found else "")
                    + "Switch off or uninstall the copies you do not use")
     return {"copies": found, "warning": warning}
+
+
+def agy_enabled():
+    """{real path: on or off} of the plugins `agy plugin list --json` lists (a list of objects with
+    `name`, `enabled`, `version`, `source` and `path`: antigravity.google/docs/plugins, checked
+    2026-12-06), or None when agy is not installed or gives no such list."""
+    agy = shutil.which("agy")
+    if not agy:
+        return None
+    try:
+        done = subprocess.run([agy, "plugin", "list", "--json"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+        listed = json.loads(done.stdout) if done.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    if not isinstance(listed, list):
+        return None
+    return {os.path.realpath(item["path"]): item["enabled"] for item in listed
+            if isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("enabled"), bool)}
 
 
 REPEATED = ("ATLAS_COMPOUND_REPO",)  # one line per value: `set ... --add` adds one, `unset KEY VALUE` removes one

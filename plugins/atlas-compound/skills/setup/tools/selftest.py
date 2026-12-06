@@ -715,6 +715,35 @@ def main():
         shown = json.loads(done.stdout)
         check((sorted(c["version"] for c in shown["copies"].get("codex", [])), "logged twice" in (shown["warning"] or "")),
               ([mine, "99.0.0"], True), "copies: from a Codex cache copy, both marketplaces listed, and the warning says twice")
+        # Antigravity: a copy in ~/.gemini/config/plugins/ and one in the workspace's .agents/plugins/;
+        # `agy plugin list --json` says which are switched on.
+        user_copy = Path(env["HOME"]) / ".gemini" / "config" / "plugins" / "atlas-compound"
+        workspace = tmp / "agy-work"
+        for folder in (user_copy, workspace / ".agents" / "plugins" / "atlas-compound"):
+            (folder / ".antigravity-plugin").mkdir(parents=True)
+            (folder / ".antigravity-plugin" / "plugin.json").write_text(json.dumps({"name": "atlas-compound", "version": mine}))
+        fake_agy, listing = tmp / "agy-bin", tmp / "agy-list.json"
+        fake_agy.mkdir()
+        (fake_agy / "agy").write_text('#!/bin/sh\n[ "$*" = "plugin list --json" ] || exit 2\nexec cat "$AGY_LIST"\n')
+        (fake_agy / "agy").chmod(0o755)
+
+        def agy_copies(listed, with_agy=True):
+            listing.write_text(json.dumps(listed))
+            path = f"{fake_agy}{os.pathsep}{env['PATH']}" if with_agy else "/usr/bin:/bin"
+            done = subprocess.run([sys.executable, "-I", tool, "copies"], env=dict(env, PATH=path, AGY_LIST=str(listing)),
+                                  cwd=workspace, capture_output=True, text=True)
+            shown = json.loads(done.stdout)
+            return len(shown["copies"].get("antigravity", [])), shown["warning"] or ""
+
+        entry = lambda on: [{"name": "atlas-compound", "enabled": on, "version": mine, "source": "local", "path": str(user_copy)}]
+        check(agy_copies(entry(False)), (0, ""), "copies: an Antigravity copy agy lists as switched off does not count")
+        shown = agy_copies(entry(True))
+        check((shown[0], "logged twice" in shown[1], "did not answer" in shown[1]), (2, True, False),
+              "copies: two Antigravity copies on, the warning says twice")
+        shown = agy_copies(entry(False), with_agy=False)
+        check((shown[0], "did not answer" in shown[1]), (2, True), "copies: with no agy to ask, both are listed and the warning says so")
+        shown = agy_copies({"not": "a list"})
+        check((shown[0], "did not answer" in shown[1]), (2, True), "copies: an answer that is not agy's list counts as no answer")
         del env["CLAUDE_CONFIG_DIR"]
     print(f"selftest ok ({checks} checks)")
 

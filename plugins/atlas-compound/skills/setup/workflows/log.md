@@ -68,7 +68,7 @@ What each agent does with two copies:
 | Claude Code | Claude Code runs the hooks of one copy per plugin name, picked by load order and not by version, so each event is logged once, by a copy that may be the older one. A copy loaded with `--plugin-dir` takes the place of the installed ones and logs |
 | Grok | Grok loads one copy of a plugin name, the one of highest priority, and that copy logs |
 | Codex | Both log, each event twice: Codex runs the hooks of every enabled marketplace's copy |
-| Antigravity | Both log, each event twice: Antigravity keeps a switched-off plugin's folder and records what is on where the hook cannot read it |
+| Antigravity | Both log, each event twice, when both are switched on. `copies` asks `agy plugin list --json` which copies are on; when agy does not answer, it lists every copy on disk and says so |
 
 When the log was turned on, say where it goes: the `logs/` folder of the data folder that `{CONFIG} show` prints as `data`. The `analytics` skill reads the log.
 
