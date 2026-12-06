@@ -632,7 +632,10 @@ IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 VERSION_BEFORE = re.compile(r"(?i)(?:\bv|\b(?:version|ver\.?|release)\s+)\Z")
 HEX = r"[0-9A-Fa-f]{1,4}"
 IPV6_SHORT = re.compile(rf"(?<![\w:.])(?:{HEX}(?::{HEX}){{0,6}})?::(?:{HEX}(?::{HEX}){{0,6}})?(?![\w:])")
-URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s<>)\]'\"`]+")
+# A scheme of at most 64 characters, so a long run of word characters costs one pass, not one per
+# start; a `://` after a longer run is a link that cannot be read (line_hits).
+URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]{0,63}://[^\s<>)\]'\"`]+")
+LONG_SCHEME = re.compile(r"[A-Za-z0-9+.-]{65}://")
 WWW = re.compile(r"(?<![\w./@:-])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s<>)\]'\"`]*)?", re.I)
 SLASHES = re.compile(r"(?<![\w:/.])//[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s<>)\]'\"`]*)?", re.I)
 SSH = re.compile(r"(?<![\w./@-])(?:[\w.-]+@)?((?:[a-z0-9-]+\.)+[a-z]{2,}):([\w.-]+/[\w.-]+?)(?:\.git)?(?![\w/.-])", re.I)
@@ -892,6 +895,8 @@ def line_hits(where, line: str, target, words: list, sessions: list, blocked: li
     for m in URL.finditer(line):
         taken.append(m.span())
         link_hits(where, m.group(), target, blocked, review)
+    for m in LONG_SCHEME.finditer(line):
+        blocked.append(Hit(where, "url", m.group()[-80:], "a link that cannot be read"))
     for pattern, lead in ((WWW, "https://"), (SLASHES, "https:")):
         for m in pattern.finditer(line):
             if free(m):

@@ -441,6 +441,12 @@ def main():
                            ("Set-Cookie: sid=abc123; Path=/", "secret"), ("passphrase: correct horse battery staple", "secret"),
                            ("- passphrase: tr0ub4dor", "secret")]:
             check(rule in rules(text)[0], True, f"scrub blocks {rule}: {text[:30]!r}")
+        # A scheme longer than 64 characters still blocks the link, and a long line of dotted words scrubs in one pass.
+        for text in ["see " + "a" * 70 + "://box-a7.internal/x", "see " + "x." * 40 + "https://box-a7.internal/x"]:
+            check("url" in rules(text)[0], True, f"scrub blocks a link behind a long scheme: {text[:30]!r}")
+        start = time.monotonic()
+        rules("a." * 150_000)
+        check(time.monotonic() - start < 5, True, "a 300 KB line of dotted words scrubs in under 5 s")
         for text in ["docker login --password-stdin -u demo", "sort -u list.txt", "git push -u origin main", "pass --token-file to it",
                      "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "token = get_token(name)",
                      "see C:\\Program Files\\tool", "curl -u https://e.example.com",
