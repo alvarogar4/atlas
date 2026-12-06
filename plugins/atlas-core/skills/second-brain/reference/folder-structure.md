@@ -58,7 +58,7 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 
 ## Learning area
 
-`areas/learning/` holds everything the user practices on purpose, all in one place: one subfolder per practice (for example `public-speaking/` with a note per talk and the feedback on it, `negotiation/` with a debrief per round, and `daily-learnings/`, one file per learning the user agreed to keep in the daily wrap-up or the weekly review, named by the day it was agreed and a short slug). Each subfolder tracks the tries, the feedback on each and what was learned, dated, so progress shows over time. A lesson about a practice goes into its subfolder, not into the area or project where it happened; that note links to it.
+`areas/learning/` holds everything the user practices on purpose, all in one place: one subfolder per practice (for example `public-speaking/` with a note per talk and the feedback on it, `negotiation/` with a debrief per round, and `daily-learnings/`, one file per learning the user agreed to keep in the daily wrap-up or the weekly review, named by the day it was agreed and a short slug). Each subfolder tracks the tries, the feedback on each and what was learned, dated, so progress shows over time. A lesson about a practice goes into its subfolder, not into the area or project where it happened; it links to that note, never the reverse.
 
 It is personal: it never goes to a shared repository or a team brain (rule 10 of **Brain**).
 

@@ -49,7 +49,7 @@ related:
 ## Feedback
 
 ### Last changes
-- {Change to try from the day before's Feedback}: held | didn't hold | not tried. {Evidence}
+- {Change still open from the last wrapped-up day}: held | didn't hold | not tried. {Evidence}
 
 ### Improve
 - {What to improve}: {evidence from the day}. Change to try: {one concrete change}
