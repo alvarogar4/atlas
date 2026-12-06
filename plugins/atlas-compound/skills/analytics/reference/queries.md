@@ -1,6 +1,6 @@
 # Query cookbook
 
-`{SKILL_DIR}` is the `analytics` skill's folder. The self-test runs every query here. Run one with `"{SKILL_DIR}/tools/query.sh" "<the query>"`, starting from the closest and changing it. `SHOW TABLES` and `DESCRIBE <table>` list what there is; `schema.md` says what it means.
+`{SKILL_DIR}` is the `analytics` skill's folder. Every query here is tested. Run one with `"{SKILL_DIR}/tools/query.sh" "<the query>"`, starting from the closest and changing it. `SHOW TABLES` and `DESCRIBE <table>` list what there is; `schema.md` says what it means.
 
 - A session is a machine, an agent and a session id together: join and count on all three.
 - Times show in this computer's time zone. Change `INTERVAL 14 DAY` to look back further.
@@ -43,8 +43,6 @@ ORDER BY day DESC, agent;
 
 ### What did the sessions cost, in tokens and money?
 
-Only sessions that ended (`closed`) carry tokens, and Antigravity sessions per turn (`turns`). Grok reports none.
-
 ```sql
 SELECT CAST(started AS DATE) AS day, agent, model, count(*) AS sessions,
        sum(tokens_in) AS tokens_in, sum(tokens_cached) AS of_which_cached, sum(tokens_out) AS tokens_out,
@@ -80,8 +78,6 @@ ORDER BY failed DESC, calls DESC, agent, tool;
 ```
 
 ### Which failures come back most often?
-
-A failure is its tool, the program or file it was given, and the exit status. `error` is the start of the latest one.
 
 ```sql
 SELECT agent, tool, COALESCE(program, path) AS what, "exit", count(*) AS times,
@@ -121,7 +117,7 @@ LIMIT 20;
 
 ## Skills and subagents
 
-`how` says how a load was seen: the Skill tool, a typed command, or a read of the skill's `SKILL.md`. `plugin_skills` lists the skills of the configured checkouts' plugins.
+`how` is how a load was seen: the Skill tool, a typed command, or a read of `SKILL.md`. `plugin_skills` lists the skills of the configured checkouts.
 
 ### Which skills were loaded each day?
 
@@ -176,8 +172,6 @@ ORDER BY tokens DESC NULLS LAST, runs DESC, agent, subagent_type;
 A lookup is a search or a read of the notes folder `ATLAS_BRAIN_PATH` names: without one, these return nothing. Whether a session missed a newer note takes rerunning its searches: `tools/newer.py` (see `SKILL.md`).
 
 ### How do agents find notes, per day and agent?
-
-Per day and agent, over the sessions that searched or read the brain: searches per session, the usual first kind of search, searches and seconds to the first note read, the share of searches that follow a search with no read between, and sessions with no read.
 
 ```sql
 WITH l AS (
@@ -240,7 +234,7 @@ ORDER BY started DESC NULLS LAST, run_id DESC;
 
 ### How did each version do, per run and agent?
 
-`scored` leaves out the trials that did not finish (`not_ok`), and the rate is over the scored ones.
+The rate is over `scored`, the trials that finished.
 
 ```sql
 SELECT plugin, suite, machine, run_id, agent, version, count(*) AS trials, count(passed) AS scored,
@@ -288,8 +282,6 @@ ORDER BY entries DESC, plugin, category, status;
 ```
 
 ### What happened in the sessions that led to feedback?
-
-It joins each entry to its session in the log, by machine, agent and session id, when the entry names them.
 
 ```sql
 SELECT f.date, f.plugin, f.title, f.status, s.machine, s.agent, s.model, s.tool_calls, s.failed_calls, s.subagents,
