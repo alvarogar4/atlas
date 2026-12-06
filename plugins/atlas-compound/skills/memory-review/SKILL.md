@@ -5,7 +5,7 @@ description: Reviews an agent's memory files and instruction files and proposes 
 
 # Memory review
 
-Takes a read-only inventory of what an agent remembers and how it was told to work, goes through the items with the user a few at a time, and applies only what the user approves.
+Inventories what an agent remembers and how it was told to work, reviews the items with the user a few at a time, and applies only what the user approves.
 
 **Brain level: lookup.** The brain is only a destination: a fact can be promoted into it, and a personal rule goes to its `.rules/` folder. With no brain, offer neither.
 
@@ -31,7 +31,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/inventory.py"
 ```
 
-The inventory only reads. It lists the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c`. Add `--entries` for the entries, `--json` for everything, and `--only` with `--memory DIR`, `--file PATH` or `--repo DIR` to read the named paths alone. `tools/backup.py` copies a file before a change, shows what the change did and prints the restore commands: it is the only writer besides your edit tools. Both need uv.
+The inventory only reads: the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c` (`--entries`, or `--json` for everything). `tools/backup.py` copies a file before a change, shows the change and prints the restore commands. Both need uv. The workflow gives their options.
 
 ## Rules
 

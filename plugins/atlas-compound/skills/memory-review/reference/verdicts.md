@@ -16,7 +16,6 @@ One per item, with the reason and the evidence in a line or two.
 - Decide on evidence and name it. "The path does not exist" is evidence, "this looks old" is not.
 - No evidence either way: Keep or Ask. Delete needs a reason you can show.
 - True but badly placed is a Promote, never a Delete. A promotion is a move: written in the new place and removed from the old one in the same approved change.
-- A contradiction is two items. The newer or narrower one usually wins, and the user confirms.
 
 ## Where an item belongs
 
@@ -48,6 +47,6 @@ Flag these before the first batch. The codes are what the inventory prints.
 
 Found only by reading:
 
-- **A contradiction**: two items that cannot both be followed. Give both ids, which one a session follows today, and a question about which should win.
+- **A contradiction**: two items that cannot both be followed. Give both ids, which one a session follows today, and a question about which should win (usually the newer or narrower).
 - **A "don't" that hides a cause**: a rule against a behavior that something else produces (a skill's instruction, a tool's default, a hook, a missing permission rule). Name the cause: removing it fixes the behavior for good, and then the rule can go.
 - **Explained several times, never saved**: two or more feedback entries about one behavior, or one fact in several projects' memories. Give the text to save and its layer.
