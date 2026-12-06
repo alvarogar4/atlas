@@ -37,7 +37,7 @@ The context file defines the angle, constraints, tone, and framing decisions for
 
 5. **Load calendar references for this topic:**
 
-Read the current calendar. Find the entry matching this topic. If the entry references audience files:
+Read the calendar that covers the current week and every later one. Find the entry matching this topic. If the entry references audience files:
 
 - Read referenced audience personas from `{PROJECT_PATH}/marketing/audiences/{name}.md`
 - Use persona data to inform channel selection (where they hang out) and messaging alignment (tone, pain points, goals)

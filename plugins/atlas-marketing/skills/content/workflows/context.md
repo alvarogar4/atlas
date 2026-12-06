@@ -56,9 +56,11 @@ cat "${PROJECT_PATH}/marketing/brand-voice.md" 2>/dev/null
 
 This gives you the project's identity, rules, and voice. Use it to ground the conversation: don't repeat what's already defined there.
 
-5. **Start the conversation.** First, ask for a bulk dump of the context. Then, if necessary, ask the user ONE question at a time to build the context. Don't present a form or checklist. Have a natural back-and-forth to uncover:
+Then find this piece's calendar entry (`../editorial/entities/calendar.md`). A piece started early carries today's date, not the entry's, so read the calendar that covers the current week and every later one in `marketing/calendars/`, and match the entry by topic or title. One match: read its angle and data verdict. Several, or none: show what you found and ask the user which entry it is, or whether the piece has none. **Stop and wait.**
 
-- **Core angle**: What's the main thesis or point of view?
+5. **Start the conversation.** When the calendar entry has an angle, show it with its data verdict and build from it. First, ask for a bulk dump of the context. Then, if necessary, ask the user ONE question at a time to build the context. Don't present a form or checklist. Have a natural back-and-forth to uncover:
+
+- **Core angle**: The opinion this piece shares or the question it answers. Data alone is not an angle: when the user brings only a number or a result, ask what opinion or question it serves.
 - **Constraints**: What must not be said? What must be said exactly?
 - **Tone and register**: How should this piece feel? (beyond brand voice defaults)
 - **Narrative structure**: Story arc, logical progression, comparison, etc.
