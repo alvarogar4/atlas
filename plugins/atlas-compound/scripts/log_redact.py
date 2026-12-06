@@ -112,8 +112,8 @@ RULES = (
 
 QUOTES = "\"'`"
 BREAKS = " \t\r\n;&|()<>"
-IS_MARKED = re.compile(MARKED)
-INNER = re.compile(r"(?:^|\s)-[A-Za-z]{0,3}c\s+\Z")  # `sh -c "..."`: the quoted string is a command line of its own
+IS_MARKED = re.compile(MARKED, re.A)
+INNER = re.compile(r"(?:^|\s)-[A-Za-z]{0,3}c\s+\Z", re.A)  # `sh -c "..."`: the quoted string is a command line of its own
 
 
 def quoting(text: str) -> list:
@@ -196,9 +196,9 @@ def words_after(regex, replacement, needs):
 def _compiled(rule):
     """A rule as a function: text → text."""
     name, pattern, replacement, check = rule
-    regex = re.compile(pattern, re.S)
+    regex = re.compile(pattern, re.S | re.A)
     if replacement is WORD or replacement is SIZE:
-        return words_after(regex, replacement, re.compile(check) if check else None)
+        return words_after(regex, replacement, re.compile(check, re.A) if check else None)
     if check is None:
         return lambda text: regex.sub(replacement, text)
     # The checked value is the last group of the pattern (the whole match when it has none).
@@ -256,9 +256,9 @@ def size(value) -> int:
 # Another user's home folder, whose name the log does not keep: /home/<name> and /Users/<name> in
 # any letter case, also as macOS shows them on the data volume or on another disk. The name, the
 # second group, runs to the next `/`.
-OTHER_HOME = re.compile(r"(?i)((?:/system/volumes/data|/volumes/[^/]+)?/(?:home|users)/)([^/]+)")
-TILDE_USER = re.compile(r"(?<![^\s'\"=:(])~[A-Za-z_][A-Za-z0-9_.-]*")  # `~name`: another user's home folder
-LOCAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{2,}\Z")  # a login or host name that identity() looks for as a word
+OTHER_HOME = re.compile(r"(?i)((?:/system/volumes/data|/volumes/[^/]+)?/(?:home|users)/)([^/]+)", re.A)
+TILDE_USER = re.compile(r"(?<![^\s'\"=:(])~[A-Za-z_][A-Za-z0-9_.-]*", re.A)  # `~name`: another user's home folder
+LOCAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{2,}\Z", re.A)  # a login or host name that identity() looks for as a word
 
 
 def place(path, limit: int):
@@ -313,7 +313,7 @@ def identity(text: str) -> str:
     for name in sorted((login, socket.gethostname().split(".")[0]), key=len, reverse=True):  # a longer name may hold the other
         if LOCAL_NAME.match(name):
             word = name.replace(".", "\\.").replace("-", "\\-")
-            text = re.sub(r"(?i)(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", "*", text)
+            text = re.sub(r"(?i)(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", "*", text, flags=re.A)
     return text
 
 

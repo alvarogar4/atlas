@@ -13,5 +13,4 @@ pub mod record;
 pub mod redact;
 pub mod sha256;
 pub mod shlex;
-pub mod tables;
 pub mod url;

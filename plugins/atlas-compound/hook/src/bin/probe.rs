@@ -65,7 +65,6 @@ fn answer(task: &Dict) -> V {
         "programs" => { let (found, count) = record::programs_for_probe(&t); V::List(vec![list(found, s), V::Int(Int::Small(count))]) }
         "place" => s(redact::place(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
         "query" => s(redact::query(&t, match task.get("limit") { Some(V::Int(Int::Small(i))) => *i as usize, _ => 0 })),
-        "lower" => s(atlas_log_hook::pystr::py_lower(&t)),
         "url" => url::host_and_path(&t).map_or(V::Null, |(h, p)| list([h, p], s)),
         "realpath" => paths::realpath(&t).map_or(s("raise"), s),
         "relpath" => paths::relpath(&t, &text(task, "start")).map_or(s("raise"), s),

@@ -21,7 +21,7 @@ READERS = {"cat", "sed", "head", "tail", "less", "more", "bat", "nl", "awk", "wc
 OPERATOR = ";&|()\n"  # the characters of an operator, when no quote or backslash covers them
 OP, WORD, QUOTED = "op", "word", "quoted"  # the kinds of lex()'s tokens
 # The header a harness puts before a command's output when it reports the exit status in text.
-HEADER_EXIT = re.compile(r"(?:Exit code|Process exited with code)[: ]+(\d{1,9})\b")
+HEADER_EXIT = re.compile(r"(?:Exit code|Process exited with code)[: ]+(\d{1,9})\b", re.A)
 
 
 class Brain:
@@ -220,7 +220,7 @@ def shell_events(command: str, cwd: str, brain: Brain):
         return events
     for argv in commands:
         first = 0
-        while first < len(argv) and re.match(r"^\w+=", argv[first]):
+        while first < len(argv) and re.match(r"^\w+=", argv[first], re.A):
             first += 1  # VAR=value prefixes
         argv = argv[first:]
         if not argv:
@@ -234,7 +234,7 @@ def shell_events(command: str, cwd: str, brain: Brain):
         # search is the brain's when each collection it names with -c is named like the brain's
         # folder; with none named it searches every collection, which says nothing.
         is_qmd = (brain.qmd and argv[0] == brain.qmd) or (
-            (name == "qmd" or re.match(r"^\$\{?\w+\}?$", argv[0])) and in_brain())
+            (name == "qmd" or re.match(r"^\$\{?\w+\}?$", argv[0], re.A)) and in_brain())
         if is_qmd and args and args[0] in ("query", "search", "vsearch", "get"):
             sub, rest = args[0], args[1:]
             operand, _ = first_operand(rest, ("-n", "-c", "--format", "--collection", "--min-score"))
@@ -242,7 +242,7 @@ def shell_events(command: str, cwd: str, brain: Brain):
                 # A note is named by its path, with or without a line number, or by QMD's own
                 # name for it. One that is not a file of the brain (a file outside it, a
                 # document id) is not a read of the brain.
-                path = brain.rel(re.sub(r":\d+\Z", "", operand), here) if operand and not operand.startswith("#") else None
+                path = brain.rel(re.sub(r":\d+\Z", "", operand, flags=re.A), here) if operand and not operand.startswith("#") else None
                 if path:
                     events.append({"kind": "read", "tool": "qmd", "paths": [path]})
                 continue

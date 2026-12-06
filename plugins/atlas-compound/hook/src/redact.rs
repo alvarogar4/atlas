@@ -1,7 +1,6 @@
 //! log_redact.py: what the log may keep of a string. The rules themselves are in python.rs,
 //! generated from log_redact.RULES; this file is the code around them, line for line.
 use crate::pyre::{expand, group, Caps, Regex};
-use crate::pystr::{is_alpha, is_digit, is_lower, is_upper};
 use crate::python::{BREAKS, INNER, MARK, MARKED, QUOTES, RE_LOCAL_NAME, RE_OTHER_HOME, RE_TILDE_USER, RULES, SCAN, TOKENS, USER_PART};
 use std::sync::OnceLock;
 
@@ -12,10 +11,11 @@ type S = Vec<char>;
 
 fn chars(s: &str) -> S { s.chars().collect() }
 
-pub fn mixed(t: &[char]) -> bool { t.iter().any(|&c| is_digit(c)) && t.iter().any(|&c| is_alpha(c)) }
+/// The values the checks get are runs of ASCII letters, digits and signs (what their rules match).
+pub fn mixed(t: &[char]) -> bool { t.iter().any(|c| c.is_ascii_digit()) && t.iter().any(|c| c.is_ascii_alphabetic()) }
 
 pub fn opaque(t: &[char]) -> bool {
-    let run = |p: &[char]| p.len() >= 20 && p.iter().any(|&c| is_digit(c)) && p.iter().any(|&c| is_lower(c)) && p.iter().any(|&c| is_upper(c));
+    let run = |p: &[char]| p.len() >= 20 && p.iter().any(|c| c.is_ascii_digit()) && p.iter().any(|c| c.is_ascii_lowercase()) && p.iter().any(|c| c.is_ascii_uppercase());
     let parts: Vec<&[char]> = t.split(|&c| c == '/').collect();
     let projects: Vec<char> = "projects".chars().collect();
     // A folder in Claude Code's `projects/` named with a leading `-` is a path with `/` made `-`.

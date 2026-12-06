@@ -70,22 +70,22 @@ AGY_EVENTS = {"sessionstart": "SessionStart", "preinvocation": "UserPromptSubmit
 AGY_KEYS = {"CommandLine": "command", "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
             "SearchPath": "path", "SearchDirectory": "path", "Query": "query", "Pattern": "pattern", "Url": "url",
             "CodeContent": "content", "Description": "description", "Prompt": "prompt"}
-AGY_EXIT = re.compile(r"Command exited with code (\d{1,9})\.(\n\nCommand output:\n)?")  # how run_command's result starts
+AGY_EXIT = re.compile(r"Command exited with code (\d{1,9})\.(\n\nCommand output:\n)?", re.A)  # how run_command's result starts
 
 PATH_KEYS = ("file_path", "path", "target_file", "notebook_path", "target_notebook", "target_directory", "dir_path")
 OLD_KEYS = ("old_string", "old_str")
 NEW_KEYS = ("new_string", "new_str", "new_source", "content", "contents")
 PATCH_HEADERS = ("*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ")
-COMMAND = re.compile(r"/([a-z0-9][a-z0-9_-]{0,63}(?::[a-z0-9][a-z0-9_-]{0,63})?)(?:\s|\Z)")  # the command a prompt starts with: `name` or `plugin:skill`
-ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,%d}\Z" % (ID_MAX - 1))
-NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/@\[\]-]{0,%d}\Z" % (ID_MAX - 1))
-KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,39}\Z")  # the name of an argument
-STEM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,%d}\Z" % (STEM_MAX - 1))
-ODD = re.compile(r"odd-\d+-[0-9a-f]{8}\Z")  # how ident() writes an id it replaced
-PROGRAM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}\Z")  # the name of a program, as the log may hold it
-ASSIGNED = re.compile(r"\w+=")  # a `NAME=value` word before a program
+COMMAND = re.compile(r"/([a-z0-9][a-z0-9_-]{0,63}(?::[a-z0-9][a-z0-9_-]{0,63})?)(?:\s|\Z)", re.A)  # the command a prompt starts with: `name` or `plugin:skill`
+ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,%d}\Z" % (ID_MAX - 1), re.A)
+NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/@\[\]-]{0,%d}\Z" % (ID_MAX - 1), re.A)
+KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,39}\Z", re.A)  # the name of an argument
+STEM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,%d}\Z" % (STEM_MAX - 1), re.A)
+ODD = re.compile(r"odd-\d+-[0-9a-f]{8}\Z", re.A)  # how ident() writes an id it replaced
+PROGRAM = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,63}\Z", re.A)  # the name of a program, as the log may hold it
+ASSIGNED = re.compile(r"\w+=", re.A)  # a `NAME=value` word before a program
 SHELLS = ("bash", "sh", "zsh")  # `bash -lc '<script>'`, as Codex sends a command: the script's programs count
-INLINE = re.compile(r"-[A-Za-z]*c\Z")  # the shell flag whose next word is a script
+INLINE = re.compile(r"-[A-Za-z]*c\Z", re.A)  # the shell flag whose next word is a script
 # The subcommands kept after a program's name: only these words, never any other word of a
 # command line (a branch, a file, a message). A key with a space is a subcommand that takes one
 # of its own (`docker compose up`).
@@ -158,9 +158,9 @@ SUBCOMMANDS = {key: tuple(words.split()) for key, words in {
 WORD = r"""(?:'[^']*'|"[^"]*"|[^\s'";&|<>])+"""
 SKILL_FILE = r"""['"]?((?:[^\s'";&|<>=#-][^\s'";&|<>=]*/)?skills/[A-Za-z0-9][\w.-]*/SKILL\.md)['"]?(?:\s|[|;&<>]|\Z)"""
 SHELL_READ = re.compile(r"\s*(?:cd\s+" + WORD + r"\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)(?:\s+(?!#)" + WORD + r")*?\s+"
-                        + SKILL_FILE)
+                        + SKILL_FILE, re.A)
 SED_SCRIPT = re.compile(r"\s*(?:cd\s+" + WORD + r"\s*&&\s*)?sed\s(?:.*\s)?(?:-[ef]|--file|--expression)(?:\s+|=)"
-                        + SKILL_FILE)  # the file is sed's script, not its input
+                        + SKILL_FILE, re.A)  # the file is sed's script, not its input
 SKILL_SCAN = 1000
 
 
@@ -208,7 +208,7 @@ def stem(session: str) -> str:
     share a file."""
     if STEM.match(session):
         return session
-    return f"{re.sub(r'[^A-Za-z0-9_.-]', '-', session)[:STEM_MAX - 9].lstrip('.-') or 'x'}-{digest(session)}"
+    return f"{re.sub(r'[^A-Za-z0-9_.-]', '-', session, flags=re.A)[:STEM_MAX - 9].lstrip('.-') or 'x'}-{digest(session)}"
 
 
 def number(value):
@@ -327,7 +327,7 @@ def repo_of(cwd):
                         pointer = f.read(4096)
                 except OSError:
                     pointer = ""
-                main = re.match(r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", pointer)
+                main = re.match(r"gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]", pointer, re.A)
                 if main:
                     folder = main.group(1).rstrip("/\\")
             # named as its path is written: a checkout that is a home folder is `~` or `*`, never a user's name
@@ -554,7 +554,7 @@ def outcome(event: dict, agent: str, failed: bool, kind: str) -> dict:
         if isinstance(error, str) and error:
             facts["error_chars"] = len(error)
         lines = error[:red.SCAN + 1].splitlines() if isinstance(error, str) and kind == "shell" else []
-        code = re.match(r"Exit code:? (\d{1,9})\Z", lines[0].strip()) if lines else None
+        code = re.match(r"Exit code:? (\d{1,9})\Z", lines[0].strip(), re.A) if lines else None
         if code:
             facts["exit"] = int(code.group(1))
         if pick(event, "is_interrupt", "isInterrupt") is True:

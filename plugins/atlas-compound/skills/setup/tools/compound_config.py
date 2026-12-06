@@ -44,7 +44,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 KEY = re.compile(r"[A-Z][A-Z0-9_]*\Z")
-MACHINE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}\Z")
+MACHINE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}\Z", re.A)
 PLUGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")  # a plugin name is used as a folder name
 
 
@@ -86,7 +86,7 @@ def _text(raw: bytes) -> str:
 def _pattern(name: str):
     if not KEY.match(name):
         raise ValueError(f"not a config key: {name!r}")
-    return re.compile(r"\s*(?:export\s+)?" + re.escape(name) + r"\s*=(.*)")
+    return re.compile(r"\s*(?:export\s+)?" + re.escape(name) + r"\s*=(.*)", re.A)
 
 
 def _value(raw: str) -> str:

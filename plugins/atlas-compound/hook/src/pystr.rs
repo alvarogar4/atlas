@@ -1,47 +1,29 @@
-//! Python's answers about characters and strings: the tables come from the reference Python
-//! (gen_tables.py), the helpers follow the str methods the hook's modules call.
+//! Python's answers about characters and strings, for the str methods the hook's modules call.
+//! The patterns both hooks share are compiled with re.ASCII, so the regex engine's classes are
+//! ASCII; strip() and splitlines() keep Python's own sets, written out below.
 //!
-//! A string here is a Rust String. Python strings can also hold lone surrogates (a `\\ud800` in
-//! the event's JSON, an undecodable byte in a file name). Each is written as a stand-in, a code
-//! point every table says nothing about, as for a surrogate (see `Registry`); it turns back into
-//! what Python makes of a surrogate where text becomes bytes.
-use crate::tables::*;
+//! A string here is a Rust String. Python strings can also hold lone surrogates (an undecodable
+//! byte in a file name). Each is written as a stand-in, a code point the hook never reads
+//! otherwise (see `Registry`); it turns back into what Python makes of a surrogate where text
+//! becomes bytes.
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-fn within(table: &[(u32, u32)], c: u32) -> bool {
-    table.binary_search_by(|&(a, b)| if b < c { std::cmp::Ordering::Less } else if a > c { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }).is_ok()
+/// What `\w`, `\s` and `\d` match under re.ASCII.
+pub fn is_word(c: char) -> bool { c.is_ascii_alphanumeric() || c == '_' }
+pub fn is_space(c: char) -> bool { matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c') }
+pub fn is_decimal(c: char) -> bool { c.is_ascii_digit() }
+/// What IGNORECASE folds by under re.ASCII.
+pub fn lower(c: char) -> char { c.to_ascii_lowercase() }
+pub fn is_cased(c: char) -> bool { c.is_ascii_alphabetic() }
+/// str.isspace(): the characters str.strip() drops.
+pub fn is_str_space(c: char) -> bool {
+    matches!(c as u32, 0x09..=0x0d | 0x1c..=0x20 | 0x85 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
 }
+/// The characters str.splitlines() splits at.
+pub fn is_linebreak(c: char) -> bool { matches!(c as u32, 0x0a..=0x0d | 0x1c..=0x1e | 0x85 | 0x2028 | 0x2029) }
 
-fn mapped(table: &[(u32, u32)], c: char) -> char {
-    match table.binary_search_by(|&(a, _)| a.cmp(&(c as u32))) {
-        Ok(i) => char::from_u32(table[i].1).unwrap_or(c),
-        Err(_) => c,
-    }
-}
-
-pub fn is_word(c: char) -> bool { within(WORD, c as u32) }
-pub fn is_space(c: char) -> bool { within(SPACE, c as u32) }
-pub fn is_digit(c: char) -> bool { within(DIGIT, c as u32) }
-pub fn is_alpha(c: char) -> bool { within(ALPHA, c as u32) }
-pub fn is_lower(c: char) -> bool { within(LOWER, c as u32) }
-pub fn is_upper(c: char) -> bool { within(UPPER, c as u32) }
-pub fn is_printable(c: char) -> bool { within(PRINTABLE, c as u32) }
-pub fn is_linebreak(c: char) -> bool { within(LINEBREAK, c as u32) }
-/// The value of a decimal digit (what `\d` matches), or None.
-pub fn decimal(c: char) -> Option<u32> {
-    let c = c as u32;
-    let i = DECIMAL.partition_point(|&(_, b, _)| b < c);
-    DECIMAL.get(i).filter(|&&(a, _, _)| a <= c).map(|&(a, _, v)| v + (c - a))
-}
-pub fn is_decimal(c: char) -> bool { decimal(c).is_some() }
-/// `_sre.unicode_tolower` and the first character of `str.upper()`: what IGNORECASE folds by.
-pub fn lower(c: char) -> char { mapped(TOLOWER, c) }
-pub fn upper(c: char) -> char { mapped(TOUPPER, c) }
-pub fn is_cased(c: char) -> bool { lower(c) != c || upper(c) != c }
-pub fn fixes(c: char) -> &'static [u32] {
-    match FIXES.binary_search_by(|&(a, _)| a.cmp(&(c as u32))) { Ok(i) => FIXES[i].1, Err(_) => &[] }
-}
+fn unsure() { crate::paths::UNSURE.store(true, std::sync::atomic::Ordering::SeqCst) }
 
 // --- lone surrogates ---------------------------------------------------------------------------
 
@@ -102,27 +84,10 @@ pub fn py_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.chars().map(code).cmp(b.chars().map(code))
 }
 
-/// `str.lower()`: the full mapping, and a capital sigma made final where Python makes it final.
+/// `str.lower()` of ASCII text; any other text goes to Python (UNSURE).
 pub fn py_lower(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let ignorable = |c: char| within(CASE_IGNORABLE, c as u32);
-    let cased = |c: char| within(CASED, c as u32);
-    let mut out = String::with_capacity(text.len());
-    for (i, &c) in chars.iter().enumerate() {
-        if c == '\u{3a3}' {
-            let mut j = i;
-            let mut before = None;
-            while j > 0 { j -= 1; if !ignorable(chars[j]) { before = Some(chars[j]); break } }
-            let mut last = before.is_some_and(cased);
-            if last && i + 1 < chars.len() {
-                last = match chars[i + 1..].iter().find(|&&x| !ignorable(x)) { None => true, Some(&x) => !cased(x) };
-            }
-            out.push(if last { '\u{3c2}' } else { '\u{3c3}' });
-            continue;
-        }
-        match LOWER_FULL.binary_search_by(|&(a, _)| a.cmp(&(c as u32))) { Ok(k) => out.push_str(LOWER_FULL[k].1), Err(_) => out.push(c) }
-    }
-    out
+    if !text.is_ascii() { unsure() }
+    text.to_ascii_lowercase()
 }
 
 /// `text.encode("utf-8", "replace")`: a surrogate becomes `?`.
@@ -175,7 +140,7 @@ pub fn head(text: &str, n: usize) -> &str {
     match text.char_indices().nth(n) { Some((i, _)) => &text[..i], None => text }
 }
 
-pub fn strip(text: &str) -> &str { text.trim_matches(is_space) }
+pub fn strip(text: &str) -> &str { text.trim_matches(is_str_space) }
 
 /// `len(text.splitlines())`, and the first line.
 pub fn splitlines(text: &str) -> Vec<&str> {
@@ -207,7 +172,7 @@ pub fn repr(text: &str) -> String {
         else if c == '\r' { out.push_str("\\r") }
         else if code < 0x20 || code == 0x7f { out.push_str(&format!("\\x{:02x}", code)) }
         else if code < 0x7f { out.push(c) }
-        else if surrogate_of(c).is_none() && is_printable(c) { out.push(c) }
+        else if surrogate_of(c).is_none() { unsure(); out.push(c) }  // str.isprintable() is Python's
         else if code <= 0xff { out.push_str(&format!("\\x{:02x}", code)) }
         else if code <= 0xffff { out.push_str(&format!("\\u{:04x}", code)) }
         else { out.push_str(&format!("\\U{:08x}", code)) }
@@ -217,7 +182,7 @@ pub fn repr(text: &str) -> String {
 }
 
 /// `int(digits)` for a run that `\d` matched.
-pub fn int_of(digits: &str) -> i64 { digits.chars().fold(0i64, |n, c| n * 10 + decimal(c).unwrap_or(0) as i64) }
+pub fn int_of(digits: &str) -> i64 { digits.chars().fold(0i64, |n, c| n * 10 + c.to_digit(10).unwrap_or(0) as i64) }
 
 /// `float.__repr__`: the shortest digits that read back as the same double and, of those, the
 /// closest to it. Rust's shortest digits give the length; the correctly rounded digits of that

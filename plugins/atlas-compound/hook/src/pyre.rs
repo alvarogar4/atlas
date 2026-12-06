@@ -1,8 +1,8 @@
-//! The subset of Python's `re` that the hook's patterns use, with Python's semantics: a
-//! backtracking matcher that tries alternatives and repeats in the order sre does, with \w, \s,
-//! \d and \b as Python's str patterns read them, IGNORECASE as sre folds (lower-case both sides,
-//! plus sre's extra case pairs), and fixed-width lookbehind. Patterns are the Python source text.
-use crate::pystr::{fixes, is_cased, is_decimal, is_space, is_word, lower};
+//! The subset of Python's `re` that the hook's patterns use, with Python's semantics under
+//! re.ASCII: a backtracking matcher that tries alternatives and repeats in the order sre does,
+//! with \w, \s, \d and \b as ASCII classes, IGNORECASE as sre folds ASCII letters, and
+//! fixed-width lookbehind. Patterns are the Python source text.
+use crate::pystr::{is_cased, is_decimal, is_space, is_word, lower};
 
 pub type Caps = Vec<Option<(usize, usize)>>;
 
@@ -218,14 +218,10 @@ impl Parser {
         }
         let cased = fold && (chars.iter().any(|&c| is_cased(lower(c))) || ranges.iter().any(|&(a, b)| (a..=b).any(is_cased)));
         if cased {
-            // sre's charset under IGNORECASE: the lower-case form of every member, plus its extra
-            // case pairs; a character is tested by its own lower-case form.
+            // sre's charset under IGNORECASE and ASCII: the lower-case form of every member; a
+            // character is tested by its own lower-case form.
             let mut folded = Vec::new();
-            for c in chars.iter().copied().chain(ranges.iter().flat_map(|&(a, b)| a..=b)) {
-                let l = lower(c);
-                folded.push(l);
-                folded.extend(fixes(l).iter().filter_map(|&x| char::from_u32(x)));
-            }
+            for c in chars.iter().copied().chain(ranges.iter().flat_map(|&(a, b)| a..=b)) { folded.push(lower(c)) }
             folded.sort();
             folded.dedup();
             return CharM::Set(Set { negate, fold: true, chars: folded, ranges: vec![], cats });
@@ -237,12 +233,7 @@ impl Parser {
 
 fn literal(c: char, fold: bool) -> Node {
     if !fold || !is_cased(c) { return Node::Char(CharM::Lit(c)) }
-    let l = lower(c);
-    let extra = fixes(l);
-    if extra.is_empty() { return Node::Char(CharM::LitFold(l)) }
-    let mut chars: Vec<char> = std::iter::once(l).chain(extra.iter().filter_map(|&x| char::from_u32(x))).collect();
-    chars.sort();
-    Node::Char(CharM::Set(Set { negate: false, fold: true, chars, ranges: vec![], cats: vec![] }))
+    Node::Char(CharM::LitFold(lower(c)))
 }
 
 /// The characters a match can start with (None: any), and whether the pattern can match empty.

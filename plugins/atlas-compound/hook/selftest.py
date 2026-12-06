@@ -94,7 +94,7 @@ def cache_root(env=os.environ) -> Path:
 # --- 1. generated files ----------------------------------------------------------------------
 
 def test_generated():
-    for path, text in ((HOOK / "src" / "tables.rs", gen.tables()), (HOOK / "src" / "python.rs", gen.python())):
+    for path, text in ((HOOK / "src" / "python.rs", gen.python()),):
         check(path.read_text(encoding="utf-8") == text, True, f"{path.name} is what gen.py makes from this Python (run gen.py)")
 
 
@@ -181,7 +181,7 @@ def python_answer(task):
     if op == "token":
         return red.token(t)
     if op == "regex":
-        rx = re.compile(task["pattern"], re.S if task["dotall"] else 0)
+        rx = re.compile(task["pattern"], (re.S if task["dotall"] else 0) | re.A)
         if task["mode"] == "match":
             m = rx.match(t)
             return spans(m, rx.groups) if m else None
@@ -387,14 +387,10 @@ def test_probe(probe: Path, rng, tmp: Path, size: int):
     phrases = [f"look {home}/a and {home}x /home/{login}/b ~{login}/c on {host} by {login.upper()}", f"{login}{login} {login}_x x{login}",
                f"{host}.{login} -{login}- ~ ~/a ~x/y a~b (~z", f"{home}", f"{home}/", "x" * 5000 + f" {login}", f"{login} " * 900]
     compare(probe, [{"op": "query", "text": t, "limit": lim} for t in phrases + places + sample for lim in (300, 20)], "a brain search's phrase")
-    compare(probe, [{"op": "url", "text": u} for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)]], "urlsplit")
+    urls = [u for u in URLS + [mutate(rng, rng.choice(URLS)) for _ in range(400)] if u.isascii()]  # another host goes to Python
+    compare(probe, [{"op": "url", "text": u} for u in urls], "urlsplit")
     compare(probe, path_tasks(tmp), "path functions")
     compare(probe, [{"op": "float", "value": float(v)} for v in float_values(rng)], "float repr and round")
-    sigma = ["\u03a3", "a\u03a3", "a\u03a3b", "a\u03a3.", "a.\u03a3", "1\u03a3", "a\u0345\u03a3", "a\u03a3\u0345", "a\u03a3\u0345b", "\u03a3\u03a3",
-             "A\u03a3 \u03a3B", "\u02b0\u03a3", "a\u02b0\u03a3", "a\u03a3\u02b0b", "\u0130\u03a3", "x\u00ad\u03a3"]
-    every = [chr(c) for c in range(0x110000) if 0xD800 > c or c > 0xDFFF]
-    compare(probe, [{"op": "lower", "text": "".join(every[i:i + 4096])} for i in range(0, len(every), 4096)]
-            + [{"op": "lower", "text": t} for t in sigma + [mutate(rng, rng.choice(sigma)) for _ in range(300)]], "str.lower")
 
 
 # --- 2b. events ----------------------------------------------------------------------------------
