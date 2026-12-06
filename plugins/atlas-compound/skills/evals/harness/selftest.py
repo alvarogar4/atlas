@@ -2870,11 +2870,13 @@ exit "${FAKE_EXIT:-0}"
 def judge_checks(tmp):
     """The optional judges: what each one is started with and what is left afterwards. Stand-ins, no model call."""
     argv = score.judge_command("codex", "P", Path("/w/answer"), "{}")
-    check((argv[:2], "--ephemeral" in argv, argv[argv.index("-s") + 1], argv[argv.index("-o") + 1], argv[-1]),
-          (["codex", "exec"], True, "read-only", "/w/answer", "P"), "the Codex judge keeps no session and may only read")
+    check((argv[:2], "--ephemeral" in argv, argv[argv.index("-s") + 1], argv[argv.index("-o") + 1], argv[-1], "--ignore-user-config" in argv,
+           "--ignore-rules" in argv), (["codex", "exec"], True, "read-only", "/w/answer", "P", True, True),
+          "the Codex judge keeps no session, may only read, and loads no config or rule file")
     argv = score.judge_command("sonnet", "P", Path("/w/answer"), '{"enabledPlugins":{}}')
-    check((argv[argv.index("--tools") + 1], "--strict-mcp-config" in argv, "--mcp-config" in argv, "--no-session-persistence" in argv, argv[argv.index("--settings") + 1]),
-          ("", True, False, True, '{"enabledPlugins":{}}'), "the Claude judge has no tool, no MCP server and keeps no session")
+    check((argv[argv.index("--tools") + 1], "--strict-mcp-config" in argv, "--mcp-config" in argv, "--no-session-persistence" in argv, argv[argv.index("--settings") + 1],
+           "--safe-mode" in argv), ("", True, False, True, '{"enabledPlugins":{}}', True),
+          "the Claude judge has no tool, no MCP server, keeps no session and runs in safe mode (no CLAUDE.md, skill, plugin or hook)")
     out = tmp / "judged"
     unpack(out)
     before = (out / "manifest.json").read_bytes()
@@ -2928,10 +2930,19 @@ printf '%s\\n' "$@" > "$JUDGE_LOG.claude"
 printf '%s' '""" + json.dumps(dict(result=vote)) + """'
 """)
     for name in ("codex", "claude"):
+        # The judges get no variable of the test: the shims carry their folders in their own text, and write down what they got.
+        text = (bin_dir / name).read_text().replace('"$JUDGE_LOG', f'"{log}').replace('"$JUDGE_OUT', f'"{out}')
+        (bin_dir / name).write_text(text.replace("#!/bin/sh\n", f"#!/bin/sh\nenv > '{log}.{name}-env'\n", 1))
         (bin_dir / name).chmod(0o755)
     work = run.work_dir(out)
-    with patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "JUDGE_LOG": str(log), "JUDGE_OUT": str(out)}):
+    gateway = {"ANTHROPIC_BASE_URL": "https://gateway.example.invalid", "OPENAI_BASE_URL": "https://gateway.example.invalid",
+               "CLAUDE_CODE_USE_BEDROCK": "1", "ANTHROPIC_MODEL": "other", "JUDGE_CANARY": "kestrel" + "4417"}
+    with patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", **gateway}):
         score.finish(out, cases=shared, workspace=WORKSPACE, judge=True)
+    for name in ("codex", "claude"):
+        seen_env = dict(line.split("=", 1) for line in Path(f"{log}.{name}-env").read_text().splitlines() if "=" in line)
+        check(([k for k in gateway if k in seen_env], "HOME" in seen_env, "PATH" in seen_env), ([], True, True),
+              f"the {name} judge gets no gateway, provider or other variable of yours, only where its sign-in and programs are")
     home, mode, held, config, cwd, files = Path(f"{log}.codex").read_text().splitlines()
     check((home, mode, held.split(), config, Path(cwd).parent, files), (str(work / "codexhome-judge"), "600", ["auth.json", "config.toml"], "0", work, "0"),
           "the Codex judge signs in from a copy of the credentials in a home of its own: no config, no plugin, an empty folder")

@@ -62,6 +62,22 @@ def agent_env(config, extra=None):
     return env
 
 
+# What a judge inherits of your environment: where it finds its sign-in and the network, nothing
+# that changes where the evidence goes (ANTHROPIC_BASE_URL, OPENAI_BASE_URL, a cloud provider
+# switch) or what the judge reads besides it.
+JUDGE_ENV = ("HOME", "USER", "LOGNAME", "PATH", "SHELL", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
+             "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "CLAUDE_CONFIG_DIR",
+             "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy",
+             "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS")
+
+
+def judge_env(config):
+    """The judges' environment: JUDGE_ENV from yours and the run's own empty config, no other variable."""
+    env = {k: v for k, v in os.environ.items() if k in JUDGE_ENV}
+    env["ATLAS_CONFIG"] = str(config)
+    return env
+
+
 def claude_settings(ids):
     """Settings for one Claude run: every installed id of the plugin under test, and any other
     plugin the run must not load, switched off; no memory carried from one trial to the next; telemetry

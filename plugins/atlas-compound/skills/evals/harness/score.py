@@ -26,7 +26,7 @@ import scorers
 import suite as suites
 import versions as vs
 import agents
-from agents import SHELL, TERMINAL, agent_env, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl, write_text
+from agents import SHELL, TERMINAL, artifact, claude_settings, evidence, load_json, now, parse, write_json, write_jsonl, write_text
 from versions import cc
 from scorers import med, pct
 
@@ -373,11 +373,15 @@ def judge_prompt(pair, case, manifest):
 
 
 def judge_command(judge, prompt, output, settings):
-    """One judge, with nothing but the evidence in its prompt: Codex keeps no session and may only
-    read; Claude Code gets no tool, no MCP server, no plugin and keeps no session."""
+    """One judge, with nothing but the evidence in its prompt: Codex keeps no session, may only
+    read, and loads no config, rule or instruction file (its home holds the sign-in alone); Claude
+    Code runs in safe mode (no CLAUDE.md, skill, plugin, hook, MCP server, custom agent or output
+    style; the sign-in works as usual), gets no tool and keeps no session. Both run with
+    agents.judge_env, so no gateway or provider variable of yours sends the evidence elsewhere."""
     if judge == "codex":
-        return ["codex", "exec", "--ephemeral", "-s", "read-only", "--skip-git-repo-check", "-o", str(output), prompt]
-    return ["claude", "-p", prompt, "--model", "sonnet", "--output-format", "json", "--tools", "", "--strict-mcp-config",
+        return ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check",
+                "-o", str(output), prompt]
+    return ["claude", "-p", prompt, "--model", "sonnet", "--safe-mode", "--output-format", "json", "--tools", "", "--strict-mcp-config",
             "--settings", settings, "--no-session-persistence"]
 
 
@@ -424,7 +428,7 @@ def judges(out, manifest, cases, rows):
         source = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
         harness.prepare_codex(source, journal.work / "codexhome-judge", [], bare=True)
         (journal.work / "atlas.env").write_text("")
-        env = agent_env(journal.work / "atlas.env")
+        env = agents.judge_env(journal.work / "atlas.env")
         settings = claude_settings(sorted({*vs.inventory(), *manifest.get("disabled", [])}))  # every plugin off
         for x, y in combinations(manifest["versions"], 2):
             votes = {name: Counter() for name in ("codex", "sonnet")}
