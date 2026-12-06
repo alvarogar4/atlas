@@ -56,25 +56,17 @@ In the checkout, read its `CLAUDE.md` or `AGENTS.md` and `CONTRIBUTING.md` (layo
 
 ### 4. Identify the target
 
-Take the first that fits. The order runs from the most specific component to the most general, because a fix in a general place loads into every session and still misses the component that misbehaved.
+Take the first that fits, most specific first: a fix in a general place loads into every session and still misses the component that misbehaved.
 
-1. **A skill** that was loaded (the entry's observed workflows) or that the issue names. Read its `SKILL.md` and the file the behavior came from. The file that asks for the behavior, or leaves out what would prevent it, is the target: the workflow file the step lives in rather than the `SKILL.md` that routes to it. A pattern no skill covers, which will come up again, is a new skill in that plugin.
-2. **A command** that the user typed or the issue names: its file, when a step is wrong, missing or ambiguous.
-3. **An agent or a hook.** The agent's definition, when its instructions caused it. A rule that must hold on every call (a file that must never be written, a command that must always be validated) is better as a hook than as more instructions. A hook runs code on the user's machine, so propose it as a question.
-4. **A new component**, when none owns the behavior: a skill for a way of working, a command for a fixed sequence the user starts, an agent only when a workflow step would call it by name. First check that nothing similar exists: `grep -rn "<a phrase that describes the behavior>" <repository> --include='*.md' | head -20`.
-5. **The instruction file**, last: only when no skill, command, agent or hook was involved, the problem shows up in every kind of task in that repository, and no more specific component could hold the fix. It holds facts about the repository (layout, runtime and tools, conventions for every change), never a coding standard, a workflow step or tool guidance.
+1. **A skill** that was loaded (the entry's observed workflows) or that the issue names. The target is the file that asks for the behavior or leaves out what would prevent it: the workflow file the step lives in rather than the `SKILL.md` that routes to it. A recurring pattern no skill covers is a new skill in that plugin.
+2. **A command** that the user typed or the issue names, when a step is wrong, missing or ambiguous.
+3. **An agent or a hook.** The agent's definition, when its instructions caused it. A rule that must hold on every call (a file never written, a command always validated) is better as a hook than as more instructions. A hook runs code on the user's machine: propose it as a question.
+4. **A new component**, when none owns the behavior: a skill for a way of working, a command for a fixed sequence the user starts, an agent only when a workflow step would call it by name. First check that nothing similar exists (`grep -rn "<a phrase for the behavior>" <repository> --include='*.md'`).
+5. **The instruction file**, last: only when no component was involved, the problem shows up in every kind of task in that repository, and nothing more specific could hold the fix. It holds facts about the repository (layout, runtime, conventions for every change), never a coding standard, a workflow step or tool guidance.
 
-| Component | In a plugin | In a repository's own files |
-| --- | --- | --- |
-| Skill | `skills/<name>/SKILL.md`, with `workflows/`, `reference/`, `templates/`, `tools/` | `.claude/skills/<name>/SKILL.md` |
-| Command | `commands/<name>.md` | `.claude/commands/<name>.md` |
-| Agent | `agents/<name>.md`, or the skill's `agents/` folder | `.claude/agents/<name>.md` |
-| Hook | `hooks/hooks.json`, or the file the `hooks` field of `.claude-plugin/plugin.json` names, and the script it starts | the repository's settings |
-| Instruction file | none | `CLAUDE.md` or `AGENTS.md` at the root |
+Follow the repository's own layout (a plugin keeps skills in `skills/<name>/`, which may hold an `agents/` folder, and hooks in `hooks/hooks.json` or the file the `hooks` field of `.claude-plugin/plugin.json` names). Check that a file to change exists, and search for the same instruction elsewhere (`grep -rn "<the instruction's key phrase>" <repository>`): every copy is part of the target.
 
-The repository's own layout wins over this table. Check that a file to update or remove exists (`ls <path>`) and that a new file's folder does, and search for the same instruction elsewhere (`grep -rn "<the instruction's key phrase>" <repository>`): every copy is part of the target.
-
-A fix that belongs in another repository is not made here: say where it belongs and offer to file feedback there. That is the case for a plugin's feedback whose fix is specific to one project that uses it, and for a repository's feedback whose cause is in a plugin it uses.
+A fix that belongs in another repository is not made here: say where it belongs and offer to file feedback there. That covers a plugin's feedback whose fix is specific to one project that uses it, and a repository's feedback whose cause is in a plugin it uses.
 
 Show the user, for each item:
 
@@ -115,12 +107,11 @@ Read what the branch already changed (`git -C "$work" log -p "origin/$base..HEAD
 
 Only inside the worktree:
 
-1. **Read the target whole**, and keep its structure and style.
-2. **Remove the cause.** For "stop doing X", delete or rewrite the lines that produce X. Do not add a "do not X" beside them.
-3. **Fix it everywhere.** Search for the same instruction or pattern in other skills, commands, agents and reference files (`grep -rn "<pattern>" "$work"`), fix every copy, and list those files in the pull request.
-4. **Keep the private half out.** No quote, name, path or example from the entry goes into the change. Invent a neutral example when one is needed.
-5. **Bump the version.** Raise the patch version (`1.4.2` → `1.4.3`) of each plugin the change touches, once per pull request, usually in `.claude-plugin/plugin.json`: an installed plugin updates only when its version changes. Follow the repository's rules when they say otherwise.
-6. **Run the repository's checks** that stay on this computer. A failing check is fixed before anything is pushed, or the item stops and is reported as failed. A check that would upload or publish anything (results sent to a service, a release, a deploy, a package) is not run: list it, with its command, in the report.
+1. **Remove the cause.** For "stop doing X", delete or rewrite the lines that produce X. Do not add a "do not X" beside them.
+2. **Fix it everywhere.** Search for the same instruction or pattern in other skills, commands, agents and reference files (`grep -rn "<pattern>" "$work"`) and fix every copy.
+3. **Keep the private half out.** No quote, name, path or example from the entry goes into the change. Invent a neutral example when one is needed.
+4. **Bump the version.** Raise the patch version (`1.4.2` → `1.4.3`) of each plugin the change touches, once per pull request, usually in `.claude-plugin/plugin.json`: an installed plugin updates only when its version changes. Follow the repository's rules when they say otherwise.
+5. **Run the repository's checks** that stay on this computer. A failing check is fixed before anything is pushed, or the item stops and is reported as failed. A check that would upload or publish anything (results sent to a service, a release, a deploy, a package) is not run: list it, with its command, in the report.
 
 ### 7. Check the texts, push and open the pull request
 
@@ -154,12 +145,10 @@ Repeat `--entry` for every entry the pull request fixes. For an item with no ent
 | `pushed:` | Run `pr` |
 | `opened:` with the link | Step 8 |
 | `NOT PUSHED:` or `NOT OPENED:` with a list under `blocked` | Rewrite the commits (`git commit --amend`, or a new branch from `origin/$base` with the clean change: every commit is sent) or the title and body, and run it again. No flag lets an item through: for a false alarm the change needs, show the user the line and ask how to word it. **Stop and wait.** |
-| `NOT PUSHED: waiting for the user's OK` | The repository is not private, or its visibility could not be read. Run the same `pr` command with `--preview`: it checks and prints the title and body with their code, and opens nothing. Show the user what both printed: the repository, the branch, each commit's full message and the lines it adds, the files, the identity the commits carry, and the pull request's title and body. **Stop and wait.** After their OK to all of it, run `push` with `--public-ok <code>` (the code `push` printed), then `pr` without `--preview` and with `--public-ok <code>` (the preview's code). After any change the tool prints a new code: show it again |
+| `NOT PUSHED: waiting for the user's OK` | The repository is not private, or its visibility could not be read. Run the same `pr` command with `--preview`: it checks and prints the title and body with their code and opens nothing. Show the user what both printed (the repository, the branch, each commit's full message and added lines, the files, the commits' identity, the pull request's title and body). **Stop and wait.** After their OK to all of it, run `push` with `--public-ok <code>` (its own code), then `pr` without `--preview` and with `--public-ok <code>` (the preview's code). Any change gets a new code: show it again |
 | `NOT OPENED: waiting for the user's OK` alone | The commits are pushed. Show the title and the body. **Stop and wait.** Then run `pr` with the code it printed |
 | `NOT OPENED:` saying the pull request may exist (`gh` timed out, answered with no link, or the run was interrupted) | Look for it by its branch first: `gh pr list -R <owner/name> --head <branch> --state all --json number,url,state`. One there: step 8 with its link. None: run `pr` again |
 | Any other `NOT PUSHED:` or `NOT OPENED:` | Nothing was sent by that command. Report the reason and keep the worktree |
-
-The pull request goes against the default branch, and nobody merges it but the user.
 
 ### 8. Record and clean up
 
