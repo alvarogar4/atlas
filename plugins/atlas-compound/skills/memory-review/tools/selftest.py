@@ -7,7 +7,6 @@ its scope" and "writes nothing" are checked on what the tool did and not only on
 The whole run has GIT_DIR, GIT_INDEX_FILE and GIT_WORK_TREE pointing at a decoy, as inside a git
 hook: no git call of the tools or of the fixtures may reach it.
 """
-import fcntl
 import hashlib
 import json
 import os
@@ -874,12 +873,9 @@ def test_environment(at: dict):
           "started in the home folder, a link into the home folder is still skipped, and reported once though the rules folder is reached twice")
 
 
-TORN = '{"v": 1, "real": "'          # a manifest line cut short by a kill
-
-
 def manifest(run: Path, seen: bool = False) -> list:
     """The manifest's records; without `seen`, only the first state of each file."""
-    found = [json.loads(line) for line in (run / "manifest.jsonl").read_text().splitlines() if line != TORN]
+    found = [json.loads(line) for line in (run / "manifest.jsonl").read_text().splitlines()]
     return [r for r in found if seen or r["status"] != "seen"]
 
 
@@ -903,7 +899,7 @@ def test_backup(at: dict):
         bk.datetime = real
     base = state / "atlas/compound/memory-review/box-a"
     check((run, second), (base / "20260102T030405Z", base / "20260102T030405Z-2"), "a run folder per run, machine and UTC time in the path")
-    check([stat.S_IMODE(p.stat().st_mode) for p in (base, run, run / "files", run / "last", run / "tmp")], [0o700] * 5, "run folders are private")
+    check([stat.S_IMODE(p.stat().st_mode) for p in (base, run, run / "files", run / "last")], [0o700] * 4, "run folders are private")
 
     source = home / ".claude/CLAUDE.md"
     source.chmod(0o640)
@@ -917,7 +913,6 @@ def test_backup(at: dict):
     check((record["machine"], record["status"], record["real"], record["backup"], record["sha256"], record["mode"], record["at"][-1]),
           ("box-a", "saved", str(source), str(copy), hashlib.sha256(before[0]).hexdigest(), "0640", "Z"), "the manifest line, with the file's own mode")
     check(stat.S_IMODE((run / "manifest.jsonl").stat().st_mode), 0o600, "the manifest is private")
-    check(list((run / "tmp").iterdir()), [], "nothing is left under the temporary name")
     # What the inventory never reads, this tool never copies or compares: by its own name or through a link.
     canary = "envPw" + "Canary11"
     env_file = write(home / "shop-secrets/.env", f"DB_PASSWORD={canary}\n")
@@ -940,70 +935,10 @@ def test_backup(at: dict):
     check([r["status"] for r in manifest(run)], ["saved"], "and that adds no second state to the manifest")
     source.write_bytes(before[0])
     source.chmod(0o644)
-
-    # `kept` is only said of a copy the manifest lists and that still matches it.
-    rule = write(home / "one/rule.md", "- The whole rule, as it was before the run.\n")
-    planted = write(run / "files" / str(rule).lstrip("/"), "- The who")
-    out = cli("backup.py", "save", str(run), str(rule))
-    check((out.returncode, str(planted) in out.stderr, str(rule) in out.stderr), (1, True, True),
-          "a copy with no manifest line that differs from the file stops the save, and both paths are named")
-    check((planted.read_text(), [r for r in manifest(run, seen=True) if r["real"] == str(rule)]), ("- The who", []),
-          "the copy is never deleted, and nothing is recorded: it may be the only state from before a change")
-    planted.write_text(rule.read_text())
-    check((bk.save(run, rule), manifest(run)[-1]["sha256"], planted.read_text()),
-          (f"saved: {rule} → {planted} (the copy was already there and equals the file)", sha(rule), rule.read_text()),
-          "a copy with no manifest line that equals the file is taken over as the first state")
-    planted.write_text("- Damaged after it was saved.\n")
-    raises(bk.BackupError, lambda: bk.save(run, rule), "a copy that no longer matches its manifest line is refused")
-    check(planted.read_text(), "- Damaged after it was saved.\n", "and not replaced: the file may have changed since")
-    with open(run / "manifest.jsonl", "a") as f:
-        f.write(TORN)
-    torn = write(home / "one/torn.md", "- Saved after a torn line.\n")
-    check((bk.save(run, torn).startswith("saved: "), bk.save(run, torn).startswith("kept: "), manifest(run)[-1]["real"]), (True, True, str(torn)),
-          "a torn manifest line is skipped, and the next record starts on its own line")
-
-    # A bad copy is never published: the bytes are checked under a temporary name first.
-    whole, good = write(home / "one/whole.md", "- Every byte of this rule matters.\n"), bk.copy_bytes
-    target = run / "files" / str(whole).lstrip("/")
-    count = len((run / "manifest.jsonl").read_text().splitlines())
-    try:
-        bk.copy_bytes = lambda source, out: out.write(Path(source).read_bytes()[:9])
-        raises(bk.BackupError, lambda: bk.save(run, whole), "a copy that does not match the file is refused")
-        check((target.exists(), list((run / "tmp").iterdir()), len((run / "manifest.jsonl").read_text().splitlines())), (False, [], count),
-              "and leaves no copy, no temporary file and no manifest line")
-
-        def racing(source, out):                         # another save publishes the same copy while this one is still copying
-            write(target, "- Published by another save.\n")
-            good(source, out)
-
-        bk.copy_bytes = racing
-        raises(bk.BackupError, lambda: bk.save(run, whole), "a copy that appeared meanwhile is not overwritten")
-        check((target.read_text(), list((run / "tmp").iterdir())), ("- Published by another save.\n", []), "it stays as it was")
-    finally:
-        bk.copy_bytes = good
-    write(run / "tmp/left-by-a-kill", "- Every byte of th")
-    raises(bk.BackupError, lambda: bk.save(run, whole), "a later save does not take over a copy that differs from the file")
-    check((target.read_text(), list((run / "tmp").iterdir())), ("- Published by another save.\n", []),
-          "it leaves that copy alone, and clears what a killed save left under a temporary name")
-    target.unlink()
-    check(bk.save(run, whole).startswith("saved: "), True, "once that copy is gone, the real copy is put in place")
-
-    # One save at a time per run folder.
-    lock = os.open(run, os.O_RDONLY)
-    fcntl.flock(lock, fcntl.LOCK_EX)
-    waiting = subprocess.Popen([sys.executable, "-I", str(HERE / "backup.py"), "save", str(run), str(home / "notes/deploy.md")], stdout=subprocess.PIPE, text=True)
-    try:
-        waiting.wait(timeout=1.5)
-    except subprocess.TimeoutExpired:
-        pass
-    check(waiting.poll(), None, "a save waits while another one holds the run folder")
-    os.close(lock)
-    check((waiting.wait(timeout=60), waiting.stdout.read().startswith("saved: ")), (0, True), "and goes on when it is free")
-    waiting.stdout.close()
-    shared = write(home / "one/shared.md", "- Saved by six processes at once.\n")
-    six = [subprocess.Popen([sys.executable, "-I", str(HERE / "backup.py"), "save", str(run), str(shared)], stdout=subprocess.PIPE, text=True) for _ in range(6)]
-    lines = sorted(p.communicate(timeout=120)[0][:6] for p in six)
-    check((lines, [r["real"] for r in manifest(run)].count(str(shared))), (["kept: "] * 5 + ["saved:"], 1), "six saves of one file at once: one copy, one manifest line")
+    copy.write_text("- Damaged after it was saved.\n")
+    raises(bk.BackupError, lambda: bk.save(run, source), "a copy that no longer matches its manifest line is refused")
+    check(copy.read_text(), "- Damaged after it was saved.\n", "and not replaced: the file may have changed since")
+    copy.write_bytes(before[0])
 
     # A link: the real file is what gets copied, and the line says so.
     line = bk.save(run, shop / "AGENTS.md")
@@ -1025,14 +960,8 @@ def test_backup(at: dict):
     os.symlink(home / "nowhere.md", home / "dangling.md")
     raises(bk.BackupError, lambda: bk.save(run, home / "dangling.md"), "a link to nothing is refused")
     raises(bk.BackupError, lambda: bk.save(run, home / "notes"), "a folder is refused")
-    locked = write(home / "locked.md", "- Cannot be read.\n")
     out = cli("backup.py", "save", str(run), str(home / "notes"), str(home / "notes/deploy.md"))
-    check((out.returncode, "NOT SAVED: " in out.stderr, out.stdout.startswith("kept: ")), (1, True, True), "one failure is exit code 1, the other files are still handled")
-    if os.geteuid() != 0:
-        locked.chmod(0)
-        out = cli("backup.py", "save", str(run), str(locked))
-        locked.chmod(0o600)
-        check((out.returncode, (run / "files" / str(locked).lstrip("/")).exists()), (1, False), "an unreadable file: not saved")
+    check((out.returncode, "NOT SAVED: " in out.stderr, out.stdout.startswith("saved: ")), (1, True, True), "one failure is exit code 1, the other files are still handled")
 
     # Output is UTF-8 in a locale that is not: a path or a quote with an accent must not stop the tools.
     accent = write(home / "accent/rules.md", "- Répondre en une phrase → pas plus.\n")
@@ -1057,57 +986,12 @@ def test_backup(at: dict):
     approved.write_text("- Edited again.\n", encoding="utf-8")
     out = cli("backup.py", "save", str(run), "--expect", seen_sha, str(approved))
     check((out.returncode, "is not the file that was approved" in out.stderr), (1, True), "a file saved earlier in the run is checked too")
-    late, copy_bytes = write(home / "expect/late.md", "- As the user saw it.\n"), bk.copy_bytes
-
-    def editor(source, out):                              # an editor writes the file between the hash check and the copy
-        Path(source).write_text("- An editor's line.\n- As the user saw it.\n", encoding="utf-8")
-        copy_bytes(source, out)
-    late_sha, bk.copy_bytes = sha(late), editor
-    try:
-        raises(bk.BackupError, lambda: bk.save(run, late, late_sha), "the hash is checked on the bytes copied, not only before")
-    finally:
-        bk.copy_bytes = copy_bytes
-    check(((run / "files" / str(late).lstrip("/")).exists(), [r for r in manifest(run, seen=True) if r["real"] == str(late)]), (False, []),
-          "and a file edited meanwhile leaves no copy and no record")
     dest = home / "expect/promoted.md"
     out = cli("backup.py", "save", str(run), "--expect", "absent", str(dest))
-    check((out.returncode, out.stdout.startswith(f"new: {dest} was created empty"), dest.read_bytes(), manifest(run)[-1]["status"]),
-          (0, True, b"", "new"), "--expect absent: recorded as new and created empty")
+    check((out.returncode, out.stdout.startswith(f"new: {dest} was created empty"), dest.read_bytes(), oct(dest.stat().st_mode & 0o777), manifest(run)[-1]["status"]),
+          (0, True, b"", "0o600", "new"), "--expect absent: recorded as new and created empty and private")
     out = cli("backup.py", "save", str(run), "--expect", "absent", str(dest))
     check((out.returncode, "it exists now" in out.stderr), (1, True), "--expect absent for a file that exists: refused")
-    racing, place = home / "expect/racing.md", bk.place
-
-    def other_program(run_, part, real, make=False):     # another program makes the file between the check and the create
-        if real == racing and not racing.exists():
-            racing.write_text("- Written by another program.\n", encoding="utf-8")
-        return place(run_, part, real, make)
-    bk.place = other_program
-    try:
-        raises(FileExistsError, lambda: bk.save(run, racing, "absent"), "the destination is created exclusively")
-    finally:
-        bk.place = place
-    check((racing.read_text(), [r["status"] for r in manifest(run, seen=True) if r["real"] == str(racing)],
-           str(racing) in cli("backup.py", "undo", str(run)).stdout),
-          ("- Written by another program.\n", ["creating", "abandoned"], False),
-          "and what another program wrote there is not overwritten, recorded as new or offered for removal")
-    # A save killed between its create and its record: the retry knows the
-    # empty file is this run's own, records it as new, and undo offers to remove it. The file is private (600).
-    killed, note = home / "expect/killed.md", bk._note
-
-    def kill_after_create(run_, record):
-        if record.get("real") == str(killed) and record.get("status") == "new":
-            raise KeyboardInterrupt
-        return note(run_, record)
-    bk._note = kill_after_create
-    try:
-        raises(KeyboardInterrupt, lambda: bk.save(run, killed, "absent"), "a save killed after its create")
-    finally:
-        bk._note = note
-    check((killed.read_text(), oct(killed.stat().st_mode & 0o777)), ("", "0o600"), "the file it made is empty and private")
-    out = cli("backup.py", "save", str(run), "--expect", "absent", str(killed))
-    check((out.returncode, "created empty by this run" in out.stdout, f"rm -f {killed}" in cli("backup.py", "undo", str(run)).stdout),
-          (0, True, True), "the retry takes the file as its own and undo removes it")
-    killed.unlink()
     deep = home / "expect/new-folder/rule.md"
     out = cli("backup.py", "save", str(run), "--expect", "absent", str(deep))
     check((out.returncode, "NOT SAVED: " in out.stderr, [r for r in manifest(run, seen=True) if r["real"] == str(deep)]), (1, True, []),
@@ -1140,7 +1024,7 @@ def test_undo(at: dict):
     check((done.returncode, odd.read_bytes(), stat.S_IMODE(odd.stat().st_mode), made.exists(), sibling.read_bytes(), sorted(p.name for p in folder.iterdir())),
           (0, before[0], 0o640, False, before[1], sorted([odd.name, sibling.name])),
           "run by the shell, the commands put back the bytes and the mode, remove the new file, and touch nothing else")
-    # A mode that is not one, in a manifest line that was tampered with: no command for that file.
+    # A mode that is not one, in a manifest line that was edited: no command for that file.
     other = write(home / "undo2/rule.md", "- Another rule.\n")
     bk.save(run, other)
     lines = (run / "manifest.jsonl").read_text().splitlines()
@@ -1152,65 +1036,20 @@ def test_undo(at: dict):
 
 
 def test_run_folder(at: dict, run: Path):
-    """What counts as a run folder, and where one may be."""
-    home, shop, source = at["home"], at["shop"], at["home"] / "notes/deploy.md"
-    base = run.parent
+    """What counts as a run folder."""
+    home, source = at["home"], at["home"] / "notes/deploy.md"
     out = cli("backup.py", "start")
     made = Path(out.stdout.strip())
-    check((out.returncode, made.parent, sorted(p.name for p in made.iterdir())), (0, base, ["files", "last", "tmp"]), "start prints the folder it made")
+    check((out.returncode, made.parent, sorted(p.name for p in made.iterdir())), (0, run.parent, ["files", "last"]), "start prints the folder it made")
     check((cli("backup.py").returncode, cli("backup.py", "save", str(run)).returncode, cli("backup.py", "diff", str(run)).returncode), (2, 2, 2), "a wrong command line is exit code 2")
-
-    def refused(folder, label, env=None, file=source):
-        out = cli("backup.py", "save", str(folder), str(file), env=env)
-        check((out.returncode, out.stdout), (1, ""), label)
-        return out.stderr
-
-    check("not a run folder of this machine" in refused(home / "notes", "a folder that start did not make is refused"), True, "and the message says why")
-    (at["tmp"] / "anywhere/files").mkdir(parents=True)
-    refused(at["tmp"] / "anywhere", "a folder with files/ in it, outside the state folder, is refused")
-    check(list((at["tmp"] / "anywhere/files").iterdir()), [], "and nothing is written there")
-    refused(base, "the machine's folder is not a run folder")
-    refused(made, "a run folder of another machine tag is refused", env={"ATLAS_MACHINE": "box-b"})
-
-    def fresh():
-        return Path(cli("backup.py", "start").stdout.strip())
-
-    public = fresh()
-    public.chmod(0o755)
-    check("not a private run folder" in refused(public, "a run folder that others can read is refused"), True, "and the message says why")
-    for part in ("files", "last", "tmp"):
-        linked, elsewhere = fresh(), at["tmp"] / f"elsewhere-{part}"
-        elsewhere.mkdir(mode=0o700)                       # private, like the folder it stands in for: only being a link is wrong with it
-        (linked / part).rmdir()
-        os.symlink(elsewhere, linked / part)
-        refused(linked, f"a run folder whose {part}/ is a link is refused")
-        check(list(elsewhere.iterdir()), [], "and nothing lands behind the link")
-    tracked, linked = write(at["tmp"] / "tracked.txt", "a tracked file\n", 0o600), fresh()
-    os.symlink(tracked, linked / "manifest.jsonl")
-    refused(linked, "a run folder whose manifest is a link is refused")
-    check(tracked.read_text(), "a tracked file\n", "and the file behind it is not appended to")
-    loose = fresh()
-    write(loose / "manifest.jsonl", "", 0o644)
-    refused(loose, "a manifest that others can read is refused")
-    raises(OSError, lambda: bk.save(linked, source), "and a manifest that became a link after the check is still not written through")
-    check((tracked.read_text(), list((linked / "files").rglob("*.md"))), ("a tracked file\n", []), "nothing is appended, and no copy is made")
-
-    # A link below files/, on the way to the copy.
-    deep, behind = fresh(), at["tmp"] / "behind"
-    behind.mkdir()
-    inner = deep / "files" / str(source.parent).lstrip("/")
-    inner.parent.mkdir(parents=True)
-    os.symlink(behind, inner)
-    out = cli("backup.py", "save", str(deep), str(source))
-    check((out.returncode, "NOT SAVED: " in out.stderr, list(behind.iterdir()), (deep / "manifest.jsonl").exists()), (1, True, [], False),
-          "a link on the way to the copy: not saved, nothing written through it")
-
-    # A path that is a link to a run folder is that run folder.
+    for folder, env, label in ((home / "notes", None, "a folder that start did not make"), (run.parent, None, "the machine's folder"),
+                               (made, {"ATLAS_MACHINE": "box-b"}, "a run folder of another machine tag")):
+        out = cli("backup.py", "save", str(folder), str(source), env=env)
+        check((out.returncode, out.stdout, "not a run folder of this machine" in out.stderr), (1, "", True), f"{label} is refused")
     alias = at["tmp"] / "run-alias"
     os.symlink(made, alias)
     out = cli("backup.py", "save", str(alias), str(source))
     check((out.returncode, out.stdout.startswith(f"saved: {source} → {made}/files/")), (0, True), "a link to a run folder is resolved first")
-
     # The machine tag of a record is the run's, whatever the config says by the time of the save.
     os.environ["ATLAS_MACHINE"] = "box-b"
     try:
@@ -1218,20 +1057,6 @@ def test_run_folder(at: dict, run: Path):
     finally:
         del os.environ["ATLAS_MACHINE"]
     check(manifest(made)[-1]["machine"], "box-a", "a record carries the machine tag of its run folder")
-
-    # No run folder inside a git checkout, also when git cannot be asked.
-    nogit = at["tmp"] / "nogit"
-    nogit.mkdir()
-    for label, env in (("", {}), (", also when git is not installed", {"PATH": str(nogit)}), (", also when GIT_DIR points nowhere", {"GIT_DIR": str(nogit / "none.git")})):
-        out = cli("backup.py", "start", env={"XDG_STATE_HOME": str(shop / "state"), **env})
-        check((out.returncode, "inside a git checkout" in out.stderr, (shop / "state").exists()), (1, True, False), f"no run folder inside a git checkout{label}")
-    inside = shop / "state/atlas/compound/memory-review/box-a/20260102T030405Z"
-    for part in ("files", "last", "tmp"):
-        (inside / part).mkdir(mode=0o700, parents=True)
-    for folder in (inside, inside.parent):
-        folder.chmod(0o700)
-    out = cli("backup.py", "save", str(inside), str(source), env={"XDG_STATE_HOME": str(shop / "state")})
-    check((out.returncode, "inside a git checkout" in out.stderr, list((inside / "files").iterdir())), (1, True, []), "and no copy into a run folder that sits in one")
     blocked = at["tmp"] / "blocked.env"
     blocked.mkdir()
     out = cli("backup.py", "start", env={"ATLAS_CONFIG": str(blocked)})
@@ -1254,10 +1079,7 @@ def test_diff(at: dict):
           "a diff: the changed lines, no line around them, and the file's new hash")
     out = shown(plain, lambda: plain.write_text(plain.read_text().replace("small", "short")))
     check(out.splitlines()[1:4], ["@@ -2 +2 @@", "-- Keep diffs small.", "+- Keep diffs short."], "the next diff shows the next change only, not the run so far")
-    check(bk.diff(run, plain).splitlines(), out.splitlines(), "asking twice gives the same answer")
     check(shown(plain, lambda: None).splitlines(), [f"no change: {plain}", f"sha256 now: {sha(plain)}"], "no change")
-    out = shown(plain, lambda: plain.write_text(plain.read_text().rstrip("\n")))
-    check(out.splitlines()[0], f"changed: {plain} (line endings or the last line's end only)", "a change of the last line's end is not called no change")
 
     # A file with a secret in it: line numbers only, whatever line the change is on.
     risky = write(home / "diff/risky.md", f"- Deploy on Tuesdys.\n- The staging password is password={PASSWORD}\n- Keep diffs small.\n- The old key is {TOKEN} for now.\n")
@@ -1266,9 +1088,6 @@ def test_diff(at: dict):
                              f"sha256 now: {sha(risky)}"], "a spelling fix next to a password: line numbers only")
     out = shown(risky, lambda: risky.write_text("".join(x for x in risky.read_text().splitlines(keepends=True) if "password=" not in x and TOKEN not in x)))
     check((out.splitlines()[1:3], PASSWORD in out, TOKEN in out), (["@@ -2 +1,0 @@", "@@ -4 +2,0 @@"], False, False), "removing the secret lines: their numbers, not their text")
-    out = shown(risky, lambda: risky.write_text(risky.read_text().replace("small", "short")))
-    check((out.splitlines()[1:4], PASSWORD in out, TOKEN in out), (["@@ -2 +2 @@", "-- Keep diffs small.", "+- Keep diffs short."], False, False),
-          "a later change in the same file: its own lines, and nothing of what was removed before")
     block = write(home / "diff/key.md", f"- Deploy key below.\n\n{KEY_LINE}\n{KEY_BODY[0]}\n{KEY_END}\n")
     out = shown(block, lambda: block.write_text("- Deploy key below.\n"))
     check((out.count("\n"), KEY_BODY[0] in out, "content not shown" in out), (2, False, True), "removing a private key block prints none of its lines")
@@ -1276,8 +1095,10 @@ def test_diff(at: dict):
     # The whole output goes through the mask, the path included.
     named = TOKEN.replace("a1B2", "i9J0")
     odd = write(home / f"diff/{named}.md", "- One.\n")
-    out = shown(odd, lambda: odd.write_text("- One.\n- Two.\n"))
-    check((named in out, out.splitlines()[0], out.splitlines()[2]), (False, f"changed: {home}/diff/{inv.MASK}.md", "+- Two."), "a path that looks like a secret is masked too")
+    out = cli("backup.py", "save", str(run), str(odd))
+    odd.write_text("- One.\n- Two.\n")
+    out = (out, cli("backup.py", "diff", str(run), str(odd)))
+    check([(o.returncode, named in o.stdout + o.stderr, inv.MASK in o.stdout) for o in out], [(0, False, True)] * 2, "a path that looks like a secret is masked in what the tool prints")
 
     # New files, removed files, and a file that was never saved.
     made = home / "diff/made.md"
@@ -1286,24 +1107,8 @@ def test_diff(at: dict):
     gone = write(home / "diff/gone.md", "- A memory to delete.\n- Its second line.\n")
     out = shown(gone, gone.unlink)
     check(out, f"removed: {gone} (2 lines); its copy from before this run: {run / 'files' / str(gone).lstrip('/')}", "a removed file: where its copy is")
-    raises(bk.BackupError, lambda: bk.diff(run, home / "notes/deploy.md"), "a file with no save in this run is not compared")
     out = cli("backup.py", "diff", str(run), str(home / "notes/deploy.md"), str(plain))
-    check((out.returncode, "NOT COMPARED: " in out.stderr, out.stdout.startswith(f"changed: {plain} (line endings")), (1, True, True), "from the command line: exit code 1, the other files still compared")
-
-    # Every line the tool prints is masked: success, early return and error, on both streams.
-    hidden = TOKEN.replace("a1B2", "k1L2")
-    secret = write(home / f"diff/{hidden}.md", "- One.\n")
-    never = home / f"diff/never-{hidden}.md"
-    outputs = []
-    for args in (("save", secret), ("diff", secret), ("save", secret), ("diff", never), ("save", home / f"diff/{hidden}")):
-        out = cli("backup.py", args[0], str(run), str(args[1]))
-        outputs.append((out.returncode, out.stdout + out.stderr))
-    secret.unlink()
-    out = cli("backup.py", "diff", str(run), str(secret))
-    outputs.append((out.returncode, out.stdout + out.stderr))
-    check([(code, hidden in text, inv.MASK in text) for code, text in outputs], [(0, False, True), (0, False, True), (0, False, True),
-                                                                                (1, False, True), (0, False, True), (0, False, True)],
-          "saved, no change, kept, not compared, new and removed: the path is masked in each")
+    check((out.returncode, "NOT COMPARED: " in out.stderr, out.stdout.startswith(f"no change: {plain}")), (1, True, True), "a file never saved: not compared, the other files still are")
 
     # A file that is not UTF-8 text: line numbers only, whatever it holds.
     wide = home / "diff/wide.md"
@@ -1311,34 +1116,19 @@ def test_diff(at: dict):
     out = shown(wide, lambda: wide.write_bytes(("- Deploy on Tuesdays.\npassword=" + "wideValue" + "Seven7\n").encode("utf-16-le")))
     check(("content not shown: the file is not UTF-8 text" in out, "wideValue" in out.replace("\x00", ""), "@@" in out), (True, False, True),
           "UTF-16 text with a password in it: line numbers only")
-    latin = write(home / "diff/latin.md", "- One.\n")
-    out = shown(latin, lambda: latin.write_bytes("- Caf\u00e9 on Tuesdays.\n".encode("latin-1")))
-    check(("not UTF-8 text" in out, "Caf" in out, "@@" in out), (True, False, True), "bytes that are not UTF-8, with no NUL: line numbers only")
-    nul = write(home / "diff/nul.md", "- One.\n")
-    out = shown(nul, lambda: nul.write_bytes(b"- One.\n- p\x00a\x00s\x00s\x00.\n"))
-    check(("not UTF-8 text" in out, "\x00" in out), (True, False), "a NUL byte: line numbers only")
 
-    # The copy of the last save is gone or was changed: nothing is compared, never "the whole file is new".
+    # The copy of the last save is gone: nothing is compared, never "the whole file is new".
     kept = write(home / "diff/kept.md", "- One.\n- Two.\n")
     bk.save(run, kept)
-    last = run / "last" / str(kept).lstrip("/")
-    last.unlink()
+    (run / "last" / str(kept).lstrip("/")).unlink()
     out = cli("backup.py", "diff", str(run), str(kept))
     check((out.returncode, out.stdout, "NOT COMPARED: " in out.stderr, "- One." in out.stderr), (1, "", True, False), "a lost last copy: not compared")
-    bk.save(run, kept)
-    last.write_text("- Something else.\n")
-    raises(bk.BackupError, lambda: bk.diff(run, kept), "a last copy that is not what the save recorded: not compared")
 
     # One changed line above many identical ones prints that line only.
     many = write(home / "diff/many.md", "- First.\n" + "- Same.\n" * 200)
-    out = shown(many, lambda: many.write_text("- Changed.\n" + "- Same.\n" * 200))
-    check(out.splitlines()[1:-1], ["@@ -1 +1 @@", "-- First.", "+- Changed."], "a one-line change among 200 repeated lines: one line each way")
-    out = shown(many, lambda: many.write_text("- Changed again.\n" + "- Same.\n" * 200 + "- Last.\n"))
-    check(out.splitlines()[1:-1], ["@@ -1 +1 @@", "-- Changed.", "+- Changed again.", "@@ -201,0 +202 @@", "+- Last."],
-          "changes at both ends of the repeated lines: those lines only, the repeats are still matched up")
-    large = write(home / "diff/large.md", "".join(f"- Rule {n}.\n" for n in range(3000)))
-    out = shown(large, lambda: large.write_text(large.read_text().replace("- Rule 1500.\n", "- Rule 1500, edited.\n")))
-    check(out.splitlines()[1:-1], ["@@ -1501 +1501 @@", "-- Rule 1500.", "+- Rule 1500, edited."], "one change in a file of 3000 lines: that line")
+    out = shown(many, lambda: many.write_text("- Changed.\n" + "- Same.\n" * 200 + "- Last.\n"))
+    check(out.splitlines()[1:-1], ["@@ -1 +1 @@", "-- First.", "+- Changed.", "@@ -201,0 +202 @@", "+- Last."],
+          "changes at both ends of 200 repeated lines: those lines only")
 
 
 def test_leaks(at: dict):

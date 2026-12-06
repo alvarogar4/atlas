@@ -159,6 +159,6 @@ Without transcripts, the same question has two cheaper answers, and both are par
 - **The inventory finds no file**: say which scope it looked in, and ask where the agent's memory and instruction files are kept.
 - **A file could not be read, is not a regular file, or was refused**: the inventory says so. Tell the user, skip it, and list it in the report.
 - **`uv` is not installed**: stop and say that the tools need it. Do not start the tools another way.
-- **The backup folder is refused** (it would sit inside a git checkout, it is not a run folder that `start` made on this machine, or the config file cannot be read): show the message and make no change until the user fixes it.
+- **The backup folder is refused** (it is not a run folder that `start` made on this machine, or the config file cannot be read): show the message and make no change until the user fixes it.
 - **`NOT COMPARED:`** from `backup.py diff`: the file has no copy in this run, the copy of its last save is gone or was changed, or the file cannot be read. Say so, and do not show the change another way. Save the file again before its next change.
 - **The user stops in the middle**: report what was applied so far and where the copies are.
