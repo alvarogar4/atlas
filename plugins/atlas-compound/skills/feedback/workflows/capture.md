@@ -68,8 +68,8 @@ Then read the title and the body against every row of `{SKILL_DIR}/reference/pri
 Show the user the title, the body and the repository the dry run named. Then run the same command without `--dry-run`.
 
 - `saved:` with the issue link and the entry path: go to step 8.
-- `NOT SAVED: waiting for the user's OK`: the repository is not private, or its visibility could not be read. The entry is on disk as a draft. The tool printed the repository, the title and the body exactly as they would be sent, the entry's marker line included, and a code. Show it and ask whether it may be posted. **Stop and wait.** On yes, run `{TOOL} save --resume <entry> --public-ok <code>`.
-  - Another wording: write it to `<folder>/issue.md`, read it against `privacy.md`, then run `{TOOL} save --resume <entry> --title "<title>" --body-file <folder>/issue.md` with no code and no new dry run. A list under `blocked` leaves the draft unchanged: rewrite and run it again. Otherwise the draft takes the new text and the tool prints a new code: show the new title and body. **Stop and wait.** Only the code of the text the user approved posts anything.
+- `NOT SAVED: waiting for the user's OK`: the repository is not private, or its visibility could not be read. The entry is on disk as a draft, and the tool printed the repository, the title and the body exactly as they would be sent, and a code. Show it and ask whether it may be posted. **Stop and wait.** On yes, run `{TOOL} save --resume <entry> --public-ok <code>`.
+  - Another wording: write it to `<folder>/issue.md`, read it against `privacy.md`, then run `{TOOL} save --resume <entry> --title "<title>" --body-file <folder>/issue.md` with no code. On `blocked`, rewrite and run it again. Otherwise the draft takes the new text and the tool prints a new code: show the new title and body. **Stop and wait.** Only the code of the text the user approved posts.
   - No: leave the draft, or close it with `{TOOL} mark <entry> --dismissed --reason "<why>"`.
 - Any other `NOT SAVED:`: the first line of your answer says the feedback is not saved, with the tool's reason and what is left behind:
 
@@ -77,10 +77,7 @@ Show the user the title, the body and the repository the dry run named. Then run
 | --- | --- | --- |
 | The text holds what must not leave | Nothing | Rewrite, then step 6 again |
 | The entry could not be written | Nothing | Fix the folder the message names, then save again |
-| No GitHub remote, `gh` missing or logged out, the issue could not be created | A draft, with the issue text in it | `{TOOL} save --resume <entry>` once the cause is fixed |
-| `gh` timed out, or did not answer with a new issue's address | A draft, and perhaps an issue without its link | `{TOOL} save --resume <entry>` |
-| GitHub did not say whether an issue with this id exists | The draft, unchanged. No issue | `{TOOL} save --resume <entry>` once GitHub answers |
-| Interrupted, or the tool failed | What the message names | `{TOOL} save --resume <entry>` when it names a draft |
+| No GitHub remote, `gh` missing or logged out, the issue not created, `gh` timed out or gave no new issue's address, GitHub did not say whether the issue exists, an interruption, a tool failure | A draft with the issue text (perhaps also an issue without its link), or what the message names | `{TOOL} save --resume <entry>` once the cause is fixed |
 | An entry with this title was already written today | The earlier entry | `--resume` it when it is a draft. Another problem needs another title |
 
 Never run `save` again with the same texts to get past a failure: `--resume` looks for the issue by the entry's id before it creates one.
@@ -88,7 +85,7 @@ Never run `save` again with the same texts to get past a failure: `--resume` loo
 **Recovery is read-only.** Read issues freely (`gh issue view`, `gh issue list`), and never close or edit one on your own.
 
 - To close one, show the exact command, such as `gh issue close <number> -R <owner/name> --reason "not planned" --comment "Duplicate of #<n>"`, and ask. **Stop and wait.**
-- To change its text, never run `gh issue edit`. Write the text to a file and run `{TOOL} edit-issue --entry <entry> --issue <number> --body-file <file> [--title "<title>"]`. It checks the text (rewrite on `blocked`), prints what would be sent, and ends with `NOT EDITED: waiting for the user's OK` and a code. Show it. **Stop and wait.** On yes, run it again with `--public-ok <code>`: a file changed since then gets a new code and sends nothing. The tool keeps the entry's marker line and its copy of the text in step. To reword a draft's issue, link it first with `{TOOL} save --resume <entry>`.
+- To change its text, never run `gh issue edit`. Write the text to a file and run `{TOOL} edit-issue --entry <entry> --issue <number> --body-file <file> [--title "<title>"]`. It checks the text (rewrite on `blocked`), prints what would be sent, and ends with `NOT EDITED: waiting for the user's OK` and a code. Show it. **Stop and wait.** On yes, run it again with `--public-ok <code>`: a file changed since then gets a new code and sends nothing. To reword a draft's issue, link it first with `{TOOL} save --resume <entry>`.
 
 When you leave a draft for later, remove the temporary folder (`rm -r <folder>`): the draft holds both texts. Keep the folder while the user may still answer, and when nothing was written, since it then holds the only copy: give the user its path.
 

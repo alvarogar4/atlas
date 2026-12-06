@@ -1,6 +1,6 @@
 # What may leave the computer
 
-An issue or a pull request can be read by anyone when the repository is public, and by a whole team when it is private. The entry is read by the user alone. It sits in the checkout's `.compound/.local/`, which its own `.gitignore` keeps out of Git and which is in no plugin folder (for a repository that is one plugin, in `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/`), with credentials replaced by `[redacted]`. So the issue describes the pattern and the entry keeps the case.
+Issues and pull requests can be read by anyone in a public repository and by the whole team in a private one. The entry stays on this computer, out of Git and of every plugin folder (the checkout's `.compound/.local/`, or `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/` for a repository that is one plugin), with credentials as `[redacted]`. So the issue describes the pattern and the entry keeps the case.
 
 Two checks run before any text is posted: the tool's, which matches patterns, and yours, which reads for meaning. Neither replaces the other.
 

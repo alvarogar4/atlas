@@ -26,9 +26,9 @@ sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/tools/fee
 
 ## Rules
 
-- **Both halves, or it is not saved.** Saved is the tool's `saved:` line: the entry is on disk and the issue exists. Anything else ends in `NOT SAVED:`. Tell the user plainly that the feedback is not saved and what is left behind (nothing, a local draft, or an issue without its link). Never report a draft as saved.
+- **Both halves, or it is not saved.** Saved is the tool's `saved:` line: the entry is on disk and the issue exists. On `NOT SAVED:`, tell the user plainly that the feedback is not saved and what is left behind. Never report a draft as saved.
 - **Nothing private in the issue.** It holds the problem as a generic pattern, what was expected, and the plugin, component and category. People, clients, companies, projects, quotes, paths, ids and dates stay in the entry. The tool blocks patterns; you check the meaning against `reference/privacy.md` before anything is created.
-- **A repository that is not private waits for the user.** The tool prints the repository, the title and the body exactly as they would be sent, and a code for exactly that text. Show it. **Stop and wait.** Pass `--public-ok <code>` only after the user's OK to that text in this conversation. A reworded text gets a new code and is shown again.
+- **A repository that is not private waits for the user.** Pass `--public-ok <code>` only after the user's OK, in this conversation, to the exact text the tool printed with that code. **Stop and wait.**
 - **One problem, one entry, one issue.**
 - **The target is the plugin the feedback is about**: never the current folder by default, never an installed copy. When no configured checkout lists the plugin, tell the user which `ATLAS_COMPOUND_REPO` line is missing and that `/atlas-compound:setup` adds it. When the target is unclear, ask.
 - **No fix here.** Capture the problem and its cause: the `improve` skill makes the change.
