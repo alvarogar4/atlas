@@ -194,10 +194,12 @@ def ident(value):
 
 def label(value):
     """A name a harness made (a tool, a model, an agent type, a skill): kept when it reads as a
-    name and holds no token (log_redact.token), else replaced by its length."""
+    name and holds no token (log_redact.token), no address or path after a scheme (`:/`) and no
+    home folder, else replaced by its length."""
     if not isinstance(value, str) or not value:
         return None
-    return value if NAME.match(value) and not red.token(value) else f"[{len(value)} chars]"
+    named = NAME.match(value) and not red.token(value) and ":/" not in value and not red.OTHER_HOME.search(value)
+    return value if named else f"[{len(value)} chars]"
 
 
 def stem(session: str) -> str:

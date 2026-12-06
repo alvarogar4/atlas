@@ -6,7 +6,7 @@ use crate::pyjson::{dumps, dumps_len, loads, Dict, Int, JErr, V};
 use crate::pyre::{group, Regex};
 use crate::pystr::{decode_utf8, fs_bytes, int_of, len, py_lower, round6, size, splitlines, strip, utf8_replace};
 use crate::python::*;
-use crate::redact::{keep, place, secret, token};
+use crate::redact::{home_path, keep, place, secret, token};
 use crate::{sha256, url};
 use std::sync::OnceLock;
 
@@ -38,7 +38,8 @@ pub fn ident(v: Option<&V>) -> Option<String> {
 
 pub fn label(v: Option<&V>) -> Option<String> {
     let t = v?.str().filter(|t| !t.is_empty())?;
-    Some(if matches(regex!(RE_NAME), t) && !token(t) { t.to_string() } else { format!("[{} chars]", len(t)) })
+    let named = matches(regex!(RE_NAME), t) && !token(t) && !t.contains(":/") && !home_path(t);
+    Some(if named { t.to_string() } else { format!("[{} chars]", len(t)) })
 }
 
 pub fn stem(session: &str) -> String {

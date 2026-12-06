@@ -762,6 +762,12 @@ def test_places():
     failed = rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "error": "Unknown skill",
                         "tool_input": {"skill": "ghp_" + "a1" * 18}}, "box-a")
     check((failed["skill"], "a1a1a1" in json.dumps(failed)), ("[40 chars]", False), "a failed Skill call with a token for a name")
+    # A path or an address is no name: its length.
+    for name in ("file:/Users/reviewer/notes", "skills/home/reviewer/x", "https://docs.example.com/x"):
+        check(rec.label(name), f"[{len(name)} chars]", f"a name that holds a path or an address is its length: {name[:12]}")
+    failed = rec.build({"hook_event_name": "PostToolUseFailure", "session_id": "s", "tool_name": "Skill", "error": "Unknown skill",
+                        "tool_input": {"skill": "file:/Users/reviewer/notes"}}, "box-a")
+    check((failed["skill"], "reviewer" in json.dumps(failed)), ("[26 chars]", False), "a failed Skill call with a path for a name")
 
 
 # Keys whose value says what the event is, or names a file the hook reads (a transcript, the

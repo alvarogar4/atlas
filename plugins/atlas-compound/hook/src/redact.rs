@@ -207,6 +207,9 @@ pub fn apply_rule(index: usize, text: &str) -> String { apply(&compiled()[index]
 
 fn other_home() -> &'static Regex { static R: OnceLock<Regex> = OnceLock::new(); R.get_or_init(|| Regex::new(RE_OTHER_HOME, false)) }
 
+/// `OTHER_HOME.search(text)`: a home folder, anyone's.
+pub fn home_path(text: &str) -> bool { other_home().is_match(&chars(text)) }
+
 /// `identity(text)`: no name of a user of this computer: the home folder as `~`, another home
 /// folder with `*` for its name, the login name and the host name's first label, as words, `*`.
 pub fn identity(text: &str) -> String {
