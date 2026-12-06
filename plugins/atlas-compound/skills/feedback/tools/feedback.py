@@ -1835,6 +1835,18 @@ def cmd_edit_issue(a) -> int:
         raise Stop("edit-issue needs --title, --body-file or both: what the issue should say", 2)
     if not target.slug:
         raise Stop(f"{target.root} has no GitHub remote named origin: there is no issue to edit", 2)
+    # The entry's own issue (the one it links) keeps the entry's marker, which the tool adds itself:
+    # without it, the next save --resume would not find the issue and would file a second one.
+    entry, meta, private = found[0]
+    home = ISSUE_URL.fullmatch(meta.get("issue_url") or "")
+    own = bool(home and home.group(1).lower() == target.slug.lower() and home.group(2) == str(a.issue)
+               and str(meta.get("issue_number", "")) == str(a.issue) and re.fullmatch(r"[0-9a-f]{8}", str(meta.get("id", ""))))
+    kept = None
+    if own and body is not None:
+        kept = MARKER_ANY.sub("", body).strip()
+        if not kept:
+            raise Stop("the issue needs a body", 2)
+        body = sent_body(kept, meta["id"])
     parts = ([("title", title)] if title is not None else []) + ([(None, body)] if body is not None else [])
     blocked, review = scrub_entries(parts, target, entries, None)
     print_hits(blocked, review)
@@ -1864,6 +1876,17 @@ def cmd_edit_issue(a) -> int:
         except GhError as exc:
             raise Stop(f"issue #{a.issue} of {target.slug} could not be edited ({exc})", 1) from exc
     print(f"edited: https://github.com/{target.slug}/issues/{a.issue}")
+    if own:  # the entry's copy of the issue follows what was sent
+        try:
+            with locked(entry.parent):
+                meta, private, old = parse_entry(entry)
+                if title is not None:
+                    meta["title"] = title
+                rewrite(entry, render_entry(meta, private, kept if kept is not None else old))
+        except (OSError, Stop) as exc:
+            raise Stop(f"the issue was edited, with the entry's marker, and the entry {entry} still holds the text from before "
+                       f"({exc}). Its link and the issue are right: only the entry's copy of the text is old.", 1) from exc
+        print(f"the entry {entry} now holds the text as it was sent")
     return 0
 
 

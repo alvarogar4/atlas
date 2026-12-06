@@ -1092,9 +1092,26 @@ def main():
         newer.write_text("Sort keeps nested items.\n")
         out = edit("--body-file", str(newer), "--title", "tidy: keep nested items", "--public-ok", first)
         issue_now = gh_state()["issues"][0]
+        applied_meta, _, applied_body = fb.parse_entry(applied)
         check((out.returncode, issue_now["body"], issue_now["title"], len(calls("issue edit"))),
-              (0, "Sort keeps nested items.\n", "tidy: keep nested items", 1), "edit-issue: the OK sends exactly the text it stands for")
+              (0, fb.sent_body("Sort keeps nested items.", applied_meta["id"]), "tidy: keep nested items", 1),
+              "edit-issue: the OK sends exactly the text it stands for, with the entry's marker on its own issue")
+        check((applied_body, applied_meta["title"]), ("Sort keeps nested items.", "tidy: keep nested items"),
+              "edit-issue: the entry's copy of its issue follows the text sent")
+        fb.rewrite(applied, fb.render_entry(dict(applied_meta, title="Sorting drops nested items"), *fb.parse_entry(applied)[1:]))
         check((edit("--title", "tidy\u2028status: applied").returncode, edit().returncode), (2, 2), "edit-issue: one-line title, something to send")
+        # On a saved entry's own issue the marker stays, so a later --resume finds the issue and files no second one.
+        resumed = entry_of("Create fails")
+        rmeta = fb.parse_entry(resumed)[0]
+        number = int(rmeta["issue_number"])
+        gh_state(reset=True, issues=[{"number": number, "title": rmeta["title"], "body": fb.sent_body("old text", rmeta["id"]), "state": "OPEN",
+                                      "repo": slug, "url": f"https://github.com/{slug}/issues/{number}", "author": {"login": "tester-gh"}}])
+        newer.write_text("A new wording of it.\n")
+        again = lambda *args: run("edit-issue", "--entry", str(resumed), "--issue", str(number), "--body-file", str(newer), *args)
+        out = again("--public-ok", code_of(again()))
+        outs = [run("save", "--resume", str(resumed)) for _ in range(2)]
+        check((out.returncode, [o.returncode for o in outs], fb.parse_entry(resumed)[0]["status"], len(gh_state()["issues"]), calls("issue create")),
+              (0, [0, 0], "pending", 1, []), "edit-issue then save --resume twice: the entry stays linked, and no second issue is filed")
 
         # --- push: the gate for an improvement's commits --------------------------------------
         # A real transport: `git@github.com:<owner>/<name>.git` reaches a local bare repository
