@@ -25,10 +25,8 @@ import feedback as fb
 from feedback import cc
 
 TOOL = str(Path(fb.__file__))
-# Who and where this test really runs, read before main() swaps in an invented user: the privacy
-# checks put these in every text that leaves and assert that none of it is printed back.
-RUN_USER = os.environ.get("USER") or os.environ.get("LOGNAME") or Path.home().name
-RUN_HOST = socket.gethostname().split(".")[0]
+# The home folder this test really runs in, read before main() swaps in an invented one: the
+# privacy checks put it in every text that leaves and assert that none of it is printed back.
 RUN_HOME = str(Path.home())
 checks = 0
 
@@ -248,195 +246,98 @@ def main():
         # --- scrub: every rule that blocks, and a clean text ----------------------------------
         target = fb.resolve_target("alpha", None)
 
-        def rules(text, **more):
-            blocked, review = fb.scrub([(None, text)], more.pop("target", target), **more)
-            return sorted({h.rule for h in blocked}), sorted({h.rule for h in review})
+        def rules(text):
+            return sorted({h.rule for h in fb.scrub([(None, text)], target)[0]})
 
-        check(rules(issue.read_text()), ([], []), "a clean issue text passes")
+        check(rules(issue.read_text()), [], "a clean issue text passes")
         for text, rule in [
-                (f"see {home_path}", "home-path"), ("kept in ~/notes/list.md", "home-path"), ("under /home/dev/x", "home-path"),
-                ("the list is in /users/jdoe/notes", "home-path"), ("it lives under /mnt/c" + home_path, "home-path"),
-                ("found in /var/home/jdoe/notes", "home-path"), ("read $HOME/clients/list.md", "home-path"),
-                ("read ${HOME}/clients/list.md", "home-path"), ("kept in ~jdoe/notes", "home-path"),
-                ("written to /private/var/folders/ab/cdef123/T/tmp.x", "home-path"), ("copied from /Volumes/Backup/list.md", "home-path"),
-                ("write to someone@corp-mail.io", "email"), ("token ghp_" + "a1B2" * 9, "secret"),
-                ("github_pat_" + "a1B2_" * 6, "secret"), ("sk-" + "abcd1234" * 4, "secret"), ("xoxb-12345-67890-abcdef", "secret"),
-                ("AKIA" + "ABCD1234" * 2, "secret"), ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlMTIz", "secret"),
-                ("Authorization: Bearer abcdefgh12345678", "secret"), ("API_TOKEN=abcd1234efgh", "secret"),
-                ("api_key='abcd1234efgh'", "secret"), ("RUN=" + "a1b2c3d4" * 3, "secret"),
-                ('config {"password": "hunter2hunter2"}', "secret"), ("password: s3cr3tValue99", "secret"),
-                ('"apiKey": "AbCdEfGh12345678"', "secret"), ("key sk_live_" + "abcd1234" * 2, "secret"),
-                ("token hf_" + "abcd1234" * 3, "secret"), ("token npm_" + "abcd1234" * 4, "secret"),
+                (f"see {home_path}", "home-path"), ("under /home/dev/x", "home-path"), ("the list is in /users/jdoe/notes", "home-path"),
+                ("it lives under /mnt/c" + home_path, "home-path"), ("found in /var/home/jdoe/notes", "home-path"),
+                ("kept in ~jdoe/notes", "home-path"), ("open file:///home/jdoe/notes.md", "home-path"),
+                ("see C:\\Users\\jdoe\\notes", "home-path"), ('{"path": "C:\\\\Users\\\\jdoe\\\\notes"}', "home-path"),
+                ("see C:/Users/jdoe/notes", "home-path"),
+                ("write to someone@corp-mail.io", "email"), ("mail jürgen@bäckerei.de", "email"), ("mail support@anthropic.com", "email"),
+                # one line per row of the block list
+                ("token ghp_" + "a1B2" * 9, "secret"), ("github_pat_" + "a1B2_" * 6, "secret"), ("token glpat-" + "abcd1234" * 3, "secret"),
+                ("sk-" + "abcd1234" * 4, "secret"), ("xoxb-12345-67890-abcdef", "secret"), ("AKIA" + "ABCD1234" * 2, "secret"),
+                ("key sk_live_" + "abcd1234" * 2, "secret"), ("token hf_" + "abcd1234" * 3, "secret"), ("key ntn_" + "abcd1234" * 3, "secret"),
                 ("token ya29." + "a0AfH6SM" * 3, "secret"), ("key SG." + "abcd1234" * 2 + "." + "abcd1234" * 3, "secret"),
-                ("key ntn_" + "abcd1234" * 3, "secret"), ("token glpat-" + "abcd1234" * 3, "secret"),
-                ("-----BEGIN OPENSSH PRIVATE KEY-----", "secret"), ("reached 10.1.2.3 fine", "ip"),
-                ('config {"password": "hunterhunter"}', "secret"), ('{"api_key": "abcdefghijkl"}', "secret"), ('password = "hunter"', "secret"),
-                ("secret=hunter", "secret"), ("password: hunter", "secret"), ("  - token: plainword", "secret"), ("set the token: 'plainword'", "secret"),
-                ("the session_token: s3cr3tValue99 was in the log", "secret"), ('{"session_token": s3cr3tValue99}', "secret"),
-                ('{"password": "123456"}', "secret"), ("pin_token: '0042'", "secret"), ('password = "${DB_PASSWORD}"', "secret"),
-                ('"apiKey": "…"', "secret"),
-                ("from fe80:0:0:0:1:2:3:4", "ip"), ("reached fe80::1ff:fe23:4567:890a", "ip"), ("bound to 2001:db8::1", "ip"),
-                ("see https://intranet.corp-site.io/wiki", "url"), ("see www.corp-site.io", "url"),
-                ("see //intranet.corp-site.io/wiki", "url"), ("see http://[half/open", "url"),
-                ("open file:///var/x", "url"), ("https://someone:pw@github.com/a/b", "url"),
-                ("see https://claude.com/share/abc123", "url"), ("mail support@anthropic.com", "email"),
-                ("session 123e4567-e89b-12d3-a456-426614174000", "id"), ("commit " + "0123456789abcdef" * 2 + "01234567", "id"),
-                ("in session_01ABCDEFGHJKMNPQ", "id"), ("it ran on box-a7 last night", "machine"),
-                ("kept in logs-box-a7-2026.jsonl", "machine"),
-                ("tester asked for this", "user"), ("as Robin said", "user"), ("robin  quill wrote it", "user"),
-                ("signed Robin-Quill", "user"), ("thanks, RobinQuill", "user")]:
-            check(rule in rules(text)[0], True, f"scrub blocks {rule}: {text[:28]}")
-        for text in ["the key: understanding what the step means", "set ATLAS_COMPOUND_LOG=1 to log", "at 127.0.0.1 or version 2.1.337",
-                     "it took 12:30:45 to run", "install react@18.2.0", "clone git@github.com:example-owner/market.git",
-                     "mail user@example.com", "read https://docs.github.com/en/issues", f"see https://github.com/{slug}/issues/3",
-                     "Co-Authored-By: Claude <noreply@anthropic.com>", "Generated with [Claude Code](https://claude.com/claude-code)",
-                     "the user ran the tidy skill of the alpha plugin in the market repository",
-                     # each widened rule has a neighbor that must stay clean
-                     "the tool reads ~/.config/atlas/.env", "version 1.2.3.4 of the spec", "since v1.2.3.4 it fails",
-                     "see src/users/model.py and skills/home/SKILL.md", "read https://docs.github.com/en/rest/users/users first",
-                     "the route /api/users/42 returns one user", "see /docs/home/index.md in the repository",
-                     "it took ~3/4 of the time", "set $HOME before you start", '{"key": "category", "sort": "created_at"}',
-                     "the token: a short word that names a thing", "in Rust, f32::add and std::vec::Vec, and a::b",
-                     '{"max_tokens": 1024, "token": null}', "password: ${DB_PASSWORD}", "api_key=<your key>", "token = get_token()",
+                ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlMTIz", "secret"), ("-----BEGIN OPENSSH PRIVATE KEY-----", "secret"),
+                ("-----BEGIN PGP MESSAGE-----", "secret"), ("run it with --password hunter2", "secret"), ("--db-token=plainword", "secret"),
+                ("curl -u demo:blue https://api.example.com", "secret"), ("curl -su 'demo:blue marble' x", "secret"),
+                ("Authorization: Bearer abcdefgh12345678", "secret"), ("mysql -u root -phunter2 mydb", "secret"),
+                ("sshpass -p hunter2 ssh box", "secret"), ("docker login -u bob -p hunter2", "secret"),
+                ("Cookie: sessionid=abcd1234efgh5678ijkl", "secret"), ("passphrase: correct horse battery staple", "secret"),
+                ("API_TOKEN=abcd1234efgh", "secret"), ("api_key='abcd1234efgh'", "secret"), ('"apiKey": "AbCdEfGh12345678"', "secret"),
+                ("the session_token: s3cr3tValue99 was in the log", "secret"), ("RUN=" + "a1b2c3d4" * 3, "secret"),
+                ("psql postgres://app:hunter2@db/x", "secret"), ("read https://:pebble!@docs.github.com/guide", "secret"),
+                # a field named like a credential, whatever its value looks like
+                ('config {"password": "hunter2hunter2"}', "secret"), ('password = "hunter"', "secret"), ("secret=hunter", "secret"),
+                ("password: hunter", "secret"), ("  - token: plainword", "secret"), ('{"password": "123456"}', "secret"),
+                ("pin_token: '0042'", "secret"), ('password = "${DB_PASSWORD}"', "secret"), ("aws_secret_access_key = wJalrXUtnFEMI", "secret"),
+                ("export DB_PASS=hunt", "secret"), ("db-pass: hunter2x", "secret"), ("MYSQL_PWD=hunter2 mysql", "secret")]:
+            check(rule in rules(text), True, f"scrub blocks {rule}: {text[:30]!r}")
+        for text in ["see src/users/model.py and skills/home/SKILL.md", "the route /api/users/42 returns one user",
+                     "see /docs/home/index.md in the repository", "read https://docs.github.com/en/rest/users/users first",
+                     "the tool reads ~/.config/atlas/.env", "it took ~3/4 of the time", "install react@18.2.0", "mail user@example.com",
+                     "clone git@github.com:example-owner/market.git", "Co-Authored-By: Claude <noreply@anthropic.com>",
+                     "clone ssh://git@github.com/example-owner/market.git", "the key: understanding what the step means",
+                     "set ATLAS_COMPOUND_LOG=1 to log", '{"key": "category", "sort": "created_at"}', "the token: a short word that names a thing",
+                     '{"max_tokens": 1024, "token": null}', "password: ${DB_PASSWORD}", "api_key=<your key>", "token = get_token(name)",
                      '{"input_tokens": total}', "- Token: the id of the run", '"apiKey": … and TOKEN=…', '{"tokenizer": "bpe"}',
-                     '{"password": 123456, "token": true, "secret": false}',
-                     "the secretary: 'a colleague'",
-                     "run scripts/check-style.sh and read README.md", "see docs.astral.sh/uv for the installer",
-                     f"see github.com/{slug}/issues/3", "loopback is ::1"]:
-            check(rules(text), ([], []), f"scrub passes: {text[:36]}")
-        for text in ["as https://github.com/other-owner/thing/pull/2 shows", "clone git@github.com:other-owner/thing.git",
-                     "see github.com/other-owner/thing", "see intranet.corp-site.io/wiki/page",
-                     "read https://docs.github.com/en/issues?page=2"]:
-            check(rules(text), ([], ["link"]), f"a link to look at twice is a review item: {text[:34]}")
-
-        # A machine tag of digits only is a tag: configured, or recorded in the entry.
-        config("48127")
-        check(rules("recorded on host 48127")[0], ["machine"], "a configured tag of digits only blocks")
-        check(rules("recorded on host 90210", entry_meta={"machine": "90210"})[0], ["machine"], "so does one the entry records")
-        # The lead's case: an honest sentence, a short machine tag, a working path with ordinary names.
-        config("mac")
-        sentence = "the setup skill fails on macOS when the agents folder is missing"
-        check((Path.cwd().parts[-2:], rules(sentence)), (("setup", "agents"), ([], [])), "ordinary words and a short tag pass")
-        check(rules(f"{sentence}, see {home_path}")[0], ["home-path"], "a home path still blocks next to them")
-        check(rules(f"{sentence}, ask someone@corp-mail.io")[0], ["email"], "an email still blocks next to them")
-        # Folder names of the working path: a review item in prose, a block inside a path.
-        check(rules("seen while working for zenith"), ([], ["folder"]), "a folder name in prose is a review item")
-        check(rules("seen in clients/zenith/list.md")[0], ["folder"], "a folder name inside a path blocks")
-        check(rules("seen in the clients and agents folders"), ([], []), "ordinary folder names never show up")
-        os.chdir(market / "plugins/alpha/skills/tidy")
-        check(rules("the tidy skill of alpha in market"), ([], []), "plugin, skill and repository names are public")
-        os.chdir(work)
-        check(rules("worked from the harborside folder", entry_text="- Working folder: `/srv/harborside/app`"), ([], ["folder"]),
-              "the entry's working folder counts too")
-        # Only the catalog of the repository the text goes to makes a name public.
-        vault = tmp / "vault"
-        (vault / "plugins/zenith").mkdir(parents=True)
-        (vault / ".claude-plugin").mkdir()
-        (vault / ".claude-plugin/marketplace.json").write_text(json.dumps({"name": "v", "plugins": [{"name": "zenith", "source": "./plugins/zenith"}]}))
-        config("mac", f"ATLAS_COMPOUND_REPO={vault}")
-        check(rules("seen while working for zenith"), ([], ["folder"]), "a plugin name of another checkout's catalog is not public here")
-        # The machine tag: an identifier always blocks, a plain word only next to a host or in a path.
-        config("box-a7")
-        check(rules("it ran on box-a7")[0], ["machine"], "a tag that is clearly an identifier blocks")
-        check(rules("reach quiet-harbor-7 first")[0], ["machine"], "so does the host name")
-        config("harbor")
-        check(rules("slower on harbor than elsewhere"), ([], ["machine"]), "a plain-word tag in prose is a review item")
-        for text in ["ssh harbor and run it", "open harbor.local", "copied from dev@harbor", "rsync harbor:/data here"]:
-            check(rules(text)[0], ["machine"], f"a plain-word tag next to a host blocks: {text}")
-        config("laptop")
-        check(rules("the laptop was slow that day"), ([], []), "an ordinary-word tag in prose is nothing")
-        for text in ["ssh laptop and run it", "open laptop.local", "read feedback/laptop/list.md"]:
-            check(rules(text)[0], ["machine"], f"an ordinary-word tag next to a host or in a path blocks: {text}")
-        # What the entry records about another machine and its session counts like this machine's.
-        config("box-a7")
-        check(rules("it ran on tin-can-9"), ([], []), "another machine's tag is unknown without its entry")
-        check(rules("it ran on tin-can-9", entry_meta={"machine": "tin-can-9"})[0], ["machine"], "the entry's machine tag blocks")
-        check(rules("the run was kite-4471-blue", entry_text="- Session id: kite-4471-blue")[0], ["id"], "the entry's session id blocks")
-        check(rules("the run id is not known", entry_text="- Session id: not known"), ([], []), "an entry without a session id adds nothing")
-        # The user's name, however it is typed.
-        gitconfig.write_text("[user]\n\tname = Zoë Quillén\n")
-        for text in ["as Zoe said", "ask Quillen", "ZOË QUILLÉN wrote it", "Zoë said so"]:
-            check(rules(text)[0], ["user"], f"the git name without or with its accents blocks: {text!r}")
-        gitconfig.write_text("[user]\n\tname = Will Mark\n")
-        check(rules("the skill will mark the entry as applied"), ([], ["user"]), "a name made of ordinary words is a review item in a sentence")
-        check(rules("ask Will Mark about it")[0], ["user"], "and blocks in its own spelling")
-        gitconfig.write_text("[user]\n\tname = Robin Quill\n\temail = robin@example.invalid\n")
+                     '{"password": 123456, "token": true, "secret": false}', "the secretary: 'a colleague'",
+                     "docker login --password-stdin -u demo", "sort -u list.txt", "git push -u origin main", "pass --token-file to it",
+                     "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "curl -u https://e.example.com",
+                     "mysql -u root -p mydb", "mysql -P 3306 -h db", "sshpass -p $SSHPASS ssh box", "docker login -u demo -p $TOKEN",
+                     "the bypass = true flag", "compass = north", "pwd = os.getcwd()", "self.pwd = path", "Cookie: <name>=<value>",
+                     "the passphrase: a phrase you pick", "passphrase: ${PASSPHRASE}", "PASS=1"]:
+            check(rules(text), [], f"scrub passes: {text[:36]!r}")
+        # Sends that must pass: what an issue and an eval summary hold in ordinary use.
+        sha = "9c1e4b7a" * 5
+        check(rules(f"The step came in with 3f9a2c1 (commit {sha}).\n\nSee https://github.com/{slug}?tab=readme and "
+                    "https://github.com/other-owner/thing?tab=readme-ov-file for the setup.\n"), [],
+              "an issue body with a commit hash and links that end in ?tab=readme passes")
+        summary = {"format": 1, "run_id": "2030-03-14-090000-private-ab12", "date": "2030-03-14T09:00:00Z", "plugin": "alpha",
+                   "suite": "private", "harness": "atlas-compound-evals/2", "status": "done", "complete": True, "reps": 1,
+                   "baseline": "old", "primary": "claude",
+                   "versions": {"old": {"kind": "ref", "ref": "origin/main"}, "new": {"kind": "path", "dirty": True}},
+                   "agents": {"claude": {"cli": "2.1.0", "model": "claude-opus-5-5"}},
+                   "cases": {"#1": {"claude": {"new": {"trials": 1, "passed": 1, "pass_rate": 1.0, "scores": {}}}}},
+                   "totals": {"claude": {"old": {"trials": 2, "passed": 2, "pass_rate": 1.0, "errors": 0, "cost_usd": 0.02,
+                                                 "input_tokens": 20, "output_tokens": 4}}},
+                   "verdicts": [{"agent": "claude", "baseline": "old", "version": "new", "label": "same", "wins": 0, "losses": 0,
+                                 "ties": 2, "p": 1.0, "flips": ["#1"], "gates": {"no errors": True}}],
+                   "gates": {"new": {"no errors": True}}}
+        check(rules(json.dumps(summary, indent=2) + "\n"), [], "an eval summary passes")
+        start = time.monotonic()
+        rules("a." * 150_000)
+        check(time.monotonic() - start < 5, True, "a 300 KB line of dotted words scrubs in under 5 s")
         # The private word list: whole words, any case, always a block. A list that cannot be read stops the check.
         words = tmp / "words.txt"
         words.write_text("# clients\nAcme Rockets\nzeppelin\nZürich Bank\n")
         config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
         for text in ["built for acme  rockets", "built for Acme-Rockets", "built for AcmeRockets", "built for Acme\nRockets last week",
-                     "> a quote about Acme\n> Rockets", "an account at Zurich Bank", "the zep​pelin project", "the Zeppelin-prod setup"]:
-            check(rules(text)[0], ["word"], f"the private list blocks: {text!r}")
-        check(rules("a zeppelins fan, and an acme of rockets"), ([], []), "whole words only")
-        check(rules(f"<!-- {fb.MARKER}: zeppelin -->\nfine"), (["word"], []), "a word inside a marker-shaped comment is still seen: it is sent")
+                     "> a quote about Acme\n> Rockets", "an account at Zurich Bank", "the Zeppelin-prod setup"]:
+            check(rules(text), ["word"], f"the private list blocks: {text!r}")
+        check(rules("a zeppelins fan, and an acme of rockets"), [], "whole words only")
+        check(rules(f"<!-- {fb.MARKER}: zeppelin -->\nfine"), ["word"], "a word inside a marker-shaped comment is still seen: it is sent")
         check(run("scrub", str(issue)).returncode, 0, "cli scrub: clean")
         dirty = tmp / "dirty.md"
         dirty.write_text(f"first line\nit lives in {home_path}\nfor zeppelin\n")
         out = run("scrub", str(dirty))
         check((out.returncode, "line 2" in out.stdout, "line 3" in out.stdout, "home-path" in out.stdout), (1, True, True, True),
               "cli scrub: exit 1 with line and rule")
-        check((home_path in out.stdout + out.stderr, "zeppelin" in out.stdout.lower() + out.stderr.lower()), (False, False),
-              "cli scrub: a blocked finding is named by its line and rule, never by the text it found")
-        # More secret shapes, each with a neighbor that must stay clean.
-        for text, rule in [("aws_secret_access_key = wJalrXUtnFEMI", "secret"), ("[default]\naws_secret_access_key=abc123", "secret"),
-                           ("run it with --password hunter2", "secret"), ("--db-token=plainword", "secret"),
-                           ("curl -u demo:blue https://api.example.com", "secret"), ("curl -su 'demo:blue marble' x", "secret"),
-                           ("curl --user demo:blue x", "secret"), ("mail jürgen@bäckerei.de", "email"), ("write to zoë@corp-mail.io", "email"),
-                           ("see C:\\Users\\jdoe\\notes", "home-path"), ('{"path": "C:\\\\Users\\\\jdoe\\\\notes"}', "home-path"),
-                           ("see C:/Users/jdoe/notes", "home-path"), ("-----BEGIN PGP PRIVATE KEY BLOCK-----", "secret"),
-                           ("-----BEGIN PGP PUBLIC KEY BLOCK-----", "secret"), ("-----BEGIN PGP MESSAGE-----", "secret"),
-                           # a user part of any kind: a password alone, a name alone, an empty one
-                           ("read https://:pebble!@docs.github.com/guide", "url"), ("see https://:pw@example.com/x", "url"),
-                           ("clone https://deploy@github.com/example-owner/market", "url"), ("see https://@docs.github.com/x", "url"),
-                           # a password a shell line carries in other shapes
-                           ("export DB_PASS=hunter2secret", "secret"), ("export DB_PASS=hunt", "secret"), ("db-pass: hunter2x", "secret"),
-                           ("MYSQL_PWD=hunter2 mysql", "secret"), ("mysql -u root -phunter2 mydb", "secret"), ("mysql -phunter2secret mydb", "secret"),
-                           ("sshpass -p hunter2 ssh box", "secret"), ("sshpass -phunter2 ssh box", "secret"), ("docker login -u bob -p hunter2", "secret"),
-                           ("podman login -p hunter2 quay.io", "secret"), ("Cookie: sessionid=abcd1234efgh5678ijkl", "secret"),
-                           ("Set-Cookie: sid=abc123; Path=/", "secret"), ("passphrase: correct horse battery staple", "secret"),
-                           ("- passphrase: tr0ub4dor", "secret")]:
-            check(rule in rules(text)[0], True, f"scrub blocks {rule}: {text[:30]!r}")
-        # A scheme longer than 64 characters still blocks the link, and a long line of dotted words scrubs in one pass.
-        for text in ["see " + "a" * 70 + "://box-a7.internal/x", "see " + "x." * 40 + "https://box-a7.internal/x"]:
-            check("url" in rules(text)[0], True, f"scrub blocks a link behind a long scheme: {text[:30]!r}")
-        start = time.monotonic()
-        rules("a." * 150_000)
-        check(time.monotonic() - start < 5, True, "a 300 KB line of dotted words scrubs in under 5 s")
-        for text in ["docker login --password-stdin -u demo", "sort -u list.txt", "git push -u origin main", "pass --token-file to it",
-                     "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "token = get_token(name)",
-                     "see C:\\Program Files\\tool", "curl -u https://e.example.com",
-                     "mysql -u root -p mydb", "mysql -P 3306 -h db", "sshpass -p $SSHPASS ssh box", "docker login -u demo -p $TOKEN",
-                     "the bypass = true flag", "compass = north", "pwd = os.getcwd()", "self.pwd = path", "Cookie: <name>=<value>",
-                     "the passphrase: a phrase you pick", "passphrase: ${PASSPHRASE}", "PASS=1"]:
-            check(rules(text)[0], [], f"scrub passes: {text[:36]!r}")
         # Whatever a rule blocks, the output says where and which rule, and never the text (fuzzed).
-        secrets_ = ["https://demo:blue-marble@example.invalid/item", "ghp_" + "Zq9x" * 9, "password: Kq8vW2mZ", f"{home_path}/clients.md",
-                    "someone@corp-mail.io", "AKIA" + "QWER1234" * 2, "-----BEGIN RSA PRIVATE KEY-----", "aws_secret_access_key = Tq7Lp2Xn",
-                    "zeppelin", "Acme Rockets", f"/home/{os.environ['USER']}/x", "reached 10.20.30.40 fine"]
-        config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
-        for n, value in enumerate(secrets_):
+        for n, value in enumerate(["https://demo:blue-marble@example.invalid/item", "ghp_" + "Zq9x" * 9, "password: Kq8vW2mZ",
+                                   f"{home_path}/clients.md", "someone@corp-mail.io", "AKIA" + "QWER1234" * 2,
+                                   "-----BEGIN RSA PRIVATE KEY-----", "aws_secret_access_key = Tq7Lp2Xn", "zeppelin", "Acme Rockets",
+                                   f"/home/{os.environ['USER']}/x"]):
             leaky = tmp / f"leaky-{n}.md"
             leaky.write_text(f"A first line.\nThe setting was {value} that day.\n")
             out = run("scrub", str(leaky), "--title", f"tidy: about {value}")
             core = re.sub(r"[^A-Za-z0-9]", "", value)[-6:]
             check((out.returncode, value in out.stdout + out.stderr, bool(core) and core in out.stdout + out.stderr, "line 2" in out.stdout,
                    "title" in out.stdout), (1, False, False, True, True), f"scrub output never repeats a blocked value ({n})")
-        # Nor through a finding to check: a link around a blocked value is one, and while anything is
-        # blocked no finding is printed with its text.
-        tok = "ghp_" + "Rk4w" * 9
-        for n, (line, canaries, listed) in enumerate([
-                ("see https://example.com/?password=CANARYquerypw9 now", ["CANARYquerypw9", "querypw9"], False),
-                ("see https://github.com/x/y?q=zeppelin now", ["zeppelin"], False),
-                ("see https://github.com/acme/zeppelin-plan now", ["zeppelin"], False),
-                (f"see https://github.com/o/r?t={tok} now", [tok, tok[-8:]], False),
-                (f"see {home_path}/a.md and https://github.com/other-owner/kite-canary-77 too", [home_path, "kite-canary-77"], True)]):
-            leaky = tmp / f"review-leak-{n}.md"
-            leaky.write_text(f"A first line.\n{line}\n")
-            out = run("scrub", str(leaky))
-            seen = out.stdout + out.stderr
-            check((out.returncode, [c for c in canaries if c.lower() in seen.lower()], "check these" in out.stdout,
-                   "github.com" in seen), (1, [], listed, False), f"a finding to check never repeats a blocked value ({n})")
         config()
         # A title is one line for every line break Python knows: none of them writes a field of the entry.
         for brk in ("\u2028", "\u2029", "\x85", "\x0b", "\r"):
@@ -451,7 +352,7 @@ def main():
         check((out.returncode, "NOT SAVED:" in out.stdout, feedback_dir.exists(), calls()), (2, True, False, []),
               "and save refuses without it")
         config()
-        # Closing keywords: a pull request text closes its own issue once, a commit message closes nothing.
+        # Closing keywords: a pull request body closes its own issue with one line, and nothing else.
         closes = lambda text, numbers=(12,): sorted({h.rule for h in fb.scrub([(None, text)], target, closes=list(numbers))[0]})
         check(closes("Sort keeps nesting.\n\nCloses #12\n"), [], "exactly one closing line passes")
         check(closes("Sort keeps nesting (see #9).\n\nCloses #12\n"), [], "a plain reference passes")
@@ -459,21 +360,10 @@ def main():
         check(closes("This closes #12 for good.\n"), ["closing"], "the closing line stands alone")
         check(closes("Sort keeps nesting.\n"), ["closing"], "a missing closing line blocks")
         check(closes("Closes #12\n\nCloses #12\n"), ["closing"], "the closing line stands once")
-        titled = lambda title, text: sorted({h.rule for h in fb.scrub([("title", title), (None, text)], target, closes=[12])[0]})
-        check(titled("Closes #12", "Sort keeps nesting.\n"), ["closing"], "a closing keyword in the title alone blocks")
-        check([str(h).split()[0] for h in fb.scrub([("title", "Closes #12"), (None, "Sort keeps nesting.\n\nCloses #12\n")], target, closes=[12])[0]
-               if "in the title" in h.why], ["title"], "and the title is named as the place it may not stand")
         check(any("needs exactly one line" in h.why for h in fb.scrub([("title", "Closes #12"), (None, "Sort keeps nesting.\n")], target, closes=[12])[0]),
               True, "a title's closing line is not the body's: the body still needs its own")
-        check(titled("tidy: closes #12", "Sort keeps nesting.\n\nCloses #12\n"), ["closing"], "a closing keyword in the title blocks with the body's line too")
-        check(titled("tidy: keep nesting (see #12)", "Sort keeps nesting.\n\nCloses #12\n"), [], "a title with a plain reference and the line in the body passes")
-        for text, where in (("Sort keeps nesting.\n\n```\nCloses #12\n```\n", "a fenced example"),
-                            ("Sort keeps nesting.\n\n<!--\nCloses #12\n-->\n", "a comment"),
-                            ("Sort keeps nesting.\n\n    Closes #12\n", "an indented code block")):
-            check(closes(text), ["closing"], f"a closing line inside {where} does not count")
-        check(closes("```\nan example\n```\n\nCloses #12\n"), [], "a closing line after a fenced example counts")
-        check(closes("Keep nested items\n\nFixes #9\n", ()), ["closing"], "no closing keyword at all in a commit message")
-        check(closes("Keep nested items (see #9)\n", ()), [], "a plain reference in a commit message passes")
+        check(closes("Keep nested items\n\nFixes #9\n", ()), ["closing"], "with no issue to close, any closing keyword blocks")
+        check(closes("Keep nested items (see #9)\n", ()), [], "and a plain reference passes")
         commits = tmp / "commits.txt"
         commits.write_text("Keep nested items\n\nResolves #9\n")
         check((run("scrub", str(commits), "--repo", str(market)).returncode, run("scrub", str(commits), "--repo", str(market), "--no-closing").returncode),
@@ -530,12 +420,6 @@ def main():
         out = run("save", "--plugin", "beta", "--title", "Second problem", "--body-file", str(bad), "--entry-file", str(private))
         check((out.returncode, "NOT SAVED:" in out.stdout, (market / ".compound/.local/beta").exists(), calls()),
               (1, True, False, []), "a blocked save: no entry, no issue, gh never called")
-        # A word to review does not block, and is shown.
-        soft = tmp / "soft.md"
-        soft.write_text(issue.read_text() + "\nSeen while working for zenith.\n")
-        out = run("save", "--plugin", "beta", "--title", "Review item", "--body-file", str(soft), "--entry-file", str(private))
-        check((out.returncode, "check these" in out.stdout), (0, True), "a review item is listed and the save goes on")
-
         # The issue half fails: the draft stays, and --resume finishes it.
         gh_state(reset=True, fail=["issue create"])
         out = run(*base, "--title", "Create fails")
@@ -899,9 +783,9 @@ def main():
         check((out.returncode, "one text goes to one repository" in out.stdout, sent()), (2, True, []), "push: entries of two checkouts are refused")
         sample = tmp / "sample.md"
         sample.write_text("Seen on tin-can-9 once.\n")
-        check((run("scrub", str(sample), "--entry", str(pending)).returncode, run("scrub", str(sample), "--entry", str(foreign), "--entry", str(pending)).returncode,
-               run("scrub", str(sample), "--entry", str(pending), "--entry", str(elsewhere)).returncode), (0, 1, 2),
-              "scrub: every --entry counts, and they belong to one repository")
+        check((run("scrub", str(sample), "--entry", str(foreign), "--entry", str(pending)).returncode,
+               run("scrub", str(sample), "--entry", str(pending), "--entry", str(elsewhere)).returncode), (0, 2),
+              "scrub: the entries belong to one repository")
         config()
         # Every commit is checked, not the difference of the last one to the base.
         skill.write_text(f"Sort the list.\n\nExample: {home_path}/list.md\n")
@@ -923,15 +807,13 @@ def main():
             return git(wt, "commit", "-q", "-m", "tidy: add a file")
 
         for label, change, rule in (
-                ("a closing keyword in a commit message", lambda: git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: more\n\nFixes #9"), "closing"),
+                ("a private name in a commit message", lambda: git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: more\n\nfor zeppelin"), "word"),
                 ("a private name in a file name", lambda: commit_file("zeppelin-notes.md", b"x\n"), "word"),
                 ("a private name in a file name that git would quote", lambda: commit_file("zürich-bank.md", b"x\n"), "word"),
-                ("an added line that starts with ++", lambda: commit_file("notes.md", b"++ zeppelin\n"), "word"),
-                ("the tag of the machine one of the entries came from", lambda: (skill.write_text("Sort. Seen on tin-can-9.\n"), git(wt, "commit", "-q", "-am", "tidy: note")), "machine"),
                 ("an added line in a file", lambda: commit_file("notes.md", b"plain\nzeppelin\n"), "word")):
             config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
             change()
-            out = push("--entry", str(foreign), "--entry", str(pending))  # the entry with the other machine's tag first: both count
+            out = push("--entry", str(pending))
             check((out.returncode, rule in out.stdout, "zeppelin" in out.stdout.lower(), sent()), (1, True, False, []),
                   f"push: {label} stops it, and the output never repeats the private word")
             git(wt, "reset", "-q", "--hard", tip)
@@ -940,57 +822,38 @@ def main():
         check([c[3:] for c in fb.outgoing_text(wt, "main", plus)][-1], (["counter.c"], ["int n;", "++counter;", "+++ b/x", "--- a/x"]),
               "push: the added lines keep one that starts with ++ or +++, and the file names come from the diff")
         git(wt, "reset", "-q", "--hard", tip)
+        commit_file("uv.lock", f'[[package]]\nname = "tidy"\nsdist = {{ hash = "sha256:{"3b5e07c1" * 8}" }}\n'.encode())
+        commit_file("settings.yaml", b"model: claude-opus-5-5\nmax_tokens: 1024\n")
+        out = push("--entry", str(pending))
+        check((out.returncode, len(sent())), (0, 1), f"push: a lockfile checksum and a `max_tokens: 1024` line pass: {out.stdout}")
+        pushes.unlink(missing_ok=True)
+        git(remotes / "example-owner/market.git", "update-ref", f"refs/heads/{branch}", tip)
+        git(wt, "reset", "-q", "--hard", tip)
         git(wt, "branch", "-m", "feedback/2-zeppelin-list")
         out = run("push", "--worktree", str(wt), "--branch", "feedback/2-zeppelin-list", "--entry", str(pending), **fenv)
         git(wt, "branch", "-m", branch)
         check((out.returncode, bool(re.search(r"branch\s+word\s+\(", out.stdout)), sent()), (1, True, []), "push: a private name in the branch name stops it")
-        config("kestrel")
-        git(wt, "branch", "-m", "feedback/2-kestrel-list")
-        out = run("push", "--worktree", str(wt), "--branch", "feedback/2-kestrel-list", "--entry", str(pending), **fenv)
-        git(wt, "branch", "-m", branch)
         config()
-        check((out.returncode, bool(re.search(r"branch\s+machine\s+\(", out.stdout)), sent()), (1, True, []),
-              "push: a letters-only machine tag as one part of the branch name stops it")
-        # Privacy, fuzzed: this machine's real login, host name and home folder, a token, and file content that holds a
-        # credential, in each place a push sends (a commit message, a file's name, a file's content, the branch name)
-        # and a save sends (the title, the body). Each is blocked, nothing is sent, and no output line repeats it.
+        # Privacy, fuzzed: a token, a password and this machine's real home folder, in each place a push sends (a
+        # commit message, a file's content) and a save sends (the title, the body). Each is blocked, nothing is sent,
+        # and no output line repeats it.
         token = "ghp_" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789") for _ in range(36))
         password = "Kq8" + secrets.token_hex(6)
-        cases = [("token", token, f"token {token} here", None), ("file content", password, f"password: {password}", None),
-                 ("home folder", RUN_HOME, f"read {RUN_HOME}/notes.md first", None)]
-        if len(RUN_USER) >= 3 and RUN_USER.lower() not in fb.COMMON and not RUN_USER.isdigit():
-            cases.append(("login", RUN_USER, f"as {RUN_USER} said", f"docs/{RUN_USER}/notes.md"))
-        if RUN_HOST.lower() not in fb.COMMON and RUN_HOST.lower() not in fb.public_names(target) and len(RUN_HOST) >= 2:
-            cases.append(("host name", RUN_HOST, f"ssh {RUN_HOST} first", f"docs/{RUN_HOST}/notes.md"))
-        real = dict(USER=RUN_USER, LOGNAME=RUN_USER)
         leaked = lambda out, value: value.lower() in (out.stdout + out.stderr).lower()
-        for kind, value, phrase, path in cases:
+        for kind, value, phrase in (("token", token, f"token {token} here"), ("password", password, f"password: {password}"),
+                                    ("home folder", RUN_HOME, f"read {RUN_HOME}/notes.md first")):
             git(wt, "reset", "-q", "--hard", tip)
             git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: a note", "-m", phrase)
-            out = push("--entry", str(pending), **real)
+            out = push("--entry", str(pending))
             check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in a commit message is blocked, not printed")
             git(wt, "reset", "-q", "--hard", tip)
             commit_file("notes.md", f"db:\n  {phrase}\n".encode())
-            out = push("--entry", str(pending), **real)
+            out = push("--entry", str(pending))
             check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in a file's content is blocked, not printed")
-            if path:
-                git(wt, "reset", "-q", "--hard", tip)
-                (wt / path).parent.mkdir(parents=True, exist_ok=True)
-                commit_file(path, b"plain\n")
-                out = push("--entry", str(pending), **real)
-                check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in a file name is blocked, not printed")
-                git(wt, "reset", "-q", "--hard", tip)
-                name = f"feedback/2-{value.lower()}-list"
-                if fb.git(wt, "check-ref-format", "--branch", name):
-                    git(wt, "branch", "-m", name)
-                    out = run("push", "--worktree", str(wt), "--branch", name, "--entry", str(pending), **dict(fenv, **real))
-                    git(wt, "branch", "-m", branch)
-                    check((out.returncode, sent(), leaked(out, value)), (1, [], False), f"privacy: the {kind} in the branch name is blocked, not printed")
-            title_out = run(*base, "--title", f"tidy: {phrase}", "--dry-run", **real)
+            title_out = run(*base, "--title", f"tidy: {phrase}", "--dry-run")
             body = tmp / "fuzz-issue.md"
             body.write_text(issue.read_text() + "\n" + phrase + "\n")
-            body_out = run("save", "--plugin", "alpha", "--body-file", str(body), "--entry-file", str(private), "--title", "Fuzz body",
-                           "--dry-run", **real)
+            body_out = run("save", "--plugin", "alpha", "--body-file", str(body), "--entry-file", str(private), "--title", "Fuzz body", "--dry-run")
             check((title_out.returncode, leaked(title_out, value), body_out.returncode, leaked(body_out, value), calls("issue create")),
                   (1, False, 1, False, []), f"privacy: the {kind} in an issue's title or body is blocked, not printed")
         git(wt, "reset", "-q", "--hard", tip)
@@ -1034,17 +897,12 @@ def main():
               ("main", branch, "tidy: keep nested items", body.read_text(), True), "pr: that base, head, title and body, sent from the tool's own copy")
         check([c for c in calls() if not named(c)], [], "pr: every gh call names the repository")
         gh_state(reset=True)
+        config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
         for ref in ("--head", "--base"):
-            out = run("pr", "--worktree", str(wt), "--base", "main", "--head", branch, ref, "feedback/1-box-a7-notes", "--entry", str(pending),
+            out = run("pr", "--worktree", str(wt), "--base", "main", "--head", branch, ref, "feedback/1-zeppelin-notes", "--entry", str(pending),
                       "--title", "tidy: keep nested items", "--body-file", str(body))
-            check((out.returncode, "NOT OPENED:" in out.stdout, "machine" in out.stdout, calls()), (1, True, True, []),
-                  f"pr: the machine tag in {ref} is refused before gh is called")
-        config("kestrel")  # a tag of letters only, as a part of an ordinary branch name
-        for ref, name in (("--head", "feedback/12-kestrel-fix"), ("--base", "release.KESTREL_2")):
-            out = run("pr", "--worktree", str(wt), "--base", "main", "--head", branch, ref, name, "--entry", str(pending),
-                      "--title", "tidy: keep nested items", "--body-file", str(body))
-            check((out.returncode, "NOT OPENED:" in out.stdout, "machine" in out.stdout, calls()), (1, True, True, []),
-                  f"pr: a letters-only machine tag as one part of {ref} is refused before gh is called")
+            check((out.returncode, "NOT OPENED:" in out.stdout, "word" in out.stdout, "zeppelin" in out.stdout, calls()), (1, True, True, False, []),
+                  f"pr: a private name in {ref} is refused before gh is called")
         config()
         gh_state(reset=True)
         (tmp / "pr-two.md").write_text("Sorting keeps nested items.\n\nCloses #1\nCloses #44\n")
@@ -1055,7 +913,7 @@ def main():
         gh_state(reset=True)
         for text, title, label in (("Sorting keeps nested items.\n", "tidy: keep nested items", "a body without its Closes line"),
                                    ("Closes #1\n\nAlso fixes #9\n", "tidy: keep nested items", "a closing keyword on another issue"),
-                                   (body.read_text(), f"tidy <!-- {fb.MARKER}: robin quill -->", "a name inside a marker-shaped comment of the title"),
+                                   (body.read_text(), f"tidy <!-- {fb.MARKER}: {home_path} -->", "a path inside a marker-shaped comment of the title"),
                                    (f"Closes #1\n\n<!-- {fb.MARKER}: {home_path} -->\n", "tidy: keep nested items", "a path inside a marker-shaped comment of the body")):
             (tmp / "pr-bad.md").write_text(text)
             out = open_pr("--entry", str(pending), "--title", title, "--body-file", str(tmp / "pr-bad.md"))

@@ -22,28 +22,13 @@ It blocks, with no flag to let an item through:
 
 | Rule | What it catches |
 | --- | --- |
-| `home-path` | A path into a home folder, in any letter case: a rooted path that starts with a `Users` or `home` folder, also under a drive mounted at `/mnt/<letter>/` and under `/var/`, then `/root/…`, `~/…`, `~name/…`, `$HOME/…`, `${HOME}/…`, `%USERPROFILE%\…`, `C:\Users\…`, a macOS temporary folder (`/var/folders/…`) and `/Volumes/…`. One path passes: `~/.config/atlas/…`, where this plugin's own config lives for everybody |
-| `email` | An email address written as one, except the reserved example domains and the one no-reply address an agent signs its commits with |
-| `secret` | Token shapes of common services (they start `ghp_`, `github_pat_`, `glpat-`, `sk-`, `sk_live_`, `sk_test_`, `xoxb-`, `AKIA`, `AIza`, `hf_`, `npm_`, `ntn_`, `ya29.`, `SG.` and the like), signed tokens, `Bearer` and `Authorization` values, private key headers, a value after a name that looks secret (`TOKEN=…`, `password: …`, `"apiKey": "…"`), a long opaque value after `KEY=`. A field named like a credential (a name that ends in `password`, `passwd`, `secret`, `token`, `api_key` or `credential`, or in one of them and `_key`, `_value` or `_id`) blocks with any value, however plain, when the value is quoted, when `=` follows the name with no space, or when the field stands alone on its line as YAML writes it. A quoted value blocks whatever it holds, digits included. Unquoted, a number, `true`, `false`, `null`, a reference such as `${NAME}` and a placeholder such as `<your key>` or `…` are not values here |
-| `id` | A session or run id in the `8-4-4-4-12` form, a hexadecimal run of 32 characters or more such as a full commit SHA, an id that starts with `session_`, `msg_` and the like, and, with `--entry`, the session id that entry records |
-| `ip` | A network address, IPv4 or IPv6, written in full or shortened with `::`, except the loopback address. Four numbers after `v`, `version` or `release` are a version |
-| `url` | A link to anything that is not public code hosting, well-known public documentation or the one page an agent signs its pull requests with; any link that carries a user name; a link that cannot be read. A link starts with a scheme, with `www.` or with `//` |
+| `home-path` | A path into a home folder that names its user, in any letter case: a rooted path that starts with a `Users` or `home` folder, also under a drive mounted at `/mnt/<letter>/` and under `/var/`, then `~name/…` and `C:\Users\…` |
+| `email` | An email address written as one, except the reserved example domains, `git@` a code host, and the one no-reply address an agent signs its commits with |
+| `secret` | Token shapes of common services (they start `ghp_`, `github_pat_`, `glpat-`, `sk-`, `sk_live_`, `sk_test_`, `xoxb-`, `AKIA`, `AIza`, `hf_`, `npm_`, `ntn_`, `ya29.`, `SG.` and the like), signed tokens, `Bearer` and `Authorization` values, private key headers, a password in a link (`https://user:password@host`), a value after a name that looks secret (`TOKEN=…`, `password: …`, `"apiKey": "…"`), a long opaque value after `KEY=`. A field named like a credential (a name that ends in `password`, `passwd`, `secret`, `token`, `api_key` or `credential`, or in one of them and `_key`, `_value` or `_id`) blocks with any value, however plain, when the value is quoted, when `=` follows the name with no space, or when the field stands alone on its line as YAML writes it. A quoted value blocks whatever it holds, digits included. Unquoted, a number, `true`, `false`, `null`, a reference such as `${NAME}` and a placeholder such as `<your key>` or `…` are not values here |
 | `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB`), as whole words: in any case, with or without accents, with the parts of a phrase joined by spaces, `-`, `_` or nothing, and across a line break |
-| `user` | The login name of the computer's user, the git user name and each part of it, compared like the word list. A git name made only of ordinary words blocks in its own spelling alone |
-| `machine` | The machine's tag or host name and, with `--entry`, the tag of the machine that entry came from: anywhere when it is clearly an identifier (it holds a digit, `-` or `_`), and in a path or next to a host (`ssh <name>`, `<name>.local`, `user@<name>`) whatever word it is |
-| `folder` | A folder name of the working path when it stands inside a path |
-| `closing` | In a pull request text, a closing keyword on anything other than the issues the pull request fixes, any closing keyword in the title, and a `Closes #<n>` line that is missing from the body, stands twice, or stands only inside a fenced example, a comment or an indented code block. In a commit message, every closing keyword |
+| `closing` | In a pull request body, a closing keyword on anything other than the issues the pull request fixes, and a `Closes #<n>` line that is missing or stands twice. With `scrub --no-closing`, every closing keyword |
 
-It lists under `check these`, without blocking:
-
-| Rule | What it shows |
-| --- | --- |
-| `folder` | A folder name of the working path used as a plain word. Often a project or a client |
-| `machine` | A machine tag that is a plain word, used as a plain word |
-| `user` | A part of the git user name that is also an ordinary word, such as `will` or `mark` |
-| `link` | A link to a repository other than the one the text goes to, in the `https://`, `git@host:owner/name` or bare `github.com/owner/name` form. Keep it only when that repository is public. Also an address without a scheme (`name.tld/path`) and a link with a query string |
-
-It never reports a word that is public already or says nothing about anyone: the names of the plugins and skills in the catalog of the repository the text goes to, that repository's owner and name, and ordinary words such as `setup`, `agents` or `notes`. A plugin name from another checkout's catalog is not public here.
+Put on the private word list what you never want in an issue or a pull request: your login, your machines' names, your clients and your private projects.
 
 A private word list that is configured and cannot be read stops the check: fix the path in the config, do not work around it.
 
@@ -62,6 +47,7 @@ Read the title and the body once for each row. The question is always the same: 
 | A file name or a path outside the plugin itself | "a note file", "a configuration file" |
 | A date, a time or an event that identifies a meeting, a call or a deadline | "during a review", or nothing |
 | Numbers that identify: an invoice, a ticket, an order, an account | Nothing |
+| A login, a machine name, a network address, a session or run id | Nothing |
 | A link to a repository, a document or a tool that is not public | A description of what it is |
 | What the task was about, when the subject itself is private | The kind of task: "while tidying a note", "during a code review" |
 

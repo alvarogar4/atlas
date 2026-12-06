@@ -21,9 +21,9 @@ save    Both halves or nothing counts as saved: the private entry in the target'
         line that starts `NOT SAVED:` and a non-zero exit code (1 failed or blocked, 2 could not
         run, 3 waiting for the user's OK because the repository is not private). The OK is the
         code that exit 3 prints: it stands for one repository, one title and one body.
-scrub   The pattern check on text that is about to leave the computer. Exit 0 clean (words to
-        review may be listed), 1 blocked, 2 could not run. A blocked finding is printed by its
-        place and rule, never by the text it found.
+scrub   The pattern check on text that is about to leave the computer. Exit 0 clean, 1 blocked,
+        2 could not run. A blocked finding is printed by its place and rule, never by the text it
+        found.
 push    The gate for the commits of an improvement: every commit (its message, the names of the
         files it touches and the lines it adds) passes the scrub, and a repository that is not
         private waits for the user's OK (exit 3, with a code). Then it pushes that one commit to that one branch of origin: no
@@ -49,19 +49,16 @@ The GitHub CLI is `gh` unless ATLAS_COMPOUND_GH names another binary. Standard l
 import argparse
 import collections
 import datetime
-import getpass
 import hashlib
 import json
 import os
 import re
 import secrets
-import socket
 import subprocess
 import sys
 import tempfile
 import unicodedata
 from pathlib import Path
-from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "setup" / "tools"))
@@ -413,35 +410,21 @@ def same_title(folder: Path, title: str, day: str):
     return None
 
 
-# --- scrub: what may never leave, and what to look at twice --------------------------------
+# --- scrub: what may never leave -------------------------------------------------------------
 
-CODE_HOSTS = {"github.com", "gist.github.com", "raw.githubusercontent.com", "gitlab.com", "bitbucket.org",
-              "codeberg.org"}
-DOC_HOSTS = {"docs.github.com", "cli.github.com", "code.claude.com", "platform.claude.com", "docs.anthropic.com",
-             "agentskills.io", "modelcontextprotocol.io", "developers.openai.com", "docs.x.ai", "docs.astral.sh",
-             "bun.sh", "duckdb.org", "docs.python.org", "git-scm.com", "developer.mozilla.org", "semver.org",
-             "en.wikipedia.org"}
-# What an agent signs its commits and pull requests with: one page and one address, public and
-# the same for everybody. Nothing else on those hosts is let through.
-SIGNATURE_LINKS = {"https://claude.com/claude-code"}
-SIGNATURE_MAIL = {"noreply@anthropic.com"}
-EXAMPLE_HOST = re.compile(r"(?:^|\.)example\.(?:com|org|net)\Z|\.(?:example|invalid|test)\Z")
-TLDS = ("com|org|net|io|dev|app|ai|cloud|info|tech|xyz|site|online|eu|de|uk|es|fr|nl|ch|se|dk|fi|pl|pt|ie|ca|au|nz|jp|"
-        "cn|br|mx|ru")
-END = r"[^\s`'\"<>)\]]"          # a character a path or a link goes on with
-ROOTED = r"(?<![\w.~/$-])"       # where an absolute path can begin
-HOME = [re.compile(p, re.I) for p in (
+END = r"[^\s`'\"<>)\]]"          # a character a path goes on with
+ROOTED = r"(?:(?<![\w.~/$-])|(?<=file://))"  # where an absolute path can begin
+HOME = [re.compile(p, re.I) for p in (  # a home folder path that holds a user's name
     ROOTED + r"/(?:mnt/[a-z]/|var/)?(?:users|home)/" + END + "+",   # also under a mounted drive, and /var/home
-    ROOTED + r"/root/" + END + "*",
-    ROOTED + r"/(?:private/)?var/folders/" + END + "+",       # a macOS temp folder is named per user
-    ROOTED + r"/volumes/" + END + "+",
-    r"(?<![\w/.~$-])~(?:[a-z][\w.-]*)?/" + END + "*",         # ~/x and ~name/x
-    r"\$(?:HOME|\{HOME\})[/\\]" + END + "*",
-    r"%USERPROFILE%[/\\]" + END + "*",
+    r"(?<![\w/.~$-])~[a-z][\w.-]*/" + END + "*",               # ~name/x
     r"\b[a-z]:(?:\\{1,2}|/)users(?:\\{1,2}|/)[^\s`'\"<>]+",   # C:\Users\name, C:\\Users\\name in JSON, C:/Users/name
 )]
-OWN_PATH = re.compile(r"~/\.config/atlas(?:/|\Z)")  # the plugin's own config folder, as its documents write it
 EMAIL = re.compile(r"(?<![\w.+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}\b")  # letters of any script
+# Addresses that name nobody: the one an agent signs its commits with, git's own user at a code
+# host, and the reserved example domains.
+PUBLIC_MAIL = {"noreply@anthropic.com"} | {f"git@{host}" for host in (
+    "github.com", "gist.github.com", "raw.githubusercontent.com", "gitlab.com", "bitbucket.org", "codeberg.org")}
+EXAMPLE_HOST = re.compile(r"(?:^|\.)example\.(?:com|org|net)\Z|\.(?:example|invalid|test)\Z")
 OPAQUE = r"(?:(?=[^\s'\"`]*\d)(?=[^\s'\"`]*[A-Za-z])[^\s'\"`,}]{8,}|[^\s'\"`,}]{20,})"  # letters with digits, or long
 SECRET_NAME = r"\w*(?:password|passwd|secret|token|api[_-]?key|credential)\w*"
 NO_PLACEHOLDER = r"(?![-$<{%]|\.\.\.|…)"  # not a variable, a placeholder or an elision
@@ -475,10 +458,9 @@ HARD = [
     ("secret", r"(?i)[\"']" + SECRET_NAME + r"[\"']\s*[:=]\s*[\"']?" + OPAQUE, "a value after a secret-looking name"),
     ("secret", r"(?i)\b" + SECRET_NAME + r"\s*:\s*[\"']?" + OPAQUE, "a value after a secret-looking name"),
     ("secret", r"\b[A-Z][A-Z0-9_]{2,}=['\"]?[A-Za-z0-9+=_-]{20,}", "a long value after KEY="),
-    ("id", r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", "a UUID or session id"),
-    ("id", r"\b[0-9a-fA-F]{32,}\b|\b(?:session|sess|agent|msg|toolu|req|thread|run)_[A-Za-z0-9]{12,}\b",
-     "an id of a session, a run or a commit"),
-    ("ip", r"(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}(?![\w:])", "a network address"),
+    # A password in a link (`https://user:password@host`). The scheme is at most 64 characters, so
+    # a long run of word characters costs one pass, not one per start.
+    ("secret", r"\b[A-Za-z][A-Za-z0-9+.-]{0,63}://[^\s/?#@:'\"`<>]*:[^\s/?#@'\"`<>]+@", "a password in a link"),
 ]
 HARD = [(rule, re.compile(pattern), why) for rule, pattern, why in HARD]
 # A field named like a credential holds a credential, whatever it looks like: a quoted key, an
@@ -498,73 +480,16 @@ FIELD = [re.compile(p, re.I) for p in (
 # Unquoted, a number, a reference, a placeholder: not a credential (`max_tokens: 1024`, `${TOKEN}`,
 # `<your key>`, `…`). A quoted value is a string someone typed, whatever it holds.
 NOT_LITERAL = re.compile(r"(?i)-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+|[A-Za-z_][\w.]*\(.*")  # also a call
-IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
-VERSION_BEFORE = re.compile(r"(?i)(?:\bv|\b(?:version|ver\.?|release)\s+)\Z")
-HEX = r"[0-9A-Fa-f]{1,4}"
-IPV6_SHORT = re.compile(rf"(?<![\w:.])(?:{HEX}(?::{HEX}){{0,6}})?::(?:{HEX}(?::{HEX}){{0,6}})?(?![\w:])")
-# A scheme of at most 64 characters, so a long run of word characters costs one pass, not one per
-# start; a `://` after a longer run is a link that cannot be read (line_hits).
-URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]{0,63}://[^\s<>)\]'\"`]+")
-LONG_SCHEME = re.compile(r"[A-Za-z0-9+.-]{65}://")
-WWW = re.compile(r"(?<![\w./@:-])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s<>)\]'\"`]*)?", re.I)
-SLASHES = re.compile(r"(?<![\w:/.])//[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s<>)\]'\"`]*)?", re.I)
-SSH = re.compile(r"(?<![\w./@-])(?:[\w.-]+@)?((?:[a-z0-9-]+\.)+[a-z]{2,}):([\w.-]+/[\w.-]+?)(?:\.git)?(?![\w/.-])", re.I)
-BARE = re.compile(rf"(?<![\w.@/:-])((?:[a-z0-9-]+\.)+(?:{TLDS}))(/[^\s<>)\]'\"`]+)", re.I)
 CLOSING = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?[ \t]+"
                      r"((?:[\w.-]+/[\w.-]+)?#\d+|https://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+)")
-HOST_BEFORE = re.compile(r"(?i)(?:@|\b(?:host|hostname|machine|ssh|scp|sftp|rsync|mosh|ping)\s+)\Z")
-HOST_AFTER = re.compile(r"\.(?:local|lan|home|internal|localdomain)\b|:[/~]")
-SESSION_LINE = re.compile(r"(?im)^[\s>*-]*session id[*\s]*:[*\s]*`?([^`\n]+?)`?\s*$")
-FOLDER_LINE = re.compile(r"(?im)^[\s>*-]*working folder[*\s]*:[*\s]*`?([^`\n]+?)`?\s*$")
-INVISIBLE = {0x200b, 0x200c, 0x200d, 0x2060, 0xfeff, 0x00ad}
-# Ordinary words: a login, a machine tag or a folder with one of these names identifies nobody,
-# and a part of a person's name that is one of them is only shown for a second look.
-COMMON = frozenset("""
-able about above across act add admin after again agent agents all also analytics and another any api app apps
-archive archives are area areas art ask back backend backup backups bad bank banks bar base bell best big bill bin bit
-black blue board body book books both box branch branches brain bring brown build builds but buy cache call can car
-care case chance change changes chase check checks city class clear cli client clients clone clones close cloud code
-codes come command commands common company config configs content context cook cool copy core cost could cross cut
-dark data database date day deal dean debug default demo demos deploy desk desktop dev develop developer development
-device did dir disk dist doc docs document documents does done door down download downloads draft drafts draw drew
-drive drop each earl early east easy edit editor end engine env error errors eval evals even event events ever every
-example examples external fair faith fall far fast feature features feedback few field file files fill find fine fire
-first fish five fix flow fly folder folders for fork forks form format four frank free fresh from front frontend full
-game gave general get git github give glass global goes gold gone good got grace grant gray great green group groups
-grow guest guide guy had half hall hand hard has have head hear heat held help here high hill him his hold home hope
-host hosts hot hour how hunter ice idea ideas image images improve inbox index info infra input install internal into
-issue issues item items jack job jobs join joy june just keep kept key keys kind king knew know lab labs lake lance
-land lane laptop large last late law lay lead learn learning left less let lib library libs life light like line link
-links list lists little live local log logs long look lost lot love low mac machine machines made main major make man
-manager many map march mark mason master match max may mean media meet memory men might miles miller mind misc miss
-mobile mode model models module modules moon more most move much must name names near need net network never new next
-nice night node nodes nor norm north not note notes now off office often old once one only open ops org other out
-output over own owner pace package packages page pages parker part parts pat path paths pay penny per personal piper
-place plan plans platform play playground plugin plugins point post posts price private pro process prod product
-production program project projects public pull push put quick quite rain ran rate ray reach read ready real record
-records red reed release releases remote repo report reports repos repository research resource resources rest review
-reviews rich right rise river road rock room root rose round rule rules run runner runs said sale same sample samples
-sand sandbox save saw say school scratch scratchpad script scripts sea search see seen sell send sent server servers
-service services session sessions set settings setup seven shall share shared she shell shop short should show side
-sign since site sites six size skill skills skip sky small smith snapshot snow some son soon source sources south
-space spec specs spring src stage staging stand star start state static status stay step steps still stone stop store
-storm strong studio study style sue such summer sun sure sync system systems table take talk tall task tasks taylor
-team teams tell temp template templates ten test testing tests text than thank that the theme them then there these
-they thing think third this those three through till time tmp todo told too took tool tools top total town track tree
-true trunk try turn two type ubuntu under unit until update updates upon use user users util utils var vendor version
-versions very view views wade walk wall want warm was water way web website week well went were west what when where
-which while white who whole why wide wiki will win wind wish with wood word work worker workers workflow workflows
-workspace workspaces world worktree worktrees would write year yes yet you young your
-""".split())
 
 
 class Hit:
     """One finding of the scrub: where it is (`line` is a line number, or a label such as `title`
-    or `abc1234 message, line 3`), the rule, and why. `text` is what the rule found. A blocked
-    finding is printed by its place and rule alone, never with its text or anything around it:
-    that text is what must not leave, and whatever reads this output (an agent, a log) would
-    carry it on. A finding to check is printed with its text, which leaves anyway if the user
-    keeps it."""
+    or `abc1234 message, line 3`), the rule, and why. `text` is what the rule found. A finding
+    is printed by its place and rule alone, never with its text or anything around it: that
+    text is what must not leave, and whatever reads this output (an agent, a log) would carry
+    it on."""
     def __init__(self, line, rule: str, text: str, why: str):
         self.line, self.rule, self.why, self.text = line, rule, why, text
 
@@ -574,10 +499,6 @@ class Hit:
 
     def __str__(self) -> str:
         return f"  {self.where:<9} {self.rule:<10} ({self.why})"
-
-    def shown(self) -> str:
-        text = self.text if len(self.text) <= 48 else self.text[:47] + "…"
-        return f"  {self.where:<9} {self.rule:<10} {text}  ({self.why})"
 
 
 def place(label, number: int, lines: int):
@@ -589,9 +510,9 @@ def place(label, number: int, lines: int):
 
 
 def fold(text: str) -> tuple:
-    """(lower, cased, lines): a text as the name rules compare it. Compatibility forms are
-    spelled out, accents and zero-width characters are dropped, a line break (with the quote
-    mark of the next line) is one space. `lower` and `cased` have the same length, and lines[i]
+    """(lower, cased, lines): a text as the word list is compared with it. Compatibility forms
+    are spelled out, accents are dropped, a line break (with the quote mark of the next line) is
+    one space. `lower` and `cased` have the same length, and lines[i]
     is the line number of character i."""
     lower, cased, lines = [], [], []
     number = 1
@@ -600,7 +521,7 @@ def fold(text: str) -> tuple:
             number += 1
             ch = " "
         for c in unicodedata.normalize("NFKD", ch):
-            if unicodedata.combining(c) or ord(c) in INVISIBLE:
+            if unicodedata.combining(c):
                 continue
             low = c.lower()
             lower.append(low if len(low) == 1 else c)
@@ -618,13 +539,6 @@ def name_pattern(phrase: str):
     return re.compile(r"(?<![a-z0-9])" + r"[\s_-]*".join(parts) + r"(?![a-z0-9])")
 
 
-def word_pattern(word: str, strict: bool):
-    """A whole word on one line, any case. `strict` also treats - and _ as part of a word, so
-    `notes` is not found inside `demo-notes`."""
-    edge = r"A-Za-z0-9_-" if strict else r"A-Za-z0-9"
-    return re.compile(rf"(?<![{edge}]){re.escape(word)}(?![{edge}])", re.I)
-
-
 def scrub_words() -> list:
     """The lines of the private word list. A list that is configured and cannot be read stops
     everything: nobody knows what it would have caught."""
@@ -639,164 +553,14 @@ def scrub_words() -> list:
     return [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
 
-def public_names(target) -> set:
-    """Names that are public already in the repository the text goes to: the plugins and skills
-    of its own catalog, and its owner and name. Another checkout's catalog says nothing here: a
-    private marketplace's plugin names are not public in someone else's issue."""
-    names = set()
-    if target:
-        for name, folder in cc.catalog(target.root).items():
-            names.add(name.lower())
-            skills = folder / "skills"
-            if skills.is_dir():
-                names.update(p.name.lower() for p in skills.iterdir() if p.is_dir())
-        if target.slug:
-            names.update(target.slug.lower().split("/"))
-    return names
-
-
-def working_folders(entry_text: str) -> list:
-    """The folders whose names count as private: where the tool runs, and the working folder the
-    entry records for the session."""
-    return [Path.cwd()] + [Path(v.strip()).expanduser() for v in FOLDER_LINE.findall(entry_text or "")]
-
-
-def session_ids(entry_text: str) -> list:
-    """The session id an entry records, when it records one."""
-    found = [v.strip() for v in SESSION_LINE.findall(entry_text or "")]
-    return [v for v in found if len(v) >= 6 and v.lower() not in ("not known", "unknown")]
-
-
-def identity(target, entry_text: str, entry_meta) -> tuple:
-    """(names, words): what this machine knows about its user. `names` are matched on folded
-    text, `words` on each line. Each is (pattern, rule, why, mode, exact): mode is `block`,
-    `review`, or `context` (blocks in a path or next to a host, and in prose is shown for review
-    when `exact` is true, else ignored). For a name, `exact` holds the spelling a match must
-    have to block."""
-    public = public_names(target)
-    names, words, seen = [], [], set()
-
-    def name(text, why, mode, exact=None):
-        pattern = name_pattern(text)
-        if pattern and (pattern.pattern, mode) not in seen:
-            seen.add((pattern.pattern, mode))
-            names.append((pattern, "user", why, mode, exact))
-
-    logins = {os.environ.get("LOGNAME"), os.environ.get("USER"), Path.home().name}
-    try:
-        logins.add(getpass.getuser())
-    except (OSError, KeyError):
-        pass
-    for login in logins:
-        login = (login or "").strip()
-        if len(login) >= 3 and login.lower() not in public | COMMON and not login.isdigit():
-            name(login, "the login name of this computer's user", "block")
-    for folder in {Path.cwd()} | ({target.root} if target else set()):
-        full = (git(folder, "config", "--get", "user.name") or "").strip()
-        parts = [p for p in re.split(r"[^\w'-]+", full) if len(p) >= 3 and not p.isdigit()]
-        if not parts:
-            continue
-        ordinary = [fold(p)[0] in COMMON for p in parts]
-        if len(parts) > 1 or not ordinary[0]:
-            # A name made of ordinary words only blocks in its own spelling: "will mark" is a sentence.
-            name(full, "the git user name", "block", fold(full)[1] if all(ordinary) else None)
-        for part, plain in zip(parts, ordinary):
-            if fold(part)[0] not in public:
-                name(part, "a part of the git user name" + (", and an ordinary word" if plain else ""), "review" if plain else "block")
-
-    for tag in machine_tags(public, entry_meta):  # a tag of digits only is a tag too
-        if re.search(r"[\d_-]", tag):   # an identifier: wherever it stands, also inside a longer name
-            words.append((word_pattern(tag, strict=False), "machine", "the name of a machine", "block", False))
-        else:
-            words.append((word_pattern(tag, strict=True), "machine", "the name of a machine", "context",
-                          len(tag) >= 4 and tag.lower() not in COMMON))
-    for folder in working_folders(entry_text):
-        inside = target is not None and (folder == target.root or target.root in folder.parents)
-        for part in (target.root.parts if inside else folder.parts):
-            if len(part) >= 4 and part.lower() not in public | COMMON and not part.isdigit():
-                words.append((word_pattern(part, strict=True), "folder", "a folder name of the working path", "context", True))
-    return names, words
-
-
-def machine_tags(public: set, entry_meta) -> list:
-    """This machine's tags (configured, from the host name) and the one the entry records."""
-    tags = {cc.machine(), cc.machine_from_hostname(), socket.gethostname().split(".")[0], (entry_meta or {}).get("machine")}
-    return sorted(t for t in tags if t and t.lower() not in public)
-
-
-def ref_tag_hits(refs: list, target, entries: list) -> list:
-    """A machine tag that is one whole part of a branch name, split on `/`, `-`, `_` and `.`:
-    `feedback/12-laptop-fix` names the machine `laptop`, which the word rules miss there."""
-    tags = {t.lower() for meta, _ in entries or [(None, "")] for t in machine_tags(public_names(target), meta)}
-    return [Hit(label, "machine", part, "the name of a machine") for label, ref in refs
-            for part in re.split(r"[/._-]+", ref) if part.lower() in tags]
-
-
-def link_hits(where, text: str, target, blocked: list, review: list) -> None:
-    """One link with a scheme (or a `www.` or `//` form, read as https)."""
-    if text.rstrip("/.,;:") in SIGNATURE_LINKS:
-        return
-    try:
-        parsed = urlsplit(text)
-        host, user = (parsed.hostname or "").lower(), "@" in parsed.netloc  # any user part: a name, a password, or both
-    except ValueError:
-        blocked.append(Hit(where, "url", text, "a link that cannot be read"))
-        return
-    if parsed.scheme.lower() not in ("http", "https") or user or not (
-            host in CODE_HOSTS | DOC_HOSTS or EXAMPLE_HOST.search(host)):
-        blocked.append(Hit(where, "url", text, "a link that is not public code hosting or documentation"))
-        return
-    slug = (target.slug or "").lower() if target else ""
-    if host in CODE_HOSTS and not (slug and (parsed.path.lower() + "/").startswith(f"/{slug}/")):
-        review.append(Hit(where, "link", text, "a link to another repository: is it public?"))
-    if parsed.query:
-        review.append(Hit(where, "link", text, "a link with a query string: does it carry an id?"))
-
-
-def line_hits(where, line: str, target, words: list, sessions: list, blocked: list, review: list) -> None:
-    taken = []
-
-    def free(m) -> bool:
-        if any(m.start() < end and start < m.end() for start, end in taken):
-            return False
-        taken.append(m.span())
-        return True
-
-    for m in URL.finditer(line):
-        taken.append(m.span())
-        link_hits(where, m.group(), target, blocked, review)
-    for m in LONG_SCHEME.finditer(line):
-        blocked.append(Hit(where, "url", m.group()[-80:], "a link that cannot be read"))
-    for pattern, lead in ((WWW, "https://"), (SLASHES, "https:")):
-        for m in pattern.finditer(line):
-            if free(m):
-                link_hits(where, lead + m.group(), target, blocked, review)
-    slug = (target.slug or "").lower() if target else ""
-    for m in SSH.finditer(line):
-        if m.group(1).lower() in CODE_HOSTS and free(m) and m.group(2).lower() != slug:
-            review.append(Hit(where, "link", m.group(), "a link to another repository: is it public?"))
-    for m in BARE.finditer(line):
-        if not free(m):
-            continue
-        host, path = m.group(1).lower(), m.group(2).lower()
-        if host in CODE_HOSTS:
-            if not (slug and (path + "/").startswith(f"/{slug}/")):
-                review.append(Hit(where, "link", m.group(), "a link to another repository: is it public?"))
-        elif host not in DOC_HOSTS and not EXAMPLE_HOST.search(host):
-            review.append(Hit(where, "link", m.group(), "an address without `https://`: is it public?"))
-
+def line_hits(where, line: str, blocked: list) -> None:
     for pattern in HOME:
-        for m in pattern.finditer(line):
-            inside = any(start <= m.start() < end for start, end in taken)
-            if not inside and not OWN_PATH.match(m.group()):
-                blocked.append(Hit(where, "home-path", m.group(), "a home folder path"))
+        blocked += [Hit(where, "home-path", m.group(), "a home folder path that names a user") for m in pattern.finditer(line)]
     for m in EMAIL.finditer(line):
-        if not (EXAMPLE_HOST.search(m.group().split("@")[1].lower())
-                or m.group().lower() in SIGNATURE_MAIL | {f"git@{h}" for h in CODE_HOSTS}):
+        if not (m.group().lower() in PUBLIC_MAIL or EXAMPLE_HOST.search(m.group().split("@")[1].lower())):
             blocked.append(Hit(where, "email", m.group(), "an email address"))
     for rule, pattern, why in HARD:
-        for m in pattern.finditer(line):
-            blocked.append(Hit(where, rule, m.group(), why))
+        blocked += [Hit(where, rule, m.group(), why) for m in pattern.finditer(line)]
     for pattern in FIELD:
         for m in pattern.finditer(line):
             value = m.group(1)
@@ -804,72 +568,36 @@ def line_hits(where, line: str, target, words: list, sessions: list, blocked: li
             value = (value[1:-1] if quoted else value).strip()
             if value and (quoted or not NOT_LITERAL.fullmatch(value)):
                 blocked.append(Hit(where, "secret", m.group().strip(), "a value in a field named like a credential"))
-    for value in sessions:
-        if value.lower() in line.lower():
-            blocked.append(Hit(where, "id", value, "the session id the entry records"))
-    for m in IPV4.finditer(line):
-        version = VERSION_BEFORE.search(line[:m.start()])
-        if all(int(n) <= 255 for n in m.group().split(".")) and m.group() not in ("127.0.0.1", "0.0.0.0") and not version:
-            blocked.append(Hit(where, "ip", m.group(), "a network address"))
-    for m in IPV6_SHORT.finditer(line):
-        groups = [g for g in m.group().split(":") if g]
-        numbered = any(c.isdigit() for c in m.group())
-        if m.group() not in ("::", "::1") and numbered and (
-                len(groups) >= 3 or m.group().startswith("::") or any(c.isdigit() for c in groups[-1])):
-            blocked.append(Hit(where, "ip", m.group(), "a network address"))
-
-    for pattern, rule, why, mode, shown in words:
-        for m in pattern.finditer(line):
-            before, after = line[:m.start()], line[m.end():]
-            in_path = before.endswith(("/", "\\")) or after.startswith(("/", "\\"))
-            by_host = rule == "machine" and bool(HOST_BEFORE.search(before) or HOST_AFTER.match(after))
-            if mode == "block" or in_path or by_host:
-                blocked.append(Hit(where, rule, m.group(), why + (", in a path" if in_path and mode != "block" else "")))
-            elif shown:
-                review.append(Hit(where, rule, m.group(), why))
 
 
-def name_hits(label, text: str, names: list, private: list, blocked: list, review: list) -> None:
-    """Names and the private word list, on the whole text folded: a name split over two lines,
-    written with or without its accents, or with an invisible character inside is still found."""
+def word_hits(label, text: str, private: list, blocked: list) -> None:
+    """The private word list, on the whole text folded: a phrase split over two lines or written
+    without its accents is still found."""
     lower, cased, lines = fold(text)
     count = len(text.splitlines())
-    where = lambda m: place(label, lines[m.start()], count)
-    for word, pattern in private:
-        for m in pattern.finditer(lower):
-            blocked.append(Hit(where(m), "word", cased[m.start():m.end()], "on the private word list"))
-    for pattern, rule, why, mode, exact in names:
-        for m in pattern.finditer(lower):
-            found = cased[m.start():m.end()]
-            if mode == "block" and (exact is None or re.split(r"[\s_-]+", found) == re.split(r"[\s_-]+", exact)):
-                blocked.append(Hit(where(m), rule, found, why))
-            elif mode == "review":
-                review.append(Hit(where(m), rule, found, why))
+    for pattern in private:
+        blocked += [Hit(place(label, lines[m.start()], count), "word", cased[m.start():m.end()], "on the private word list")
+                    for m in pattern.finditer(lower)]
 
 
-def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_meta=None):
+def scrub(parts: list, target=None, closes=None):
     """Check text that is about to leave the computer. `parts` is [(label, text)]: a text with
-    label None is reported by line number. `closes` is the list of issues the text may close
-    (an empty list: none at all); None leaves closing keywords alone. Returns (blocked,
-    review): lists of Hit."""
-    blocked, review = [], []
-    private = [(word, name_pattern(word)) for word in scrub_words()]
-    private = [(word, pattern) for word, pattern in private if pattern]
-    names, words = identity(target, entry_text, entry_meta)
-    sessions = session_ids(entry_text)
+    label None is reported by line number. `target` is the repository the text goes to, for
+    callers that name it; no rule depends on it. `closes` is the list of issues the body may
+    close (an empty list: none at all); None leaves closing keywords alone. Returns (blocked,
+    review), lists of Hit: every rule blocks, so `review` is empty."""
+    blocked = []
+    private = [pattern for pattern in map(name_pattern, scrub_words()) if pattern]
     for label, text in parts:
         lines = text.splitlines()
         for number, line in enumerate(lines, 1):
-            line_hits(place(label, number, len(lines)), line, target, words, sessions, blocked, review)
-        name_hits(label, text, names, private, blocked, review)
-    if closes is not None:
-        text = "\n".join(text for _, text in parts)
+            line_hits(place(label, number, len(lines)), line, blocked)
+        word_hits(label, text, private, blocked)
+    if closes is not None:  # the body closes each of its issues with one line, and nothing else
+        body = "\n".join(text for label, text in parts if label != "title")
+        found = [m.group(1) for m in CLOSING.finditer(body)]
+        lines = {line.strip() for line in body.splitlines()}
         wanted = {f"#{n}" for n in closes}
-        found = [m.group(1) for m in CLOSING.finditer(text)]
-        # A closing line counts in the body, as prose: never in the title, a fenced example or a comment.
-        lines = {line.strip() for line in prose("\n".join(text for label, text in parts if label != "title")).splitlines()}
-        for m in CLOSING.finditer(dict(parts).get("title") or ""):
-            blocked.append(Hit("title", "closing", m.group(1), "a closing keyword in the title: the `Closes` line goes in the body"))
         for ref in found:
             if ref not in wanted:
                 what = ref if re.fullmatch(r"#\d+", ref) else "an issue or a pull request of another repository"
@@ -878,34 +606,7 @@ def scrub(parts: list, target=None, entry_text: str = "", closes=None, entry_met
         for ref in sorted(wanted):
             if f"Closes {ref}" not in lines or found.count(ref) != 1:
                 blocked.append(Hit("closing", "closing", ref, f"needs exactly one line `Closes {ref}`"))
-    return unique(blocked), unique(review)
-
-
-def prose(text: str) -> str:
-    """Markdown text without its comments, fenced code blocks and indented code: what GitHub
-    reads a closing line in."""
-    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
-    kept, fence = [], None
-    for line in text.splitlines():
-        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
-        if fence:
-            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence):
-                fence = None
-        elif mark:
-            fence = mark.group(1)
-        elif not line.startswith(("    ", "\t")):
-            kept.append(line)
-    return "\n".join(kept)
-
-
-def scrub_entries(parts: list, target, entries: list, closes=None):
-    """scrub() once for each entry's private context (an empty one when there is none), the hits
-    of all together: a text that leaves for several entries is checked against each of them."""
-    blocked, review = [], []
-    for meta, private in entries or [(None, "")]:
-        more = scrub(parts, target, private, closes, meta)
-        blocked, review = blocked + more[0], review + more[1]
-    return unique(blocked), unique(review)
+    return unique(blocked), []
 
 
 def unique(hits: list) -> list:
@@ -918,27 +619,14 @@ def unique(hits: list) -> list:
     return kept
 
 
-def overlaps(hit, other) -> bool:
-    return hit.line == other.line and (hit.text in other.text or other.text in hit.text)
-
-
-def print_hits(blocked: list, review: list, out=sys.stdout) -> None:
-    """The findings, for the caller. A blocked one by its place, its rule and why, never by the
-    text it found: read that line of the text, find what the rule names, and rewrite it. When
-    anything is blocked, the findings to check are listed the same way, without their text (one
-    can hold what was blocked: a link around a private word), and one that overlaps a blocked
-    finding is left out."""
+def print_hits(blocked: list, out=sys.stdout) -> None:
+    """The blocked findings, by place, rule and why, never by the text found: read that line of
+    the text, find what the rule names, and rewrite it."""
     if blocked:
         print(f"blocked ({len(blocked)}): at each place below, find what the rule names and rewrite it as the "
               "generic pattern, then run again. The text found is not repeated here", file=out)
         for hit in blocked:
             print(hit, file=out)
-        review = [hit for hit in review if not any(overlaps(hit, b) for b in blocked)]
-    if review:
-        print(f"check these ({len(review)}): not blocked. Keep each one only if it names nothing private"
-              + (". The text is not repeated while anything is blocked" if blocked else ""), file=out)
-        for hit in review:
-            print(hit if blocked else hit.shown(), file=out)
 
 
 # --- save ----------------------------------------------------------------------------------
@@ -970,14 +658,13 @@ def issue_text(title: str, body: str) -> tuple:
     return title, body
 
 
-def scrubbed(title: str, body: str, target: Target, private: str, meta: dict) -> list:
-    """The review items of an issue text; Stop when something in it must not leave."""
-    blocked, review = scrub([("title", title), (None, sent_body(body, meta["id"]))], target, private, entry_meta=meta)
+def scrubbed(title: str, body: str, ident: str) -> None:
+    """Stop when something in an issue text must not leave."""
+    blocked = scrub([("title", title), (None, sent_body(body, ident))])[0]
     if blocked:
-        print_hits(blocked, review)
+        print_hits(blocked)
         raise Stop(f"the issue text holds {len(blocked)} thing(s) that must not leave this computer (listed above). "
                    "Nothing was written and no issue was created. Rewrite them, then run save again.", 1)
-    return review
 
 
 def observed(private: str) -> bool:
@@ -1002,7 +689,7 @@ def cmd_save(a) -> int:
                    "words: the tool writes the frontmatter", 2)
     meta = {"id": secrets.token_hex(4), "status": "draft", "created": now(), "machine": cc.machine(),
             "plugin": target.plugin, "repo": target.slug, "category": a.category, "title": title}
-    review = scrubbed(title, body, target, private, meta)
+    scrubbed(title, body, meta["id"])
     folder = cc.private_dir(target.root, target.plugin, "feedback", meta["machine"], create=False)
     entry = folder / entry_name(meta, title)
 
@@ -1012,7 +699,6 @@ def cmd_save(a) -> int:
         print(f"repository: {target.slug} ({visibility(target.slug)})" if target.slug else "repository: none")
         print(f"entry: {entry}")
         print(f"issue title: {title}")
-        print_hits([], review)
         twin = same_title(folder, title, meta["created"][:10])
         if twin:
             raise Stop(f"dry run: an entry with this title was already written today: {twin}", 2)
@@ -1032,7 +718,6 @@ def cmd_save(a) -> int:
     except (OSError, cc.ConfigError, subprocess.SubprocessError) as exc:
         left = f"Left behind: {entry}." if entry.exists() else "Nothing is left behind."
         raise Stop(f"the private entry could not be written ({exc}). No issue was created. {left}", 1) from exc
-    print_hits([], review)
     return create(a, meta, title, body, private, entry, target)
 
 
@@ -1053,13 +738,12 @@ def resume(a) -> int:
         raise Stop(f"{entry} holds no `## Observation` with the user's words, so it is not a whole entry. Nothing was "
                    f"created on GitHub. {kept} Write the observation into the entry, then run save --resume {entry} again.", 1)
     title, body = issue_text(a.title or meta.get("title"), read_file(a.body_file, "issue text") if a.body_file else body)
-    review = scrubbed(title, body, target, private, meta)
+    scrubbed(title, body, meta["id"])
     try:
         issue = find_issue(target.slug, meta["id"])
     except GhError as exc:
         raise Stop(f"GitHub did not say whether an issue with this entry's id exists ({exc}), so none was created: "
                    f"a second one would be a duplicate. {kept} Try again: save --resume {entry}", 1) from exc
-    print_hits([], review)
     if issue is not None:  # created before: linked with the text it was posted with
         print(f"found issue #{issue['number']} with this entry's id: linking it instead of creating another")
         posted_title, posted_body = issue_text(issue.get("title"), issue.get("body"))
@@ -1164,14 +848,13 @@ def cmd_scrub(a) -> int:
             if target is not None and named.root != target.root:
                 raise Stop(f"the entries belong to {target.root}, not to {named.root}", 2)
             target = named
-        entries = [(meta, private) for _, meta, private in found]
-        blocked, review = scrub_entries(parts, target, entries, [] if a.no_closing else a.closes)
+        blocked = scrub(parts, target, [] if a.no_closing else a.closes)[0]
     except (Stop, cc.ConfigError) as exc:
         print(f"NOT RUN: {exc}", file=sys.stderr)
         return 2
-    print_hits(blocked, review)
+    print_hits(blocked)
     if not blocked:
-        print("scrub: clean" + (f", {len(review)} to check" if review else ""))
+        print("scrub: clean")
     return 1 if blocked else 0
 
 
@@ -1220,20 +903,20 @@ def git_bytes(folder: Path, *args: str):
 
 
 def outgoing(a) -> tuple:
-    """(target, [(meta, private)], issue numbers) for push and pr: the entries and their issues,
-    plus the issues given with --issue (items without an entry on this machine); or a
-    repository and the issues given with it."""
+    """(target, issue numbers) for push and pr: the entries' repository and issues, plus the
+    issues given with --issue (items without an entry on this machine); or a repository and the
+    issues given with it."""
     if bool(a.entry) == bool(a.repo):
         raise Stop(f"{a.command} needs --entry ENTRY (once per entry) or --repo PATH, one of them", 2)
     if a.entry:
         target, found = load_entries(a.entry)
         issues = [entry_issue(meta, entry) for entry, meta, _ in found]
         issues += [n for n in a.issue or [] if n not in issues]
-        return target, [(meta, private) for _, meta, private in found], issues
+        return target, issues
     target = resolve_target(None, a.repo)
     if not target.slug:
         raise Stop(f"{target.root} has no GitHub remote named origin: there is nowhere to send this", 2)
-    return target, [], list(a.issue or [])
+    return target, list(a.issue or [])
 
 
 def work_tree(value: str, target: Target) -> Path:
@@ -1279,7 +962,7 @@ def outgoing_text(work: Path, base: str, head: str):
 
 
 def cmd_push(a) -> int:
-    target, entries, issues = outgoing(a)
+    target, issues = outgoing(a)
     work = work_tree(a.worktree, target)
     branch = branch_name(work, a.branch)
     current = git(work, "branch", "--show-current") or ""
@@ -1300,21 +983,17 @@ def cmd_push(a) -> int:
 
     # 1. Every commit that would be sent: its message, the names of the files it touches and the
     # lines it adds. A place is a commit and what was read (`abc1234 adds, line 7`).
-    messages, content, subjects, files, people, shown = [], [("branch", branch)], [], [], [], []
+    parts, subjects, files, people, shown = [("branch", branch)], [], [], [], []
     for sha, who, message, names, added in commits:
         short = sha[:7]
-        messages.append((f"{short} message", message))
-        content += [(f"{short} files", "\n".join(names)), (f"{short} adds", "\n".join(added))]
+        parts += [(f"{short} message", message), (f"{short} files", "\n".join(names)), (f"{short} adds", "\n".join(added))]
         subjects.append(f"{short} {message.splitlines()[0] if message else ''}")
         files += [n for n in names if n not in files]
         people += [p for p in who if p not in people]
         shown += [f"  {short} message:"] + [f"    {line}" for line in message.splitlines()] + [f"  {short} adds:"] \
             + [f"    +{line}" for line in added]
-    blocked, review = scrub_entries(messages, target, entries, [])
-    rest = scrub_entries(content, target, entries, None)
-    blocked = unique(blocked + rest[0] + ref_tag_hits([("branch", branch)], target, entries))
-    review = unique(review + rest[1])
-    print_hits(blocked, review)
+    blocked = scrub(parts)[0]
+    print_hits(blocked)
     if blocked:
         raise Stop(f"the commits hold {len(blocked)} thing(s) that must not leave this computer (listed above, by "
                    "commit). Nothing was pushed. Every commit is sent, so a later commit that takes the text out again "
@@ -1348,7 +1027,7 @@ def cmd_push(a) -> int:
 
 
 def cmd_pr(a) -> int:
-    target, entries, issues = outgoing(a)
+    target, issues = outgoing(a)
     if not issues:
         raise Stop("pr needs the issue it closes: --entry ENTRY, or --repo PATH with --issue NUMBER", 2)
     work = work_tree(a.worktree, target)
@@ -1361,10 +1040,9 @@ def cmd_pr(a) -> int:
         raise Stop(f"the pull request would merge `{head}` into itself", 2)
 
     # The title and the body exactly as they are sent: each issue closed once, nothing else closed.
-    blocked, review = scrub_entries([("title", title), (None, body)], target, entries, issues)
-    refs = scrub_entries([("head", head), ("base", base)], target, entries, None)  # both are sent to gh too
-    blocked, review = unique(blocked + refs[0] + ref_tag_hits([("head", head), ("base", base)], target, entries)), review + refs[1]
-    print_hits(blocked, review)
+    blocked = scrub([("title", title), (None, body)], target, issues)[0]
+    blocked += scrub([("head", head), ("base", base)])[0]  # both are sent to gh too
+    print_hits(blocked)
     if blocked:
         raise Stop(f"the pull request text holds {len(blocked)} thing(s) that must not leave this computer or "
                    "must change (listed above). Nothing was opened: rewrite them, then run pr again.", 1)
@@ -1411,7 +1089,6 @@ def cmd_edit_issue(a) -> int:
     for are sent. The user's OK is always asked, whatever the repository's visibility, and a file
     that changed after the OK has another code and sends nothing."""
     target, found = load_entries([a.entry])
-    entries = [(meta, private) for _, meta, private in found]
     title = (a.title or "").strip() or None
     if title is not None and not one_line(title):
         raise Stop("the issue needs a title on one line", 2)
@@ -1433,8 +1110,8 @@ def cmd_edit_issue(a) -> int:
             raise Stop("the issue needs a body", 2)
         body = sent_body(kept, meta["id"])
     parts = ([("title", title)] if title is not None else []) + ([(None, body)] if body is not None else [])
-    blocked, review = scrub_entries(parts, target, entries, None)
-    print_hits(blocked, review)
+    blocked = scrub(parts)[0]
+    print_hits(blocked)
     if blocked:
         raise Stop(f"the new text holds {len(blocked)} thing(s) that must not leave this computer (listed above). Nothing "
                    "was sent: rewrite them, then run edit-issue again.", 1)
