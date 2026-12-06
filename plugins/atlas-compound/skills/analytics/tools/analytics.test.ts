@@ -14,7 +14,7 @@ import {
   changed, claude, codex, cookbook, DAY, duckdbLeft, entry, errors, evalRun, fresh, generate, generateEvals, generateFeedback, gitInit,
   goneWithin, grok, HAS_DUCKDB, HAS_RSYNC, Log, NOTE, now, S0, S1, S2, S3, S3_CHILD, S4, stateBase, tree, values, World,
 } from "./test-world.ts";
-import { type Lookup, missedNewer, Qmd } from "./newer.ts";
+import { type Lookup, missedNewer, noteDate, Qmd } from "./newer.ts";
 import { plan, Refused } from "./pull.ts";
 
 const LONG = 120_000;
@@ -138,6 +138,29 @@ describe("loaders", () => {
       ["eval manifest: cannot be read", 1], ["eval manifest: not a JSON object", 1]].sort());
   });
 
+  test("eval runs: a credential in any text of a manifest, a trial or a pair is read as [redacted]", () => {
+    const place = join(fresh("loaders"), "evals");
+    const secret = token();
+    evalRun(join(place, "laptop", "run"), { complete: true, error: `auth failed with ${secret}`, agents: { claude: { model: `m-${secret}` } } },
+      [{ agent: "claude", case: "a", model: `m ${secret}`, checks: [{ [secret]: secret }] }, { agent: "claude", case: "b", model: null }],
+      [{ level: "case", case: "a", note: `seen ${secret}` }]);
+    const [runs, trials, pairs] = evalRows([{ plugin: "demo-plugin", place: "plugin", folder: place, depth: 2 }]);
+    expect(JSON.stringify([runs, trials, pairs])).not.toContain(secret);
+    expect([runs[0].error, trials.map((t) => t.model), trials[0].checks, pairs[0].note]).toEqual(["auth failed with [redacted]",
+      ["m [redacted]", "m-[redacted]"], [{ "[redacted]": "[redacted]" }], "seen [redacted]"]);
+  });
+
+  test("eval runs: NaN and Infinity, as Python wrote them, are numbers and the run loads whole", () => {
+    const place = join(fresh("loaders"), "evals");
+    evalRun(join(place, "laptop", "run"), { complete: true }, ['{"agent": "claude", "case": "a", "cost_usd": NaN, "score": Infinity, "low": -Infinity, "n": 3}'],
+      ['{"level": "case", "case": "a", "delta": NaN}']);
+    writeFileSync(join(place, "laptop", "run", "manifest.json"), '{"complete": true, "mean": NaN}');
+    SKIPPED.clear();
+    const [runs, trials, pairs] = evalRows([{ plugin: "demo-plugin", place: "plugin", folder: place, depth: 2 }]);
+    expect([runs[0].loaded, runs[0].mean, trials[0].cost_usd, trials[0].score, trials[0].low, trials[0].n, pairs[0].delta, SKIPPED.size])
+      .toEqual([true, NaN, NaN, Infinity, -Infinity, 3n, NaN, 0]);
+  });
+
   test("feedback: a folder named like an entry is left out and said so; agent and old category names", () => {
     const entries = join(fresh("loaders"), "feedback", "laptop");
     mkdirSync(join(entries, "2030-01-01-a-folder.md"), { recursive: true });
@@ -191,6 +214,14 @@ describe("newer.ts and pull.ts, before DuckDB starts", () => {
     expect(flagged([search, readOld])).toEqual(["inbox/new.md"]);
     expect(flagged([row(0, "read", null, ["inbox/new.md"]), search, readOld])).toEqual([]);
     expect(flagged([search, readOld, row(3, "read", null, ["inbox/new.md"])])).toEqual([]);
+  });
+
+  test("newer: a note's date is its front matter's, after a description of any length", () => {
+    const brain = join(fresh("newer"), "brain");
+    mkdirSync(brain, { recursive: true });
+    writeFileSync(join(brain, "long.md"), `---\ndescription: ${"x".repeat(300 * 1024)}\r\nupdated: 2025-01-01\n---\nbody\n`);
+    utimesSync(join(brain, "long.md"), 1e9, 1e9);
+    expect([noteDate(brain, "long.md"), noteDate(brain, "missing.md")]).toEqual(["2025-01-01", ""]);
   });
 
   test("pull: what it accepts and what it refuses, before any rsync runs", () => {

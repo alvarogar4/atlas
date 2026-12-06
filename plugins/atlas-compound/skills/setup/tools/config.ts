@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   accessSync, chmodSync, closeSync, constants, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync,
-  realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync,
+  readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -82,6 +82,7 @@ function lines(path: string): string[] {
 
 const utf8 = (latin1: string) => Buffer.from(latin1, "latin1").toString("utf8");
 const bytes = (text: string) => Buffer.from(text, "utf8").toString("latin1");
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function pattern(name: string): RegExp {
   if (!KEY.test(name)) throw new Error(`not a config key: ${JSON.stringify(name)}`);
@@ -93,6 +94,16 @@ function value(raw: string): string {
   let v = raw.trim().replaceAll("\r", "");
   if (v.length >= 2 && v[0] === v.at(-1) && `"'`.includes(v[0])) v = v.slice(1, -1);
   return expandUser(v);
+}
+
+// Whether a line's value (one byte per character) is `text`: its bytes are exactly the UTF-8 of text,
+// once both are read as value() reads them. Bytes that are not UTF-8 are no value a command can name.
+function holds(raw: string, text: string): boolean {
+  try {
+    return value(strictUtf8.decode(Buffer.from(raw, "latin1"))) === value(text);
+  } catch {
+    return false;
+  }
 }
 
 // Every value the file assigns to one key, in file order, empty ones included.
@@ -138,10 +149,25 @@ export function realpathLoose(path: string): string {
   }
 }
 
+// Where a write to a path lands: the end of its links, also a target that does not exist yet.
+function linkEnd(path: string): string {
+  let target = realpathLoose(path);
+  for (let hops = 0; hops < 40; hops++) {
+    let next: string;
+    try {
+      next = readlinkSync(target);
+    } catch {
+      return target;
+    }
+    target = realpathLoose(resolve(dirname(target), next));
+  }
+  throw new ConfigError(`${path}: too many levels of symbolic links`);
+}
+
 // Write a file in one rename, keeping its mode (0600 for a new one): a kill never leaves half a file.
-// A file that is a link keeps being one: its target is rewritten.
+// A file that is a link keeps being one: its target is rewritten, or made when it is not there yet.
 export function replaceFile(path: string, text: string | Uint8Array): void {
-  const target = realpathLoose(path);
+  const target = linkEnd(path);
   mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
   let mode = 0o600;
   try {
@@ -175,7 +201,7 @@ export function writeKey(name: string, text: string, add = false, path?: string)
     let line = bytes(`${name}=${text}`);
     const hits = old.flatMap((l, i) => (find.test(l) ? [i] : []));
     if (add) {
-      if (hits.some((i) => value(utf8(find.exec(old[i])?.[1] ?? "")) === value(text))) return [undefined, file];
+      if (hits.some((i) => holds(find.exec(old[i])?.[1] ?? "", text))) return [undefined, file];
       return [[...old, line], file];
     }
     if (!hits.length) return [[...old, line], file];
@@ -190,7 +216,7 @@ export function removeKey(name: string, text?: string, path?: string): number {
   return rewrite(path, (old) => {
     const goes = (line: string) => {
       const found = find.exec(line);
-      return Boolean(found) && (text === undefined || value(utf8(found?.[1] ?? "")) === value(text));
+      return Boolean(found) && (text === undefined || holds(found?.[1] ?? "", text));
     };
     const kept = old.filter((line) => !goes(line));
     return [kept, old.length - kept.length];

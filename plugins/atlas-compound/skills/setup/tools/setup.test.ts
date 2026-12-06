@@ -223,6 +223,23 @@ describe("the config file", () => {
     cc.writeKey("ATLAS_MACHINE", "box-d", false, fresh);
     expect([read(fresh), mode(fresh)]).toEqual(["ATLAS_MACHINE=box-d\n", 0o600]);
   });
+
+  test("a write through a link whose target is not there yet makes the target, and the link stays", () => {
+    const target = join(TMP, "later", "atlas.env");
+    const link = join(TMP, "later.env");
+    symlinkSync(target, link);
+    const done = runWith({ ATLAS_CONFIG: link }, "set", "ATLAS_MACHINE", "box-n");
+    expect([done.code, lstatSync(link).isSymbolicLink(), read(target), mode(target)]).toEqual([0, true, "ATLAS_MACHINE=box-n\n", 0o600]);
+  });
+
+  test("unset and set --add match a value by its exact bytes", () => {
+    const lines = Buffer.from("ATLAS_COMPOUND_REPO=/notes/\xff\nATLAS_COMPOUND_REPO=/notes/\xef\xbf\xbd\n", "latin1");
+    const file = write(join(TMP, "bytes.env"), lines);
+    expect(cc.removeKey("ATLAS_COMPOUND_REPO", "/notes/�", file)).toBe(1);
+    expect(readFileSync(file).equals(Buffer.from("ATLAS_COMPOUND_REPO=/notes/\xff\n", "latin1"))).toBe(true);
+    cc.writeKey("ATLAS_COMPOUND_REPO", "/notes/�", true, file);
+    expect(readFileSync(file).equals(lines)).toBe(true);
+  });
 });
 
 describe("the machine tag", () => {

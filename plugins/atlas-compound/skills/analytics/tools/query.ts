@@ -26,6 +26,7 @@ import type { Subprocess } from "bun";
 import {
   catalog, ConfigError, configPath, dataDir, evalRoots, logRoot, MACHINE, machine, plugins, privateDirs, repos,
 } from "../../setup/tools/config.ts";
+import { parsePy } from "../../setup/tools/pyjson.ts";
 import { redact } from "../../setup/tools/redact.ts";
 
 const PROG = "query.ts";
@@ -229,9 +230,9 @@ export function readText(path: string, what: string, strict = false): string | u
 }
 
 // JSON with Python's numbers: a whole number written without a point or an exponent is an integer (a
-// bigint here, exact at any size), any other number a float.
+// bigint here, exact at any size), any other number a float, NaN and Infinity included.
 export function parseJson(text: string): unknown {
-  return JSON.parse(text, (_key, value, context?: { source?: string }) =>
+  return parsePy(text, (_key, value, context?: { source?: string }) =>
     typeof value === "number" && context?.source !== undefined && /^-?[0-9]+$/.test(context.source) ? BigInt(context.source) : value);
 }
 
@@ -262,10 +263,18 @@ function jsonLines(path: string, needed: boolean): [Row[], boolean] {
   return [rows, !bad];
 }
 
+// Every text of a value, at any depth, keys too, with credentials redacted as the feedback rows are.
+function redacted(value: unknown): unknown {
+  if (typeof value === "string") return redact(value, false);
+  if (Array.isArray(value)) return value.map(redacted);
+  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [redact(k, false), redacted(v)]));
+  return value;
+}
+
 // [runs, trials, pairs] as rows, and per place what was found. A run is a folder with a manifest.json
 // that parses; its trials and pairs carry the run's `complete` flag, and `loaded`: whether both
 // derived files were there and read whole. Whose run it is (its machine and run id) comes from its
-// folder, whatever a file says.
+// folder, whatever a file says. Every text is read with credentials redacted.
 export function evalRows(places: EvalPlace[]): [Row[], Row[], Row[]] {
   const runs: Row[] = [], trials: Row[] = [], pairs: Row[] = [];
   for (const place of places) {
@@ -294,7 +303,7 @@ export function evalRows(places: EvalPlace[]): [Row[], Row[], Row[]] {
       const owner = { run_id: basename(folder), machine: basename(dirname(folder)) };
       Object.assign(manifest, owner, { complete, loaded, place: place.place, folder });
       setDefault(manifest, "plugin", place.plugin || basename(dirname(dirname(folder))));
-      runs.push(manifest);
+      runs.push(redacted(manifest) as Row);
       place.runs! += 1;
       place.complete! += Number(complete);
       place.not_loaded! += Number(!loaded);
@@ -309,7 +318,7 @@ export function evalRows(places: EvalPlace[]): [Row[], Row[], Row[]] {
             const agent = typeof named === "string" ? own(models, named) : undefined;
             row.model = isObject(agent) ? (own(agent, "model_id") || own(agent, "model")) ?? null : null;
           }
-          rows.push(row);
+          rows.push(redacted(row) as Row);
         }
       }
     }

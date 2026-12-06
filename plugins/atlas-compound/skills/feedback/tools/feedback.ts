@@ -23,7 +23,8 @@
 // push    The gate for the commits of an improvement: every commit (its message, its author and committer,
 //         the names of the files it touches and the lines it adds) passes the scrub, and a repository that
 //         is not private waits for the user's OK (exit 3, with a code). Then it pushes that one commit to
-//         that one branch of origin: no force, no tag, no submodule. Anything else ends in `NOT PUSHED:`.
+//         that one branch of origin, which must push where it fetches from: no force, no tag, no
+//         submodule. Anything else ends in `NOT PUSHED:`.
 // pr      The gate for the pull request: the title and the body pass the scrub and close each issue once,
 //         and a repository that is not private waits for the user's OK to that repository, base, head,
 //         title and body (exit 3, with a code). Then it opens the pull request with exactly that text.
@@ -598,7 +599,7 @@ const HARD_SOURCE: [string, string, string][] = [
   ["secret", "\\bsk-[A-Za-z0-9_-]{20,}|\\bxox[abeprs]-[A-Za-z0-9-]{10,}|\\bA[KS]IA[0-9A-Z]{16}\\b|\\bAIza[0-9A-Za-z_-]{30,}", "a token"],
   ["secret", "\\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|\\bhf_[A-Za-z0-9]{20,}|\\bnpm_[A-Za-z0-9]{20,}|\\bntn_[A-Za-z0-9]{20,}", "a token"],
   ["secret", "\\bya29\\.[A-Za-z0-9._-]{20,}|\\bSG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,}", "a token"],
-  ["secret", "\\bxapp-\\d-[A-Za-z0-9-]{10,}|\\bpypi-AgE[A-Za-z0-9_-]{16,}|\\bwhsec_[A-Za-z0-9+/=]{16,}|\\bdckr_pat_[A-Za-z0-9_-]{16,}"
+  ["secret", "\\bxapp-\\d-[A-Za-z0-9-]{10,}|\\bpypi-AgE[A-Za-z0-9_-]{16,}|\\bwhsec_[A-Za-z0-9+/=]{16,}|\\bdckr_(?:pat|oat)_[A-Za-z0-9_-]{16,}"
     + "|\\bGOCSPX-[A-Za-z0-9_-]{16,}|(?<![\\w/])1//0[A-Za-z0-9_-]{20,}|\\bsecret_[A-Za-z0-9]{32,}", "a token"],
   ["secret", "\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}", "a signed token"],
   ["secret", "-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----", "a private key"],
@@ -755,14 +756,22 @@ export function find(pattern: RegExp, text: string): { index: number; match: Reg
   return [...found.values()].sort((a, b) => a.index - b.index);
 }
 
-// The other spellings of a text that are read too: without a leading byte order mark, and with its
-// %-escapes decoded (a control character decoded as a space, `+` as a space).
+const CONTROL = /[\x00-\x1f\x7f\x85\u2028\u2029]/g;
+
+// The other spellings of a text that are read too: without a leading byte order mark, with its
+// %-escapes decoded (`+` as a space), and with JSON's string escapes undone (`\/`, `\u002f`). A control
+// character an escape stands for is read as a space.
 function spellings(text: string): string[] {
   const found = [text];
   if (text.startsWith("\ufeff")) found.push(text.slice(1));
   if (/%[0-9A-Fa-f]{2}/.test(text)) {
     found.push(text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => loose.decode(Buffer.from(run.replaceAll("%", ""), "hex"))
-      .replace(/[\x00-\x1f\x7f\x85\u2028\u2029]/g, " ")).replaceAll("+", " "));
+      .replace(CONTROL, " ")).replaceAll("+", " "));
+  }
+  if (text.includes("\\")) {
+    const plain = text.replace(/\\(?:u([0-9A-Fa-f]{4})|(["\\/bfnrt]))/g, (_, hex: string | undefined, c: string) =>
+      (hex ? String.fromCharCode(parseInt(hex, 16)) : "\"\\/".includes(c) ? c : " ").replace(CONTROL, " "));
+    if (plain !== text) found.push(plain);
   }
   return found;
 }
@@ -1248,13 +1257,28 @@ function cmdMark(a: Args): number {
 // git's own words, without a credential an address may hold.
 const masked = (text: string) => text.replace(/:\/\/[^/@\s]*@/g, "://");
 
-// Text from a file's bytes: UTF-16 or UTF-8 by its byte order mark (or, without one, UTF-16 by where its
-// zero bytes sit), else UTF-8 with the bytes that are not replaced.
+// UTF-32 text without its byte order mark: four bytes a character, a value that is no character and
+// bytes left over read as U+FFFD.
+function utf32(data: Uint8Array, little: boolean): string {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const out: string[] = [];
+  for (let i = 0; i + 4 <= data.length; i += 4) {
+    const c = view.getUint32(i, little);
+    out.push(c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff) ? "\ufffd" : String.fromCodePoint(c));
+  }
+  if (data.length % 4) out.push("\ufffd");
+  return out.join("");
+}
+
+// Text from a file's bytes: UTF-32, UTF-16 or UTF-8 by its byte order mark (or, without one, UTF-16 by
+// where its zero bytes sit), else UTF-8 with the bytes that are not replaced.
 export function decodeBlob(data: Uint8Array): string {
-  const [a, b] = data;
+  const [a, b, c, d] = data;
+  if (a === 0xff && b === 0xfe && c === 0 && d === 0) return utf32(data.subarray(4), true);
+  if (a === 0 && b === 0 && c === 0xfe && d === 0xff) return utf32(data.subarray(4), false);
   if (a === 0xff && b === 0xfe) return new TextDecoder("utf-16le").decode(data);
   if (a === 0xfe && b === 0xff) return new TextDecoder("utf-16be").decode(data);
-  if (a === 0xef && b === 0xbb && data[2] === 0xbf) return new TextDecoder("utf-8").decode(data);
+  if (a === 0xef && b === 0xbb && c === 0xbf) return new TextDecoder("utf-8").decode(data);
   const zeros = (odd: number) => data.filter((byte, i) => i % 2 === odd && byte === 0).length;
   const half = data.length / 2;
   if (data.length >= 4 && zeros(1) > half * 0.4 && zeros(0) < half * 0.1) return new TextDecoder("utf-16le").decode(data);
@@ -1350,8 +1374,21 @@ function branchName(work: string, name: string): string {
   return name;
 }
 
-// GitHub's own no-reply address names the account the push and the pull request show anyway.
-const NOREPLY = /<(?:\d+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com>$/i;
+// GitHub's own no-reply address names the account the push and the pull request show anyway: no email
+// address to hide. The login in it is read like any other text.
+const NOREPLY = /(<(?:\d+\+)?[A-Za-z0-9-]+)@users\.noreply\.github\.com>$/i;
+
+// origin pushes to the one address it fetches from, as git resolves both (its url rewrites applied):
+// the repository shown is the one origin fetches from, so a push URL of its own, a second URL or a
+// pushInsteadOf rule stops the push. The addresses are not printed: one may hold a credential.
+function onePlace(work: string): void {
+  const urls = (...push: string[]) => git(work, "remote", "get-url", ...push, "--all", "origin")?.split("\n") ?? [];
+  const [fetch, push] = [urls(), urls("--push")];
+  if (fetch.length === 1 && push.length === 1 && fetch[0] && fetch[0] === push[0]) return;
+  throw new Stop("origin does not push to exactly the one address it fetches from (a pushurl, a second url or a pushInsteadOf "
+    + "rule changes where a push goes). Make `git remote get-url --push --all origin` print the one line "
+    + "`git remote get-url --all origin` prints, then run push again.", 2);
+}
 
 async function cmdPush(a: Args): Promise<number> {
   const [t, issues] = outgoing(a);
@@ -1359,6 +1396,7 @@ async function cmdPush(a: Args): Promise<number> {
   const branch = branchName(work, a.branch);
   const current = git(work, "branch", "--show-current") ?? "";
   if (current !== branch && current !== "") throw new Stop(`the work tree is on \`${current}\`, not on \`${branch}\``, 2);
+  onePlace(work);
 
   const slug = t.slug as string;
   const [seen, base] = await repoInfo(slug);
@@ -1376,7 +1414,7 @@ async function cmdPush(a: Args): Promise<number> {
   for (const { sha, author, committer, message, names, added } of commits) {
     const short = sha.slice(0, 7);
     textParts.push([`${short} message`, message], [`${short} files`, names.join("\n")], [`${short} adds`, added.join("\n")],
-      [`${short} author`, author.replace(NOREPLY, "")], [`${short} committer`, committer.replace(NOREPLY, "")]);
+      [`${short} author`, author.replace(NOREPLY, "$1>")], [`${short} committer`, committer.replace(NOREPLY, "$1>")]);
     subjects.push(`${short} ${message ? splitLines(message)[0] ?? "" : ""}`);
     for (const n of names) if (!files.includes(n)) files.push(n);
     for (const p of [`author ${author}`, `committer ${committer}`]) if (!people.includes(p)) people.push(p);
@@ -1401,7 +1439,7 @@ async function cmdPush(a: Args): Promise<number> {
   say(`files:\n${files.map((f) => `  ${f}`).join("\n")}`);
   say(`identity the commits carry, as git is configured (sent with them, like any commit you push):\n${people.map((p) => `  ${p}`).join("\n")}`);
   if (seen !== "private") say(`each commit's full message and every line it adds:\n${shown.join("\n")}`); // every word that leaves
-  const code = approval(slug.toLowerCase(), branch, head as string, ...shas);
+  const code = approval(slug.toLowerCase(), branch, issues.map((n) => `#${n}`).join(" "), head as string, ...shas);
   if (seen !== "private" && a.publicOk !== code) {
     const what = seen.startsWith("unknown") ? `its visibility could not be read (${seen.slice(9)})` : `it is ${seen}`;
     const stale = a.publicOk ? " The code given is not the code of these commits." : "";

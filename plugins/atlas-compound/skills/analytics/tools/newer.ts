@@ -69,19 +69,29 @@ export class Qmd {
   }
 }
 
+// The first `count` lines of a file, each whole however long it is (a line ends at \n, \r\n or \r).
+function firstLines(path: string, count: number): string[] {
+  const fd = openSync(path, "r");
+  const chunks: Buffer[] = [];
+  try {
+    for (let ends = 0; ends < 2 * count;) { // 2 * count line-end bytes hold at least count line ends
+      const chunk = Buffer.alloc(64 * 1024);
+      const size = readSync(fd, chunk, 0, chunk.length, null);
+      if (!size) break;
+      chunks.push(chunk.subarray(0, size));
+      for (let i = 0; i < size; i++) if (chunk[i] === 10 || chunk[i] === 13) ends += 1;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return Buffer.concat(chunks).toString("utf8").replace(/\r\n?/g, "\n").split("\n").slice(0, count);
+}
+
 // A note's date: its front matter's `updated`, `modified` or `created`, else its modification time.
 export function noteDate(brain: string, rel: string): string {
   const path = rel.startsWith("/") ? rel : `${brain}/${rel}`;
   try {
-    const fd = openSync(path, "r");
-    const buffer = Buffer.alloc(256 * 1024);
-    let size: number;
-    try {
-      size = readSync(fd, buffer, 0, buffer.length, 0);
-    } finally {
-      closeSync(fd);
-    }
-    const head = buffer.subarray(0, size).toString("utf8").replace(/\r\n?/g, "\n").split("\n").slice(0, 40);
+    const head = firstLines(path, 40);
     if (head[0].trim() === "---") {
       for (const key of ["updated", "modified", "created"]) {
         for (const line of head.slice(1)) {

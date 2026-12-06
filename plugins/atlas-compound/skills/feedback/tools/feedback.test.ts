@@ -298,6 +298,7 @@ const CREDENTIALS: [string, string][] = [
   ["a PyPI token", token("py" + "pi-", "AgEIcHlwaS5vcmc" + "CJGI3ZjQ5YzA4".repeat(4))],
   ["a Stripe webhook secret", token("wh" + "sec_", "a1B2c3D4".repeat(4))],
   ["a Docker access token", token("dck" + "r_pat_", "a1B2c3D4e5".repeat(3))],
+  ["a Docker organization access token", token("dck" + "r_oat_", "a1B2c3D4e5".repeat(3))],
   ["an AWS --secret-string value", "aws secretsmanager create-secret --name db --secret-string Hunter2Pass"],
   ["an AWS CLI secret access key", `aws configure set aws_secret_access_key ${"wJalrXUtnFEMIK7MDENG" + "bPxRfiCYEXAMPLEKEY"}`],
   ["an az login password", "az login --service-principal -u app-id -p Hunter2Pass --tenant t"],
@@ -331,6 +332,8 @@ const PERSONAL: [string, string, string][] = [
   ["a home path in a localhost address", "open http://localhost:8000/Users/fixture/site/index.html", "home-path"],
   ["a home path in a dev server address", "open http://localhost:5173/@fs/Users/fixture/app/main.ts", "home-path"],
   ["a %-escaped home path", "%2FUsers%2Ffixture%2Fnotes.md", "home-path"],
+  ["a home path in JSON with escaped slashes", '{"file": "\\/Users\\/fixture\\/notes.md"}', "home-path"],
+  ["a home path in JSON with \\u escapes", '{"file": "\\u002fhome\\u002ffixture\\u002fnotes.md"}', "home-path"],
   ["a quoted-local-part email", 'write to "first last"@company.com', "email"],
 ];
 
@@ -482,6 +485,15 @@ describe("entries", () => {
     const be = Buffer.from(text, "utf16le").swap16();
     expect(decodeBlob(Buffer.concat([Buffer.from([0xfe, 0xff]), be]))).toBe(text);
     expect(decodeBlob(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)]))).toBe(text);
+  });
+
+  test("UTF-32 text with a byte order mark decodes, either byte order", () => {
+    const text = "Owner: Zürich 🌊\r\n";
+    const le = Buffer.alloc(4 * [...text].length);
+    [...text].forEach((c, i) => le.writeUInt32LE(c.codePointAt(0) as number, 4 * i));
+    const be = Buffer.from(le).swap32();
+    expect([decodeBlob(Buffer.concat([Buffer.from([0xff, 0xfe, 0, 0]), le])), decodeBlob(Buffer.concat([Buffer.from([0, 0, 0xfe, 0xff]), be]))])
+      .toEqual([text, text]);
   });
 });
 
@@ -951,6 +963,33 @@ describe("push", () => {
     clearPushes();
   });
 
+  test("a push goes only to the address origin fetches from", () => {
+    const rules = join(tmp, "push-rules");
+    const cases: [string, () => void][] = [
+      ["a pushurl of its own", () => git(market, "config", "remote.origin.pushurl", "git@github.com:someone-else/fork.git")],
+      ["a second url", () => git(market, "config", "--add", "remote.origin.url", "git@github.com:elsewhere/mirror.git")],
+      ["a pushInsteadOf rule", () => writeFileSync(rules, readFileSync(gitconfig, "utf8") + `[url "${remotes}/elsewhere/mirror.git"]\n\tpushInsteadOf = git@github.com:example-owner/market.git\n`)],
+    ];
+    try {
+      for (const [label, change] of cases) {
+        change();
+        const out = push(["--entry", pending], { GIT_CONFIG_GLOBAL: existsSync(rules) ? rules : gitconfig });
+        expect({ label, result: [out.code, out.stdout.includes("NOT PUSHED:"), out.stdout.includes("get-url"), sent(), refs("someone-else/fork"), refs("elsewhere/mirror")] })
+          .toEqual({ label, result: [2, true, true, [], [], []] });
+        spawnSync("git", ["-C", market, "config", "--unset-all", "remote.origin.pushurl"], { env });
+        git(market, "config", "--replace-all", "remote.origin.url", "git@github.com:example-owner/market.git");
+        rmSync(rules, { force: true });
+      }
+      git(market, "config", "remote.origin.pushurl", "git@github.com:example-owner/market.git"); // the same address: sent
+      expect([push(["--entry", pending]).code, sent().length]).toEqual([0, 1]);
+    } finally {
+      spawnSync("git", ["-C", market, "config", "--unset-all", "remote.origin.pushurl"], { env });
+      git(market, "config", "--replace-all", "remote.origin.url", "git@github.com:example-owner/market.git");
+      rmSync(rules, { force: true });
+      clearPushes();
+    }
+  });
+
   test("several entries go to one repository", () => {
     const twin = join(tmp, "elsewhere/twin"); // a second checkout of the same repository, configured too
     cpSync(other, twin, { recursive: true });
@@ -990,6 +1029,11 @@ describe("push", () => {
       git(wt, "branch", "-q", "-D", "side");
     };
     const utf16 = (text: string, bom: number[]) => Buffer.concat([Buffer.from(bom), Buffer.from(text, "utf16le")]);
+    const utf32 = (text: string, little: boolean) => {
+      const data = Buffer.alloc(4 * (text.length + 1));
+      [0xfeff, ...[...text].map((c) => c.codePointAt(0) as number)].forEach((c, i) => (little ? data.writeUInt32LE(c, 4 * i) : data.writeUInt32BE(c, 4 * i)));
+      return data;
+    };
     const changes: [string, () => unknown][] = [
       ["a commit message", () => git(wt, "commit", "-q", "--allow-empty", "-m", "tidy: more\n\nfor zeppelin")],
       ["a file name", () => commitFile("zeppelin-notes.md", "x\n")],
@@ -1001,13 +1045,16 @@ describe("push", () => {
       ["a merge resolution of a binary file", mergeResolution("merge.dat", Buffer.from("\0"))],
       ["a UTF-16 registry export", () => commitFile("settings.reg", utf16("Windows Registry Editor Version 5.00\r\n\r\n\"Owner\"=\"zeppelin\"\r\n", [0xff, 0xfe]))],
       ["a UTF-8 file with a byte order mark", () => commitFile("notes.txt", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("zeppelin: yes\n")]))],
+      ["a UTF-32 file", () => commitFile("owner.txt", utf32("Owner: zeppelin\r\n", true))],
+      ["a UTF-32 big-endian file", () => commitFile("owner.txt", utf32("Owner: zeppelin\r\n", false))],
       ["the author's name", () => git(wt, "-c", "user.name=Zeppelin Fan", "commit", "-q", "--allow-empty", "-m", "tidy: more")],
+      ["a GitHub no-reply identity", () => git(wt, "-c", "user.email=12345+Acme-Rockets@users.noreply.github.com", "commit", "-q", "--allow-empty", "-m", "tidy: more")],
     ];
     for (const [label, change] of changes) {
       config("box-a7", `ATLAS_COMPOUND_SCRUB=${words}`);
       change();
       const out = push(["--entry", pending]);
-      expect({ label, result: [out.code, out.stdout.includes("word"), out.stdout.toLowerCase().includes("zeppelin"), sent()] })
+      expect({ label, result: [out.code, out.stdout.includes("word"), /zeppelin|acme/.test(out.stdout.toLowerCase()), sent()] })
         .toEqual({ label, result: [1, true, false, []] });
       git(wt, "reset", "-q", "--hard", tip);
     }
@@ -1094,6 +1141,18 @@ describe("push", () => {
       expect([titleOut.code, echoes(titleOut, value), bodyOut.code, echoes(bodyOut, value), calls("issue create")]).toEqual([1, false, 1, false, []]);
     }
     git(wt, "reset", "-q", "--hard", tip);
+  });
+
+  test("the OK to a push stands for the issues it names", () => {
+    ghState({ reset: true, visibility: "PUBLIC" });
+    try {
+      const first = codeOf(push(["--repo", market, "--issue", "11"])) as string;
+      const out = push(["--repo", market, "--issue", "22", "--public-ok", first]);
+      expect([Boolean(first), out.code, out.stdout.includes("for issue #22"), ![null, first].includes(codeOf(out)), sent()]).toEqual([true, 3, true, true, []]);
+    } finally {
+      clearPushes();
+      ghState({ reset: true });
+    }
   });
 
   test("a repository that is not private waits for the user's OK to exactly these commits", () => {
