@@ -1467,6 +1467,43 @@ def main():
         check((out.returncode, "`mergetag` header" in out.stdout, "kp@" in out.stdout, sent()), (1, True, False, []),
               "push: a commit that carries a merged signed tag is refused, the tag's text not printed")
         git(wt, "reset", "-q", "--hard", tip)
+        # The allow file: hosts and literal strings the repository lists, never a credential, a private word, a
+        # name, a machine, an email or a home path with a user name in it. A line that holds one is not applied.
+        config("box-a7", f"ATLAS_COMPOUND_SCRUB={words}")
+        allow_text = ("# exceptions\nhelp.obsidian.md\n~/brain\n10.20.30.40\n" + f"{home_path}\n" + "ghp_" + "Zq9x" * 9
+                      + "\nbox-a7\nsomeone@corp-mail.io\nzeppelin\n~tester/x\n")
+        kept_allow, refused_allow = fb.allow_entries(allow_text, target, [])
+        check((kept_allow, refused_allow), (["help.obsidian.md", "~/brain", "10.20.30.40"],
+                                            [(5, "home-path"), (6, "secret"), (7, "machine"), (8, "email"), (9, "word"), (10, "home-path")]),
+              "allow file: hosts and literals apply, a line the file can never allow does not")
+        allow_hits = fb.scrub([(None, "see https://help.obsidian.md/callouts, ~/brain, 10.20.30.40 and ~/vault, and "
+                                      "https://deploy:pw@help.obsidian.md/x and https://help.obsidian.md.corp-site.io/x")], target)[0]
+        check(sorted(h.text for h in allow_hits if not fb.excepted(h, kept_allow)), ["https://deploy:pw@help.obsidian.md/x", "https://help.obsidian.md.corp-site.io/x",
+                                                                                 "pw@help.obsidian.md", "~/vault,"],
+              "allow file: a listed host or literal lets its finding through, a link with a user part and an unlisted path do not")
+        check([fb.excepted(h, ["ghp_" + "Zq9x" * 9, "zeppelin", "box-a7"]) for h in fb.scrub([(None, "ghp_" + "Zq9x" * 9 + " zeppelin box-a7")], target)[0]],
+              [False, False, False], "allow file: a credential, a private word or a machine never passes, whatever it lists")
+        check([fb.excepted(h, ["https://:pw@docs.example.com/x"]) for h in fb.scrub([(None, "see https://:pw@docs.example.com/x")], target)[0]],
+              [False], "allow file: nor does a link with a user part, listed as it is")
+        config()
+        git(wt, "reset", "-q", "--hard", base_sha)
+        (wt / ".compound").mkdir(exist_ok=True)
+        (wt / ".compound/allow").write_text("~/brain\n")
+        git(wt, "add", ".compound/allow")
+        allow_base = git(wt, "commit", "-q", "-m", "tidy: list an exception")
+        (wt / "notes.md").write_text("Notes live in ~/brain.\n")
+        git(wt, "add", "notes.md")
+        git(wt, "commit", "-q", "-m", "tidy: where notes live")
+        out = push("--entry", str(pending))
+        check((out.returncode, "home-path" in out.stdout, "exceptions in" in out.stdout, sent()), (1, True, False, []),
+              "push: an exception that the pushed commits add does not apply to that push")
+        git(market, "update-ref", "refs/remotes/origin/main", allow_base)
+        out = push("--entry", str(pending))
+        git(market, "update-ref", "refs/remotes/origin/main", base_sha)
+        check((out.returncode, "home-path" in out.stdout, "exceptions in .compound/allow on main" in out.stdout, "\n  ~/brain\n" in out.stdout,
+               "Fetch origin" in out.stdout, sent()), (1, False, True, True, True, []),
+              "push: an exception the default branch holds lets its finding through, and is listed in full")
+        git(wt, "reset", "-q", "--hard", tip)
         config()
         # Where the commits go: an ssh alias that leads to github.com is fine; one that leads elsewhere is refused.
         git(market, "remote", "set-url", "origin", "git@github.com-review:example-owner/market.git")
