@@ -1576,8 +1576,10 @@ def commit_changes(work: Path, sha: str) -> tuple:
         if set(old) != {"0"}:
             before = text_of(work, old, old_mode)[0] or ""  # a text before that cannot be read counts as none: every hit is new
         files.append((name, before, after))
-        added += [line[1:] for line in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
-                  if line.startswith("+") and not line.startswith("+++")]
+        # The two header lines come first (`---`, `+++`): skipped by place, so an added line that
+        # itself starts with `++` (`++counter;`) is kept.
+        diff = list(difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0))
+        added += [line[1:] for line in diff[2:] if line.startswith("+")]
     return names, files, "\n".join(added)
 
 

@@ -1322,6 +1322,13 @@ def main():
             cc.git_env = real_env
         check(read, [("notes.md", "", "zeppelin\n")], "push: a file is read whole from its blob, whatever a pathspec variable says")
         git(wt, "reset", "-q", "--hard", tip)
+        plus = commit_file("counter.c", b"int n;\n++counter;\n+++ b/x\n--- a/x\n")
+        check(fb.commit_changes(wt, plus)[2], "int n;\n++counter;\n+++ b/x\n--- a/x", "push: the added lines keep one that starts with ++ or +++")
+        (wt / "counter.c").write_bytes(b"int n;\n++counter;\n++twice;\n+++ b/x\n--- a/x\n")
+        git(wt, "add", "-A")
+        plus = git(wt, "commit", "-q", "-m", "tidy: count twice")
+        check(fb.commit_changes(wt, plus)[2], "++twice;", "and one added in the middle of a file")
+        git(wt, "reset", "-q", "--hard", tip)
         clean = commit_file("notes.md", b"plain\n")
         git(wt, "reset", "-q", "--hard", hidden)
         git(market, "replace", hidden, clean)
