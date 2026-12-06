@@ -184,7 +184,7 @@ function antigravityEvent(event: Json): Json | undefined {
 // The name of the git checkout a folder is in, by walking up for `.git`; a linked worktree gets
 // its main checkout's name.
 function repoOf(cwd: Value): string | undefined {
-  if (typeof cwd !== "string" || !cwd.startsWith("/")) return undefined;
+  if (typeof cwd !== "string" || !cwd.startsWith("/") || cwd.includes("\0")) return undefined;
   let folder = normalize(cwd).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
   for (let level = 0; level < 64; level++) {
     const marker = join(folder, ".git");

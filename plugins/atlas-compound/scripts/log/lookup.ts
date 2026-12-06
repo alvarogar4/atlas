@@ -3,7 +3,7 @@
 // read), the tool, the query or pattern, brain-relative paths. A path is kept only when it resolves
 // inside the brain. The tool's output never goes in.
 import { existsSync, lstatSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
-import { basename, relative, sep } from "node:path";
+import { basename, relative, resolve, sep } from "node:path";
 import { head } from "./redact";
 
 export const QUERY_MAX = 300; // characters kept of a search phrase, the mark of a cut included
@@ -29,14 +29,12 @@ export function expandUser(path: string): string {
   return path === "~" || path.startsWith("~/") ? home() + path.slice(1) : path;
 }
 
-// A file's details, or undefined when the system cannot give them (os.stat raising OSError). A path
-// no system call takes, such as one with a NUL in it, throws (Python's ValueError).
+// A file's details, or undefined when they cannot be read for any reason (as os.path.isfile reads them).
 export function statOf(path: string, link = false): Stats | undefined {
   try {
     return (link ? lstatSync : statSync)(path, { throwIfNoEntry: false });
-  } catch (error) {
-    if (error instanceof Error && "errno" in error) return undefined;
-    throw error;
+  } catch {
+    return undefined;
   }
 }
 
@@ -46,14 +44,21 @@ export const truthy = (value: unknown) => (typeof value === "object" && value !=
 // os.path.join: `path` after `base`, nothing normalized, so a link is followed before a `..` after it.
 const glue = (base: string, path: string) => (path.startsWith("/") ? path : `${base}/${path}`);
 
-// os.path.realpath: the system's answer for a path that exists; else, as Python 3.13 works it out,
-// each part in turn, a link replaced by where it leads (also a link to a path not made yet), a part
-// that cannot be read kept as written, a loop left at its link.
+// os.path.realpath: the system resolves the longest start of the path it can; the rest is worked out
+// as Python 3.13 does, each part in turn, a link replaced by where it leads (also a link to a path not
+// made yet), a part that cannot be read kept as written, a loop left at its link.
 export function realpath(path: string): string {
-  try {
-    return realpathSync.native(path);
-  } catch {}
-  return follow(path.startsWith("/") ? "/" : process.cwd(), path, new Map());
+  const parts = path.split("/");
+  for (let n = parts.length; n > 0; n--) {
+    let start: string;
+    try {
+      start = realpathSync.native(parts.slice(0, n).join("/") || "/");
+    } catch {
+      continue;
+    }
+    return n === parts.length ? start : follow(start, parts.slice(n).join("/"), new Map());
+  }
+  return follow(process.cwd(), path, new Map());
 }
 
 function follow(start: string, rest: string, seen: Map<string, string | undefined>): string {
@@ -293,7 +298,7 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
     const name = basename(argv[0]);
     let args = argv.slice(1);
     if (name === "cd" && args.length) {
-      here = glue(here, expandUser(args[0]));
+      here = resolve(here, expandUser(args[0])); // as a shell cd does by default: a `..` after a link leaves the link
       continue;
     }
     // QMD and Obsidian can serve other vaults: count them only when they are the brain's. A QMD search

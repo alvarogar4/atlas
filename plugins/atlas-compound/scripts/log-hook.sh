@@ -35,9 +35,14 @@ done < "$cfg"
 [ "$on" = 1 ] || exit 0
 cd / || exit 0
 
-# Bun from PATH, else where its installer puts it (an app started from the macOS Dock has a short PATH).
-bun=$(command -v bun) || bun=
-case "$bun" in /*) ;; *) bun=$HOME/.bun/bin/bun ;; esac
+# Bun from the first absolute PATH folder that has it, else where its installer puts it (an app started
+# from the macOS Dock has a short PATH). compound_config.py's bun_path() looks the same way.
+bun=$HOME/.bun/bin/bun
+set -f; IFS=:
+for dir in $PATH; do
+  case "$dir" in /*) if [ -f "$dir/bun" ] && [ -x "$dir/bun" ]; then bun=$dir/bun; break; fi ;; esac
+done
+unset IFS; set +f
 [ -f "$bun" ] && [ -x "$bun" ] || exit 0
 unset BUN_OPTIONS  # Bun's flags come from this line only
 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 "$bun" --no-env-file --no-install "$here/log/hook.ts" "$cfg" >/dev/null

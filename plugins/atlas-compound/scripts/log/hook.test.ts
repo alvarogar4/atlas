@@ -7,7 +7,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { readKey } from "./hook";
@@ -993,6 +993,15 @@ describe("the gate", () => {
     expect([existsSync(marker), records(box.data).length]).toEqual([false, 1]);
   }, 30_000);
 
+  test("Bun is looked for in PATH's absolute folders only", () => {
+    const box = new Box();
+    const fake = join(box.root, "fake");
+    write(join(fake, "bun"), "#!/bin/sh\nexit 0\n");
+    chmodSync(join(fake, "bun"), 0o755);
+    box.run(event, { env: { PATH: `${fake.slice(1)}:${BUN_PATH}` } }); // relative to /, where the launcher looks from
+    expect(records(box.data).length).toBe(1);
+  }, 30_000);
+
   test("run by its own path, by a bare name (nothing), by a path from the plugin's folder (Antigravity)", () => {
     const box = new Box();
     const done = spawnSync(LAUNCHER, [], { input: JSON.stringify(event), env: box.env(), cwd: "/", timeout: 30_000 });
@@ -1134,6 +1143,12 @@ describe("lookups", () => {
     expect(records(box.data)[0].lookup).toBeUndefined();
   }, 30_000);
 
+  test("a notes folder no system call takes gives no lookup, and the event is logged", () => {
+    const box = new Box({ extra: `ATLAS_BRAIN_PATH=${brain}\u0000x\n` });
+    box.direct(shell(`grep -rn acme ${brain}`));
+    expect(records(box.data).map((r) => [r.tool, r.lookup])).toEqual([["Bash", undefined]]);
+  }, 30_000);
+
   test("an empty tool_input falls back to toolInput, as Python reads it", () => {
     const event = { tool_name: "hashline_grep", tool_input: {}, toolInput: { pattern: "acme", path: brain }, cwd: away };
     expect(toolEvents(event, makeBrain(brain, "", ""), "search")).toEqual([{ kind: "grep", tool: "hashline_grep", query: "acme" }]);
@@ -1147,7 +1162,8 @@ describe("lookups", () => {
     symlinkSync(join(notes, "archive", "inner"), join(notes, "alias"));
     const read = { tool_name: "Read", tool_input: { file_path: `${notes}/alias/../note.md` }, cwd: away };
     expect(toolEvents(read, makeBrain(notes, "", ""), "read")).toEqual([{ kind: "read", tool: "Read", paths: ["archive/note.md"] }]);
-    expect(shellEvents("cd alias/..; cat note.md", notes, makeBrain(notes, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["archive/note.md"] }]);
+    // A shell's cd is logical: `cd alias/..` stays where it was.
+    expect(shellEvents("cd alias/..; cat note.md", notes, makeBrain(notes, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["note.md"] }]);
   });
 
   test("a path is resolved as Python resolves it, past the part that exists", () => {
@@ -1159,7 +1175,11 @@ describe("lookups", () => {
     symlinkSync(join(root, "two"), join(root, "one"));
     symlinkSync(join(root, "three"), join(root, "two"));
     symlinkSync(join(root, "one"), join(root, "three"));
-    expect(["data", "chain-0", "one/x"].map((p) => realpath(join(root, p)))).toEqual([join(root, "physical", "new-dir"), join(root, "target"), join(root, "one", "x")]);
+    mkdirSync(join(root, "archive"));
+    symlinkSync(join(root, "archive"), Buffer.from(`${root}/caf\xe9`, "latin1")); // a name that is not UTF-8
+    symlinkSync(Buffer.from(`${root}/caf\xe9`, "latin1"), join(root, "legacy"));
+    expect(["data", "chain-0", "one/x", "legacy/new"].map((p) => realpath(join(root, p))))
+      .toEqual([join(root, "physical", "new-dir"), join(root, "target"), join(root, "one", "x"), join(root, "archive", "new")]);
   });
 });
 

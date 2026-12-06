@@ -179,7 +179,7 @@ function shown(path: string, root: string | undefined, home: string): string {
 
 export function instructions(agent: string, folder: unknown, home: string): Instruction[] {
   const lister = AGENTS[agent];
-  if (!lister || typeof folder !== "string" || !folder.startsWith("/")) return [];
+  if (!lister || typeof folder !== "string" || !folder.startsWith("/") || folder.includes("\0")) return [];
   const cwd = normalize(folder).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
   const [root] = checkout(cwd);
   const files: Instruction[] = [];
