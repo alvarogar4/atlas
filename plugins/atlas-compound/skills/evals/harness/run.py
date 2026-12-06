@@ -1356,7 +1356,16 @@ def execute(run, journal, stop):
                  workspace=str(run.workspace) if run.workspace else None, cases_sha256=run.spec["sha256"],
                  case_ids=[c["id"] for c in run.cases], split=run.split, reps=run.reps, hide=run.hide,
                  also_disable=run.also_disable)
+    checkout = str(run.checkout) if run.checkout else None
     if old:
+        # A run belongs to the checkout it first measured: its summary goes there and nowhere else.
+        # A run that recorded none (made before the field existed) keeps none, and writes no summary.
+        before = old.get("checkout")
+        if "checkout" in old and (before and Path(before).resolve()) != (run.checkout and Path(run.checkout).resolve()):
+            raise ValueError(f"This results folder holds a run of another checkout ({before or 'none'}): resume it with "
+                             f"{'--repo ' + before if before else 'no --repo and no configured checkout that lists the plugin'}, "
+                             "or use a fresh results folder")
+        checkout = before
         same_setup(old, fixed, recorded, described)
     run.baseline = run.baseline or old.get("baseline") or next(iter(run.specs))
     agents = {**old.get("agents", {}), **described}
@@ -1379,7 +1388,7 @@ def execute(run, journal, stop):
            started=old.get("started") or now(), ended=None, error=None, versions=recorded, baseline=run.baseline,
            primary=run.primary, agents=agents, cases=len(run.cases), plan=plan, planned=len(plan),
            cases_path=str(run.cases_path), disabled=run.off, work=str(run.work), counts=counts(run.out, plan),
-           checkout=str(run.checkout) if run.checkout else None,
+           checkout=checkout,
            user_skill_copies=[*old.get("user_skill_copies", []), *(c for c in copies if c not in old.get("user_skill_copies", []))],
            versions_changed=None, cases_sha256_end=None, **fixed)
 

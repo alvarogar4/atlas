@@ -581,14 +581,22 @@ def strings(value):
 
 def summary_source(manifest):
     """(plugin folder, checkout) the summary goes to: the checkout the run measured, when the
-    config names it and its catalog lists the plugin; a run that records none, the first
-    configured checkout that lists the plugin. None for any other."""
-    if not manifest.get("checkout"):
-        return cc.plugin_source(manifest["plugin"])
+    config names it and its catalog lists the plugin. A string says why there is none when the
+    user should hear it (a run that records no checkout field, from before it existed; a checkout
+    whose catalog does not list the plugin, such as a plugin that is only on a linked worktree's
+    branch). None for a run of no configured checkout."""
+    if "checkout" not in manifest:
+        return "not written: the run records no checkout it measured (it was made by an older harness)"
+    if not manifest["checkout"]:
+        return None
     checkout = Path(manifest["checkout"])
-    configured = checkout.resolve() in {r.resolve() for r in cc.repos()}
-    folder = cc.catalog(checkout).get(manifest["plugin"]) if configured else None
-    return (folder, checkout) if folder else None
+    if checkout.resolve() not in {r.resolve() for r in cc.repos()}:
+        return None
+    folder = cc.catalog(checkout).get(manifest["plugin"])
+    if not folder:
+        return ("not written: the main checkout does not list the plugin (a plugin only on a linked worktree's branch: "
+                "score the run again once the main checkout lists it)")
+    return folder, checkout
 
 
 def write_summary(manifest, spec, rows, failed, comparisons, checks):
@@ -604,6 +612,8 @@ def write_summary(manifest, spec, rows, failed, comparisons, checks):
         return f"NOT WRITTEN: {exc}", f"NOT WRITTEN: {exc}"
     if not source:
         return None
+    if isinstance(source, str):
+        return source, source
     if not manifest.get("complete"):
         return ("not written: the run is not complete",) * 2
     hits = lambda found: "; ".join(f"{h.rule} ({h.why}) at {h.line if isinstance(h.line, str) else f'line {h.line}'}" for h in found)

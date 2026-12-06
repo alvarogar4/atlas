@@ -2428,6 +2428,12 @@ def results_paths(tmp, repo, base, env):
           f"the fork's run and summary go to the fork, nothing to the first checkout: {result.stderr[-300:]}")
     result = subprocess.run(cmd + ["--repo", fork, "--resume", made.name], cwd=tmp, env=env, capture_output=True, text=True)
     check((result.returncode, result.stderr.count("Starting ")), (0, 2), "--resume with --repo finds the run in that checkout")
+    # The fork's results folder given back with --out while the first checkout is the one measured: refused, and the run
+    # still belongs to the fork (its summary could otherwise land in the other checkout).
+    result = subprocess.run(cmd + ["--out", str(made)], cwd=tmp, env=env, capture_output=True, text=True)
+    check((result.returncode != 0, "holds a run of another checkout" in result.stderr, agents.load_json(made / "manifest.json")["checkout"],
+           set((repo / "plugins/pier-notes/.compound").rglob("*")) != kept),
+          (True, True, str(fork), False), f"a retry that names another checkout is refused, and the run keeps its own: {result.stderr[-400:]}")
     shutil.rmtree(fork)
     config.write_text(f"ATLAS_COMPOUND_REPO={side}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES={tmp}/private-cases\n")
     # The configured source itself as a path version: the
@@ -2455,7 +2461,7 @@ def summary_checks(tmp, repo):
     folder = repo / "plugins" / PLUGIN / ".compound/evals/results"
     rng = random.Random(4242)
 
-    def run_with(name, case_ids, texts, answer, scrub=None, complete=True, shared=(), answers=None):
+    def run_with(name, case_ids, texts, answer, scrub=None, complete=True, shared=(), answers=None, checkout=repo):
         out = tmp / "summaries" / name
         (out / "raw/runs").mkdir(parents=True)
         (out / "raw/smoke").mkdir()
@@ -2479,7 +2485,7 @@ def summary_checks(tmp, repo):
                           commit="b" * 40, dirty=True)), workspace=str(tmp / "ws"), work=str(tmp / "work"),
             agents=dict(claude=dict(cli="2.1.0", model="m-1")), baseline="old", primary="claude", reps=1, case_ids=case_ids,
             smoke={"claude/old": "ok", "claude/new": "ok"}, cases_path=str(cases), versions_changed=[] if complete else None,
-            cases_sha256=sha, cases_sha256_end=sha))
+            cases_sha256=sha, cases_sha256_end=sha, **({} if checkout == "legacy" else dict(checkout=str(checkout) if checkout else None))))
         if scrub:
             config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_SCRUB={scrub}\n")
         try:
@@ -2583,9 +2589,21 @@ def summary_checks(tmp, repo):
     check((made.exists(), "Summary for the repository: NOT WRITTEN" in report), (False, True), "a scrub list that cannot be read: not written")
     report, manifest, made = run_with("partial", ["tide-check"], ["plain"], "yes", complete=False)
     check((made.exists(), "not written: the run is not complete" in report), (False, True), "an incomplete run leaves no summary")
+    # A run from before the checkout was recorded: never written to the first configured checkout, and the report says so.
+    report, manifest, made = run_with("legacy", ["tide-check"], ["plain"], "yes", checkout="legacy")
+    check((made.exists(), "Summary for the repository: not written: the run records no checkout" in report), (False, True),
+          "a legacy run with no checkout field: no summary, and a line that says why")
+    # The measured main checkout does not list the plugin (it is only on a linked worktree's branch): a line says so.
+    bare = tmp / "summaries/bare-main"
+    bare.mkdir()
+    run.git(bare, "init", "-q")
+    config.write_text(f"ATLAS_COMPOUND_REPO={repo}\nATLAS_COMPOUND_REPO={bare}\nATLAS_MACHINE=box-a\n")
+    report, manifest, made = run_with("worktree-only", ["tide-check"], ["plain"], "yes", checkout=bare)
+    check((made.exists(), "Summary for the repository: not written: the main checkout does not list the plugin" in report, str(bare) in report),
+          (False, True, False), "a main checkout that does not list the plugin: no summary, and a line that says why, with no path")
     # A plugin no configured checkout lists: no summary, and no line about it.
     config.write_text("ATLAS_MACHINE=box-a\n")
-    report, manifest, made = run_with("unlisted", ["tide-check"], ["plain"], "yes")
+    report, manifest, made = run_with("unlisted", ["tide-check"], ["plain"], "yes", checkout=None)
     check((made.exists(), "Summary for the repository" in report, manifest.get("summary")), (False, False, None),
           "no configured checkout: nothing written in any plugin folder")
     shutil.rmtree(folder)
