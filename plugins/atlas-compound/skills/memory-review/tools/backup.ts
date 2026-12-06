@@ -108,15 +108,16 @@ function stash(real: string, dest: string, expect?: string): string {
   }
   const made = sha(data);
   if (expect !== undefined && made !== expect) throw new BackupError(stale(real, `its sha256 is now ${made}`));
-  const info = statSync(real);
+  const info = statSync(real, { bigint: true });
   mkdirSync(parentOf(dest), { recursive: true, mode: 0o700 });
   writeFileSync(dest, data, { mode: 0o600 });
   chmodSync(dest, 0o600);
-  utimesSync(dest, info.atime, info.mtime);
+  // Times in seconds as numbers keep a fraction of a microsecond; node:fs sets no finer time.
+  utimesSync(dest, Number(info.atimeNs) / 1e9, Number(info.mtimeNs) / 1e9);
   return made;
 }
 
-// The manifest's records.
+// The manifest's records, one a line, a line ended by \r\n, \r or \n.
 export function records(run: string): Line[] {
   let text: string;
   try {
@@ -125,7 +126,7 @@ export function records(run: string): Line[] {
     if (errorCode(error) === "ENOENT") return [];
     throw error;
   }
-  return text.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+  return text.split(/\r\n|\r|\n/).filter((line) => line.trim()).map((line) => JSON.parse(line));
 }
 
 // The first record of a real file in this run: the state that an undo goes back to.

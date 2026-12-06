@@ -12,13 +12,14 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { instructions } from "./instructions";
 import { type Brain, expandUser, headerExit, home, lineCount, type Lookup, outcome as lookupOutcome, QUERY_MAX, shellJoin, statOf, toolEvents, truthy } from "./lookup";
-import { head, keep, SCAN } from "../../skills/setup/tools/redact";
+import { head, keep, MARK, redact, SCAN } from "../../skills/setup/tools/redact";
 
 export const LINE_MAX = 16384; // bytes of one record, its newline included
 export const COMMAND_MAX = 2000; // every cap counts the mark of a cut
 export const PATH_MAX = 300;
 export const TEXT_MAX = 500; // a pattern, a query, an address, a description, an error, a prompt
 export const ID_MAX = 120; // an id or a name
+const WORD_START = 256; // characters of a command's word read to see whether it is a credential's value
 const STEM_MAX = 64; // characters of a log file's name, before .jsonl
 const BIG = 2 ** 53; // numbers kept are below this: past it JSON.parse may have rounded them
 const TAIL = 256 * 1024; // bytes read from the end of a transcript
@@ -99,6 +100,9 @@ const size = (text: string) => Buffer.byteLength(text, "utf8");
 
 // An id or a name a harness sent, cut at ID_MAX; undefined for anything else.
 export const ident = (value: Value) => (typeof value === "string" && value ? head(value, ID_MAX) : undefined);
+
+// A model's name, through keep() as any text the log holds; undefined for anything else.
+const modelId = (value: Value) => (typeof value === "string" && value ? keep(value, ID_MAX) : undefined);
 
 function firstText(data: Json, names: string[]): string | undefined {
   for (const name of names) if (typeof data[name] === "string") return String(data[name]);
@@ -226,10 +230,24 @@ export function toolClass(tool: string, agent: string): string {
   return tool.startsWith("mcp__") || (agent === "grok" && tool.includes("__")) ? "mcp" : "other";
 }
 
+// Word `i` of a command sent as words, as the log may hold it: redacted alone, before the quoting a
+// join adds, and replaced whole when the words before it take it as a credential's value
+// (`--password`, then the word).
+function shellWord(words: unknown[], i: number): string {
+  const word = String(words[i]);
+  const alone = keep(word, SCAN) ?? "";
+  const before = words.slice(0, i).filter((w) => typeof w === "string").join(" ");
+  if (!before) return alone;
+  // The words before it, or their first and last WORD_START characters when they are longer.
+  const context = before.length > 2 * WORD_START ? `${before.slice(0, WORD_START)} ${before.slice(-WORD_START)}` : before;
+  const start = head(word, WORD_START);
+  return redact(`${context} ${start}`).endsWith(` ${redact(start)}`) ? alone : MARK;
+}
+
 function shellArgs(data: Json): Json {
   const sent = pick(data, "command", "cmd");
-  // Codex sends the words of a command: each is redacted before the quoting a join adds.
-  const command = Array.isArray(sent) ? shellJoin(sent.map((word) => (typeof word === "string" ? keep(word, SCAN) : word))) : sent;
+  // Codex sends the words of a command: each is redacted before the join (shellWord).
+  const command = Array.isArray(sent) ? shellJoin(sent.map((word, i) => (typeof word === "string" ? shellWord(sent, i) : word))) : sent;
   if (typeof command !== "string") return {};
   const length = Array.isArray(sent) ? chars(shellJoin(sent)) : chars(command);
   const args: Json = { command: keep(command, COMMAND_MAX), command_chars: length };
@@ -409,7 +427,7 @@ function transcriptFacts(path: Value, agent: string): Json {
       } else if (line.includes('"assistant"') && !("model" in facts)) {
         const entry = parsed(line);
         const model = asObject(entry.message).model;
-        if (entry.type === "assistant" && typeof model === "string" && model && !model.startsWith("<")) facts.model = ident(model);
+        if (entry.type === "assistant" && typeof model === "string" && model && !model.startsWith("<")) facts.model = modelId(model);
       }
     } else if (line.includes('"token_count"') && !("tokens_out" in facts)) {
       const payload = asObject(parsed(line).payload);
@@ -421,7 +439,7 @@ function transcriptFacts(path: Value, agent: string): Json {
     } else if (line.includes('"turn_context"') && !("model" in facts)) {
       const entry = parsed(line);
       const model = asObject(entry.payload).model;
-      if (entry.type === "turn_context" && typeof model === "string" && model) facts.model = ident(model);
+      if (entry.type === "turn_context" && typeof model === "string" && model) facts.model = modelId(model);
     }
     if ("model" in facts && "tokens_out" in facts) break;
   }
@@ -438,7 +456,7 @@ function agyTranscriptFacts(path: Value): Json {
   for (const line of tailLines(path, AGY_TRANSCRIPT, true)) {
     if (!['"input_tokens"', '"output_tokens"', '"cache_read_tokens"', '"model"'].some((key) => line.includes(key))) continue;
     const entry = parsed(line);
-    if (!("model" in facts) && typeof entry.model === "string" && entry.model) facts.model = ident(entry.model);
+    if (!("model" in facts) && typeof entry.model === "string" && entry.model) facts.model = modelId(entry.model);
     const present = ["input_tokens", "cache_read_tokens", "output_tokens"].filter((k) => entry[k] !== undefined && entry[k] !== null);
     if (!present.length) continue;
     seen = true;
@@ -478,7 +496,7 @@ function toolRecord(event: Json, agent: string, failed: boolean, brain: (() => B
     Object.assign(fields, {
       subagent_type: ident([pick(data, "subagent_type"), pick(result, "subagent_type", "agentType")].find(truthy)),
       sub_id: ident(pick(result, "agentId", "subagent_id")),
-      sub_model: ident(result.resolvedModel),
+      sub_model: modelId(result.resolvedModel),
       sub_tokens: whole(result.totalTokens),
       sub_tool_calls: whole(pick(result, "totalToolUseCount", "tool_calls")),
       sub_duration_ms: whole(pick(result, "totalDurationMs", "duration_ms")),
@@ -528,21 +546,21 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
   };
   const fields: Json = {};
   if (kind === "session_start") {
-    Object.assign(fields, { source: ident(event.source), model: ident(event.model) });
+    Object.assign(fields, { source: ident(event.source), model: modelId(event.model) });
     const listed = safely(() => instructions(agent, cwd, home()));
     fields.instructions = listed?.length ? listed : undefined;
   } else if (kind === "session_end" || kind === "turn_end") {
-    Object.assign(fields, { reason: ident(event.reason), model: ident(event.model) });
+    Object.assign(fields, { reason: ident(event.reason), model: modelId(event.model) });
     const facts = safely(() => transcriptFacts(pick(event, "transcript_path", "transcriptPath"), agent)) ?? {};
     for (const [key, value] of Object.entries(facts)) if (fields[key] === undefined) fields[key] = value;
   } else if (kind === "prompt") {
     if (typeof event.prompt === "string") {
       Object.assign(fields, { prompt: keep(event.prompt, TEXT_MAX), prompt_chars: chars(event.prompt), command: COMMAND.exec(event.prompt)?.[1] });
     }
-    fields.model = ident(event.model);
+    fields.model = modelId(event.model);
   } else if (kind === "tool") {
     Object.assign(fields, toolRecord(event, agent, name.replaceAll("_", "").toLowerCase() === "posttoolusefailure", brain));
-    fields.model = ident(event.model);
+    fields.model = modelId(event.model);
   } else {
     Object.assign(fields, { agent_id: ident(pick(event, "agent_id", "subagentId")), agent_type: ident(pick(event, "agent_type", "subagentType")) });
     if (kind === "subagent_stop") fields.model = safely(() => transcriptFacts(event.agent_transcript_path, agent))?.model;

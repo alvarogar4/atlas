@@ -403,6 +403,27 @@ describe("record", () => {
     expect([chars(long.command), long.command.at(-1), long.command_chars]).toEqual([COMMAND_MAX, "…", 5005]);
   });
 
+  test("a command sent as words keeps no part of a credential flag's value, whatever the value's quotes", () => {
+    const secret = "tail of the value";
+    for (const words of [["tool", "--password", `it's ${secret}`], ["mysql", "-u", "root", "-p", `it's ${secret}`], ["curl", "-u", `alice:it's ${secret}`, "https://e.com"],
+      ["tool", "--token", `"${secret}"`], ["tool", "--password", secret], ["docker", "login", "-u", "bob", "-p", `it's ${secret}`], ["sudo", "mysql", "-p", `it's ${secret}`]]) {
+      const command = String(bash(words).args.command);
+      expect([words, command.includes("tail"), command.includes(MARK)]).toEqual([words, false, true]);
+    }
+    expect(bash(["git", "commit", "-m", "it's done"]).args.command).toBe(`git commit -m 'it'"'"'s done'`);
+    expect(bash(["bash", "-lc", "grep -rn \"it's\" docs"]).args.command).toBe(`bash -lc 'grep -rn "it'"'"'s" docs'`);
+  });
+
+  test("a model's name is kept with credentials redacted", () => {
+    const token = `gh${"p_"}${"Zq3".repeat(12)}`;
+    for (const event of [{ hook_event_name: "UserPromptSubmit", prompt: "hi" }, { hook_event_name: "SessionStart", source: "startup" }, { hook_event_name: "SessionEnd", reason: "other" }]) {
+      const record = build({ ...event, session_id: "s", cwd: "/w", model: token }, "box-a", undefined, 0) as Json;
+      expect([event.hook_event_name, record.model]).toEqual([event.hook_event_name, MARK]);
+    }
+    expect(bash("ls", { model: token }).model).toBe(MARK);
+    expect(bash("ls", { model: "gpt-test-1" }).model).toBe("gpt-test-1");
+  });
+
   test("codex: apply_patch under a shell tool is an edit, by its headers", () => {
     const patch = `*** Begin Patch\n*** Update File: a.py\n@@\n-x\n+${NEVER.patch}\n*** End Patch`;
     const r = tool({ turn_id: "t", tool_name: "shell", tool_input: { command: ["apply_patch", patch] }, tool_response: "Exit code: 0\nWall time: 1\nOutput:\nok" });

@@ -160,4 +160,64 @@ describe("long text", () => {
     const text = `${filler(20_000)}${"\u00e9\u{1F600} ".repeat(3000)}${"x".repeat(9000)}`;
     expect(noNet(text)).toBe(text);
   });
+
+  // Offsets around the places a window of a long text can end.
+  const EDGES = [SCAN, 2 * SCAN, 3 * SCAN].flatMap((edge) => [-41, -23, -7, -2, -1, 0, 1, 3, 19].map((d) => edge + d));
+  const token = `gh${"p_"}${run(36)}`;
+
+  test("a GitHub token on a long line without spaces goes, wherever it falls", () => {
+    for (const at of EDGES) {
+      const text = `${".".repeat(at)}${token}.${".".repeat(3000)}`;
+      expect([at, redact(text).includes(run(36).slice(-12)), noNet(text).includes(run(36).slice(-12))]).toEqual([at, false, false]);
+    }
+  });
+
+  test("the whole of a long quoted value after a secret name goes, and the next line stays", () => {
+    for (const at of EDGES) {
+      for (const size of [2000, 9000, 65_536]) {
+        const text = `${".".repeat(at)} password="${SECRET} ${"a b ".repeat(size / 4)}endof${SECRET}"\nthe next line`;
+        for (const out of [redact(text), noNet(text)]) {
+          expect([at, size, out.includes(SECRET), out.endsWith("\nthe next line")]).toEqual([at, size, false, true]);
+        }
+      }
+    }
+  });
+
+  test("a private key block goes, wherever a window edge cuts its first line", () => {
+    for (const at of EDGES) {
+      const text = `${".".repeat(at - 20)}-----BEGIN RSA PRIVATE KEY-----\n${SECRET}\n-----END RSA PRIVATE KEY-----\nafter the key`;
+      for (const out of [redact(text), noNet(text)]) {
+        expect([at, out.includes(SECRET), out.endsWith("\nafter the key")]).toEqual([at, false, true]);
+      }
+    }
+  });
+
+  test("a credential planted anywhere in a long text goes, as it goes from the credential alone", () => {
+    const fillers = [filler, (n: number) => "word ".repeat(n / 5), (n: number) => ".".repeat(n), (n: number) => "note\n".repeat(n / 5)];
+    const planted = [...FORMS.map(([, text, secret]) => [text, secret]), ...COMMAND_SECRETS.filter(([, secret]) => secret.length > 4)];
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return (seed >>> 8) % n;
+    };
+    for (let i = 0; i < 400; i++) {
+      const [text, secret] = planted[next(planted.length)];
+      const fill = fillers[next(fillers.length)];
+      // Half of them cross a place where a window can end.
+      const at = i % 2 ? SCAN * (1 + next(3)) - next(text.length + 2) : SCAN + next(3 * SCAN);
+      const long = `${fill(at)} ${text} ${fill(next(SCAN))}`;
+      expect([text, redact(long).includes(secret), noNet(long).includes(secret)]).toEqual([text, false, noNet(text).includes(secret)]);
+    }
+  });
+
+  test("a long text comes out as one pass of each rule over the whole text would make it", () => {
+    const pieces = [...Object.values(REDACTION).flatMap(([[text], plain]) => [text, plain]), ...COMMAND_SECRETS.map(([text]) => text), ...COMMAND_PLAIN];
+    const once = (text: string, net: boolean) => rules().filter((rule) => net || !rule.net).reduce((done, rule) => rule.apply(done), text);
+    for (let i = 0; i < 12; i++) {
+      let text = "";
+      for (let j = 0; text.length < 20_000; j++) text += pieces[(i * 31 + j * 17) % pieces.length] + [" ", "\n", "", ".", "\t"][(i + j) % 5];
+      expect(redact(text)).toBe(once(text, true));
+      expect(noNet(text)).toBe(once(text, false));
+    }
+  });
 });

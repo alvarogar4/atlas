@@ -735,14 +735,16 @@ describe("backup", () => {
     expect([base(), run, `${run}/files`, `${run}/last`].map((p) => statSync(p).mode & 0o777)).toEqual([0o700, 0o700, 0o700, 0o700]);
   });
 
-  test("save copies the real file: same bytes and time, private, the source untouched, one manifest line", () => {
+  test("save copies the real file: same bytes and time to the microsecond, private, the source untouched, one manifest line", () => {
     const source = `${CLAUDE}/CLAUDE.md`;
     chmodSync(source, 0o640);
+    fs.utimesSync(source, 1_700_000_000.123456, 1_700_000_000.123456);
     const bytes = readFileSync(source);
     const time = statSync(source, { bigint: true }).mtimeNs;
     expect(bk.save(run, source)).toBe(`saved: ${source} → ${copyOf(run, source)}`);
     const copy = statSync(copyOf(run, source), { bigint: true });
-    expect([readFileSync(copyOf(run, source)).equals(bytes), Number(copy.mode & 0o777n), time - copy.mtimeNs < 1_000_000n]).toEqual([true, 0o600, true]);
+    const off = time - copy.mtimeNs;
+    expect([readFileSync(copyOf(run, source)).equals(bytes), Number(copy.mode & 0o777n), (off < 0n ? -off : off) < 1_000n]).toEqual([true, 0o600, true]);
     expect([readFileSync(source).equals(bytes), statSync(source, { bigint: true }).mtimeNs, statSync(source).mode & 0o777]).toEqual([true, time, 0o640]);
     const [record] = manifest(run);
     expect([record.machine, record.status, record.real, record.backup, record.sha256, record.mode, record.at.at(-1)]).toEqual(["box-a", "saved", source, copyOf(run, source), hex("sha256", bytes as unknown as string), "0640", "Z"]);
@@ -974,6 +976,23 @@ describe("undo", () => {
     expect([done.exitCode, readFileSync(odd).equals(before[0]), statSync(odd).mode & 0o777, fs.existsSync(made), readFileSync(sibling).equals(before[1]), readdirSync(folder).sort()]).toEqual([
       0, true, 0o640, false, true, ["it's a \"rule\" $rate.md", "it's a \"rule\" .md", "where the password is stored.md"].sort(),
     ]);
+  });
+
+  test("a manifest whose lines end in \\r\\n or \\r reads as one whose lines end in \\n", () => {
+    const run = bk.start();
+    const file = write(`${HOME}/line-ends/rule.md`, "- Before the run.\n", 0o644);
+    bk.save(run, file);
+    write(file, "- Changed by the run.\n");
+    const lines = readFileSync(`${run}/manifest.jsonl`, "utf8");
+    const last = readFileSync(`${run}/last${file}`);
+    const read = (end: string) => {
+      writeFileSync(`${run}/manifest.jsonl`, lines.replaceAll("\n", end));
+      writeFileSync(`${run}/last${file}`, last);
+      return [bk.records(run), cli("backup.ts", ["undo", run]).out, bk.diff(run, file)];
+    };
+    const want = read("\n");
+    expect(want[2]).toContain("+- Changed by the run.");
+    for (const end of ["\r\n", "\r"]) expect(read(end)).toEqual(want);
   });
 
   test("a run written by the earlier Python tool still diffs and undoes", () => {

@@ -13,8 +13,8 @@
 #   check    mixed: the value mixes letters and digits; opaque: the value reads as encoded data;
 #            after <regex>: only after the first place <regex> matches (the program a flag is for).
 #            The value is the pattern's last group, else the whole match
-#   until    where a match that reaches the end of a window goes on to: a text longer than 4096
-#            characters is redacted in windows, cut at line ends
+#   until    where a match that fills a whole window goes on to (a text longer than 4096
+#            characters is redacted in windows, see redact.ts); without it, the end of its line
 #   net      yes: a rule of the net, which catches token shapes nobody listed, and commit hashes
 #            too. The net comes last; redact(text, false) runs the rules without it
 #
