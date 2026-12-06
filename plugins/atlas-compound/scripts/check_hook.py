@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 
 import os
 import secrets
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -37,7 +38,7 @@ def why_not(config: Path) -> str:
     bun = cc.bun_path()
     if not bun:
         return "no Bun on PATH or in ~/.bun/bin: install it from https://bun.sh"
-    return f"the hook ran and wrote nothing: check that `{bun} --version` runs and the data folder {cc.log_root(env=False, path=config)} can be written"
+    return f"the hook ran and wrote nothing: check that `{shlex.quote(bun)} --version` runs and the data folder {cc.log_root(env=False, path=config)} can be written"
 
 
 def main(argv: list) -> int:

@@ -655,10 +655,15 @@ def find_python() -> str:
 
 
 def bun_path():
-    """The Bun the log hook runs, found as scripts/log-hook.sh finds it (PATH, then ~/.bun/bin), or None.
-    The hook searches from `/`, so a relative PATH folder is skipped here."""
-    folders = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(d))
-    found = shutil.which("bun", path=folders) or str(Path.home() / ".bun" / "bin" / "bun")
+    """The Bun the log hook runs, found as scripts/log-hook.sh finds it from `/`: the first `bun` on PATH
+    when its folder is absolute, else ~/.bun/bin/bun; None when that is no program."""
+    found = None
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = os.path.join("/", folder, "bun")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            found = candidate if os.path.isabs(folder) else None
+            break
+    found = found or str(Path.home() / ".bun" / "bin" / "bun")
     return found if os.path.isfile(found) and os.access(found, os.X_OK) else None
 
 
