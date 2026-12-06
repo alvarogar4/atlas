@@ -44,8 +44,8 @@ impl Config {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(vec![]),
             Err(_) => return None,
         };
-        // a line feed ends any bad sequence, so one lossy decode reads each line as Python does
-        let text = decode_utf8(&data, false);
+        // a file that is not UTF-8 is read by Python (surrogateescape): the event goes to it
+        let text = decode_utf8(&data, true);
         Some(text.strip_suffix('\n').unwrap_or(&text).split('\n').map(|l| l.trim_end_matches('\r').to_string()).collect())
     }
 

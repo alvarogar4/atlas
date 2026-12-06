@@ -9,10 +9,18 @@ use rustix::fs::{openat, Mode, OFlags, CWD};
 use rustix::io::Errno;
 use std::io::{Read, Write};
 
-/// `Path(path).mkdir(0o700, parents=True, exist_ok=True)`.
+/// `Path(path).mkdir(0o700, parents=True, exist_ok=True)`: missing parents get the default mode.
 fn mkdir(path: &str) -> Result<(), Abort> {
     use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(as_os(&os(path)?)).map_err(|_| Abort)
+    let bytes = os(path)?;
+    let path = std::path::Path::new(as_os(&bytes));
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty() && !p.is_dir()) {
+        std::fs::create_dir_all(parent).map_err(|_| Abort)?;
+    }
+    match std::fs::DirBuilder::new().mode(0o700).create(path) {
+        Err(_) if !path.is_dir() => Err(Abort),
+        _ => Ok(()),
+    }
 }
 
 /// append(): an O_APPEND descriptor, the exclusive flock log_hook.py takes too, the whole line

@@ -202,6 +202,15 @@ def test_events(native: Path, tmp: Path, captured: list):
     handed.same(json.dumps(dict(tool, cwd=str(odd), tool_input={"command": "ls"})).encode(), "a checkout whose name is not UTF-8")
     over = b'{"hook_event_name":"PostToolUse","session_id":"s","pad":"' + b"x" * log_hook.INPUT_MAX + b'"}'
     handed.same(over, "an event over the input cap")
+    # A data folder whose parents are missing (they get the default mode), and a config file that is
+    # not UTF-8 (Python reads it with surrogateescape; the native hook hands the event over).
+    ls = json.dumps(dict(tool, tool_input={"command": "ls"})).encode()
+    for name, data in (("nested", lambda pair, side: f"ATLAS_COMPOUND_DATA={pair.tmp / side}/deep/er\n".encode()),
+                       ("not-utf8", lambda pair, side: f"ATLAS_COMPOUND_DATA={pair.tmp / side}/d".encode() + b"\xff\n")):
+        pair = Pair(tmp / name, native)
+        pair.config = lambda side, pair=pair, data=data: (pair.tmp / f"{side}.env").write_bytes(
+            b"ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\n" + data(pair, side)) and pair.tmp / f"{side}.env"
+        check(pair.same(ls, f"a config with {name}"), True, f"a config with {name}: both log the event")
 
 
 def capture_builds() -> list:
