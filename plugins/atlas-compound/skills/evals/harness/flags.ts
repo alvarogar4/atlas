@@ -49,8 +49,9 @@ export function help(prog: string, description: string, flags: Flag[], positiona
   return lines.join("\n") + "\n";
 }
 
-// Read `argv` against `flags`. Values after `--`, and stray values when `positional` is named, go to
-// `rest`. Throws Usage with argparse's wording.
+// Read `argv` against `flags`. When `positional` is named, stray values and the values after `--` go
+// to `rest`; without it they are unrecognized arguments, `--` included. Throws Usage with argparse's
+// wording.
 export function parseFlags(argv: string[], flags: Flag[], positional?: string): Parsed {
   const out: Parsed = { rest: [] };
   for (const f of flags) out[key(f)] = f.many ? [...((f.default as unknown[]) ?? [])] : f.kind === "bool" ? false : f.default ?? null;
@@ -65,7 +66,7 @@ export function parseFlags(argv: string[], flags: Flag[], positional?: string): 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--") {
-      out.rest.push(...argv.slice(i + 1));
+      (positional ? out.rest : unknown).push(...argv.slice(positional ? i + 1 : i));
       break;
     }
     if (arg === "-h" || arg === "--help") throw new Usage("help");

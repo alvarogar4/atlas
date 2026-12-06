@@ -23,7 +23,6 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  readSync,
   renameSync,
   rmdirSync,
   rmSync,
@@ -49,7 +48,9 @@ import {
   safeName,
 } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
+import { parsePy } from "../../setup/tools/pyjson.ts";
 import { redact } from "../../setup/tools/redact.ts";
+import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import {
   AGENTS,
   type Call,
@@ -62,11 +63,13 @@ import {
   DEFAULT_MODEL,
   evidence,
   HARNESS,
+  isObject,
   isolation,
   loadJson,
   loadsSkill,
   now,
   parseLines,
+  piece,
   publicId,
   SKILLS_ONLY,
   succeeded,
@@ -74,7 +77,7 @@ import {
   wholeMessages,
   writeJson,
 } from "./agents.ts";
-import { capture, Stop } from "./child.ts";
+import { capture, exited, Stop, supervised, which, type Writer } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
 import { assemble, fill, findCases, loadSuite, ready } from "./suite.ts";
@@ -563,7 +566,7 @@ export function markSmoke(run: Dict): Marked {
   if (!run.smokeSkill) return saved;
   run.digests = { ...run.digests };
   run.skillDigests = Object.fromEntries(Object.entries(run.skillDigests as Dict).map(([k, v]) => [k, { ...v }]));
-  for (const [name, version] of Object.entries(run.versions as Dict)) {
+  for (const [name, version] of run.versions as Map<string, Dict>) {
     if (!version.folder) continue;
     const folder = new Map(skillsOf(version.folder)).get(run.smokeSkill) as string;
     const file = join(folder, "SKILL.md");
@@ -625,42 +628,71 @@ function byteText(value: unknown): unknown {
   return value;
 }
 
-// One line of a CLI's stream as it is kept: a JSON line with credentials redacted in every string and
-// under every key named like one, back on one line; any other line redacted as text.
-export function streamLine(text: string): string {
-  const newline = text.endsWith("\n");
-  const line = newline ? text.slice(0, -1) : text;
-  let out: string;
+// One JSON line of a CLI's stream as it is kept: credentials redacted in every string and under every
+// key named like one, back on one line. Null for a line that is not JSON.
+export function jsonLine(line: string): string | null {
+  if (!line.trim()) return null;
   try {
-    out = line.trim() ? JSON.stringify(clean(byteText(JSON.parse(line)))) : line;
+    return JSON.stringify(clean(byteText(JSON.parse(line))));
   } catch {
-    out = clean(line);
+    return null;
   }
-  return newline ? `${out}\n` : out;
 }
 
-// A message the agent sent in pieces, kept whole in its stream file: the first piece carries the
-// joined text, redacted as one value, and the other pieces are empty (wholeMessages). The file is
-// replaced in one rename, every line of it redacted as streamLine redacts.
-export function keepWhole(agent: string, path: string, lines: string[]): void {
-  const whole = wholeMessages(agent, lines);
-  if (!whole) return;
-  const fd = openSync(path, "r");
-  const last = Buffer.alloc(1);
-  try {
-    readSync(fd, last, 0, 1, Math.max(statSync(path).size - 1, 0));
-  } finally {
-    closeSync(fd);
-  }
-  const open = last[0] !== 10; // the stream ended without a line break
-  const text = whole.map((line, n) => streamLine(n < whole.length - 1 || !open ? `${line}\n` : line)).join("");
-  const staged = `${path}.${randomBytes(6).toString("hex")}.tmp`;
-  try {
-    writeFileSync(staged, text, { mode: 0o600, flag: "wx" });
-    renameSync(staged, path);
-  } finally {
-    rmSync(staged, { force: true });
-  }
+const breaks = (text: string) => text.split("\n").length - 1;
+
+// A CLI's stream as it is kept, line by line (the stdout writer of capture). A JSON line goes through
+// jsonLine. A run of other lines is redacted as one text, so a private key block printed over several
+// lines goes whole, and keeps as many line ends as it came with. A message the agent sends in pieces
+// (Grok's text events, Antigravity's text deltas) is held from its first piece until it ends (the
+// tool event that closes it, or the end of the stream) and then written whole in its first piece,
+// the other pieces empty (wholeMessages): what reaches the file is the joined text, redacted as one.
+export function streamWriter(agent: string): Writer {
+  const root = { id: null as unknown }; // what piece() keeps of the stream so far
+  let before = { id: null as unknown }; // the same, before the first held line
+  const open = new Set<string>();
+  let held: string[] = [];
+  let text: { redactor: Writer; missing: number } | null = null; // the run of lines that are not JSON
+  const endText = (): string => {
+    if (!text) return "";
+    const rest = text.redactor.end();
+    const out = rest + "\n".repeat(Math.max(0, text.missing - breaks(rest)));
+    text = null;
+    return out;
+  };
+  const write = (line: string): string => {
+    const json = jsonLine(line.endsWith("\n") ? line.slice(0, -1) : line);
+    if (json !== null) return endText() + json + (line.endsWith("\n") ? "\n" : "");
+    text ??= { redactor: streamRedactor(false), missing: 0 };
+    const out = text.redactor.push(line);
+    text.missing += breaks(line) - breaks(out);
+    return out;
+  };
+  const release = (): string => {
+    const lines = held.map((line) => (line.endsWith("\n") ? line.slice(0, -1) : line));
+    const whole = wholeMessages(agent, lines, before) ?? lines;
+    const out = whole.map((line, n) => write(held[n].endsWith("\n") ? `${line}\n` : line)).join("");
+    held = [];
+    return out;
+  };
+  return {
+    push(line: string): string {
+      if (!held.length) before = { id: root.id };
+      let event: unknown = null;
+      try {
+        event = parsePy(line);
+      } catch {
+        // Not JSON: no piece.
+      }
+      const found = isObject(event) ? piece(canonical(agent), event, root) : null;
+      if (found?.tool) open.delete(found.message);
+      else if (found) open.add(found.message);
+      if (!held.length && !open.size) return write(line);
+      held.push(line);
+      return open.size ? "" : release();
+    },
+    end: () => release() + endText(),
+  };
 }
 
 // One agent run in a fresh working folder of its own, below the version's test folder.
@@ -676,7 +708,7 @@ export async function trial(
   files?: Record<string, string>,
   skill?: string | null,
 ): Promise<[Dict, Dict]> {
-  const version = run.versions[name];
+  const version = run.versions.get(name);
   const cwd = join(run.work, `home-${name}`, caseId ? basename(base) : `smoke-${agent}`);
   erase(cwd);
   mkdirSync(cwd);
@@ -710,11 +742,10 @@ export async function trial(
     const argv = command(agent, prompt, cwd, version.folder, run.workspace, run.models[agent], run.settings);
     LOG.info(`Starting ${basename(base)}`);
     meta = { agent, version: name, case: caseId, rep, started: now(), machine: run.machine };
-    const { lines, offsets, ...captured } = await capture(argv, cwd, env, base, run.timeout, stop, streamLine);
-    keepWhole(agent, `${base}.jsonl`, lines);
+    const { lines, offsets, ...captured } = await capture(argv, cwd, env, base, run.timeout, stop, streamWriter(agent));
     Object.assign(meta, captured);
     // The record is parsed from the lines as they came, with each message sent in pieces joined
-    // before it is redacted, as the stream file now keeps it.
+    // before it is redacted, as the stream file keeps it.
     record = parseLines(agent, lines, offsets);
     meta.model = record.model || run.effective[agent];
     if (stop.isSet && meta.status === "timeout" && meta.secs < run.timeout) {
@@ -749,7 +780,7 @@ export async function trial(
 
 export function planned(run: Dict): [string, string, string, number][] {
   const plan: [string, string, string, number][] = [];
-  for (const agent of run.agents) for (const c of run.cases) for (let rep = 1; rep <= run.reps; rep++) for (const name of Object.keys(run.versions)) plan.push([agent, name, c.id, rep]);
+  for (const agent of run.agents) for (const c of run.cases) for (let rep = 1; rep <= run.reps; rep++) for (const name of run.versions.keys()) plan.push([agent, name, c.id, rep]);
   return plan;
 }
 
@@ -795,7 +826,7 @@ async function jobs(run: Dict, stop: Stop): Promise<Set<string>> {
     const saved = markSmoke(run);
     try {
       for (const agent of run.agents) {
-        for (const name of Object.keys(run.versions)) {
+        for (const name of run.versions.keys()) {
           await checkpoint();
           const base = join(run.out, "raw", "smoke", `${agent}-${name}`);
           const prompt = run.smokeSkill ? SMOKE.replace("{skill}", run.smokeSkill) : READY;
@@ -811,20 +842,20 @@ async function jobs(run: Dict, stop: Stop): Promise<Set<string>> {
     } finally {
       unmarkSmoke(run, saved);
     }
-    for (const [name, version] of Object.entries(run.versions as Dict)) {
+    for (const [name, version] of run.versions as Map<string, Dict>) {
       if (vs.treeDigest(version.folder) !== run.digests[name]) throw new Error(`The copy of version ${name} changed during the smoke checks: start again`);
     }
   }
   const earlier = (loadJson(join(run.out, "manifest.json")).smoke as Dict) ?? {};
   if (run.skipSmoke) {
     // No check this time: the arms of this start keep no evidence from an earlier one.
-    const arms = new Set(run.agents.flatMap((agent: string) => Object.keys(run.versions).map((name) => `${agent}/${name}`)));
+    const arms = new Set(run.agents.flatMap((agent: string) => [...run.versions.keys()].map((name: string) => `${agent}/${name}`)));
     const kept = Object.fromEntries(Object.entries(earlier).filter(([k]) => !arms.has(k)));
     update(run.out, { smoke: Object.keys(kept).length ? kept : null });
   } else update(run.out, { smoke: { ...earlier, ...smoke } });
 
   const paired = async (agent: string, c: Dict, rep: number) => {
-    for (const name of Object.keys(run.versions)) {
+    for (const name of run.versions.keys()) {
       if (stop.isSet) continue;
       const base = join(run.out, "raw", "runs", `${agent}-${name}-${c.id}-r${rep}`);
       const path = artifact(base, ".meta.json");
@@ -891,7 +922,7 @@ function summary(run: Dict, smoke: Set<string>): number {
     .map((n) => [loadJson(join(runs, n)), join(runs, n)]);
   LOG.info("Agent / version | ok | timeout | error | quota | skipped | smoke failed");
   for (const agent of run.agents) {
-    for (const name of Object.keys(run.versions)) {
+    for (const name of run.versions.keys()) {
       const tally: Dict = {};
       for (const [m] of rows) if (m.agent === agent && m.version === name) tally[m.status] = (tally[m.status] ?? 0) + 1;
       const n = (s: string) => tally[s] ?? 0;
@@ -950,14 +981,25 @@ export function markStopped(out: string, status: string, fields: Dict = {}): voi
   if (existsSync(path) && loadJson(path).status === "running") update(out, { status, complete: false, ended: now(), ...fields });
 }
 
-// The CLI's version line. Codex writes into its home even for `--version`: it gets `scratch` (an
-// empty folder of the work area) as its home, never yours.
-export function cliVersion(agent: string, scratch?: string): string | null {
+// The CLI's version line, null when it prints none within 30 seconds. Codex writes into its home even
+// for `--version`: it gets `scratch` (an empty folder of the work area) as its home, never yours. The
+// CLI runs in a group of its own that the run's stop ends with it.
+export async function cliVersion(agent: string, scratch?: string, stop = new Stop()): Promise<string | null> {
   const binary = ({ claude: "claude", codex: "codex", grok: "grok", antigravity: "agy" } as Dict)[agent];
   const env = agent === "codex" && scratch ? { ...process.env, CODEX_HOME: scratch } : process.env;
-  const done = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"], env });
-  const text = done.error ? "" : (done.stdout ?? "").trim();
-  return text ? splitlines(text)[0] : null;
+  const program = which(binary, env.PATH ?? "/bin:/usr/bin");
+  if (!program || stop.isSet) return null;
+  return supervised([program, "--version"], { env, stdio: ["ignore", "pipe", "ignore"] }, async (proc) => {
+    let text = "";
+    proc.stdout?.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
+    const closed = new Promise<void>((resolve) => proc.stdout?.once("close", resolve));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<"limit">((resolve) => (timer = setTimeout(() => resolve("limit"), 30_000)));
+    const how = await Promise.race([Promise.all([closed, exited(proc)]).then(() => "done" as const), limit, stop.signal.then(() => "stop" as const)]);
+    clearTimeout(timer);
+    text = text.trim();
+    return how === "done" && text ? splitlines(text)[0] : null;
+  });
 }
 
 // --- where results go -------------------------------------------------------------------------
@@ -1215,20 +1257,20 @@ function sameSetup(old: Dict, fixed: Dict, recorded: Dict, described: Dict): voi
 async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   run.work = work;
   const kept = [run.out, run.casesPath, ...(run.workspace ? run.hide.map((h: string) => join(run.workspace, h)) : [])];
-  run.versions = Object.fromEntries(
+  // In the order given: a JavaScript object would put a version named like a number first.
+  const versions = new Map<string, Dict>(
     [...(run.specs as Map<string, Dict>)].map(([name, spec]) => [name, vs.resolve(spec, run.plugin, run.sourceRepo, join(run.work, "versions", name), kept)]),
   );
-  const digests: Dict = (run.digests = Object.fromEntries(Object.entries(run.versions as Dict).map(([name, v]) => [name, vs.treeDigest(v.folder)])));
+  run.versions = versions;
+  const digests: Dict = (run.digests = Object.fromEntries([...versions].map(([name, v]) => [name, vs.treeDigest(v.folder)])));
   run.skillDigests = Object.fromEntries(
-    Object.entries(run.versions as Dict).map(([name, v]) => [name, Object.fromEntries(skillsOf(v.folder).map(([skill, path]) => [skill, vs.treeDigest(path)]))]),
+    [...versions].map(([name, v]) => [name, Object.fromEntries(skillsOf(v.folder).map(([skill, path]) => [skill, vs.treeDigest(path)]))]),
   );
-  const recorded = Object.fromEntries(Object.entries(run.versions as Dict).map(([name, v]) => [name, { ...vs.recorded(v), tree_sha256: digests[name] }]));
-  const found = Object.fromEntries(
-    Object.entries(run.versions as Dict)
-      .filter(([, v]) => v.folder)
-      .map(([name, v]) => [name, skillsOf(v.folder).map(([skill]) => skill)]),
-  ) as Record<string, string[]>;
-  const bare = Object.entries(found)
+  const recorded = Object.fromEntries([...versions].map(([name, v]) => [name, { ...vs.recorded(v), tree_sha256: digests[name] }]));
+  const found = new Map<string, string[]>(
+    [...versions].filter(([, v]) => v.folder).map(([name, v]) => [name, skillsOf(v.folder).map(([skill]) => skill)]),
+  );
+  const bare = [...found]
     .filter(([, skills]) => !skills.length)
     .map(([name]) => name)
     .sort();
@@ -1238,15 +1280,15 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
       `${run.plugin} has no skill in version ${bare.join(", ")}. Codex, Grok and Antigravity load a plugin's skills and nothing else of it, so they cannot measure this plugin: run it with --agents claude`,
     );
   if (!run.skipSmoke) {
-    if (!run.smokeSkill) run.smokeSkill = Object.values(found).find((skills) => skills.length)?.[0] ?? null;
-    for (const [name, skills] of Object.entries(found)) {
+    if (!run.smokeSkill) run.smokeSkill = [...found.values()].find((skills) => skills.length)?.[0] ?? null;
+    for (const [name, skills] of found) {
       if (run.smokeSkill && !skills.includes(run.smokeSkill)) throw new Error(`Version ${name} has no skill named ${run.smokeSkill}: pass --smoke-skill`);
     }
     if (!run.smokeSkill && skillsOnly) throw new Error("No version has a skill to check: pass --smoke-skill, or --skip-smoke");
   }
   // A copy of one of the plugin's skills in a user-scope skill folder loads in every arm, whatever
   // this run switches off.
-  const copies: Dict[] = vs.userCopies(new Set(Object.values(found).flat()), [
+  const copies: Dict[] = vs.userCopies(new Set([...found.values()].flat()), [
     ...(run.agents.includes("grok") ? vs.grokRoots(run.grokText) : []),
     ...(run.agents.includes("antigravity") ? vs.antigravityRoots() : []),
   ]);
@@ -1256,8 +1298,10 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   const path = join(run.out, "manifest.json");
   const old: Dict = existsSync(path) ? loadJson(path) : {};
   const scratch = mkdtempSync(join(run.work, "probe-"));
-  const described = Object.fromEntries(run.agents.map((a: string) => [a, { cli: cliVersion(a, scratch), model: run.effective[a] }]));
+  const described: Dict = {};
+  for (const a of run.agents) described[a] = { cli: await cliVersion(a, scratch, stop), model: run.effective[a] };
   erase(scratch);
+  checkInterrupt(); // a version line cut short by a stop is never recorded
   const fixed = {
     harness: HARNESS,
     plugin: run.plugin,
@@ -1328,14 +1372,14 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   });
 
   runConfig(run.spec, run.workspace, join(run.work, "atlas.env"));
-  for (const [name, version] of Object.entries(run.versions as Dict))
+  for (const [name, version] of run.versions as Map<string, Dict>)
     prepareVersion(run.work, name, version, run.agents, run.codexSource, run.grokSource, run.off, run.plugin);
   if (run.hide.length) {
     LOG.info(`Holding ${run.hide.join(", ")} of the workspace in ${join(run.out, "hidden")} until the run ends. If the run is killed, \`--cleanup\` puts them back.`);
     hidePaths(run.workspace, run.out, run.hide);
   }
   const smoke = await jobs(run, stop);
-  const changed = Object.entries(run.versions as Dict)
+  const changed = [...(run.versions as Map<string, Dict>)]
     .filter(([name, v]) => vs.treeDigest(v.folder) !== digests[name])
     .map(([name]) => name)
     .sort();

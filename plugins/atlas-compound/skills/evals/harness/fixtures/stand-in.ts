@@ -19,6 +19,11 @@ const after = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) +
 
 if (args[0] === "--version") {
   if (agent === "codex") appendFileSync(join(gate, "codex-home"), `${process.env.CODEX_HOME ?? ""}\n`);
+  if (on("slow-version")) {
+    // A version check that takes its time: its pid goes to the gate first.
+    writeFileSync(join(gate, "version-pid"), String(process.pid));
+    await Bun.sleep(60_000);
+  }
   console.log(on("cli-version") ? readFileSync(join(gate, "cli-version"), "utf8") : "fixture");
   process.exit(0);
 }

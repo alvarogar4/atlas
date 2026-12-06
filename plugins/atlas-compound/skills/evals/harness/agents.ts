@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { expandUser, GIT_PLACE } from "../../setup/tools/config.ts";
+import { parsePy } from "../../setup/tools/pyjson.ts";
 import { head, MARK, redact, SCAN } from "../../setup/tools/redact.ts";
 import { joinPure, realpath } from "./paths.ts";
 import { Lexer, shlexSplit } from "./shlex.ts";
@@ -226,7 +227,7 @@ export function parseLines(agent: string, lines: string[], offsets: string[]): T
   for (let n = 0; n < Math.max(lines.length, offsets.length); n++) {
     let event: unknown;
     try {
-      event = JSON.parse(lines[n] ?? "");
+      event = parsePy(lines[n] ?? "");
     } catch {
       continue;
     }
@@ -267,9 +268,9 @@ export function parseLines(agent: string, lines: string[], offsets: string[]): T
 // between two of its tool events, and Antigravity's `text_delta` of one conversation between two
 // of its tool steps (the main conversation's under one key, as the answer takes them). A tool
 // event ends the message open before it. Claude Code and Codex send each message whole.
-type Piece = { message: string; tool: boolean; text: string; set: (text: string) => void };
+export type Piece = { message: string; tool: boolean; text: string; set: (text: string) => void };
 
-function piece(agent: string, event: Data, root: { id: unknown }): Piece | null {
+export function piece(agent: string, event: Data, root: { id: unknown }): Piece | null {
   const none = () => {};
   if (agent === "grok") {
     if (event.type === "tool_call" || event.type === "tool_call_update") return { message: "", tool: true, text: "", set: none };
@@ -290,13 +291,13 @@ function piece(agent: string, event: Data, root: { id: unknown }): Piece | null 
 // The lines of a stream with each message sent in pieces carried whole by its first piece, the
 // other pieces empty, where the joined text redacts differently from its pieces one by one. Same
 // lines in the same order, and parseLines reads the same record from them. Null when no message
-// needs it.
-export function wholeMessages(agent: string, lines: string[]): string[] | null {
+// needs it. `root` is the main conversation as it stands before the first of `lines` (piece() reads
+// and sets it), for lines taken from the middle of a stream.
+export function wholeMessages(agent: string, lines: string[], root: { id: unknown } = { id: null }): string[] | null {
   const name = canonical(agent);
-  const root = { id: null as unknown };
   const events = lines.map((line) => {
     try {
-      const event: unknown = JSON.parse(line);
+      const event: unknown = parsePy(line);
       return isObject(event) ? event : null;
     } catch {
       return null;
@@ -616,7 +617,7 @@ function readPaths(call: Call): string[] {
   if (READ_TOOLS.includes(tool)) {
     let args: unknown;
     try {
-      args = JSON.parse(call.input);
+      args = parsePy(call.input);
     } catch {
       return [];
     }
@@ -642,7 +643,7 @@ export function loadsSkill(call: Call, skill: string): boolean {
   if (call.tool.toLowerCase() === "skill") {
     let args: unknown;
     try {
-      args = JSON.parse(call.input);
+      args = parsePy(call.input);
     } catch {
       return false;
     }
@@ -688,29 +689,37 @@ export function writeJsonl(path: string, rows: Iterable<unknown>): void {
   staged(path, "tmp", "", Array.from(rows, (row) => dumps(row) + "\n").join(""));
 }
 
+// A JSON file as Python's json module reads it (parsePy): files the earlier harness wrote may hold
+// NaN or Infinity.
 export function loadJson(path: string): any {
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path)));
+  return parsePy(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path)));
 }
 
 export function artifact(base: string, suffix: string): string {
   return join(dirname(base), basename(base) + suffix);
 }
 
-export const SECRET_KEY = /(?:password|passwd|passphrase|(?<![a-z])pass|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|authorization|auth|cookie)(?:[_-]?(?:key|value))?$/i;
+export const SECRET_KEY = /(?:password|passwd|passphrase|(?<![a-z])pass|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?|authorization|auth|cookies?)(?:[_-]?(?:key|value))?$/i;
+// The two halves of a pair such as {"name": "Authorization", "value": "..."} (HAR headers, a
+// container's environment list), in any case.
+const PAIR_NAME = /^(?:name|key)$/i;
+const PAIR_VALUE = /^value$/i;
 
 const empty = (value: unknown) => value === null || value === undefined || value === ""
   || (Array.isArray(value) && value.length === 0) || (isObject(value) && Object.keys(value).length === 0);
 
 // `value` with credentials redacted in every string it holds, keys included (the shared rules
-// without the net, so a commit hash or a checksum in an answer stays), and the whole value under a
-// key named like a credential (`password`, `api_key`, not `max_tokens`), unless it is empty or true
-// or false.
+// without the net), and masked whole where it holds a number or a non-empty string, list or object
+// under a key named like a credential (`password`, `api_key`, `cookies`) or beside a name or key
+// that names one (`{"name": "DB_PASSWORD", "value": ...}`).
 export function clean(value: any): any {
   if (typeof value === "string") return redact(value, false);
   if (Array.isArray(value)) return value.map(clean);
   if (isObject(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [redact(key, false),
-      !empty(item) && typeof item !== "boolean" && SECRET_KEY.test(key) ? MARK : clean(item)]));
+    const entries = Object.entries(value);
+    const pair = entries.some(([key, item]) => PAIR_NAME.test(key) && typeof item === "string" && SECRET_KEY.test(item.trim()));
+    return Object.fromEntries(entries.map(([key, item]) => [redact(key, false),
+      !empty(item) && typeof item !== "boolean" && (SECRET_KEY.test(key) || (pair && PAIR_VALUE.test(key))) ? MARK : clean(item)]));
   }
   return value;
 }
@@ -721,7 +730,7 @@ export function redactFile(path: string): void {
   const text = new TextDecoder().decode(readFileSync(path)).replace(/\r\n?/g, "\n");
   if (extname(path) === ".json") {
     try {
-      writeJson(path, clean(JSON.parse(text)));
+      writeJson(path, clean(parsePy(text)));
       return;
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
@@ -731,7 +740,7 @@ export function redactFile(path: string): void {
   const out = lines.map((line) => {
     if (!line.trim()) return line;
     try {
-      return dumps(clean(JSON.parse(line)));
+      return dumps(clean(parsePy(line)));
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       return clean(line);

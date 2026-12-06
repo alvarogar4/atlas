@@ -7,9 +7,10 @@
 // The report is never published: the command always runs with --no-publish. The native command
 // writes into the run's work area; what it wrote reaches the results folder with credentials redacted.
 import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { catalog, expandUser, machine, pluginSource, realpathLoose } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
+import { MARK, redact } from "../../setup/tools/redact.ts";
 import { agentEnv, HARNESS, loadJson, now, redactFile, writeJsonl, writeText } from "./agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
@@ -268,10 +269,27 @@ function filesBelow(folder: string, rel = ""): string[] {
   return found;
 }
 
-// Whether a file is binary data, which is copied. Every other file is redacted as text.
-function binary(path: string): boolean {
-  const data = readFileSync(path);
-  return !isUtf8(data) && data.subarray(0, 8192).includes(0);
+// The text of a file whose byte order mark says UTF-16 or UTF-32; undefined for any other file.
+function marked(data: Buffer): string | undefined {
+  const utf32 = (little: boolean) => {
+    let text = "";
+    for (let at = 4; at + 4 <= data.length; at += 4) {
+      const code = little ? data.readUInt32LE(at) : data.readUInt32BE(at);
+      text += code > 0x10ffff || (code >= 0xd800 && code < 0xe000) ? "\ufffd" : String.fromCodePoint(code);
+    }
+    return data.length % 4 ? `${text}\ufffd` : text;
+  };
+  const starts = (...bytes: number[]) => bytes.every((b, i) => data[i] === b);
+  if (starts(0xff, 0xfe, 0, 0)) return utf32(true);
+  if (starts(0, 0, 0xfe, 0xff)) return utf32(false);
+  if (starts(0xff, 0xfe)) return new TextDecoder("utf-16le").decode(data.subarray(2));
+  if (starts(0xfe, 0xff)) return new TextDecoder("utf-16be").decode(data.subarray(2));
+  return undefined;
+}
+
+// Whether a file is binary data: neither UTF-8 nor marked as UTF-16 or UTF-32, with a zero byte early on.
+function binary(data: Buffer): boolean {
+  return marked(data) === undefined && !isUtf8(data) && data.subarray(0, 8192).includes(0);
 }
 
 function isUtf8(data: Uint8Array): boolean {
@@ -283,20 +301,59 @@ function isUtf8(data: Uint8Array): boolean {
   }
 }
 
-// Redact what the native command wrote in `staged` and publish it into `raw`, file by file. Runs on
-// every way out of the native command.
+// Redact a file's text where it is, written back as UTF-8: text in UTF-16 or UTF-32 is read as its byte order
+// mark says.
+function redactText(path: string): void {
+  const data = readFileSync(path);
+  if (binary(data)) return;
+  const text = marked(data);
+  if (text !== undefined) writeFileSync(path, text);
+  redactFile(path);
+}
+
+// The name each file is published under: every name in its path with credentials redacted, and a
+// number added where two names in one folder would come out the same.
+function names(): (rel: string) => string {
+  const given = new Map<string, string>(); // a path as written → as published
+  const taken = new Set<string>();
+  return (rel) => {
+    let path = "";
+    let out = "";
+    for (const name of rel.split("/")) {
+      path = path ? `${path}/${name}` : name;
+      const known = given.get(path);
+      if (known !== undefined) {
+        out = known;
+        continue;
+      }
+      const kept = redact(name, false) || MARK;
+      const ext = extname(kept);
+      const folder = out;
+      out = join(folder, kept);
+      for (let n = 2; taken.has(out); n++) out = join(folder, `${kept.slice(0, kept.length - ext.length)}.${n}${ext}`);
+      given.set(path, out);
+      taken.add(out);
+    }
+    return out;
+  };
+}
+
+// Publish what the native command wrote in `staged` into `raw`, file by file, its text and its file
+// names with credentials redacted. Runs on every way out of the native command.
 function publish(staged: string, raw: string): void {
+  const named = names();
   for (const rel of filesBelow(staged)) {
     const from = join(staged, rel);
-    if (!binary(from)) redactFile(from);
-    mkdirSync(dirname(join(raw, rel)), { recursive: true });
-    copyFileSync(from, join(raw, rel));
+    redactText(from);
+    const to = join(raw, named(rel));
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(from, to);
   }
 }
 
 // Redact the files of a native result filed by hand (--import-only), where they are.
 function redactInPlace(raw: string): void {
-  for (const rel of filesBelow(raw)) if (!binary(join(raw, rel))) redactFile(join(raw, rel));
+  for (const rel of filesBelow(raw)) redactText(join(raw, rel));
 }
 
 const DESCRIPTION = "Run Claude Code's own `claude plugin eval` on one version of a plugin and file the result like a harness run.";

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { capture, startGroup, exited, Stop, stopGroup, supervised } from "./child.ts";
+import { capture, LineSink, startGroup, exited, Stop, stopGroup, supervised } from "./child.ts";
 import { redact, SCAN } from "../../setup/tools/redact.ts";
 import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 
@@ -44,12 +44,13 @@ async function gone(pid: number, seconds = 5): Promise<boolean> {
   return false;
 }
 
-const plain = (text: string) => redact(text, false);
+// Each line redacted alone.
+const plain = () => ({ push: (line: string) => redact(line, false), end: () => "" });
 
 describe("capture", () => {
   test("keeps raw lines with their arrival times", async () => {
     const base = join(tmp, "timed");
-    const result = await capture(sh("printf 'one\\n'; sleep .15; printf 'two'"), tmp, env(), base, 5, new Stop(), plain);
+    const result = await capture(sh("printf 'one\\n'; sleep .15; printf 'two'"), tmp, env(), base, 5, new Stop(), plain());
     expect(result.status).toBe("ok");
     expect(readFileSync(`${base}.jsonl`, "utf8")).toBe("one\ntwo");
     const offsets = readFileSync(`${base}.times`, "utf8").trim().split("\n").map(Number);
@@ -65,7 +66,7 @@ describe("capture", () => {
     const script =
       `printf '%s\\n' 'password=Hunter2-Q7 and ${t}'; printf '%s\\n' 'token ${t}' >&2; printf '%s' '${half}'; ` +
       `touch ${gate}.ready; while [ ! -e ${gate} ]; do sleep .05; done; printf '%s\\n' '${t.slice(12)} end'`;
-    const running = capture(sh(script), tmp, env(), base, 10, new Stop(), plain);
+    const running = capture(sh(script), tmp, env(), base, 10, new Stop(), plain());
     while (!existsSync(`${gate}.ready`)) await Bun.sleep(20);
     await Bun.sleep(100);
     const during = [readFileSync(`${base}.jsonl`, "utf8"), readFileSync(`${base}.stderr`, "utf8")];
@@ -82,23 +83,23 @@ describe("capture", () => {
     const base = join(tmp, "pem");
     const kind = "RSA PRIVATE" + " KEY";
     const script = `printf '%s\\n' 'before' '-----BEGIN ${kind}-----' 'MIIEowIBAAKCAQEAx9' 'Zm9vYmFy' '-----END ${kind}-----' 'after' >&2; exit 3`;
-    const result = await capture(sh(script), tmp, env(), base, 5, new Stop(), plain);
+    const result = await capture(sh(script), tmp, env(), base, 5, new Stop(), plain());
     expect(result).toMatchObject({ rc: 3, status: "error" });
     expect(readFileSync(`${base}.stderr`, "utf8")).toBe("before\n[redacted]\nafter\n");
   });
 
   test("statuses: timeout, quota, error, a CLI that is not installed", async () => {
-    const silent = await capture(sh(`echo $$ > "${join(tmp, "silent.pid")}"; sleep 30; true`), tmp, env(), join(tmp, "silent"), 0.5, new Stop(), plain);
+    const silent = await capture(sh(`echo $$ > "${join(tmp, "silent.pid")}"; sleep 30; true`), tmp, env(), join(tmp, "silent"), 0.5, new Stop(), plain());
     expect(silent).toMatchObject({ status: "timeout", rc: -15 });
     // The trial's whole process group ends with it.
     const group = Number(readFileSync(join(tmp, "silent.pid"), "utf8"));
     const left = spawnSync("ps", ["-eo", "pgid="], { encoding: "utf8" }).stdout.split("\n").filter((pgid) => Number(pgid) === group);
     expect([group > 0, left]).toEqual([true, []]);
-    const quota = await capture(sh("echo 'HTTP 402: insufficient funds' >&2; exit 1"), tmp, env(), join(tmp, "quota"), 5, new Stop(), plain);
+    const quota = await capture(sh("echo 'HTTP 402: insufficient funds' >&2; exit 1"), tmp, env(), join(tmp, "quota"), 5, new Stop(), plain());
     expect(quota.status).toBe("quota");
-    const bad = await capture(sh("exit 7"), tmp, env(), join(tmp, "bad"), 5, new Stop(), plain);
+    const bad = await capture(sh("exit 7"), tmp, env(), join(tmp, "bad"), 5, new Stop(), plain());
     expect(bad).toMatchObject({ status: "error", rc: 7 });
-    const absent = await capture(["/no/such/cli"], tmp, env(), join(tmp, "absent"), 5, new Stop(), plain);
+    const absent = await capture(["/no/such/cli"], tmp, env(), join(tmp, "absent"), 5, new Stop(), plain());
     expect(absent).toMatchObject({ status: "error", rc: 127 });
     expect(readFileSync(join(tmp, "absent.stderr"), "utf8")).toBe("/no/such/cli: command not found\n");
   });
@@ -107,7 +108,7 @@ describe("capture", () => {
     const pidFile = join(tmp, "grandchild.pid");
     const marker = "evals-grandchild-marker";
     const script = `sleep 30 >/dev/null & echo $! > ${pidFile}; echo done`;
-    const result = await capture(sh(script, marker), tmp, env(), join(tmp, "orphan"), 10, new Stop(), plain);
+    const result = await capture(sh(script, marker), tmp, env(), join(tmp, "orphan"), 10, new Stop(), plain());
     expect(result.status).toBe("ok");
     expect(await gone(Number(readFileSync(pidFile, "utf8")), 1)).toBe(true);
   });
@@ -115,13 +116,39 @@ describe("capture", () => {
   test("the run's stop ends the child and its group", async () => {
     const stop = new Stop();
     const marker = "evals-stop-marker";
-    const running = capture(sh("sleep 30 & sleep 30", marker), tmp, env(), join(tmp, "stopped"), 30, stop, plain);
+    const running = capture(sh("sleep 30 & sleep 30", marker), tmp, env(), join(tmp, "stopped"), 30, stop, plain());
     while (!census(marker).length) await Bun.sleep(20);
     stop.set();
     const result = await running;
     expect(result.status).toBe("timeout");
     expect(result.secs).toBeLessThan(30);
     expect(census(marker)).toEqual([]);
+  });
+});
+
+describe("lines", () => {
+  test("a line ends at \\n, \\r\\n or a lone \\r, wherever the chunks of the stream are cut, and is written ending in \\n", () => {
+    const text = "one\r\ntwo\rthree\n\nfour\r\rfive";
+    const want = ["one", "two", "three", "", "four", "", "five"];
+    for (let size = 1; size <= text.length; size++) {
+      const base = join(tmp, `cr-${size}`);
+      const sink = new LineSink(`${base}.jsonl`, plain(), `${base}.times`);
+      for (let at = 0; at < text.length; at += size) sink.push(Buffer.from(text.slice(at, at + size)), at / 100);
+      sink.end();
+      const times = readFileSync(`${base}.times`, "utf8").trimEnd().split("\n");
+      expect([size, sink.lines, readFileSync(`${base}.jsonl`, "utf8"), times.length, sink.offsets]).toEqual([size, want, `${want.join("\n")}`, want.length, times]);
+    }
+  });
+
+  test("a stream whose lines end in a lone \\r is read line by line", async () => {
+    const base = join(tmp, "cr");
+    const result = await capture(sh("printf '{\"type\":\"system\"}\\r{\"type\":\"result\"}\\r'"), tmp, env(), base, 5, new Stop(), plain());
+    expect([result.status, result.lines, readFileSync(`${base}.jsonl`, "utf8"), readFileSync(`${base}.times`, "utf8").split("\n").length - 1]).toEqual([
+      "ok",
+      ['{"type":"system"}', '{"type":"result"}'],
+      '{"type":"system"}\n{"type":"result"}\n',
+      2,
+    ]);
   });
 });
 

@@ -20,8 +20,9 @@ const version = { kind: "path", path: "/p/tide-desk", commit: null, tree_sha256:
 const saved = { ...process.env };
 let tmp = "";
 
-// The native command, as far as the wrapper sees it: it writes a result, a report and logs into
-// --output-dir, some of them holding a credential, and ends with FAKE_EXIT. With HANG set it writes
+// The native command, as far as the wrapper sees it: it writes a result, a report, logs (UTF-8,
+// Latin-1, and the UTF-16 and UTF-32 files in TEXTS) and an image into --output-dir, some of them
+// holding a credential in their text or their name, and ends with FAKE_EXIT. With HANG set it writes
 // its process group there and waits.
 const STAND_IN = String.raw`#!/bin/sh
 out=""; keep=""; prev=""
@@ -39,8 +40,13 @@ printf '%s\n' "$@" > "$out/argv.txt"
 t=gh; t="$t"p_; for i in 1 2 3 4 5 6 7 8 9; do t="$t"a1B2; done
 printf '<p>GITHUB_TOKEN=%s</p>\n' "$t" > "$out/report.html"
 printf 'log\000 GITHUB_TOKEN=%s\n' "$t" > "$out/stderr.txt"
-printf '\377\376b\000i\000n\000' > "$out/blob.bin"
+printf '\211PNG\r\n\032\n\000\000\000\rIHDR' > "$out/image.png"
 printf 'caf\351 GITHUB_TOKEN=%s\n' "$t" > "$out/latin1.log"
+for f in "$TEXTS"/*; do [ ! -f "$f" ] || cp "$f" "$out/"; done
+u=gh; u="$u"p_; for i in 1 2 3 4 5 6 7 8 9; do u="$u"b2C3; done
+printf 'one\n' > "$out/note-$t.md"
+printf 'two\n' > "$out/note-$u.md"
+mkdir -p "$out/run-$t" && printf 'three\n' > "$out/run-$t/inner.txt"
 [ -z "$ALTER" ] || printf 'changed\n' > "$3/added.md"
 if [ -n "$HANG" ]; then echo $$ > "$HANG"; sleep 60; fi
 [ -n "$FAKE_EXIT" ] || FAKE_EXIT=0
@@ -59,6 +65,7 @@ function env(extra: Record<string, string> = {}): Record<string, string> {
     ...cleanEnv(),
     PATH: `${join(tmp, "bin")}:${process.env.PATH}`,
     FIXTURE: RECORDED,
+    TEXTS: join(tmp, "texts"),
     GIT_DIR: join(decoy, ".git"),
     GIT_INDEX_FILE: join(decoy, ".git/index"),
     GIT_WORK_TREE: decoy,
@@ -76,14 +83,17 @@ function cli(args: string[], extra: Record<string, string> = {}): { status: numb
   return { status: done.status ?? -1, stderr: done.stderr };
 }
 
-// Every published file of a run, by name, with its text.
+// Every published file of a run, by its path below raw/, with its text.
 function published(out: string): Record<string, string> {
   const raw = join(out, "raw");
-  return Object.fromEntries(readdirSync(raw).map((name) => [name, readFileSync(join(raw, name), "latin1")]));
+  const paths = readdirSync(raw, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(raw.length + 1));
+  return Object.fromEntries(paths.sort().map((path) => [path, readFileSync(join(raw, path), "latin1")]));
 }
 
-// The published files that hold the test credential: none, on every way out.
-const holding = (out: string) => Object.entries(published(out)).filter(([, text]) => text.includes(token())).map(([name]) => name);
+// The published files that hold the test credential in their text or their path: none, on every way out.
+const holding = (out: string) => Object.entries(published(out)).filter(([path, text]) => (path + text).includes(token())).map(([path]) => path);
 
 beforeAll(() => {
   tmp = realpathSync(mkdtempSync(join(tmpdir(), "plugin-eval-")));
@@ -102,6 +112,22 @@ beforeAll(() => {
   });
   writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
   writeFileSync(join(tmp, "bin/claude"), STAND_IN);
+  // Logs in UTF-16 and UTF-32, each with its byte order mark.
+  const text = `\ufeffGITHUB_TOKEN=${token()}\n`;
+  const utf32 = (little: boolean) =>
+    Buffer.concat(
+      [...text].map((c) => {
+        const unit = Buffer.alloc(4);
+        if (little) unit.writeUInt32LE(c.codePointAt(0) ?? 0);
+        else unit.writeUInt32BE(c.codePointAt(0) ?? 0);
+        return unit;
+      }),
+    );
+  mkdirSync(join(tmp, "texts"));
+  writeFileSync(join(tmp, "texts/utf16le.log"), Buffer.from(text, "utf16le"));
+  writeFileSync(join(tmp, "texts/utf16be.log"), Buffer.from(text, "utf16le").swap16());
+  writeFileSync(join(tmp, "texts/utf32le.log"), utf32(true));
+  writeFileSync(join(tmp, "texts/utf32be.log"), utf32(false));
   chmodSync(join(tmp, "bin/claude"), 0o755);
 });
 
@@ -174,7 +200,7 @@ describe("importing a result", () => {
 describe("the CLI", () => {
   const cmd = (out: string) => ["--plugin", "tide-desk", "--version", `example=path:${EXAMPLE}`, "--out", out, "--max-cost-usd", "1.5", "--trust-plugin", "--", "--runs", "1"];
 
-  test("a wrapped run: a copy of the plugin, unpublished; text files redacted, binary data copied", () => {
+  test("a wrapped run: a copy of the plugin, unpublished, its files published with credentials redacted in their text and their names", () => {
     const out = join(tmp, "native-cli");
     const digest = treeDigest(EXAMPLE);
     const done = cli(cmd(out));
@@ -191,10 +217,18 @@ describe("the CLI", () => {
     const manifest = loadJson(join(out, "manifest.json"));
     expect([manifest.status, manifest.complete, manifest.versions.example.kind, manifest.versions.example.tree_sha256, manifest.native.exit_code]).toEqual(["complete", true, "path", digest, 0]);
     expect([treeDigest(EXAMPLE), existsSync(workDir(out))]).toEqual([digest, false]);
-    expect([readFileSync(join(out, "raw/stderr.txt")), readFileSync(join(out, "raw/latin1.log")), readFileSync(join(out, "raw/blob.bin"))]).toEqual([
+    expect([readFileSync(join(out, "raw/stderr.txt")), readFileSync(join(out, "raw/latin1.log")), readFileSync(join(out, "raw/image.png"))]).toEqual([
       Buffer.from("log\0 GITHUB_TOKEN=[redacted]\n"),
       Buffer.from("caf� GITHUB_TOKEN=[redacted]\n"),
-      Buffer.from([0xff, 0xfe, 0x62, 0, 0x69, 0, 0x6e, 0]),
+      Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "latin1"),
+    ]);
+    // Text in UTF-16 or UTF-32 is read as its byte order mark says, and published as UTF-8.
+    const logs = ["utf16le", "utf16be", "utf32le", "utf32be"].map((name) => readFileSync(join(out, `raw/${name}.log`), "utf8"));
+    expect(logs).toEqual(Array(4).fill("GITHUB_TOKEN=[redacted]\n"));
+    const named = Object.keys(published(out)).filter((path) => /note|run-/.test(path));
+    expect([named, named.map((path) => readFileSync(join(out, "raw", path), "utf8"))]).toEqual([
+      ["note-[redacted].2.md", "note-[redacted].md", "run-[redacted]/inner.txt"],
+      ["two\n", "one\n", "three\n"],
     ]);
     expect(holding(out)).toEqual([]);
   });

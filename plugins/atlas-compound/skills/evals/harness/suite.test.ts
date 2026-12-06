@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { type Call, type Data, writeJson } from "./agents.ts";
 import * as content from "./scorers/content.ts";
 import { get, rank } from "./scorers/index.ts";
+import { pyRegExp } from "./scorers/pyre.ts";
 import * as retrieval from "./scorers/retrieval.ts";
 import { assemble, findCases, loadSuite, ready } from "./suite.ts";
 
@@ -80,6 +81,38 @@ describe("the cases file", () => {
     expect(suiteOf({ scorer: "retrieval", cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"], current_fact: "(" } }] })).toThrow("current_fact");
   });
 
+  test("a cases file in UTF-16 or UTF-32, with a BOM or without, loads as Python read it, and its hash is of its bytes", () => {
+    const text = JSON.stringify({ scorer: "content", cases: [{ id: "é-1", prompt: "Say héllo 🌊.", expect: { answer_matches: "hello" } }] });
+    const units = (t: string, size: 2 | 4, little: boolean) => {
+      const codes = size === 2 ? Array.from({ length: t.length }, (_, k) => t.charCodeAt(k)) : Array.from(t, (c) => c.codePointAt(0) ?? 0);
+      const bytes = Buffer.alloc(codes.length * size);
+      codes.forEach((code, k) => (size === 2 ? (little ? bytes.writeUInt16LE(code, 2 * k) : bytes.writeUInt16BE(code, 2 * k))
+        : little ? bytes.writeUInt32LE(code, 4 * k) : bytes.writeUInt32BE(code, 4 * k)));
+      return bytes;
+    };
+    for (const size of [2, 4] as const) {
+      for (const little of [true, false]) {
+        for (const bom of ["", "\ufeff"]) {
+          const bytes = units(bom + text, size, little);
+          writeFileSync(join(tmp, "encoded.json"), bytes);
+          const spec = loadSuite(join(tmp, "encoded.json"));
+          expect([size, little, bom, spec.cases[0].id, spec.cases[0].prompt, spec.sha256])
+            .toEqual([size, little, bom, "é-1", "Say héllo 🌊.", createHash("sha256").update(bytes).digest("hex")]);
+        }
+      }
+    }
+  });
+
+  test("grader patterns load with the meaning Python's re gave them, and one it refused is refused", () => {
+    for (const text of ["a\\-b", "\\\"x\\\"", "a\\ b", "{\"k\"", "x}", "]", "\\w{,2}"]) {
+      expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [text] } }] })).not.toThrow();
+    }
+    for (const [text, why] of [["\\p{L}", "bad escape \\p"], ["[\\w-z]", "bad character range"], ["[z-a]", "bad character range"], ["\\e", "bad escape"]]) {
+      expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [text] } }] })).toThrow(why);
+    }
+    expect(suiteOf({ scorer: "retrieval", cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"], stale_facts: ["\\q"] } }] })).toThrow("stale_facts");
+  });
+
   test("a suite its scorer cannot score without a workspace is stopped before any trial", () => {
     const spec = loadSuite(join(FIX, "retrieval-cases.json"));
     expect(() => ready(spec, null)).toThrow("pass --workspace");
@@ -145,6 +178,39 @@ describe("the content scorer", () => {
     const two = verdict({ answer_matches: ["logged"], files_exist: "log/*.md", max_calls: 1 }, rec("Logged.", [write, grep]));
     expect([two.passed, two.failed, content.flags(two)]).toEqual([false, ["files_exist", "max_calls"], ["files_exist", "max_calls"]]);
     expect(rank(content, full)).toEqual([1]);
+  });
+
+  test("a pattern finds what Python's re.search found, case ignored: Unicode words, digits, spaces and word edges", () => {
+    // [pattern, text, the span Python 3.13 found or null], from re.search(pattern, text, re.I).
+    for (const [pattern, text, span] of [
+      ["^\\w+$", "café", [0, 4]], ["^\\w+$", "a-b", null], ["^note\\.md \\d+$", "note.md ９", [0, 9]], ["\\D", "x٣", [0, 1]],
+      ["\\s", "a\u0085b", [1, 2]], ["\\s", "a\u001cb", [1, 2]], ["\\s", "a\ufeffb", null], ["\\S+", " \u00a0x\u3000", [2, 3]],
+      ["\\bcafé\\b", "un café noir", [3, 7]], ["\\bcaf\\b", "café", null], ["\\Bfé", "café", [2, 4]], ["\\B", "", null], ["\\B", " ", [0, 0]],
+      ["[\\w.]+", " é.x ", [1, 4]], ["[^\\W\\d]+", "123abc", [3, 6]], ["[^\\S\\n]+", "a \t\nb", [1, 3]], ["[\\W\\d]+", "ab 12 c", [2, 6]],
+      ["[\\b]", "a\bb", [1, 2]], ["[]a]+", "x]a]", [1, 4]], ["[^]a]+", "]a]bc", [3, 5]], ["[a-c-e]+", "x-eab", [1, 5]],
+      ["a{,2}b", "aab", [0, 3]], ["a{}", "a{}", [0, 3]], ["a{,}", "aaa", [0, 3]], ["a.c", "a\rc", [0, 3]], ["a.c", "a\nc", null],
+      ["yes$", "yes\n", [0, 3]], ["yes$", "yes\n\n", null], ["\\Ayes\\Z", "yes\n", null], ["^YES$", "yes", [0, 3]],
+      ["\\101", "a", [0, 1]], ["\\018", "\u00018", [0, 2]], ["(a)\\1", "aa", [0, 2]], ["(a)\\1+", "aaaa", [0, 4]], ["(\\w)\\1{2}", "aab", null],
+      ["\\U0001F30A+", "🌊🌊", [0, 2]], ["\\#\\&\\~\\%", "#&~%", [0, 4]],
+    ] as const) {
+      const found = pyRegExp(pattern).exec(text);
+      const at = (n: number) => Array.from(text.slice(0, n)).length;
+      expect([pattern, text, found && [at(found.index), at(found.index + found[0].length)]]).toEqual([pattern, text, span as never]);
+    }
+    expect(verdict({ answer_matches: "^\\w+$" }, rec("café")).passed).toBe(true);
+    const latest = retrieval.score(rec("note.md ９"), { secs: 1 }, { id: "x", expect: { must_find: ["note.md"], current_fact: "^note\\.md \\d+$" } }, { workspace: WORKSPACE });
+    expect(latest.latest).toBe(1);
+  });
+
+  test("files_exist and files_absent match names as Python's fnmatch did, one character to each ?", () => {
+    // [glob, name, whether fnmatch.fnmatchcase(name, glob) is true]
+    for (const [glob, name, found] of [
+      ["?.md", "🌊.md", true], ["my-*.md", "my-note.md", true], ["[a-c]?.md", "b🌊.md", true], ["[!a]*", "z", true], ["*.md", "a/b.md", true],
+      ["[z-a].md", "a.md", false], ["[]].md", "].md", true], ["[!]]", "x", true], ["[a-]", "-", true], ["[🌊-🌍]", "🌋", true],
+      ["x[--/]y", "x.y", true], ["[^a]", "^", true], ["[^a]", "b", false], ["[", "[", true], ["(x)+", "(x)+", true], ["[c-a-z]", "-", true], ["[c-a-z]", "b", false],
+    ] as const) {
+      expect([glob, name, verdict({ files_exist: glob }, rec(""), [name]).passed]).toEqual([glob, name, found]);
+    }
   });
 
   test("a case with nothing to check, or a grader it does not have, is refused", () => {

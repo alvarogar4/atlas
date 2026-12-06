@@ -1,9 +1,11 @@
 // Score a lookup in a folder of notes: which notes the answer cites, whether it states the current
 // fact, and the steps to the first relevant note. No judge.
+import { parsePy } from "../../../setup/tools/pyjson.ts";
 import { type Call, classify, type Data, isObject, READ_TOOLS } from "../agents.ts";
 import { joinPure, normpath, pure, pureParts, relativeTo } from "../paths.ts";
 import { shlexSplit } from "../shlex.ts";
 import { type Column, type Context, med, type Metrics, pct } from "./common.ts";
+import { pyRegExp } from "./pyre.ts";
 
 const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
 const EXPECT = ["must_find", "may_find", "current_fact", "stale_facts", "superseded"];
@@ -27,7 +29,7 @@ export function openedNotes(call: Call, workspace: string): string[] {
   if (READ_TOOLS.includes(call.tool.toLowerCase())) {
     let args: unknown;
     try {
-      args = JSON.parse(call.input);
+      args = parsePy(call.input);
     } catch {
       return [];
     }
@@ -69,7 +71,7 @@ export function expectation(testCase: Data): Data {
   return Object.fromEntries(EXPECT.filter((key) => key in testCase).map((key) => [key, testCase[key]]));
 }
 
-const fact = (text: unknown) => new RegExp(String(text), "i");
+const fact = (text: unknown) => pyRegExp(String(text)); // Python's `re` meaning, case ignored (pyre.ts)
 
 // A case this scorer can grade: its facts are patterns that compile.
 export function validate(testCase: Data): void {

@@ -108,34 +108,45 @@ export function which(name: string, path = ""): string | undefined {
     .find(runnable);
 }
 
-// A child's output stream written to a file line by line, each line through `line` first. A line
-// is written when its line break arrives; a last line without one when the stream ends. With
-// `times`, the arrival time of each line goes there too, one per line.
+// What turns a child's output into the text of its file, line by line: `push` takes the next line
+// (with its "\n", except a last line the stream ended without) and returns the text that is final
+// now; `end` returns the rest. A writer for a file with a `.times` beside it gives back as many
+// line breaks as it is given, so each line keeps its arrival time.
+export type Writer = { push(line: string): string; end(): string };
+
+// A child's output stream written to a file line by line, through `writer`. A line ends at "\n",
+// "\r\n" or a lone "\r" (as Python's text mode reads), and goes on as one line ending in "\n"; a last
+// line without a line end goes when the stream ends. With `times`, the arrival time of each line
+// goes there too, one per line, written with the line it belongs to.
 export class LineSink {
   readonly #fd: number;
   readonly #times?: number;
-  readonly #line: (text: string) => string;
-  readonly #rest?: () => string;
+  readonly #writer: Writer;
   #held: Buffer[] = [];
+  #cr = false; // the last chunk ended in "\r": a "\n" that starts the next one ends no other line
   #last = 0;
-  // The lines as they came, before `line`, with their times: what the stream parser reads.
+  #waiting: string[] = []; // arrival times of the lines the writer still holds
+  // The lines as they came, before the writer, with their times: what the stream parser reads.
   readonly lines: string[] = [];
   readonly offsets: string[] = [];
 
-  constructor(path: string, line: (text: string) => string, times?: string, rest?: () => string) {
+  constructor(path: string, writer: Writer, times?: string) {
     this.#fd = openSync(path, "w");
     this.#times = times ? openSync(times, "w") : undefined;
-    this.#line = line;
-    this.#rest = rest;
+    this.#writer = writer;
   }
 
   push(chunk: Buffer, offset: number): void {
-    let from = 0;
-    for (let at = chunk.indexOf(10); at >= 0; at = chunk.indexOf(10, from)) {
-      this.#held.push(chunk.subarray(from, at + 1));
-      from = at + 1;
-      this.#write(Buffer.concat(this.#held).toString("utf8"), offset);
+    let from = this.#cr && chunk[0] === 10 ? 1 : 0;
+    this.#cr = false;
+    for (let at = from; at < chunk.length; at++) {
+      if (chunk[at] !== 10 && chunk[at] !== 13) continue;
+      this.#held.push(chunk.subarray(from, at));
+      this.#line(Buffer.concat(this.#held).toString("utf8"), "\n", offset);
       this.#held = [];
+      if (chunk[at] === 13 && chunk[at + 1] === 10) at++;
+      else if (chunk[at] === 13 && at === chunk.length - 1) this.#cr = true;
+      from = at + 1;
     }
     if (from < chunk.length) this.#held.push(Buffer.from(chunk.subarray(from)));
     this.#last = offset;
@@ -143,26 +154,36 @@ export class LineSink {
 
   // Note something that is no output of the child (a CLI that is not installed).
   note(text: string): void {
-    this.#write(text, this.#last);
+    this.#emit(this.#writer.push(text));
   }
 
   end(): void {
-    if (this.#held.length) this.#write(Buffer.concat(this.#held).toString("utf8"), this.#last);
+    if (this.#held.length) this.#line(Buffer.concat(this.#held).toString("utf8"), "", this.#last);
     this.#held = [];
-    const rest = this.#rest?.();
-    if (rest) writeSync(this.#fd, rest);
+    this.#emit(this.#writer.end());
+    if (this.#times !== undefined) for (const at of this.#waiting.splice(0)) writeSync(this.#times, `${at}\n`);
     closeSync(this.#fd);
     if (this.#times !== undefined) closeSync(this.#times);
   }
 
-  #write(text: string, offset: number): void {
-    const out = this.#line(text);
-    if (out) writeSync(this.#fd, out);
+  #line(text: string, end: string, offset: number): void {
+    if (this.#times !== undefined) {
+      const at = offset.toFixed(2);
+      this.lines.push(text);
+      this.offsets.push(at);
+      this.#waiting.push(at);
+    }
+    this.#emit(this.#writer.push(text + end));
+  }
+
+  // Write what the writer gave back, and the arrival time of each line it completes.
+  #emit(out: string): void {
+    if (!out) return;
+    writeSync(this.#fd, out);
     if (this.#times === undefined) return;
-    const at = offset.toFixed(2);
-    writeSync(this.#times, `${at}\n`);
-    this.lines.push(text.endsWith("\n") ? text.slice(0, -1) : text);
-    this.offsets.push(at);
+    let breaks = 0;
+    for (let at = out.indexOf("\n"); at >= 0; at = out.indexOf("\n", at + 1)) breaks++;
+    for (const at of this.#waiting.splice(0, breaks)) writeSync(this.#times, `${at}\n`);
   }
 }
 
@@ -187,7 +208,7 @@ export function saysQuota(path: string): boolean {
 export type Captured = { rc: number; secs: number; status: string; lines: string[]; offsets: string[] };
 
 // Run one child to its end, its time limit or the run's stop, in a group of its own that ends with
-// it. Its stdout goes to `<base>.jsonl` (each line through `line`), the arrival time of each line to
+// it. Its stdout goes to `<base>.jsonl` through `stdout`, the arrival time of each line to
 // `<base>.times`, and its stderr to `<base>.stderr` with credentials redacted. A silent child, a
 // partial line or a grandchild holding stdout still times out. A CLI that is not installed is an
 // error with exit code 127.
@@ -198,13 +219,12 @@ export async function capture(
   base: string,
   timeout: number,
   stop: Stop,
-  line: (text: string) => string,
+  stdout: Writer,
 ): Promise<Captured> {
   const start = performance.now();
   const seconds = () => (performance.now() - start) / 1000;
-  const redactor = streamRedactor(false);
-  const out = new LineSink(`${base}.jsonl`, line, `${base}.times`);
-  const err = new LineSink(`${base}.stderr`, (text) => redactor.push(text), undefined, () => redactor.end());
+  const out = new LineSink(`${base}.jsonl`, stdout, `${base}.times`);
+  const err = new LineSink(`${base}.stderr`, streamRedactor(false));
   let rc = -1;
   let expired = false;
   const program = which(argv[0], env.PATH ?? process.env.PATH ?? "/bin:/usr/bin");

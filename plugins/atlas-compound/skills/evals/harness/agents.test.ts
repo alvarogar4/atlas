@@ -5,8 +5,8 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type Call, canonical, artifact, classify, claudeSettings, clean, command, type Data, evidence, loadsSkill, parse, parseLines, succeeded, unwrap,
-  writeJson,
+  type Call, canonical, artifact, classify, claudeSettings, clean, command, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
+  unwrap, writeJson,
 } from "./agents.ts";
 import * as content from "./scorers/content.ts";
 import { openedNotes } from "./scorers/retrieval.ts";
@@ -122,6 +122,16 @@ describe("streams", () => {
     expect([ended.agent, ended.answer, ended.session_ok, ended.usage]).toEqual(["antigravity", "Both screens run v2.1.4.", true, { input_tokens: 320, output_tokens: 16 }]);
   });
 
+  test("NaN and Infinity, as the earlier harness wrote them in a stream line or a file, read as Python read them", () => {
+    const line = '{"type": "result", "result": "hello", "usage": {}, "total_cost_usd": NaN, "is_error": false}';
+    const rec = parseLines("claude", [line], []);
+    expect([rec.answer, rec.session_ok, Number.isNaN(rec.cost_usd)]).toEqual(["hello", true, true]);
+    writeFileSync(join(tmp, "python.json"), '{"cost_usd": Infinity, "low": -Infinity, "note": "NaN stays text"}');
+    expect(loadJson(join(tmp, "python.json"))).toEqual({ cost_usd: Infinity, low: -Infinity, note: "NaN stays text" });
+    const read = call("Read", '{"file_path": "' + SKILL_MD + '", "limit": NaN}');
+    expect(loadsSkill(read, "tally")).toBe(true);
+  });
+
   test("the record and the file listing together are the evidence", () => {
     const base = join(tmp, "proof");
     expect(evidence(base)).toBeNull();
@@ -161,6 +171,21 @@ describe("credentials in a record", () => {
     const pieces = ["-----BEGIN RSA PRIVATE " + "KEY-----\n", `${body}\n`, "-----END RSA PRIVATE " + "KEY-----\n"];
     const rec = record("grok", ...pieces.map((data) => ({ type: "text", data })), { type: "end", stopReason: "end_turn" });
     expect([rec.answer.includes(body), rec.answer.includes("[redacted]")]).toEqual([false, true]);
+  });
+
+  test("a pair that names a credential keeps its name and loses its value: headers, an environment list and cookies", () => {
+    const value = ["sample", "opaque", "4417"].join("-");
+    const cleaned = clean({ type: "tool_call", rawInput: {
+      headers: [{ name: "Authorization", value: `Basic ${value}` }, { Name: "Accept", Value: "text/html" }, { VALUE: value, NAME: "Set-Cookie" }],
+      env: [{ name: "DB_PASSWORD", value }, { name: "DB_HOST", value: "db.internal" }, { key: "api_key", value }, { name: "SESSION_TOKEN", value: "" }],
+      cookies: [{ name: "sid", value }],
+    } });
+    expect(JSON.stringify(cleaned).includes(value)).toBe(false);
+    expect(cleaned.rawInput).toEqual({
+      headers: [{ name: "Authorization", value: "[redacted]" }, { Name: "Accept", Value: "text/html" }, { VALUE: "[redacted]", NAME: "Set-Cookie" }],
+      env: [{ name: "DB_PASSWORD", value: "[redacted]" }, { name: "DB_HOST", value: "db.internal" }, { key: "api_key", value: "[redacted]" }, { name: "SESSION_TOKEN", value: "" }],
+      cookies: "[redacted]",
+    });
   });
 
   test("clean() redacts keys as well as values, and masks a value under a credential's name", () => {

@@ -7,6 +7,7 @@ import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, rea
 import { join } from "node:path";
 import { catalog, expandUser, home, repos } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
+import { parsePy } from "../../setup/tools/pyjson.ts";
 import { head, redact } from "../../setup/tools/redact.ts";
 import {
   artifact, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, now, parse, publicId, SHELL,
@@ -98,9 +99,23 @@ function stale(rec: string, agent: unknown): boolean {
   }
 }
 
+// A JSON file of a trial saved again with credentials redacted by the current rules (clean()), when
+// that changes it.
+function recleaned(path: string): void {
+  let found: unknown;
+  try {
+    found = loadJson(path);
+  } catch {
+    return;
+  }
+  const cleaned = clean(found);
+  if (JSON.stringify(cleaned) !== JSON.stringify(found)) writeJson(path, cleaned);
+}
+
 // The results of the planned trials, and of no other: a result file that the plan does not name
-// belongs to another experiment, and scoring it would count evidence the run never planned. A record
-// is read with credentials redacted by the current rules, and saved again when that changes it.
+// belongs to another experiment, and scoring it would count evidence the run never planned. Every
+// finished trial's record and file listing, a failed trial's too, is read with credentials redacted by
+// the current rules, and saved again when that changes it.
 export function readRuns(out: string, spec: Suite, workspace: string | null, plan: Key[], reparse = false): [Data[], Data[]] {
   const module = get(spec.scorer);
   const cases = new Map<string, Data>(spec.cases.map((c: Data) => [c.id, c]));
@@ -128,6 +143,7 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
     if ((reparse || stale(rec, meta.agent)) && existsSync(artifact(base, ".jsonl"))) {
       writeJson(rec, parse(meta.agent, artifact(base, ".jsonl"), artifact(base, ".times")));
     }
+    for (const file of [rec, artifact(base, ".files.json")]) recleaned(file);
     if (meta.status !== "ok") {
       failed.push(meta);
       continue;
@@ -142,9 +158,7 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
       failed.push({ ...meta, status: "error", reason: "evidence", synthetic: true });
       continue;
     }
-    const [found, files] = proof;
-    const record = clean(found);
-    if (JSON.stringify(record) !== JSON.stringify(found)) writeJson(rec, record);
+    const [record, files] = proof;
     const metrics = module.score(record, meta, testCase, { workspace, files });
     rows.push({ ...meta, record, metrics, rank: rank(module, metrics) });
   }
@@ -346,6 +360,19 @@ export function gates(manifest: Data, rows: Data[], failed: Data[], agent: strin
   ];
 }
 
+// The run's versions in the order it was given them: as they first appear in its plan (each repeat
+// lists every version in that order), then any other version the manifest names. The keys of
+// `versions` alone do not keep it: a JavaScript object puts a name like `2` first.
+export function versionNames(manifest: Data): string[] {
+  const order = new Set<string>();
+  for (const key of Array.isArray(manifest.plan) ? manifest.plan : []) {
+    const name = Array.isArray(key) ? key[1] : undefined;
+    if (typeof name === "string" && has(manifest.versions, name)) order.add(name);
+  }
+  for (const name of names(manifest.versions)) order.add(name);
+  return [...order];
+}
+
 // The trials the run fixed before it started. A folder written before plans were kept gets the plan
 // its manifest implies.
 export function planned(manifest: Data): Key[] {
@@ -353,7 +380,7 @@ export function planned(manifest: Data): Key[] {
   const plan: Key[] = [];
   for (const a of names(manifest.agents)) {
     for (const c of manifest.case_ids ?? []) {
-      for (let r = 0; r < (manifest.reps ?? 0); r++) for (const v of names(manifest.versions)) plan.push([a, v, c, r + 1]);
+      for (let r = 0; r < (manifest.reps ?? 0); r++) for (const v of versionNames(manifest)) plan.push([a, v, c, r + 1]);
     }
   }
   return plan;
@@ -378,14 +405,14 @@ function combinations<T>(items: T[]): [T, T][] {
 
 function report(manifest: Data, spec: Suite, rows: Data[], failed: Data[], smoke: Data[], comparisons: Data[]): string[] {
   const module = get(spec.scorer);
-  const versions = names(manifest.versions);
+  const versions = versionNames(manifest);
   const agents = names(manifest.agents);
   const suiteDate = truthy(spec.as_of) ? [pyStr(spec.as_of)] : [];
   const dates = [...suiteDate, ...spec.cases.filter((c: Data) => truthy(c.as_of) && !suiteDate.includes(c.as_of)).map((c: Data) => `${c.id} ${pyStr(c.as_of)}`)];
   const lines = [`# Eval report: ${pyStr(manifest.plugin)}, suite ${pyStr(manifest.suite)}`, "",
     `Run: \`${pyStr(manifest.run_id)}\`  `, `Scorer: \`${pyStr(spec.scorer)}\`  `,
     `Gold as_of: ${dates.join(", ") || "unspecified"}  `,
-    "Versions: " + Object.entries(manifest.versions).map(([n, v]) => describe(n, v as Data)).join(", ") + "  ",
+    "Versions: " + versions.map((n) => describe(n, manifest.versions[n])).join(", ") + "  ",
     "Agents: " + Object.entries(manifest.agents as Data).map(([a, i]) => `${a} (${i.cli || "unknown CLI"}, model ${pyStr(i.model_id || i.model)})`).join(", "),
     "", `**${rows.length + failed.length} case runs: ${rows.length} scored, ${failed.length} FAILED.**`, ""];
   if (failed.length || smoke.length) {
@@ -512,6 +539,7 @@ export function judgeCommand(judge: string, prompt: string, output: string, sett
 // a process group that ends with its vote.
 async function judgeVote(judge: string, prompt: string, env: Record<string, string>, settings: string, work: string): Promise<unknown> {
   const harness = await import("./run.ts");
+  if (STOP.isSet) throw new Interrupted("interrupted"); // no judge starts once the scoring is stopped
   const scratch = mkdtempSync(join(work, "judge-"));
   try {
     const output = join(scratch, "answer");
@@ -526,15 +554,17 @@ async function judgeVote(judge: string, prompt: string, env: Record<string, stri
         proc.stdout.once("close", done);
         proc.once("error", done);
       });
+      // Both waits end when the scoring is stopped, the wait for the exit too.
       const text = await Promise.race([read, STOP.signal.then(() => null)]);
-      if (text === null) throw new Interrupted("interrupted");
-      return [await harness.exited(proc), text] as const;
+      const code = text === null ? null : await Promise.race([harness.exited(proc), STOP.signal.then(() => null)]);
+      if (text === null || code === null) throw new Interrupted("interrupted");
+      return [code, text] as const;
     });
     if (code) throw new CalledProcessError(argv[0]); // never the argv: it holds the prompt
     if (judge === "codex") return loadJson(output);
-    const result = pick(JSON.parse(raw), "result");
+    const result = pick(parsePy(raw), "result");
     if (typeof result !== "string") throw new TypeError("result");
-    return JSON.parse(result);
+    return parsePy(result);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -570,7 +600,7 @@ async function judges(out: string, manifest: Data, cases: Map<string, Data>, row
     const envs = Object.fromEntries(judgeNames.map((name) => [name, judgeEnv(join(work, "atlas.env"), name)]));
     const settings = claudeSettings([...new Set([...Object.keys(inventory()), ...(manifest.disabled ?? [])])].sort(byCodePoint)); // every plugin off
     const fields = ["answer", "trajectory", "overall"];
-    for (const [x, y] of combinations(names(manifest.versions))) {
+    for (const [x, y] of combinations(versionNames(manifest))) {
       const votes = new Map(judgeNames.map((name) => [name, new Map<string, number>()]));
       const errors = new Map(judgeNames.map((name) => [name, 0]));
       for (const [l, r] of pairs(rows, x, y)) {
@@ -654,7 +684,7 @@ function derived(out: string, manifest: Data, spec: Suite, rows: Data[], failed:
     };
   });
   const compared: Data[] = [];
-  for (const [x, y] of combinations(names(manifest.versions))) {
+  for (const [x, y] of combinations(versionNames(manifest))) {
     for (const [l, r] of pairs(rows, x, y)) {
       const order = compareRanks(l.rank, r.rank);
       compared.push({ ...top, level: "trial", agent: l.agent, case: l.case, rep: l.rep, a: x, b: y, winner: order > 0 ? x : order < 0 ? y : "tie" });
@@ -746,8 +776,10 @@ export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[
       output_tokens: usage.reduce((sum, u) => sum + (u.output_tokens ?? 0), 0),
     }];
   }));
-  const versions = Object.fromEntries(Object.entries(manifest.versions as Data).map(([n, v]) => [n,
-    Object.fromEntries(VERSION_KEYS.filter((k) => v[k] !== null && v[k] !== undefined).map((k) => [k, v[k]]))]));
+  const versions = Object.fromEntries(versionNames(manifest).map((n) => {
+    const v: Data = manifest.versions[n];
+    return [n, Object.fromEntries(VERSION_KEYS.filter((k) => v[k] !== null && v[k] !== undefined).map((k) => [k, v[k]]))];
+  }));
   return {
     format: SUMMARY, run_id: runId, date: manifest.started ?? null, plugin: manifest.plugin, suite, harness: manifest.harness ?? null,
     status: manifest.status ?? null, complete: manifest.complete ?? null, reps: manifest.reps ?? null,
@@ -911,7 +943,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
       + `to Anthropic and OpenAI: it judges only cases marked "private": false, and no case in ${casesPath} is`);
   }
   const workspace = options.workspace ? absolute(options.workspace) : truthy(manifest.workspace) ? pure(manifest.workspace) : null;
-  manifest.baseline = options.baseline || manifest.baseline || names(manifest.versions)[0];
+  manifest.baseline = options.baseline || manifest.baseline || versionNames(manifest)[0];
   manifest.primary = options.primary || manifest.primary || names(manifest.agents)[0];
   if (!has(manifest.versions, manifest.baseline)) throw new Error(`No version named ${manifest.baseline} in this run`);
   if (!has(manifest.agents, manifest.primary)) throw new Error(`No agent named ${manifest.primary} in this run`);
@@ -922,7 +954,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   const regression = spec.cases.filter((c: Data) => truthy(c.regression)).map((c: Data) => c.id);
   const comparisons: Data[] = [];
   const checks = new Map<string, Gate[]>();
-  const versions = names(manifest.versions);
+  const versions = versionNames(manifest);
   for (const agent of names(manifest.agents)) {
     for (const version of versions) {
       if (version === manifest.baseline) continue;

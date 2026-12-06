@@ -386,6 +386,24 @@ describe("records", () => {
     }
     expect(report.includes(secret)).toBe(false);
   });
+
+  test("a rescore saves every record and file listing with credentials redacted, a failed trial's and an unfinished one's too", async () => {
+    const out = contentRun("recleaned", { a: [T, T], b: [T, T] }, { statuses: { new: "error" } });
+    const secret = token();
+    const runs = join(out, "raw/runs");
+    for (const name of readdirSync(runs).filter((n) => n.endsWith(".record.json"))) {
+      const unfinished = name.startsWith("claude-old-b-");
+      writeJson(join(runs, name), { ...loadJson(join(runs, name)), answer: `yes, the key ${secret}`, session_ok: !unfinished });
+      writeJson(join(runs, name.replace(".record.json", ".files.json")), [`notes-${secret}.md`]);
+    }
+    await score.finish(out, { final: true });
+    const saved = readdirSync(runs).filter((n) => n.endsWith(".record.json") || n.endsWith(".files.json"));
+    expect(saved.length).toBe(8);
+    for (const name of saved) {
+      const text = readFileSync(join(runs, name), "utf8");
+      expect([name, text.includes(secret), text.includes("[redacted]")]).toEqual([name, false, true]);
+    }
+  });
 });
 
 describe("the summary for the repository", () => {
@@ -655,7 +673,91 @@ describe("judges", () => {
   });
 });
 
+describe("judges and a stop", () => {
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  test("a judge that has closed its output ends with the scoring on SIGINT, SIGTERM and SIGHUP, and its folder goes", async () => {
+    const bin = join(tmp, "holding-judge-bin");
+    const pidFile = join(tmp, "holding-judge.pid");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec 1>&-\necho $$ > '${pidFile}'\nwhile :; do sleep 0.1; done\n`);
+    chmodSync(join(bin, "codex"), 0o755);
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+      const out = contentRun(`stopped-${signal}`, { a: [T, T] }, { shared: ["a"] });
+      rmSync(pidFile, { force: true });
+      const said = join(tmp, `stopped-${signal}.stderr`);
+      const scorer = Bun.spawn([process.execPath, "--no-env-file", "--config=/dev/null", join(HERE, "score.ts"), "--out", out, "--judge"],
+        { cwd: tmp, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdout: "ignore", stderr: Bun.file(said) });
+      let judge = 0;
+      try {
+        for (let n = 0; n < 400 && !judge; n++) {
+          await Bun.sleep(25);
+          judge = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) || 0 : 0;
+        }
+        expect(judge).toBeGreaterThan(0);
+        scorer.kill(signal);
+        const code = await Promise.race([scorer.exited, Bun.sleep(8000).then(() => "still running")]);
+        expect([signal, code, alive(judge), existsSync(run.workDir(out)), readFileSync(said, "utf8").includes("Scoring stopped: interrupted")])
+          .toEqual([signal, 1, false, false, true]);
+      } finally {
+        if (judge && alive(judge)) process.kill(-judge, "SIGKILL");
+        scorer.kill("SIGKILL");
+        await scorer.exited;
+      }
+    }
+  }, 60000);
+});
+
 describe("a run the earlier harness wrote", () => {
+  test("a cost it wrote as NaN or Infinity: the trial keeps its answer and the run stays complete", async () => {
+    for (const [name, cost, stream] of [["python-nan", "NaN", false], ["python-infinity", "Infinity", true]] as const) {
+      const out = contentRun(name, { a: [T, T] });
+      const base = join(out, "raw/runs/claude-old-a-r1");
+      const recordPath = artifact(base, ".record.json");
+      if (stream) {
+        // A record from before calls kept their completion is parsed again from its stream.
+        writeJson(recordPath, { ...loadJson(recordPath), calls: [{ tool: "Bash" }] });
+        writeFileSync(artifact(base, ".jsonl"), `{"type": "result", "result": "yes", "usage": {}, "total_cost_usd": ${cost}, "is_error": false}\n`);
+        writeFileSync(artifact(base, ".times"), "1.0\n");
+      } else writeFileSync(recordPath, readFileSync(recordPath, "utf8").replace('"cost_usd": 0.01', `"cost_usd": ${cost}`));
+      await score.finish(out, { final: true });
+      const manifest = manifestOf(out);
+      const record = loadJson(recordPath);
+      expect([name, manifest.complete, manifest.counts, record.answer, record.session_ok]).toEqual([name, true, { ok: 2 }, "yes", true]);
+    }
+  });
+
+  test("its versions keep the order it gave them, a version named 2 included, and a rescore keeps it", async () => {
+    const out = contentRun("numbered", { a: [T, F], b: [T, T] });
+    const runs = join(out, "raw/runs");
+    for (const name of readdirSync(runs)) {
+      const text = readFileSync(join(runs, name), "utf8").replace('"version": "old"', '"version": "base"').replace('"version": "new"', '"version": "2"');
+      rmSync(join(runs, name));
+      writeFileSync(join(runs, name.replace("-old-", "-base-").replace("-new-", "-2-")), text);
+    }
+    const { baseline: _, ...manifest } = manifestOf(out);
+    const plan = ["a", "b"].flatMap((c) => ["base", "2"].map((v) => ["claude", v, c, 1]));
+    // Written as Python wrote it: "base" before "2".
+    const text = JSON.stringify({ ...manifest, versions: "VERSIONS", plan, smoke: { "claude/base": "ok", "claude/2": "ok" } }, null, 2)
+      .replace('"VERSIONS"', '{"base": {"kind": "none"}, "2": {"kind": "path", "path": "/p"}}');
+    writeFileSync(join(out, "manifest.json"), text);
+    for (let round = 0; round < 2; round++) {
+      const report = await score.finish(out, { final: true });
+      expect([report.includes("Versions: base (no plugin), 2 (a copy of a folder)"), report.includes("| base | 2 | claude | 1 | 0 | 1 | 1 |")]).toEqual([true, true]);
+      const now = manifestOf(out);
+      expect([now.baseline, now.verdicts.map((v: Data) => [v.baseline, v.version])]).toEqual(["base", [["base", "2"]]]);
+      const pairs = readFileSync(join(out, "derived/pairs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+      expect(pairs.filter((p) => p.level === "trial").map((p) => [p.a, p.b])).toEqual([["base", "2"], ["base", "2"]]);
+    }
+  });
+
   test("scores to the verdict and gates it was given then", async () => {
     const out = join(tmp, "old-run");
     const cases = join(FIX, "content-cases.json");

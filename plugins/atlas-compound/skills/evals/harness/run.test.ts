@@ -24,6 +24,7 @@ import { basename, dirname, join } from "node:path";
 import * as run from "./run.ts";
 import { loadJson, parse, parseLines, wholeMessages, writeJson } from "./agents.ts";
 import { LineSink } from "./child.ts";
+import { parseFlags, Usage } from "./flags.ts";
 import { sources } from "../../analytics/tools/query.ts";
 import { evalRoots } from "../../setup/tools/config.ts";
 import { loadSuite } from "./suite.ts";
@@ -285,12 +286,12 @@ describe("homes and configs", () => {
     expect([existsSync(work), existsSync(join(tmp, "home/.grok"))]).toEqual([false, false]);
   });
 
-  test("the Codex version is read with a throwaway home", () => {
+  test("the Codex version is read with a throwaway home", async () => {
     const scratch = join(tmp, "probe-home");
     const path = process.env.PATH;
     process.env.PATH = `${bin}:${path}`;
     try {
-      expect(run.cliVersion("codex", scratch)).toBe("fixture");
+      expect(await run.cliVersion("codex", scratch)).toBe("fixture");
     } finally {
       process.env.PATH = path;
     }
@@ -303,7 +304,10 @@ describe("homes and configs", () => {
     const skill = join(version.folder, "skills/tally/SKILL.md");
     writeFileSync(skill, "---\nname: tally\n---\n# tally\n");
     const marked: Record<string, any> = {
-      versions: { new: version, zero: { kind: "none", folder: null } },
+      versions: new Map([
+        ["new", version],
+        ["zero", { kind: "none", folder: null }],
+      ]),
       smokeSkill: "tally",
       digests: { new: vs.treeDigest(version.folder), zero: null },
       skillDigests: { new: { tally: vs.treeDigest(dirname(skill)) }, zero: {} },
@@ -419,57 +423,88 @@ describe("streams", () => {
     JSON.stringify({ event: "result", result: { status: "SUCCESS" } }),
   ];
   const times = (lines: string[]) => lines.map((_, n) => (n / 10).toFixed(2));
+  // A stream as the stream writer keeps it, fed `size` characters at a time; with `seen`, each look at
+  // the file while it was written.
+  const kept = (agent: string, text: string, size = 7, seen: string[] = []) => {
+    const path = join(tmp, `kept-${agent}.jsonl`);
+    const sink = new LineSink(path, run.streamWriter(agent), join(tmp, `kept-${agent}.times`));
+    for (let at = 0; at < text.length; at += size) {
+      sink.push(Buffer.from(text.slice(at, at + size)), at / 100);
+      seen.push(readFileSync(path, "utf8"));
+    }
+    sink.end();
+    return { sink, file: readFileSync(path, "utf8"), times: readFileSync(join(tmp, `kept-${agent}.times`), "utf8"), path };
+  };
+  const t = token();
+  const fixtures: [string, string[], string[]][] = [
+    ["grok", grok([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]), [t.slice(0, 20), t.slice(20)]],
+    ["antigravity", agy([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]), [t.slice(0, 20), t.slice(20)]],
+    ["grok", grok([`-----BEGIN ${kind}-----\nb3Blbn`, "NzaC1rZXktdjEA\n", "AAAABG5vbmUA\n-----END ", `${kind}----- done`]), ["b3Blbn", "NzaC1rZXktdjEA", "AAAABG5vbmUA"]],
+  ];
 
-  test("a message sent in pieces is carried whole by its first piece, and reads back as the same record", () => {
-    const t = token();
-    for (const [agent, lines] of [
-      ["grok", grok([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`])],
-      ["antigravity", agy([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`])],
-      ["grok", grok([`-----BEGIN ${kind}-----\nb3Blbn`, "NzaC1rZXktdjEA\n", "AAAABG5vbmUA\n-----END ", `${kind}----- done`])],
-    ] as [string, string[]][]) {
-      const whole = wholeMessages(agent, lines) ?? [];
-      const kept = whole.map((line) => run.streamLine(line));
-      const pieces = kept.map((line) => JSON.parse(line)).map((e) => e.data ?? e.step_update?.text_delta).filter((x) => x !== undefined && x !== "aside");
-      expect([whole.length, whole.filter((line, n) => line !== lines[n]).every((line) => !line.includes("before the call"))]).toEqual([lines.length, true]);
-      expect(kept.join("\n").includes(t.slice(0, 20)) || kept.join("\n").includes(t.slice(20)) || kept.join("\n").includes("NzaC1rZXkt")).toBe(false);
-      expect(pieces.slice(agent === "grok" ? 1 : 0).slice(1).every((x) => x === "")).toBe(true);
-      expect(parseLines(agent, kept, times(lines))).toEqual(parseLines(agent, lines, times(lines)));
+  test("a message sent in pieces reaches the stream file only whole, in its first piece, and reads back as the same record", () => {
+    for (const [agent, lines, parts] of fixtures) {
+      const seen: string[] = [];
+      const { sink, file, times: written, path } = kept(agent, `${lines.join("\n")}\n`, 7, seen);
+      const pieces = file
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .map((e) => e.data ?? e.step_update?.text_delta)
+        .filter((x) => x !== undefined && x !== "aside" && x !== "before the call ");
+      expect([agent, seen.filter((text) => parts.some((part) => text.includes(part))).length, parts.some((part) => file.includes(part))]).toEqual([agent, 0, false]);
+      expect([agent, pieces[0].includes("[redacted]"), pieces.slice(1).every((x) => x === "")]).toEqual([agent, true, true]);
+      expect([agent, file.split("\n").length - 1, written.split("\n").length - 1, sink.lines]).toEqual([agent, lines.length, lines.length, lines]);
+      expect(parse(agent, path, join(tmp, `kept-${agent}.times`))).toEqual(parseLines(agent, lines, sink.offsets));
+      expect(file).toBe((wholeMessages(agent, lines) ?? lines).map((line) => `${run.jsonLine(line)}\n`).join(""));
     }
   });
 
   test("a stream cut partway through a line keeps that last line open, with each message before it whole", () => {
-    const t = token();
-    const path = join(tmp, "cut.jsonl");
-    const sink = new LineSink(path, run.streamLine, join(tmp, "cut.times"));
     const text = `${grok([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]).slice(0, -1).join("\n")}\n{"type":"te`;
-    for (let at = 0; at < text.length; at += 7) sink.push(Buffer.from(text.slice(at, at + 7)), at / 100);
-    sink.end();
-    run.keepWhole("grok", path, sink.lines);
-    const kept = readFileSync(path, "utf8");
-    expect([kept.split("\n").length, kept.endsWith('\n{"type":"te'), kept.includes(t.slice(0, 20)), kept.includes(t.slice(20))]).toEqual([sink.lines.length, true, false, false]);
-    expect(parse("grok", path, join(tmp, "cut.times"))).toEqual(parseLines("grok", sink.lines, sink.offsets));
+    const { sink, file, times: written, path } = kept("grok", text);
+    expect([file.split("\n").length, written.trimEnd().split("\n").length, file.endsWith('\n{"type":"te'), file.includes(t.slice(0, 20)), file.includes(t.slice(20))]).toEqual([
+      sink.lines.length,
+      sink.lines.length,
+      true,
+      false,
+      false,
+    ]);
+    expect(parse("grok", path, join(tmp, "kept-grok.times"))).toEqual(parseLines("grok", sink.lines, sink.offsets));
+  });
+
+  test("a private key block printed as plain lines goes whole, and every line after it keeps its place and its time", () => {
+    const lines = ["stream ready", `-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEAAAAA", "AAAABG5vbmUAAAAEbm9uZQ", `-----END ${kind}-----`, JSON.stringify({ type: "result", result: "ok" })];
+    const { sink, file, times: written } = kept("claude", `${lines.join("\n")}\n`, 5);
+    const out = file.split("\n");
+    expect([file.includes("b3BlbnNz"), file.includes("AAAABG5v"), out.length - 1, written.split("\n").length - 1, JSON.parse(out[5]).result]).toEqual([false, false, 6, 6, "ok"]);
+    expect([out[0], written.split("\n").slice(0, 6)]).toEqual(["stream ready", sink.offsets]);
   });
 
   test("a message whose pieces redact as its whole text does, and Claude Code's and Codex's streams, stay as they came", () => {
     expect(wholeMessages("grok", grok(["The answer ", "is 51."]))).toBeNull();
     expect(wholeMessages("antigravity", agy(["The answer ", "is 51."]))).toBeNull();
-    const t = token();
+    for (const [agent, lines] of [
+      ["grok", grok(["The answer ", "is 51."])],
+      ["claude", [JSON.stringify({ type: "result", result: "The answer is 51." })]],
+      ["codex", [JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "The answer is 51." } })]],
+    ] as [string, string[]][])
+      expect(kept(agent, `${lines.join("\n")}\n`).file).toBe(`${lines.join("\n")}\n`);
     expect(wholeMessages("claude", [JSON.stringify({ type: "result", result: `Key ${t}` })])).toBeNull();
     expect(wholeMessages("codex", [JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: `Key ${t}` } })])).toBeNull();
   });
 
   test("a JSON line keeps its structure with credentials redacted; a byte list that encodes one is redacted too", () => {
-    const t = token();
-    expect(JSON.parse(run.streamLine(`${JSON.stringify({ output: `password=Hunter2-Q7 and ${t}`, input: { password: "Hunter2 Q7", max_tokens: "1024" } })}\n`))).toEqual({
+    expect(JSON.parse(run.jsonLine(JSON.stringify({ output: `password=Hunter2-Q7 and ${t}`, input: { password: "Hunter2 Q7", max_tokens: "1024" } })) ?? "")).toEqual({
       output: "password=[redacted] and [redacted]",
       input: { password: "[redacted]", max_tokens: "1024" },
     });
-    expect(run.streamLine("plain\n")).toBe("plain\n");
+    expect(run.jsonLine("plain")).toBeNull();
     const bytes = [...Buffer.from(`GITHUB_TOKEN=${t}\n`)];
-    const kept = JSON.parse(run.streamLine(JSON.stringify({ type: "tool_call_update", rawOutput: { stdout: bytes, exit_code: 0 } })));
-    expect(kept.rawOutput.stdout).toBe("GITHUB_TOKEN=[redacted]\n");
+    const line = JSON.parse(run.jsonLine(JSON.stringify({ type: "tool_call_update", rawOutput: { stdout: bytes, exit_code: 0 } })) ?? "");
+    expect(line.rawOutput.stdout).toBe("GITHUB_TOKEN=[redacted]\n");
     const harmless = [...Buffer.from("ls output\n")];
-    expect(JSON.parse(run.streamLine(JSON.stringify({ stdout: harmless }))).stdout).toEqual(harmless);
+    expect(JSON.parse(run.jsonLine(JSON.stringify({ stdout: harmless })) ?? "").stdout).toEqual(harmless);
   });
 });
 
@@ -1132,4 +1167,67 @@ describe("the CLI", () => {
       writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
     }
   }, LONG);
+
+  test("versions run in the order given, a name like a number included: the smoke skill comes from the first", () => {
+    const folders = { base: join(tmp, "order-base"), 2: join(tmp, "order-two") };
+    for (const [folder, skills] of [
+      [folders.base, ["common"]],
+      [folders[2], ["added", "common"]],
+    ] as [string, string[]][]) {
+      mkdirSync(join(folder, ".claude-plugin"), { recursive: true });
+      writeFileSync(join(folder, ".claude-plugin/plugin.json"), '{"name": "pier-notes"}');
+      for (const skill of skills) {
+        mkdirSync(join(folder, "skills", skill), { recursive: true });
+        writeFileSync(join(folder, "skills", skill, "SKILL.md"), `# ${skill}\n`);
+      }
+    }
+    const out = join(tmp, "order-out");
+    const cmd = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--agents", "claude", "--out", out];
+    const done = cli([...cmd, "--versions", `base=path:${folders.base}`, `2=path:${folders[2]}`]);
+    const manifest = manifestOf(out);
+    const started = done.stderr.split("\n").filter((line) => line.includes("Starting ")).map((line) => line.split("Starting ")[1]);
+    expect([done.status, started, manifest.plan, manifest.baseline]).toEqual([0, ["claude-base", "claude-2", "claude-base-n01-r1", "claude-2-n01-r1"], [["claude", "base", "n01", 1], ["claude", "2", "n01", 1]], "base"]);
+    const prompts = readFileSync(join(gate, "argv.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]).map((argv) => argv[argv.indexOf("-p") + 1] ?? "");
+    expect(prompts.filter((prompt) => prompt.startsWith("Load the skill")).slice(-2).map((prompt) => prompt.split('"')[1])).toEqual(["common", "common"]);
+  }, LONG);
+
+  test("a stop while an agent's version is read ends the check at once, and the run starts again cleanly", async () => {
+    const out = join(tmp, "probe-out");
+    const cmd = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "--agents", "claude", "--skip-smoke", "--out", out];
+    touch("slow-version");
+    const started = start(cmd);
+    try {
+      const pid = await ready(join(gate, "version-pid"), started);
+      const asked = Date.now();
+      started.proc.kill("SIGTERM");
+      expect(await Promise.race([started.done, Bun.sleep(10_000).then(() => "still running")])).toBe(1);
+      expect([Date.now() - asked < 3_000, await settled(2), existsSync(run.workDir(out)), existsSync(join(out, "manifest.json")), pid > 0]).toEqual([true, [], false, false, true]);
+    } finally {
+      await end(started);
+      untouch("slow-version");
+      untouch("version-pid");
+    }
+    const done = cli(cmd);
+    expect([done.status, manifestOf(out).agents.claude.cli, manifestOf(out).complete]).toEqual([0, "fixture", true]);
+  }, LONG);
+});
+
+describe("flags", () => {
+  test("what follows -- is passed on by a command that takes values, and is unrecognized by one that takes none", () => {
+    const flags = [{ names: ["--out"] }, { names: ["--judge"], kind: "bool" as const }];
+    const refused = (argv: string[]) => {
+      try {
+        parseFlags(argv, flags);
+        return "accepted";
+      } catch (error) {
+        return error instanceof Usage ? error.message : "other";
+      }
+    };
+    expect([refused(["--out", "R", "--", "--judge"]), refused(["--out", "R", "--"]), refused(["--bogus", "--out", "R", "--", "x"])]).toEqual([
+      "unrecognized arguments: -- --judge",
+      "unrecognized arguments: --",
+      "unrecognized arguments: --bogus -- x",
+    ]);
+    expect(parseFlags(["--out", "R", "--", "--runs", "1", "--", "x"], flags, "EXTRA")).toEqual({ rest: ["--runs", "1", "--", "x"], out: "R", judge: false });
+  });
 });
