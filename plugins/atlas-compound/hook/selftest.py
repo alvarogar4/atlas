@@ -16,8 +16,9 @@ the same bytes. Python is right by definition: any difference is a bug of the po
      folder: the files, their bytes and their modes must be the same (the time stamp aside);
    - the base selftest (../scripts/selftest.py) runs again with the native hook in place of the
      Python half: all its checks must pass, and every log tree must equal the Python run's;
-   - log-hook.sh picks the native hook when it was built from this folder's sources, and Python
-     otherwise, and many native hooks appending at once keep every line whole.
+   - log-hook.sh picks the native hook when there is a build, and Python otherwise, and
+     build-hook.sh --check tells a stale build; many native hooks appending at once keep every
+     line whole.
    Without a build, part 2 is skipped with a note, or fails with ATLAS_COMPOUND_REQUIRE_NATIVE=1
    (a run that must check parity, like the one before a pull request), as a missing probe does.
 
@@ -844,70 +845,30 @@ def test_base(native: Path, tmp: Path, reference: dict):
 # --- 2d. selection and concurrency ---------------------------------------------------------------
 
 def test_selection(native: Path, tmp: Path):
-    """log-hook.sh runs the native hook only when it was built from the plugin folder's sources."""
-    for label, change, wants_python in (("the same sources", None, False), ("a changed Python module", "scripts/log_redact.py", True),
-                                        ("a changed plugin.json", ".claude-plugin/plugin.json", True)):
-        copy = tmp / f"plugin-{len(label)}"
-        shutil.copytree(PLUGIN, copy, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
-        if change:
-            with open(copy / change, "a", encoding="utf-8") as f:
-                f.write("\n" if change.endswith(".json") else "# changed\n")
-        box = base.Box(tmp, f"select-{len(label)}")
-        target = box.root / "cache" / "atlas" / "compound" / "hook" / version() / "atlas-log-hook"
-        target.parent.mkdir(parents=True)
-        shutil.copy2(native, target)
-        event = {"hook_event_name": "PostToolUse", "session_id": "pick", "cwd": "/w", "tool_name": "Bash", "tool_input": {"command": "ls"}}
-        done = subprocess.run(["sh", str(copy / "scripts" / "log-hook.sh")], input=json.dumps(event).encode(), env=box.env(fake_py=True),
-                              capture_output=True, timeout=30, cwd=box.root)
-        check((done.returncode, done.stdout, done.stderr), (0, b"", b""), f"{label}: exits 0, prints nothing")
-        logged = len(base.records(box.data))
-        check((box.marker.exists(), logged), (wants_python, 0 if wants_python else 1),
-              f"{label}: {'Python (the stand-in started)' if wants_python else 'the native hook, once, and no Python'}")
-    # A source that is a named pipe with no writer: no hang, the event goes to Python.
-    copy = tmp / "plugin-fifo"
-    shutil.copytree(PLUGIN, copy, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
-    (copy / "hook" / "src" / "pyre.rs").unlink()
-    os.mkfifo(copy / "hook" / "src" / "pyre.rs")
-    box = base.Box(tmp, "select-fifo")
+    """log-hook.sh runs the native hook when there is a build for this plugin version, and Python
+    when there is none; `build-hook.sh --check` tells a build of these sources from a stale one."""
+    box = base.Box(tmp, "select-built")
     target = box.root / "cache" / "atlas" / "compound" / "hook" / version() / "atlas-log-hook"
     target.parent.mkdir(parents=True)
     shutil.copy2(native, target)
-    started = time.monotonic()
-    try:
-        code = subprocess.run(["sh", str(copy / "scripts" / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
-                              env=box.env(fake_py=True), capture_output=True, timeout=10, cwd=box.root).returncode
-    except subprocess.TimeoutExpired:
-        code = "hung"
-    check((code, box.marker.exists(), time.monotonic() - started < 5), (0, True, True),
-          "a source that is a named pipe: no wait, the event goes to Python")
-    # Another build of the same version, from other sources, in the place of the one that checked
-    # this folder: it checks the folder again and hands the event to Python.
-    cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
-    if os.access(cargo, os.X_OK):
-        other = tmp / "plugin-other"
-        shutil.copytree(PLUGIN, other, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
-        with open(other / "hook" / "src" / "lib.rs", "a", encoding="utf-8") as f:
-            f.write("// another build\n")
-        subprocess.run([cargo, "build", "--release", "--locked", "--quiet", "--bin", "atlas-log-hook", "--manifest-path",
-                        str(other / "hook" / "Cargo.toml"), "--target-dir", str(tmp / "other-target")], check=True, timeout=900)
-        box = base.Box(tmp, "select-rebuilt")
-        target = box.root / "cache" / "atlas" / "compound" / "hook" / version() / "atlas-log-hook"
-        target.parent.mkdir(parents=True)
-        shutil.copy2(native, target)
-        run = lambda: subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
-                                     env=box.env(fake_py=True), capture_output=True, timeout=30, cwd=box.root)
-        run()
-        check((box.marker.exists(), len(base.records(box.data))), (False, 1), "this build checks the folder and logs")
-        shutil.copy2(tmp / "other-target" / "release" / "atlas-log-hook", target)
-        run()
-        check((box.marker.exists(), len(base.records(box.data))), (True, 1), "a build of other sources in its place: the event goes to Python")
-    else:
-        print("note: no cargo: the check with a second build did not run", file=sys.stderr)
-    # Without a build in the cache, the Python half runs as before.
+    event = {"hook_event_name": "PostToolUse", "session_id": "pick", "cwd": "/w", "tool_name": "Bash", "tool_input": {"command": "ls"}}
+    done = subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=json.dumps(event).encode(), env=box.env(fake_py=True),
+                          capture_output=True, timeout=30, cwd=box.root)
+    check((done.returncode, done.stdout, done.stderr), (0, b"", b""), "a build: exits 0, prints nothing")
+    check((box.marker.exists(), len(base.records(box.data))), (False, 1), "a build: the native hook, once, and no Python")
     box = base.Box(tmp, "select-none")
-    done = subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=b'{"hook_event_name":"SessionStart","session_id":"s"}',
+    done = subprocess.run(["sh", str(SCRIPTS / "log-hook.sh")], input=json.dumps(event).encode(),
                           env=box.env(fake_py=True), capture_output=True, timeout=30, cwd=box.root)
     check((done.returncode, box.marker.exists()), (0, True), "no native build: the Python half")
+    # --check on a copy of the plugin with one source changed, against this build's checksum file
+    copy = tmp / "plugin-changed"
+    shutil.copytree(PLUGIN, copy, symlinks=True, ignore=shutil.ignore_patterns(".local", "__pycache__", "target"))
+    check_out = lambda plugin: subprocess.run(["sh", str(plugin / "scripts" / "build-hook.sh"), "--check"], capture_output=True,
+                                              text=True, timeout=30, env=dict(os.environ, XDG_CACHE_HOME=str(cache_root().parents[2])))
+    check(check_out(copy).stdout.split()[:2], ["NATIVE", "OK"], "build-hook.sh --check: a copy of the same sources is OK")
+    with open(copy / "scripts" / "log_redact.py", "a", encoding="utf-8") as f:
+        f.write("# changed\n")
+    check(check_out(copy).stdout.split()[:2], ["NATIVE", "STALE"], "build-hook.sh --check: a changed source is STALE")
 
 
 def test_config_swap(native: Path, tmp: Path):
@@ -1114,7 +1075,9 @@ def main(argv: list):
         print(f"selftest ok ({checks} checks; parity SKIPPED: no native build at {native}, scripts/build-hook.sh makes one)")
         return
     done = subprocess.run([str(native), "/nonexistent/atlas.env", str(PLUGIN)], capture_output=True, timeout=30)
-    check(done.returncode, 0, f"the native build at {native} is built from these sources (3: run scripts/build-hook.sh again)")
+    check(done.returncode, 0, f"the native build at {native} runs")
+    done = subprocess.run(["sh", str(SCRIPTS / "build-hook.sh"), "--check"], capture_output=True, text=True, timeout=30)
+    check(done.stdout.split()[:2], ["NATIVE", "OK"], "the native build is built from these sources (STALE: run scripts/build-hook.sh again)")
     rng = random.Random(seed)
     started = time.monotonic()
     with tempfile.TemporaryDirectory() as folder:

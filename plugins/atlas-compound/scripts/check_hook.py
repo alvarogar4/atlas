@@ -43,12 +43,10 @@ def why_not(config: Path, native: str) -> str:
         cc.machine(env=False, path=config)
     except cc.ConfigError as exc:
         return f"this machine's tag cannot be read: {exc}"
-    if native == "OK":
+    if native in ("OK", "STALE"):
         return f"the native hook ran and wrote nothing: check that the data folder {cc.log_root(env=False, path=config)} can be written"
     interpreter = cc.read_key("ATLAS_COMPOUND_PYTHON", env=False, path=config)
     hint = "record a Python 3.13 interpreter (setup's Python step), or build the native hook"
-    if native == "STALE":
-        hint = "build the native hook again (a plugin update left a build of other sources), or record a Python 3.13 interpreter (setup's Python step)"
     if not interpreter:
         return f"no ATLAS_COMPOUND_PYTHON in the config and no native build for this plugin version: {hint}"
     if not (interpreter.startswith("/") and os.path.isfile(interpreter) and os.access(interpreter, os.X_OK)):
@@ -81,7 +79,7 @@ def main(argv: list) -> int:
         logged = logged or session in path.read_text(encoding="utf-8", errors="replace")
         path.unlink()
     note = ""
-    if logged and native == "OK":  # the Python half is what logs after a plugin update, until the next build
+    if logged and native in ("OK", "STALE"):  # the Python half is what logs after a plugin update, until the next build
         interpreter = cc.read_key("ATLAS_COMPOUND_PYTHON", env=False, path=config)
         problem = cc.python_problem(interpreter) if interpreter else "none is recorded"
         if problem:

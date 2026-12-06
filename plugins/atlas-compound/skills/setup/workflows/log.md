@@ -80,7 +80,7 @@ Only when the log was turned on. First see whether a build is there:
 sh "{SKILL_DIR}/../../scripts/build-hook.sh" --check
 ```
 
-`NATIVE OK` means the native hook runs: say so, and skip the rest of this step. `NATIVE STALE` means it was built from other sources, an earlier version of the plugin: until it is built again every event goes to Python, so offer the rebuild below. `NATIVE NONE`: offer the build. The hook runs on every tool call, and its Python half adds about 70 ms to each one; a native build of the same code adds about a tenth of that. It writes the same lines; the plugin's `hook/selftest.py` checks that byte for byte. It is built here, from the plugin's own `hook/` folder, and never downloaded ready-made.
+`NATIVE OK` means the native hook runs: say so, and skip the rest of this step. `NATIVE STALE` means it was built from other sources than the plugin folder's: offer the rebuild below. `NATIVE NONE`: offer the build. The hook runs on every tool call, and its Python half adds about 70 ms to each one; a native build of the same code adds about a tenth of that. It writes the same lines; the plugin's `hook/selftest.py` checks that byte for byte. It is built here, from the plugin's own `hook/` folder, and never downloaded ready-made.
 
 Check for cargo: `command -v cargo`, else `~/.cargo/bin/cargo`. Without it, say that the log runs on Python and works as it is, and that installing Rust (rustup.rs) and running setup again gives the native hook. Do not install Rust without the user's OK.
 
@@ -90,4 +90,4 @@ With cargo, say what a yes does: cargo builds the hook, the first time downloadi
 sh "{SKILL_DIR}/../../scripts/build-hook.sh"
 ```
 
-It prints the binary's path, and removes what earlier builds of this version left: their file stamps and the build folder. It keeps other versions' binaries, since a copy of another version may still run. When the script is not there (the skills were installed without the plugin, so there is no hook either) or it fails, say so and that the log goes on with Python. The binary is used only while it was built from the plugin folder's own sources: after a plugin update, events go to Python until this step runs again. Then run the check of step 3 again.
+It prints the binary's path and removes the build folder. It keeps other versions' binaries, since a copy of another version may still run. When the script is not there (the skills were installed without the plugin, so there is no hook either) or it fails, say so and that the log goes on with Python. Each plugin version has its own binary: after a plugin update, events go to Python until this step runs again. Then run the check of step 3 again.

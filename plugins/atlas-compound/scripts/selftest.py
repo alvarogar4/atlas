@@ -2075,7 +2075,7 @@ def test_delivery(tmp: Path):
         check((done.returncode, done.stdout, done.stderr, len(records(box.data))), (0, b"{}\n", b"", 1 if log == "1" else 0),
               f"antigravity, log {label}: `{{}}` on stdout, nothing on stderr")
     # build-hook.sh: --check tells a build of these sources from a stale one and from none; a
-    # build removes its own version's old stamps and the build folder, and keeps other versions' binaries.
+    # build removes the build folder and keeps other versions' binaries.
     fake = tmp / "deliver-cargo"
     fake.mkdir()
     (fake / "cargo").write_text(
@@ -2088,17 +2088,16 @@ def test_delivery(tmp: Path):
     env = {"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp / "deliver-home"), "XDG_CACHE_HOME": str(cache)}
     build = lambda *args: subprocess.run(["sh", str(HERE / "build-hook.sh"), *args], env=env, capture_output=True, text=True, timeout=60)
     check(build("--check").stdout, "NATIVE NONE\n", "build-hook.sh --check: no build yet")
-    for path, text in (("0.9.0/atlas-log-hook", "old"), ("0.9.0/sources-aa", "x"), (f"{version}/sources-bb-cc", "x"),
-                       (f"{version}/.sources-bb-cc.1", "x"), ("build/release/deps/junk", "x"), ("not-ours/keep", "x")):
+    for path, text in (("0.9.0/atlas-log-hook", "old"), ("build/release/deps/junk", "x"), ("not-ours/keep", "x")):
         (hooks / path).parent.mkdir(parents=True, exist_ok=True)
         (hooks / path).write_text(text, encoding="utf-8")
     done = build()
     check((done.returncode, done.stdout.strip()), (0, str(hooks / version / "atlas-log-hook")), "build-hook.sh builds and prints the path")
     check(sorted(str(p.relative_to(hooks)) for p in hooks.rglob("*") if p.is_file()),
-          sorted(["0.9.0/atlas-log-hook", "0.9.0/sources-aa", f"{version}/atlas-log-hook", "not-ours/keep"]),
-          "a build removes this version's old stamps and the build folder, and keeps another version's binary and stamps")
+          sorted(["0.9.0/atlas-log-hook", f"{version}/atlas-log-hook", f"{version}/sources.cksum", "not-ours/keep"]),
+          "a build removes the build folder, and keeps another version's binary")
     check(build("--check").stdout, f"NATIVE OK {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: built from these sources")
-    (hooks / version / "atlas-log-hook").write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    (hooks / version / "sources.cksum").write_text("0 0 scripts/log_hook.py\n", encoding="utf-8")
     check(build("--check").stdout, f"NATIVE STALE {hooks / version / 'atlas-log-hook'}\n", "build-hook.sh --check: a build of other sources")
     done = build("--keep-build")
     check((done.returncode, (hooks / "build" / "release" / "atlas-log-hook").is_file()), (0, True), "--keep-build leaves the build folder")
@@ -2117,10 +2116,11 @@ def test_delivery(tmp: Path):
     # update (a stale build) nothing would be logged. The stand-in build runs this Python's hook.
     box = Box(tmp, "deliver-check-native")
     box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_DATA={box.data}\nATLAS_COMPOUND_PYTHON={box.root / 'gone' / 'python3.13'}\n", encoding="utf-8")
-    stand_in = box.root / "cache" / "atlas" / "compound" / "hook" / version / "atlas-log-hook"
-    stand_in.parent.mkdir(parents=True)
+    stand_in = box.root / "stand-in"
     stand_in.write_text(f"#!/bin/sh\n[ \"$1\" = /nonexistent/atlas.env ] && exit 0\nexec '{sys.executable}' -I -S '{HERE / 'log_hook.py'}' \"$1\"\n", encoding="utf-8")
-    stand_in.chmod(0o755)
+    (fake / "cargo").write_text("#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --target-dir ] && target=$2; shift; done\n"
+                                f"mkdir -p \"$target/release\"\ncp '{stand_in}' \"$target/release/atlas-log-hook\"\n", encoding="utf-8")
+    subprocess.run(["sh", str(HERE / "build-hook.sh")], env=dict(env, XDG_CACHE_HOME=str(box.root / "cache")), capture_output=True, check=True, timeout=60)
     done = subprocess.run([sys.executable, "-I", str(HERE / "check_hook.py"), str(box.cfg)], env=box.env(), capture_output=True, text=True, timeout=60, cwd="/")
     check((done.returncode, done.stdout.startswith("LOGGED (native build: OK); ATLAS_COMPOUND_PYTHON: there is no such file"), records(box.data)),
           (0, True, []), f"check_hook.py, a native build and the recorded Python gone: LOGGED, with the note ({done.stdout.strip()})")
