@@ -436,6 +436,21 @@ def main():
             core = re.sub(r"[^A-Za-z0-9]", "", value)[-6:]
             check((out.returncode, value in out.stdout + out.stderr, bool(core) and core in out.stdout + out.stderr, "line 2" in out.stdout,
                    "title" in out.stdout), (1, False, False, True, True), f"scrub output never repeats a blocked value ({n})")
+        # Nor through a finding to check: a link around a blocked value is one, and while anything is
+        # blocked no finding is printed with its text.
+        tok = "ghp_" + "Rk4w" * 9
+        for n, (line, canaries, listed) in enumerate([
+                ("see https://example.com/?password=CANARYquerypw9 now", ["CANARYquerypw9", "querypw9"], False),
+                ("see https://github.com/x/y?q=zeppelin now", ["zeppelin"], False),
+                ("see https://github.com/acme/zeppelin-plan now", ["zeppelin"], False),
+                (f"see https://github.com/o/r?t={tok} now", [tok, tok[-8:]], False),
+                (f"see {home_path}/a.md and https://github.com/other-owner/kite-canary-77 too", [home_path, "kite-canary-77"], True)]):
+            leaky = tmp / f"review-leak-{n}.md"
+            leaky.write_text(f"A first line.\n{line}\n")
+            out = run("scrub", str(leaky))
+            seen = out.stdout + out.stderr
+            check((out.returncode, [c for c in canaries if c.lower() in seen.lower()], "check these" in out.stdout,
+                   "github.com" in seen), (1, [], listed, False), f"a finding to check never repeats a blocked value ({n})")
         config()
         # A title is one line for every line break Python knows: none of them writes a field of the entry.
         for brk in ("\u2028", "\u2029", "\x85", "\x0b", "\r"):

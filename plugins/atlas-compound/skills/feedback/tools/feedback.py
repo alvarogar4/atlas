@@ -1033,18 +1033,27 @@ def unique(hits: list) -> list:
     return kept
 
 
+def overlaps(hit, other) -> bool:
+    return hit.line == other.line and (hit.text in other.text or other.text in hit.text)
+
+
 def print_hits(blocked: list, review: list, out=sys.stdout) -> None:
     """The findings, for the caller. A blocked one by its place, its rule and why, never by the
-    text it found: read that line of the text, find what the rule names, and rewrite it."""
+    text it found: read that line of the text, find what the rule names, and rewrite it. When
+    anything is blocked, the findings to check are listed the same way, without their text (one
+    can hold what was blocked: a link around a private word), and one that overlaps a blocked
+    finding is left out."""
     if blocked:
         print(f"blocked ({len(blocked)}): at each place below, find what the rule names and rewrite it as the "
               "generic pattern, then run again. The text found is not repeated here", file=out)
         for hit in blocked:
             print(hit, file=out)
+        review = [hit for hit in review if not any(overlaps(hit, b) for b in blocked)]
     if review:
-        print(f"check these ({len(review)}): not blocked. Keep each one only if it names nothing private", file=out)
+        print(f"check these ({len(review)}): not blocked. Keep each one only if it names nothing private"
+              + (". The text is not repeated while anything is blocked" if blocked else ""), file=out)
         for hit in review:
-            print(hit.shown(), file=out)
+            print(hit if blocked else hit.shown(), file=out)
 
 
 # --- save ----------------------------------------------------------------------------------
