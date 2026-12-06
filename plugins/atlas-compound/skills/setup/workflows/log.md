@@ -57,7 +57,7 @@ When the log was turned on, check that an event reaches it. The script sends one
 sh "{SKILL_DIR}/tools/python.sh" "{SKILL_DIR}/../../scripts/check_hook.py"
 ```
 
-`LOGGED` means the log works. `NOT LOGGED:` gives the reason and what to do (the log is off, no interpreter is recorded, the one recorded is not Python 3.13, the data folder cannot be written): say it to the user, do what it says when it is a step of this workflow, and run the check again. When the script is not there (the skills were installed without the plugin, so there is no hook either), say that the log needs the plugin itself.
+`LOGGED` means the log works. A note after it says when only the native build logs because the recorded Python no longer runs as 3.13: say it, and offer the Python step, since after a plugin update the stale build hands every event to Python and nothing is logged. `NOT LOGGED:` gives the reason and what to do (the log is off, no interpreter is recorded, the one recorded is not Python 3.13, the data folder cannot be written): say it to the user, do what it says when it is a step of this workflow, and run the check again. When the script is not there (the skills were installed without the plugin, so there is no hook either), say that the log needs the plugin itself.
 
 Then run `{CONFIG} copies`. It lists, per agent, the enabled copies of this plugin when an agent runs two or more (two marketplaces, a user and a project install from another source). Every copy that an agent runs logs: no copy's hook steps aside for another. When it prints a `warning`, say it to the user with the copies it lists, and suggest switching off or uninstalling the ones they do not use. Do not switch one off yourself.
 

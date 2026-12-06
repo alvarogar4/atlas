@@ -432,6 +432,10 @@ def ensure_ignored(folder: Path) -> None:
     top = _git(start, "rev-parse", "--show-toplevel")
     if not top:
         raise ConfigError(f"{folder} is inside a git checkout and git did not answer for it; not writing there")
+    for source in catalog(Path(top)).values():  # a plugin the catalog lists needs no manifest of its own
+        if folder == source or source in folder.parents:
+            raise ConfigError(f"{folder} is inside the plugin folder {source}, which the catalog of {top} lists: installing "
+                              "that plugin would copy it. Use a folder outside every plugin")
 
     name = uuid.uuid4().hex  # a file name no rule was written for: only a rule that covers the folder matches it
     # The bare name, and one with each extension the tools write: a rule that ignores everything

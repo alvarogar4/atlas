@@ -2104,6 +2104,17 @@ def test_delivery(tmp: Path):
                               capture_output=True, text=True, timeout=60, cwd="/")
         check((done.returncode, done.stdout.startswith(want), done.stderr, records(box.data)), (0 if want.startswith("LOGGED") else 1, True, "", []),
               f"check_hook.py, {label}: {want}, and no line left behind ({done.stdout.strip()})")
+    # A native build that logs while the recorded interpreter is gone: LOGGED, with a note that after a plugin
+    # update (a stale build) nothing would be logged. The stand-in build runs this Python's hook.
+    box = Box(tmp, "deliver-check-native")
+    box.cfg.write_text(f"ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_DATA={box.data}\nATLAS_COMPOUND_PYTHON={box.root / 'gone' / 'python3.13'}\n", encoding="utf-8")
+    stand_in = box.root / "cache" / "atlas" / "compound" / "hook" / version / "atlas-log-hook"
+    stand_in.parent.mkdir(parents=True)
+    stand_in.write_text(f"#!/bin/sh\n[ \"$1\" = /nonexistent/atlas.env ] && exit 0\nexec '{sys.executable}' -I -S '{HERE / 'log_hook.py'}' \"$1\"\n", encoding="utf-8")
+    stand_in.chmod(0o755)
+    done = subprocess.run([sys.executable, "-I", str(HERE / "check_hook.py"), str(box.cfg)], env=box.env(), capture_output=True, text=True, timeout=60, cwd="/")
+    check((done.returncode, done.stdout.startswith("LOGGED (native build: OK); ATLAS_COMPOUND_PYTHON: there is no such file"), records(box.data)),
+          (0, True, []), f"check_hook.py, a native build and the recorded Python gone: LOGGED, with the note ({done.stdout.strip()})")
 
 
 def test_instructions(tmp: Path):
@@ -2244,8 +2255,11 @@ SOURCES = {
 def test_statusline(tmp: Path):
     """The status line: the context share and the short session id, from what Claude Code sends."""
     line = HERE / "statusline.sh"
+    config = tmp / "statusline.env"  # it runs on the interpreter setup recorded, through the tools' launcher
+    config.write_text(f"ATLAS_COMPOUND_PYTHON={sys.executable}\n", encoding="utf-8")
     show = lambda data, cwd=tmp: subprocess.run([str(line)], input=data if isinstance(data, str) else json.dumps(data), capture_output=True,
-                                                text=True, cwd=cwd, timeout=60, env=dict(os.environ, UV_PYTHON="/nowhere/python")).stdout
+                                                text=True, cwd=cwd, timeout=60,
+                                                env=dict(os.environ, UV_PYTHON="/nowhere/python", ATLAS_CONFIG=str(config))).stdout
     window = lambda used: {"context_window_size": 200000, "current_usage": {"input_tokens": used, "cache_read_input_tokens": 1000,
                                                                             "cache_creation_input_tokens": None}}
     check(os.access(line, os.X_OK), True, "statusline.sh can be run as it is")

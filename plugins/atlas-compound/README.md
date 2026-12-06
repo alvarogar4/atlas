@@ -128,7 +128,7 @@ The log keeps no free text: no argument of a command, no message, no pattern, no
 
 ## Status line
 
-Optional, in Claude Code and Antigravity: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what the agent sends it and nothing else, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings or in Antigravity's (`~/.gemini/antigravity-cli/settings.json`), and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one. It comes with the plugin only: skills installed alone have no status line.
+Optional, in Claude Code and Antigravity: `/atlas-compound:setup` offers a status line that shows how full the context window is (orange from 40%, red from 70%) and the session's short id, the id the log files are named by. It reads what the agent sends it, and the Atlas config for the Python it runs on, and talks to no server. Setup writes one key, `statusLine`, in Claude Code's user settings or in Antigravity's (`~/.gemini/antigravity-cli/settings.json`), and only when you say yes; it never replaces a status line you already have. The line points at the installed copy of the plugin, so after an update run setup again to point it at the new one. It comes with the plugin only: skills installed alone have no status line.
 
 ## Evals for any plugin
 

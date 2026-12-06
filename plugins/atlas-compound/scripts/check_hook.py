@@ -6,7 +6,8 @@ Sends one made-up event, a prompt of a session named `atlas-compound-check-<rand
 of yours in it, through scripts/log-hook.sh the way an agent does, looks for its line in the log
 folder, removes the file it made, and prints one line:
 
-    LOGGED (native build: OK | STALE | NONE)   the hook works; which half wrote it follows
+    LOGGED (native build: OK | STALE | NONE)   the hook works; which half wrote it follows, and
+                                               a note when only the native build can log
     NOT LOGGED: <why, and what to do>          it does not
 
 Exits 0 when the line arrived, 1 when it did not.
@@ -75,7 +76,14 @@ def main(argv: list) -> int:
     for path in made:
         logged = logged or session in path.read_text(encoding="utf-8", errors="replace")
         path.unlink()
-    print(f"LOGGED (native build: {native})" if logged else f"NOT LOGGED: {why_not(config, native)}")
+    note = ""
+    if logged and native == "OK":  # the Python half is what logs after a plugin update, until the next build
+        interpreter = cc.read_key("ATLAS_COMPOUND_PYTHON", env=False, path=config)
+        problem = cc.python_problem(interpreter) if interpreter else "none is recorded"
+        if problem:
+            note = (f"; ATLAS_COMPOUND_PYTHON: {problem}, so after a plugin update nothing is logged until the native hook "
+                    "is built again: record a Python 3.13 interpreter (setup's Python step)")
+    print(f"LOGGED (native build: {native}){note}" if logged else f"NOT LOGGED: {why_not(config, native)}")
     return 0 if logged else 1
 
 

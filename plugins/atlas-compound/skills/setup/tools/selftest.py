@@ -496,7 +496,9 @@ def main():
         check((done.returncode, "plugin folder" in done.stderr, run("get", "ATLAS_COMPOUND_DATA").stdout), (1, True, "\n"),
               "a data folder inside a plugin folder is refused although git ignores it (an install copies it)")
         (market / "plugins/alpha/.claude-plugin/plugin.json").unlink()
-        cc.ensure_ignored(market / "beta-plugin" / ".local" / "data")  # no manifest at or above it: not a plugin folder
+        raises(cc.ConfigError, lambda: cc.ensure_ignored(market / "beta-plugin" / ".local" / "data"),
+               "a folder the catalog lists is a plugin folder with no manifest of its own: refused too")
+        cc.ensure_ignored(market / "not-listed" / ".local" / "data")  # no manifest at or above it and not in the catalog
         (market / "plugins/alpha/.antigravity-plugin").mkdir()
         raises(cc.ConfigError, lambda: cc.ensure_ignored(market / "plugins/alpha/.local/deep"), "an Antigravity plugin folder counts too")
         (market / "plugins/alpha/.antigravity-plugin").rmdir()
@@ -557,6 +559,31 @@ def main():
         check((done.returncode, "uv python install 3.13" in done.stderr), (1, True), "none found: say how to install it")
         done = run("find-python", PATH=str(tmp / "empty-path"))
         check((done.returncode, "NO UV" in done.stderr), (1, True), "no uv: say so")
+        # The launcher (python.sh): a recorded interpreter that no longer runs as 3.13 is passed over for uv's
+        # 3.13, with a note; one that does runs the tool and no uv starts. The status line goes through it, so a
+        # uv first on the PATH never sees the status JSON while an interpreter is recorded.
+        launcher = Path(cc.__file__).resolve().parent / "python.sh"
+        which = tmp / "which.py"
+        which.write_text("import sys; print('%d.%d' % sys.version_info[:2])\n")
+        started = tmp / "started.txt"
+        (fake / "uv").write_text(f"#!/bin/sh\necho \"uv $*\" >> {started}\ncat > /dev/null\necho {sys.executable}\n")
+        (fake / "py312").write_text(f"#!/bin/sh\ncase \"$*\" in *version_info*) exit 1 ;; esac\necho py312 >> {started}\necho 3.12\n")
+        launch = lambda *a, stdin="", **more: subprocess.run(["sh", *a], env=dict(env, PATH=f"{fake}:/usr/bin:/bin", **more), input=stdin,
+                                                            capture_output=True, text=True, timeout=60, cwd=tmp)
+        cfg.write_text(f"ATLAS_MACHINE=box-e\nATLAS_COMPOUND_PYTHON={fake / 'py312'}\n")
+        done = launch(str(launcher), str(which))
+        check((done.stdout, "does not run as Python 3.13" in done.stderr, started.read_text().splitlines()),
+              (real_version + "\n", True, ["uv python find --no-config --managed-python 3.13"]),
+              "python.sh: a recorded interpreter that is not 3.13 is passed over for uv's, with a note, and never runs the tool")
+        started.unlink()
+        cfg.write_text(f"ATLAS_MACHINE=box-e\nATLAS_COMPOUND_PYTHON={sys.executable}\n")
+        done = launch(str(launcher), str(which))
+        check((done.stdout, done.stderr, started.exists()), (real_version + "\n", "", False), "python.sh: the recorded 3.13 runs the tool, no uv starts")
+        status = json.dumps({"session_id": "abcd1234-ffff", "context_window": {"context_window_size": 100, "current_usage": {"input_tokens": 5}}})
+        done = launch(str(Path(cc.__file__).resolve().parents[3] / "scripts" / "statusline.sh"), stdin=status)
+        check((done.returncode, done.stdout, started.exists()), (0, "5% context | session abcd1234", False),
+              "statusline.sh: through the launcher, on the recorded interpreter; the uv on the PATH never starts")
+        cfg.write_text("ATLAS_MACHINE=box-e\n")
 
         # The status line: one key of Claude Code's settings, set and removed on request, never another one's.
         claude_dir = tmp / "claude-config"
