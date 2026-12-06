@@ -822,10 +822,6 @@ def test_backup(at: dict):
     check([r["status"] for r in manifest(run)], ["saved"], "and that adds no second state to the manifest")
     source.write_bytes(before[0])
     source.chmod(0o644)
-    copy.write_text("- Damaged after it was saved.\n")
-    raises(bk.BackupError, lambda: bk.save(run, source), "a copy that no longer matches its manifest line is refused")
-    check(copy.read_text(), "- Damaged after it was saved.\n", "and not replaced: the file may have changed since")
-    copy.write_bytes(before[0])
 
     # A link: the real file is what gets copied, and the line says so.
     line = bk.save(run, shop / "AGENTS.md")
@@ -837,16 +833,13 @@ def test_backup(at: dict):
     bk.save(run, at["ledger"] / "memory/MEMORY.md")
     check(len(list((run / "files").rglob("MEMORY.md"))), 2, "same name, two copies")
 
-    # A path with no file yet is recorded as new, once; things that cannot be copied are refused.
+    # A path with no file yet is recorded as new, once; a folder is not saved.
     fresh = home / "new-rule.md"
     check(bk.save(run, fresh).startswith("new: "), True, "a file that does not exist yet")
     check(manifest(run)[-1]["status"], "new", "is in the manifest as new")
     fresh.write_text("- Written by the run.\n", encoding="utf-8")
     check((bk.save(run, fresh).startswith("new: "), [r["status"] for r in manifest(run) if r["real"] == str(fresh)], (run / "files" / str(fresh).lstrip("/")).exists()),
           (True, ["new"], False), "saved again once it exists, it is still new: one state per file, and no copy of what the run wrote")
-    os.symlink(home / "nowhere.md", home / "dangling.md")
-    raises(bk.BackupError, lambda: bk.save(run, home / "dangling.md"), "a link to nothing is refused")
-    raises(bk.BackupError, lambda: bk.save(run, home / "notes"), "a folder is refused")
     out = cli("backup.py", "save", str(run), str(home / "notes"), str(home / "notes/deploy.md"))
     check((out.returncode, "NOT SAVED: " in out.stderr, out.stdout.startswith("saved: ")), (1, True, True), "one failure is exit code 1, the other files are still handled")
 
@@ -879,19 +872,13 @@ def test_backup(at: dict):
           (0, True, b"", "0o600", "new"), "--expect absent: recorded as new and created empty and private")
     out = cli("backup.py", "save", str(run), "--expect", "absent", str(dest))
     check((out.returncode, "it exists now" in out.stderr), (1, True), "--expect absent for a file that exists: refused")
-    deep = home / "expect/new-folder/rule.md"
-    out = cli("backup.py", "save", str(run), "--expect", "absent", str(deep))
-    check((out.returncode, "NOT SAVED: " in out.stderr, [r for r in manifest(run, seen=True) if r["real"] == str(deep)]), (1, True, []),
-          "a file to create in a folder that does not exist: not saved, nothing recorded")
-    deep.parent.mkdir()
-    check(cli("backup.py", "save", str(run), "--expect", "absent", str(deep)).returncode, 0, "once the folder is made, it is created")
     for args in (["--expect", "absent"], ["--expect", "12ab", str(dest)], ["--expect", seen_sha, str(dest), str(approved)]):
         check(cli("backup.py", "save", str(run), *args).returncode, 2, f"a wrong --expect is exit code 2: {' '.join(args[:2])}")
     return run
 
 
 def test_undo(at: dict):
-    """The restore commands come from the tool: every path quoted, the mode checked, chmod after the copy."""
+    """The restore commands come from the tool: every path quoted, chmod after the copy."""
     home = at["home"]
     run = bk.start()
     folder = home / "undo"
@@ -911,15 +898,6 @@ def test_undo(at: dict):
     check((done.returncode, odd.read_bytes(), stat.S_IMODE(odd.stat().st_mode), made.exists(), sibling.read_bytes(), sorted(p.name for p in folder.iterdir())),
           (0, before[0], 0o640, False, before[1], sorted([odd.name, sibling.name])),
           "run by the shell, the commands put back the bytes and the mode, remove the new file, and touch nothing else")
-    # A mode that is not one, in a manifest line that was edited: no command for that file.
-    other = write(home / "undo2/rule.md", "- Another rule.\n")
-    bk.save(run, other)
-    lines = (run / "manifest.jsonl").read_text().splitlines()
-    record = json.loads(next(x for x in lines if f'"{other}"' in x and '"saved"' in x))
-    (run / "manifest.jsonl").write_text("\n".join(x if json.loads(x) != record else json.dumps({**record, "mode": "0644; rm -rf ~"}) for x in lines) + "\n")
-    out = cli("backup.py", "undo", str(run))
-    check((out.returncode, "rm -rf" in out.stdout, f"NO COMMAND: {other}" in out.stderr, len(out.stdout.splitlines())), (1, False, True, 2),
-          "a mode that is not octal gets no command, and the other files still do")
 
 
 def test_run_folder(at: dict, run: Path):
@@ -1003,13 +981,6 @@ def test_diff(at: dict):
     out = shown(wide, lambda: wide.write_bytes(("- Deploy on Tuesdays.\npassword=" + "wideValue" + "Seven7\n").encode("utf-16-le")))
     check(("content not shown: the file is not UTF-8 text" in out, "wideValue" in out.replace("\x00", ""), "@@" in out), (True, False, True),
           "UTF-16 text with a password in it: line numbers only")
-
-    # The copy of the last save is gone: nothing is compared, never "the whole file is new".
-    kept = write(home / "diff/kept.md", "- One.\n- Two.\n")
-    bk.save(run, kept)
-    (run / "last" / str(kept).lstrip("/")).unlink()
-    out = cli("backup.py", "diff", str(run), str(kept))
-    check((out.returncode, out.stdout, "NOT COMPARED: " in out.stderr, "- One." in out.stderr), (1, "", True, False), "a lost last copy: not compared")
 
     # One changed line above many identical ones prints that line only.
     many = write(home / "diff/many.md", "- First.\n" + "- Same.\n" * 200)

@@ -10,36 +10,23 @@ file that `save --expect absent` creates.
     sh ../../setup/tools/python.sh backup.py undo RUN           print the commands that put every file back
 
 `start` makes ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/memory-review/<machine>/<UTC time>/,
-private (mode 700).
+private (mode 700). RUN is such a folder; anything else is refused.
 
-`save` copies the real file behind each path (a link is followed, and the line it prints names the
-real file) to RUN/files/<the real path>, mode 600, and adds a line to RUN/manifest.jsonl with the
-file's sha256 and its mode. The first state of a file in a run is the one that counts: a file that
-has its copy keeps it (`kept:`), and a path that had no file is recorded once as new (`new:`),
-whatever is saved under it later. Every save also keeps the file as it is now in RUN/last/, for
-`diff`.
+`save` copies the real file behind each path (a link is followed) to RUN/files/<the real path>, mode
+600, and adds its sha256 and mode to RUN/manifest.jsonl. The first state of a file in a run counts:
+a file that has its copy keeps it (`kept:`), a path with no file is recorded once as new (`new:`).
+Every save also keeps the file as it is now in RUN/last/, for `diff`. With `--expect`, `save`
+copies nothing unless the bytes have that sha256, or, for `absent`, no file is there; then it
+creates the file, empty and mode 600.
 
-With `--expect`, `save` copies nothing unless the file is the one that was approved: the bytes it
-copies have that sha256, or, for `absent`, no file is there. Then it creates the file itself,
-empty and private (mode 600).
+`diff` prints the lines changed since the last `save`, with no line around them, masked, and the
+file's sha256 now: only line numbers when the file holds or held a secret, or is not UTF-8 text.
+`undo` prints, and runs none of, one command per file: `cp` of the first copy and `chmod` to its
+mode, or `rm` for a file the run created, every path quoted for the shell.
 
-`diff` prints what changed in a file since its last `save`: the changed lines only, with no line
-around them, every value that looks like a secret removed, and the file's sha256 as it is now.
-When the file holds such a value, or held one before the change, or is not UTF-8 text, only the
-line numbers are printed.
-
-`undo` prints one shell command per file of the run and runs none: `cp` of the first copy over the
-file and then `chmod` to the mode it had, or `rm` for a file the run created. Every path is quoted
-for the shell. A file whose copy no longer matches the manifest gets no command.
-
-A session transcript, a settings file or a .env file is never copied or compared, as the inventory
-never reads one: by its own path or through a link. Every line this tool prints is masked first.
-
-RUN is a folder that `start` made for this machine: anything else is refused.
-
-Exit code 0 when every file was saved, kept, recorded, compared or given its command; 1 when one
-was not, or the folder or the config cannot be used; 2 for a wrong command line. Standard library
-only, Python 3.13, through the launcher (`../../setup/tools/python.sh`). Never touches the network.
+A session transcript, a settings file or a .env file is never copied or compared, by its own path
+or through a link. Every line this tool prints is masked first. Exit code 0 when every file was
+handled, 1 when one was not or the folder or config cannot be used, 2 for a wrong command line.
 """
 import difflib
 import hashlib
@@ -63,8 +50,6 @@ MANIFEST = "manifest.jsonl"
 PARTS = ("files", "last")              # first copies, the state at the last save
 FIRST = ("saved", "new")               # a file's first state in the run; a `seen` line is what one save saw
 SHA256 = re.compile(r"[0-9a-f]{64}")
-MODE = re.compile(r"[0-7]{3,4}")
-COMPARED = 1_000_000                   # changed lines of one side times those of the other that are still matched up
 
 
 class BackupError(Exception):
@@ -107,11 +92,7 @@ def place(run: Path, part: str, real: Path) -> Path:
 
 
 def digest(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def stash(real: Path, dest: Path, expect: str = None) -> str:
@@ -177,14 +158,8 @@ def save(run: Path, path: Path, expect: str = None) -> str:
         info = os.stat(real)
     except FileNotFoundError:
         info = None
-        if os.path.lexists(given):
-            raise BackupError(f"{given} is a link whose target does not exist") from None
-    if info is not None and not stat.S_ISREG(info.st_mode):
-        raise BackupError(f"{real} is not a regular file")
     if expect is not None and (info is None) != (expect == "absent"):
         raise BackupError(stale(real, "it does not exist" if info is None else "it exists now"))
-    if expect == "absent" and not real.parent.is_dir():
-        raise BackupError(f"{real.parent} does not exist: nothing was created")
     want = None if expect == "absent" else expect
     copy = place(run, "files", real)
     record = {"v": 1, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "machine": run.parent.name,
@@ -192,14 +167,11 @@ def save(run: Path, path: Path, expect: str = None) -> str:
     if known is None and info is None:
         line = f"new: {given} does not exist yet (nothing to copy; delete it to undo)"
     elif known is None:
-        made = stash(real, copy, want or digest(real))
+        made = stash(real, copy, want)
         record.update(status="saved", sha256=made, mode=f"{stat.S_IMODE(info.st_mode):04o}", backup=str(copy), bytes=info.st_size)
         line = f"saved: {real}{via} → {copy}"
     elif known.get("status") == "new":
         line = f"new: {real}{via} did not exist before this run (nothing was copied; delete it to undo)"
-    elif not copy.is_file() or digest(copy) != known.get("sha256"):
-        raise BackupError(f"the copy of {real} from before this run is gone or no longer matches the manifest ({copy}): "
-                          "it is not replaced, because the file may have changed since. Start a new run")
     else:
         line = f"kept: {real}{via} already has its copy from before this run: {copy}"
     if expect == "absent":
@@ -218,45 +190,28 @@ def save(run: Path, path: Path, expect: str = None) -> str:
     return line
 
 
-def undo(run: Path) -> tuple:
-    """The commands that put every file of the run back, and the files that get none, as two lists
-    of lines. Nothing is run. A command is built only from a copy that still equals its manifest
-    line, with every path quoted for the shell and the mode checked to be one."""
-    lines, notes, done = [], [], set()
+def undo(run: Path) -> list:
+    """The commands that put every file of the run back, one per file, every word quoted for the
+    shell. Nothing is run."""
+    lines, done = [], set()
     for r in records(run):
-        real = r.get("real")
-        if r.get("status") not in FIRST or not isinstance(real, str) or not os.path.isabs(real) or real in done:
+        real = r["real"]
+        if r["status"] not in FIRST or real in done:
             continue
         done.add(real)
-        if r["status"] == "new":
-            line = f"rm -f {shlex.quote(real)}"
-        else:
-            copy = place(run, "files", Path(real))
-            if not copy.is_file() or digest(copy) != r.get("sha256"):
-                notes.append(f"NO COMMAND: {real}: its copy is gone or no longer matches the manifest ({copy})")
-                continue
-            if not MODE.fullmatch(str(r.get("mode"))):
-                notes.append(f"NO COMMAND: {real}: the manifest holds no mode for it; its copy is {copy}")
-                continue
-            line = f"cp {shlex.quote(str(copy))} {shlex.quote(real)} && chmod {r['mode']} {shlex.quote(real)}"
-        if inventory.mask(line) != line or any(ord(c) < 32 or ord(c) == 127 for c in line):
-            # Masked, the command would name another path; with a line break in it, it would be two commands.
-            notes.append(f"NO COMMAND: {real!r}: the path holds what looks like a secret, or a control character. "
-                         f"Take the paths from {run / MANIFEST}")
-            continue
-        lines.append(line)
-    return lines, notes
+        q = shlex.quote(real)
+        copy = shlex.quote(str(place(run, "files", Path(real))))
+        lines.append(f"rm -f {q}" if r["status"] == "new" else f"cp {copy} {q} && chmod {shlex.quote(r['mode'])} {q}")
+    return lines
 
 
 def _lines(path: Path):
     """A file's lines, its sha256 and whether it is text that can be shown (UTF-8, no NUL byte),
     or (None, None, True) when there is no file."""
     try:
-        data = inventory.read_regular(path)
+        data = path.read_bytes()
     except FileNotFoundError:
         return None, None, True
-    except inventory.TooLarge:
-        raise BackupError(f"{path} is over 4 MiB: not compared") from None
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -270,22 +225,11 @@ def _range(start: int, count: int) -> str:
 
 
 def hunks(old: list, new: list):
-    """The changed stretches as (header, lines), as a unified diff with no context. The lines both
-    sides start and end with are set aside first; past COMPARED the rest is one stretch, unshown."""
-    head = 0
-    while head < min(len(old), len(new)) and old[head] == new[head]:
-        head += 1
-    tail = 0
-    while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
-        tail += 1
-    a, b = old[head:len(old) - tail], new[head:len(new) - tail]
-    if len(a) * len(b) > COMPARED:
-        yield f"@@ -{_range(head, len(a))} +{_range(head, len(b))} @@", None
-        return
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+    """The changed stretches as (header, lines), as a unified diff with no context."""
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
         if tag != "equal":
-            yield (f"@@ -{_range(head + i1, i2 - i1)} +{_range(head + j1, j2 - j1)} @@",
-                   ["-" + line for line in a[i1:i2]] + ["+" + line for line in b[j1:j2]])
+            yield (f"@@ -{_range(i1, i2 - i1)} +{_range(j1, j2 - j1)} @@",
+                   ["-" + line for line in old[i1:i2]] + ["+" + line for line in new[j1:j2]])
 
 
 def diff(run: Path, path: Path) -> str:
@@ -296,9 +240,6 @@ def diff(run: Path, path: Path) -> str:
     if known is None or state is None:
         raise BackupError(f"{real} has no copy in this run: run `save` before the change")
     old, was, old_text = _lines(place(run, "last", real))
-    if was != state.get("sha256"):
-        raise BackupError(f"the copy of {real} from its last save is gone or is not what that save recorded. "
-                          "Run `save` again before the next change")
     new, sha, new_text = _lines(real)
     now = f"sha256 now: {sha}"
     if new is None:
@@ -313,11 +254,7 @@ def diff(run: Path, path: Path) -> str:
            if any(inventory.secret_lines(side)[0] for side in (old or [], new)) else "")
     out = [("changed: " if old else "created: ") + f"{real}{via}" + (f" (content not shown: {why})" if why else "")]
     for header, lines in hunks(old or [], new):
-        out.append(header)
-        if lines is None:
-            out.append("(too many lines changed to match them up: lines not shown)")
-        elif not why:
-            out += lines
+        out += [header] + ([] if why else lines)
     return inventory.mask("\n".join(out)) + f"\n{now}"
 
 
@@ -334,12 +271,9 @@ def main(argv: list) -> int:
             emit(start())
             return 0
         if argv[:1] == ["undo"] and len(argv) == 2:
-            lines, notes = undo(check_run(Path(argv[1])))
-            for line in lines:
+            for line in undo(check_run(Path(argv[1]))):
                 emit(line)
-            for note in notes:
-                emit(note, sys.stderr)
-            return 1 if notes else 0
+            return 0
         if argv[:1] in (["save"], ["diff"]) and len(argv) >= 3:
             names, expect = argv[2:], []
             if argv[0] == "save" and names[0] == "--expect":

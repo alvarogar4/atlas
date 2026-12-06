@@ -131,7 +131,7 @@ Check next session: {what to verify}
   sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/tools/backup.py" undo "{RUN_DIR}"
   ```
 
-  It runs nothing. It prints one line per file: the copy over the file and then its mode back, or the removal of a file the run created, every path quoted for the shell. Relay those lines as they are, and never write a restore command of your own. A `NO COMMAND:` line names a file whose copy or mode cannot be trusted: pass it on. Say that the copies hold the files as they were, so they deserve the same care, and that the user decides when to delete the folder.
+  It runs nothing. It prints one line per file: the copy over the file and then its mode back, or the removal of a file the run created, every path quoted for the shell. Relay those lines as they are, and never write a restore command of your own. Say that the copies hold the files as they were, so they deserve the same care, and that the user decides when to delete the folder.
 - **Check next session**: name what proves the change worked. A promoted rule loads where it should (in a new session, ask what the agent knows about the topic). `MEMORY.md` is under its limit (run the inventory). A rules file is reached from the row that points at it.
 - Files in a git repository that you changed and did not commit: list them.
 
@@ -158,5 +158,5 @@ Without transcripts, the same question has two cheaper answers, and both are par
 - **A file could not be read, is not a regular file, or was refused**: the inventory says so. Tell the user, skip it, and list it in the report.
 - **`uv` is not installed**: stop and say that the tools need it. Do not start the tools another way.
 - **The backup folder is refused** (it is not a run folder that `start` made on this machine, or the config file cannot be read): show the message and make no change until the user fixes it.
-- **`NOT COMPARED:`** from `backup.py diff`: the file has no copy in this run, the copy of its last save is gone or was changed, or the file cannot be read. Say so, and do not show the change another way. Save the file again before its next change.
+- **`NOT COMPARED:`** from `backup.py diff`: the file has no copy in this run, or it cannot be read. Say so, and do not show the change another way. Save the file again before its next change.
 - **The user stops in the middle**: report what was applied so far and where the copies are.
