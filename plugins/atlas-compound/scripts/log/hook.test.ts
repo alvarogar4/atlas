@@ -6,13 +6,13 @@
 // real config, the real home and the network are never touched. Every id, path and name is invented.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { readKey } from "./hook";
 import { instructions } from "./instructions";
-import { makeBrain, shellEvents } from "./lookup";
+import { headerExit, makeBrain, shellEvents, toolEvents } from "./lookup";
 import { agentOf, build, chars, COMMAND_MAX, encode, ID_MAX, ident, LINE_MAX, LOOKUPS, number, PATH_MAX, place, stem, TEXT_MAX, toolClass } from "./record";
 import { keep, MARK, redact, rules, SCAN } from "./redact";
 
@@ -36,8 +36,10 @@ const REAL = { user: userInfo().username, home: userInfo().homedir.replace(/\/+$
 const REAL_NAMES = [REAL.home, `/${REAL.user}/`, REAL.host].filter((name) => name.replaceAll("/", "").length >= 3);
 
 const made: string[] = [];
+// A scratch folder named in lower case and digits: a name with both cases could read as a token.
 function fresh(name = "t"): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), `log-hook-${name}-`)));
+  const folder = join(realpathSync(tmpdir()), `log-hook-${name}-${randomBytes(4).toString("hex")}`);
+  mkdirSync(folder, { mode: 0o700 });
   made.push(folder);
   return folder;
 }
@@ -744,6 +746,44 @@ describe("record", () => {
     }
   });
 
+  test("a part that cannot be read leaves the event logged without it", () => {
+    const folder = fresh("unread");
+    const file = write(join(folder, "plain.txt"), "x");
+    const end = build({ hook_event_name: "SessionEnd", session_id: "s", transcript_path: join(file, "t.jsonl") }, "box-a") as Json;
+    const start = build({ hook_event_name: "SessionStart", session_id: "s", cwd: join(file, "w") }, "box-a") as Json;
+    const long = build({ hook_event_name: "UserPromptSubmit", session_id: "s", cwd: join(folder, "a".repeat(256)), prompt: "hello" }, "box-a") as Json;
+    expect([end.event, start.event, long.prompt]).toEqual(["session_end", "session_start", "hello"]);
+  });
+
+  test("a name an event sends is never one of Object's own", () => {
+    expect(build({ hook_event_name: "constructor", session_id: "s" }, "box-a")).toBeUndefined();
+    expect([tool({ tool_name: "constructor", tool_input: { item: "abc" } })].map((r) => [r.tool_class, r.args])).toEqual([["other", { keys: { item: 3 } }]]);
+    const agy = build({ conversationId: "c", hookEventName: "PostToolUse", toolCall: { name: "x", args: { constructor: "abc" } } }, "box-a") as Json;
+    expect(agy.args).toEqual({ keys: { constructor: 3 } });
+  });
+
+  test("grok: an empty value counts as absent, as Python reads it", () => {
+    const said = build({ hookEventName: "UserPromptSubmit", sessionId: "s", prompt: "x", subagentType: [] }, "box-a") as Json;
+    expect([said.agent, said.in_subagent]).toEqual(["grok", undefined]);
+  });
+
+  test("lengths and windows count characters, not UTF-16 units", () => {
+    const smiles = "😀".repeat(2049);
+    expect([keep(smiles, 500), tool({ hook_event_name: "UserPromptSubmit", prompt: smiles }).prompt_chars]).toEqual([`${"😀".repeat(499)}…`, 2049]);
+    expect(headerExit(`Exit code: 7\n${"😀".repeat(192)}\nOutput:\n`)).toBe(7);
+    expect(stem("a😀b").startsWith("a-b-")).toBe(true);
+    const brain = fresh("window");
+    write(join(brain, "note.md"), "x");
+    expect(shellEvents(`echo ${smiles}; cat note.md`, brain, makeBrain(brain, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["note.md"] }]);
+  });
+
+  test("the repository's name is read from the folder as the log holds it", () => {
+    const checkout = join(fresh("masked"), "AbCdEfGh12345678ijklMNOP", "work");
+    mkdirSync(join(checkout, ".git"), { recursive: true });
+    const r = tool({ cwd: checkout, tool_name: "LS" });
+    expect([String(r.cwd).includes(MARK), r.repo]).toEqual([true, basename(String(r.cwd))]);
+  });
+
   test("file names: an id that is no plain file name gets its start and a hash", () => {
     const [a, b] = [`${"z".repeat(64)}-one`, `${"z".repeat(64)}-two`];
     expect([ident(a), stem(a) !== stem(b), stem(a).length <= STEM_MAX]).toEqual([a, true, true]);
@@ -1088,6 +1128,21 @@ describe("lookups", () => {
     box.direct(shell(`grep -rn 'ACME-4821' ${brain}`));
     expect(records(box.data)[0].lookup).toBeUndefined();
   }, 30_000);
+
+  test("an empty tool_input falls back to toolInput, as Python reads it", () => {
+    const event = { tool_name: "hashline_grep", tool_input: {}, toolInput: { pattern: "acme", path: brain }, cwd: away };
+    expect(toolEvents(event, makeBrain(brain, "", ""), "search")).toEqual([{ kind: "grep", tool: "hashline_grep", query: "acme" }]);
+  });
+
+  test("a read through a link, then `..`, is the note the link leads to", () => {
+    const notes = join(fresh("linked"), "brain");
+    write(join(notes, "archive", "note.md"), "a");
+    write(join(notes, "note.md"), "b");
+    mkdirSync(join(notes, "archive", "inner"));
+    symlinkSync(join(notes, "archive", "inner"), join(notes, "alias"));
+    const read = { tool_name: "Read", tool_input: { file_path: `${notes}/alias/../note.md` }, cwd: away };
+    expect(toolEvents(read, makeBrain(notes, "", ""), "read")).toEqual([{ kind: "read", tool: "Read", paths: ["archive/note.md"] }]);
+  });
 });
 
 test("caps hold and no line is over the cap, whatever the event carries", () => {
@@ -1273,6 +1328,14 @@ describe("machine", () => {
     expect([files(bad.data), readFileSync(idFile(bad), "utf8"), files(named.data)]).toEqual([[], "Not A Tag!\n", []]);
   }, 30_000);
 
+  test("a machine-id that cannot be written whole is not kept, nor its temporary file", () => {
+    const box = new Box({ machine: null });
+    const done = spawnSync("/bin/sh", ["-c", 'trap "" XFSZ; ulimit -f 0; exec "$0" --no-env-file --no-install "$1" "$2"', BUN, HOOK, box.cfg], {
+      input: JSON.stringify(event), env: { ...box.env(), BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, cwd: "/", timeout: 30_000,
+    });
+    expect([done.status, files(join(box.state, "atlas", "compound")), files(box.data)]).toEqual([0, [], []]);
+  }, 30_000);
+
   test("the tag is in every record and every path, so two machines' trees never collide", () => {
     const trees: string[][] = [];
     for (const machine of ["laptop", "server"]) {
@@ -1285,6 +1348,15 @@ describe("machine", () => {
     expect(trees[0].filter((p) => trees[1].includes(p))).toEqual([]);
   }, 60_000);
 });
+
+test("a data folder that is a link to a folder not made yet gets the folder made", () => {
+  const box = new Box();
+  const target = join(box.root, "target");
+  symlinkSync(target, join(box.root, "link"));
+  box.config(`ATLAS_COMPOUND_DATA=${join(box.root, "link")}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_LOG=1\n`);
+  box.direct({ hook_event_name: "UserPromptSubmit", session_id: "d", cwd: "/w", prompt: "hi" });
+  expect(records(target).map((r) => r.prompt)).toEqual(["hi"]);
+}, 30_000);
 
 test("instruction files: kind, path, size and hash, never a word of them", () => {
   const tmp = fresh("instr");

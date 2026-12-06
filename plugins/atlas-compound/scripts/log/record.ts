@@ -8,11 +8,11 @@
 // file content, the text of an edit, an environment value, anything from a transcript but a model id
 // and token counts. A tool it does not know gets its input's key names and string lengths.
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, lstatSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { instructions } from "./instructions";
-import { type Brain, expandUser, headerExit, home, lineCount, type Lookup, outcome as lookupOutcome, QUERY_MAX, shellJoin, toolEvents } from "./lookup";
-import { keep, SCAN } from "./redact";
+import { type Brain, expandUser, headerExit, home, lineCount, type Lookup, outcome as lookupOutcome, QUERY_MAX, shellJoin, statOf, toolEvents, truthy } from "./lookup";
+import { head, keep, SCAN } from "./redact";
 
 export const LINE_MAX = 16384; // bytes of one record, its newline included
 export const COMMAND_MAX = 2000; // every cap counts the mark of a cut
@@ -72,14 +72,16 @@ function pick(data: Json, ...names: string[]): Value {
   return undefined;
 }
 
-// The first `n` characters (code points) of a string.
-function head(text: string, n: number): string {
-  let i = 0;
-  for (let count = 0; i < text.length && count < n; count++) {
-    const c = text.charCodeAt(i);
-    i += c >= 0xd800 && c < 0xdc00 && i + 1 < text.length ? 2 : 1;
+// A table's entry for a name an event sent; never one Object has itself, such as `constructor`.
+const own = <T>(table: Record<string, T>, name: string): T | undefined => (Object.hasOwn(table, name) ? table[name] : undefined);
+
+// What a part of the record found, or undefined when reading it failed: the event is logged without it.
+function safely<T>(part: () => T): T | undefined {
+  try {
+    return part();
+  } catch {
+    return undefined;
   }
-  return text.slice(0, i);
 }
 
 // Characters (code points) of a string.
@@ -115,7 +117,7 @@ export function place(path: Value, limit = PATH_MAX): string | undefined {
 // STEM_MAX characters, else its start and a hash of all of it, so two ids never share a file.
 export function stem(session: string): string {
   if (STEM.test(session)) return session;
-  const start = session.replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, STEM_MAX - 9).replace(/^[.-]+/, "") || "x";
+  const start = session.replace(/[^A-Za-z0-9_.-]/gu, "-").slice(0, STEM_MAX - 9).replace(/^[.-]+/, "") || "x";
   return `${start}-${createHash("sha256").update(session).digest("hex").slice(0, 8)}`;
 }
 
@@ -144,7 +146,7 @@ function agyArgs(data: Json): Json {
   for (const [name, value] of Object.entries(data)) {
     if (name === "ReplacementChunks" && Array.isArray(value)) {
       args.edits = value.map((c: Value) => (isObject(c) ? { old_string: c.TargetContent, new_string: c.ReplacementContent } : c));
-    } else args[AGY_KEYS[name] ?? name] = value;
+    } else args[own(AGY_KEYS, name) ?? name] = value;
   }
   return args;
 }
@@ -152,7 +154,7 @@ function agyArgs(data: Json): Json {
 // An Antigravity payload in the shape of the other harnesses, or undefined for an event not kept.
 function antigravityEvent(event: Json): Json | undefined {
   const name = event.hookEventName;
-  const hook = typeof name === "string" ? AGY_EVENTS[name.replaceAll("_", "").toLowerCase()] : undefined;
+  const hook = typeof name === "string" ? own(AGY_EVENTS, name.replaceAll("_", "").toLowerCase()) : undefined;
   if (!hook) return undefined;
   const out: Json = { hook_event_name: hook, session_id: event.conversationId, cwd: event.cwd, model: event.modelName, transcript_path: event.transcriptPath };
   const root = event.rootConversationId;
@@ -188,15 +190,14 @@ function repoOf(cwd: Value): string | undefined {
   let folder = normalize(cwd);
   for (let level = 0; level < 64; level++) {
     const marker = join(folder, ".git");
-    const info = lstatSync(marker, { throwIfNoEntry: false });
+    const info = statOf(marker, true);
     if (info) {
       if (info.isFile()) {
         const pointer = readStart(marker, 4096).toString("utf8");
         const main = /^gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]/.exec(pointer);
         if (main) folder = main[1].replace(/[/\\]+$/, "");
       }
-      const mine = home().replace(/\/+$/, "");
-      return keep(folder === mine ? "~" : basename(folder), ID_MAX) || undefined;
+      return keep(basename(place(folder) ?? ""), ID_MAX) || undefined; // the name as the folder is logged
     }
     const parent = dirname(folder);
     if (parent === folder) return undefined;
@@ -222,7 +223,7 @@ function readStart(path: string, limit: number): Buffer {
 // --- what a tool call was about: a summary by allowlist, never the input ---------------------
 
 export function toolClass(tool: string, agent: string): string {
-  const known = CLASSES[tool.toLowerCase()];
+  const known = own(CLASSES, tool.toLowerCase());
   if (known) return known;
   return tool.startsWith("mcp__") || (agent === "grok" && tool.includes("__")) ? "mcp" : "other";
 }
@@ -315,7 +316,7 @@ function outcome(event: Json, agent: string, failed: boolean, kind: string): Jso
     const error = pick(event, "error", "toolError");
     if (typeof error === "string" && error) Object.assign(facts, { error: keep(error, TEXT_MAX), error_chars: chars(error) });
     if (typeof error === "string" && kind === "shell") {
-      const first = error.slice(0, SCAN + 1).split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/, 1)[0].trim();
+      const first = head(error, SCAN + 1).split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/, 1)[0].trim();
       const code = error ? /^Exit code:? (\d{1,9})$/.exec(first) : null;
       if (code) facts.exit = Number(code[1]);
     }
@@ -342,7 +343,7 @@ function outcome(event: Json, agent: string, failed: boolean, kind: string): Jso
 function tailLines(path: Value, limit = TAIL, entire = false): Buffer[] {
   if (typeof path !== "string") return [];
   const file = expandUser(path);
-  if (!file.startsWith("/") || !(statSync(file, { throwIfNoEntry: false })?.isFile() ?? false)) return [];
+  if (!file.startsWith("/") || !(statOf(file)?.isFile() ?? false)) return [];
   let data: Buffer;
   let start: number;
   try {
@@ -475,7 +476,7 @@ function toolRecord(event: Json, agent: string, failed: boolean, brain: (() => B
   if (kind === "agent") {
     const result = asObject(response);
     Object.assign(fields, {
-      subagent_type: ident(pick(data, "subagent_type") || pick(result, "subagent_type", "agentType")),
+      subagent_type: ident([pick(data, "subagent_type"), pick(result, "subagent_type", "agentType")].find(truthy)),
       sub_id: ident(pick(result, "agentId", "subagent_id")),
       sub_model: ident(result.resolvedModel),
       sub_tokens: whole(result.totalTokens),
@@ -518,21 +519,21 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
   const event = agent === "antigravity" ? antigravityEvent(input) : input;
   if (!event) return undefined;
   const name = pick(event, "hook_event_name", "hookEventName");
-  const kind = typeof name === "string" ? EVENTS[name.replaceAll("_", "").toLowerCase()] : undefined;
+  const kind = typeof name === "string" ? own(EVENTS, name.replaceAll("_", "").toLowerCase()) : undefined;
   if (!kind || typeof name !== "string") return undefined;
   const cwd = event.cwd;
   const record: Json = {
     v: 1, ts: new Date(now).toISOString(), machine, agent, session: ident(pick(event, "session_id", "sessionId")) ?? "unknown",
-    event: kind, cwd: place(cwd) ?? null, repo: repoOf(cwd) ?? null,
+    event: kind, cwd: place(cwd) ?? null, repo: safely(() => repoOf(cwd)) ?? null,
   };
   const fields: Json = {};
   if (kind === "session_start") {
     Object.assign(fields, { source: ident(event.source), model: ident(event.model) });
-    const listed = instructions(agent, cwd, home());
-    fields.instructions = listed.length ? listed : undefined;
+    const listed = safely(() => instructions(agent, cwd, home()));
+    fields.instructions = listed?.length ? listed : undefined;
   } else if (kind === "session_end" || kind === "turn_end") {
     Object.assign(fields, { reason: ident(event.reason), model: ident(event.model) });
-    const facts = transcriptFacts(pick(event, "transcript_path", "transcriptPath"), agent);
+    const facts = safely(() => transcriptFacts(pick(event, "transcript_path", "transcriptPath"), agent)) ?? {};
     for (const [key, value] of Object.entries(facts)) if (fields[key] === undefined) fields[key] = value;
   } else if (kind === "prompt") {
     if (typeof event.prompt === "string") {
@@ -544,13 +545,13 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
     fields.model = ident(event.model);
   } else {
     Object.assign(fields, { agent_id: ident(pick(event, "agent_id", "subagentId")), agent_type: ident(pick(event, "agent_type", "subagentType")) });
-    if (kind === "subagent_stop") fields.model = transcriptFacts(event.agent_transcript_path, agent).model;
+    if (kind === "subagent_stop") fields.model = safely(() => transcriptFacts(event.agent_transcript_path, agent))?.model;
   }
   // An event from inside a subagent. Claude Code runs a subagent in its parent's session and marks
   // its calls with agent_id; Grok gives it a session of its own and marks every event with subagentType.
   const inside =
     agent === "grok"
-      ? event.subagentType && kind !== "subagent_start" ? record.session : undefined
+      ? truthy(event.subagentType) && kind !== "subagent_start" ? record.session : undefined
       : kind !== "subagent_start" && kind !== "subagent_stop" ? ident(event.agent_id) : undefined;
   if (inside) Object.assign(fields, { in_subagent: true, agent_id: inside });
   if (fields.agent_type === undefined) fields.agent_type = ident(pick(event, "agent_type", "subagentType"));

@@ -2,8 +2,9 @@
 // ATLAS_BRAIN_PATH names). One item per search or read: kind (qmd_query, qmd_search, grep, obsidian,
 // read), the tool, the query or pattern, brain-relative paths. A path is kept only when it resolves
 // inside the brain. The tool's output never goes in.
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { head } from "./redact";
 
 export const QUERY_MAX = 300; // characters kept of a search phrase, the mark of a cut included
 const SCAN = 4096; // characters of a command line the parser reads
@@ -28,19 +29,40 @@ export function expandUser(path: string): string {
   return path === "~" || path.startsWith("~/") ? home() + path.slice(1) : path;
 }
 
-// os.path.realpath: links resolved as far as the path exists, the rest appended.
-export function realpath(path: string): string {
-  const full = resolve(path);
+// A file's details, or undefined when it cannot be read for any reason (os.stat raising OSError).
+export function statOf(path: string, link = false): Stats | undefined {
   try {
-    return realpathSync(full);
+    return (link ? lstatSync : statSync)(path, { throwIfNoEntry: false });
   } catch {
-    const parent = dirname(full);
-    return parent === full ? full : join(realpath(parent), basename(full));
+    return undefined;
   }
 }
 
-const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
-const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+// A value Python reads as true: an empty list or object is false too.
+export const truthy = (value: unknown) => (typeof value === "object" && value !== null ? Object.keys(value).length > 0 : Boolean(value));
+
+// os.path.join: `path` after `base`, nothing normalized, so a link is followed before a `..` after it.
+const glue = (base: string, path: string) => (path.startsWith("/") ? path : `${base}/${path}`);
+
+// os.path.realpath: links followed as the system does (a link before the `..` after it) as far as
+// the path exists; past that, a link to a path not made yet is followed too, the rest appended.
+export function realpath(path: string, depth = 0): string {
+  try {
+    return realpathSync.native(path);
+  } catch {}
+  const full = resolve(path);
+  const parent = dirname(full);
+  if (parent === full) return full;
+  const here = join(realpath(parent, depth), basename(full));
+  let link: string | undefined;
+  try {
+    link = readlinkSync(here);
+  } catch {}
+  return link !== undefined && depth < 40 ? realpath(resolve(dirname(here), link), depth + 1) : here;
+}
+
+const isFile = (path: string) => statOf(path)?.isFile() ?? false;
+const isDir = (path: string) => statOf(path)?.isDirectory() ?? false;
 const inside = (path: string, root: string) => path.startsWith(root + sep);
 
 export function makeBrain(path: string, qmd: string, obsidian: string): Brain {
@@ -61,13 +83,13 @@ function rel(brain: Brain, path: string, cwd: string, guess = true): string | un
     // QMD's own name for a note, qmd://<collection>/<path>: the brain's when that path is a file in it.
     const rest = path.slice(6);
     const at = rest.indexOf("/");
-    const full = realpath(join(brain.root, at < 0 ? "" : rest.slice(at + 1)));
+    const full = realpath(glue(brain.root, at < 0 ? "" : rest.slice(at + 1)));
     return inside(full, brain.root) && isFile(full) ? relative(brain.root, full) : undefined;
   }
-  const full = realpath(resolve(cwd, expandUser(path)));
+  const full = realpath(glue(cwd, expandUser(path)));
   if (full === brain.root || inside(full, brain.root)) return relative(brain.root, full) || ".";
-  if (guess && path && !path.startsWith("/") && !path.startsWith("~") && !path.startsWith("..") && !existsSync(join(cwd, path))) {
-    const there = realpath(join(brain.root, path));
+  if (guess && path && !path.startsWith("/") && !path.startsWith("~") && !path.startsWith("..") && !existsSync(glue(cwd, path))) {
+    const there = realpath(glue(brain.root, path));
     if (inside(there, brain.root) && existsSync(there)) return relative(brain.root, there);
   }
   return undefined;
@@ -79,10 +101,8 @@ function rel(brain: Brain, path: string, cwd: string, guess = true): string | un
 // comment; & and | next to < or > belong to the redirection; $'..' reads like '..' with \' for a
 // quote. An unclosed quote or a final backslash throws, unless `partial`: then the tokens before it.
 export function lex(command: string, partial = false): Token[] {
-  if (command.length > SCAN) {
-    command = command.slice(0, SCAN);
-    command = command.slice(0, command.lastIndexOf(" ") + 1);
-  }
+  const start = head(command, SCAN);
+  if (start.length < command.length) command = start.slice(0, start.lastIndexOf(" ") + 1);
   const found: Token[] = [];
   const n = command.length;
   let word: string[] = [];
@@ -332,26 +352,27 @@ const record = (value: unknown): Json | undefined =>
 
 // The lookups of one tool call. `kind` is the tool's class in the log (shell, read or search).
 export function toolEvents(event: Json, brain: Brain, kind: string): Lookup[] {
-  const name = String(event.tool_name || event.toolName || "");
-  const data = record(event.tool_input || event.toolInput || {});
+  const or = (...values: unknown[]) => values.find(truthy) ?? values.at(-1); // Python's `a or b`
+  const name = String(or(event.tool_name, event.toolName, ""));
+  const data = record(or(event.tool_input, event.toolInput, {}));
   let cwd = typeof event.cwd === "string" && event.cwd ? event.cwd : "/";
   if (!data) return [];
   if (kind === "shell") {
-    let command = data.command || data.cmd || "";
+    let command = or(data.command, data.cmd, "");
     if (Array.isArray(command)) command = shellJoin(command);
     if (typeof data.cwd === "string" && data.cwd) cwd = data.cwd;
     else if (typeof data.workdir === "string" && data.workdir) cwd = data.workdir;
     return typeof command === "string" ? shellEvents(command, cwd, brain) : [];
   }
   if (kind === "read") {
-    const named = FILE_KEYS.map((key) => data[key]).find((v) => v);
+    const named = FILE_KEYS.map((key) => data[key]).find(truthy);
     const path = typeof named === "string" ? rel(brain, named, cwd) : undefined;
     return path?.endsWith(".md") ? [{ kind: "read", tool: name, paths: [path] }] : [];
   }
   if (kind === "search") {
     const where = typeof data.path === "string" && data.path ? data.path : cwd;
     if (rel(brain, where, cwd, false) === undefined) return [];
-    return [{ kind: "grep", tool: name, query: String(data.pattern || data.query || "") }];
+    return [{ kind: "grep", tool: name, query: String(or(data.pattern, data.query, "")) }];
   }
   return [];
 }
@@ -359,9 +380,9 @@ export function toolEvents(event: Json, brain: Brain, kind: string): Lookup[] {
 // The exit status in the header a harness writes before a command's output (Codex: `Exit code: 0`,
 // `Wall time: ...`, `Output:`). Only that header is read: the command's own output can say anything.
 export function headerExit(response: string): number | undefined {
-  const head = response.slice(0, 400);
-  const at = head.indexOf("\nOutput:");
-  const found = at < 0 ? null : HEADER_EXIT.exec(head.slice(0, at));
+  const start = head(response, 400);
+  const at = start.indexOf("\nOutput:");
+  const found = at < 0 ? null : HEADER_EXIT.exec(start.slice(0, at));
   return found ? Number(found[1]) : undefined;
 }
 

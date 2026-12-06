@@ -21,15 +21,24 @@ export function redact(text: string): string {
   return rules().reduce((done, rule) => rule.apply(done), text);
 }
 
+// The first `n` characters (code points) of a string, read no further than that.
+export function head(text: string, n: number): string {
+  let i = 0;
+  for (let count = 0; i < text.length && count < n; count++) {
+    const c = text.charCodeAt(i);
+    const low = text.charCodeAt(i + 1);
+    i += c >= 0xd800 && c < 0xdc00 && low >= 0xdc00 && low < 0xe000 ? 2 : 1;
+  }
+  return text.slice(0, i);
+}
+
 // `text` as the log may hold it: only its first SCAN characters, cut back to the last space when it
 // was longer, credentials replaced, then cut to `limit` characters, a final … included.
 export function keep(text: unknown, limit: number): string | undefined {
   if (typeof text !== "string") return undefined;
-  const cut = text.length > SCAN;
-  if (cut) {
-    const head = text.slice(0, SCAN);
-    text = head.slice(0, Math.max(head.lastIndexOf(" "), head.lastIndexOf("\n"), head.lastIndexOf("\t")) + 1);
-  }
+  const start = head(text, SCAN);
+  const cut = start.length < text.length;
+  if (cut) text = start.slice(0, Math.max(start.lastIndexOf(" "), start.lastIndexOf("\n"), start.lastIndexOf("\t")) + 1);
   const chars = Array.from(redact(text));
   return cut || chars.length > limit ? chars.slice(0, Math.max(limit - 1, 0)).join("") + "…" : chars.join("");
 }
@@ -103,11 +112,11 @@ function load(text: string): Rule[] {
 }
 
 function compile(block: Map<string, string>, pattern: string): Rule {
-  const regex = new RegExp(asciiSpace(pattern), block.get("flags") === "i" ? "gis" : "gs");
-  const groups = (new RegExp(`${regex.source}|`).exec("") ?? []).length - 1;
+  const regex = new RegExp(asciiSpace(pattern), block.get("flags") === "i" ? "gisu" : "gsu"); // u: a character is a code point, as in Python
+  const groups = (new RegExp(`${regex.source}|`, "u").exec("") ?? []).length - 1;
   const replacement = block.get("replace") ?? MARK;
   const check = block.get("check");
-  const after = check?.startsWith("after ") ? new RegExp(asciiSpace(check.slice(6))) : undefined;
+  const after = check?.startsWith("after ") ? new RegExp(asciiSpace(check.slice(6)), "u") : undefined;
   const value = check === "mixed" ? mixed : check === "opaque" ? opaque : undefined;
   if (check && !after && !value) throw new Error(`unknown check ${check}`);
   const apply = (text: string): string => {

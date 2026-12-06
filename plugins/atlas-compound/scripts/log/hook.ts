@@ -4,10 +4,10 @@
 // file only, never from the environment. It prints nothing, sends nothing anywhere, and ends with
 // status 0 whatever happens: an event it cannot read, or any error, writes nothing.
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { dlopen, FFIType } from "bun:ffi";
-import { home, makeBrain, realpath } from "./lookup";
+import { home, makeBrain, realpath, statOf } from "./lookup";
 import { build, encode, isObject, stem } from "./record";
 
 const INPUT_MAX = 64 * 1024 * 1024; // bytes of one event; a larger one is not logged
@@ -52,11 +52,12 @@ export function machine(config: string): string {
     const mine = join(stateDir(), `.machine-id.${process.pid}.${randomBytes(4).toString("hex")}`);
     const fd = openSync(mine, "wx", 0o600);
     try {
-      writeSync(fd, `machine-${randomBytes(4).toString("hex")}\n`);
-    } finally {
-      closeSync(fd);
-    }
-    try {
+      try {
+        const tag = Buffer.from(`machine-${randomBytes(4).toString("hex")}\n`);
+        if (writeSync(fd, tag) !== tag.length) throw new Error("machine-id not written whole");
+      } finally {
+        closeSync(fd);
+      }
       linkSync(mine, path);
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
@@ -71,7 +72,7 @@ export function machine(config: string): string {
 
 function brainOf(config: string) {
   const folder = readKey(config, "ATLAS_BRAIN_PATH");
-  if (!folder || !(statSync(folder, { throwIfNoEntry: false })?.isDirectory() ?? false)) return undefined;
+  if (!folder || !(statOf(folder)?.isDirectory() ?? false)) return undefined;
   return makeBrain(folder, readKey(config, "ATLAS_QMD_CMD") ?? "", readKey(config, "ATLAS_OBSIDIAN_CMD") ?? "");
 }
 
@@ -80,8 +81,8 @@ function brainOf(config: string) {
 function logFile(config: string, tag: string, record: Record<string, unknown>): string {
   const configured = readKey(config, "ATLAS_COMPOUND_DATA");
   if (configured !== undefined && !configured.startsWith("/")) throw new Error("ATLAS_COMPOUND_DATA is not absolute");
-  mkdirSync(configured ?? stateDir(), { recursive: true, mode: 0o700 });
   let folder = realpath(configured ?? stateDir());
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
   for (const part of ["logs", tag, String(record.ts).slice(0, 7)]) {
     folder = join(folder, part);
     mkdirSync(folder, { recursive: true, mode: 0o700 });

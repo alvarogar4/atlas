@@ -17,8 +17,9 @@
 //   then AGENTS.md, GEMINI.md, .agents/AGENTS.md, .agents/GEMINI.md, .agents/rules/ and .agent/rules/
 //   in every folder from the session's up to the root.
 import { createHash } from "node:crypto";
-import { closeSync, fstatSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { statOf } from "./lookup";
 import { keep } from "./redact";
 
 const FILES = 16; // files listed for one session
@@ -32,8 +33,8 @@ const POINTER = /^gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]/;
 export type Instruction = { kind: string; path: string | undefined; bytes: number; sha?: string };
 type Listed = [kind: string, path: string];
 
-const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
-const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+const isFile = (path: string) => statOf(path)?.isFile() ?? false;
+const isDir = (path: string) => statOf(path)?.isDirectory() ?? false;
 
 function readHead(path: string, size: number): Buffer {
   const fd = openSync(path, "r");
@@ -50,7 +51,7 @@ export function checkout(cwd: string): [string | undefined, string | undefined] 
   let folder = normalize(cwd);
   for (let level = 0; level < LEVELS; level++) {
     const marker = join(folder, ".git");
-    const info = lstatSync(marker, { throwIfNoEntry: false });
+    const info = statOf(marker, true);
     if (info) {
       let main: string | undefined;
       if (info.isFile()) {
@@ -179,6 +180,7 @@ function shown(path: string, root: string | undefined, home: string): string {
 export function instructions(agent: string, cwd: unknown, home: string): Instruction[] {
   const lister = AGENTS[agent];
   if (!lister || typeof cwd !== "string" || !cwd.startsWith("/")) return [];
+  cwd = normalize(cwd).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
   const [root] = checkout(cwd);
   const files: Instruction[] = [];
   const seen = new Set<string>();
