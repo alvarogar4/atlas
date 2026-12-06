@@ -112,8 +112,8 @@ Real cases stay in the folder `ATLAS_COMPOUND_CASES` names (the `setup` skill wr
 
 ## Add a scorer
 
-1. Write `{SKILL_DIR}/harness/scorers/<name>.py` with `score(record, meta, case, context)`, returning a dict with `passed` (a boolean) and any metrics. `record` is the parsed trial (answer, calls, usage, cost), `meta` has the agent, version, case, repeat and seconds, and `context` the `workspace` and the `files` left in the trial's folder.
-2. Add the name to `NAMES` in `{SKILL_DIR}/harness/scorers/__init__.py`.
-3. Add its checks to `{SKILL_DIR}/harness/selftest.py`: each rule passing and failing.
+1. Write `{SKILL_DIR}/harness/scorers/<name>.ts` with `score(record, meta, case, context)`, returning an object with `passed` (a boolean) and any metrics. `record` is the parsed trial (answer, calls, usage, cost), `meta` has the agent, version, case, repeat and seconds, and `context` the `workspace` and the `files` left in the trial's folder.
+2. Add the module to `SCORERS` in `{SKILL_DIR}/harness/scorers/index.ts`.
+3. Add tests, each rule passing and failing (`bun test`).
 
-A scorer may also define `validate(case)`, which raises on a case it cannot grade so the suite is refused before any trial, `rank(metrics)` for trial pairs, `COLUMNS` for the report's tables and `flags(metrics)` for its flags table. Metrics that are maps become one column per key in `derived/trials.jsonl`.
+A scorer may also define `validate(case)`, which throws on a case it cannot grade so the suite is refused before any trial, `rank(metrics)` for trial pairs, `COLUMNS` for the report's tables and `flags(metrics)` for its flags table. Metrics that are maps become one column per key in `derived/trials.jsonl`.

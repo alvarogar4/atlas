@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","model":"fixture-model","plugins":[{"name":"pier-notes","path":"{work}/versions/new/plugins/pier-notes","source":"pier-notes@inline"}]}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t0","name":"Skill","input":{"skill":"pier-notes:berth-log"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t0","content":"Loaded","is_error":false}]}}
+{"type":"result","result":"Logged: Heron left berth 4 at 06:10.","usage":{},"total_cost_usd":0}

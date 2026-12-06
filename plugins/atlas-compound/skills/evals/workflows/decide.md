@@ -50,7 +50,7 @@ Before you repeat a label, read the cases the new version won and lost (the "Cas
 When a result is close or the decision is expensive, run the baseline against itself:
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin pier-notes \
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts" --plugin pier-notes \
   --versions a=ref:origin/main b=ref:origin/main --cases pier --agents claude --reps 2
 ```
 
@@ -75,7 +75,7 @@ The line `Summary for the repository:` of `report.md` names the run's summary, `
 
 ## Blind judges
 
-`score.py --judge` asks two models to compare each pair of trials without knowing which version is which: OpenAI through Codex, and Anthropic through Claude Code. Their votes are a section of their own in the report. They are advisory and off by default, never change a label, and cost model calls. Use them when the code graders cannot see what matters, and say that you did.
+`score.ts --judge` asks two models to compare each pair of trials without knowing which version is which: OpenAI through Codex, and Anthropic through Claude Code. Their votes get their own section in the report. They are advisory and off by default, never change a label, and cost model calls. Use them when the code graders cannot see what matters, and say that you did.
 
 For every pair, the case's task, expected answer and `facts`, both answers and both trials' tool calls (what each call was given and returned, so whatever the agents read in the workspace) go to both providers. So only the cases marked `"private": false` are sent: the others are left out and counted in the report, and `--judge` is refused when no case is marked. Mark a case only with the user's yes, for a case whose text and workspace may go to both providers, and before the run: a run is scored only with the cases file it ran on. **Stop and wait.**
 

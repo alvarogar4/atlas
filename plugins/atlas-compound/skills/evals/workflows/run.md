@@ -1,10 +1,10 @@
 # Workflow: Run an eval
 
-`{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path. `{RUN}` and `{SCORE}` below are:
+`{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path. `{RUN}` and `{SCORE}` are:
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py"
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/score.py"
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts"
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/score.ts"
 ```
 
 For `claude plugin eval`, the same steps apply with the wrapper of `reference/plugin-eval.md`: write the budget down, pass `--max-cost-usd`, never publish.
@@ -43,7 +43,7 @@ It starts with the smoke checks (`reference/harness.md`). **A failed smoke check
 
 ### 4. Watch
 
-`progress.log` in the results folder gets a line when a trial starts and when it ends. `manifest.json` has the counts so far.
+`progress.log` in the results folder gets a line when a trial starts and ends. `manifest.json` has the counts so far.
 
 | Status | Do |
 | --- | --- |

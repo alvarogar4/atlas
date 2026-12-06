@@ -47,17 +47,17 @@ The answer gives both times of the tide desk table.
 ## The wrapper
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/plugin_eval.py" --plugin pier-notes \
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/plugin-eval.ts" --plugin pier-notes \
   --version new=path:/work/pier-notes --max-cost-usd 2
 ```
 
 It runs this on a copy of one version:
 
 ```text
-claude plugin eval <copy of the plugin folder> --no-publish --output-dir <results>/raw --json <results>/raw/result.json --max-cost-usd <usd>
+claude plugin eval <copy of the plugin folder> --no-publish --output-dir <work-area>/raw --json <work-area>/raw/result.json --max-cost-usd <usd>
 ```
 
-Then it reads `<results>/raw/aggregate-result.json` and writes what a harness run writes: `manifest.json` (with `machine`, `status` and `complete`), `derived/trials.jsonl` (a row per run of each arm), `derived/pairs.jsonl` (a row per case) and a short `report.md` that ends with the same three labels. The arm with the plugin is the version you named, the arm without it is the baseline `none`. The native HTML report stays in `<results>/raw/report.html`.
+Then it copies what the command wrote to `<results>/raw/`, credentials redacted, and writes what the harness writes: `manifest.json` (with `machine`, `status` and `complete`), `derived/trials.jsonl` (a row per run of each arm), `derived/pairs.jsonl` (a row per case) and a short `report.md` that ends with the same three labels. The arm with the plugin is the version you named, the arm without it is the baseline `none`.
 
 | Flag | Meaning |
 | --- | --- |
@@ -72,9 +72,9 @@ Then it reads `<results>/raw/aggregate-result.json` and writes what a harness ru
 
 **Never published.** The wrapper always passes `--no-publish`, and refuses `--publish-report`, `--output-dir`, `--json`, `--report` and `--max-cost-usd` after `--`, before it touches the results folder.
 
-**Trust.** The native command asks before its first run in a plugin folder it does not know, and stops without a terminal. Every version is a fresh copy, so a run without a terminal needs `--trust-plugin` every time. Pass it only for a plugin whose code and suite you would run yourself, and ask the user first.
+**Trust.** The native command asks before its first run in a plugin folder it does not know, and stops without a terminal. Every version is a fresh copy, so a run without a terminal always needs `--trust-plugin`. Pass it only for a plugin whose code and suite you would run yourself, and ask the user first.
 
-The wrapper exits with the native code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential). A run is `complete` only on native exit 0 with a well-formed result that holds every arm run it declares (cases × arms × repeats); a native 0 that is not exits 1. Anything else is `failed`, with the reason in the manifest's `error`, the rows, report and native result kept, and the label No evidence. A result that names another plugin is refused. Its own description is kept in the manifest under `native`.
+The wrapper exits with the native code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential). A run is `complete` only on native exit 0 with a well-formed result that holds every arm run it declares (cases × arms × repeats); a native 0 that is not exits 1. Anything else is `failed`, with the reason in the manifest's `error`, the rows, report and native result kept, and the label No evidence. A result that names another plugin is refused. The manifest keeps the result's description under `native`.
 
 Versions are copied as in the harness (a `ref:` with `git archive`, a folder without `.git` and `.local/` but with `.compound/`), and the native command runs on the copy. With no `--version` and no `--out`, it tests the configured source and files the results in `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`. It writes no summary to `.compound/evals/results/`: only the harness does.
 
@@ -83,14 +83,14 @@ Versions are copied as in the harness (a `ref:` with `git archive`, a folder wit
 `examples/tide-desk/`, at the plugin's root (two folders above `{SKILL_DIR}`, absent when the `evals` skill is installed alone), is an invented plugin with one skill and two cases in its `.compound/evals/`: a tide question that only its table answers, and a sum that must leave the skill alone. Code graders, one run each, a small model: a full run costs about a cent.
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/plugin_eval.py" --plugin tide-desk \
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/plugin-eval.ts" --plugin tide-desk \
   --version example=path:"{SKILL_DIR}/../../examples/tide-desk" --max-cost-usd 1 --trust-plugin
 ```
 
 The same cases in the harness's format, `examples/tide-desk.cases.json`, make a smoke run on any agent (one smoke check and two trials):
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin tide-desk \
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts" --plugin tide-desk \
   --cases "{SKILL_DIR}/../../examples/tide-desk.cases.json" \
   --versions example=path:"{SKILL_DIR}/../../examples/tide-desk" --agents antigravity --reps 1
 ```

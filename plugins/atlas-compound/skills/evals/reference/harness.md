@@ -2,10 +2,10 @@
 
 `{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path.
 
-`run.py` runs the same cases on several versions of one plugin in several agents and puts back everything it changed.
+`run.ts` runs the same cases on several versions of one plugin in several agents and puts back everything it changed.
 
 ```bash
-sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin pier-notes \
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts" --plugin pier-notes \
   --versions base=ref:origin/main new=path:/work/pier-notes \
   --cases /work/private-cases/pier.json --workspace /work/pier-vault \
   --agents claude,codex,grok --reps 2
@@ -24,7 +24,7 @@ sh "{SKILL_DIR}/../setup/tools/python.sh" "{SKILL_DIR}/harness/run.py" --plugin 
 
 The agents get the copy and its hash is taken there: a trial cannot write into your folder, and a copy that changes fails "Versions unchanged". The plugin's place in a commit comes from that commit's `.claude-plugin/marketplace.json`, or a root `.claude-plugin/plugin.json` for a repository that is one plugin. Its skills are in `skills/` and the folders `plugin.json` lists under `skills`. A `ref:` is read from the configured checkout (`ATLAS_COMPOUND_REPO`) or `--repo`, which may be a bare repository or a plugin from another marketplace.
 
-## Flags of `run.py`
+## Flags of `run.ts`
 
 | Flag | Meaning |
 | --- | --- |
@@ -44,14 +44,14 @@ The agents get the copy and its hash is taken there: a trial cannot write into y
 | `--only-cases c01,c03` | These cases only |
 | `--split dev` | One split only |
 | `--smoke-skill NAME` | The skill the smoke check loads. Default: the first skill of the first version that has one |
-| `--skip-smoke` | No smoke check. Its gate then shows as failed |
+| `--skip-smoke` | No smoke check. Its gate shows as failed |
 | `--hide PATH ...` | Workspace paths to move out of sight for the run |
 | `--also-disable ID,ID` | Other installed plugins to switch off for the run, as `name@marketplace` |
 | `--baseline NAME` | The version the others are compared with. Default: the first |
 | `--primary AGENT` | The agent the verdict is for. Default: the first |
 | `--cleanup` | Undo what killed runs left, then stop. With `--out`, that run too, when it is a run of this harness; any other folder is refused. Exits non-zero when a hidden path could not be put back |
 
-`score.py` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` (`workflows/decide.md`) and `--report FILE` (a new file). It does not score a folder a run is using.
+`score.ts` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` (`workflows/decide.md`) and `--report FILE` (a new file). It does not score a folder a run is using.
 
 ## Trials and isolation
 
@@ -108,7 +108,7 @@ The default results folder:
 - for a repository that is one plugin, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/evals/<machine>/<run-id>/`;
 - for any other plugin, `<data folder>/evals/<plugin>/<machine>/<run-id>/`.
 
-`--out` overrides it. `--resume` looks in the same checkout first, then in every folder of runs that analytics reads, and resumes with the checkout the run recorded. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`, and the folder is private (mode 700). Each trial's stream and error output, and what `claude plugin eval` writes, are kept with credentials as `[redacted]`: the rules of `../setup/tools/redact-rules.txt` that `../setup/tools/redact.py` applies, and any value under a key named like a credential. The scorers and judges read the trials as kept, and the judge prompt takes the case's text through the same rules, so write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
+`--out` overrides it. `--resume` looks in the same checkout first, then in every folder of runs that analytics reads, and resumes with the checkout the run recorded. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`, and the folder is private (mode 700). Each trial's stream and error output, and what `claude plugin eval` writes, are kept with credentials as `[redacted]`: the rules of `../setup/tools/redact-rules.txt` that `../setup/tools/redact.ts` applies, and any value under a key named like a credential. The scorers and judges read the trials as kept, and the judge prompt takes the case's text through the same rules, so write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
 
 `manifest.json` is rewritten as trials finish:
 
@@ -137,7 +137,7 @@ Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `
 
 When a run of a configured plugin is complete, scoring also writes `<plugin folder>/.compound/evals/results/<run-id>.json` in the checkout the run measured (`checkout` in the manifest, while the config names it and it lists the plugin; otherwise the report says why there is none). Working in a linked worktree, copy the file there to commit it on that branch. It holds the run id, the start date, the plugin, the suite, the versions (name, kind, and the ref, installed id or plugin version), the agents with CLI version and model, the pass rates and scorer's scores per case, agent and version, the totals with errors, tokens and cost, the verdicts and the gates. A case keeps its id only when the cases file marks it `"private": false`, otherwise it is named by its place, `#1`, `#2`. The suite keeps its name only when every case is so marked, otherwise it is `private` and the file is named by the run's `public_id` (`<date>-<time>-private-<8 random hex digits>`). It never holds a transcript, an answer, a case's text or prompt, a path, a commit or the machine tag.
 
-Before it is written, the text goes through `feedback.py scrub`, as written and with every string decoded. A blocked hit, or a scrub that cannot run (an unreadable `ATLAS_COMPOUND_SCRUB` list), writes nothing. The report's `Summary for the repository:` line says what happened, by rule and place, and lists the items to check when the scrub only flags some. A version's copy and the `path:` uncommitted-changes check leave `.compound/evals/results/` out, and `claude plugin eval` never takes a summary for a case.
+Before it is written, the text goes through `feedback.ts scrub`, as written and with every string decoded. A blocked hit, or a scrub that cannot run (an unreadable `ATLAS_COMPOUND_SCRUB` list), writes nothing. The report's `Summary for the repository:` line says what happened, by rule and place, and lists the items to check when the scrub only flags some. A version's copy and the `path:` uncommitted-changes check leave `.compound/evals/results/` out, and `claude plugin eval` never takes a summary for a case.
 
 ## Resume and recovery
 

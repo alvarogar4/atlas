@@ -1,0 +1,10 @@
+{
+  "agent": "claude",
+  "answer": "51",
+  "calls": [],
+  "usage": {},
+  "cost_usd": 0,
+  "session_ok": true,
+  "model": "fixture-model",
+  "plugins": []
+}

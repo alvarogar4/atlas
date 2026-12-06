@@ -1,0 +1,10 @@
+{
+  "agent": "claude",
+  "answer": "I could not find a berth log format.",
+  "calls": [],
+  "usage": {},
+  "cost_usd": 0,
+  "session_ok": true,
+  "model": "fixture-model",
+  "plugins": []
+}

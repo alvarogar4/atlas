@@ -36,21 +36,21 @@ Both write `manifest.json` and `derived/trials.jsonl` into the same results fold
 ## The tools
 
 ```bash
-# The harness: run, then score again at any time (offline, from the saved streams)
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/run.py" --plugin NAME --versions base=ref:origin/main new=path:FOLDER --cases CASES.json
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/score.py" --out RESULTS
+# Run, then score again at any time (offline, from the saved streams)
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/harness/run.ts" --plugin NAME --versions base=ref:origin/main new=path:FOLDER --cases CASES.json
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/harness/score.ts" --out RESULTS
 
 # Claude Code's own eval for one version, filed like a harness run. Never published
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/plugin_eval.py" --plugin NAME --max-cost-usd 2
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/harness/plugin-eval.ts" --plugin NAME --max-cost-usd 2
 
-# Undo what a killed run left behind
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/run.py" --cleanup
+# Undo what a killed run left
+bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/harness/run.ts" --cleanup
 
-# The harness's own checks: no model calls, no network
-sh "${CLAUDE_SKILL_DIR}/../setup/tools/python.sh" "${CLAUDE_SKILL_DIR}/harness/selftest.py"
+# The harness's checks: no model calls, no network
+bun test "${CLAUDE_SKILL_DIR}/harness"
 ```
 
-They need uv and Git. A live run also needs the CLI of each agent you name, signed in.
+They need Bun and Git. A live run also needs the CLI of each agent you name, signed in.
 
 ## Rules
 

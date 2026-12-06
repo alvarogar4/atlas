@@ -1,0 +1,16 @@
+{
+  "agent": "claude",
+  "answer": "9ea4a13054869fcd",
+  "calls": [],
+  "usage": {},
+  "cost_usd": 0,
+  "session_ok": true,
+  "model": "fixture-model",
+  "plugins": [
+    {
+      "name": "pier-notes",
+      "path": "{work}/versions/new/plugins/pier-notes",
+      "source": "pier-notes@inline"
+    }
+  ]
+}
