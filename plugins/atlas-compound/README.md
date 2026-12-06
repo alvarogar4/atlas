@@ -26,8 +26,7 @@ Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin inst
 
 | Needs | For |
 | --- | --- |
-| [uv](https://docs.astral.sh/uv/) and Git | Every tool, on Python 3.13 (`uv python install 3.13`); setup records its path |
-| [Bun](https://bun.sh) | The log hook |
+| [Bun](https://bun.sh) and Git | Every tool and the log hook |
 | A clone of the plugin's source, with push rights | `feedback`, `improve` |
 | `gh`, logged in | `feedback`, `improve`, `status` |
 | The [DuckDB](https://duckdb.org) CLI | `analytics` |
@@ -49,7 +48,6 @@ The Atlas config file, `~/.config/atlas/.env` (or an absolute `ATLAS_CONFIG`), o
 | `ATLAS_MACHINE` | This machine's tag (`laptop`). Default: a random `machine-` tag kept in the state folder |
 | `ATLAS_COMPOUND_LOG` | `1` turns the log on |
 | `ATLAS_COMPOUND_DATA` | The log and other data of no single plugin. Default: `~/.local/state/atlas/compound` |
-| `ATLAS_COMPOUND_PYTHON` | The Python 3.13 the tools run. Unset, they ask uv each time |
 | `ATLAS_COMPOUND_CASES` | Optional. Private eval cases |
 | `ATLAS_COMPOUND_SCRUB` | Optional. Words that must never reach an issue or pull request |
 
@@ -68,7 +66,7 @@ ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
   memory-review/<machine>/                    copies taken before a change
 <data folder>/logs/<machine>/<YYYY-MM>/<session>.jsonl   the session log
 <data folder>/evals/<plugin>/<machine>/<run-id>/         runs of a plugin no checkout lists
-~/.config/atlas/compound/views/*.sql          your own analytics views
+<Atlas config folder>/compound/views/*.sql    your own analytics views
 ${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/    a running eval's work area, emptied after
 ```
 
@@ -101,7 +99,7 @@ Optional, in Claude Code and Antigravity: the context window's fill and the sess
 ## Evals for any plugin
 
 ```bash
-sh skills/setup/tools/python.sh skills/evals/harness/run.py \
+bun --no-env-file --config=/dev/null skills/evals/harness/run.ts \
   --plugin pier-notes --versions base=ref:origin/main new=path:/path/to/pier-notes none \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
@@ -120,6 +118,6 @@ The log hook comes only with the plugin. Another feedback plugin can stay enable
 
 ## Tests
 
-From this folder: `bun test` for the hook, and `uv run --no-project --no-config --python 3.13 --quiet python -I <selftest.py>` for each Python tool's checks.
+From this folder: `bun test` runs every check, the hook's and each skill's.
 
 License: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
