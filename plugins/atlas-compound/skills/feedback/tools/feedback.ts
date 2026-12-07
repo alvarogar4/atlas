@@ -505,7 +505,7 @@ const FIELD = [
 ];
 // Unquoted, a number, a reference, a placeholder or a call is not a credential (`max_tokens: 1024`,
 // `${TOKEN}`, `<your key>`), but a number under a password's name is one. A quoted value is a string someone typed.
-const NOT_LITERAL = /^(?:-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+|[A-Za-z_$][\w$.]*[([].*)$/i;
+const NOT_LITERAL = /^(?:-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+|[A-Za-z_][\w.]*\(.*)$/i;
 const NUMBER = /^-?\d+(?:\.\d+)?$/;
 
 // Credentials whose name and value sit on lines of their own: read over the whole text.
@@ -586,9 +586,9 @@ function redactorHits(lines: string[], first: number, context: Set<number> | und
     const end = i === pieces.length - 1 ? text.length - pieces[i].length : text.indexOf(pieces[i], at + 1);
     if (end < at) return;
     const value = text.slice(at, end);
-    // Ids and links in ordinary text: a `Claude-Session:` address, a commit, a session's UUID, a short constant.
+    // Ids, links and code in ordinary text: a `Claude-Session:` address, a commit, a session's UUID, a short constant, `items[0].id`.
     const bare = value.replace(/^["'`]+|["'`,;]+$/g, "");
-    const plain = bare.length < 6 || /^https?:\/\/[^\s@]+$/.test(bare) || /^(?:[0-9a-f]{7,12}|[0-9a-f]{40})$/.test(bare) || /^[0-9a-f]{8}(?:-[0-9a-f]{4,12})+$/i.test(bare);
+    const plain = bare.length < 6 || /^https?:\/\/[^\s@]+$/.test(bare) || /^[A-Za-z_$][\w$.]*\[/.test(bare) || /^(?:[0-9a-f]{7,12}|[0-9a-f]{40})$/.test(bare) || /^[0-9a-f]{8}(?:-[0-9a-f]{4,12})+$/i.test(bare);
     const line = first + lineAt(text, at);
     if (!context?.has(line) && mixed(value) && !plain && !NOT_LITERAL.test(value.replace(/^["'`]+/, "")) && !value.includes("${")) {
       blocked.push(hit(where(line), "secret", value, "a credential the redaction rules find"));

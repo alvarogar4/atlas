@@ -310,6 +310,10 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   "If PASS: open the pull request.", '"path-key": "^3.1.0"'];
 
 describe("scrub", () => {
+  test("a field named like a credential holds one, brackets in its value too", () => {
+    expect(scrub([[null, "DB_PASSWORD=Summer[2024]x"]]).blocked.map((h) => h.why)).toContain("a value in a field named like a credential");
+  });
+
   test("every credential and personal-data form is blocked", () => {
     for (const [text, rule] of BLOCKED) expect({ text, rules: rules(text) }).toEqual({ text, rules: expect.arrayContaining([rule]) });
   });
