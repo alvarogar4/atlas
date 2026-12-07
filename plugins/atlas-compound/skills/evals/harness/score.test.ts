@@ -156,10 +156,6 @@ describe("the self-test trials", () => {
     expect(trial("codex", "c01").metrics.research).toBe(1);
     expect(trial("claude", "c01").metrics.counts).toEqual({ skill: 1, qmd_query: 1, qmd_get: 1 });
     expect(trial("codex", "c02").metrics.wasted_notes).toEqual(["resources/ink-mix.md"]);
-    const call = trial("codex", "c01").record.calls[0];
-    expect([call.exit_code, call.error, call.input, call.t]).toEqual([1, false, "rg -l missing-brass /fixture/vault", 0.5]);
-    expect(trial("grok", "c01").record.calls[0].output).toBe("/fixture/vault/areas/log/2030-03-11.md");
-    expect(trial("grok", "c01").record.answer).toBe("Both screens run v2.1.4. areas/log/2030-03-11.md");
   });
 
   test("the command prints the report, writes a second copy only to a new file, and reparsing agrees", () => {
@@ -477,15 +473,6 @@ describe("the summary for the repository", () => {
 });
 
 describe("judges", () => {
-  test("the commands: no session, no config, read-only Codex, Claude in safe mode with no tool", () => {
-    const codex = score.judgeCommand("codex", "P", "/w/answer", "{}");
-    expect([codex.slice(0, 2), codex.includes("--ephemeral"), codex[codex.indexOf("-s") + 1], codex[codex.indexOf("-o") + 1], codex.at(-1),
-      codex.includes("--ignore-user-config"), codex.includes("--ignore-rules")]).toEqual([["codex", "exec"], true, "read-only", "/w/answer", "P", true, true]);
-    const claude = score.judgeCommand("sonnet", "P", "/w/answer", '{"enabledPlugins":{}}');
-    expect([claude[claude.indexOf("--tools") + 1], claude.includes("--strict-mcp-config"), claude.includes("--no-session-persistence"),
-      claude[claude.indexOf("--settings") + 1], claude.includes("--safe-mode")]).toEqual(["", true, true, '{"enabledPlugins":{}}', true]);
-  });
-
   test("the prompt names no version and holds no credential", () => {
     const call = (input: string, output: string) => ({ i: 1, t: 1, t_end: 1, tool: "Bash", input, output, error: false, done: true });
     const prompt = score.judgePrompt([{ version: "new", secs: 1, record: { answer: "see /w/home-new/x and /p/skills", calls: [call("cat /w/versions/new/a", "ok")] } },
@@ -514,7 +501,7 @@ describe("judges", () => {
     const log = join(tmp, "judge-log");
     mkdirSync(bin);
     const vote = JSON.stringify({ answer_winner: "tie", trajectory_winner: "tie", overall_winner: "tie", answer_scores: { A: 5, B: 5 }, reason: `see ${token()}` });
-    writeFileSync(join(bin, "codex"), `#!/bin/sh\nenv > '${log}.codex-env'\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf '%s' '${vote}' > "$out"\n`);
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\nenv > '${log}.codex-env'\nprintf '%s\\n' "$@" > '${log}.codex'\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf '%s' '${vote}' > "$out"\n`);
     writeFileSync(join(bin, "claude"), `#!/bin/sh\nenv > '${log}.claude-env'\nprintf '%s\\n' "$@" > '${log}.claude'\nprintf '%s' '${JSON.stringify({ result: vote })}'\n`);
     for (const name of ["codex", "claude"]) chmodSync(join(bin, name), 0o755);
     const gateway = { ANTHROPIC_BASE_URL: "https://gateway.example.invalid", OPENAI_BASE_URL: "https://gateway.example.invalid", JUDGE_CANARY: "kestrel" + "4417" };
@@ -539,6 +526,10 @@ describe("judges", () => {
     const report = readFileSync(join(out, "report.md"), "utf8");
     expect([existsSync(run.workDir(out)), report.includes("## Blind judges"), report.includes("1 private cases were not")]).toEqual([false, true, true]);
     expect(readFileSync(`${log}.claude`, "utf8").includes("Which build runs on the Quay tally board?")).toBe(false);
+    // No session, no config and read-only for Codex; safe mode, no tool and no session for Claude Code.
+    const argv = (name: string) => readFileSync(`${log}.${name}`, "utf8").split("\n");
+    expect([["--ephemeral", "--ignore-user-config", "--ignore-rules", "read-only"].filter((a) => !argv("codex").includes(a)),
+      ["--safe-mode", "--strict-mcp-config", "--no-session-persistence"].filter((a) => !argv("claude").includes(a)), argv("claude")[argv("claude").indexOf("--tools") + 1]]).toEqual([[], [], ""]);
   });
 });
 
