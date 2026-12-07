@@ -36,13 +36,9 @@ const keyOf = (key: unknown[]): string => JSON.stringify(key);
 const sum = (values: number[]): number => values.reduce((total, x) => total + x, 0);
 
 // Lists of strings and numbers, element by element.
-function compare(a: unknown[], b: unknown[]): number {
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    const [x, y] = [a[i], b[i]] as [any, any];
-    if (x < y) return -1;
-    if (x > y) return 1;
-  }
-  return a.length - b.length;
+function compare(a: any[], b: any[]): number {
+  const i = a.findIndex((x, k) => x !== b[k]);
+  return i < 0 ? a.length - b.length : i >= b.length ? 1 : a[i] < b[i] ? -1 : 1;
 }
 
 const real = (path: string): string => (existsSync(path) ? realpathSync(path) : resolve(path));
@@ -476,14 +472,11 @@ async function judges(out: string, manifest: Data, cases: Map<string, Data>, row
 // A trial's metrics as flat columns: scalars and lists stay, a map becomes one column per key
 // (counts → counts_grep), so rows from different suites still line up in one table.
 function flat(metrics: Data): Data {
-  const row: Data = {};
-  for (const [key, value] of Object.entries(metrics)) {
-    if (key === "usage") {
-      row.input_tokens = value?.input_tokens ?? null;
-      row.output_tokens = value?.output_tokens ?? null;
-    } else if (isObject(value)) {
-      for (const [k, v] of Object.entries(value)) row[`${key}_${k}`] = v;
-    } else row[key] = value;
+  const { usage, ...rest } = metrics;
+  const row: Data = { input_tokens: usage?.input_tokens ?? null, output_tokens: usage?.output_tokens ?? null };
+  for (const [key, value] of Object.entries(rest)) {
+    if (isObject(value)) for (const [k, v] of Object.entries(value)) row[`${key}_${k}`] = v;
+    else row[key] = value;
   }
   return row;
 }
@@ -733,11 +726,9 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
 const USAGE = "usage: score.ts --out RESULTS [--cases CASES] [--workspace FOLDER] [--baseline VERSION] [--primary AGENT] "
   + "[--reparse] [--judge] [--report FILE]\n";
 const FLAGS = {
-  out: { type: "string" }, cases: { type: "string" }, workspace: { type: "string" }, baseline: { type: "string" },
-  primary: { type: "string" }, reparse: { type: "boolean" }, judge: { type: "boolean" }, report: { type: "string" },
-  help: { type: "boolean", short: "h" },
+  out: { type: "string" }, cases: { type: "string" }, workspace: { type: "string" }, baseline: { type: "string" }, primary: { type: "string" },
+  reparse: { type: "boolean" }, judge: { type: "boolean" }, report: { type: "string" }, help: { type: "boolean", short: "h" },
 } as const;
-
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 export async function main(argv: string[]): Promise<number> {
