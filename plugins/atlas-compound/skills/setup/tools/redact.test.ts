@@ -2,7 +2,7 @@
 // plugin's folder. Every value is invented; token shapes are built at run time.
 import { describe, expect, test } from "bun:test";
 import { COMMAND_PLAIN, COMMAND_SECRETS, REDACTION } from "./redact-corpus";
-import { keep, MARK, redact, rules, SCAN } from "./redact";
+import { MARK, redact, rules, SCAN } from "./redact";
 import { streamRedactor } from "./redact-stream";
 
 
@@ -60,7 +60,7 @@ describe("redaction", () => {
 
   test("a Claude Code project folder is path segments, a token elsewhere stays a token", () => {
     const slug = "~/.claude/projects/-private-var-folders-q1-a2b3c4d5e6f7g8h9i0j1k2l3m4-T-tmpXy9-repo/memory/MEMORY.md";
-    expect(keep(slug, 300)).toBe(slug);
+    expect(redact(slug)).toBe(slug);
     const token = "AbCdEf0123456789-GhIjKlMnOpQrStUvWxYz98765";
     for (const text of [`~/.claude/projects/${token}/memory/MEMORY.md`, `~/.claude/notes/-${token}/x.md`, `cat /tmp/-${token}`]) {
       expect(redact(text).includes(token.slice(-20))).toBe(false);
@@ -86,21 +86,12 @@ describe("redaction", () => {
     expect(once.split("[redacted]]").length + once.split("[[redacted]").length).toBe(2);
   });
 
-  test("keep(): redact, then cut within the cap, the mark included", () => {
-    expect(keep(`TOKEN=${"a".repeat(600)}`, 20)).toBe("TOKEN=[redacted]");
-    expect(keep("word ".repeat(200), 23)).toBe("word word word word wo…");
-    expect(Array.from(keep("x ".repeat(2500), 300) ?? "").length).toBe(300);
-    const text = "x ".repeat(2040) + "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
-    expect([text.length > SCAN, keep(text, 5000)?.includes("ghp_")]).toEqual([true, false]);
-    expect([keep(null, 5), keep(7, 5), keep(["a"], 5)]).toEqual([undefined, undefined, undefined]);
-  });
-
   test("the rules stay fast on hostile input", () => {
     const nasty = ["a.".repeat(2048), "a-".repeat(2048), `--${"a".repeat(4000)}`, "x".repeat(4096), "=".repeat(4096), "a=b ".repeat(1000),
       "://".repeat(1300), "-----BEGIN PRIVATE KEY-----".repeat(150), '"'.repeat(4096), "key".repeat(1300), "curl ".repeat(820),
       "curl -E".repeat(586), "/bot1".repeat(820), `{${"a".repeat(4095)}`, "{token:".repeat(585), ",pw".repeat(1365), "123456:".repeat(585)];
     const started = performance.now();
-    for (const text of nasty) keep(text, 500);
+    for (const text of nasty) redact(text.slice(0, SCAN));
     expect(performance.now() - started).toBeLessThan(2000);
   });
 

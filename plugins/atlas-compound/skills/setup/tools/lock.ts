@@ -1,7 +1,6 @@
 // flock(2) through bun:ffi, for the log hook and the tools that hold a lock while they write.
 import { dlopen, FFIType } from "bun:ffi";
 
-export const LOCK_SH = 1;
 export const LOCK_EX = 2;
 export const LOCK_NB = 4;
 export const LOCK_UN = 8;

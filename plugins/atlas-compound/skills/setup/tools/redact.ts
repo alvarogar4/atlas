@@ -50,17 +50,6 @@ export function head(text: string, n: number): string {
 // Whether the code units at i and i + 1 are one character (a surrogate pair).
 const pair = (text: string, i: number) => /^[\ud800-\udbff][\udc00-\udfff]$/.test(text.slice(i, i + 2));
 
-// `text` as the log may hold it: only its first SCAN characters, cut back to the last space when it
-// was longer, credentials replaced, then cut to `limit` characters, a final … included.
-export function keep(text: unknown, limit: number): string | undefined {
-  if (typeof text !== "string") return undefined;
-  const start = head(text, SCAN);
-  const cut = start.length < text.length;
-  if (cut) text = start.slice(0, Math.max(start.lastIndexOf(" "), start.lastIndexOf("\n"), start.lastIndexOf("\t")) + 1);
-  const chars = Array.from(redact(text));
-  return cut || chars.length > limit ? chars.slice(0, Math.max(limit - 1, 0)).join("") + "…" : chars.join("");
-}
-
 // Letters and digits together: an id or a token, not a word.
 export function mixed(text: string): boolean {
   return /\p{N}/u.test(text) && /\p{L}/u.test(text);
