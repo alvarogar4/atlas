@@ -2,11 +2,10 @@
 // scorer's business, never the runner's.
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { expandUser, GIT_PLACE, readKey, safeName } from "../../setup/tools/config.ts";
 import { parsePy } from "../../setup/tools/pyjson.ts";
 import { type Data, isObject } from "./agents.ts";
-import { absolute, pureParts, stem } from "./paths.ts";
 import { get, NAMES } from "./scorers/index.ts";
 
 export const NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u;
@@ -24,12 +23,12 @@ const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFi
 // (ATLAS_COMPOUND_CASES): <name>.json, then <name>/cases.json.
 export function findCases(value: string): string {
   const path = expandUser(value);
-  if (isFile(path)) return absolute(path);
+  if (isFile(path)) return resolve(path);
   if (NAME.test(value) && !value.endsWith(".json")) {
     const folder = readKey("ATLAS_COMPOUND_CASES");
     if (!folder) throw new Error(`No cases file ${value}, and ATLAS_COMPOUND_CASES names no folder to look a suite up in`);
     for (const candidate of [join(folder, `${value}.json`), join(folder, value, "cases.json")]) {
-      if (isFile(candidate)) return absolute(candidate);
+      if (isFile(candidate)) return resolve(candidate);
     }
     throw new Error(`No suite named ${value} in ${folder}`);
   }
@@ -92,7 +91,7 @@ export function loadSuite(path: string): Suite {
   if (!("scorer" in raw)) throw new Error(`${path}: name the suite's \`scorer\`; this harness has ${NAMES.join(", ")}`);
   const module = get(raw.scorer);
   const spec: Data = { ...raw, sha256: createHash("sha256").update(data).digest("hex") };
-  spec.suite = safeName(String(raw.suite || stem(path)));
+  spec.suite = safeName(String(raw.suite || basename(path, extname(path))));
   for (const key of ["prompt_prefix", "prompt_suffix"]) if (!(key in spec)) spec[key] = "";
   if (!("config" in spec)) spec.config = {};
   if (!("config_inherit" in spec)) spec.config_inherit = [];
@@ -118,7 +117,7 @@ export function loadSuite(path: string): Suite {
     if (!("files" in testCase)) testCase.files = {};
     if (!isObject(testCase.files)) throw new Error(`Case ${testCase.id}: \`files\` maps paths to their text`);
     for (const rel of Object.keys(testCase.files)) {
-      const parts = pureParts(rel);
+      const parts = rel.split("/").filter((p) => p && p !== ".");
       if (rel.startsWith("/") || parts.includes("..") || !parts.length || HARNESS_FOLDERS.includes(parts[0])) {
         throw new Error(`Case ${testCase.id}: \`files\` paths stay inside the trial's working folder: ${rel}`);
       }

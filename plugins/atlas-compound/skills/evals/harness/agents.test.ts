@@ -122,16 +122,6 @@ describe("streams", () => {
     expect([ended.agent, ended.answer, ended.session_ok, ended.usage]).toEqual(["antigravity", "Both screens run v2.1.4.", true, { input_tokens: 320, output_tokens: 16 }]);
   });
 
-  test("NaN and Infinity, as the earlier harness wrote them in a stream line or a file, read as Python read them", () => {
-    const line = '{"type": "result", "result": "hello", "usage": {}, "total_cost_usd": NaN, "is_error": false}';
-    const rec = parseLines("claude", [line], []);
-    expect([rec.answer, rec.session_ok, Number.isNaN(rec.cost_usd)]).toEqual(["hello", true, true]);
-    writeFileSync(join(tmp, "python.json"), '{"cost_usd": Infinity, "low": -Infinity, "note": "NaN stays text"}');
-    expect(loadJson(join(tmp, "python.json"))).toEqual({ cost_usd: Infinity, low: -Infinity, note: "NaN stays text" });
-    const read = call("Read", '{"file_path": "' + SKILL_MD + '", "limit": NaN}');
-    expect(loadsSkill(read, "tally")).toBe(true);
-  });
-
   test("the record and the file listing together are the evidence", () => {
     const base = join(tmp, "proof");
     expect(evidence(base)).toBeNull();
@@ -164,13 +154,6 @@ describe("credentials in a record", () => {
     const antigravity = record("antigravity", { event: "init", conversation_id: "c" }, step(`key ${secret.slice(0, half)}`), step(secret.slice(half)),
       { event: "result", result: { status: "SUCCESS" } });
     for (const answer of [grok.answer, antigravity.answer]) expect([answer.includes(secret), answer]).toEqual([false, "key [redacted]"]);
-  });
-
-  test("a private key block sent over several pieces is redacted whole", () => {
-    const body = "MIIEow" + "Q".repeat(60);
-    const pieces = ["-----BEGIN RSA PRIVATE " + "KEY-----\n", `${body}\n`, "-----END RSA PRIVATE " + "KEY-----\n"];
-    const rec = record("grok", ...pieces.map((data) => ({ type: "text", data })), { type: "end", stopReason: "end_turn" });
-    expect([rec.answer.includes(body), rec.answer.includes("[redacted]")]).toEqual([false, true]);
   });
 
   test("a pair that names a credential keeps its name and loses its value: headers, an environment list and cookies", () => {

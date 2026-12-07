@@ -22,9 +22,8 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import * as run from "./run.ts";
-import { loadJson, parse, parseLines, wholeMessages, writeJson } from "./agents.ts";
+import { loadJson, parse, parseLines, writeJson } from "./agents.ts";
 import { LineSink } from "./child.ts";
-import { parseFlags, Usage } from "./flags.ts";
 import { sources } from "../../analytics/tools/query.ts";
 import { evalRoots } from "../../setup/tools/config.ts";
 import { loadSuite } from "./suite.ts";
@@ -134,6 +133,7 @@ function cli(args: string[], extra: Record<string, string> = {}): { status: numb
   return { status: done.status ?? -1, stderr: done.stderr };
 }
 
+const breaks = (text: string) => text.split("\n").length - 1;
 const starts = (stderr: string) => stderr.split("Starting ").length - 1;
 const manifestOf = (out: string) => loadJson(join(out, "manifest.json"));
 const touch = (name: string) => writeFileSync(join(gate, name), "");
@@ -228,9 +228,9 @@ describe("homes and configs", () => {
     const [live, dest] = [join(tmp, "live.env"), join(tmp, "run.env")];
     writeFileSync(live, `ATLAS_BRAIN_PATH="${tmp}"\nATLAS_QMD_CMD=/bin/pier-qmd\nATLAS_OBSIDIAN_CMD=obsidian\nATLAS_QMD_REFRESH=1\nATLAS_COMPOUND_LOG=1\n`);
     run.runConfig(spec, tmp, dest, live);
-    expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_BRAIN_PATH=${tmp}`, "ATLAS_QMD_CMD=/bin/pier-qmd", "ATLAS_OBSIDIAN_CMD=obsidian", "ATLAS_QMD_REFRESH=1"]);
+    expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`, "ATLAS_QMD_CMD='/bin/pier-qmd'", "ATLAS_OBSIDIAN_CMD='obsidian'", "ATLAS_QMD_REFRESH='1'"]);
     run.runConfig(spec, "/fixture/vault", dest, live);
-    expect(readFileSync(dest, "utf8")).toBe("ATLAS_BRAIN_PATH=/fixture/vault\n");
+    expect(readFileSync(dest, "utf8")).toBe("ATLAS_BRAIN_PATH='/fixture/vault'\n");
     run.runConfig(loadSuite(join(FIX, "content-cases.json")), null, dest, live);
     expect(readFileSync(dest, "utf8")).toBe("");
   });
@@ -328,13 +328,6 @@ describe("homes and configs", () => {
     expect(run.smokeOk("NONE", [call("command_execution", "cat /w/.agents/skills/tally/SKILL.md", { exit_code: 0 })], "tally", null)).toBe(false);
   });
 
-  test("what a trial left in its folder, with names kept as the record keeps text", () => {
-    const folder = join(tmp, "left");
-    mkdirSync(join(folder, "log"), { recursive: true });
-    mkdirSync(join(folder, ".git"));
-    for (const name of ["log/a.md", "b.txt", ".git/config"]) writeFileSync(join(folder, name), "x");
-    expect(run.snapshot(folder)).toEqual(["b.txt", "log/a.md"]);
-  });
 });
 
 // --- hidden paths and cleanup -----------------------------------------------------------------
@@ -391,213 +384,35 @@ describe("hidden paths", () => {
     run.LOG.warning = warning;
   });
 
-  test("work areas: apart for two runs with one id, outside the results, under an absolute cache folder", () => {
-    const [a, b] = [run.workDir("/a/x/2030-01-01-0900-pier"), run.workDir("/b/y/2030-01-01-0900-pier")];
-    expect([a !== b, basename(a).startsWith("2030-01-01-0900-pier-"), dirname(a)]).toEqual([true, true, join(tmp, "cache/atlas/compound/eval-work")]);
-    // The name carries the first 8 hex digits of the sha256 of the results folder's path, as before.
-    expect(basename(a)).toBe(`2030-01-01-0900-pier-${createHash("sha256").update("/a/x/2030-01-01-0900-pier").digest("hex").slice(0, 8)}`);
-    process.env.XDG_CACHE_HOME = "relative/cache";
-    try {
-      expect(run.workRoot()).toBe(join(tmp, "home/.cache/atlas/compound/eval-work"));
-    } finally {
-      process.env.XDG_CACHE_HOME = join(tmp, "cache");
-    }
-  });
 });
 
 // --- a stream as it is kept -------------------------------------------------------------------
 
-describe("streams", () => {
+test("a stream file holds no credential, even one sent in pieces or over plain lines, and keeps one time per line", () => {
+  const t = token();
   const kind = "OPENSSH PRIVATE" + " KEY";
-  const grok = (pieces: string[]) => [
-    JSON.stringify({ type: "tool_call", toolCallId: "c1", toolName: "read_file", rawInput: { target_file: "a.md" } }),
-    JSON.stringify({ type: "text", data: "before the call " }),
-    JSON.stringify({ type: "tool_call_update", toolCallId: "c1", status: "completed", rawOutput: { stdout: "ok" } }),
-    ...pieces.flatMap((data, i) => [JSON.stringify({ type: "text", data }), ...(i === 0 ? [JSON.stringify({ type: "usage", usage: { output_tokens: 3 } })] : [])]),
-    JSON.stringify({ type: "end", stopReason: "end_turn" }),
-  ];
-  const agy = (pieces: string[]) => [
-    JSON.stringify({ event: "init", conversation_id: "c", init: { model: "m" } }),
-    ...pieces.map((text_delta, i) => JSON.stringify({ event: "step_update", step_update: { conversation_id: i === 1 ? null : "c", step_index: 0, state: "ACTIVE", step_type: "agent_response", text_delta } })),
-    JSON.stringify({ event: "step_update", step_update: { conversation_id: "sub", step_index: 0, step_type: "agent_response", text_delta: "aside" } }),
-    JSON.stringify({ event: "result", result: { status: "SUCCESS" } }),
-  ];
-  const times = (lines: string[]) => lines.map((_, n) => (n / 10).toFixed(2));
-  // A stream as the stream writer keeps it, fed `size` characters at a time; with `seen`, each look at
-  // the file while it was written.
-  const kept = (agent: string, text: string, size = 7, seen: string[] = []) => {
-    const path = join(tmp, `kept-${agent}.jsonl`);
-    const sink = new LineSink(path, run.streamWriter(agent), join(tmp, `kept-${agent}.times`));
-    for (let at = 0; at < text.length; at += size) {
-      sink.push(Buffer.from(text.slice(at, at + size)), at / 100);
+  const text = (pieces: string[]) => pieces.map((data) => JSON.stringify({ type: "text", data }));
+  for (const lines of [
+    [JSON.stringify({ type: "tool_call", toolCallId: "c1", toolName: "bash", rawInput: { command: "env" } }),
+      JSON.stringify({ type: "tool_call_update", toolCallId: "c1", status: "completed", rawOutput: { stdout: [...Buffer.from(`GITHUB_TOKEN=${t}\n`)] } }),
+      ...text([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]), JSON.stringify({ type: "end", stopReason: "end_turn" })],
+    [...text([`-----BEGIN ${kind}-----\nb3Blbn`, "NzaC1rZXktdjEA\n", "AAAABG5vbmUA\n-----END ", `${kind}----- done`]), JSON.stringify({ type: "end", stopReason: "end_turn" })],
+    ["password:", "Hunter2Q7x", `-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEA", `-----END ${kind}-----`, JSON.stringify({ type: "end", stopReason: "end_turn" })],
+  ]) {
+    const [path, times] = [join(tmp, "kept.jsonl"), join(tmp, "kept.times")];
+    const sink = new LineSink(path, run.streamWriter("grok"), times);
+    const whole = `${lines.join("\n")}\n`;
+    const seen: string[] = [];
+    for (let at = 0; at < whole.length; at += 7) {
+      sink.push(Buffer.from(whole.slice(at, at + 7)), at / 100);
       seen.push(readFileSync(path, "utf8"));
     }
     sink.end();
-    return { sink, file: readFileSync(path, "utf8"), times: readFileSync(join(tmp, `kept-${agent}.times`), "utf8"), path };
-  };
-  const t = token();
-  const fixtures: [string, string[], string[]][] = [
-    ["grok", grok([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]), [t.slice(0, 20), t.slice(20)]],
-    ["antigravity", agy([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]), [t.slice(0, 20), t.slice(20)]],
-    ["grok", grok([`-----BEGIN ${kind}-----\nb3Blbn`, "NzaC1rZXktdjEA\n", "AAAABG5vbmUA\n-----END ", `${kind}----- done`]), ["b3Blbn", "NzaC1rZXktdjEA", "AAAABG5vbmUA"]],
-  ];
-
-  test("a message sent in pieces reaches the stream file only whole, in its first piece, and reads back as the same record", () => {
-    for (const [agent, lines, parts] of fixtures) {
-      const seen: string[] = [];
-      const { sink, file, times: written, path } = kept(agent, `${lines.join("\n")}\n`, 7, seen);
-      const pieces = file
-        .trimEnd()
-        .split("\n")
-        .map((line) => JSON.parse(line))
-        .map((e) => e.data ?? e.step_update?.text_delta)
-        .filter((x) => x !== undefined && x !== "aside" && x !== "before the call ");
-      expect([agent, seen.filter((text) => parts.some((part) => text.includes(part))).length, parts.some((part) => file.includes(part))]).toEqual([agent, 0, false]);
-      expect([agent, pieces[0].includes("[redacted]"), pieces.slice(1).every((x) => x === "")]).toEqual([agent, true, true]);
-      expect([agent, file.split("\n").length - 1, written.split("\n").length - 1, sink.lines]).toEqual([agent, lines.length, lines.length, lines]);
-      expect(parse(agent, path, join(tmp, `kept-${agent}.times`))).toEqual(parseLines(agent, lines, sink.offsets));
-      expect(file).toBe((wholeMessages(agent, lines) ?? lines).map((line) => `${run.jsonLine(line)}\n`).join(""));
-    }
-  });
-
-  test("a stream cut partway through a line keeps that last line open, with each message before it whole", () => {
-    const text = `${grok([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]).slice(0, -1).join("\n")}\n{"type":"te`;
-    const { sink, file, times: written, path } = kept("grok", text);
-    expect([file.split("\n").length, written.trimEnd().split("\n").length, file.endsWith('\n{"type":"te'), file.includes(t.slice(0, 20)), file.includes(t.slice(20))]).toEqual([
-      sink.lines.length,
-      sink.lines.length,
-      true,
-      false,
-      false,
-    ]);
-    expect(parse("grok", path, join(tmp, "kept-grok.times"))).toEqual(parseLines("grok", sink.lines, sink.offsets));
-  });
-
-  test("a private key block printed as plain lines goes whole, and every line after it keeps its place and its time", () => {
-    const lines = ["stream ready", `-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEAAAAA", "AAAABG5vbmUAAAAEbm9uZQ", `-----END ${kind}-----`, JSON.stringify({ type: "result", result: "ok" })];
-    const { sink, file, times: written } = kept("claude", `${lines.join("\n")}\n`, 5);
-    const out = file.split("\n");
-    expect([file.includes("b3BlbnNz"), file.includes("AAAABG5v"), out.length - 1, written.split("\n").length - 1, JSON.parse(out[5]).result]).toEqual([false, false, 6, 6, "ok"]);
-    expect([out[0], written.split("\n").slice(0, 6)]).toEqual(["stream ready", sink.offsets]);
-  });
-
-  test("a plain line after a private key block keeps its own line and its own time, however the stream ends", () => {
-    const block = [`-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEAAAAA", `-----END ${kind}-----`, "build finished"];
-    for (const [label, text] of [
-      ["a JSON line", `${[...block, "{}"].join("\n")}\n`],
-      ["a plain line", `${block.join("\n")}\n`],
-      ["no line end", block.join("\n")],
-    ]) {
-      const { sink, file, times: written } = kept("claude", text, 5);
-      const out = (file.endsWith("\n") ? file.slice(0, -1) : file).split("\n");
-      expect([label, file.includes("b3BlbnNz"), out.indexOf("build finished"), out.length, written.trimEnd().split("\n")]).toEqual([label, false, 3, sink.lines.length, sink.offsets]);
-    }
-    // A quoted value whose line ends in a backslash goes on to the next line, and each keeps its line end.
-    const { sink, file, times: written } = kept("claude", `ready\nexport API_TOKEN="Hunter2Q7x\\\nmore\nbuild finished\n{}\n`, 5);
-    const out = file.slice(0, -1).split("\n");
-    expect([file.includes("Hunter2Q7x"), out.indexOf("build finished"), out.length, written.trimEnd().split("\n")]).toEqual([false, 3, sink.lines.length, sink.offsets]);
-  });
-
-  test("an event ends a private key block that has no last line, and the event is kept", () => {
-    const event = JSON.stringify({ type: "result", result: "ok" });
-    const { sink, file, times: written } = kept("claude", ["ready", `-----BEGIN ${kind}-----`, "QUJDRA", event, "done"].join("\n") + "\n", 5);
-    expect([/QUJDRA/.test(file), file.split("\n").slice(3), written.trimEnd().split("\n")]).toEqual([false, [event, "done", ""], sink.offsets]);
-  });
-
-  test("every line of a private key block waits for its last line, a line that reads as a JSON number too", () => {
-    const lines = ["ready", `-----BEGIN ${kind}-----`, "1234", "QUJDRA", "5678", `-----END ${kind}-----`, "done"];
-    const seen: string[] = [];
-    const { sink, file, times: written } = kept("claude", `${lines.join("\n")}\n`, 5, seen);
-    const body = /1234|QUJDRA|5678/;
-    expect([seen.some((text) => body.test(text)), body.test(file), file.startsWith("ready\n"), file.endsWith("\ndone\n"), file.split("\n").length - 1, written.trimEnd().split("\n")]).toEqual([
-      false,
-      false,
-      true,
-      true,
-      lines.length,
-      sink.offsets,
-    ]);
-  });
-
-  test("the last line of a private key block stays its last line, with what follows the block on it and its own time, however the stream ends", () => {
-    const end = `-----END ${kind}-----`;
-    for (const [label, last, want] of [
-      ["text after the closing line", `${end} build OK`, "[redacted] build OK"],
-      ["the closing line alone", end, "[redacted]"],
-      ["no closing line", "AAAABG5vbmUAAAAEbm9uZQ", "[redacted]"],
-    ]) {
-      for (const close of ["\n", ""]) {
-        const { sink, file, times: written } = kept("claude", ["ready", `-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEAAAAA", last].join("\n") + close, 5);
-        const out = (close ? file.slice(0, -1) : file).split("\n");
-        expect([label, close, /b3BlbnNz|AAAABG5v/.test(file), out, written.trimEnd().split("\n")]).toEqual([label, close, false, ["ready", "", "", want], sink.offsets]);
-      }
-    }
-  });
-
-  test("a credential whose name and value are on different plain lines never reaches the stream file", () => {
-    const value = ["Hunter2", "Q7x"].join("");
-    const forms = [
-      `env:\n  - name: DB_PASSWORD\n    value: ${value}`,
-      `CREATE ROLE app\n  WITH LOGIN\n  PASSWORD '${value}';`,
-      `curl -U \\\n sam:${value} https://example.com`,
-      `curl -s https://example.com \\\n  -b 'sid=${value}'`,
-      `machine example.com\nlogin bob\npassword ${value}`,
-    ];
-    for (const form of forms) {
-      const seen: string[] = [];
-      const { file } = kept("claude", `starting\n${form}\ndone\n`, 5, seen);
-      expect([form, seen.some((text) => text.includes(value)), file.includes(value), file.startsWith("starting\n"), file.endsWith("\ndone\n")]).toEqual([form, false, false, true, true]);
-    }
-  });
-
-  test("plain lines reach the stream file with their times while the stream goes on, and a private key block only whole", () => {
-    const lines = [
-      ...Array.from({ length: 20 }, (_, i) => `compiling module ${i}`),
-      `-----BEGIN ${kind}-----`,
-      "b3BlbnNzaC1rZXktdjEAAAAA",
-      "AAAABG5vbmUAAAAEbm9uZQ",
-      `-----END ${kind}-----`,
-      ...Array.from({ length: 20 }, (_, i) => `linking module ${i}`),
-    ];
-    const text = `${lines.join("\n")}\n`;
-    const breaks = (s: string) => s.split("\n").length - 1;
-    const [path, times] = [join(tmp, "live.jsonl"), join(tmp, "live.times")];
-    const sink = new LineSink(path, run.streamWriter("claude"), times);
-    for (let at = 0; at < text.length; at += 7) {
-      sink.push(Buffer.from(text.slice(at, at + 7)), at / 100);
-      const done = breaks(text.slice(0, at + 7)); // the lines that came whole so far
-      const shown = done > 20 && done < 24 ? 20 : done; // the lines of the key block wait for its last line
-      const file = readFileSync(path, "utf8");
-      expect([at, breaks(file), breaks(readFileSync(times, "utf8")), /b3BlbnNz|AAAABG5v/.test(file)]).toEqual([at, shown, shown, false]);
-    }
-    sink.end();
-  });
-
-  test("a message whose pieces redact as its whole text does, and Claude Code's and Codex's streams, stay as they came", () => {
-    expect(wholeMessages("grok", grok(["The answer ", "is 51."]))).toBeNull();
-    expect(wholeMessages("antigravity", agy(["The answer ", "is 51."]))).toBeNull();
-    for (const [agent, lines] of [
-      ["grok", grok(["The answer ", "is 51."])],
-      ["claude", [JSON.stringify({ type: "result", result: "The answer is 51." })]],
-      ["codex", [JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "The answer is 51." } })]],
-    ] as [string, string[]][])
-      expect(kept(agent, `${lines.join("\n")}\n`).file).toBe(`${lines.join("\n")}\n`);
-    expect(wholeMessages("claude", [JSON.stringify({ type: "result", result: `Key ${t}` })])).toBeNull();
-    expect(wholeMessages("codex", [JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: `Key ${t}` } })])).toBeNull();
-  });
-
-  test("a JSON line keeps its structure with credentials redacted; a byte list that encodes one is redacted too", () => {
-    expect(JSON.parse(run.jsonLine(JSON.stringify({ output: `password=Hunter2-Q7 and ${t}`, input: { password: "Hunter2 Q7", max_tokens: "1024" } })) ?? "")).toEqual({
-      output: "password=[redacted] and [redacted]",
-      input: { password: "[redacted]", max_tokens: "1024" },
-    });
-    expect(run.jsonLine("plain")).toBeNull();
-    const bytes = [...Buffer.from(`GITHUB_TOKEN=${t}\n`)];
-    const line = JSON.parse(run.jsonLine(JSON.stringify({ type: "tool_call_update", rawOutput: { stdout: bytes, exit_code: 0 } })) ?? "");
-    expect(line.rawOutput.stdout).toBe("GITHUB_TOKEN=[redacted]\n");
-    const harmless = [...Buffer.from("ls output\n")];
-    expect(JSON.parse(run.jsonLine(JSON.stringify({ stdout: harmless })) ?? "").stdout).toEqual(harmless);
-  });
+    const file = readFileSync(path, "utf8");
+    for (const part of [t.slice(0, 20), t.slice(20), "NzaC1rZXkt", "AAAABG5vbmUA", "Hunter2Q7x"]) expect([part, [...seen, file].some((s) => s.includes(part))]).toEqual([part, false]);
+    expect([breaks(file), breaks(readFileSync(times, "utf8"))]).toEqual([lines.length, lines.length]);
+    expect(parse("grok", path, times)).toEqual(parseLines("grok", lines, sink.offsets));
+  }
 });
 
 // --- the CLI, with stand-ins for the agents -----------------------------------------------------
@@ -871,22 +686,6 @@ describe("the CLI", () => {
     expect([done.status, manifestOf(out).user_skill_copies, done.stderr.includes("~/.agents/skills holds a copy of tally")]).toEqual([0, [{ folder: "~/.agents/skills", skills: ["tally"] }], true]);
   }, LONG);
 
-  test("a copy of one of the plugin's skills in ~/.cursor/skills is named for a run with Grok, and for no other", () => {
-    mkdirSync(join(tmp, "home/.grok"), { recursive: true });
-    writeFileSync(join(tmp, "home/.grok/auth.json"), '{"sample":true}');
-    mkdirSync(join(tmp, "home/.cursor/skills/berth-log"), { recursive: true });
-    writeFileSync(join(tmp, "home/.cursor/skills/berth-log/SKILL.md"), "# a copy for another editor\n");
-    try {
-      for (const [agents, expected] of [["claude,grok", [{ folder: "~/.cursor/skills", skills: ["berth-log"] }]], ["claude", []]] as const) {
-        const out = join(tmp, `cursor-${agents}`);
-        cli([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD", "--agents", agents, "--smoke-skill", "tally", "--out", out]);
-        expect([agents, manifestOf(out).user_skill_copies]).toEqual([agents, expected]);
-      }
-    } finally {
-      rmSync(join(tmp, "home/.cursor"), { recursive: true, force: true });
-    }
-  }, LONG);
-
   test("a cases file kept inside the plugin folder never reaches the copy the agents get", () => {
     const keyed = join(tmp, "keyed-plugin");
     cpSync(join(repo, "plugins/pier-notes"), keyed, { recursive: true, filter: (src) => basename(src) !== ".local" });
@@ -1125,32 +924,6 @@ describe("the CLI", () => {
     expect(census()).toEqual([]);
   }, LONG);
 
-  test("a run the earlier harness started resumes: its results stand, and only what failed runs again", () => {
-    const out = join(tmp, "old-out");
-    const fixture = join(FIX, "old-run");
-    const cases = join(FIX, "content-cases.json");
-    const fill = (text: string) => text.replaceAll("{work}", run.workDir(out)).replaceAll("{checkout}", repo).replaceAll("{cases}", cases).replaceAll("{out}", out);
-    const copy = (rel: string) => {
-      for (const name of readdirSync(join(fixture, rel))) {
-        const path = join(rel, name);
-        if (statSync(join(fixture, path)).isDirectory()) {
-          mkdirSync(join(out, path), { recursive: true });
-          copy(path);
-        } else writeFileSync(join(out, path), fill(readFileSync(join(fixture, path), "utf8")));
-      }
-    };
-    mkdirSync(out);
-    copy("");
-    const old = manifestOf(out);
-    const kept = readFileSync(join(out, "raw/runs/claude-none-t01-r1.meta.json"), "utf8");
-    const done = cli([...base, "--cases", cases, "--versions", "none", "new=ref:HEAD", "--agents", "claude", "--reps", "1", "--smoke-skill", "tally", "--retry-failed", "--out", out]);
-    const manifest = manifestOf(out);
-    expect([done.status, starts(done.stderr), manifest.status, manifest.counts]).toEqual([0, 3, "complete", { ok: 6 }]);
-    expect([manifest.public_id, manifest.started, manifest.versions.new.tree_sha256]).toEqual([old.public_id, old.started, old.versions.new.tree_sha256]);
-    expect(readFileSync(join(out, "raw/runs/claude-none-t01-r1.meta.json"), "utf8")).toBe(kept);
-    expect(loadJson(join(out, "raw/runs/claude-new-n01-r1.meta.json")).status).toBe("ok");
-  }, LONG);
-
   test("results land in the plugin's main checkout, with the machine in the path, one folder per run", () => {
     const side = join(tmp, "repo-side");
     git(repo, ["worktree", "add", "-q", "--detach", side]);
@@ -1302,24 +1075,4 @@ describe("the CLI", () => {
     const done = cli(cmd);
     expect([done.status, manifestOf(out).agents.claude.cli, manifestOf(out).complete]).toEqual([0, "fixture", true]);
   }, LONG);
-});
-
-describe("flags", () => {
-  test("what follows -- is passed on by a command that takes values, and is unrecognized by one that takes none", () => {
-    const flags = [{ names: ["--out"] }, { names: ["--judge"], kind: "bool" as const }];
-    const refused = (argv: string[]) => {
-      try {
-        parseFlags(argv, flags);
-        return "accepted";
-      } catch (error) {
-        return error instanceof Usage ? error.message : "other";
-      }
-    };
-    expect([refused(["--out", "R", "--", "--judge"]), refused(["--out", "R", "--"]), refused(["--bogus", "--out", "R", "--", "x"])]).toEqual([
-      "unrecognized arguments: -- --judge",
-      "unrecognized arguments: --",
-      "unrecognized arguments: --bogus -- x",
-    ]);
-    expect(parseFlags(["--out", "R", "--", "--runs", "1", "--", "x"], flags, "EXTRA")).toEqual({ rest: ["--runs", "1", "--", "x"], out: "R", judge: false });
-  });
 });

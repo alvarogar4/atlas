@@ -7,14 +7,13 @@
 // The report is never published: the command always runs with --no-publish. The native command
 // writes into the run's work area; what it wrote reaches the results folder with credentials redacted.
 import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { catalog, expandUser, machine, pluginSource, realpathLoose } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import { agentEnv, HARNESS, loadJson, now, redactFile, writeJsonl, writeText } from "./agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
-import { fixed, general, pyStr } from "./format.ts";
 import { claim, defaultOut, erase, type Held, LOG, markStopped, measuredCheckout, sweep, update, workDir } from "./run.ts";
 import { caseShares, compareCases, describe, label, table } from "./score.ts";
 import * as vs from "./versions.ts";
@@ -46,7 +45,7 @@ export function command(folder: string, raw: string, maxCost: number, extra: str
     "--json",
     join(raw, "result.json"),
     "--max-cost-usd",
-    general(maxCost, 6),
+    String(maxCost),
     ...(trust ? ["--trust-plugin"] : []),
     ...extra,
   ];
@@ -92,7 +91,7 @@ export function mismatch(result: Dict): string | null {
     if (short.length) return `case ${c.name} declares ${c.runsPerCase} runs and arm ${short[0]} holds ${c.arms[short[0]].length}`;
   }
   const total = (result.aggregates ?? {}).casesTotal;
-  if (total !== cases.length) return `the aggregate counts ${pyStr(total)} cases and the result holds ${cases.length}`;
+  if (total !== cases.length) return `the aggregate counts ${String(total)} cases and the result holds ${cases.length}`;
   return null;
 }
 
@@ -101,14 +100,14 @@ export function mismatch(result: Dict): string | null {
 // only when the native command ended with exit code 0 and the result holds every arm run it declares.
 export function importResult(out: string, plugin: string, name: string, version: Dict, exitCode: number | null = null, started: string | null = null): Dict {
   const path = join(out, "raw", RESULT);
-  if (!existsSync(path) || !lstatSync(path).isFile()) throw new Error(`No ${RESULT} in ${join(out, "raw")}: the native run wrote no result (exit code ${pyStr(exitCode)})`);
+  if (!existsSync(path) || !lstatSync(path).isFile()) throw new Error(`No ${RESULT} in ${join(out, "raw")}: the native run wrote no result (exit code ${String(exitCode)})`);
   const result = loadJson(path);
   const expected = declared(result);
   if (expected === null)
     throw new Error(`${path} does not have the shape of a \`claude plugin eval\` result (a suite, and cases with their arms and runs): nothing to import`);
   const source = ((result.suite.plugins ?? []) as unknown[]).filter(isDict);
   if (!source.some((p) => p.name === plugin))
-    throw new Error(`The result in ${path} is for ${source.map((p) => pyStr(p.name)).join(", ") || "no plugin"}, not for ${plugin}`);
+    throw new Error(`The result in ${path} is for ${source.map((p) => String(p.name)).join(", ") || "no plugin"}, not for ${plugin}`);
   const head = { run_id: basename(out), machine: machine(), plugin, suite: SUITE };
   const arms: [string, string][] = [
     ["with", name],
@@ -180,7 +179,7 @@ export function importResult(out: string, plugin: string, name: string, version:
   writeJsonl(join(out, "derived", "trials.jsonl"), trials);
   writeJsonl(join(out, "derived", "pairs.jsonl"), pairs);
   const totals: Dict = result.aggregates ?? {};
-  const models = [...new Set(cases.filter((c) => c.model).map((c) => pyStr(c.model)))].sort();
+  const models = [...new Set(cases.filter((c) => c.model).map((c) => String(c.model)))].sort();
   const counts: Dict = {};
   for (const t of trials) counts[t.status] = (counts[t.status] ?? 0) + 1;
   const suite: Dict = result.suite ?? {};
@@ -227,11 +226,11 @@ export function importResult(out: string, plugin: string, name: string, version:
     "",
     `Run: \`${basename(out)}\`  `,
     `Version: ${describe(name, version)}  `,
-    `Claude Code ${pyStr(result.claudeVersion ?? null)}, model ${manifest.agents.claude.model}`,
+    `Claude Code ${String(result.claudeVersion ?? null)}, model ${manifest.agents.claude.model}`,
     "",
-    `Native result: ${pyStr(totals.casesPassed ?? null)} of ${pyStr(totals.casesTotal ?? null)} cases passed, overall score ` +
-      `${pyStr(totals.overallScore ?? null)}, mean delta against no plugin ${pyStr(totals.meanDelta ?? null)}, ` +
-      `$${fixed(result.costUsd || 0, 4)}.${partial ? ` **Partial: ${result.partialReason || "stopped early"}.**` : ""}`,
+    `Native result: ${String(totals.casesPassed ?? null)} of ${String(totals.casesTotal ?? null)} cases passed, overall score ` +
+      `${String(totals.overallScore ?? null)}, mean delta against no plugin ${String(totals.meanDelta ?? null)}, ` +
+      `$${Number(result.costUsd || 0).toFixed(4)}.${partial ? ` **Partial: ${result.partialReason || "stopped early"}.**` : ""}`,
     "",
     "The full native report, with prompts and grader verdicts, is `raw/report.html`.",
     "",
@@ -269,83 +268,16 @@ function filesBelow(folder: string, rel = ""): string[] {
   return found;
 }
 
-// The text of a file whose byte order mark says UTF-16 or UTF-32; undefined for any other file.
-function marked(data: Buffer): string | undefined {
-  const utf32 = (little: boolean) => {
-    let text = "";
-    for (let at = 4; at + 4 <= data.length; at += 4) {
-      const code = little ? data.readUInt32LE(at) : data.readUInt32BE(at);
-      text += code > 0x10ffff || (code >= 0xd800 && code < 0xe000) ? "\ufffd" : String.fromCodePoint(code);
-    }
-    return data.length % 4 ? `${text}\ufffd` : text;
-  };
-  const starts = (...bytes: number[]) => bytes.every((b, i) => data[i] === b);
-  if (starts(0xff, 0xfe, 0, 0)) return utf32(true);
-  if (starts(0, 0, 0xfe, 0xff)) return utf32(false);
-  if (starts(0xff, 0xfe)) return new TextDecoder("utf-16le").decode(data.subarray(2));
-  if (starts(0xfe, 0xff)) return new TextDecoder("utf-16be").decode(data.subarray(2));
-  return undefined;
-}
-
-// Whether a file is binary data: neither UTF-8 nor marked as UTF-16 or UTF-32, with a zero byte early on.
-function binary(data: Buffer): boolean {
-  return marked(data) === undefined && !isUtf8(data) && data.subarray(0, 8192).includes(0);
-}
-
-function isUtf8(data: Uint8Array): boolean {
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(data);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Redact a file's text where it is, written back as UTF-8: text in UTF-16 or UTF-32 is read as its byte order
-// mark says.
-function redactText(path: string): void {
-  const data = readFileSync(path);
-  if (binary(data)) return;
-  const text = marked(data);
-  if (text !== undefined) writeFileSync(path, text);
-  redactFile(path);
-}
-
-// The name each file is published under: every name in its path with credentials redacted, and a
-// number added where two names in one folder would come out the same.
-function names(): (rel: string) => string {
-  const given = new Map<string, string>(); // a path as written → as published
-  const taken = new Set<string>();
-  return (rel) => {
-    let path = "";
-    let out = "";
-    for (const name of rel.split("/")) {
-      path = path ? `${path}/${name}` : name;
-      const known = given.get(path);
-      if (known !== undefined) {
-        out = known;
-        continue;
-      }
-      const kept = redact(name, false) || MARK;
-      const ext = extname(kept);
-      const folder = out;
-      out = join(folder, kept);
-      for (let n = 2; taken.has(out); n++) out = join(folder, `${kept.slice(0, kept.length - ext.length)}.${n}${ext}`);
-      given.set(path, out);
-      taken.add(out);
-    }
-    return out;
-  };
-}
+// The name a file is published under: every name in its path with credentials redacted.
+const published = (rel: string) => rel.split("/").map((name) => redact(name, false) || MARK).join("/");
 
 // Publish what the native command wrote in `staged` into `raw`, file by file, its text and its file
 // names with credentials redacted. Runs on every way out of the native command.
 function publish(staged: string, raw: string): void {
-  const named = names();
   for (const rel of filesBelow(staged)) {
     const from = join(staged, rel);
-    redactText(from);
-    const to = join(raw, named(rel));
+    redactFile(from);
+    const to = join(raw, published(rel));
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(from, to);
   }
@@ -353,7 +285,7 @@ function publish(staged: string, raw: string): void {
 
 // Redact the files of a native result filed by hand (--import-only), where they are.
 function redactInPlace(raw: string): void {
-  for (const rel of filesBelow(raw)) redactText(join(raw, rel));
+  for (const rel of filesBelow(raw)) redactFile(join(raw, rel));
 }
 
 const DESCRIPTION = "Run Claude Code's own `claude plugin eval` on one version of a plugin and file the result like a harness run.";

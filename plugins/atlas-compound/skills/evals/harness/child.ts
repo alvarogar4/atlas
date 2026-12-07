@@ -4,13 +4,11 @@ import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
 import { accessSync, closeSync, constants, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { constants as os } from "node:os";
 import { join } from "node:path";
-import { SCAN } from "../../setup/tools/redact.ts";
 import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 
 export const GONE = 5_000; // milliseconds a group gets to end after SIGTERM, before SIGKILL
 // How a failed run says it ran out of money or quota (scanned in its redacted output).
-export const QUOTA =
-  /\b(?:http(?:[/ ]\d+(?:\.\d+)?)?[ \t\n\r\f\v]*(?:error[ \t\n\r\f\v]*|:[ \t\n\r\f\v]*)?402|402[ \t\n\r\f\v]+payment|insufficient|usage limit|rate limit|quota exceeded)\b/i;
+const QUOTA = /\b(?:http\S*\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b/i;
 
 const live = new Set<ChildProcess>();
 const ends = new WeakMap<ChildProcess, Promise<number>>();
@@ -54,7 +52,7 @@ export function startGroup(argv: string[], options: SpawnOptions): ChildProcess 
   return proc;
 }
 
-// The exit code, or minus the signal that ended it (as Python's Popen reports it).
+// The exit code, or minus the signal that ended it.
 export function exited(proc: ChildProcess): Promise<number> {
   return ends.get(proc) ?? Promise.resolve(-1);
 }
@@ -80,7 +78,7 @@ export async function stopGroup(proc: ChildProcess): Promise<void> {
   live.delete(proc);
 }
 
-// Python's `with supervised(argv) as proc`: however `body` ends, the whole group ends with it, so a
+// However `body` ends, the whole group ends with it, so a
 // grandchild that outlived the CLI (an MCP server) goes too.
 export async function supervised<T>(argv: string[], options: SpawnOptions, body: (proc: ChildProcess) => Promise<T>): Promise<T> {
   const proc = startGroup(argv, options);
@@ -114,16 +112,13 @@ export function which(name: string, path = ""): string | undefined {
 // line breaks as it is given, so each line keeps its arrival time.
 export type Writer = { push(line: string): string; end(): string };
 
-// A child's output stream written to a file line by line, through `writer`. A line ends at "\n",
-// "\r\n" or a lone "\r" (as Python's text mode reads), and goes on as one line ending in "\n"; a last
-// line without a line end goes when the stream ends. With `times`, the arrival time of each line
-// goes there too, one per line, written with the line it belongs to.
+// A child's output written to a file line by line, through `writer`. With `times`, the arrival
+// time of each line goes there too, one per line, written with the line it belongs to.
 export class LineSink {
   readonly #fd: number;
   readonly #times?: number;
   readonly #writer: Writer;
   #held: Buffer[] = [];
-  #cr = false; // the last chunk ended in "\r": a "\n" that starts the next one ends no other line
   #last = 0;
   #waiting: string[] = []; // arrival times of the lines the writer still holds
   // The lines as they came, before the writer, with their times: what the stream parser reads.
@@ -137,16 +132,11 @@ export class LineSink {
   }
 
   push(chunk: Buffer, offset: number): void {
-    let from = this.#cr && chunk[0] === 10 ? 1 : 0;
-    this.#cr = false;
-    for (let at = from; at < chunk.length; at++) {
-      if (chunk[at] !== 10 && chunk[at] !== 13) continue;
+    let from = 0;
+    for (let at = chunk.indexOf(10); at >= 0; at = chunk.indexOf(10, from)) {
       this.#held.push(chunk.subarray(from, at));
       this.#line(Buffer.concat(this.#held).toString("utf8"), "\n", offset);
-      this.#held = [];
-      if (chunk[at] === 13 && chunk[at + 1] === 10) at++;
-      else if (chunk[at] === 13 && at === chunk.length - 1) this.#cr = true;
-      from = at + 1;
+      [this.#held, from] = [[], at + 1];
     }
     if (from < chunk.length) this.#held.push(Buffer.from(chunk.subarray(from)));
     this.#last = offset;
@@ -159,7 +149,6 @@ export class LineSink {
 
   end(): void {
     if (this.#held.length) this.#line(Buffer.concat(this.#held).toString("utf8"), "", this.#last);
-    this.#held = [];
     this.#emit(this.#writer.end());
     if (this.#times !== undefined) for (const at of this.#waiting.splice(0)) writeSync(this.#times, `${at}\n`);
     closeSync(this.#fd);
@@ -180,29 +169,18 @@ export class LineSink {
   #emit(out: string): void {
     if (!out) return;
     writeSync(this.#fd, out);
-    if (this.#times === undefined) return;
-    let breaks = 0;
-    for (let at = out.indexOf("\n"); at >= 0; at = out.indexOf("\n", at + 1)) breaks++;
-    for (const at of this.#waiting.splice(0, breaks)) writeSync(this.#times, `${at}\n`);
+    const breaks = out.split("\n").length - 1;
+    if (this.#times !== undefined) for (const at of this.#waiting.splice(0, breaks)) writeSync(this.#times, `${at}\n`);
   }
 }
 
-// Whether a file's text says the run hit a payment or quota limit: each line, scanned in
-// overlapping windows so a long line is read whole.
-export function saysQuota(path: string): boolean {
-  let text: string;
+// Whether a file's text says the run hit a payment or quota limit.
+function saysQuota(path: string): boolean {
   try {
-    text = readFileSync(path, "utf8");
+    return QUOTA.test(readFileSync(path, "utf8"));
   } catch {
     return false;
   }
-  return text.split("\n").some((line) => {
-    for (let start = 0; start < line.length; start += SCAN - 256) {
-      if (QUOTA.test(line.slice(start, start + SCAN))) return true;
-      if (start + SCAN >= line.length) break;
-    }
-    return false;
-  });
 }
 
 export type Captured = { rc: number; secs: number; status: string; lines: string[]; offsets: string[] };
