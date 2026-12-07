@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { COMMAND_PLAIN, COMMAND_SECRETS, REDACTION } from "./redact-corpus";
 import { keep, MARK, redact, rules, SCAN } from "./redact";
+import { streamRedactor } from "./redact-stream";
 
 const noNet = (text: string) => redact(text, false);
 const run = (n: number, set = "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xYz") => Array.from({ length: n }, (_, i) => set[(i * 7 + 3) % set.length]).join("");
@@ -229,6 +230,71 @@ describe("long text", () => {
       for (let j = 0; text.length < 20_000; j++) text += pieces[(i * 31 + j * 17) % pieces.length] + [" ", "\n", "", ".", "\t"][(i + j) % 5];
       expect(redact(text)).toBe(once(text, true));
       expect(noNet(text)).toBe(once(text, false));
+    }
+  });
+
+  const once = (text: string, net: boolean) => rules().filter((rule) => net || !rule.net).reduce((done, rule) => rule.apply(done), text);
+  const pieces = (text: string, net: boolean, size: (at: number) => number) => {
+    const stream = streamRedactor(net);
+    let out = "";
+    for (let at = 0; at < text.length; ) {
+      const n = size(at);
+      out += stream.push(text.slice(at, at + n));
+      at += n;
+    }
+    return out + stream.end();
+  };
+
+  test("a token longer than a window takes only itself: the rest of its line stays", () => {
+    const text = `payload=${"Qa12".repeat(3000)} upload OK\nnext`;
+    expect(redact(text)).toBe("payload=[redacted] upload OK\nnext");
+    expect(pieces(text, true, () => 9)).toBe("payload=[redacted] upload OK\nnext");
+  });
+
+  test("a word that goes on past the end of a window is not the program a flag is for", () => {
+    const text = `docker${" ".repeat(8181)}loginHelper -p release`;
+    expect([noNet(text), pieces(text, false, () => 9)]).toEqual([text, text]);
+    const login = `docker${" ".repeat(8181)}login -p release`;
+    expect([noNet(login).endsWith("-p [redacted]"), pieces(login, false, () => 9).endsWith("-p [redacted]")]).toEqual([true, true]);
+  });
+
+  test("a match longer than a window, and a program name that ends where a window ends, come out as one pass makes them, whole or in pieces", () => {
+    let seed = 11;
+    const next = (n: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return (seed >>> 8) % n;
+    };
+    const long = (n: number) => run(n, "Qa12Zx9Kp3Lm7Wv5");
+    // Matches longer than a window, each followed by ordinary text on its line.
+    const tokens = [
+      (n: number) => `payload=${long(n)}`,
+      (n: number) => `gh${"p_"}${long(n)}`,
+      (n: number) => `password=${long(n)}`,
+      (n: number) => `password="${"a b ".repeat(n / 4)}"`,
+      (n: number) => `blob ${run(n, "Ab3+Cd5Ef7")}`,
+      (n: number) => `sha ${run(n, "0123456789abcdef")}`,
+    ];
+    // A program name a flag needs, from where a window starts to exactly where it ends; the word goes
+    // on past the end, or it does not.
+    const programs: [string, string, string][] = [
+      ["docker", "login", " -p release"],
+      ["az", "login", " -p release"],
+      ["gh secret", "set", " NAME --body release"],
+    ];
+    for (let i = 0; i < 48; i++) {
+      let text: string;
+      if (i % 2) text = `${filler(next(2 * SCAN))} ${tokens[next(tokens.length)](2 * SCAN + 1 + next(4 * SCAN))} upload OK\nthe next line`;
+      else {
+        const [program, word, rest] = programs[next(programs.length)];
+        const start = SCAN * next(3);
+        const spaces = " ".repeat(2 * SCAN - program.length - word.length);
+        text = `${start ? `${filler(start - 1)} ` : ""}${program}${spaces}${word}${next(2) ? "Helper" : ""}${rest}\nthe next line`;
+      }
+      for (const net of [true, false]) {
+        const want = once(text, net);
+        const split = next(2) ? () => 1 + next(64) : () => 1 + next(3 * SCAN);
+        expect([i, net, redact(text, net) === want, pieces(text, net, split) === want]).toEqual([i, net, true, true]);
+      }
     }
   });
 });

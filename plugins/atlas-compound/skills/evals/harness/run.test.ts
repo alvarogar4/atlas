@@ -481,6 +481,62 @@ describe("streams", () => {
     expect([out[0], written.split("\n").slice(0, 6)]).toEqual(["stream ready", sink.offsets]);
   });
 
+  test("a plain line after a private key block keeps its own line and its own time, however the stream ends", () => {
+    const block = [`-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEAAAAA", `-----END ${kind}-----`, "build finished"];
+    for (const [label, text] of [
+      ["a JSON line", `${[...block, "{}"].join("\n")}\n`],
+      ["a plain line", `${block.join("\n")}\n`],
+      ["no line end", block.join("\n")],
+    ]) {
+      const { sink, file, times: written } = kept("claude", text, 5);
+      const out = (file.endsWith("\n") ? file.slice(0, -1) : file).split("\n");
+      expect([label, file.includes("b3BlbnNz"), out.indexOf("build finished"), out.length, written.trimEnd().split("\n")]).toEqual([label, false, 3, sink.lines.length, sink.offsets]);
+    }
+    // A quoted value whose line ends in a backslash goes on to the next line, and each keeps its line end.
+    const { sink, file, times: written } = kept("claude", `ready\nexport API_TOKEN="Hunter2Q7x\\\nmore\nbuild finished\n{}\n`, 5);
+    const out = file.slice(0, -1).split("\n");
+    expect([file.includes("Hunter2Q7x"), out.indexOf("build finished"), out.length, written.trimEnd().split("\n")]).toEqual([false, 3, sink.lines.length, sink.offsets]);
+  });
+
+  test("a credential whose name and value are on different plain lines never reaches the stream file", () => {
+    const value = ["Hunter2", "Q7x"].join("");
+    const forms = [
+      `env:\n  - name: DB_PASSWORD\n    value: ${value}`,
+      `CREATE ROLE app\n  WITH LOGIN\n  PASSWORD '${value}';`,
+      `curl -U \\\n sam:${value} https://example.com`,
+      `curl -s https://example.com \\\n  -b 'sid=${value}'`,
+      `machine example.com\nlogin bob\npassword ${value}`,
+    ];
+    for (const form of forms) {
+      const seen: string[] = [];
+      const { file } = kept("claude", `starting\n${form}\ndone\n`, 5, seen);
+      expect([form, seen.some((text) => text.includes(value)), file.includes(value), file.startsWith("starting\n"), file.endsWith("\ndone\n")]).toEqual([form, false, false, true, true]);
+    }
+  });
+
+  test("plain lines reach the stream file with their times while the stream goes on, and a private key block only whole", () => {
+    const lines = [
+      ...Array.from({ length: 20 }, (_, i) => `compiling module ${i}`),
+      `-----BEGIN ${kind}-----`,
+      "b3BlbnNzaC1rZXktdjEAAAAA",
+      "AAAABG5vbmUAAAAEbm9uZQ",
+      `-----END ${kind}-----`,
+      ...Array.from({ length: 20 }, (_, i) => `linking module ${i}`),
+    ];
+    const text = `${lines.join("\n")}\n`;
+    const breaks = (s: string) => s.split("\n").length - 1;
+    const [path, times] = [join(tmp, "live.jsonl"), join(tmp, "live.times")];
+    const sink = new LineSink(path, run.streamWriter("claude"), times);
+    for (let at = 0; at < text.length; at += 7) {
+      sink.push(Buffer.from(text.slice(at, at + 7)), at / 100);
+      const done = breaks(text.slice(0, at + 7)); // the lines that came whole so far
+      const shown = done > 20 && done < 24 ? 20 : done; // the lines of the key block wait for its last line
+      const file = readFileSync(path, "utf8");
+      expect([at, breaks(file), breaks(readFileSync(times, "utf8")), /b3BlbnNz|AAAABG5v/.test(file)]).toEqual([at, shown, shown, false]);
+    }
+    sink.end();
+  });
+
   test("a message whose pieces redact as its whole text does, and Claude Code's and Codex's streams, stay as they came", () => {
     expect(wholeMessages("grok", grok(["The answer ", "is 51."]))).toBeNull();
     expect(wholeMessages("antigravity", agy(["The answer ", "is 51."]))).toBeNull();

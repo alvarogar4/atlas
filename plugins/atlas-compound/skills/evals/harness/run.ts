@@ -50,7 +50,6 @@ import {
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { parsePy } from "../../setup/tools/pyjson.ts";
 import { redact } from "../../setup/tools/redact.ts";
-import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import {
   AGENTS,
   type Call,
@@ -640,33 +639,63 @@ export function jsonLine(line: string): string | null {
 }
 
 const breaks = (text: string) => text.split("\n").length - 1;
+// The first and last lines of a private key block, as the rule of redact-rules.txt reads them.
+const KEY = /-----(BEGIN|END) [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
+const CONTEXT = 1024; // characters of the plain lines before a plain line that it is redacted with
+// Whether a private key block is open after `text`, given whether one was open before it.
+const keyOpen = (text: string, open: boolean): boolean => {
+  for (const m of text.matchAll(KEY)) open = m[1] === "BEGIN";
+  return open;
+};
 
 // A CLI's stream as it is kept, line by line (the stdout writer of capture). A JSON line goes through
-// jsonLine. A run of other lines is redacted as one text, so a private key block printed over several
-// lines goes whole, and keeps as many line ends as it came with. A message the agent sends in pieces
-// (Grok's text events, Antigravity's text deltas) is held from its first piece until it ends (the
-// tool event that closes it, or the end of the stream) and then written whole in its first piece,
-// the other pieces empty (wholeMessages): what reaches the file is the joined text, redacted as one.
+// jsonLine. Any other line is redacted with the plain lines just before it and written as it comes,
+// one line end per line, except a private key block printed over several lines: its lines are held
+// from the first to the last and redacted as one text, so it goes whole, and it keeps as many line
+// ends as it came with. So each line keeps its own time.
+// A message the agent sends in pieces (Grok's text events, Antigravity's text deltas) is held from its
+// first piece until it ends (the tool event that closes it, or the end of the stream) and then written
+// whole in its first piece, the other pieces empty (wholeMessages): what reaches the file is the
+// joined text, redacted as one.
 export function streamWriter(agent: string): Writer {
   const root = { id: null as unknown }; // what piece() keeps of the stream so far
   let before = { id: null as unknown }; // the same, before the first held line
   const open = new Set<string>();
   let held: string[] = [];
-  let text: { redactor: Writer; missing: number } | null = null; // the run of lines that are not JSON
-  const endText = (): string => {
-    if (!text) return "";
-    const rest = text.redactor.end();
-    const out = rest + "\n".repeat(Math.max(0, text.missing - breaks(rest)));
-    text = null;
-    return out;
+  let block: string | null = null; // the lines of a private key block that is still open
+  let inKey = false; // a private key block is open
+  let earlier = ""; // the plain lines just before this one, as they came, up to CONTEXT characters
+  // A plain line redacted with the lines before it, so a credential whose name is on an earlier line
+  // goes too: the last line of the result, with the line's own end.
+  const plain = (line: string): string => {
+    const end = line.endsWith("\n") ? "\n" : "";
+    const redacted = redact(earlier + line, false);
+    const out = end && redacted.endsWith("\n") ? redacted.slice(0, -1) : redacted;
+    earlier += line;
+    if (earlier.length > CONTEXT) earlier = earlier.slice(earlier.indexOf("\n", earlier.length - CONTEXT) + 1);
+    return out.slice(out.lastIndexOf("\n") + 1) + end;
+  };
+  // The block redacted, its lost line ends put back: at its end, or before its last line when the
+  // stream ended inside that line.
+  const endBlock = (): string => {
+    if (block === null) return "";
+    const out = redact(block, false);
+    const lost = "\n".repeat(Math.max(0, breaks(block) - breaks(out)));
+    const kept = block.endsWith("\n") ? out + lost : lost + out;
+    [block, inKey] = [null, false];
+    return kept;
   };
   const write = (line: string): string => {
     const json = jsonLine(line.endsWith("\n") ? line.slice(0, -1) : line);
-    if (json !== null) return endText() + json + (line.endsWith("\n") ? "\n" : "");
-    text ??= { redactor: streamRedactor(false), missing: 0 };
-    const out = text.redactor.push(line);
-    text.missing += breaks(line) - breaks(out);
-    return out;
+    if (json !== null) {
+      earlier = "";
+      return endBlock() + json + (line.endsWith("\n") ? "\n" : "");
+    }
+    inKey = keyOpen(line, inKey);
+    if (block === null && !inKey) return plain(line);
+    block = (block ?? "") + line;
+    earlier = "";
+    return inKey ? "" : endBlock();
   };
   const release = (): string => {
     const lines = held.map((line) => (line.endsWith("\n") ? line.slice(0, -1) : line));
@@ -691,7 +720,7 @@ export function streamWriter(agent: string): Writer {
       held.push(line);
       return open.size ? "" : release();
     },
-    end: () => release() + endText(),
+    end: () => release() + endBlock(),
   };
 }
 

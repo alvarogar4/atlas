@@ -7,8 +7,9 @@
 // characters at once. A text longer than SCAN goes through each rule in turn, as one pass over it
 // would, in windows that overlap by SCAN: a match is taken from a window that holds it whole, and a
 // window starts no later than a word (a run without spaces) the window before it cut. A match that
-// fills a whole window goes on past it: the rest of its line goes too, or, for a rule with `until`
-// (a private key block), the text through `until`.
+// fills a whole window is looked at again over a window twice, then four times as long, and taken as
+// it ends inside one. One that still fills them goes on past its window: the rest of its line goes
+// too, or, for a rule with `until` (a private key block), the text through `until`.
 import { readFileSync } from "node:fs";
 
 export const MARK = "[redacted]";
@@ -172,6 +173,7 @@ function compile(block: Map<string, string>, pattern: string): Rule {
     let seen = 0; // no `after` starts before this index of buf
     let from: number | undefined = after ? undefined : 0; // where the first `after` ends (Infinity: nowhere)
     let open: RegExp | undefined; // a match that filled its window goes on up to this
+    let need = 0; // nothing more is looked at until buf is longer than this
 
     // `at`, moved back off the second half of a character.
     const edge = (at: number) => {
@@ -181,8 +183,8 @@ function compile(block: Map<string, string>, pattern: string): Rule {
     };
     // The window that starts at `start`, the BACK characters before it included. It never ends after
     // an odd run of backslashes, so an escape inside a quoted value is never cut in two.
-    const frame = (start: number, last: boolean) => {
-      let hi = edge(Math.min(buf.length, start + WINDOW));
+    const frame = (start: number, last: boolean, size = WINDOW) => {
+      let hi = edge(Math.min(buf.length, start + size));
       let slashes = 0;
       while (slashes < BACK && buf.charCodeAt(hi - slashes - 1) === 0x5c) slashes++;
       if (hi < buf.length && slashes % 2) hi--;
@@ -202,12 +204,38 @@ function compile(block: Map<string, string>, pattern: string): Rule {
       const m = re.exec(buf.slice(lo, hi));
       return { at: m ? lo + m.index : -1, to: m ? lo + m.index + m[0].length : -1, hi, end };
     };
+    // A match of `re` at `at` that filled its window, looked at again over a window twice as long,
+    // then four times, until it ends inside one or the text ends: the match one pass over the whole
+    // text finds there. Null when no match starts at `at` once `re` sees what follows; undefined while
+    // that text has not come yet. A match that fills the longest window comes back with `fills` set
+    // (some rules give up on a match that long, so no window is longer).
+    const whole = (re: RegExp, at: number, last: boolean) => {
+      let m: RegExpExecArray | null = null;
+      for (let size = 2 * WINDOW; size <= 4 * WINDOW; size *= 2) {
+        if (!last && at + size >= buf.length) {
+          need = at + size;
+          return undefined;
+        }
+        const { lo, hi, end } = frame(at, last, size);
+        re.lastIndex = at - lo;
+        m = re.exec(buf.slice(lo, hi));
+        if (!m || lo + m.index !== at) return null;
+        if (at + m[0].length < hi || end) return { m, fills: false };
+      }
+      return { m: m as RegExpExecArray, fills: true };
+    };
+    // The index after the character at `at`.
+    const next = (at: number) => at + (edge(at + 1) === at ? 2 : 1);
 
     // One window further in the search for `after`. A match that reaches the end of its window is
-    // looked at again from a window that holds it.
+    // looked at again from a window that holds it, or over longer windows when it fills its own.
     const look = (last: boolean) => {
       const { at, to, hi, end } = first(after as RegExp, seen, last);
-      if (at >= 0 && (to < hi || end || at === seen)) from = to;
+      if (at >= 0 && at === seen && to === hi && !end) {
+        const longer = whole(after as RegExp, at, last);
+        if (longer) from = at + longer.m[0].length;
+        else if (longer === null) seen = next(at);
+      } else if (at >= 0 && (to < hi || end)) from = to;
       else if (at < 0 && end) from = Infinity;
       else seen = Math.min(at < 0 ? Infinity : at, edge(hi - SCAN));
     };
@@ -231,22 +259,35 @@ function compile(block: Map<string, string>, pattern: string): Rule {
         return "";
       }
       const { lo, hi, end } = frame(p, last);
-      if (after) while (from === undefined && seen < hi) look(last);
+      if (after) while (from === undefined && seen < hi && (last || buf.length > need)) look(last);
+      if (from === undefined && seen < hi) return ""; // the search for `after` waits for more text
       const window = buf.slice(lo, hi);
       let out = "";
       let done = p;
       regex.lastIndex = p - lo;
-      for (let m = regex.exec(window); m; m = regex.exec(window)) {
+      for (let m: RegExpExecArray | null = regex.exec(window); m; m = regex.exec(window)) {
         const at = lo + m.index;
-        const to = at + m[0].length;
+        let to = at + m[0].length;
         if (to === hi && !end && at > p) {
           // It reaches the end of the window: the next window starts with it, or before it.
           p = Math.max(done, Math.min(at, resume(p, hi)));
           return out + buf.slice(done, p);
         }
+        const longer = to === hi && !end && !until ? whole(regex, at, last) : null;
+        if (longer === undefined) {
+          // It fills the window, and the text that says where it ends has not come yet.
+          p = at;
+          return out + buf.slice(done, at);
+        }
+        const ends = longer && !longer.fills;
+        if (ends) [m, to] = [longer.m, at + longer.m[0].length];
         const swapped = swap(m, at, from ?? Infinity);
         out += buf.slice(done, at) + (swapped ?? m[0]);
         done = to;
+        if (ends) {
+          p = to;
+          return out;
+        }
         if (to === hi && !end) {
           // It fills the window, so it may go on past it.
           if (swapped !== undefined) open = until ? (m[0].search(until) < 0 ? until : undefined) : LINE;
@@ -264,7 +305,7 @@ function compile(block: Map<string, string>, pattern: string): Rule {
     const ahead = after ? 2 * WINDOW : WINDOW + 1;
     const run = (last: boolean) => {
       let out = "";
-      while (last ? p < buf.length : buf.length - p >= ahead) out += step(last);
+      while (last ? p < buf.length : buf.length - p >= ahead && buf.length > need) out += step(last);
       return out;
     };
     return {
@@ -273,6 +314,7 @@ function compile(block: Map<string, string>, pattern: string): Rule {
         buf = buf.slice(lo) + text;
         p -= lo;
         seen -= lo;
+        need -= lo;
         if (from !== undefined) from -= lo;
         return run(false);
       },
