@@ -104,10 +104,13 @@ describe("the cases file", () => {
   });
 
   test("grader patterns load with the meaning Python's re gave them, and one it refused is refused", () => {
-    for (const text of ["a\\-b", "\\\"x\\\"", "a\\ b", "{\"k\"", "x}", "]", "\\w{,2}"]) {
+    for (const text of ["a\\-b", "\\\"x\\\"", "a\\ b", "{\"k\"", "x}", "]", "\\w{,2}", "(?m)(?s)^x", "(?s-m:x)", "(?P<a>x)(?P=a)"]) {
       expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [text] } }] })).not.toThrow();
     }
-    for (const [text, why] of [["\\p{L}", "bad escape \\p"], ["[\\w-z]", "bad character range"], ["[z-a]", "bad character range"], ["\\e", "bad escape"]]) {
+    for (const [text, why] of [["\\p{L}", "bad escape \\p"], ["[\\w-z]", "bad character range"], ["[z-a]", "bad character range"], ["\\e", "bad escape"],
+      ["a(?m)b", "global flags not at the start"], ["x|(?s)y", "global flags not at the start"], ["(?i-i:x)", "flag turned on and off"], ["(?-:x)", "missing flag"],
+      ["(?P<a$>x)", "bad character in group name"], ["(?P=a)(?P<a>x)", "unknown group name"], ["(?P<a>x(?P=a))", "cannot refer to an open group"],
+      ["(?P<a>x)|(?P<a>y)", "redefinition of group name"]]) {
       expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [text] } }] })).toThrow(why);
     }
     expect(suiteOf({ scorer: "retrieval", cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"], stale_facts: ["\\q"] } }] })).toThrow("stale_facts");
@@ -180,7 +183,7 @@ describe("the content scorer", () => {
     expect(rank(content, full)).toEqual([1]);
   });
 
-  test("a pattern finds what Python's re.search found, case ignored: Unicode words, digits, spaces and word edges", () => {
+  test("a pattern finds what Python's re.search found, case ignored: Unicode words, digits, spaces, word edges and inline flags", () => {
     // [pattern, text, the span Python 3.13 found or null], from re.search(pattern, text, re.I).
     for (const [pattern, text, span] of [
       ["^\\w+$", "café", [0, 4]], ["^\\w+$", "a-b", null], ["^note\\.md \\d+$", "note.md ９", [0, 9]], ["\\D", "x٣", [0, 1]],
@@ -192,12 +195,19 @@ describe("the content scorer", () => {
       ["yes$", "yes\n", [0, 3]], ["yes$", "yes\n\n", null], ["\\Ayes\\Z", "yes\n", null], ["^YES$", "yes", [0, 3]],
       ["\\101", "a", [0, 1]], ["\\018", "\u00018", [0, 2]], ["(a)\\1", "aa", [0, 2]], ["(a)\\1+", "aaaa", [0, 4]], ["(\\w)\\1{2}", "aab", null],
       ["\\U0001F30A+", "🌊🌊", [0, 2]], ["\\#\\&\\~\\%", "#&~%", [0, 4]],
+      ["(?s:begin.*end)", "begin\nend", [0, 9]], ["(?m:^Done$)", "header\nDone\nfooter", [7, 11]], ["(?m)^Done$", "header\nDone\nfooter", [7, 11]],
+      ["(?ms)^a.b$", "x\na\nb\ny", [2, 5]], ["(?s)(?-s:.)", "\n", null], ["(?s:a.b)|a.c", "a\nc", null], ["(?m:^a$)$", "a\nb", null],
+      ["(?s:[)].)", ")\n", [0, 2]], ["(?s:(x.)+(?-s:.))", "x\nx\nz", [0, 5]], ["(?m:(?-m:a$))", "a\nb", null], ["(?m:^b)", "a\rb", null],
+      ["(?m:a$)", "a b", null], ["(?m:^$)", "a\n", [2, 2]], ["(?m:^\\w+$)", "a b\ncafé", [4, 8]], ["(?-i:(?i:a)B)", "AB", [0, 2]],
+      ["(?-i:(?i:a)B)", "Ab", null], ["(?P<item>blue) (?P=item)", "blue blue", [0, 9]], ["(?P<item>blue) (?P=item)", "blue red", null],
     ] as const) {
       const found = pyRegExp(pattern).exec(text);
       const at = (n: number) => Array.from(text.slice(0, n)).length;
       expect([pattern, text, found && [at(found.index), at(found.index + found[0].length)]]).toEqual([pattern, text, span as never]);
     }
     expect(verdict({ answer_matches: "^\\w+$" }, rec("café")).passed).toBe(true);
+    expect(verdict({ answer_excludes: "(?s:begin.*end)" }, rec("begin\nend")).failed).toEqual(["answer_excludes"]);
+    expect(verdict({ answer_matches: "(?m:^Done$)" }, rec("header\nDone\nfooter")).passed).toBe(true);
     const latest = retrieval.score(rec("note.md ９"), { secs: 1 }, { id: "x", expect: { must_find: ["note.md"], current_fact: "^note\\.md \\d+$" } }, { workspace: WORKSPACE });
     expect(latest.latest).toBe(1);
   });

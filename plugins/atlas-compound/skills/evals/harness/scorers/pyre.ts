@@ -3,8 +3,11 @@
 // with re.I): \w, \d, \s and \b are Unicode ones, `.` stops only at a newline, `$` also matches
 // before a final newline, \A and \Z are the ends of the text, an octal escape is a character, a
 // backslash before a punctuation mark keeps the mark, and a `{` or `}` that is no repeat is a
-// character. A pattern that Python's `re` refuses (a bad escape, a bad range), or that JavaScript
-// cannot run, throws.
+// character. The inline flags i, m and s work as in Python, on a group (`(?s:…)`, `(?-i:…)`) or from
+// the start of the pattern (`(?m)`): under m, `^` and `$` also match next to a \n and no other line
+// break, and under s, `.` also matches a \n. `(?P<name>…)` and `(?P=name)` name a group. A pattern
+// that Python's `re` refuses (a bad escape, a bad range, flags past the start), one with the inline
+// flag a, L or x, or one that JavaScript cannot run, throws.
 
 const WORD = String.raw`\p{L}\p{N}_`; // str.isalnum() or _
 const SPACE = String.raw`\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`; // str.isspace()
@@ -132,15 +135,72 @@ function translate(pattern: string): string {
   };
 
   let out = "";
+  let flags = ""; // the inline flags in force here that the translation reads: m and s
+  const outer: [string, string?][] = []; // the flags around each group still open, and its name
+  const named = new Map<string, boolean>(); // each group name so far, and whether its group is closed
+
+  // A group opens. An inline flag group sets the flags inside it, or, at the start of the pattern, for
+  // all of it. The translation reads m and s itself; i goes on to JavaScript, which knows it.
+  const group = (): string => {
+    if (s[i] === "?" && s[i + 1] === "P" && (s[i + 2] === "<" || s[i + 2] === "=")) {
+      const opens = s[i + 2] === "<";
+      const end = s.indexOf(opens ? ">" : ")", i + 3);
+      if (end < 0) throw new Error(`missing ${opens ? ">" : ")"}, unterminated name`);
+      const name = s.slice(i + 3, end).join("");
+      i = end + 1;
+      if (!/^[\p{XID_Start}_]\p{XID_Continue}*$/u.test(name)) throw new Error(`bad character in group name '${name}'`);
+      if (!opens) {
+        if (!named.has(name)) throw new Error(`unknown group name '${name}'`);
+        if (!named.get(name)) throw new Error("cannot refer to an open group");
+        return `(?:\\k<${name}>)`;
+      }
+      if (named.has(name)) throw new Error(`redefinition of group name '${name}'`);
+      named.set(name, false);
+      outer.push([flags, name]);
+      return `(?<${name}>`;
+    }
+    if (s[i] !== "?" || !/[aiLmsux-]/.test(s[i + 1] ?? "")) {
+      outer.push([flags]);
+      return "(";
+    }
+    i++;
+    const on = take(Infinity, /[aiLmsux]/);
+    const hyphen = s[i] === "-";
+    if (hyphen) i++;
+    const off = hyphen ? take(Infinity, /[aiLmsux]/) : "";
+    const end = s[i++];
+    if (hyphen && !off) throw new Error("missing flag");
+    if (end !== ":" && (hyphen || end !== ")")) throw new Error(hyphen ? "missing :" : "missing -, : or )");
+    const odd = [...on.replaceAll("u", ""), ...off].find((f) => !"ims".includes(f)); // u is Python's default for text
+    if (odd) throw new Error(`the inline flag ${odd} is not supported here`);
+    if ([...off].some((f) => on.includes(f))) throw new Error("bad inline flags: flag turned on and off");
+    const set = (f: string) => (flags.includes(f) || on.includes(f)) && !off.includes(f);
+    if (end === ")") {
+      if (out || outer.length) throw new Error("global flags not at the start of the expression");
+      flags = [..."ms"].filter(set).join("");
+      return "";
+    }
+    outer.push([flags]);
+    flags = [..."ms"].filter(set).join("");
+    return on.includes("i") ? "(?i:" : off.includes("i") ? "(?-i:" : "(?:";
+  };
+
   while (i < s.length) {
     const c = s[i++];
     if (c === "\\") {
       const atom = escape(false);
       out += "set" in atom ? `[${atom.set[1] ? "^" : ""}${atom.set[0]}]` : atom.text;
     } else if (c === "[") out += klass();
-    else if (c === ".") out += "[^\\n]";
-    else if (c === "$") out += `(?=\\n?(?!${ANY}))`;
-    else if (c === "{") out += brace();
+    else if (c === ".") out += flags.includes("s") ? ANY : "[^\\n]";
+    else if (c === "^") out += flags.includes("m") ? "(?<![^\\n])" : "^";
+    else if (c === "$") out += flags.includes("m") ? "(?![^\\n])" : `(?=\\n?(?!${ANY}))`;
+    else if (c === "(") out += group();
+    else if (c === ")") {
+      const [around, name] = outer.pop() ?? [flags];
+      flags = around;
+      if (name) named.set(name, true);
+      out += c;
+    } else if (c === "{") out += brace();
     else if (c === "}" || c === "]") out += `\\${c}`;
     else out += c;
   }

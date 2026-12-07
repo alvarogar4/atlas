@@ -414,6 +414,20 @@ describe("record", () => {
     expect(bash(["bash", "-lc", "grep -rn \"it's\" docs"]).args.command).toBe(`bash -lc 'grep -rn "it'"'"'s" docs'`);
   });
 
+  test("a command sent as words reads each word a few times, however many words come before it", () => {
+    const count = 2000;
+    let reads = 0; // of the words, counted as they are read
+    const words = new Proxy(["git", "add", "--", ...Array.from({ length: count - 3 }, (_, i) => `src/unit-${i}.ts`)], {
+      get: (target, key, receiver) => {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const command = String(tool({ turn_id: "t", tool_name: "exec_command", tool_input: { cmd: words } }).args.command);
+    expect(command.startsWith("git add -- src/unit-0.ts src/unit-1.ts ")).toBe(true);
+    expect(reads).toBeLessThanOrEqual(10 * count);
+  });
+
   test("a model's name is kept with credentials redacted", () => {
     const token = `gh${"p_"}${"Zq3".repeat(12)}`;
     for (const event of [{ hook_event_name: "UserPromptSubmit", prompt: "hi" }, { hook_event_name: "SessionStart", source: "startup" }, { hook_event_name: "SessionEnd", reason: "other" }]) {

@@ -230,24 +230,39 @@ export function toolClass(tool: string, agent: string): string {
   return tool.startsWith("mcp__") || (agent === "grok" && tool.includes("__")) ? "mcp" : "other";
 }
 
-// Word `i` of a command sent as words, as the log may hold it: redacted alone, before the quoting a
+// A word of a command sent as words, as the log may hold it: redacted alone, before the quoting a
 // join adds, and replaced whole when the words before it take it as a credential's value
-// (`--password`, then the word).
-function shellWord(words: unknown[], i: number): string {
-  const word = String(words[i]);
+// (`--password`, then the word). `context` is the words before it (shellWords).
+function shellWord(word: string, context: string): string {
   const alone = keep(word, SCAN) ?? "";
-  const before = words.slice(0, i).filter((w) => typeof w === "string").join(" ");
-  if (!before) return alone;
-  // The words before it, or their first and last WORD_START characters when they are longer.
-  const context = before.length > 2 * WORD_START ? `${before.slice(0, WORD_START)} ${before.slice(-WORD_START)}` : before;
+  if (!context) return alone;
   const start = head(word, WORD_START);
   return redact(`${context} ${start}`).endsWith(` ${redact(start)}`) ? alone : MARK;
 }
 
+// The words of a command, each text word as shellWord stores it. The context of a word is the text
+// words before it joined by spaces, or their first and last WORD_START characters when they are
+// longer. It is carried from word to word, so the time grows with the words and not with their square.
+function shellWords(words: unknown[]): unknown[] {
+  let length = 0; // of the text words so far, joined by spaces
+  let first = ""; // their first 2 × WORD_START characters
+  let last = ""; // their last WORD_START characters
+  let texts = 0;
+  return words.map((word) => {
+    if (typeof word !== "string") return word;
+    const stored = shellWord(word, length > 2 * WORD_START ? `${first.slice(0, WORD_START)} ${last}` : first);
+    const space = texts++ ? " " : "";
+    length += space.length + word.length;
+    if (first.length < 2 * WORD_START) first = `${first}${space}${word.slice(0, 2 * WORD_START)}`.slice(0, 2 * WORD_START);
+    last = `${last}${space}${word.slice(-WORD_START)}`.slice(-WORD_START);
+    return stored;
+  });
+}
+
 function shellArgs(data: Json): Json {
   const sent = pick(data, "command", "cmd");
-  // Codex sends the words of a command: each is redacted before the join (shellWord).
-  const command = Array.isArray(sent) ? shellJoin(sent.map((word, i) => (typeof word === "string" ? shellWord(sent, i) : word))) : sent;
+  // Codex sends the words of a command: each is redacted before the join (shellWords).
+  const command = Array.isArray(sent) ? shellJoin(shellWords(sent)) : sent;
   if (typeof command !== "string") return {};
   const length = Array.isArray(sent) ? chars(shellJoin(sent)) : chars(command);
   const args: Json = { command: keep(command, COMMAND_MAX), command_chars: length };
