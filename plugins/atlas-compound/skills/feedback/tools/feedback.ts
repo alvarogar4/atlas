@@ -376,7 +376,7 @@ function filesIn(folder: string, test: (name: string) => boolean): string[] {
 function sameTitle(folder: string, title: string, day: string): string | null {
   for (const path of filesIn(folder, (n) => n.startsWith(`${day}-`) && n.endsWith(".md"))) {
     try {
-      if (parseEntry(path)[0].title === title) return path;
+      if ([title, redact(title, false)].includes(parseEntry(path)[0].title)) return path;
     } catch (error) {
       if (!(error instanceof Stop)) throw error;
     }
@@ -505,7 +505,7 @@ const FIELD = [
 ];
 // Unquoted, a number, a reference, a placeholder or a call is not a credential (`max_tokens: 1024`,
 // `${TOKEN}`, `<your key>`), but a number under a password's name is one. A quoted value is a string someone typed.
-const NOT_LITERAL = /^(?:-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+|[A-Za-z_][\w.]*\(.*)$/i;
+const NOT_LITERAL = /^(?:-?\d+(?:\.\d+)?|true|false|null|none|nil|[$<{%].*|\.\.\.|…|\*+|[A-Za-z_$][\w$.]*[([].*)$/i;
 const NUMBER = /^-?\d+(?:\.\d+)?$/;
 
 // Credentials whose name and value sit on lines of their own: read over the whole text.
@@ -557,7 +557,8 @@ function spellingHits(where: number | string, line: string, blocked: Hit[], home
   }
   for (const link of links.filter((l) => !l.local)) { // each value of a web address's query, %-decoded
     for (const pair of (link.url.split("#")[0].split("?")[1] ?? "").split("&")) {
-      for (const pattern of home) for (const m of percent(pair.slice(pair.indexOf("=") + 1)).matchAll(pattern)) found("home-path", m[0], "a home folder path that names a user");
+      const value = percent(pair.slice(pair.indexOf("=") + 1));
+      if (!/^https?:\/\//i.test(value)) for (const pattern of home) for (const m of value.matchAll(pattern)) found("home-path", m[0], "a home folder path that names a user");
     }
   }
   for (const [address] of line.matchAll(EMAIL)) {
@@ -575,22 +576,22 @@ function spellingHits(where: number | string, line: string, blocked: Hit[], home
   });
 }
 
-// Each value the shared redaction rules (net off) take out of a line, read with the line before it, that
+// Each value the shared redaction rules (net off) take out of a run of lines, on a line that is not context, that
 // mixes letters and digits as a key or a password does and is not a reference to one (`${NAME}`, `<key>`).
-function redactorHits(where: number | string, before: string | null, line: string, blocked: Hit[]): void {
-  const prev = before === null ? "" : `${before}\n`;
-  const text = prev + line;
+function redactorHits(lines: string[], first: number, context: Set<number> | undefined, where: (line: number) => number | string, blocked: Hit[]): void {
+  const text = lines.join("\n");
   const pieces = redact(text, false).split(MARK); // what the rules kept, in order: a value sits between two pieces
   let at = pieces[0].length;
   for (let i = 1; i < pieces.length; i++) {
     const end = i === pieces.length - 1 ? text.length - pieces[i].length : text.indexOf(pieces[i], at + 1);
     if (end < at) return;
     const value = text.slice(at, end);
-    // Ids and links in ordinary text: a `Claude-Session:` address, a session's UUID, a short constant.
+    // Ids and links in ordinary text: a `Claude-Session:` address, a commit, a session's UUID, a short constant.
     const bare = value.replace(/^["'`]+|["'`,;]+$/g, "");
-    const plain = bare.length < 6 || /^https?:\/\/[^\s@]+$/.test(bare) || /^[0-9a-f]{8}(?:-[0-9a-f]{4,12})+$/i.test(bare);
-    if (end > prev.length && mixed(value) && !plain && !NOT_LITERAL.test(value.replace(/^["'`]+/, "")) && !value.includes("${")) {
-      blocked.push(hit(where, "secret", value, "a credential the redaction rules find"));
+    const plain = bare.length < 6 || /^https?:\/\/[^\s@]+$/.test(bare) || /^(?:[0-9a-f]{7,12}|[0-9a-f]{40})$/.test(bare) || /^[0-9a-f]{8}(?:-[0-9a-f]{4,12})+$/i.test(bare);
+    const line = first + lineAt(text, at);
+    if (!context?.has(line) && mixed(value) && !plain && !NOT_LITERAL.test(value.replace(/^["'`]+/, "")) && !value.includes("${")) {
+      blocked.push(hit(where(line), "secret", value, "a credential the redaction rules find"));
     }
     at = end + pieces[i].length;
   }
@@ -635,10 +636,11 @@ export function scrub(parts: [label: string | null, text: string, context?: Set<
     const at = (line: number) => place(label, number[line - 1] ?? line, n);
     const reaches = (source: string, m: RegExpMatchArray) => !context?.has(lineAt(source, m.index ?? 0)) || m[0].includes("\n");
     lines.forEach((line, i) => {
-      if (context?.has(i + 1)) return;
-      lineHits(at(i + 1), line, blocked);
-      redactorHits(at(i + 1), i > 0 ? lines[i - 1] : null, line, blocked);
+      if (!context?.has(i + 1)) lineHits(at(i + 1), line, blocked);
     });
+    for (let i = 0, start = 0; i < lines.length; i++) { // the redaction rules read each run whole: a context line starts one
+      if (i + 1 === lines.length || context?.has(i + 2)) [redactorHits(lines.slice(start, i + 1), start, context, at, blocked), start = i + 1];
+    }
     for (const [why, pattern] of STATEMENTS) {
       for (const m of text.matchAll(pattern)) if (reaches(text, m)) blocked.push(hit(at(lineAt(text, m.index)), "secret", m[0], why));
     }
@@ -903,7 +905,7 @@ type Commit = { sha: string; author: string; committer: string; message: string;
 export function outgoingText(work: string, base: string, head: string): Commit[] | null {
   const mark = randomBytes(16).toString("hex");
   const raw = gitOut(work, ["-c", "core.quotePath=false", "log", "--root", "--reverse", "--no-color", "--no-ext-diff", "--no-textconv",
-    "--text", "--cc", "--full-index", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p",
+    "--text", "--cc", "-U1", "--full-index", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-p",
     `--format=${mark}%H${mark}%an <%ae>${mark}%cn <%ce>${mark}%B${mark}`, `origin/${base}..${head}`]);
   if (raw?.status !== 0) return null;
   const fields = raw.stdout.toString().split(mark).slice(1);
@@ -911,7 +913,7 @@ export function outgoingText(work: string, base: string, head: string): Commit[]
   for (let c = 0; c + 4 < fields.length; c += 5) {
     const [sha, author, committer, message, patch] = fields.slice(c, c + 5);
     const files: { name: string; blob: string; lines: string[]; context: Set<number>; binary: boolean }[] = [];
-    let header = false, plus = "+", before: string | null = null; // the unchanged line just above, in the new file
+    let header = false, plus = "+", before: string | null | undefined = null; // the unchanged line just above, in the new file
     for (const line of patch.split("\n")) {
       const file = files.at(-1);
       if (line.startsWith("diff --git ") || line.startsWith("diff --cc ")) {
@@ -927,9 +929,9 @@ export function outgoingText(work: string, base: string, head: string): Commit[]
       } else if (line.startsWith("@@")) {
         [header, before] = [false, null];
       } else if (!header && file && line.startsWith(plus)) {
-        if (before !== null) file.context.add(file.lines.push(before)); // read with the run it comes before, by its number
+        if (before !== undefined) file.context.add(file.lines.push(before ?? "")); // starts the run, by its number: the line above, or an empty one
         file.lines.push(line.slice(plus.length));
-        before = null;
+        before = undefined;
       } else if (!header && !line.slice(0, plus.length).includes("-") && !line.startsWith("\\")) {
         before = line.slice(plus.length);
       }

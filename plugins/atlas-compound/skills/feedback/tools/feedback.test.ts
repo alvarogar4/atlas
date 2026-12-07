@@ -286,6 +286,8 @@ const BLOCKED: [string, string][] = [
   ["The password is now Hunter2Pass.", "secret"], ["podman login -u bob -p Hunter2Pass quay.io", "secret"],
   ['{"Type": "SecureString", "Value": "Hunter2Pass"}', "secret"], [`fetch(u, {headers: [["Authorization", "Basic ${basic}"]]})`, "secret"],
   [`{"crv": "P-256", "d": "${"a1B2c3D4e5".repeat(4)}", "kty": "EC"}`, "secret"], ["https://app.example.com/callback?code=4a1B2c3D4e5&state=xyz", "secret"],
+  [`{\n  "kty": "EC",\n  "crv": "P-256",\n  "x": "f83OJ3D2",\n  "d": "${"a1B2c3D4e5".repeat(4)}"\n}`, "secret"],
+  ["podman login -u bob \\\n  -p Hunter2Pass quay.io", "secret"], ["The password is now set to Hunter2Pass.", "secret"],
 ];
 
 // What an issue and an eval summary hold in ordinary use.
@@ -303,7 +305,8 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   String.raw`Use the regex /^\/users\/[a-z]+$/ to match the HTTP route.`, `The step came in with 3f9a2c1 (commit ${"9c1e4b7a".repeat(5)}).`,
   '"author": { "name": "Example Owner" }', '"keywords": ["feedback", "evals"]', "const key = event.toolCallId;",
   "const token = `atlas-lock-${randomBytes(8).toString(\"hex\")}`;", '["Authorization", "Content-Type"]', "https://example.com/search?code=python",
-  "Claude-Session: https://claude.ai/code/session_01AbCdEfGh2IjKlMn3OpQrSt", '{ session_id: "0aaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee" }', "{ session: S3, in_subagent: true }",
+  "Claude-Session: https://claude.ai/code/session_01AbCdEfGh2IjKlMn3OpQrSt", "const key = items[0].id;", "Cache key: 1ffd21b",
+  "https://catalog.example.com/products?code=SKU12345", "https://example.com/login?next=https%3A%2F%2Fapi.github.com%2Fusers%2Foctocat", '{ session_id: "0aaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee" }', "{ session: S3, in_subagent: true }",
   "If PASS: open the pull request.", '"path-key": "^3.1.0"'];
 
 describe("scrub", () => {
@@ -436,9 +439,11 @@ describe("save", () => {
     const body = run(["save", "--plugin", "beta", "--title", "Second problem", "--body-file", join(tmp, "bad.md"), "--entry-file", privateMd]);
     const title = run(["save", "--plugin", "beta", "--title", `tidy fails in ${homePath}`, "--body-file", issueMd, "--entry-file", privateMd]);
     const twice = run([...base, "--title", "Sorting drops nested items"]);
+    expect(run([...base, "--title", "Session: restore selection"]).code).toBe(0);
+    const again = run([...base, "--title", "Session: restore selection"]);
     expect([body.code, body.stdout.includes("NOT SAVED:"), title.code, title.stdout.includes("title"), existsSync(join(market, ".compound/.local/beta"))])
       .toEqual([1, true, 1, true, false]);
-    expect([twice.code, mds(join(feedbackDir, "box-a7")).length, calls()]).toEqual([2, 1, []]);
+    expect([twice.code, again.code, mds(join(feedbackDir, "box-a7")).length, calls("issue create").length]).toEqual([2, 2, 2, 1]);
   });
 
   test("the issue half fails: the draft stays, and --resume finishes it once", () => {
@@ -754,6 +759,7 @@ describe("push", () => {
 
   test("a changed line is checked with the unchanged line before it", () => {
     config(`ATLAS_COMPOUND_SCRUB=${words}`);
+    git(wt, "config", "diff.context", "0");
     for (const [label, first, second] of [["a value under a name on the line above", "env:\n  - name: DB_PASSWORD\n", "    value: Hunter2Pass\n"],
       ["a private phrase across two lines", "Built for Acme\n", "Rockets last week.\n"]]) {
       commitFile("deploy.md", first);
@@ -762,7 +768,16 @@ describe("push", () => {
       expect({ label, result: [out.code, out.stdout.includes(" adds "), sent()] }).toEqual({ label, result: [1, true, []] });
       git(wt, "reset", "-q", "--hard", tip);
     }
+    git(wt, "config", "--unset", "diff.context");
     config();
+    writeFileSync(join(wt, "parameter.yaml"), "Name: /app/region\nType: SecureString\n");
+    writeFileSync(join(wt, "runner.yaml"), "Value: linux-node20\n");
+    git(wt, "add", "-A");
+    git(wt, "commit", "-q", "-m", "tidy: more");
+    expect([push().code, sent().length]).toEqual([0, 1]);
+    rmSync(pushes);
+    git(join(remotes, `${slug}.git`), "update-ref", `refs/heads/${branch}`, tip);
+    git(wt, "reset", "-q", "--hard", tip);
   });
 
   test("a repository that is not private waits for the user's OK to exactly these commits", () => {
