@@ -334,6 +334,9 @@ describe("scrub", () => {
     const out = run(["scrub", issueMd]);
     const save = run([...base, "--title", "Sorting drops nested items"]);
     expect([out.code, out.stderr.includes("NOT RUN"), save.code, save.stdout.includes("NOT SAVED:"), existsSync(feedbackDir), calls()]).toEqual([2, true, 2, true, false, []]);
+    writeFileSync(join(tmp, "latin1.txt"), Buffer.from("Zürich Bank\n", "latin1"));
+    config(`ATLAS_COMPOUND_SCRUB=${tmp}/latin1.txt`);
+    expect(run(["scrub", issueMd]).code).toBe(2);
     config();
   });
 
@@ -687,6 +690,7 @@ describe("push", () => {
       ["a home folder in a file", () => commitFile("notes.md", `see ${homePath}/list.md\n`), "home-path"],
       ["a binary file", () => commitFile("blob.dat", Buffer.from("\0\nzeppelin\n")), "unreadable"],
       ["a UTF-32 file", () => commitFile("owner.txt", Buffer.from([0xff, 0xfe, 0, 0, 0x7a, 0, 0, 0])), "unreadable"],
+      ["a Latin-1 file name", () => { writeFileSync(Buffer.from(`${wt}/Z\xfcrich Bank.md`, "latin1"), "x\n"); git(wt, "add", "-A"); git(wt, "commit", "-q", "-m", "tidy: more"); }, "unreadable"],
     ];
     config(`ATLAS_COMPOUND_SCRUB=${words}`);
     for (const [label, change, rule] of changes) {

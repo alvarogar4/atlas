@@ -15,9 +15,9 @@ Two checks run before any text is posted: the tool's, which matches patterns, an
 | `secret` | Credentials: service tokens, signed tokens, `Bearer` and `Authorization` values, private keys, a password in a link, a value under a credential-like name |
 | `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB`), as whole words: any case, with or without accents, its parts joined by spaces, `-`, `_` or nothing, across line breaks |
 | `closing` | In a pull request body, a closing keyword on anything other than the issues it fixes, and a `Closes #<n>` line that is missing or stands twice. `scrub --no-closing` blocks every closing keyword |
-| `unreadable` | In a commit, a file that is not UTF-8 or UTF-16 text (an image) |
+| `unreadable` | In a commit, a file that is not UTF-8 or UTF-16 text |
 
-Put on the word list what must never appear in an issue or a pull request: the user's login, machine names, clients and private projects. A configured word list that cannot be read stops the check: fix its path in the config.
+Put on the word list what must never appear in an issue or a pull request: the user's login, machine names, clients and private projects. A configured word list that cannot be read stops the check: fix its path in the config, do not work around it.
 
 ## Your check
 
@@ -44,7 +44,7 @@ Describe what any user of the plugin would see, in the first person, without the
 >
 > Generic: "When a list has nested bullets, the skill sorts the top level and drops the nested ones."
 
-When the generic sentence makes no sense without the private detail, name the kind of detail: "the entry on the reporter's machine has the file that shows it".
+When the generic sentence needs the private detail, name the kind of detail: "the entry on the reporter's machine has the file that shows it".
 
 ## Pull requests, commits and branches
 

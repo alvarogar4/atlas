@@ -561,7 +561,7 @@ function scrubWords(): RegExp[] {
   if (!configured) return [];
   let text: string;
   try {
-    text = readText(expandUser(configured));
+    text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(expandUser(configured))).replace(/\r\n?/g, "\n");
   } catch (error) {
     throw new Stop(`ATLAS_COMPOUND_SCRUB names ${configured}, which cannot be read (${message(error)}): nothing is checked without it`, 2);
   }
@@ -946,6 +946,9 @@ function cmdPush(a: Args): number {
     textParts.push([`${short} message`, message], [`${short} files`, names.join("\n")], [`${short} adds`, added.join("\n")],
       [`${short} author`, author.replace(NOREPLY, "$1>")], [`${short} committer`, committer.replace(NOREPLY, "$1>")]);
     for (const name of unreadable) unread.push(hit(`${short} files, line ${names.indexOf(name) + 1}`, "unreadable", name, "a file that is not UTF-8 or UTF-16 text: the check cannot read it"));
+    for (const [what, text] of [["message", message], ["files", names.join("\n")], ["author", author], ["committer", committer]]) {
+      if (text.includes("\ufffd")) unread.push(hit(`${short} ${what}`, "unreadable", what, "text that is not UTF-8: the check cannot read it"));
+    }
     subjects.push(`${short} ${splitLines(message)[0] ?? ""}`);
     names.forEach((n) => files.add(n));
     [`author ${author}`, `committer ${committer}`].forEach((p) => people.add(p));
@@ -1353,7 +1356,7 @@ const SAID: Record<string, string> = { save: "NOT SAVED: ", push: "NOT PUSHED: "
 const RUN: Record<string, (a: Args) => number> = { save: cmdSave, scrub: cmdScrub, push: cmdPush, pr: cmdPr, "edit-issue": cmdEditIssue, list: cmdList, mark: cmdMark, check: cmdCheck };
 
 export function main(argv: string[]): number {
-  // `save`, `push`, `pr` and `edit-issue` answer on stdout and always say when nothing went out, whatever stopped them.
+  // `save`, `push`, `pr` and `edit-issue` answer on stdout and say when nothing went out.
   const said = SAID[argv[0] ?? ""] ?? "";
   const a = parseArgs(argv);
   if (typeof a === "number") {
