@@ -8,8 +8,9 @@
 // would, in windows that overlap by SCAN: a match is taken from a window that holds it whole, and a
 // window starts no later than a word (a run without spaces) the window before it cut. A match that
 // fills a whole window is looked at again over a window twice, then four times as long, and taken as
-// it ends inside one. One that still fills them goes on past its window: the rest of its line goes
-// too, or, for a rule with `until` (a private key block), the text through `until`.
+// it ends inside one, or left when no match starts there in the longer window. One that still fills
+// them goes on past its window: the rest of its line goes too, or, for a rule with `until` (a private
+// key block), the text through `until`.
 import { readFileSync } from "node:fs";
 
 export const MARK = "[redacted]";
@@ -273,11 +274,17 @@ function compile(block: Map<string, string>, pattern: string): Rule {
           p = Math.max(done, Math.min(at, resume(p, hi)));
           return out + buf.slice(done, p);
         }
-        const longer = to === hi && !end && !until ? whole(regex, at, last) : null;
+        const fills = to === hi && !end && !until;
+        const longer = fills ? whole(regex, at, last) : null;
         if (longer === undefined) {
           // It fills the window, and the text that says where it ends has not come yet.
           p = at;
           return out + buf.slice(done, at);
+        }
+        if (fills && longer === null) {
+          // No match starts here once the rule sees what follows: the search goes on after it.
+          regex.lastIndex = next(at) - lo;
+          continue;
         }
         const ends = longer && !longer.fills;
         if (ends) [m, to] = [longer.m, at + longer.m[0].length];

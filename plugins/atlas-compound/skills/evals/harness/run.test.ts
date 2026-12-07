@@ -498,6 +498,42 @@ describe("streams", () => {
     expect([file.includes("Hunter2Q7x"), out.indexOf("build finished"), out.length, written.trimEnd().split("\n")]).toEqual([false, 3, sink.lines.length, sink.offsets]);
   });
 
+  test("an event ends a private key block that has no last line, and the event is kept", () => {
+    const event = JSON.stringify({ type: "result", result: "ok" });
+    const { sink, file, times: written } = kept("claude", ["ready", `-----BEGIN ${kind}-----`, "QUJDRA", event, "done"].join("\n") + "\n", 5);
+    expect([/QUJDRA/.test(file), file.split("\n").slice(3), written.trimEnd().split("\n")]).toEqual([false, [event, "done", ""], sink.offsets]);
+  });
+
+  test("every line of a private key block waits for its last line, a line that reads as a JSON number too", () => {
+    const lines = ["ready", `-----BEGIN ${kind}-----`, "1234", "QUJDRA", "5678", `-----END ${kind}-----`, "done"];
+    const seen: string[] = [];
+    const { sink, file, times: written } = kept("claude", `${lines.join("\n")}\n`, 5, seen);
+    const body = /1234|QUJDRA|5678/;
+    expect([seen.some((text) => body.test(text)), body.test(file), file.startsWith("ready\n"), file.endsWith("\ndone\n"), file.split("\n").length - 1, written.trimEnd().split("\n")]).toEqual([
+      false,
+      false,
+      true,
+      true,
+      lines.length,
+      sink.offsets,
+    ]);
+  });
+
+  test("the last line of a private key block stays its last line, with what follows the block on it and its own time, however the stream ends", () => {
+    const end = `-----END ${kind}-----`;
+    for (const [label, last, want] of [
+      ["text after the closing line", `${end} build OK`, "[redacted] build OK"],
+      ["the closing line alone", end, "[redacted]"],
+      ["no closing line", "AAAABG5vbmUAAAAEbm9uZQ", "[redacted]"],
+    ]) {
+      for (const close of ["\n", ""]) {
+        const { sink, file, times: written } = kept("claude", ["ready", `-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEAAAAA", last].join("\n") + close, 5);
+        const out = (close ? file.slice(0, -1) : file).split("\n");
+        expect([label, close, /b3BlbnNz|AAAABG5v/.test(file), out, written.trimEnd().split("\n")]).toEqual([label, close, false, ["ready", "", "", want], sink.offsets]);
+      }
+    }
+  });
+
   test("a credential whose name and value are on different plain lines never reaches the stream file", () => {
     const value = ["Hunter2", "Q7x"].join("");
     const forms = [

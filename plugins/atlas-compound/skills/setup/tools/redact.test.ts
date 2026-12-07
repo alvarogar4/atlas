@@ -251,6 +251,11 @@ describe("long text", () => {
     expect(pieces(text, true, () => 9)).toBe("payload=[redacted] upload OK\nnext");
   });
 
+  test("a run of one letter longer than a window that ends in another letter comes back as it was, whole or in pieces", () => {
+    const text = `${"a".repeat(2 * SCAN)}z`;
+    expect([redact(text), pieces(text, true, () => 9)]).toEqual([text, text]);
+  });
+
   test("a word that goes on past the end of a window is not the program a flag is for", () => {
     const text = `docker${" ".repeat(8181)}loginHelper -p release`;
     expect([noNet(text), pieces(text, false, () => 9)]).toEqual([text, text]);
@@ -265,7 +270,8 @@ describe("long text", () => {
       return (seed >>> 8) % n;
     };
     const long = (n: number) => run(n, "Qa12Zx9Kp3Lm7Wv5");
-    // Matches longer than a window, each followed by ordinary text on its line.
+    // Matches longer than a window, and a run that reads as one up to its last letter, each followed by
+    // ordinary text on its line.
     const tokens = [
       (n: number) => `payload=${long(n)}`,
       (n: number) => `gh${"p_"}${long(n)}`,
@@ -273,6 +279,7 @@ describe("long text", () => {
       (n: number) => `password="${"a b ".repeat(n / 4)}"`,
       (n: number) => `blob ${run(n, "Ab3+Cd5Ef7")}`,
       (n: number) => `sha ${run(n, "0123456789abcdef")}`,
+      (n: number) => `id ${"a".repeat(n)}z`,
     ];
     // A program name a flag needs, from where a window starts to exactly where it ends; the word goes
     // on past the end, or it does not.

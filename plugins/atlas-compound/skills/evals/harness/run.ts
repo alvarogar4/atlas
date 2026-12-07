@@ -651,8 +651,8 @@ const keyOpen = (text: string, open: boolean): boolean => {
 // A CLI's stream as it is kept, line by line (the stdout writer of capture). A JSON line goes through
 // jsonLine. Any other line is redacted with the plain lines just before it and written as it comes,
 // one line end per line, except a private key block printed over several lines: its lines are held
-// from the first to the last and redacted as one text, so it goes whole, and it keeps as many line
-// ends as it came with. So each line keeps its own time.
+// from the first to the last (or to a JSON object, an event) and redacted as one text, so it goes
+// whole, and it keeps as many line ends as it came with. So each line keeps its own time.
 // A message the agent sends in pieces (Grok's text events, Antigravity's text deltas) is held from its
 // first piece until it ends (the tool event that closes it, or the end of the stream) and then written
 // whole in its first piece, the other pieces empty (wholeMessages): what reaches the file is the
@@ -675,19 +675,23 @@ export function streamWriter(agent: string): Writer {
     if (earlier.length > CONTEXT) earlier = earlier.slice(earlier.indexOf("\n", earlier.length - CONTEXT) + 1);
     return out.slice(out.lastIndexOf("\n") + 1) + end;
   };
-  // The block redacted, its lost line ends put back: at its end, or before its last line when the
-  // stream ended inside that line.
+  // The block redacted, its lost line ends put back before the last line of the result, so that line
+  // keeps the time of the block's last line. The block's own last line end stays at its end.
   const endBlock = (): string => {
     if (block === null) return "";
-    const out = redact(block, false);
-    const lost = "\n".repeat(Math.max(0, breaks(block) - breaks(out)));
-    const kept = block.endsWith("\n") ? out + lost : lost + out;
+    const end = block.endsWith("\n") ? "\n" : "";
+    const redacted = redact(block, false);
+    const out = end && redacted.endsWith("\n") ? redacted.slice(0, -1) : redacted;
+    const lost = "\n".repeat(Math.max(0, breaks(block) - end.length - breaks(out)));
+    const at = out.lastIndexOf("\n") + 1;
     [block, inKey] = [null, false];
-    return kept;
+    return out.slice(0, at) + lost + out.slice(at) + end;
   };
   const write = (line: string): string => {
+    // While a private key block is open, every line belongs to it but a JSON object (an event), which
+    // ends it.
     const json = jsonLine(line.endsWith("\n") ? line.slice(0, -1) : line);
-    if (json !== null) {
+    if (json !== null && (block === null || json.startsWith("{"))) {
       earlier = "";
       return endBlock() + json + (line.endsWith("\n") ? "\n" : "");
     }
