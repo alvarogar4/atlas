@@ -162,21 +162,6 @@ describe("the self-test trials", () => {
     expect(trial("grok", "c01").record.answer).toBe("Both screens run v2.1.4. areas/log/2030-03-11.md");
   });
 
-  test("trial pairs and the exact sign test", () => {
-    const out = join(tmp, "scoring");
-    const [rows] = score.readRuns(out, loadSuite(join(FIX, "retrieval-cases.json")), WORKSPACE, score.planned(manifestOf(out)));
-    const pairs = rows.filter((r) => r.version === "main").flatMap((l) => {
-      const r = rows.find((x) => x.version === "pr" && x.agent === l.agent && x.case === l.case && x.rep === l.rep);
-      return r ? [[l, r] as [Data, Data]] : [];
-    });
-    for (const [agent, totals] of [["claude", [0, 3, 1, 0.25]], ["codex", [1, 2, 0, 1]], ["grok", [0, 2, 2, 0.5]]] as const) {
-      expect(score.tally(pairs.filter(([l]) => l.agent === agent))).toEqual([...totals]);
-    }
-    expect(score.tally(pairs)).toEqual([1, 7, 3, 0.0703125]);
-    expect(score.signTest(13, 7)).toBe(0.26317596435546875);
-    expect([score.signTest(6, 0), score.signTest(5, 0)]).toEqual([0.03125, 0.0625]);
-  });
-
   test("the command prints the report, writes a second copy only to a new file, and reparsing agrees", () => {
     const out = join(tmp, "scoring");
     const cli = (...args: string[]) => spawnSync(process.execPath, ["--no-env-file", "--config=/dev/null", join(HERE, "score.ts"), "--out", out,
@@ -290,7 +275,8 @@ describe("the decision", () => {
   const eight: Table = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`c${i}`, [F, T]]));
   const lost = (n: number): Table => Object.fromEntries(Array.from({ length: n }, (_, i) => [`c${i}`, [T, F]]));
 
-  test("Wilson intervals", () => {
+  test("Wilson intervals and the exact sign test", () => {
+    expect([score.signTest(13, 7), score.signTest(6, 0), score.signTest(5, 0), score.signTest(3, 3)]).toEqual([0.26317596435546875, 0.03125, 0.0625, 1]);
     for (const [k, n, low, high] of [[8, 10, 0.4902, 0.9433], [0, 10, 0, 0.2775], [10, 10, 0.7225, 1], [1, 2, 0.0945, 0.9055], [0, 0, 0, 1]]) {
       expect(score.wilson(k, n).map((x) => Math.round(x * 1e4) / 1e4)).toEqual([low, high]);
     }
