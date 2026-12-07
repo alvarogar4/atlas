@@ -274,6 +274,15 @@ const BLOCKED: [string, string][] = [
   [`{"auths": {"registry.example.com": {"auth": "${basic}"}}}`, "secret"], ["The password is Hunter2Pass for the staging box.", "secret"],
   ["The password for the staging database is Hunter2Pass.", "secret"], ["env:\n  - name: DB_PASSWORD\n    value: Hunter2Pass\n", "secret"],
   [`{\n  "name": "Authorization",\n  "value": "Basic ${basic}"\n}`, "secret"], ['"cookies": [{"name": "sessionid", "value": "abc123def456"}]', "secret"],
+  // credentials the shared redaction rules find
+  ["Authorization: ApiKey " + "a1B2c3D4e5F6".repeat(3) + "==", "secret"], [`{"headers": {"Authorization": "Basic ${basic}"}}`, "secret"],
+  ['{"Cookie": "session=4f2a9c1e7b"}', "secret"], ["curl -x http://proxy.example.com:3128 -U bob:Pr0xyPass9 https://example.com", "secret"],
+  ["curl -E client.pem:Cert9Pass https://example.com", "secret"], ["curl --cert client.pem:Cert9Pass https://example.com", "secret"],
+  ["curl -u :Hunter2Pass https://example.com", "secret"], ["gh secret set API_KEY --body Hunter2Pass", "secret"],
+  ["machine api.example.com login bob password Hunter2Pass", "secret"], ['db.createUser({user: "bob", pwd: "Hunter2Pass", roles: []})', "secret"],
+  ["The password is now Hunter2Pass.", "secret"], ["podman login -u bob -p Hunter2Pass quay.io", "secret"],
+  ['{"Type": "SecureString", "Value": "Hunter2Pass"}', "secret"], [`fetch(u, {headers: [["Authorization", "Basic ${basic}"]]})`, "secret"],
+  [`{"crv": "P-256", "d": "${"a1B2c3D4e5".repeat(4)}", "kty": "EC"}`, "secret"], ["https://app.example.com/callback?code=4a1B2c3D4e5&state=xyz", "secret"],
 ];
 
 // What an issue and an eval summary hold in ordinary use.
@@ -288,7 +297,10 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   "echo $TOKEN | docker login -u demo --password-stdin", "gh secret set NAME < key.txt", "the password field is required",
   "the password for the box is required", "https://github.com/o/r?tab=readme-ov-file", "https://docs.github.com/x?next=/home/y",
   "curl -H 'Content-Type: application/json' https://api.example.com", "kubectl get secret db -o yaml", "- name: LOG_LEVEL\n  value: debug\n",
-  String.raw`Use the regex /^\/users\/[a-z]+$/ to match the HTTP route.`, `The step came in with 3f9a2c1 (commit ${"9c1e4b7a".repeat(5)}).`];
+  String.raw`Use the regex /^\/users\/[a-z]+$/ to match the HTTP route.`, `The step came in with 3f9a2c1 (commit ${"9c1e4b7a".repeat(5)}).`,
+  '"author": { "name": "Example Owner" }', '"keywords": ["feedback", "evals"]', "const key = event.toolCallId;",
+  "const token = `atlas-lock-${randomBytes(8).toString(\"hex\")}`;", '["Authorization", "Content-Type"]', "https://example.com/search?code=python",
+  "If PASS: open the pull request.", '"path-key": "^3.1.0"'];
 
 describe("scrub", () => {
   test("every credential and personal-data form is blocked", () => {
@@ -366,8 +378,8 @@ describe("entries", () => {
     expect([meta.title, meta.status, privateText, body]).toEqual(['tidy: drops "nested" items\u2028status: applied', "dismissed", "# A title\n\n## Observation\n\n> words", "The body."]);
     expect(renderEntry(meta, privateText, body)).toBe(text);
     const pat = token("gh" + "p_", "Q7w8".repeat(9));
-    const written = renderEntry({ ...meta, reason: `fixed by rotating ${pat}` }, `ran it with ${pat}`, "b");
-    expect([written.includes(pat), written.split("[redacted]").length]).toEqual([false, 3]);
+    const written = renderEntry({ ...meta, reason: `fixed by rotating ${pat}`, title: `tidy: ${pat}` }, `ran it with ${pat}`, `b ${pat}`);
+    expect([written.includes(pat), written.split("[redacted]").length]).toEqual([false, 5]);
   });
 
   test("a new entry never replaces one, and only its owner can read it", () => {

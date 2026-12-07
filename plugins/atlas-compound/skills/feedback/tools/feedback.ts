@@ -31,7 +31,7 @@ import {
   machineIfMade, mainCheckout, pluginMatches, prepareCompound, prepareLocal, privateBase, privateBases, privateDir, privateDirs,
   readKey, readKeys, realpathLoose, repos, WHOLE_CHECKOUT,
 } from "../../setup/tools/config.ts";
-import { redact } from "../../setup/tools/redact.ts";
+import { MARK, mixed, redact } from "../../setup/tools/redact.ts";
 
 export const MARKER = "atlas-compound-feedback";
 export const BODY_BEGIN = "<!-- issue-body:begin -->";
@@ -307,13 +307,16 @@ export function encode(value: unknown): string {
   return JSON.stringify(text).replaceAll("\x85", "\\u0085").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
 }
 
-// An entry's text. The private text and the reason are written with credentials as [redacted]; the
-// issue's title and body as they were sent.
+// An entry's text, with credentials as [redacted] in the private text, the reason, and the issue's title
+// and copy once the issue is sent. A draft keeps the issue text as the check passed it: that is what is sent.
 export function renderEntry(meta: Meta, privateText: string, issueBody: string): string {
+  const sent = meta.status !== "draft";
   const keys = [...FIELDS.filter((k) => meta[k] !== undefined && meta[k] !== null && meta[k] !== ""),
     ...Object.keys(meta).filter((k) => !FIELDS.includes(k)).sort()];
-  const head = keys.map((k) => `${k}: ${encode(FIELDS.includes(k) && k !== "reason" ? meta[k] : redact(String(meta[k]), false))}`).join("\n");
-  return `---\n${head}\n---\n\n${redact(privateText.trim(), false)}\n\n## Issue as filed\n\n${BODY_BEGIN}\n${issueBody.trim()}\n${BODY_END}\n`;
+  const plain = (k: string) => FIELDS.includes(k) && k !== "reason" && !(sent && k === "title");
+  const head = keys.map((k) => `${k}: ${encode(plain(k) ? meta[k] : redact(String(meta[k]), false))}`).join("\n");
+  const issue = sent ? redact(issueBody.trim(), false) : issueBody.trim();
+  return `---\n${head}\n---\n\n${redact(privateText.trim(), false)}\n\n## Issue as filed\n\n${BODY_BEGIN}\n${issue}\n${BODY_END}\n`;
 }
 
 // [meta, private text, issue body] of an entry; Stop when the file is not one.
@@ -560,6 +563,24 @@ function spellingHits(where: number | string, line: string, blocked: Hit[], home
   });
 }
 
+// Each value the shared redaction rules (net off) take out of a line, read with the line before it, that
+// mixes letters and digits as a key or a password does and is not a reference to one (`${NAME}`, `<key>`).
+function redactorHits(where: number | string, before: string | null, line: string, blocked: Hit[]): void {
+  const prev = before === null ? "" : `${before}\n`;
+  const text = prev + line;
+  const pieces = redact(text, false).split(MARK); // what the rules kept, in order: a value sits between two pieces
+  let at = pieces[0].length;
+  for (let i = 1; i < pieces.length; i++) {
+    const end = i === pieces.length - 1 ? text.length - pieces[i].length : text.indexOf(pieces[i], at + 1);
+    if (end < at) return;
+    const value = text.slice(at, end);
+    if (end > prev.length && mixed(value) && !NOT_LITERAL.test(value.replace(/^["'`]+/, "")) && !value.includes("${")) {
+      blocked.push(hit(where, "secret", value, "a credential the redaction rules find"));
+    }
+    at = end + pieces[i].length;
+  }
+}
+
 // A text as the word list is compared with it: accents dropped, compatibility forms spelled out, lower case.
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -592,7 +613,10 @@ export function scrub(parts: [label: string | null, text: string][], closes?: nu
   const names = scrubWords();
   for (const [label, text] of parts) {
     const lines = splitLines(text);
-    lines.forEach((line, i) => lineHits(place(label, i + 1, lines.length), line, blocked));
+    lines.forEach((line, i) => {
+      lineHits(place(label, i + 1, lines.length), line, blocked);
+      redactorHits(place(label, i + 1, lines.length), i > 0 ? lines[i - 1] : null, line, blocked);
+    });
     for (const [why, pattern] of STATEMENTS) {
       for (const m of text.matchAll(pattern)) blocked.push(hit(place(label, lineAt(text, m.index), lines.length), "secret", m[0], why));
     }
