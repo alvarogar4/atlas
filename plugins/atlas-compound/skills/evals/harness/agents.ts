@@ -4,7 +4,6 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "nod
 import { basename, dirname, extname, join } from "node:path";
 import { expandUser, GIT_PLACE, realpathLoose } from "../../setup/tools/config.ts";
 import { head, MARK, redact, SCAN } from "../../setup/tools/redact.ts";
-import { parsePy } from "../../setup/tools/pyjson.ts";
 import { shellWords, shlexSplit } from "./shlex.ts";
 
 export type Data = Record<string, any>; // a JSON object read from a file or a stream
@@ -49,7 +48,7 @@ export function now(): string {
 // A JSON object on one line, or null.
 export function event(line: string): Data | null {
   try {
-    const value: unknown = parsePy(line);
+    const value: unknown = JSON.parse(line);
     return isObject(value) ? value : null;
   } catch {
     return null;
@@ -520,7 +519,7 @@ export function writeJsonl(path: string, rows: Iterable<unknown>): void {
 }
 
 export function loadJson(path: string): any {
-  return parsePy(readFileSync(path, "utf8"));
+  return JSON.parse(readFileSync(path, "utf8"));
 }
 
 export function artifact(base: string, suffix: string): string {

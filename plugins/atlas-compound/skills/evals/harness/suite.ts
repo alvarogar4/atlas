@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { expandUser, GIT_PLACE, readKey, safeName } from "../../setup/tools/config.ts";
-import { parsePy } from "../../setup/tools/pyjson.ts";
 import { type Data, isObject } from "./agents.ts";
 import { get, NAMES } from "./scorers/index.ts";
 
@@ -35,46 +34,6 @@ export function findCases(value: string): string {
   throw new Error(`No cases file at ${value}`);
 }
 
-// The text of a JSON file as Python's json.loads(bytes) reads it (json.detect_encoding): the
-// encoding its BOM names (UTF-32, UTF-16 or UTF-8), else the one its zero bytes show (RFC 4627: two
-// or three zero bytes among the first four), else UTF-8. A UTF-16 or UTF-32 surrogate on its own is
-// kept, as Python's surrogatepass keeps it.
-function decode(data: Uint8Array): string {
-  const starts = (...bytes: number[]) => bytes.every((b, k) => data[k] === b);
-  if (starts(0, 0, 0xfe, 0xff)) return units(data.subarray(4), 4, false);
-  if (starts(0xff, 0xfe, 0, 0)) return units(data.subarray(4), 4, true);
-  if (starts(0xfe, 0xff)) return units(data.subarray(2), 2, false);
-  if (starts(0xff, 0xfe)) return units(data.subarray(2), 2, true);
-  if (starts(0xef, 0xbb, 0xbf)) data = data.subarray(3);
-  else if (data.length >= 4 && !data[0]) return units(data, data[1] ? 2 : 4, false);
-  else if (data.length >= 4 && !data[1]) return units(data, data[2] || data[3] ? 2 : 4, true);
-  else if (data.length === 2 && !data[0]) return units(data, 2, false);
-  else if (data.length === 2 && !data[1]) return units(data, 2, true);
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
-}
-
-// UTF-16 (size 2) or UTF-32 (size 4) text, big- or little-endian, decoded by hand: TextDecoder has
-// no UTF-32, and drops a surrogate on its own.
-function units(data: Uint8Array, size: 2 | 4, little: boolean): string {
-  if (data.length % size) throw new Error(`truncated data: ${data.length} bytes is no whole number of ${size}-byte units`);
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const codes: number[] = [];
-  let text = "";
-  for (let at = 0; at < data.length; at += size) {
-    const code = size === 2 ? view.getUint16(at, little) : view.getUint32(at, little);
-    if (code > 0x10ffff) throw new Error(`code point not in range(0x110000) at byte ${at}`);
-    codes.push(code);
-    if (codes.length === 8192) text += flush(codes, size);
-  }
-  return text + flush(codes, size);
-}
-
-function flush(codes: number[], size: 2 | 4): string {
-  const text = size === 2 ? String.fromCharCode(...codes) : String.fromCodePoint(...codes);
-  codes.length = 0;
-  return text;
-}
-
 // The cases file as the runner and the scorer use it. The file is read once: `sha256` is the hash of
 // the very bytes that were parsed, so what is recorded is what was run or scored. Every case is
 // checked against its scorer here (a grader pattern that does not compile included), so a suite the
@@ -83,7 +42,7 @@ export function loadSuite(path: string): Suite {
   const data = readFileSync(path);
   let raw: unknown;
   try {
-    raw = parsePy(decode(data));
+    raw = JSON.parse(data.toString("utf8"));
   } catch (error) {
     throw new Error(`${path}: not valid JSON (${error instanceof Error ? error.message : error})`);
   }
