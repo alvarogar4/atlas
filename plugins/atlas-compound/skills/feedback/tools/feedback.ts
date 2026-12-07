@@ -551,7 +551,8 @@ function linkHits(url: string, home: RegExp[], found: (rule: string, text: strin
     for (const m of url.replace(LOCAL_HOST, "").matchAll(HOME_IN_LINK)) found("home-path", m[0], "a home folder path that names a user");
     return;
   }
-  for (const pair of (url.split("#")[0].split("?")[1] ?? "").split("&")) {
+  const address = url.split("#")[0];
+  for (const pair of (address.includes("?") ? address.slice(address.indexOf("?") + 1) : "").split("&")) { // the query: all after the first `?`
     const value = percent(pair.slice(pair.indexOf("=") + 1));
     if (/^https?:\/\//i.test(value)) linkHits(value, home, found);
     else for (const pattern of home) for (const m of value.matchAll(pattern)) found("home-path", m[0], "a home folder path that names a user");

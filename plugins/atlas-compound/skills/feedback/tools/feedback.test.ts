@@ -232,6 +232,7 @@ const BLOCKED: [string, string][] = [
   ["https://docs.github.com/x?next=/home/jdoe", "home-path"],
   ["https://example.com/login?next=http%3A%2F%2Flocalhost%3A3000%2FUsers%2Fjdoe%2Fproject", "home-path"],
   ["https://example.com/login?next=http://127.0.0.1:8080/home/jdoe/x", "home-path"],
+  ["https://example.com/login?next=http://localhost:3000/open?file=%2FUsers%2Fjdoe%2Fproject", "home-path"],
   ["https://example.com/login?next=https%3A%2F%2Fapp.example.com%2Foauth%3Fredirect_uri%3Dhttp%253A%252F%252Flocalhost%252FUsers%252Fjdoe", "home-path"],
   // email addresses
   ["write to someone@corp-mail.io", "email"], ["mail jürgen@bäckerei.de", "email"], ["mail support@anthropic.com", "email"],
