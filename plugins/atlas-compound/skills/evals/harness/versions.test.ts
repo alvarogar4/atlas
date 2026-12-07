@@ -1,26 +1,17 @@
 // Version specs, the copy a run gives the agents and its hash, the skills a plugin holds, and the
 // installed copies a run switches off. Throwaway folders only.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeSettings, isolation } from "./agents.ts";
+import { world } from "./fixtures/world.ts";
 import { antigravityRoots, checkout, disabledIds, grokRoots, parseSpecs, recorded, resolve, skills, stage, treeDigest, userCopies } from "./versions.ts";
 
+const dir = world("evals-versions");
 let tmp = "";
-const saved = { ...process.env };
 beforeAll(() => {
-  tmp = realpathSync(mkdtempSync(join(tmpdir(), "evals-versions-")));
-  for (const k of Object.keys(process.env)) if (k.startsWith("ATLAS_") || ["CODEX_HOME", "GROK_HOME", "CLAUDE_CONFIG_DIR"].includes(k)) delete process.env[k];
-  mkdirSync(join(tmp, "home"));
-  Object.assign(process.env, { HOME: join(tmp, "home"), XDG_CONFIG_HOME: join(tmp, "config"), ATLAS_CONFIG: join(tmp, "atlas.env"),
-    GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
-});
-afterAll(() => {
-  for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
-  Object.assign(process.env, saved);
-  rmSync(tmp, { recursive: true, force: true });
+  tmp = dir();
 });
 
 function file(root: string, rel: string, text: string, mode = 0o644): void {

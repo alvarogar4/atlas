@@ -5,34 +5,27 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as run from "./run.ts";
 import { loadJson, parse, parseLines, writeJson } from "./agents.ts";
 import { LineSink } from "./child.ts";
+import { cleanEnv, token, world } from "./fixtures/world.ts";
 import { loadSuite } from "./suite.ts";
 
 const HERE = import.meta.dir;
 const FIX = join(HERE, "fixtures");
 const PLUGIN = "pier-notes";
 const TAG = `stand-in-${process.pid}-${Date.now()}`;
-const token = () => ["gh", "p_", "a1B2".repeat(9)].join("");
+const dir = world("evals-run");
 
 let tmp = "";
 let repo = "";
 let decoy = "";
 let gate = "";
 let bin = "";
-const saved = { ...process.env };
 
 // --- fixtures ---------------------------------------------------------------------------------
-
-function cleanEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"].includes(k)) env[k] = v;
-  return env;
-}
 
 function git(folder: string, args: string[], input?: string): string {
   const done = spawnSync("git", ["-C", folder, ...args], { env: cleanEnv(), input, encoding: "utf8" });
@@ -115,19 +108,7 @@ function census(): string[] {
 }
 
 beforeAll(() => {
-  tmp = realpathSync(mkdtempSync(join(tmpdir(), "evals-run-")));
-  for (const k of Object.keys(process.env)) if (k.startsWith("ATLAS_") || ["CODEX_HOME", "GROK_HOME", "CLAUDE_CONFIG_DIR"].includes(k)) delete process.env[k];
-  mkdirSync(join(tmp, "home"));
-  Object.assign(process.env, {
-    HOME: join(tmp, "home"),
-    XDG_STATE_HOME: join(tmp, "state"),
-    XDG_CACHE_HOME: join(tmp, "cache"),
-    XDG_CONFIG_HOME: join(tmp, "config"),
-    ATLAS_CONFIG: join(tmp, "atlas.env"),
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-  });
-  writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+  tmp = dir();
   decoy = join(tmp, "decoy");
   seedRepo(decoy, "decoy, ");
   repo = join(tmp, "repo");
@@ -147,9 +128,6 @@ beforeAll(() => {
 afterAll(() => {
   // A stand-in that a failed check left running ends here: the tag is this file's own.
   for (const line of census()) kill(Number(line.trim().split(" ")[0]));
-  for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
-  Object.assign(process.env, saved);
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 // --- each agent's home and config ---------------------------------------------------------------

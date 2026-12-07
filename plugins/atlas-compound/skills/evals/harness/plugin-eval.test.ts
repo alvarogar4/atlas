@@ -1,23 +1,22 @@
 // The wrapper around `claude plugin eval`: the native command it builds, the import of a recorded
 // result, and the CLI driven with a stand-in for `claude` (no model call). Everything runs in a
 // throwaway home, state, cache and config, with git pointed at a decoy repository.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadJson, writeJson } from "./agents.ts";
 import * as pe from "./plugin-eval.ts";
 import { workDir } from "./run.ts";
 import { treeDigest } from "./versions.ts";
+import { cleanEnv, token, world } from "./fixtures/world.ts";
 
 const HERE = import.meta.dir;
 const RECORDED = join(HERE, "fixtures/plugin-eval", pe.RESULT);
 const EXAMPLE = join(HERE, "../../../examples/tide-desk");
 const TOOL = join(HERE, "plugin-eval.ts");
-const token = () => ["gh", "p_", "a1B2".repeat(9)].join("");
 const version = { kind: "path", path: "/p/tide-desk", commit: null, tree_sha256: "3".repeat(64) };
-const saved = { ...process.env };
+const dir = world("plugin-eval");
 let tmp = "";
 
 // The native command as the wrapper sees it: a result, a report and logs (some holding a credential in
@@ -45,12 +44,6 @@ if [ -n "$HANG" ]; then echo $$ > "$HANG"; sleep 60; fi
 [ -n "$FAKE_EXIT" ] || FAKE_EXIT=0
 exit "$FAKE_EXIT"
 `;
-
-function cleanEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"].includes(k)) env[k] = v;
-  return env;
-}
 
 function env(extra: Record<string, string> = {}): Record<string, string> {
   const decoy = join(tmp, "decoy");
@@ -88,29 +81,11 @@ function published(out: string): Record<string, string> {
 const holding = (out: string) => Object.entries(published(out)).filter(([path, text]) => (path + text).includes(token())).map(([path]) => path);
 
 beforeAll(() => {
-  tmp = realpathSync(mkdtempSync(join(tmpdir(), "plugin-eval-")));
-  for (const k of Object.keys(process.env)) if (k.startsWith("ATLAS_") || ["CODEX_HOME", "GROK_HOME", "CLAUDE_CONFIG_DIR"].includes(k)) delete process.env[k];
-  mkdirSync(join(tmp, "home"));
+  tmp = dir();
   mkdirSync(join(tmp, "bin"));
   mkdirSync(join(tmp, "decoy"));
-  Object.assign(process.env, {
-    HOME: join(tmp, "home"),
-    XDG_STATE_HOME: join(tmp, "state"),
-    XDG_CACHE_HOME: join(tmp, "cache"),
-    XDG_CONFIG_HOME: join(tmp, "config"),
-    ATLAS_CONFIG: join(tmp, "atlas.env"),
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-  });
-  writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
   writeFileSync(join(tmp, "bin/claude"), STAND_IN);
   chmodSync(join(tmp, "bin/claude"), 0o755);
-});
-
-afterAll(() => {
-  for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
-  Object.assign(process.env, saved);
-  rmSync(tmp, { recursive: true, force: true });
 });
 
 describe("importing a result", () => {
