@@ -38,6 +38,17 @@ const FORMS: [string, string, string][] = [
   ["HAR cookie", `"cookies": [{"name": "sid", "value": "${SECRET}", "path": "/"}]`, SECRET],
   ["HAR cookie header", `{"name": "Cookie", "value": "sid=${SECRET}"}`, SECRET],
   ["a password in a URL used as a key", `{"https://me:${SECRET}@registry.example.com": {"ok": true}}`, SECRET],
+  ["password in prose, after a qualifier", `The password is now ${SECRET} for everyone.`, SECRET],
+  ["podman login -p", `podman login -u bob -p ${SECRET} quay.io`, SECRET],
+  ["AWS SecureString parameter", `{"Parameter": {"Name": "/prod/db/pw", "Type": "SecureString", "Value": "${SECRET}", "Version": 3}}`, SECRET],
+  ["AWS SecureString parameter, YAML", `Parameter:\n  Name: /prod/db/pw\n  Type: SecureString\n  Value: ${SECRET}\n  Version: 3\n`, SECRET],
+  ["authorization header as a pair", `fetch(u, {headers: [["Authorization", "Basic ${SECRET}"]]})`, SECRET],
+  ["cookie header as a pair", `req.headers.append("Cookie", "sid=${SECRET}")`, SECRET],
+  ["JSON web key", `{"kty": "EC", "crv": "P-256", "x": "f83OJ3D2", "y": "x_FEzRu9", "d": "${run(43)}"}`, run(43)],
+  ["JSON web key, members in name order", `{"crv": "P-256", "d": "${run(43)}", "kty": "EC", "x": "f83OJ3D2"}`, run(43)],
+  ["JSON web key, RSA", `{"kty":"RSA","n":"0vx7","e":"AQAB","d":"${run(40)}","p":"${run(30, "QWERTYuiop1234")}","qi":"${run(30, "zxcvbnm5678")}"}`,
+    run(30, "QWERTYuiop1234")],
+  ["OAuth callback", `https://app.example.com/callback?code=${SECRET}&state=af0ifjsldkj`, SECRET],
 ];
 
 describe("redaction", () => {
@@ -97,7 +108,8 @@ describe("redaction", () => {
 
   test("every credential form goes with the net and without it; plain name and value pairs stay", () => {
     for (const [name, text, secret] of FORMS) expect([name, redact(text).includes(secret), noNet(text).includes(secret)]).toEqual([name, false, false]);
-    for (const text of ['{"name": "Accept", "value": "text/html"}', "- name: LOG_LEVEL\n  value: debug"]) expect(redact(text)).toBe(text);
+    for (const text of ['{"name": "Accept", "value": "text/html"}', "- name: LOG_LEVEL\n  value: debug", '{"Type": "String", "Value": "eu-west-1"}',
+      '{"kty": "EC", "crv": "P-256", "x": "f83OJ3D2"}', '{"d": "2026-12-07", "q": "search words"}']) expect(redact(text)).toBe(text);
   });
 });
 

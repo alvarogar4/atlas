@@ -55,6 +55,21 @@ flags: i
 pattern: (\bname\\?["']?\s*[:=]\s*\\?["']?(?:[\w.-]{0,40}?{WORDS}[\w.-]{0,40}|(?:proxy-)?authorization|(?:set-)?cookie)\\?["']?\s*[,;]?\s*\\?["']?value\\?["']?\s*[:=]\s*){VALUE}
 replace: \1[redacted]
 
+# AWS Systems Manager: the Value of a SecureString parameter, in JSON or YAML.
+rule: SecureString parameter value
+pattern: ((?<![\w-])\\?["']?Type\\?["']?\s*:\s*\\?["']?SecureString\\?["']?[^{}]{0,300}?(?<![\w-])\\?["']?Value\\?["']?\s*:\s*){VALUE}
+replace: \1[redacted]
+
+# A JSON web key's private members: after its "kty", or before a "kty" in the same object.
+rule: private member of a JSON web key
+pattern: (\\?["'](?:d|p|q|dp|dq|qi|k)\\?["']\s*:\s*\\?["'])[A-Za-z0-9_-]{16,}
+replace: \1[redacted]
+check: after \\?["']kty\\?["']
+
+rule: private member before the kty of a JSON web key
+pattern: (\\?["'](?:d|p|q|dp|dq|qi|k)\\?["']\s*:\s*\\?["'])(?=[A-Za-z0-9_-]{16,}\\?["'][^{}]{0,2000}?\\?["']kty\\?["'])[A-Za-z0-9_-]{16,}
+replace: \1[redacted]
+
 # HAR cookies: every value in a list of cookies.
 rule: cookie in a list of cookies
 pattern: (\\?["']name\\?["']\s*:\s*\\?"[^"\\\n]{1,200}\\?"\s*,\s*\\?["']value\\?["']\s*:\s*){VALUE}
@@ -64,7 +79,7 @@ check: after \\?["'][Cc]ookies\\?["']\s*:
 rule: -p password
 pattern: ((?<![\w-])-p(?:[ \t]+(?!-))?){VALUE}
 replace: \1[redacted]
-check: after \b(?:mysql\w{0,12}|mariadb(?:-\w{1,12})?|sshpass|mongo(?:sh|dump|restore|export|import)?)\b|\b(?:docker|az)[ \t]+login\b
+check: after \b(?:mysql\w{0,12}|mariadb(?:-\w{1,12})?|sshpass|mongo(?:sh|dump|restore|export|import)?)\b|\b(?:docker|podman|az)[ \t]+login\b
 
 rule: -a, -P or -w password
 pattern: ((?<![\w-])-[aPw](?:[ \t]+(?!-))?){VALUE}
@@ -106,7 +121,7 @@ replace: \1[redacted]
 
 rule: authorization or cookie header
 flags: i
-pattern: \b((?:proxy-)?authorization|(?:set-)?cookie)(\\?["']?\s*[:=]\s*\\?["']?)[^"'\n]+
+pattern: \b((?:proxy-)?authorization|(?:set-)?cookie)(\\?["']?\s*[:=]\s*\\?["']?|\\?["']\s*,\s*\\?["'])[^"'\n]+
 replace: \1\2[redacted]
 
 rule: bearer value
@@ -142,7 +157,7 @@ replace: \1[redacted]
 
 rule: password in a sentence
 flags: i
-pattern: (\b(?:password|passphrase|passwd)(?:[ \t]+(?:for|of|to|on)\b[^\n.:;=]{0,60}?)?[ \t]+(?:is|was)[ \t]+)(?![-<$]){VALUE}
+pattern: (\b(?:password|passphrase|passwd)(?:[ \t]+(?:for|of|to|on)\b[^\n.:;=]{0,60}?)?[ \t]+(?:is|was)[ \t]+(?:(?:now|still|currently|(?:set|changed|reset)[ \t]+to)[ \t]+)?)(?![-<$]){VALUE}
 replace: \1[redacted]
 
 rule: GitHub token
@@ -215,7 +230,7 @@ pattern: \bcio[A-Za-z0-9]{32}\b
 
 rule: credential in a query string
 flags: i
-pattern: ([?&](?:sig|signature|x-amz-signature|x-goog-signature|x-amz-security-token|access_token|token|api_?key|key|secret|password|passwd|auth)=)(?!{MARKED})[^\s&#"'<>]+
+pattern: ([?&](?:sig|signature|x-amz-signature|x-goog-signature|x-amz-security-token|access_token|token|api_?key|key|secret|password|passwd|auth|code)=)(?!{MARKED})[^\s&#"'<>]+
 replace: \1[redacted]
 
 rule: JSON web token

@@ -172,6 +172,15 @@ describe("credentials in a record", () => {
     });
   });
 
+  test("clean() masks a header given as a name and value pair, a JSON web key's private members and a SecureString value", () => {
+    const value = ["sample", "opaque", "4417"].join("-");
+    const cleaned = clean({ headers: [["Authorization", `Basic ${value}`], ["Accept", "text/html"]],
+      key: { crv: "P-256", d: value, kty: "EC", x: "f83OJ3D2" }, oct: { kty: "oct", k: value },
+      Parameter: { Name: "/prod/db/pw", Type: "SecureString", Value: value }, plain: { Type: "String", Value: "eu-west-1", d: "2026-12-07" } });
+    expect(JSON.stringify(cleaned).includes(value)).toBe(false);
+    expect([cleaned.headers[1], cleaned.key.x, cleaned.plain]).toEqual([["Accept", "text/html"], "f83OJ3D2", { Type: "String", Value: "eu-west-1", d: "2026-12-07" }]);
+  });
+
 });
 
 describe("what a call was", () => {

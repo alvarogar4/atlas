@@ -513,16 +513,21 @@ export const SECRET_KEY = /(?:password|passwd|passphrase|(?<![a-z])pass|secret|t
 const empty = (value: unknown) => value === null || value === undefined || value === ""
   || (Array.isArray(value) && value.length === 0) || (isObject(value) && Object.keys(value).length === 0);
 
+const HEADER = /^(?:proxy-)?authorization$|^(?:set-)?cookie$/i;
+const JWK_PRIVATE = ["d", "p", "q", "dp", "dq", "qi", "k"];
+
 // `value` with credentials redacted in every string, keys included, and masked whole under a key named like
-// a credential (`password`, `api_key`) or beside a name that names one (`{"name": "DB_PASSWORD", "value": ...}`).
+// a credential (`password`, `api_key`), beside a name that names one (`{"name": "DB_PASSWORD", "value": ...}`),
+// after a header name in a pair (`["Authorization", ...]`), as a JSON web key's private member or a SecureString's Value.
 export function clean(value: any): any {
   if (typeof value === "string") return redact(value, false);
-  if (Array.isArray(value)) return value.map(clean);
+  if (Array.isArray(value)) return value.length === 2 && HEADER.test(String(value[0])) && typeof value[1] === "string" ? [clean(value[0]), MARK] : value.map(clean);
   if (!isObject(value)) return value;
   const entries = Object.entries(value);
-  const pair = entries.some(([key, item]) => /^(?:name|key)$/i.test(key) && typeof item === "string" && SECRET_KEY.test(item.trim()));
-  return Object.fromEntries(entries.map(([key, item]) => [redact(key, false),
-    !empty(item) && typeof item !== "boolean" && (SECRET_KEY.test(key) || (pair && /^value$/i.test(key))) ? MARK : clean(item)]));
+  const pair = value.Type === "SecureString" || entries.some(([key, item]) => /^(?:name|key)$/i.test(key) && typeof item === "string" && SECRET_KEY.test(item.trim()));
+  const jwk = typeof value.kty === "string";
+  return Object.fromEntries(entries.map(([key, item]) => [redact(key, false), !empty(item) && typeof item !== "boolean"
+    && (SECRET_KEY.test(key) || (pair && /^value$/i.test(key)) || (jwk && JWK_PRIVATE.includes(key))) ? MARK : clean(item)]));
 }
 
 // Rewrite a captured file with credentials redacted: JSON, and each JSON line of a stream, keeps its structure.
