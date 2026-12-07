@@ -225,10 +225,11 @@ const BLOCKED: [string, string][] = [
   ["kept in ~jdoe/notes", "home-path"], ["open file:///home/jdoe/notes.md", "home-path"], ["see C:\\Users\\jdoe\\notes", "home-path"],
   ['{"path": "C:\\\\Users\\\\jdoe\\\\notes"}', "home-path"], ["see C:/Users/jdoe/notes", "home-path"], ["cc -I/Users/fixture/include main.c", "home-path"],
   ["cc --include=/Users/fixture/include main.c", "home-path"], ["open http://localhost:8000/Users/fixture/site/index.html", "home-path"],
-  ["open http://localhost:5173/@fs/Users/fixture/app/main.ts", "home-path"],
+  ["open http://localhost:5173/@fs/Users/fixture/app/main.ts", "home-path"], ['{"path": "\\/home\\/jdoe\\/notes"}', "home-path"],
+  ['{"path": "\\u002fUsers\\u002fjdoe\\u002fnotes"}', "home-path"], ["open file:%2F%2F%2Fhome%2Fjdoe%2Fnotes.md", "home-path"],
   // email addresses
   ["write to someone@corp-mail.io", "email"], ["mail jürgen@bäckerei.de", "email"], ["mail support@anthropic.com", "email"],
-  ['write to "first last"@company.com', "email"],
+  ['write to "first last"@company.com', "email"], ["https://example.com/signup?email=someone%40corp-mail.io", "email"],
   // tokens and keys
   ["token " + token("gh" + "p_", "a1B2".repeat(9)), "secret"], [token("github" + "_pat_", "a1B2_".repeat(6)), "secret"],
   ["token " + token("gl" + "pat-", "abcd1234".repeat(3)), "secret"], [token("s" + "k-", "abcd1234".repeat(4)), "secret"],
@@ -338,6 +339,9 @@ describe("scrub", () => {
     config(`ATLAS_COMPOUND_SCRUB=${tmp}/latin1.txt`);
     expect(run(["scrub", issueMd]).code).toBe(2);
     config();
+    writeFileSync(join(tmp, "utf16.md"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("note\n", "utf16le")]));
+    writeFileSync(join(tmp, "nul.md"), Buffer.from("n\0o\0t\0e\0", "latin1"));
+    expect([run(["scrub", join(tmp, "utf16.md")]).code, run(["scrub", join(tmp, "nul.md")]).code]).toEqual([2, 2]);
   });
 
   test("closing keywords: a body closes its own issues with one line each, and nothing else", () => {

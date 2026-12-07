@@ -61,7 +61,12 @@ const warn = (text: string) => process.stderr.write(`${text}\n`);
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const isOsError = (error: unknown) => error instanceof Error && typeof (error as { code?: unknown }).code === "string";
 export const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
-const readText = (path: string) => readFileSync(path, "utf8").replace(/\r\n?/g, "\n");
+// A text file as UTF-8 with no NUL byte; anything else throws, since the checks could not read it.
+function readText(path: string): string {
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
+  if (text.includes("\0")) throw new Error("not UTF-8 text");
+  return text.replace(/\r\n?/g, "\n");
+}
 const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const segments = (path: string) => path.split("/").filter(Boolean);
@@ -402,6 +407,7 @@ const HOME = [ // a home folder path that holds a user's name
   rx(`(?<![\\w/.~$-])~[a-z][${W}.-]*(?![${W}~-])(?:/${END}*)?`, "i"), // ~name, ~name/x
   rx(`\\b[a-z]:(?:\\\\{1,2}|/)users(?:\\\\{1,2}|/)[^\\s${BT}'"<>]+`, "i"), // C:\Users\name, C:/Users/name
 ];
+const HOME_UNESCAPED = [rx(ROOTED + HOME_DIR + `[${W}]` + END + "*", "i"), ...HOME.slice(1)]; // a name starts with a letter or digit
 // A path inside a web address is part of that address; on this computer's own server (localhost) it is a folder here.
 const WEB_LINK = rx(`\\bhttps?://[^\\s<>)\\]'"${BT}]+`, "i");
 const LOCAL_HOST = /^https?:\/\/(?:[^/@]*@)?(?:localhost|[^/:]*\.localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\])(?::\d*)?(?=[/?#]|$)/i;
@@ -519,10 +525,19 @@ export const showHit = (h: Hit) => `  ${h.where.padEnd(9)} ${h.rule.padEnd(10)} 
 const place = (label: string | null, number: number, lines: number) => (label === null ? number : lines > 1 ? `${label}, line ${number}` : label);
 const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
 
+// A line as written, %-decoded and with JSON's escapes undone: each spelling is checked, each finding once.
 function lineHits(where: number | string, line: string, blocked: Hit[]): void {
+  const decoded = line.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"));
+  const unescaped = line.replace(/\\u([0-9A-Fa-f]{4})|\\([\\/"])/g, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c));
+  const mine: Hit[] = [];
+  for (const text of new Set([line, decoded, unescaped])) spellingHits(where, text, mine, text === unescaped && text !== line ? HOME_UNESCAPED : HOME);
+  blocked.push(...mine.filter((h, i) => mine.findIndex((o) => JSON.stringify(o) === JSON.stringify(h)) === i));
+}
+
+function spellingHits(where: number | string, line: string, blocked: Hit[], home: RegExp[]): void {
   const found = (rule: string, text: string, why: string) => blocked.push(hit(where, rule, text, why));
   const links = [...line.matchAll(WEB_LINK)].map((m) => ({ start: m.index, end: m.index + m[0].length, url: m[0], local: LOCAL_HOST.test(m[0]) }));
-  for (const pattern of HOME) {
+  for (const pattern of home) {
     for (const m of line.matchAll(pattern)) {
       if (!links.some((l) => !l.local && l.start <= m.index && m.index < l.end)) found("home-path", m[0], "a home folder path that names a user");
     }
