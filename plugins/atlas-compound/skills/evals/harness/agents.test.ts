@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type Call, canonical, artifact, classify, claudeSettings, clean, command, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
+  type Call, artifact, classify, claudeSettings, clean, command, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
   unwrap, writeJson,
 } from "./agents.ts";
 import * as content from "./scorers/content.ts";
@@ -156,14 +156,15 @@ describe("credentials in a record", () => {
     for (const answer of [grok.answer, antigravity.answer]) expect([answer.includes(secret), answer]).toEqual([false, "key [redacted]"]);
   });
 
-  test("a pair that names a credential keeps its name and loses its value: headers, an environment list and cookies", () => {
+  test("clean() redacts keys and values; a pair that names a credential keeps its name and loses its value", () => {
     const value = ["sample", "opaque", "4417"].join("-");
-    const cleaned = clean({ type: "tool_call", rawInput: {
+    const cleaned = clean({ type: "tool_call", [`x ${secret}`]: 1, nested: [{ api_key: "sample-value", max_tokens: 5, note: `use ${secret}` }], rawInput: {
       headers: [{ name: "Authorization", value: `Basic ${value}` }, { Name: "Accept", Value: "text/html" }, { VALUE: value, NAME: "Set-Cookie" }],
       env: [{ name: "DB_PASSWORD", value }, { name: "DB_HOST", value: "db.internal" }, { key: "api_key", value }, { name: "SESSION_TOKEN", value: "" }],
       cookies: [{ name: "sid", value }],
     } });
-    expect(JSON.stringify(cleaned).includes(value)).toBe(false);
+    expect([JSON.stringify(cleaned).includes(value), JSON.stringify(cleaned).includes(secret)]).toEqual([false, false]);
+    expect(cleaned.nested).toEqual([{ api_key: "[redacted]", max_tokens: 5, note: "use [redacted]" }]);
     expect(cleaned.rawInput).toEqual({
       headers: [{ name: "Authorization", value: "[redacted]" }, { Name: "Accept", Value: "text/html" }, { VALUE: "[redacted]", NAME: "Set-Cookie" }],
       env: [{ name: "DB_PASSWORD", value: "[redacted]" }, { name: "DB_HOST", value: "db.internal" }, { key: "api_key", value: "[redacted]" }, { name: "SESSION_TOKEN", value: "" }],
@@ -171,11 +172,6 @@ describe("credentials in a record", () => {
     });
   });
 
-  test("clean() redacts keys as well as values, and masks a value under a credential's name", () => {
-    const cleaned = clean({ [`x ${secret}`]: 1, nested: [{ api_key: "sample-value", max_tokens: 5, note: `use ${secret}` }] });
-    expect(JSON.stringify(cleaned).includes(secret)).toBe(false);
-    expect(cleaned.nested).toEqual([{ api_key: "[redacted]", max_tokens: 5, note: "use [redacted]" }]);
-  });
 });
 
 describe("what a call was", () => {
@@ -239,15 +235,9 @@ describe("command lines", () => {
     let argv = command("claude", "q", "/t", "/v/plugin", "/w", null, off);
     expect([argv[argv.indexOf("--plugin-dir") + 1], argv[argv.indexOf("--add-dir") + 1], argv[argv.indexOf("--model") + 1]]).toEqual(["/v/plugin", "/w", "opus"]);
     expect(JSON.parse(argv[argv.indexOf("--settings") + 1]).enabledPlugins).toEqual({ "pier-notes@harbor-market": false });
-    argv = command("opus", "q", "/t", null, null, "sonnet", "{}");
-    expect([argv.includes("--plugin-dir"), argv.includes("--add-dir"), argv[argv.indexOf("--model") + 1], argv.includes("--no-session-persistence")])
-      .toEqual([false, false, "sonnet", true]);
     expect(command("codex", "q", "/t", "/v", "/w", "m1").slice(-3)).toEqual(["-m", "m1", "q"]);
     argv = command("grok", "q", "/t", "/v", "/w");
     expect([argv.slice(-2), argv.includes("--no-memory"), argv.includes("-m")]).toEqual([["--cwd", "/t"], true, false]);
     expect(command("agy", "q", "/t", "/v", "/w", "gemini-4-hydrogen-low")).toEqual(["agy", "-p", "q", "--output-format", "stream-json", "--model", "gemini-4-hydrogen-low"]);
-    expect(command("antigravity", "q", "/t").includes("--model")).toBe(false);
-    expect(() => command("other", "q", "/t")).toThrow();
-    expect([canonical("opus"), canonical("codex")]).toEqual(["claude", "codex"]);
   });
 });

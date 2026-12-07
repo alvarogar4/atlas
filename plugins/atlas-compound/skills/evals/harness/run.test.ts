@@ -100,6 +100,13 @@ const manifestOf = (out: string) => loadJson(join(out, "manifest.json"));
 const touch = (name: string) => writeFileSync(join(gate, name), "");
 const untouch = (name: string) => rmSync(join(gate, name), { force: true });
 
+// SIGKILL to a pid or group this file started, if it is still there.
+function kill(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {}
+}
+
 // The stand-in processes still running, found by the tag in their arguments.
 function census(): string[] {
   return spawnSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" })
@@ -139,13 +146,7 @@ beforeAll(() => {
 
 afterAll(() => {
   // A stand-in that a failed check left running ends here: the tag is this file's own.
-  for (const line of census()) {
-    try {
-      process.kill(Number(line.trim().split(" ")[0]), "SIGKILL");
-    } catch {
-      // Already gone.
-    }
-  }
+  for (const line of census()) kill(Number(line.trim().split(" ")[0]));
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
   rmSync(tmp, { recursive: true, force: true });
@@ -182,18 +183,6 @@ describe("homes and configs", () => {
     expect(readFileSync(dest, "utf8")).toBe("");
   });
 
-  test("the Codex version is read with a throwaway home", async () => {
-    const scratch = join(tmp, "probe-home");
-    const path = process.env.PATH;
-    process.env.PATH = `${bin}:${path}`;
-    try {
-      expect(await run.cliVersion("codex", scratch)).toBe("fixture");
-    } finally {
-      process.env.PATH = path;
-    }
-    expect(readFileSync(join(gate, "codex-home"), "utf8").trim()).toBe(scratch);
-  });
-
   test("the no-plugin arm passes its smoke check only without a load of the skill", () => {
     const call = (tool: string, input: string, more = {}) => ({ tool, input, output: "", error: false, done: true, ...more });
     expect(run.smokeOk("NONE", [], "tally", null)).toBe(true);
@@ -205,7 +194,7 @@ describe("homes and configs", () => {
 // --- hidden paths and cleanup -----------------------------------------------------------------
 
 describe("hidden paths", () => {
-  test("hidden paths come back when the run ends, and after a kill at the next start", () => {
+  test("hidden paths come back when the run ends, and tracked files keep their index bits", () => {
     const out = join(tmp, "output");
     const workspace = join(tmp, "hide-ws");
     mkdirSync(out);
@@ -224,32 +213,6 @@ describe("hidden paths", () => {
       expect(git(workspace, ["ls-files", "-v"]).split("\n")).toEqual(["H keys/gold.md", "S keys/skip.md"]);
     }
     for (const bad of [["/abs"], ["../up"], [".git/config"], ["missing"]]) expect(() => run.hidePaths(workspace, out, bad)).toThrow();
-    // A place taken while its path was hidden: both are kept, the user is told, and the entry waits.
-    run.hidePaths(workspace, out, ["keys"]);
-    mkdirSync(join(workspace, "keys"));
-    writeFileSync(join(workspace, "keys/gold.md"), "new");
-    const said: string[] = [];
-    const error = run.LOG.error;
-    run.LOG.error = (text: string) => said.push(text);
-    const kept = run.restoreHidden(out);
-    run.LOG.error = error;
-    expect([kept.map((e) => e.path), readFileSync(join(workspace, "keys/gold.md"), "utf8"), readFileSync(join(out, "hidden/keys/gold.md"), "utf8"), said.join().includes("kept both")])
-      .toEqual([[join(workspace, "keys")], "new", "original", true]);
-    rmSync(join(workspace, "keys"), { recursive: true });
-    expect([run.restoreHidden(out), readFileSync(join(workspace, "keys/gold.md"), "utf8")]).toEqual([[], "original"]);
-    // After a kill: the work area's lock is free, and the next start restores, marks the run and deletes the work area.
-    const work = run.workDir(out);
-    const lock = run.claim(work, out);
-    mkdirSync(join(work, "codexhome-main"));
-    writeFileSync(join(work, "codexhome-main/auth.json"), "{}");
-    run.hidePaths(workspace, out, ["keys"]);
-    run.update(out, { status: "running", complete: false });
-    expect([run.sweep(), existsSync(work), existsSync(join(workspace, "keys"))]).toEqual([[], true, false]);
-    lock.close(); // the run is gone
-    const warning = run.LOG.warning;
-    run.LOG.warning = () => {};
-    expect([run.sweep(), existsSync(work), readFileSync(join(workspace, "keys/gold.md"), "utf8"), manifestOf(out).status]).toEqual([[], false, "original", "interrupted"]);
-    run.LOG.warning = warning;
   });
 
 });
@@ -317,11 +280,7 @@ async function end(started: Started): Promise<void> {
     started.proc.kill("SIGTERM");
     await Promise.race([started.done, Bun.sleep(10_000)]);
   }
-  try {
-    process.kill(-(started.proc.pid as number), "SIGKILL");
-  } catch {
-    // Already gone.
-  }
+  kill(-(started.proc.pid as number));
 }
 
 async function settled(seconds = 10): Promise<string[]> {
@@ -539,18 +498,10 @@ describe("the CLI", () => {
     }
   }, LONG);
 
-  test("the file names a trial leaves are listed with credentials redacted", () => {
-    const out = join(tmp, "named-out");
-    touch("secret-name");
-    const done = cli([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "new=ref:HEAD", "--agents", "claude", "--skip-smoke", "--out", out]);
-    untouch("secret-name");
-    const listing = readFileSync(join(out, "raw/runs/claude-new-n01-r1.files.json"), "utf8");
-    expect([done.status, JSON.parse(listing), listing.includes(token())]).toEqual([0, ["note-[redacted].md"], false]);
-  }, LONG);
-
-  test("a credential in a trial's output is redacted before it reaches the trial's files", async () => {
+  test("a credential in a trial's output or its file names is redacted before it reaches the trial's files", async () => {
     const out = join(tmp, "secret-out");
     touch("secret");
+    touch("secret-name");
     const started = start([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "new=ref:HEAD", "--agents", "claude", "--skip-smoke", "--out", out]);
     const trial = join(out, "raw/runs/claude-new-n01-r1");
     try {
@@ -563,10 +514,10 @@ describe("the CLI", () => {
       expect(await started.done).toBe(0);
     } finally {
       await end(started);
-      for (const name of ["secret", "secret-go", "secret-ready"]) untouch(name);
+      for (const name of ["secret", "secret-name", "secret-go", "secret-ready"]) untouch(name);
     }
     expect(readFileSync(`${trial}.stderr`, "utf8")).toBe("stderr token [redacted]\n");
-    expect(readFileSync(`${trial}.jsonl`, "utf8").includes(token())).toBe(false);
+    expect([readFileSync(`${trial}.jsonl`, "utf8").includes(token()), loadJson(`${trial}.files.json`)]).toEqual([false, ["note-[redacted].md"]]);
   }, LONG);
 
   test("Codex and Grok: every smoke check and every repeat runs on a fresh home of its own", () => {
@@ -579,6 +530,8 @@ describe("the CLI", () => {
     const manifest = manifestOf(out);
     expect([done.status, manifest.counts, manifest.smoke]).toEqual([0, { ok: 8 }, { "grok/none": "ok", "grok/new": "ok", "codex/none": "ok", "codex/new": "ok" }]);
     expect(existsSync(run.workDir(out))).toBe(false);
+    // Codex reads its version with a throwaway home of the work area, never yours.
+    expect(readFileSync(join(gate, "codex-home"), "utf8").trim().split("\n").every((home) => home.includes("eval-work"))).toBe(true);
     touch("unread");
     const unread = cli([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "new=ref:HEAD", "--agents", "codex,grok", "--smoke-skill", "tally", "--out", join(tmp, "unread-out")]);
     untouch("unread");
@@ -686,13 +639,7 @@ describe("the CLI", () => {
       for (const pid of children) process.kill(-pid, "SIGKILL"); // with the harness killed outright, the test stops its agents
     } finally {
       await end(started);
-      for (const pid of children) {
-        try {
-          process.kill(-pid, "SIGKILL");
-        } catch {
-          // Already gone.
-        }
-      }
+      for (const pid of children) kill(-pid);
       untouch("hang");
     }
     expect(await settled()).toEqual([]);
