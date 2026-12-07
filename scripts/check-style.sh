@@ -98,7 +98,7 @@ for p in sorted(list(root.glob("plugins/**/*")) + [root / "README.md"]):
     try: text = p.read_text()
     except UnicodeDecodeError: continue
     for n, line in enumerate(text.split("\n"), 1):
-        if PM.search(re.sub(r"(\buv|\"\$uv\")\s+run\b[^|;&]*", "", line)) and not line.lstrip().startswith(">"):
+        if PM.search(re.sub(r"(\buv|\"\$uv\")\s+(run|python)\b[^|;&]*", "", line)) and not line.lstrip().startswith(">"):
             bad(rel, n, "use bun/bunx or uv run", line)
 for d in sorted(root.glob("plugins/*/skills/*/workflow")):
     problems.append(f"{d.relative_to(root)}: folder is workflows/")
