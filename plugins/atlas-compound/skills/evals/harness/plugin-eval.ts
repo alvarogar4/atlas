@@ -1,28 +1,20 @@
 // Run Claude Code's own `claude plugin eval` on one version of a plugin and file the result like a
-// harness run: the same manifest.json and derived/trials.jsonl, so both kinds of run are read together.
-//
-//   bun --no-env-file --config=/dev/null plugin-eval.ts --plugin NAME [--version NAME=SPEC] [--trust-plugin]
-//       [--max-cost-usd USD] [--out RESULTS] [-- more flags for claude plugin eval]
-//
-// The report is never published: the command always runs with --no-publish. The native command
-// writes into the run's work area; what it wrote reaches the results folder with credentials redacted.
+// harness run (manifest.json, derived/trials.jsonl). Usage: `plugin-eval.ts --help`. The command always
+// runs with --no-publish, writes into the work area, and its files reach the results folder redacted.
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { catalog, expandUser, machine, pluginSource, realpathLoose } from "../../setup/tools/config.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
-import { agentEnv, HARNESS, loadJson, now, redactFile, writeJsonl, writeText } from "./agents.ts";
+import { agentEnv, type Data as Dict, HARNESS, isObject as isDict, loadJson, now, redactFile, writeJsonl, writeText } from "./agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
-import { defaultOut, holdRun, Interrupted, LOG, markStopped, measuredCheckout, sweep, update } from "./run.ts";
+import { defaultOut, holdRun, Interrupted, LOG, markStopped, measuredCheckout, runMain, sweep, update } from "./run.ts";
 import { caseShares, compareCases, describe, label, table } from "./score.ts";
 import * as vs from "./versions.ts";
 
-// biome-ignore lint: native results and manifests are free-form JSON
-type Dict = Record<string, any>;
-
 export const SUITE = "plugin-eval";
 export const RESULT = "aggregate-result.json";
-export const NATIVE = [RESULT, "result.json", "report.html"]; // what the native command writes into <out>/raw
+const NATIVE = [RESULT, "result.json", "report.html"]; // what the native command writes into <out>/raw
 // The wrapper owns where results go, whether they leave the computer, and what the run may cost.
 const OWNED = ["--no-publish", "--publish-report", "--output-dir", "--json", "--report", "--max-cost-usd"];
 
@@ -32,49 +24,27 @@ export function command(folder: string, raw: string, maxCost: number, extra: str
     if (OWNED.includes(flag.split("=")[0]))
       throw new Error(`${flag.split("=")[0]} is set by this wrapper: results stay in the results folder, unpublished, under the wrapper's own cost ceiling`);
   }
-  if (!(typeof maxCost === "number" && Number.isFinite(maxCost) && maxCost > 0)) throw new Error("--max-cost-usd takes a positive, finite number of dollars");
+  if (!(Number.isFinite(maxCost) && maxCost > 0)) throw new Error("--max-cost-usd takes a positive, finite number of dollars");
   return ["claude", "plugin", "eval", folder, "--no-publish", "--output-dir", raw, "--json", join(raw, "result.json"), "--max-cost-usd", String(maxCost),
     ...(trust ? ["--trust-plugin"] : []), ...extra];
 }
 
-const isDict = (value: unknown): value is Dict => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-
-// How many arm runs a native result says it holds (cases x arms x repeats), or null when it does not
-// have the shape of a result: cases with a name, repeats and arms whose runs say how they ended.
-export function declared(result: unknown): number | null {
-  const ended = (run: unknown) => isDict(run) && (typeof run.passed === "boolean" || (typeof run.error === "string" && Boolean(run.error)));
+// How many arm runs a native result declares (cases x arms x repeats), or null when it is no result.
+function declared(result: unknown): number | null {
   if (!isDict(result) || !Array.isArray(result.cases) || !result.cases.length || !isDict(result.suite)) return null;
-  const sound = result.cases.every((c) => isDict(c) && Number.isInteger(c.runsPerCase) && c.runsPerCase > 0 && typeof c.name === "string"
-    && isDict(c.arms) && Object.values(c.arms).every((v) => Array.isArray(v) && v.every(ended)));
-  return sound ? result.cases.reduce((n: number, c: Dict) => n + c.runsPerCase * (result.suite.ablation === "with-without" ? 2 : 1), 0) : null;
+  if (!result.cases.every((c) => isDict(c) && Number.isInteger(c.runsPerCase) && typeof c.name === "string" && isDict(c.arms))) return null;
+  return result.cases.reduce((n: number, c: Dict) => n + c.runsPerCase * (result.suite.ablation === "with-without" ? 2 : 1), 0);
 }
 
-// Why a result's runs do not match what it declares, or null: unique case names, the arms of the
-// ablation and no other, the declared repeats in each, and as many cases as its aggregate counts.
-export function mismatch(result: Dict): string | null {
-  const cases: Dict[] = result.cases;
-  const arms = result.suite.ablation === "with-without" ? "with,without" : "with";
-  if (new Set(cases.map((c) => c.name)).size !== cases.length) return "two cases with one name";
-  for (const c of cases) {
-    const have = Object.keys(c.arms).sort().join(",");
-    if (have !== arms) return `case ${c.name} has the arms ${have || "none"}, not ${arms}`;
-    const short = arms.split(",").find((arm) => c.arms[arm].length !== c.runsPerCase);
-    if (short) return `case ${c.name} declares ${c.runsPerCase} runs and arm ${short} holds ${c.arms[short].length}`;
-  }
-  const total = result.aggregates?.casesTotal;
-  return total === cases.length ? null : `the aggregate counts ${total} cases and the result holds ${cases.length}`;
-}
-
-// Turn the native result in <out>/raw into manifest.json, derived/ rows and a short report. The arm
-// with the plugin is the version; the arm without it is the version `none`. The import is complete
-// only when the native command ended with exit code 0 and the result holds every arm run it declares.
+// Turn the native result in <out>/raw into manifest.json, derived/ rows and a short report: the arm
+// with the plugin is the version, the one without is `none`. Complete only after exit code 0 with
+// every declared arm run present.
 export function importResult(out: string, plugin: string, name: string, version: Dict, exitCode: number | null = null, started: string | null = null): Dict {
   const path = join(out, "raw", RESULT);
-  if (!existsSync(path) || !lstatSync(path).isFile()) throw new Error(`No ${RESULT} in ${join(out, "raw")}: the native run wrote no result (exit code ${String(exitCode)})`);
+  if (!existsSync(path)) throw new Error(`No ${RESULT} in ${join(out, "raw")}: the native run wrote no result (exit code ${String(exitCode)})`);
   const result = loadJson(path);
   const expected = declared(result);
-  if (expected === null)
-    throw new Error(`${path} does not have the shape of a \`claude plugin eval\` result (a suite, and cases with their arms and runs): nothing to import`);
+  if (expected === null) throw new Error(`${path} does not have the shape of a \`claude plugin eval\` result: nothing to import`);
   const source = ((result.suite.plugins ?? []) as unknown[]).filter(isDict);
   if (!source.some((p) => p.name === plugin))
     throw new Error(`The result in ${path} is for ${source.map((p) => String(p.name)).join(", ") || "no plugin"}, not for ${plugin}`);
@@ -104,12 +74,13 @@ export function importResult(out: string, plugin: string, name: string, version:
   const broken = trials.filter((t) => t.status !== "ok").length;
   const problem = partial
     ? result.partialReason || "the native run stopped early"
-    : (mismatch(result) ??
-      (exitCode === null
+    : trials.length !== expected
+      ? `the result holds ${trials.length} of the ${expected} arm runs it declares`
+      : exitCode === null
         ? "imported without the native command's exit code: whether it ran to its end is not known"
         : exitCode
           ? `the native command ended with exit code ${exitCode}: a case scored below the threshold, or one did not load or run (the native report says which)`
-          : null));
+          : null;
   const done = problem === null;
   const shares = caseShares(rows, "claude", ["none", name]);
   const cmp = used.includes("none") ? compareCases(shares, "none", name) : null;
@@ -179,8 +150,7 @@ const filesBelow = (folder: string): string[] =>
 // The name a file is published under: every name in its path with credentials redacted.
 const published = (rel: string) => rel.split("/").map((name) => redact(name, false) || MARK).join("/");
 
-// Publish what the native command wrote in `staged` into `raw`, file by file, its text and its file
-// names with credentials redacted. Runs on every way out of the native command.
+// Copy what the native command wrote in `staged` into `raw`, text and file names redacted. Runs on every way out.
 function publish(staged: string, raw: string): void {
   for (const rel of filesBelow(staged)) {
     const from = join(staged, rel);
@@ -189,11 +159,6 @@ function publish(staged: string, raw: string): void {
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(from, to);
   }
-}
-
-// Redact the files of a native result filed by hand (--import-only), where they are.
-function redactInPlace(raw: string): void {
-  for (const rel of filesBelow(raw)) redactFile(join(raw, rel));
 }
 
 const DESCRIPTION = "Run Claude Code's own `claude plugin eval` on one version of a plugin and file the result like a harness run.";
@@ -209,30 +174,23 @@ const FLAGS: Flag[] = [
 ];
 
 export function argumentsOf(argv: string[]): Dict {
-  const a = parseOrExit(
-    "plugin-eval.ts",
-    DESCRIPTION,
-    argv,
-    FLAGS,
-    (p) => {
-      if (!p.plugin) throw new Usage("the following arguments are required: --plugin");
-      if (p.import_only && !p.out) throw new Usage("--import-only needs --out");
-      try {
-        command(".", ".", p.max_cost_usd as number, p.rest); // refuse a flag or a ceiling before anything is touched
-        if (p.version && vs.parseSpecs([p.version as string]).has("none")) throw new Error("`none` is the native arm without the plugin: give the version another name");
-      } catch (error) {
-        throw new Usage((error as Error).message);
-      }
-    },
-    "EXTRA",
-  );
+  const a = parseOrExit("plugin-eval.ts", DESCRIPTION, argv, FLAGS, (p) => {
+    if (!p.plugin) throw new Usage("the following arguments are required: --plugin");
+    if (p.import_only && !p.out) throw new Usage("--import-only needs --out");
+    try {
+      command(".", ".", p.max_cost_usd as number, p.rest); // refuse a flag or a ceiling before anything is touched
+      if (p.version && vs.parseSpecs([p.version as string]).has("none")) throw new Error("`none` is the native arm without the plugin: give the version another name");
+    } catch (error) {
+      throw new Usage((error as Error).message);
+    }
+  }, "EXTRA");
   return { plugin: a.plugin, version: a.version, repo: a.repo, out: a.out, maxCostUsd: a.max_cost_usd, trustPlugin: a.trust_plugin, importOnly: a.import_only, extra: a.rest };
 }
 
 async function execute(args: Dict, work: string, stop: Stop): Promise<number> {
   let source = pluginSource(args.plugin);
   if (args.repo) {
-    // The plugin as the checkout --repo names holds it, never as the first configured one does.
+    // The plugin as the checkout --repo names holds it.
     const top = vs.checkout(expandUser(args.repo));
     const listed = catalog(top);
     source = listed.has(args.plugin) ? [listed.get(args.plugin) as string, top] : undefined;
@@ -266,18 +224,16 @@ async function execute(args: Dict, work: string, stop: Stop): Promise<number> {
     }
     if (stop.isSet) throw new Interrupted("interrupted");
     if (vs.treeDigest(version.folder) !== version.tree_sha256) throw new Error(`The copy of the plugin changed during the run: ${version.folder}`);
-  } else redactInPlace(raw);
+  } else for (const rel of filesBelow(raw)) redactFile(join(raw, rel)); // a result filed by hand is redacted where it is
   const manifest = importResult(args.out, args.plugin, name, version, exitCode, started);
   LOG.info(`Report: ${join(args.out, "report.md")}`);
   for (const v of manifest.verdicts) LOG.info(`Verdict: ${v.label} for ${v.version} against ${v.baseline} (${v.agent})`);
-  // 0 passed, 1 a case below the threshold, 2 partial: the native command's own exit codes. A live
-  // result the wrapper does not accept is a failure too, whatever the native command said.
+  // The native command's own exit codes (0 passed, 1 below the threshold, 2 partial), and 1 for a result refused here.
   if (exitCode === 0 && !manifest.complete) return 1;
   return exitCode || 0;
 }
 
-// A results folder this run may write: never one of another kind, never one that holds a native
-// result already (an earlier run's evidence is never deleted or overwritten).
+// A results folder this run may write: never one of another kind, never one that holds a native result.
 function unused(out: string, importOnly: boolean): void {
   const held = join(out, "manifest.json");
   if (existsSync(held) && loadJson(held).suite !== SUITE) throw new Error(`${out} holds another kind of run: use a fresh results folder`);
@@ -306,12 +262,4 @@ export async function main(argv: string[]): Promise<number> {
   });
 }
 
-if (import.meta.main) {
-  main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (error) => {
-      process.stderr.write(`Run stopped: ${error instanceof Interrupted ? "interrupted" : (error as Error).message}\n`);
-      process.exit(1);
-    },
-  );
-}
+if (import.meta.main) runMain(main);

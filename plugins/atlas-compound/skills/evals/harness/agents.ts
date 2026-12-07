@@ -17,8 +17,7 @@ export type TrialRecord = {
 };
 
 export const AGENTS = ["claude", "codex", "grok", "antigravity"];
-// These load a plugin's skills and nothing else of it. Antigravity's stream lists no plugins: a read
-// of SKILL.md is the evidence.
+// These load a plugin's skills and nothing else; for Antigravity a read of SKILL.md is the evidence.
 export const SKILLS_ONLY = ["codex", "grok", "antigravity"];
 const CODEX_TALK = ["agent_message", "reasoning", "error", "todo_list"]; // stream items that are no tool call
 export const SHELL = ["bash", "command_execution", "run_terminal_command", "run_command"];
@@ -30,8 +29,7 @@ const EXIT_CODE = /^Command exited with code (-?\d+)\b/; // how Antigravity's ru
 export const HARNESS = "atlas-compound-evals/2";
 // The statuses a trial's marker may end with: a marker with any other status is pending, never a result.
 export const TERMINAL = ["ok", "error", "timeout", "quota", "skipped"];
-// No trial, judge or native eval gets a telemetry switch: these variables and every OTEL_* one never
-// reach an agent, and Claude Code's run settings set its exporters to `none`.
+// No agent gets a telemetry switch: these and every OTEL_* variable are dropped, and Claude's exporters are `none`.
 export const TELEMETRY = ["CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA", "ENABLE_ENHANCED_TELEMETRY_BETA",
   "ENABLE_BETA_TRACING_DETAILED", "BETA_TRACING_ENDPOINT", "GROK_EXTERNAL_OTEL", "GROK_TELEMETRY_TRACE_UPLOAD"];
 export const TELEMETRY_OFF = { OTEL_METRICS_EXPORTER: "none", OTEL_LOGS_EXPORTER: "none", OTEL_TRACES_EXPORTER: "none" };
@@ -55,16 +53,14 @@ export function event(line: string): Data | null {
   }
 }
 
-// The id a summary of a private or mixed run is filed under: `<date>-<time>-private-<8 random hex
-// digits>`, from the run's start (`now()` form). Kept in the run's manifest (`public_id`).
+// The id a private run's summary is filed under: `<date>-<time>-private-<8 hex digits>`, from its start.
 export function publicId(started?: string | null): string {
   const stamp = started || now();
   return `${stamp.slice(0, 10)}-${stamp.slice(11, 19).replaceAll(":", "")}-private-${randomBytes(4).toString("hex")}`;
 }
 
-// What an agent under test inherits: your environment without any Atlas key and without the
-// variables that point git at another repository, plus the run's own config file and the variables
-// the suite states, less any telemetry switch.
+// What an agent under test inherits: your environment without Atlas keys, git's location variables
+// and telemetry switches, plus the run's config file and the suite's variables.
 export function agentEnv(config: string, extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries({ ...process.env, ATLAS_CONFIG: config, ...extra })) {
@@ -75,8 +71,7 @@ export function agentEnv(config: string, extra: Record<string, string> = {}): Re
   return env;
 }
 
-// What a judge inherits of your environment: where it finds its sign-in and the network, nothing
-// that changes where the evidence goes or what the judge reads besides it.
+// What a judge inherits of your environment: its sign-in and the network, nothing that redirects the evidence.
 export const JUDGE_ENV = ["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
   "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR",
   "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy",
@@ -97,16 +92,14 @@ export function judgeEnv(config: string, judge: string): Record<string, string> 
   return env;
 }
 
-// Settings for one Claude run: every installed id of the plugin under test, and any other plugin the
-// run must not load, switched off; no memory carried from one trial to the next; telemetry off.
+// Settings for one Claude run: the given plugin ids off, no memory carried over, telemetry off.
 export function claudeSettings(ids: Iterable<string>): string {
   const enabledPlugins = Object.fromEntries([...ids].map((id) => [id, false]));
   return JSON.stringify({ enabledPlugins, autoMemoryEnabled: false, env: TELEMETRY_OFF });
 }
 
-// What Claude Code says about the plugins it loaded (in its first stream event): true when the
-// plugin under test comes from the version's folder and nowhere else, false when another copy or a
-// switched-off plugin is loaded, null when the stream does not say.
+// Whether Claude Code (in its first event) loaded the plugin from the version's folder and nowhere else,
+// and no switched-off plugin; null when the stream does not say.
 export function isolation(agent: string, record: Data, plugin: string, folder: string | null, off: Iterable<string>): boolean | null {
   const listed = record.plugins;
   if (canonical(agent) !== "claude" || !Array.isArray(listed)) return null;
@@ -128,8 +121,7 @@ export function command(agent: string, prompt: string, cwd: string, pluginDir: s
   }
   if (name === "codex") return ["codex", "exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check", ...m("-m"), prompt];
   if (name === "grok") return ["grok", "-p", prompt, "--output-format", "streaming-json", "--always-approve", "--no-memory", ...m("-m"), "--cwd", cwd];
-  // Antigravity runs in its default mode: with stdin closed, simple commands run without asking. The
-  // workspace is the working folder (workspaceCopies).
+  // Antigravity runs in its default mode, its working folder as workspace (workspaceCopies).
   if (name === "antigravity") return ["agy", "-p", prompt, "--output-format", "stream-json", ...m("--model")];
   throw new Error(`Unknown agent ${name}`);
 }
@@ -162,9 +154,8 @@ export function parse(agent: string, jsonlPath: string, timesPath: string): Tria
   return parseLines(agent, lines(jsonlPath), existsSync(timesPath) ? lines(timesPath) : []);
 }
 
-// The record of one stream: its answer, its calls in start order with their results, usage and
-// cost. Every string of it, keys included, is redacted once the stream is put together, so the record
-// is safe to write or show as it is.
+// The record of one stream: answer, calls in start order with results, usage and cost. Every string of
+// it, keys included, is redacted once the stream is put together.
 export function parseLines(agent: string, lines: string[], offsets: string[]): TrialRecord {
   const name = canonical(agent);
   const record: TrialRecord = { agent: name, answer: "", calls: [], usage: {}, cost_usd: null, session_ok: false, model: null, plugins: null };
@@ -200,9 +191,8 @@ export function parseLines(agent: string, lines: string[], offsets: string[]): T
   return cleaned;
 }
 
-// Where a stream sends one message in pieces: Grok's `text` events between two of its tool events,
-// and Antigravity's `text_delta` of one conversation between two of its tool steps. A tool event ends
-// the message open before it. Claude Code and Codex send each message whole.
+// Where a stream sends one message in pieces: Grok's `text` events and Antigravity's `text_delta`
+// between two tool events. Claude Code and Codex send each message whole.
 export type Piece = { message: string; tool: boolean; text: string; set: (text: string) => void };
 
 export function piece(agent: string, event: Data, root: { id: unknown }): Piece | null {
@@ -223,9 +213,8 @@ export function piece(agent: string, event: Data, root: { id: unknown }): Piece 
   return null;
 }
 
-// The lines of a stream with each message sent in pieces carried whole by its first piece, the other
-// pieces empty: same lines in the same order, and parseLines reads the same record from them. `root`
-// is the main conversation as it stands before the first of `lines`.
+// The lines of a stream with each message sent in pieces carried whole by its first piece and the
+// others empty. `root` is the main conversation before the first of `lines`.
 export function wholeMessages(agent: string, lines: string[], root: { id: unknown } = { id: null }): string[] {
   const name = canonical(agent);
   const events = lines.map(event);
@@ -250,8 +239,7 @@ export function wholeMessages(agent: string, lines: string[], root: { id: unknow
   return out;
 }
 
-// A call's output as the record keeps it until it is redacted: enough past the cut for a value that
-// straddles it to be seen whole.
+// A call's output until it is redacted: enough past the cut for a value that straddles it to be seen whole.
 const bounded = (text: string) => head(text, OUTPUT + SCAN);
 
 function claudeEvent(event: Data, t: number | null, record: TrialRecord, start: Start, finish: Finish): void {
@@ -320,10 +308,8 @@ function grokEvent(event: Data, t: number | null, record: TrialRecord, start: St
   finish(key, value);
 }
 
-// One line of `agy --output-format stream-json`: `init` names the conversation and the model, each
-// `step_update` is a step of the agent's turn (a tool call, or text in `text_delta`) and `result`
-// ends the session. A step is keyed by its conversation and index; only the main conversation's text
-// is the answer.
+// One line of `agy --output-format stream-json`: `init`, a `step_update` per step (keyed by conversation
+// and index) and `result`. Only the main conversation's text is the answer.
 function antigravityEvent(event: Data, t: number | null, state: { root: unknown }, record: TrialRecord, start: Start,
   result: (key: unknown) => Result | undefined, finish: Finish): void {
   if (event.event === "init") {
@@ -365,8 +351,7 @@ function antigravityEvent(event: Data, t: number | null, state: { root: unknown 
   finish(key, value);
 }
 
-// [record, files] of a finished trial: its parsed stream, which must show the session reached its
-// end, and the listing of its working folder. Null when either is missing or unreadable.
+// [record, files] of a finished trial whose stream shows the end of the session, or null.
 export function evidence(base: string): [TrialRecord, string[]] | null {
   try {
     const record = loadJson(artifact(base, ".record.json"));
@@ -392,8 +377,7 @@ const GREP = new RegExp(BOUNDARY + String.raw`(?:grep|rg|ag|git\s+grep)\b|\bfind
 const READ = new RegExp(BOUNDARY + String.raw`(?:cat|head|tail|less|bat|nl|sed\s+-n)\b`);
 const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
 
-// What a call was: a skill load (the skill tool, or a read of a skill's file), a search, a read, a
-// listing, or other.
+// What a call was: a skill load (the skill tool, or a read of a skill's file), a search, a read, a listing, or other.
 export function classify(call: Call): string {
   const tool = call.tool.toLowerCase();
   if (tool === "skill" || readPaths(call).some((path) => SKILL_FILE.test(path))) return "skill";
@@ -413,9 +397,8 @@ export const READ_KEYS = ["file_path", "path", "target_file", "Path", "AbsoluteP
 const READ_PROGRAMS = ["cat", "head", "tail", "less", "more", "bat", "nl", "sed"];
 const VALUED: Record<string, string[]> = { head: ["-n", "-c"], tail: ["-n", "-c"], sed: ["-e", "-f", "-l"], nl: ["-b", "-d", "-f", "-h", "-i", "-n", "-s", "-v", "-w"] };
 
-// The files a shell line hands to a program that prints one (cat, head, sed...), as that program's
-// own operands: options and their values, sed's script, redirection targets and comments are no
-// file read, and a path after `cd <folder>` is taken from there. A here-document's text is no command.
+// The files a shell line hands to a program that prints them (cat, head, sed...): options, sed's
+// script, redirections and comments are no read; a path after `cd <folder>` is taken from there.
 export function shellReads(line: string): string[] {
   let words: string[];
   try {
@@ -494,8 +477,7 @@ export function succeeded(call: Call): boolean {
   return call.done === true && !call.error && (call.exit_code === undefined || call.exit_code === null || call.exit_code === 0);
 }
 
-// A file written whole or not at all: staged beside the target (mode 0600) and renamed over it, so
-// resume never mistakes half a write for completion.
+// A file written whole or not at all (mode 0600): resume never mistakes half a write for completion.
 function staged(path: string, text: string): void {
   const tmp = join(dirname(path), `${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   try {
@@ -531,9 +513,8 @@ export const SECRET_KEY = /(?:password|passwd|passphrase|(?<![a-z])pass|secret|t
 const empty = (value: unknown) => value === null || value === undefined || value === ""
   || (Array.isArray(value) && value.length === 0) || (isObject(value) && Object.keys(value).length === 0);
 
-// `value` with credentials redacted in every string it holds, keys included, and masked whole where it
-// is a non-empty value under a key named like a credential (`password`, `api_key`, `cookies`) or beside
-// a name or key that names one (`{"name": "DB_PASSWORD", "value": ...}`).
+// `value` with credentials redacted in every string, keys included, and masked whole under a key named like
+// a credential (`password`, `api_key`) or beside a name that names one (`{"name": "DB_PASSWORD", "value": ...}`).
 export function clean(value: any): any {
   if (typeof value === "string") return redact(value, false);
   if (Array.isArray(value)) return value.map(clean);
@@ -544,8 +525,7 @@ export function clean(value: any): any {
     !empty(item) && typeof item !== "boolean" && (SECRET_KEY.test(key) || (pair && /^value$/i.test(key))) ? MARK : clean(item)]));
 }
 
-// Rewrite a captured file with its credentials redacted: a JSON file, and each JSON line of a
-// stream, keeps its structure; any other text is redacted as it is.
+// Rewrite a captured file with credentials redacted: JSON, and each JSON line of a stream, keeps its structure.
 export function redactFile(path: string): void {
   const text = readFileSync(path, "utf8");
   const json = (line: string) => {

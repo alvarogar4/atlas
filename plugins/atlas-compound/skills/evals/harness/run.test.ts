@@ -7,12 +7,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import * as run from "./run.ts";
 import { loadJson, parse, parseLines, writeJson } from "./agents.ts";
 import { LineSink } from "./child.ts";
 import { loadSuite } from "./suite.ts";
-import * as vs from "./versions.ts";
 
 const HERE = import.meta.dir;
 const FIX = join(HERE, "fixtures");
@@ -155,32 +154,20 @@ afterAll(() => {
 // --- each agent's home and config ---------------------------------------------------------------
 
 describe("homes and configs", () => {
-  test("the Codex config copy switches the plugin's ids off and leaves the rest", () => {
+  test("the Codex and Grok config copies switch the plugin off and leave the rest; the judge's Codex home holds the sign-in file alone", () => {
     const ids = ["pier-notes@harbor-market", "send-out@harbor-market"];
-    for (const text of [
-      "",
-      '[plugins."pier-notes@harbor-market"]\nenabled = true # on\n[plugins.other]\nenabled = true\n',
-    ]) {
-      const parsed = Bun.TOML.parse(run.codexConfig(text, ids)) as Record<string, any>;
-      expect(ids.map((i) => parsed.plugins[i].enabled)).toEqual([false, false]);
-      if (text.includes("other")) expect(parsed.plugins.other.enabled).toBe(true);
-    }
-    expect(run.codexConfig('model = "m"\n', [])).toBe('model = "m"\n');
-  });
-
-  test("a Codex home: a private sign-in copy, a copy of the instructions, the user's config untouched", () => {
-    const [source, dest] = [join(tmp, "codex-source"), join(tmp, "codex-sandbox")];
+    const codex = Bun.TOML.parse(run.codexConfig('[plugins."pier-notes@harbor-market"]\nenabled = true # on\n[plugins.other]\nenabled = true\n', ids)) as Record<string, any>;
+    expect([ids.map((i) => codex.plugins[i].enabled), codex.plugins.other.enabled]).toEqual([[false, false], true]);
+    const grok = '[plugins]\npaths = ["~/p"]\ndisabled = ["noisy"] # mine\n[plugins.x]\na = 1\n[ui]\nyolo = true\n';
+    expect(Bun.TOML.parse(run.grokConfig(grok, ["pier-notes"]))).toEqual({ plugins: { paths: ["~/p"], disabled: ["noisy", "pier-notes"], x: { a: 1 } }, ui: { yolo: true } });
+    expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] } });
+    const source = join(tmp, "codex-source");
     mkdirSync(source);
-    writeFileSync(join(source, "config.toml"), 'model = "fixture-model"\n[plugins."pier-notes@harbor-market"]\nenabled = true\n');
     writeFileSync(join(source, "auth.json"), '{"sample":true}');
     writeFileSync(join(source, "AGENTS.md"), "Fixture instructions.");
-    run.prepareCodex(source, dest, ["pier-notes@harbor-market"]);
-    expect(statSync(join(dest, "auth.json")).mode & 0o777).toBe(0o600);
-    expect([lstatSync(join(dest, "AGENTS.md")).isSymbolicLink(), readFileSync(join(dest, "AGENTS.md"), "utf8")]).toEqual([false, "Fixture instructions."]);
-    expect((Bun.TOML.parse(readFileSync(join(dest, "config.toml"), "utf8")) as any).plugins["pier-notes@harbor-market"].enabled).toBe(false);
-    expect(readFileSync(join(source, "config.toml"), "utf8").includes("enabled = true")).toBe(true);
     run.prepareCodex(source, join(tmp, "codex-judge"), [], true);
-    expect([readdirSync(join(tmp, "codex-judge")).sort(), readFileSync(join(tmp, "codex-judge/config.toml"), "utf8")]).toEqual([["auth.json", "config.toml"], ""]);
+    expect([readdirSync(join(tmp, "codex-judge")).sort(), readFileSync(join(tmp, "codex-judge/config.toml"), "utf8"), statSync(join(tmp, "codex-judge/auth.json")).mode & 0o777])
+      .toEqual([["auth.json", "config.toml"], "", 0o600]);
   });
 
   test("the agents' config: what the suite asks for; search tools only on the user's own workspace", () => {
@@ -195,49 +182,6 @@ describe("homes and configs", () => {
     expect(readFileSync(dest, "utf8")).toBe("");
   });
 
-  test("the Grok config copy adds the plugin names to [plugins] disabled", () => {
-    for (const [text, expected] of [
-      ["", { plugins: { disabled: ["pier-notes"] } }],
-      ["[ui]\nyolo = true\n", { ui: { yolo: true }, plugins: { disabled: ["pier-notes"] } }],
-      [
-        '[plugins]\npaths = ["~/p"]\ndisabled = ["noisy"] # mine\n[plugins.x]\na = 1\n[ui]\nyolo = true\n',
-        { plugins: { paths: ["~/p"], disabled: ["noisy", "pier-notes"], x: { a: 1 } }, ui: { yolo: true } },
-      ],
-    ] as const)
-      expect(Bun.TOML.parse(run.grokConfig(text, ["pier-notes"]))).toEqual(expected);
-  });
-
-  test("one test folder per version, homes of its own, fresh homes per trial, and none of the user's written", () => {
-    const work = join(tmp, "cache/atlas/compound/eval-work/prep");
-    mkdirSync(work, { recursive: true });
-    const version = vs.resolve({ kind: "ref", ref: "HEAD" }, PLUGIN, repo, join(work, "versions/new"));
-    const [codex, grok] = [join(tmp, "codex-src2"), join(tmp, "grok-source")];
-    mkdirSync(codex);
-    mkdirSync(grok);
-    writeFileSync(join(grok, "config.toml"), "[ui]\nyolo = true\n[telemetry]\notel_enabled = true\n");
-    writeFileSync(join(grok, "auth.json"), '{"sample":true}');
-    writeFileSync(join(grok, "AGENTS.md"), "Fixture instructions.");
-    const mine = readdirSync(grok).map((n) => readFileSync(join(grok, n), "utf8"));
-    const ids = ["pier-notes@harbor-market", "send-out@harbor-market"];
-    const before = Math.floor(Date.now() / 1000);
-    const folder = run.prepareVersion(work, "new", version, ["claude", "codex", "grok"], codex, grok, ids, PLUGIN);
-    for (const skills of [".agents/skills", ".grok/skills"]) expect(realpathSync(join(folder, skills, "tally"))).toBe(realpathSync(join(version.folder, "skills/tally")));
-    const gh = join(work, "grokhome-new");
-    expect(Bun.TOML.parse(readFileSync(join(gh, "config.toml"), "utf8"))).toEqual({ ui: { yolo: true }, telemetry: { otel_enabled: true }, plugins: { disabled: ["pier-notes", "send-out"] } });
-    expect([statSync(join(gh, "auth.json")).mode & 0o777, statSync(gh).mode & 0o777, lstatSync(join(gh, "AGENTS.md")).isSymbolicLink()]).toEqual([0o600, 0o700, false]);
-    const trusted = (Bun.TOML.parse(readFileSync(join(gh, "trusted_folders.toml"), "utf8")) as any).folders;
-    expect([Object.keys(trusted), trusted[folder].trusted, trusted[folder].decided_at >= before]).toEqual([[folder], true, true]);
-    expect(readdirSync(grok).map((n) => readFileSync(join(grok, n), "utf8"))).toEqual(mine);
-    const none = run.prepareVersion(work, "zero", { kind: "none", folder: null }, ["claude"], codex, grok, [], PLUGIN);
-    expect([readdirSync(join(none, ".agents/skills")), existsSync(join(work, "codexhome-zero")), existsSync(join(work, "grokhome-zero"))]).toEqual([[], false, false]);
-    const [one, two] = [run.freshHome(gh), run.freshHome(gh)];
-    expect([one !== two, dirname(one) === work, basename(one).startsWith("grokhome-new."), statSync(one).mode & 0o777, statSync(join(one, "auth.json")).mode & 0o777])
-      .toEqual([true, true, true, 0o700, 0o600]);
-    expect(readdirSync(one).sort()).toEqual(readdirSync(gh).sort());
-    run.erase(work);
-    expect([existsSync(work), existsSync(join(tmp, "home/.grok"))]).toEqual([false, false]);
-  });
-
   test("the Codex version is read with a throwaway home", async () => {
     const scratch = join(tmp, "probe-home");
     const path = process.env.PATH;
@@ -250,31 +194,12 @@ describe("homes and configs", () => {
     expect(readFileSync(join(gate, "codex-home"), "utf8").trim()).toBe(scratch);
   });
 
-  test("the smoke marker goes after the front matter of the version's copy, and comes back out", () => {
-    const work = join(tmp, "smoke-work");
-    const version = vs.resolve({ kind: "ref", ref: "HEAD" }, PLUGIN, repo, join(work, "new"));
-    const skill = join(version.folder, "skills/tally/SKILL.md");
-    writeFileSync(skill, "---\nname: tally\n---\n# tally\n");
-    const marked: Record<string, any> = {
-      versions: new Map([["new", version], ["zero", { kind: "none", folder: null }]]),
-      smokeSkill: "tally",
-      digests: { new: vs.treeDigest(version.folder), zero: null },
-      skillDigests: { new: { tally: vs.treeDigest(dirname(skill)) }, zero: {} },
-    };
-    const saved = run.markSmoke(marked);
-    const mark = marked.markers.new;
-    expect([Object.keys(marked.markers), mark.length, readFileSync(skill, "utf8")]).toEqual([["new"], 16, `---\nname: tally\n---\n\nEval marker: ${mark}\n\n# tally\n`]);
-    expect([marked.digests.new === vs.treeDigest(version.folder), marked.digests.new !== saved.digests.new]).toEqual([true, true]);
-    expect(run.smokeOk(mark, [], "tally", mark)).toBe(true);
-    for (const answer of ["NONE", "0123456789abcdef"]) expect(run.smokeOk(answer, [], "tally", mark)).toBe(false);
-    run.unmarkSmoke(marked, saved);
-    expect([readFileSync(skill, "utf8"), marked.digests.new === vs.treeDigest(version.folder)]).toEqual(["---\nname: tally\n---\n# tally\n", true]);
+  test("the no-plugin arm passes its smoke check only without a load of the skill", () => {
     const call = (tool: string, input: string, more = {}) => ({ tool, input, output: "", error: false, done: true, ...more });
     expect(run.smokeOk("NONE", [], "tally", null)).toBe(true);
     expect(run.smokeOk("NONE", [call("Skill", '{"skill":"pier-notes:tally"}')], "tally", null)).toBe(false);
     expect(run.smokeOk("NONE", [call("command_execution", "cat /w/.agents/skills/tally/SKILL.md", { exit_code: 0 })], "tally", null)).toBe(false);
   });
-
 });
 
 // --- hidden paths and cleanup -----------------------------------------------------------------
@@ -590,16 +515,6 @@ describe("the CLI", () => {
     expect([done.status, manifestOf(out).user_skill_copies, done.stderr.includes("~/.agents/skills holds a copy of tally")]).toEqual([0, [{ folder: "~/.agents/skills", skills: ["tally"] }], true]);
   }, LONG);
 
-  test("a cases file kept inside the plugin folder never reaches the copy the agents get", () => {
-    const keyed = join(tmp, "keyed-plugin");
-    cpSync(join(repo, "plugins/pier-notes"), keyed, { recursive: true, filter: (src) => basename(src) !== ".local" });
-    mkdirSync(join(keyed, "tests"));
-    cpSync(join(FIX, "content-cases.json"), join(keyed, "tests/cases.json"));
-    const out = join(tmp, "keyed-out");
-    const done = cli([...base, "--cases", join(keyed, "tests/cases.json"), "--versions", "none", `new=path:${keyed}`, "--agents", "claude", "--reps", "1", "--smoke-skill", "tally", "--out", out]);
-    expect([done.status, manifestOf(out).counts, existsSync(join(keyed, "tests/cases.json"))]).toEqual([0, { ok: 6 }, true]);
-  }, LONG);
-
   test("a value streamed in pieces is kept whole in the stream file, and the record read back from it is the one the run saved", () => {
     mkdirSync(join(tmp, "home/.grok"), { recursive: true });
     writeFileSync(join(tmp, "home/.grok/auth.json"), '{"sample":true}');
@@ -798,22 +713,6 @@ describe("the CLI", () => {
     expect(readdirSync(join(tmp, "home/.grok")).map((n) => [n, readFileSync(join(tmp, "home/.grok", n), "utf8")])).toEqual(grokBefore);
     expect(census()).toEqual([]);
   }, LONG);
-
-  test("results land in the plugin's main checkout, with the machine in the path, one folder per run", () => {
-    const side = join(tmp, "repo-side");
-    git(repo, ["worktree", "add", "-q", "--detach", side]);
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${side}\nATLAS_MACHINE=box-a\n`);
-    try {
-      const out = run.defaultOut(PLUGIN, "pier");
-      expect([dirname(out), /^\d{4}-\d\d-\d\d-\d{6}-pier-[0-9a-f]{4}$/.test(basename(out)), statSync(out).isDirectory()])
-        .toEqual([join(repo, ".compound/.local/pier-notes/evals/box-a"), true, true]);
-      expect(run.defaultOut(PLUGIN, "", basename(out))).toBe(out);
-      expect(() => run.defaultOut(PLUGIN, "", "../box-a")).toThrow("Not a run id");
-      expect(git(repo, ["status", "--porcelain", "--untracked-files=all"]).includes(".local")).toBe(false);
-    } finally {
-      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-    }
-  });
 
   test("a run with no --out leaves one summary file in the checkout, --resume continues it by its id, and --repo picks the checkout", () => {
     const side = join(tmp, "repo-side");

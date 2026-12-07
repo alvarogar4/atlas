@@ -1,52 +1,35 @@
 // Run the same cases on several versions of a plugin, in several agents, and unwind every change to
-// the user's folders on exit.
-//
-//   bun --no-env-file --config=/dev/null run.ts --plugin NAME --versions base=ref:origin/main new=path:FOLDER \
-//       --cases CASES.json [--workspace FOLDER] [--agents claude,codex,grok,antigravity]
-//
-// Results go to the plugin's private folder, `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`
-// (see privateBase in ../../setup/tools/config.ts), or --out. The agents work in a private work area
-// outside every checkout, removed when the run ends. A summary with no personal data goes to
-// `<plugin folder>/.compound/evals/results/<run-id>.json`, for the user to commit with the change.
+// the user's folders on exit. Usage: `run.ts --help`; results go to the plugin's private folder or --out.
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync, closeSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
-  renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync,
+  renameSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import {
-  dataDir, evalRoots, expandUser, gitEnv, home, machine, mainCheckout, pluginSource, privateDir, readKey, realpathLoose, safeName,
-} from "../../setup/tools/config.ts";
+import { dataDir, expandUser, gitEnv, home, machine, mainCheckout, pluginSource, privateDir, readKey, realpathLoose, safeName } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
-  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, command, DEFAULT_MODEL, evidence, event, HARNESS, isObject,
-  isolation, loadJson, loadsSkill, now, parseLines, piece, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
+  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, command, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
+  isObject, isolation, loadJson, loadsSkill, now, parseLines, piece, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
-import { capture, exited, Stop, supervised, which, type Writer } from "./child.ts";
+import { capture, exited, Stop, supervised, type Writer } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
 import { assemble, fill, findCases, loadSuite, ready } from "./suite.ts";
 import * as vs from "./versions.ts";
 
-export { capture, exited, startGroup, Stop, stopGroup, supervised } from "./child.ts";
+export { exited, Stop, supervised } from "./child.ts";
 
-// biome-ignore lint: manifests, specs and records are free-form JSON
-type Dict = Record<string, any>;
-
-// Ask the agent to load the skill and repeat the marker written into the version's copy of it
-// (markSmoke): it can only have that value from the file it loaded.
+// The agent repeats the marker written into the version's copy of the skill (markSmoke).
 export const SMOKE =
   'Load the skill named "{skill}" (with your skill tool if you have one, otherwise by reading its ' +
   "SKILL.md from your skill folders) and do nothing else: no searches, no other files. Its SKILL.md has " +
   'a line that starts with "Eval marker:". Reply with the value on that line and nothing else. If you ' +
   "have no skill with that name, reply with the single word NONE.";
-// A plugin with no skill (commands, hooks, agents): the check is that the session ends, and the
-// evidence is the plugin list Claude Code prints.
+// A plugin with no skill: the session ends, and Claude Code's plugin list is the evidence.
 export const READY = "Reply with the single word READY and do nothing else: no tools, no files.";
-
-// --- messages and small helpers -----------------------------------------------------------------
 
 let progress: number | undefined;
 
@@ -58,17 +41,16 @@ function say(text: string): void {
 // What the run says, on stderr and, once the results folder is known, in its progress.log.
 export const LOG = { info: say, warning: say, error: say };
 
-export function logTo(path: string | undefined): void {
+function logTo(path: string | undefined): void {
   if (progress !== undefined) closeSync(progress);
   progress = path === undefined ? undefined : openSync(path, "a");
 }
 
-const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
-const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+const { isFile, isDir, inside } = vs;
 const lexists = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
-const inside = (path: string, root: string) => path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`);
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const skillsOf = (folder: string | null | undefined): [string, string][] => (folder ? [...vs.skills(folder)] : []);
+const metaPath = (out: string, [agent, name, c, rep]: unknown[]) => join(out, "raw", "runs", `${agent}-${name}-${c}-r${rep}.meta.json`);
 
 export function erase(path: string): void {
   rmSync(path, { recursive: true, force: true });
@@ -85,14 +67,10 @@ function move(src: string, dst: string): void {
   }
 }
 
-export type Held = { close(): void };
-
-// --- the agents' homes and configs ------------------------------------------------------------
-
 const KEY = (k: string) => `(?:${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|"${k}"|'${k}')`;
 
 // Where the body of the table with this header path starts and where it ends.
-export function tableSpan(text: string, ...path: string[]): [number, number] | undefined {
+function tableSpan(text: string, ...path: string[]): [number, number] | undefined {
   const header = new RegExp(`^[ \\t]*\\[[ \\t]*${path.map(KEY).join("[ \\t]*\\.[ \\t]*")}[ \\t]*\\][ \\t]*(?:#.*)?\\n`, "m").exec(text);
   if (!header) return undefined;
   const start = header.index + header[0].length;
@@ -100,16 +78,9 @@ export function tableSpan(text: string, ...path: string[]): [number, number] | u
   return [start, next ? start + next.index : text.length];
 }
 
-function parsedToml(text: string, what: string): Dict {
-  try {
-    return Bun.TOML.parse(text) as Dict;
-  } catch (error) {
-    throw new Error(`${what} cannot be edited for the run: ${(error as Error).message}`);
-  }
-}
+const parsedToml = (text: string, what: string): Dict => vs.toml(text, `${what} cannot be edited for the run`);
 
-// The Codex config with every one of these plugin ids switched off, the rest as it was. A config this
-// harness cannot edit stops the run.
+// The Codex config with every one of these plugin ids switched off, the rest as it was.
 export function codexConfig(text: string, ids: string[]): string {
   if (text && !text.endsWith("\n")) text += "\n";
   for (const id of ids) {
@@ -129,18 +100,17 @@ export function codexConfig(text: string, ids: string[]): string {
   return text;
 }
 
-// A Codex home for one version: the user's config with the plugins switched off, a copy of the
-// credentials (deleted first on every cleanup) and the user's instructions. `bare` is the judge's
-// home: the credentials and nothing else, so no plugin, MCP server or instruction loads.
+const userConfig = (home: string) => (isFile(join(home, "config.toml")) ? readFileSync(join(home, "config.toml"), "utf8") : "");
+
+// A Codex home for one version: the user's config with the plugins off, copies of the sign-in file and
+// the instructions. `bare` is the judge's home: the sign-in file and nothing else.
 export function prepareCodex(source: string, dest: string, ids: string[], bare = false): void {
   mkdirSync(dest, { mode: 0o700 });
-  const config = join(source, "config.toml");
-  writeFileSync(join(dest, "config.toml"), bare ? "" : codexConfig(isFile(config) ? readFileSync(config, "utf8") : "", ids));
+  writeFileSync(join(dest, "config.toml"), bare ? "" : codexConfig(userConfig(source), ids));
   copyHome(source, dest, bare ? ["auth.json"] : ["auth.json", "AGENTS.md"]);
 }
 
-// Copies of the sign-in file (mode 0600) and the instructions, never links: a write through a copy
-// never reaches yours.
+// Copies (mode 0600), never links: a write through a copy never reaches yours.
 function copyHome(source: string, dest: string, names: string[]): void {
   for (const name of names.filter((n) => isFile(join(source, n)))) {
     copyFileSync(join(source, name), join(dest, name));
@@ -164,42 +134,35 @@ export function grokConfig(text: string, names: string[]): string {
   return text;
 }
 
-// A Grok home for one version: a copy of the sign-in file (deleted first on every cleanup), the
-// user's config with the plugin names switched off, a trust file that trusts the version's test
-// folder and nothing else, and a copy of the user's instructions. Each trial runs on a fresh copy.
-export function prepareGrok(source: string, dest: string, folder: string, names: string[]): void {
+// A Grok home for one version: copies of the sign-in file and instructions, the config with the plugin
+// names off, and a trust file for the version's test folder alone.
+function prepareGrok(source: string, dest: string, folder: string, names: string[]): void {
   mkdirSync(dest, { mode: 0o700 });
-  const config = join(source, "config.toml");
-  writeFileSync(join(dest, "config.toml"), grokConfig(isFile(config) ? readFileSync(config, "utf8") : "", names));
+  writeFileSync(join(dest, "config.toml"), grokConfig(userConfig(source), names));
   writeFileSync(join(dest, "trusted_folders.toml"), `[folders.${JSON.stringify(folder)}]\ntrusted = true\ndecided_at = ${Math.floor(Date.now() / 1000)}\n`);
   copyHome(source, dest, ["auth.json", "AGENTS.md"]);
 }
 
-// A writable home for one trial, copied from the version's prepared one, next to it in the work
-// area: no trial sees another's sessions or settings.
-export function freshHome(template: string): string {
+// A writable home for one trial, copied from the version's one: no trial sees another's sessions.
+function freshHome(template: string): string {
   const fresh = mkdtempSync(join(dirname(template), `${basename(template)}.`));
   cpSync(template, fresh, { recursive: true, dereference: true, force: true });
   return fresh;
 }
 
-// --- the work area and its cleanup ------------------------------------------------------------
-
-// The private work area of one results folder: outside every checkout and outside the results, so
-// an agent that looks around finds no earlier run. The hash keeps two runs with the same id apart.
+// The private work area of one results folder, outside every checkout and the results.
 export function workDir(out: string): string {
   return join(workRoot(), `${basename(out)}-${createHash("sha256").update(out).digest("hex").slice(0, 8)}`);
 }
 
-export function workRoot(): string {
+function workRoot(): string {
   const cache = process.env.XDG_CACHE_HOME;
   return join(cache?.startsWith("/") ? cache : join(home(), ".cache"), "atlas", "compound", "eval-work");
 }
 
-// Make the work area `work` of the results folder `out`, empty, and hold it: its `.lock` stays locked
-// while the run lasts, and `out` names the results folder, so the next start can undo a run that was
-// killed (sweep). Closing what it returns, or the end of the process, lets go.
-export function claim(work: string, out: string): Held {
+// Make the work area of `out` empty and hold it: `.lock` stays locked while the run lasts, and `out`
+// names the results folder, so the next start can undo a killed run (sweep).
+export function claim(work: string, out: string): { close(): void } {
   erase(work);
   mkdirSync(work, { mode: 0o700, recursive: true });
   const fd = openSync(join(work, ".lock"), "w");
@@ -214,10 +177,9 @@ export function claim(work: string, out: string): Held {
   };
 }
 
-// Undo what a killed run or scorer left: every work area whose lock is free and that names its
-// results folder. The sign-in copies go first; then the results folder's hidden paths are put back,
-// its run is marked interrupted and the work area goes. A run that still holds hidden paths keeps its
-// lock and `out` file, for the next start to try again; it is returned with those paths.
+// Undo what a killed run or scorer left in every work area whose lock is free: sign-in copies first,
+// then the hidden paths, then the run is marked interrupted. A run that still holds hidden paths is
+// kept for the next start and returned with them.
 export function sweep(): { out: string; paths: string[] }[] {
   const root = workRoot();
   const unresolved: { out: string; paths: string[] }[] = [];
@@ -244,9 +206,8 @@ export function sweep(): { out: string; paths: string[] }[] {
   return unresolved;
 }
 
-// Move paths of the workspace out of sight, into <out>/hidden/, each written down in
-// <out>/hidden.json before it moves. Tracked files get git's skip-worktree bit meanwhile, so the
-// workspace's repository shows no deletion. restoreHidden puts everything back.
+// Move workspace paths into <out>/hidden/, each recorded in hidden.json first; tracked files get git's
+// skip-worktree bit meanwhile, so the repository shows no deletion.
 export function hidePaths(workspace: string, out: string, paths: string[]): void {
   const names = [...new Set(paths.map((name) => name.split("/").filter((p) => p && p !== ".").join("/")))].sort();
   const record = join(out, "hidden.json");
@@ -279,9 +240,8 @@ function pruneEmpty(folder: string): void {
   } catch {}
 }
 
-// Put back what hidePaths moved out of sight for the results folder `out`, and undo the
-// skip-worktree bits. A path whose place was taken meanwhile is not moved: both copies are kept, the
-// user is told, and the entry waits in hidden.json for the next cleanup. Returns those entries.
+// Put back what hidePaths moved and undo the skip-worktree bits. A path whose place was taken stays in
+// both places, the user is told, and its entry waits in hidden.json. Returns those entries.
 export function restoreHidden(out: string): Dict[] {
   const record = join(out, "hidden.json");
   if (!existsSync(record)) return [];
@@ -313,12 +273,8 @@ export function restoreHidden(out: string): Dict[] {
   return [];
 }
 
-// --- the agents' config and each version's test folder ----------------------------------------
-
-// The agents' own Atlas config file: the keys the suite asks for, with {workspace} filled in. A key
-// in `config_inherit` is copied from the user's config only when that config already agrees with
-// every `config` value (the user's own setup points at the same workspace): a search index belongs
-// to one folder. One key at a time, never the whole file.
+// The agents' Atlas config: the suite's keys; a `config_inherit` key is copied from yours only when your
+// config agrees with every `config` value (a search index belongs to one folder).
 export function runConfig(spec: Dict, workspace: string | null | undefined, dest: string, path?: string): void {
   const wanted = Object.entries((spec.config ?? {}) as Dict).map(([key, value]) => [key, fill(String(value), workspace ?? null)] as [string, string]);
   const norm = (v: string | undefined) => (v && /^[/~]/.test(v) ? realpathLoose(expandUser(v)) : v);
@@ -332,10 +288,7 @@ export function runConfig(spec: Dict, workspace: string | null | undefined, dest
   writeFileSync(dest, lines.map((line) => `${line}\n`).join(""));
 }
 
-// One test folder per version: a git repository of its own, the version's skills linked for Codex
-// and Grok, and a home of its own for each of them: Codex with the installed ids switched off, Grok
-// with the plugin's own name and the installed ids switched off and the test folder trusted. Each
-// trial then works in a fresh subfolder of the test folder.
+// One test folder per version: a git repository, the skills linked for Codex and Grok, and their homes.
 export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], plugin: string): string {
   const folder = join(work, `home-${name}`);
   mkdirSync(folder);
@@ -349,11 +302,8 @@ export function prepareVersion(work: string, name: string, version: Dict, agents
   return folder;
 }
 
-// Antigravity's workspace is its working folder, and the only thing the harness can point at the
-// version under test: no home of its own, no plugin switch. The version's skills are copied into
-// `.agents/skills` and the version itself into `.agents/plugins/<plugin>` (`agy` skips a skill that
-// links outside the workspace). Returns the copied folders, relative to `cwd`, which the trial's file
-// listing leaves out.
+// Antigravity works in its own folder: copies of the version's skills go to `.agents/skills` and of the
+// version to `.agents/plugins/<plugin>` (agy skips links). Returns them, relative to `cwd`.
 export function workspaceCopies(cwd: string, folder: string | null | undefined, plugin: string): string[] {
   mkdirSync(join(cwd, ".agents/skills"), { recursive: true });
   mkdirSync(join(cwd, ".agents/plugins"));
@@ -368,10 +318,7 @@ export function grokNames(plugin: string, off: string[]): string[] {
   return [...new Set([plugin, ...off.map((i) => i.split("@")[0])])].sort();
 }
 
-// --- smoke checks and trials ------------------------------------------------------------------
-
-// The answer repeats the marker written into the version's copy of the skill. For the no-plugin arm
-// (mark null) the check is the opposite: there is an answer, and no successful load of the skill.
+// The answer repeats the marker; for the no-plugin arm (mark null), an answer and no load of the skill.
 export function smokeOk(answer: string, calls: Dict[], skill: string, mark: string | null | undefined): boolean {
   if (mark == null) return Boolean(answer.trim()) && !calls.some((c) => loadsSkill(c as Call, skill) && succeeded(c as Call));
   return answer.includes(mark);
@@ -379,8 +326,7 @@ export function smokeOk(answer: string, calls: Dict[], skill: string, mark: stri
 
 export type Marked = { digests: Dict; skillDigests: Dict; files: Map<string, string> };
 
-// Write `Eval marker: <random hex>` after the front matter of the smoke skill's SKILL.md in each
-// version's copy. The smoke trials are held to the marked hashes. Returns what unmarkSmoke needs.
+// Write `Eval marker: <random hex>` after the front matter of the smoke skill in each version's copy.
 export function markSmoke(run: Dict): Marked {
   const saved: Marked = { digests: run.digests, skillDigests: run.skillDigests, files: new Map() };
   run.markers = {};
@@ -409,8 +355,7 @@ export function unmarkSmoke(run: Dict, saved: Marked): void {
   for (const [path, text] of saved.files) writeFileSync(path, text);
 }
 
-// The files a trial left in its working folder, as paths relative to it, without .git, linked
-// folders and the folders in `skip`.
+// The files a trial left in its working folder, without .git, linked folders and the folders in `skip`.
 export function snapshot(cwd: string, limit = 5000, skip: string[] = []): string[] {
   const found: string[] = [];
   const walk = (rel: string) => {
@@ -426,8 +371,7 @@ export function snapshot(cwd: string, limit = 5000, skip: string[] = []): string
   return found.slice(0, limit);
 }
 
-// A list of byte values (how Grok prints a command's output) is read as the text it encodes: when
-// that text holds a credential, the list is kept as the redacted text instead.
+// A list of bytes (how Grok prints output) whose text holds a credential is kept as the redacted text.
 function byteText(value: unknown): unknown {
   if (Array.isArray(value)) {
     if (!value.length || !value.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)) return value.map(byteText);
@@ -441,13 +385,9 @@ function byteText(value: unknown): unknown {
 
 const breaks = (text: string) => text.split("\n").length - 1;
 
-// A CLI's stream as it is kept, line by line (the stdout writer of capture). A JSON object line (an
-// event) keeps its structure, credentials redacted in every string and under every key named like
-// one. The other lines between two events are redacted together when the next event comes, and keep
-// as many line ends as they came with, so each line keeps its arrival time. A message the agent
-// sends in pieces (Grok's text events, Antigravity's text deltas) is held until it ends and then
-// written whole in its first piece (wholeMessages): what reaches the file is the joined text,
-// redacted as one.
+// A CLI's stream as it is kept (capture's stdout writer). An event keeps its structure, credentials
+// redacted; plain lines are redacted together when the next event comes and keep their line ends; a
+// message sent in pieces is held and written whole in its first piece, redacted as one.
 const KEY_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
 const KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
 
@@ -566,8 +506,7 @@ export function planned(run: Dict): [string, string, string, number][] {
   return plan;
 }
 
-// The status a trial's marker records; null when there is none, it cannot be read or it is not a
-// terminal status (the trial is then pending, and runs again).
+// The terminal status a trial's marker records, else null: the trial is pending and runs again.
 export function marker(path: string): string | null {
   try {
     const status = loadJson(path)?.status;
@@ -579,8 +518,8 @@ export function marker(path: string): string | null {
 
 export function counts(out: string, plan: [string, string, string, number][]): Dict {
   const done: Dict = {};
-  for (const [agent, name, c, rep] of plan) {
-    const status = marker(join(out, "raw", "runs", `${agent}-${name}-${c}-r${rep}.meta.json`));
+  for (const key of plan) {
+    const status = marker(metaPath(out, key));
     if (status) done[status] = (done[status] ?? 0) + 1;
   }
   return done;
@@ -724,29 +663,17 @@ export function update(out: string, fields: Dict): Dict {
   return manifest;
 }
 
-// Whether a folder is a run of this harness: its manifest names the harness, or it holds hidden paths.
-export function isRun(out: string): boolean {
-  try {
-    const manifest = isFile(join(out, "manifest.json")) ? loadJson(join(out, "manifest.json")) : {};
-    return String(manifest?.harness ?? "").split("/")[0] === HARNESS.split("/")[0] || isFile(join(out, "hidden.json"));
-  } catch {
-    return false;
-  }
-}
-
 // A run that did not reach its end: `interrupted` or `failed`, and never complete.
 export function markStopped(out: string, status: string, fields: Dict = {}): void {
   const path = join(out, "manifest.json");
   if (existsSync(path) && loadJson(path).status === "running") update(out, { status, complete: false, ended: now(), ...fields });
 }
 
-// The CLI's version line, null when it prints none within 30 seconds. Codex writes into its home even
-// for `--version`: it gets `scratch` (an empty folder of the work area) as its home, never yours. The
-// CLI runs in a group of its own that the run's stop ends with it.
+// The CLI's version line, or null after 30 seconds. Codex gets `scratch` as its home, never yours.
 export async function cliVersion(agent: string, scratch?: string, stop = new Stop()): Promise<string | null> {
   const binary = ({ claude: "claude", codex: "codex", grok: "grok", antigravity: "agy" } as Dict)[agent];
   const env = agent === "codex" && scratch ? { ...process.env, CODEX_HOME: scratch } : process.env;
-  const program = which(binary, env.PATH ?? "/bin:/usr/bin");
+  const program = Bun.which(binary, { PATH: env.PATH ?? "/bin:/usr/bin" });
   if (!program || stop.isSet) return null;
   return supervised([program, "--version"], { env, stdio: ["ignore", "pipe", "ignore"] }, async (proc) => {
     let text = "";
@@ -760,18 +687,13 @@ export async function cliVersion(agent: string, scratch?: string, stop = new Sto
   });
 }
 
-// --- where results go -------------------------------------------------------------------------
-
-// The main checkout a run measures: the one --repo names, else the first configured checkout that
-// lists the plugin; null when there is neither. The results and the summary go to the one measured.
+// The checkout a run measures: --repo, else the first configured one that lists the plugin, else null.
 export function measuredCheckout(plugin: string, repo?: string | null): string | null {
   if (repo) return mainCheckout(vs.checkout(expandUser(repo)));
   return pluginSource(plugin)?.[1] ?? null;
 }
 
-// <checkout>/.compound/.local/<plugin>/evals/<machine> for the measured checkout (privateDir); with no
-// checkout, compound's own data folder. The machine tag is in the path, so results from several
-// machines merge without one overwriting another.
+// <checkout>/.compound/.local/<plugin>/evals/<machine>, or compound's data folder with no checkout.
 export function resultsRoot(plugin: string, create: boolean, checkout?: string | null): string {
   if (checkout) return privateDir(checkout, plugin, ["evals", machine()], create);
   const root = join(dataDir(true, undefined, create), "evals", safeName(plugin), machine());
@@ -779,23 +701,13 @@ export function resultsRoot(plugin: string, create: boolean, checkout?: string |
   return root;
 }
 
-// The results folder of a run in the measured checkout. A new run gets a folder no other run has:
-// the second it starts, its suite and a random suffix. A run id that is given must exist, here or in
-// any folder that holds eval runs (evalRoots) under this machine's tag.
+// The results folder of a run: a new one (start time, suite, random suffix), or the one of a given run id.
 export function defaultOut(plugin: string, suite?: string | null, runId?: string | null, checkout?: string | null): string {
   checkout = checkout || measuredCheckout(plugin);
   if (runId) {
-    if (basename(runId) !== runId || runId === "." || runId === "..") throw new Error(`Not a run id: ${runId}`);
     const folder = join(resultsRoot(plugin, false, checkout), runId);
-    if (isDir(folder)) return folder;
-    const found = new Map<string, string>();
-    for (const [name, root] of evalRoots()) {
-      const place = join(root, ...(name ? [] : [safeName(plugin)]), machine(), runId);
-      if ((name === plugin || name === null) && isDir(place)) found.set(realpathLoose(place), place);
-    }
-    if (found.size > 1) throw new Error(`Run ${runId} is in more than one folder: ${[...found.values()].join(", ")}. Pass --repo`);
-    if (!found.size) throw new Error(`No run ${runId} at ${folder}`);
-    return [...found.values()][0];
+    if (!isDir(folder)) throw new Error(`No run ${runId} at ${folder}`);
+    return folder;
   }
   const root = resultsRoot(plugin, true, checkout);
   const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "");
@@ -803,8 +715,6 @@ export function defaultOut(plugin: string, suite?: string | null, runId?: string
   mkdirSync(folder, { mode: 0o700 });
   return folder;
 }
-
-// --- the command ------------------------------------------------------------------------------
 
 const DESCRIPTION = "Run the same cases on several versions of a plugin, in several agents, and unwind every change to the user's folders on exit.";
 
@@ -868,8 +778,7 @@ function checkFolders(run: Dict, out: string | null, unresolved: { out: string; 
     throw new Error("An interrupted run still holds files of this workspace in its hidden folder: run --cleanup and resolve what it reports, then start again");
 }
 
-// Read the cases file (once) and settle what the run is, without creating anything: a command that
-// is refused leaves nothing behind.
+// Read the cases file once and settle what the run is, creating nothing: a refused command leaves nothing.
 function planRun(run: Dict, out: string | null): void {
   run.spec = loadSuite(run.casesGiven);
   ready(run.spec, run.workspace ?? null); // a suite its scorer cannot score stops before any trial
@@ -932,8 +841,7 @@ const FIXED: [string, string][] = [
   ["hide", "the hidden paths"], ["also_disable", "the plugins switched off"],
 ];
 
-// A results folder holds one experiment. A later start may add an agent; anything else that differs
-// from the plan the folder records is another experiment.
+// A results folder holds one experiment: a later start may add an agent, and change nothing else.
 function sameSetup(old: Dict, fixed: Dict, recorded: Dict, described: Dict): void {
   const refuse = (what: string) => {
     throw new Error(`This results folder holds a run with another setup (${what} changed): use a fresh results folder`);
@@ -1005,7 +913,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   // again, those of agents this start does not resume too. The markers go first, so a kill from here
   // on leaves them pending.
   for (const [agent, name, c, rep] of [...(old.plan ?? []), ...run.plan]) {
-    if ((old.versions_changed ?? []).includes(name)) rmSync(join(run.out, "raw", "runs", `${agent}-${name}-${c}-r${rep}.meta.json`), { force: true });
+    if ((old.versions_changed ?? []).includes(name)) rmSync(metaPath(run.out, [agent, name, c, rep]), { force: true });
   }
   const plan = [...(old.plan ?? []).filter((key: Dict) => !run.agents.includes(key[0])), ...run.plan];
   for (const folder of ["raw/smoke", "raw/runs", "derived"]) mkdirSync(join(run.out, folder), { recursive: true });
@@ -1029,10 +937,10 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   // Put everything back before scoring: the cases file may be among the hidden paths.
   if (restoreHidden(run.out).length) throw new Error("Cleanup incomplete; resolve the reported conflict and run --cleanup");
   const seen: Record<string, Set<string>> = {};
-  for (const [agent, name, c, rep] of plan) {
-    const meta = join(run.out, "raw", "runs", `${agent}-${name}-${c}-r${rep}.meta.json`);
+  for (const key of plan) {
+    const meta = metaPath(run.out, key);
     const model = existsSync(meta) ? loadJson(meta).model : null;
-    if (model) (seen[agent] ??= new Set()).add(model);
+    if (model) (seen[key[0]] ??= new Set()).add(model);
   }
   for (const [agent, models] of Object.entries(seen)) agents[agent].model_id = [...models].sort().join(", "); // what the CLI's own stream names
   // The end-of-run verification: without these two fields the run is never complete.
@@ -1045,11 +953,8 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
 
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-// Hold the results folder `out` for one run: its lock, and the signals that stop the run. `body`
-// gets the stop and claims the work area when it is ready to. However it ends, the work area goes
-// first (the sign-in copies with it), then the hidden paths come back; a run that claimed its work
-// area and did not reach its end is marked interrupted or failed. From the cleanup on, a signal
-// changes nothing.
+// Hold the results folder `out` for one run: its lock and the signals that stop it. However it ends,
+// the work area goes, then the hidden paths come back; a claimed run that did not end is marked so.
 export async function holdRun(out: string, body: (stop: Stop, claimWork: () => string) => Promise<number>): Promise<number> {
   const lock = openSync(join(out, ".lock"), "a");
   if (flock(lock, LOCK_EX | LOCK_NB) !== 0) {
@@ -1099,7 +1004,6 @@ export async function main(argv: string[]): Promise<number> {
   let plannedBefore = false;
   if (args.cleanup) {
     if (!out || !isDir(out)) throw new Error(`No results folder at ${out}`);
-    if (!isRun(out)) throw new Error(`${out} is not a results folder of this harness (no run manifest): nothing to clean up`);
   } else {
     checkFolders(args, out, unresolved);
     if (out === null || !existsSync(out)) {
@@ -1131,13 +1035,12 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-if (import.meta.main) {
-  main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (error) => {
-      const why = error instanceof Interrupted ? "interrupted; changes outside the results folder were undone" : (error as Error).message;
-      process.stderr.write(`Run stopped: ${why}\n`);
-      process.exit(1);
-    },
-  );
+export function runMain(entry: (argv: string[]) => Promise<number>): void {
+  entry(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
+    const why = error instanceof Interrupted ? "interrupted; changes outside the results folder were undone" : (error as Error).message;
+    process.stderr.write(`Run stopped: ${why}\n`);
+    process.exit(1);
+  });
 }
+
+if (import.meta.main) runMain(main);

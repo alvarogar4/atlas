@@ -1,6 +1,5 @@
-// The versions of the plugin under test: where each one comes from, and which installed copies have
-// to be switched off so that only the version under test is loaded. Nothing here writes to a
-// plugin's repository or to an installed plugin.
+// The versions of the plugin under test, and the installed copies to switch off so that only the
+// version under test loads. Nothing here writes to a plugin's repository or to an installed plugin.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync } from "node:fs";
@@ -12,34 +11,37 @@ const NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u;
 
 export type VersionSpec = Data & { kind: "none" | "ref" | "path" | "installed" };
 
-// Git about one folder: without optional locks, and in an environment that cannot point it at
-// another repository. Its output without the last line break; a failed command throws.
+// Git about one folder, without optional locks and in an environment that cannot point it elsewhere.
 export function git(folder: string, ...args: string[]): string {
   const done = spawnSync("git", ["--no-optional-locks", "-C", folder, ...args], { env: gitEnv(), encoding: "utf8", maxBuffer: 1 << 30 });
-  if (done.error) throw done.error;
-  if (done.status !== 0) throw new Error(`git ${args.join(" ")}: ${done.stderr.trim()}`);
+  if (done.status !== 0) throw new Error(`git ${args.join(" ")}: ${done.stderr?.trim() ?? done.error}`);
   return done.stdout.replace(/\n+$/, "");
 }
 
-const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
-const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+export const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+export const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const isLink = (path: string) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
-const inside = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
+export const inside = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
-// The repository a --repo names: the top of its work tree, or the git folder of a bare one.
-export function checkout(folder: string): string {
-  for (const question of ["--show-toplevel", "--absolute-git-dir"]) {
-    try {
-      return realpathLoose(git(folder, "rev-parse", question));
-    } catch {
-      // Not this kind of repository: try the next question.
-    }
+export function toml(text: string, what: string): Data {
+  try {
+    return Bun.TOML.parse(text);
+  } catch (error) {
+    throw new Error(`${what}: ${(error as Error).message}`);
   }
-  throw new Error(`--repo ${folder} is not a git repository`);
 }
 
-// NAME=ref:<git ref> | NAME=path:<plugin folder> | NAME=installed[:<id>] | NAME=none. A bare
-// NAME=<git ref> is a ref; a bare `none` or `installed` names itself. The versions keep their order.
+// The top of the work tree a --repo names.
+export function checkout(folder: string): string {
+  try {
+    return realpathLoose(git(folder, "rev-parse", "--show-toplevel"));
+  } catch {
+    throw new Error(`--repo ${folder} is not a git repository`);
+  }
+}
+
+// NAME=ref:<ref> | NAME=path:<folder> | NAME=installed[:<id>] | NAME=none, in the order given; a bare
+// NAME=<ref> is a ref, a bare `none` or `installed` names itself.
 export function parseSpecs(values: string[]): Map<string, VersionSpec> {
   const versions = new Map<string, VersionSpec>();
   for (const pair of values.join(",").split(",")) {
@@ -62,18 +64,12 @@ export function claudeDir(): string {
   return process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude");
 }
 
-// {id: [install records]} for every plugin Claude Code has installed. No list is no plugin; a list
-// that cannot be read is an error, never an empty list: the run would leave a copy on.
+// {id: [install records]} for every plugin Claude Code has installed; a list it cannot read stops the run.
 export function inventory(): Record<string, Data[]> {
   const path = join(claudeDir(), "plugins", "installed_plugins.json");
   if (!existsSync(path)) return {};
-  let listed: unknown;
-  try {
-    listed = JSON.parse(readFileSync(path, "utf8")).plugins;
-    if (!isObject(listed)) throw new Error("no `plugins` map");
-  } catch (error) {
-    throw new Error(`Claude Code's list of installed plugins (${path}) cannot be read: ${(error as Error).message}`);
-  }
+  const listed = JSON.parse(readFileSync(path, "utf8")).plugins;
+  if (!isObject(listed)) throw new Error(`Claude Code's list of installed plugins (${path}) has no plugins map`);
   return Object.fromEntries(Object.entries(listed).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as unknown[]).filter(isObject)]));
 }
 
@@ -82,16 +78,7 @@ export function installed(plugin: string): Record<string, Data[]> {
   return Object.fromEntries(Object.entries(inventory()).filter(([key]) => key.split("@")[0] === plugin));
 }
 
-function toml(text: string, what: string): Data {
-  try {
-    return Bun.TOML.parse(text);
-  } catch (error) {
-    throw new Error(`${what}: ${(error as Error).message}`);
-  }
-}
-
-// Every id to switch off for a run: the plugin under test wherever Claude Code or Codex has it, and
-// the other plugins the user named.
+// Every id to switch off: the plugin wherever Claude Code or Codex has it, and the others the user named.
 export function disabledIds(plugin: string, codexText: string, also: Iterable<string> = []): string[] {
   const tables = toml(codexText, "The Codex config is not valid TOML").plugins;
   const codex = isObject(tables) ? Object.keys(tables).filter((key) => key.split("@")[0] === plugin) : [];
@@ -107,9 +94,8 @@ export function manifest(folder: string): Data {
   }
 }
 
-// {name: folder} for the skills of a plugin folder, in name order: the `skills/` folder, plus the
-// folders its plugin.json names under `skills`. A folder holds one `<name>/SKILL.md` per skill, or is
-// itself one skill.
+// {name: folder} for the skills of a plugin folder, in name order: `skills/` and the folders plugin.json
+// names, each holding `<name>/SKILL.md` or being one skill.
 export function skills(folder: string): Map<string, string> {
   const declared = manifest(folder).skills;
   let roots = [join(folder, "skills"), ...[declared].flat().filter(Boolean).map((p) => join(folder, String(p)))];
@@ -128,48 +114,38 @@ export function skills(folder: string): Map<string, string> {
   return new Map([...found].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-// Private data by convention: a checkout's .compound/.local/ holds this plugin's.
 export const LOCAL = ".local";
 export const SKIP = [".git", LOCAL];
 export const RESULTS = ".compound/evals/results"; // the summaries eval runs leave in a plugin folder: output, never what a version is
 
-// A copy of a plugin folder for the run, every link replaced by what it points at: the agents get the
-// copy, so a trial cannot write into the folder it came from, and the copy's hash covers what a link
-// leads to. Nothing named .git or .local, and nothing that resolves into the plugin's .local, its
-// RESULTS or an `exclude` path (the results folder, the cases file, the hidden paths), is copied.
+// A copy of a plugin folder with links replaced by their targets, so a trial cannot write into the
+// source; nothing named .git or .local, nor under RESULTS or an `exclude` path, is copied.
 export function stage(source: string, dest: string, exclude: string[] = []): string {
   const roots = [join(source, LOCAL), join(source, RESULTS), ...exclude].map(realpathLoose);
   mkdirSync(dirname(dest), { recursive: true });
-  try {
-    cpSync(source, dest, {
-      recursive: true, dereference: true, preserveTimestamps: true, errorOnExist: true, force: false,
-      filter: (path) => !SKIP.includes(basename(path)) && !roots.some((root) => inside(realpathLoose(path), root)),
-    });
-  } catch (error) {
-    throw new Error(`Could not copy the plugin folder ${source}: ${(error as Error).message}`);
-  }
+  cpSync(source, dest, {
+    recursive: true, dereference: true, preserveTimestamps: true, errorOnExist: true, force: false,
+    filter: (path) => !SKIP.includes(basename(path)) && !roots.some((root) => inside(realpathLoose(path), root)),
+  });
   return dest;
 }
 
-// Grok runs on a home of its own for the run, so ~/.grok/skills never loads there; it reads the
-// other two, and the folders of grokRoots().
+// Grok runs on a home of its own, so ~/.grok/skills never loads; it reads these and grokRoots().
 export const USER_SKILLS = [".claude/skills", ".agents/skills", ".codex/skills"];
 
-// [label, folder] of the other skill folders Grok walks: ~/.cursor/skills, and each `[skills] paths`
-// entry of its config.
+// [label, folder] of the other skill folders Grok walks: ~/.cursor/skills and its `[skills] paths`.
 export function grokRoots(configText: string): [string, string][] {
   const table = toml(configText, "The Grok config cannot be read").skills;
   const paths = isObject(table) ? table.paths || [] : [];
   return [["~/.cursor/skills", join(home(), ".cursor/skills")], ...[paths].flat().map((p): [string, string] => [String(p), expandUser(String(p))])];
 }
 
-// [label, folder] of the user-level skill folders Antigravity reads (~/.agents/skills is in
-// USER_SKILLS). It runs on your own home, so they are checked, never hidden.
+// [label, folder] of the user-level skill folders Antigravity reads; it runs on your home, so they are checked.
 export function antigravityRoots(): [string, string][] {
   return [".gemini/config/skills", ".gemini/skills", ".gemini/antigravity-cli/skills", ".gemini/config/plugins"].map((rel) => ["~/" + rel, join(home(), rel)]);
 }
 
-// The names among these that a folder holds as a skill (a folder of that name with a SKILL.md), at any depth.
+// The names among these that a folder holds as a skill, at any depth.
 function heldBelow(root: string, names: Set<string>): string[] {
   if (basename(root) === "SKILL.md") return isFile(root) && names.has(basename(dirname(root))) ? [basename(dirname(root))] : [];
   const found = new Set<string>();
@@ -182,8 +158,8 @@ function heldBelow(root: string, names: Set<string>): string[] {
   return [...found].sort();
 }
 
-// The user-scope skill folders that hold a skill with one of these names: such a copy loads next to,
-// or instead of, the version under test. `roots` are the other folders an agent of the run walks.
+// The user-scope skill folders that hold a skill with one of these names (it loads in every arm), and
+// the `roots` another agent of the run walks.
 export function userCopies(names: Iterable<string>, roots: [string, string][] = []): { folder: string; skills: string[] }[] {
   const wanted = new Set(names);
   const found: { folder: string; skills: string[] }[] = [];
@@ -231,8 +207,7 @@ function archive(repo: string, sha: string, path: string | null, dest: string): 
   }
 }
 
-// Write the plugin's folder at one commit below dest and return it. Where the plugin lives is read
-// from the catalog of that same commit: its catalog files and its folder names, then dropped.
+// Write the plugin's folder at one commit below dest, placed by the catalog of that same commit.
 export function exportPlugin(repo: string, sha: string, plugin: string, dest: string): string {
   if (existsSync(dest)) throw new Error(`File exists: '${dest}'`);
   mkdirSync(join(dest, ".catalog"), { recursive: true });
@@ -256,8 +231,7 @@ export function exportPlugin(repo: string, sha: string, plugin: string, dest: st
   return folder;
 }
 
-// [id, install record, folder] of the installed copy an `installed` version names: the user scope
-// first, else the latest one.
+// [id, install record, folder] of the installed copy a version names: the user scope first, else the latest.
 export function installPath(spec: Data, plugin: string): [string, Data, string] {
   const found = installed(plugin);
   const ids = spec.id ? [spec.id] : Object.keys(found).sort();
@@ -278,19 +252,12 @@ function named(folder: string, plugin: string): string {
   return folder;
 }
 
-// Fill in one version: `folder` (its plugin folder, null for the no-plugin arm) and the commit it
-// stands for. Every version is a copy below dest: a ref is exported there, a folder and an installed
-// copy are copied there. Nothing is run from where it lives.
+// Fill in one version: its copy below dest (`folder`, null for the no-plugin arm) and its commit.
 export function resolve(spec: Data, plugin: string, repo: string | null, dest: string, exclude: string[] = []): Data {
   if (spec.kind === "none") return { ...spec, folder: null, commit: null };
   if (spec.kind === "ref") {
     if (repo === null) throw new Error(`No source checkout for ${plugin}: add its repository to ATLAS_COMPOUND_REPO or pass --repo`);
-    let sha: string;
-    try {
-      sha = git(repo, "rev-parse", "--verify", "--end-of-options", `${spec.ref}^{commit}`);
-    } catch {
-      throw new Error(`No commit '${spec.ref}' in ${repo}`);
-    }
+    const sha = git(repo, "rev-parse", "--verify", "--end-of-options", `${spec.ref}^{commit}`);
     return { ...spec, commit: sha, folder: exportPlugin(repo, sha, plugin, dest) };
   }
   if (spec.kind === "path") {

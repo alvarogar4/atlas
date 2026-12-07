@@ -1,13 +1,10 @@
-// The children of a run (agents, judges, the native eval): each in a process group of its own,
-// ended as a whole, and their output written with credentials redacted before it reaches a file.
+// The children of a run, each in a process group of its own, their output redacted before it reaches a file.
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { accessSync, closeSync, constants, openSync, readFileSync, statSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, writeSync } from "node:fs";
 import { constants as os } from "node:os";
-import { join } from "node:path";
 import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 
-export const GONE = 5_000; // milliseconds a group gets to end after SIGTERM, before SIGKILL
-// How a failed run says it ran out of money or quota (scanned in its redacted output).
+const GONE = 5_000; // milliseconds a group gets to end after SIGTERM, before SIGKILL
 const QUOTA = /\b(?:http\S*\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b/i;
 
 const live = new Set<ChildProcess>();
@@ -36,19 +33,10 @@ export class Stop {
 export function startGroup(argv: string[], options: SpawnOptions): ChildProcess {
   const proc = spawn(argv[0], argv.slice(1), { ...options, detached: true });
   live.add(proc);
-  ends.set(
-    proc,
-    new Promise((resolve) => {
-      let done = false;
-      proc.once("exit", (code, sig) => {
-        done = true;
-        resolve(code ?? -(sig ? os.signals[sig] : 1));
-      });
-      proc.once("error", () => {
-        if (!done) resolve(127);
-      });
-    }),
-  );
+  ends.set(proc, new Promise((resolve) => {
+    proc.once("exit", (code, sig) => resolve(code ?? -(sig ? os.signals[sig] : 1)));
+    proc.once("error", () => resolve(127));
+  }));
   return proc;
 }
 
@@ -78,8 +66,7 @@ export async function stopGroup(proc: ChildProcess): Promise<void> {
   live.delete(proc);
 }
 
-// However `body` ends, the whole group ends with it, so a
-// grandchild that outlived the CLI (an MCP server) goes too.
+// However `body` ends, the whole group ends with it, a grandchild that outlived the CLI included.
 export async function supervised<T>(argv: string[], options: SpawnOptions, body: (proc: ChildProcess) => Promise<T>): Promise<T> {
   const proc = startGroup(argv, options);
   try {
@@ -89,31 +76,11 @@ export async function supervised<T>(argv: string[], options: SpawnOptions, body:
   }
 }
 
-// Where a program is on this PATH, as the shell would find it; undefined when it is not there.
-export function which(name: string, path = ""): string | undefined {
-  const runnable = (file: string) => {
-    try {
-      accessSync(file, constants.X_OK);
-      return statSync(file).isFile();
-    } catch {
-      return false;
-    }
-  };
-  if (name.includes("/")) return runnable(name) ? name : undefined;
-  return path
-    .split(":")
-    .map((dir) => join(dir || ".", name))
-    .find(runnable);
-}
-
-// What turns a child's output into the text of its file, line by line: `push` takes the next line
-// (with its "\n", except a last line the stream ended without) and returns the text that is final
-// now; `end` returns the rest. A writer for a file with a `.times` beside it gives back as many
-// line breaks as it is given, so each line keeps its arrival time.
+// Turns a child's output into its file's text: `push` takes the next line (with its "\n") and returns
+// what is final now, `end` the rest. With a `.times` file, as many line breaks come back as went in.
 export type Writer = { push(line: string): string; end(): string };
 
-// A child's output written to a file line by line, through `writer`. With `times`, the arrival
-// time of each line goes there too, one per line, written with the line it belongs to.
+// A child's output written to a file line by line through `writer`; with `times`, each line's arrival time too.
 export class LineSink {
   readonly #fd: number;
   readonly #times?: number;
@@ -121,8 +88,7 @@ export class LineSink {
   #held: Buffer[] = [];
   #last = 0;
   #waiting: string[] = []; // arrival times of the lines the writer still holds
-  // The lines as they came, before the writer, with their times: what the stream parser reads.
-  readonly lines: string[] = [];
+  readonly lines: string[] = []; // the lines as they came, for the stream parser
   readonly offsets: string[] = [];
 
   constructor(path: string, writer: Writer, times?: string) {
@@ -174,38 +140,19 @@ export class LineSink {
   }
 }
 
-// Whether a file's text says the run hit a payment or quota limit.
-function saysQuota(path: string): boolean {
-  try {
-    return QUOTA.test(readFileSync(path, "utf8"));
-  } catch {
-    return false;
-  }
-}
-
 export type Captured = { rc: number; secs: number; status: string; lines: string[]; offsets: string[] };
 
-// Run one child to its end, its time limit or the run's stop, in a group of its own that ends with
-// it. Its stdout goes to `<base>.jsonl` through `stdout`, the arrival time of each line to
-// `<base>.times`, and its stderr to `<base>.stderr` with credentials redacted. A silent child, a
-// partial line or a grandchild holding stdout still times out. A CLI that is not installed is an
-// error with exit code 127.
-export async function capture(
-  argv: string[],
-  cwd: string,
-  env: Record<string, string>,
-  base: string,
-  timeout: number,
-  stop: Stop,
-  stdout: Writer,
-): Promise<Captured> {
+// Run one child to its end, its time limit or the run's stop, in a group of its own. Its stdout goes
+// to `<base>.jsonl` through `stdout`, arrival times to `<base>.times`, its stderr redacted to
+// `<base>.stderr`. A CLI that is not installed is an error with exit code 127.
+export async function capture(argv: string[], cwd: string, env: Record<string, string>, base: string, timeout: number, stop: Stop, stdout: Writer): Promise<Captured> {
   const start = performance.now();
   const seconds = () => (performance.now() - start) / 1000;
   const out = new LineSink(`${base}.jsonl`, stdout, `${base}.times`);
   const err = new LineSink(`${base}.stderr`, streamRedactor(false));
   let rc = -1;
   let expired = false;
-  const program = which(argv[0], env.PATH ?? process.env.PATH ?? "/bin:/usr/bin");
+  const program = Bun.which(argv[0], { PATH: env.PATH ?? process.env.PATH ?? "/bin:/usr/bin" });
   try {
     if (!program) {
       err.note(`${argv[0]}: command not found\n`);
@@ -218,10 +165,9 @@ export async function capture(
         new Promise<void>((resolve) => (stream ? stream.once("close", resolve).once("end", resolve) : resolve()));
       proc.stdout?.on("data", (chunk: Buffer) => out.push(chunk, seconds()));
       proc.stderr?.on("data", (chunk: Buffer) => err.push(chunk, seconds()));
-      const stdoutDone = closed(proc.stdout);
-      const stderrDone = closed(proc.stderr);
+      const [stdoutDone, stderrDone] = [closed(proc.stdout), closed(proc.stderr)];
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const limit = new Promise<"limit">((resolve) => (timer = setTimeout(() => resolve("limit"), Math.max(0, timeout * 1000 - (performance.now() - start)))));
+      const limit = new Promise<"limit">((resolve) => (timer = setTimeout(() => resolve("limit"), timeout * 1000)));
       const how = await Promise.race([Promise.all([stdoutDone, exited(proc)]).then(() => "done" as const), limit, stop.signal.then(() => "stop" as const)]);
       clearTimeout(timer);
       expired = how !== "done";
@@ -238,7 +184,7 @@ export async function capture(
   }
   const secs = Math.round(seconds() * 100) / 100;
   // Only a failed run can be a quota failure: files and answers may mention rate limits.
-  const quota = !expired && rc !== 0 && (saysQuota(`${base}.stderr`) || saysQuota(`${base}.jsonl`));
+  const quota = !expired && rc !== 0 && [`${base}.stderr`, `${base}.jsonl`].some((path) => QUOTA.test(readFileSync(path, "utf8")));
   const status = expired ? "timeout" : rc === 0 ? "ok" : quota ? "quota" : "error";
   return { rc, secs, status, lines: out.lines, offsets: out.offsets };
 }
