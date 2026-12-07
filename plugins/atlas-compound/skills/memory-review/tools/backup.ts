@@ -1,6 +1,5 @@
-// Copies of files taken before a memory review changes them, and what each change did. The only
-// writer of this skill. It writes in its own run folder, and outside it one thing only: the empty
-// file that `save --expect absent` creates. The usage is in USAGE below.
+// Copies of files taken before a memory review changes them, and what each change did. It writes in
+// its own run folder and, outside it, only the empty file that `save --expect absent` creates.
 import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -79,7 +78,6 @@ function stash(real: string, dest: string, expect?: string): string {
 const stale = (real: string, now: string) =>
   `${real} is not the file that was approved (${now}): nothing was copied. Run the inventory again, show the item again and wait for a new OK`;
 
-// The manifest's records, one a line.
 export function records(run: string): Line[] {
   const path = join(run, MANIFEST);
   if (!statOrNull(path)) return [];
@@ -132,9 +130,8 @@ export function save(run: string, path: string, expect?: string): string {
 // A word the shell reads as it is.
 export const quote = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'"'"'`)}'`);
 
-// The commands that put every file of the run back, one per file, every word quoted for the shell.
-// Nothing is run. A command that the output's mask would change names a path that reads as a
-// secret: it is replaced by a `# NO COMMAND:` comment that points at the manifest.
+// The commands that put every file of the run back, every word quoted; nothing is run. A command
+// the mask would change becomes a `# NO COMMAND:` line that points at the manifest.
 export function undo(run: string): string[] {
   const done = new Set<string>();
   return records(run).flatMap((r) => {
@@ -146,20 +143,14 @@ export function undo(run: string): string[] {
   });
 }
 
-// A file's lines, its sha256 and whether it is text that can be shown (UTF-8, no NUL byte), or
-// [null, null, true] when there is no file.
+// A file's lines, its sha256 and whether it can be shown (UTF-8, no NUL byte); no file is [null, null, true].
 function fileLines(path: string): [string[] | null, string | null, boolean] {
   if (!statOrNull(path)) return [null, null, true];
   const data = readFileSync(path);
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(data);
-  } catch {
-    return [new TextDecoder().decode(data).split("\n"), sha(data), false];
-  }
+  const text = new TextDecoder().decode(data);
   const lines = text.split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
-  return [lines, sha(data), !text.includes("\0")];
+  return [lines, sha(data), !/[\0\uFFFD]/.test(text)];
 }
 
 const range = (start: number, count: number) => (count === 1 ? String(start + 1) : `${count ? start + 1 : start},${count}`);

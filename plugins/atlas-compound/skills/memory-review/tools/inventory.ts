@@ -56,8 +56,6 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean);
 const even = (text: string) => words(text).join(" ");
 const sha = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
-// --- paths -------------------------------------------------------------------------------------
-
 export const expand = (path: string) => (path === "~" || path.startsWith("~/") ? home() + path.slice(1) : path);
 
 // The real path behind a path; a path that does not exist stays as written, made absolute.
@@ -79,19 +77,12 @@ export function isDir(path: string): boolean {
 
 const code = (error: unknown) => (error as { code?: string }).code ?? String(error);
 
-// --- masking -----------------------------------------------------------------------------------
-
 // The text with every credential replaced: the redact rules without the net, so a commit hash or a
 // checksum stays.
 export const mask = (text: string) => redact(text, false);
 
 // A value with every string in it masked: the last step before anything is printed.
-export function masked<T>(value: T): T {
-  if (typeof value === "string") return mask(value) as T;
-  if (Array.isArray(value)) return value.map(masked) as T;
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, masked(v)])) as T;
-  return value;
-}
+export const masked = <T>(value: T): T => JSON.parse(JSON.stringify(value), (_, v) => (typeof v === "string" ? mask(v) : v));
 
 // The line numbers that hold a credential: a line the mask changes, every line of a private key
 // block, and a name and its value on two lines, as YAML writes an env entry.
@@ -109,8 +100,6 @@ export function secretLines(lines: string[]): Set<number> {
   });
   return found;
 }
-
-// --- where things are --------------------------------------------------------------------------
 
 export const claudeDir = () => resolve(expand(process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")));
 
@@ -148,13 +137,10 @@ export function currentProject(folder: string, names: string[]): [string | null,
   return [tried.find((name) => names.includes(name)) ?? null, tried];
 }
 
-// --- reading one file --------------------------------------------------------------------------
-
 export type Loaded = { lines: number; bytes: number; of_lines: number; of_bytes: number; cut: "lines" | "bytes" | null; edge: number | null };
 
-// How much of a MEMORY.md loads at session start: whole lines, up to 200 of them and up to 25,000
-// bytes, whichever limit is reached first. `edge` is the line the byte limit falls inside, when it
-// falls inside one: some of that line loads, and how much is not documented.
+// How much of a MEMORY.md loads: whole lines, up to 200 and 25,000 bytes. `edge` is the line the
+// byte limit falls inside, when it does: some of that line loads, how much is not documented.
 export function loadedPart(data: Uint8Array): Loaded {
   const sizes: number[] = [];
   for (let start = 0; start < data.length; start += sizes[sizes.length - 1]) sizes.push((data.indexOf(10, start) + 1 || data.length) - start);
@@ -203,9 +189,8 @@ const unmarked = (line: string) => line.replace(MARKER, "");
 
 export type Part = { start: number; end: number; kind: "item" | "text"; indent: number; section: string };
 
-// The entries of a Markdown text from line index `start`: one per top-level list item (with the
-// lines nested under it) and one per run of other text between headings and list items. Headings
-// are not entries: they name the section an entry sits in. Fenced code stays whole.
+// The entries from line index `start`: one per top-level list item with its nested lines, one per run
+// of other text. Headings name the section an entry sits in. Fenced code stays whole.
 export function splitEntries(lines: string[], start = 0): Part[] {
   const entries: Part[] = [];
   let section: [number, string][] = [];
@@ -262,11 +247,8 @@ export function splitEntries(lines: string[], start = 0): Part[] {
   return entries;
 }
 
-// An entry's id before repeats are numbered: the kind's letter and six hex digits made from the file
-// (its real path, ~ for the home folder), the headings the entry sits under and the entry's text with
-// spacing evened out. Two entries that get the same digits are numbered in the order they are read
-// (x, x-2), so only then can an edit to one change the id of the other. That is why an approval is
-// checked against the file's sha256 as well.
+// An entry's id: the kind's letter and six hex digits from the file, its section and its text. Two
+// entries with the same digits are numbered (x, x-2), so an approval is checked against the sha256 too.
 export function baseId(kind: string, key: string, section: string, norm: string): string {
   return `${PREFIX[kind]}-${createHash("sha256").update(`${key}\n${section}\n${norm}`).digest("hex").slice(0, 6)}`;
 }
@@ -282,9 +264,8 @@ const linkTarget = (raw: string) => {
   }
 };
 
-// The paths an entry names that can be checked: Markdown link targets without a scheme, and paths in
-// backticks, when they are relative to the file or sit under the home folder. Only whether each one
-// exists is looked up; none is opened.
+// The paths an entry names (link targets and paths in backticks), next to the file or under the home
+// folder: only whether each exists is looked up, none is opened.
 export function referenced(text: string, folder: string): Ref[] {
   const targets = [...[...text.matchAll(MD_LINK)].map((m) => linkTarget(m[1])), ...[...text.matchAll(CODE_PATH)].map((m) => m[1].replace(/[.,;:]+$/, ""))];
   const found: Ref[] = [];
@@ -298,8 +279,6 @@ export function referenced(text: string, folder: string): Ref[] {
   }
   return found;
 }
-
-// --- the inventory -----------------------------------------------------------------------------
 
 export type Finding = { kind: string; path: string; show: string; text: string; line?: number; ids?: string[] };
 export type Entry = { id: string; line: number; end: number; kind: string; section: string; quote: string; loaded?: "yes" | "partly" | "no"; secret?: boolean; refs?: Ref[] }
@@ -458,8 +437,6 @@ export class Inventory {
     }
   }
 
-  // --- the scopes ------------------------------------------------------------------------------
-
   // Every .md file under a folder, in name order, dot names left out: at most MAX_FILES of them,
   // MAX_DEPTH folders down.
   folder(folder: string, depth = 0, found: string[] = []): string[] {
@@ -555,11 +532,8 @@ export class Inventory {
     }
   }
 
-  // --- across files ----------------------------------------------------------------------------
-
-  // Mark entries that say the same thing: the same words in the same order (case, list markers and
-  // punctuation aside) and, between different files, a large share of the same words. A hint, never
-  // a verdict. An entry names at most MAX_PEERS others of each sort.
+  // Mark entries with the same words in the same order and, across files, most of the same words. A
+  // hint, never a verdict. An entry names at most MAX_PEERS others of each sort.
   relate(): void {
     const entries = this.files.flatMap((f) => f.entries);
     for (const e of entries) {
@@ -668,8 +642,6 @@ export function collect({ repos = [], projects = [], memories = [], files = [], 
 
 export type Result = ReturnType<typeof collect>;
 
-// --- command line ------------------------------------------------------------------------------
-
 export function table(result: Result, withEntries = false): string {
   const scope = result.scope as Record<string, unknown>;
   const out = ["Memory and instruction files (read-only: nothing was changed)"];
@@ -755,13 +727,9 @@ export function parse(argv: string[]): Args | "help" | string {
 
 export function main(argv: string[]): number {
   const args = parse(argv);
-  if (args === "help") {
-    print(`${LINE}\n\nRead-only inventory of memory and instruction files.\n\n${USAGE}`);
-    return 0;
-  }
   if (typeof args === "string") {
-    print(`${LINE}\ninventory.ts: error: ${args}`, 2);
-    return 2;
+    print(args === "help" ? `${LINE}\n\nRead-only inventory of memory and instruction files.\n\n${USAGE}` : `${LINE}\ninventory.ts: error: ${args}`, args === "help" ? 1 : 2);
+    return args === "help" ? 0 : 2;
   }
   const result = collect({ repos: args.repo, projects: args.project, memories: args.memory, files: args.file, only: args.only });
   print(args.json ? JSON.stringify(result, null, 2) : table(result, args.entries));
