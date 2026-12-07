@@ -8,6 +8,8 @@ Lets one coding agent call another. Codex, Claude Code, Grok and Antigravity (`a
 | --- | --- | --- |
 | `agents` | Runs reviews and tasks on other agents as background jobs, then waits for, reads or cancels them | "Have Codex and Claude review the branch, one pass on data loss and one on permissions" |
 
+In Claude Code each command is also a slash command that hands its arguments to the skill: `/atlas-agents:review --agent codex,grok`, `/atlas-agents:task --write <prompt>`, `/atlas-agents:status --wait`, and the same for `adversarial-review`, `result`, `cancel`, `setup` and `models`.
+
 ## Install
 
 ```bash

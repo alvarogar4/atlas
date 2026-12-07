@@ -12,7 +12,7 @@ This repo is a Claude Code plugin marketplace with six plugins. It holds method 
 | `plugins/atlas-marketing` | `brand`, `editorial`, `content`, `content-review`; agent `content_reviewer`. Depends on `atlas-writing` |
 | `plugins/atlas-media` | `images`, `diagrams`, `video` |
 | `plugins/atlas-customers` | `calls`, `customer-success`, `sales` |
-| `plugins/atlas-agents` | `agents`: reviews and tasks on Codex, Claude Code, Grok and agy. Its runtime is `skills/agents/tools/agents.mjs`; tests: `bun test` in that folder |
+| `plugins/atlas-agents` | `agents`: reviews and tasks on Codex, Claude Code, Grok and agy. Its runtime is `skills/agents/tools/agents.mjs`, and `commands/` holds one slash command per CLI command; tests: `bun test` in that folder |
 | `scripts/` | Repo checks. Nothing here ships in a plugin |
 
 ## Rules for skills
