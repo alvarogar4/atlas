@@ -993,7 +993,7 @@ export async function main(argv: string[]): Promise<number> {
   let out: string | null = args.out ? realpathLoose(expandUser(args.out)) : args.resume ? defaultOut(args.plugin, null, args.resume, measuredCheckout(args.plugin, args.repo)) : null;
   let plannedBefore = false;
   if (args.cleanup) {
-    if (!out || !isDir(out)) throw new Error(`No results folder at ${out}`);
+    if (!out || !isFile(join(out, "manifest.json"))) throw new Error(`${out} is not a results folder of this harness: nothing to clean up`);
   } else {
     checkFolders(args, out, unresolved);
     if (out === null || !existsSync(out)) {

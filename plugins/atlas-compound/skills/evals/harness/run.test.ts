@@ -402,6 +402,7 @@ describe("the CLI", () => {
       const skipped = manifestOf(out);
       expect([done.status, skipped.smoke]).toEqual([0, null]);
       expect(cli(["--out", out, "--cleanup"]).status).toBe(0);
+      expect([cli(["--out", tmp, "--cleanup"]).status, existsSync(join(tmp, "progress.log"))]).toEqual([1, false]);
       expect(census()).toEqual([]);
     },
     LONG,
