@@ -76,8 +76,8 @@ function rel(brain: Brain, path: string, cwd: string, guess = true): string | un
 
 // The simple commands of a command line as shell words, read up to its first `<<` (a heredoc or a
 // here-string carries text). Quotes and backslashes are read as a shell reads them, $'..' as '..'
-// with \' for a quote; a run of ;&|() and newlines outside quotes ends a command, but & and | after
-// < or > belong to the redirection. An unclosed quote throws.
+// with \' for a quote, a `#` that starts a word starts a comment; a run of ;&|() and newlines outside
+// quotes ends a command, but & and | after < or > belong to the redirection. An unclosed quote throws.
 export function commands(line: string): string[][] {
   if (line.includes("<<")) line = line.slice(0, line.indexOf("<<"));
   if (line.length > SCAN) line = line.slice(0, line.lastIndexOf(" ", SCAN) + 1);
@@ -111,6 +111,7 @@ export function commands(line: string): string[][] {
       }
       [open, last] = [true, ""];
     } else if (c === " " || c === "\t" || c === "\r") flush();
+    else if (c === "#" && !open) i = (line.includes("\n", i) ? line.indexOf("\n", i) : line.length) - 1; // a comment, to its line's end
     else if (OPERATOR.includes(c) && !("&|".includes(c) && (last === "<" || last === ">")) && !(c === "&" && line[i + 1] === ">")) {
       flush();
       while (OPERATOR.includes(line[i + 1] ?? "x")) i++;

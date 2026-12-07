@@ -507,8 +507,12 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
   return record;
 }
 
+// Half a character (a lone surrogate) becomes U+FFFD, in a key too: DuckDB drops a line that has one.
+const wellFormed = (_key: string, value: unknown) =>
+  typeof value === "string" ? value.toWellFormed() : isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key.toWellFormed(), v])) : value;
+
 function lineOf(record: Json): Buffer | undefined {
-  const line = Buffer.from(`${JSON.stringify(record)}\n`, "utf8");
+  const line = Buffer.from(`${JSON.stringify(record, wellFormed)}\n`, "utf8");
   return line.length <= LINE_MAX ? line : undefined;
 }
 

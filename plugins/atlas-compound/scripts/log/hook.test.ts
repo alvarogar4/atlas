@@ -378,6 +378,7 @@ describe("record", () => {
       error_chars: 100, args: { path: "a".repeat(LINE_MAX / 2) }, lookup: [{ query: "q".repeat(LINE_MAX / 2) }] };
     const first = JSON.parse(String(encode({ ...fat })));
     expect([Object.keys(first).sort(), first.cut]).toEqual([["agent", "args", "cut", "cwd", "error_chars", "event", "machine", "session", "ts", "v"], true]);
+    expect(String(encode({ x: "\ud83d", ["k\udc00"]: { a: 1 } }))).toBe('{"x":"\ufffd","k\ufffd":{"a":1}}\n');
     fat.tool = "x".repeat(LINE_MAX);
     expect(JSON.parse(String(encode({ ...fat })))).toEqual({ v: 1, ts: fat.ts, machine: "box-a", agent: "claude", session: "s", event: "tool", cut: true });
   });
@@ -579,6 +580,7 @@ describe("lookups", () => {
       [shell("obsidian vault=other search query='other vault'"), []],
       [shell(`cd ${away} && qmd search 'other index'`), []],
       [shell("ls; grep foo /etc/hosts; cat README.md"), []],
+      [shell(`# let's look\ncat ${brain}/inbox/a.md`), [read]],
       [shell("sed -n 1,5p inbox/a.md; rg -n acme topics/missing"), [read]], // after a `cd` into the brain
       [shell("cat inbox/a.md", foreign), []], // its own inbox/a.md, not the brain's
       [shell(`(cd ${brain} && cat inbox/a.md) 2>&1 | head -3`), [read]],
@@ -600,7 +602,7 @@ describe("lookups", () => {
     const logged = records(box.data);
     const got = logged.map((r) => (r.lookup ?? []).map((i: Json) => [i.kind, i.query ?? null, i.paths ?? null, i.exit ?? null, i.hits ?? null]));
     expect(got).toEqual(cases.map(([, want]) => want));
-    expect([logged[15].in_subagent, logged[15].lookup[0].tool]).toEqual([true, "Read"]);
+    expect([logged[16].in_subagent, logged[16].lookup[0].tool]).toEqual([true, "Read"]);
     const text = JSON.stringify(logged.map((r) => r.lookup ?? null));
     for (const phrase of [NEVER.heredoc, "heredoc phrase", "other vault", "other index"]) expect([phrase, text.includes(phrase)]).toEqual([phrase, false]);
     const none = new Box(); // no brain configured: no lookup
