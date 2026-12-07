@@ -604,25 +604,32 @@ function scrubWords(): RegExp[] {
   return text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).map(namePattern).filter((p): p is RegExp => p !== null);
 }
 
-// Check text that is about to leave the computer. `parts` is [label, text]: a text with label null is
-// reported by line number. `closes` is the list of issues the body may close (an empty list: none);
-// null or undefined leaves closing keywords alone. Every rule blocks, so `review` is empty. Throws
-// Stop when a configured word list cannot be read.
-export function scrub(parts: [label: string | null, text: string][], closes?: number[] | null): { blocked: Hit[]; review: Hit[] } {
+// Check text that is about to leave the computer. `parts` is [label, text, context]: a text with label
+// null is reported by line number; `context` numbers the lines that are there only to be read with the
+// line after them (a push's unchanged lines), and what lies wholly on one of them is not reported.
+// `closes` is the list of issues the body may close (an empty list: none); null or undefined leaves
+// closing keywords alone. Every rule blocks, so `review` is empty. Throws Stop when a configured word
+// list cannot be read.
+export function scrub(parts: [label: string | null, text: string, context?: Set<number>][], closes?: number[] | null): { blocked: Hit[]; review: Hit[] } {
   const blocked: Hit[] = [];
   const names = scrubWords();
-  for (const [label, text] of parts) {
+  for (const [label, text, context] of parts) {
     const lines = splitLines(text);
+    let n = 0;
+    const number = lines.map((_, i) => (context?.has(i + 1) ? n + 1 : ++n)); // among the lines checked; context counts as the next one
+    const at = (line: number) => place(label, number[line - 1] ?? line, n);
+    const reaches = (source: string, m: RegExpMatchArray) => !context?.has(lineAt(source, m.index ?? 0)) || m[0].includes("\n");
     lines.forEach((line, i) => {
-      lineHits(place(label, i + 1, lines.length), line, blocked);
-      redactorHits(place(label, i + 1, lines.length), i > 0 ? lines[i - 1] : null, line, blocked);
+      if (context?.has(i + 1)) return;
+      lineHits(at(i + 1), line, blocked);
+      redactorHits(at(i + 1), i > 0 ? lines[i - 1] : null, line, blocked);
     });
     for (const [why, pattern] of STATEMENTS) {
-      for (const m of text.matchAll(pattern)) blocked.push(hit(place(label, lineAt(text, m.index), lines.length), "secret", m[0], why));
+      for (const m of text.matchAll(pattern)) if (reaches(text, m)) blocked.push(hit(at(lineAt(text, m.index)), "secret", m[0], why));
     }
     const folded = fold(text);
     for (const pattern of names) {
-      for (const m of folded.matchAll(pattern)) blocked.push(hit(place(label, lineAt(folded, m.index), lines.length), "word", m[0], "on the private word list"));
+      for (const m of folded.matchAll(pattern)) if (reaches(folded, m)) blocked.push(hit(at(lineAt(folded, m.index)), "word", m[0], "on the private word list"));
     }
   }
   if (closes !== null && closes !== undefined) { // the body closes each of its issues with one line, and nothing else
@@ -868,12 +875,16 @@ function blobText(data: Buffer): string | undefined {
   }
 }
 
-type Commit = { sha: string; author: string; committer: string; message: string; names: string[]; added: string[]; unreadable: string[] };
+// `added` is what a commit adds; `checked` is the same lines, each run of them after the unchanged line before
+// it, whose number is in `context`.
+type Commit = { sha: string; author: string; committer: string; message: string; names: string[]; added: string[]; checked: string[];
+  context: Set<number>; unreadable: string[] };
 
 // Every commit from origin/<base> to `head`, oldest first, from one `git log -p`, or null when git
 // cannot list them. The added lines are the `+` lines of each file's diff; of a merge, the `++` lines,
-// which the merge itself wrote. A file whose added lines are not UTF-8 text is read from its new blob:
-// UTF-16 text whole, anything else is listed as unreadable. Fields are split at a random mark.
+// which the merge itself wrote; each run of them comes with the unchanged line above it. A file whose
+// added lines are not UTF-8 text is read from its new blob: UTF-16 text whole, anything else is listed
+// as unreadable. Fields are split at a random mark.
 export function outgoingText(work: string, base: string, head: string): Commit[] | null {
   const mark = randomBytes(16).toString("hex");
   const raw = gitOut(work, ["-c", "core.quotePath=false", "log", "--root", "--reverse", "--no-color", "--no-ext-diff", "--no-textconv",
@@ -884,38 +895,46 @@ export function outgoingText(work: string, base: string, head: string): Commit[]
   const commits: Commit[] = [];
   for (let c = 0; c + 4 < fields.length; c += 5) {
     const [sha, author, committer, message, patch] = fields.slice(c, c + 5);
-    const files: { name: string; blob: string; lines: string[]; binary: boolean }[] = [];
-    let header = false, plus = "+";
+    const files: { name: string; blob: string; lines: string[]; context: Set<number>; binary: boolean }[] = [];
+    let header = false, plus = "+", before: string | null = null; // the unchanged line just above, in the new file
     for (const line of patch.split("\n")) {
       const file = files.at(-1);
       if (line.startsWith("diff --git ") || line.startsWith("diff --cc ")) {
         const merge = line.startsWith("diff --cc ");
         const pair = line.slice(merge ? 10 : 11); // `a/<name> b/<name>`: no renames, so both halves name it
         const name = (merge ? pair : pair.slice(Math.floor((pair.length + 1) / 2))).replace(/^"+|"+$/g, "").slice(merge ? 0 : 2);
-        [header, plus] = [true, merge ? "++" : "+"];
-        files.push({ name, blob: "", lines: [], binary: false });
+        [header, plus, before] = [true, merge ? "++" : "+", null];
+        files.push({ name, blob: "", lines: [], context: new Set(), binary: false });
       } else if (header && file && line.startsWith("index ")) {
         file.blob = line.slice(line.lastIndexOf("..") + 2).split(" ")[0]; // the new copy of the file
       } else if (header && file && line === "Binary files differ") {
         file.binary = true;
       } else if (line.startsWith("@@")) {
-        header = false;
+        [header, before] = [false, null];
       } else if (!header && file && line.startsWith(plus)) {
+        if (before !== null) file.context.add(file.lines.push(before)); // read with the run it comes before, by its number
         file.lines.push(line.slice(plus.length));
+        before = null;
+      } else if (!header && !line.slice(0, plus.length).includes("-") && !line.startsWith("\\")) {
+        before = line.slice(plus.length);
       }
     }
-    const added: string[] = [], unreadable: string[] = [];
+    const added: string[] = [], checked: string[] = [], context = new Set<number>(), unreadable: string[] = [];
     for (const file of files) {
       if (!file.binary && !file.lines.some((l) => /[\0\ufffd]/.test(l))) {
-        added.push(...file.lines);
+        file.lines.forEach((l, i) => {
+          checked.push(l);
+          if (file.context.has(i + 1)) context.add(checked.length);
+          else added.push(l);
+        });
         continue;
       }
       const data = file.blob.replace(/0/g, "") ? gitOut(work, ["cat-file", "blob", file.blob]) : null;
       const text = data?.status === 0 ? blobText(data.stdout) : undefined;
       if (text === undefined) unreadable.push(file.name);
-      else added.push(...text.split(/\r?\n/));
+      else for (const l of text.split(/\r?\n/)) added.push(l), checked.push(l);
     }
-    commits.push({ sha, author, committer, message: message.replace(/\n+$/, ""), names: [...new Set(files.map((f) => f.name))], added, unreadable });
+    commits.push({ sha, author, committer, message: message.replace(/\n+$/, ""), names: [...new Set(files.map((f) => f.name))], added, checked, context, unreadable });
   }
   return commits;
 }
@@ -978,11 +997,11 @@ function cmdPush(a: Args): number {
   if (!commits?.length) throw new Stop(`nothing to push: the work tree has no commit after origin/${base} (fetch first when origin/${base} is missing)`, 2);
 
   // 1. Every commit that would be sent: its message, author and committer, file names and added lines.
-  const textParts: [string, string][] = [["branch", branch]];
+  const textParts: [string, string, Set<number>?][] = [["branch", branch]];
   const subjects: string[] = [], files = new Set<string>(), people = new Set<string>(), shown: string[] = [], unread: Hit[] = [];
-  for (const { sha, author, committer, message, names, added, unreadable } of commits) {
+  for (const { sha, author, committer, message, names, added, checked, context, unreadable } of commits) {
     const short = sha.slice(0, 7);
-    textParts.push([`${short} message`, message], [`${short} files`, names.join("\n")], [`${short} adds`, added.join("\n")],
+    textParts.push([`${short} message`, message], [`${short} files`, names.join("\n")], [`${short} adds`, checked.join("\n"), context],
       [`${short} author`, author.replace(NOREPLY, "$1>")], [`${short} committer`, committer.replace(NOREPLY, "$1>")]);
     for (const name of unreadable) unread.push(hit(`${short} files, line ${names.indexOf(name) + 1}`, "unreadable", name, "a file that is not UTF-8 or UTF-16 text: the check cannot read it"));
     for (const [what, text] of [["message", message], ["files", names.join("\n")], ["author", author], ["committer", committer]]) {

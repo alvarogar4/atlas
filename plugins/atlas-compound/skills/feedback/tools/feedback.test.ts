@@ -356,6 +356,15 @@ describe("scrub", () => {
     expect([run(["scrub", join(tmp, "utf16.md")]).code, run(["scrub", join(tmp, "nul.md")]).code]).toEqual([2, 2]);
   });
 
+  test("a line given as context is checked only for what runs from it into the line after it", () => {
+    const found = (text: string) => [...new Set(scrub([["abc1234 adds", text, new Set([1])]]).blocked.map((h) => h.rule))];
+    config(`ATLAS_COMPOUND_SCRUB=${words}`);
+    expect([found("password: Hunter2Pass\nplain text"), found(`see ${homePath}\nplain text`), found("Acme Rockets\nplain text")]).toEqual([[], [], []]);
+    expect([found("  - name: DB_PASSWORD\n    value: Hunter2Pass"), found("Built for Acme\nRockets last week."), found("plain text\npassword: Hunter2Pass")])
+      .toEqual([["secret"], ["word"], ["secret"]]);
+    config();
+  });
+
   test("closing keywords: a body closes its own issues with one line each, and nothing else", () => {
     const closes = (text: string, numbers = [12]) => [...new Set(scrub([[null, text]], numbers).blocked.map((h) => h.rule))];
     expect([closes("Sort keeps nesting (see #9).\n\nCloses #12\n"), closes("Keep nested items (see #9)\n", [])]).toEqual([[], []]);
@@ -723,6 +732,19 @@ describe("push", () => {
     rmSync(pushes);
     git(join(remotes, `${slug}.git`), "update-ref", `refs/heads/${branch}`, tip);
     git(wt, "reset", "-q", "--hard", tip);
+  });
+
+  test("a changed line is checked with the unchanged line before it", () => {
+    config(`ATLAS_COMPOUND_SCRUB=${words}`);
+    for (const [label, first, second] of [["a value under a name on the line above", "env:\n  - name: DB_PASSWORD\n", "    value: Hunter2Pass\n"],
+      ["a private phrase across two lines", "Built for Acme\n", "Rockets last week.\n"]]) {
+      commitFile("deploy.md", first);
+      commitFile("deploy.md", first + second);
+      const out = push();
+      expect({ label, result: [out.code, out.stdout.includes(" adds "), sent()] }).toEqual({ label, result: [1, true, []] });
+      git(wt, "reset", "-q", "--hard", tip);
+    }
+    config();
   });
 
   test("a repository that is not private waits for the user's OK to exactly these commits", () => {
