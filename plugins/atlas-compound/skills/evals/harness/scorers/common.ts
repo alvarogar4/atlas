@@ -16,7 +16,7 @@
 //     validate(case)    throw for a case this scorer cannot grade (checked when the suite loads)
 //     needs(context)    throw when the run lacks what this scorer needs (checked before the first trial)
 import { type Data } from "../agents.ts";
-import { general, percent, pySum } from "../format.ts";
+import { general, percent } from "../format.ts";
 
 export type Metrics = Data & { passed: boolean };
 export type Context = { workspace: string | null; files?: string[] };
@@ -43,7 +43,7 @@ const present = (values: Iterable<unknown>): number[] => Array.from(values).filt
 // The mean as a percentage with one decimal, "-" when there is no value.
 export function pct(values: Iterable<unknown>): string {
   const found = present(values);
-  return found.length ? percent(pySum(found) / found.length, 1) : "-";
+  return found.length ? percent(found.reduce((sum, x) => sum + x, 0) / found.length, 1) : "-";
 }
 
 // The median, "-" when there is no value.

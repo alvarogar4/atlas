@@ -1,14 +1,11 @@
 // Score a lookup in a folder of notes: which notes the answer cites, whether it states the current
 // fact, and the steps to the first relevant note. No judge.
-import { parsePy } from "../../../setup/tools/pyjson.ts";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { type Call, classify, type Data, isObject, READ_TOOLS } from "../agents.ts";
-import { joinPure, normpath, pure, pureParts, relativeTo } from "../paths.ts";
 import { shlexSplit } from "../shlex.ts";
 import { type Column, type Context, med, type Metrics, pct } from "./common.ts";
-import { pyRegExp } from "./pyre.ts";
 
 const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
-const EXPECT = ["must_find", "may_find", "current_fact", "stale_facts", "superseded"];
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
@@ -26,28 +23,21 @@ export function matches(path: string, text: string): boolean {
 export function openedNotes(call: Call, workspace: string): string[] {
   let cwd = workspace;
   let words: unknown[];
-  if (READ_TOOLS.includes(call.tool.toLowerCase())) {
-    let args: unknown;
-    try {
-      args = parsePy(call.input);
-    } catch {
-      return [];
-    }
-    // Claude Code, Grok and Antigravity name the file in these arguments.
-    words = [isObject(args) ? args.file_path || args.target_file || args.Path || "" : ""];
-  } else {
-    try {
-      words = shlexSplit(call.input);
-    } catch {
-      return [];
-    }
+  try {
+    if (READ_TOOLS.includes(call.tool.toLowerCase())) {
+      const args = JSON.parse(call.input);
+      // Claude Code, Grok and Antigravity name the file in these arguments.
+      words = [isObject(args) ? args.file_path || args.target_file || args.Path || "" : ""];
+    } else words = shlexSplit(call.input);
+  } catch {
+    return [];
   }
   const found: string[] = [];
   for (let i = 0; i < words.length; i++) {
     let word = words[i];
     if (typeof word !== "string") continue;
     const next = words[i + 1];
-    if (word === "cd" && typeof next === "string") cwd = joinPure(cwd, next);
+    if (word === "cd" && typeof next === "string") cwd = resolve(cwd, next);
     let root = cwd;
     if (word.startsWith("qmd://")) {
       const rest = word.slice(6);
@@ -55,27 +45,19 @@ export function openedNotes(call: Call, workspace: string): string[] {
       root = workspace;
     }
     if (word.endsWith(".md")) {
-      const rel = relativeTo(normpath(joinPure(root, word)), pure(workspace));
-      if (rel !== undefined) {
-        const parts = pureParts(rel);
-        if (parts.at(-1) !== "SKILL.md" && !parts.includes("skills")) found.push(rel);
-      }
+      const rel = relative(workspace, resolve(root, word));
+      const parts = rel.split(sep);
+      if (rel && !isAbsolute(rel) && parts[0] !== ".." && parts.at(-1) !== "SKILL.md" && !parts.includes("skills")) found.push(rel);
     }
   }
   return found;
 }
 
-// `expect`, or the same keys at the top of the case as the first harness wrote them.
-export function expectation(testCase: Data): Data {
-  if (isObject(testCase.expect)) return testCase.expect;
-  return Object.fromEntries(EXPECT.filter((key) => key in testCase).map((key) => [key, testCase[key]]));
-}
-
-const fact = (text: unknown) => pyRegExp(String(text)); // Python's `re` meaning, case ignored (pyre.ts)
+const fact = (text: unknown) => new RegExp(String(text), "iu"); // a JavaScript regular expression, case ignored
 
 // A case this scorer can grade: its facts are patterns that compile.
 export function validate(testCase: Data): void {
-  const expect = expectation(testCase);
+  const expect = testCase.expect ?? {};
   for (const key of FACTS) {
     for (const text of key === "current_fact" ? [expect[key]].filter(Boolean) : (expect[key] ?? [])) {
       try {
@@ -95,7 +77,7 @@ export function needs(context: Context): void {
 }
 
 export function metrics(record: Data, meta: Data, testCase: Data, workspace: string): Data {
-  const expect = expectation(testCase);
+  const expect = testCase.expect ?? {};
   const must: string[] = (expect.must_find ?? []).map((p: string) => normalize(p, workspace));
   if (!must.length) throw new Error(`Empty must_find in ${testCase.id}`);
   const allowed = [...must, ...(expect.may_find ?? []).map((p: string) => normalize(p, workspace))];

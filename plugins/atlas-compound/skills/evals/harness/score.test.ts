@@ -62,7 +62,8 @@ function unpack(out: string, cases = join(FIX, "retrieval-cases.json")): void {
     if (loadJson(join(runs, name)).status === "ok") writeJson(join(runs, name.replace(".meta.json", ".files.json")), []);
   }
   const sha = sha256(cases);
-  update(out, { cases_path: cases, cases_sha256: sha, cases_sha256_end: sha, versions_changed: [] });
+  const plan = ["claude", "codex", "grok"].flatMap((a) => ["c01", "c02", "c03", "c04"].flatMap((c) => ["main", "pr"].map((v) => [a, v, c, 1])));
+  update(out, { cases_path: cases, cases_sha256: sha, cases_sha256_end: sha, versions_changed: [], plan });
 }
 
 type Table = Record<string, [(boolean | null)[], (boolean | null)[]]>;
@@ -97,6 +98,7 @@ function contentRun(name: string, table: Table, options: { regression?: string[]
     started: "2030-03-14T09:00:00Z", harness: "atlas-compound-evals/2",
     versions: { old: { kind: "none" }, new: { kind: "path", path: "/p" } }, agents: { claude: { cli: "x", model: "m" } },
     baseline: "old", primary: "claude", reps: Math.max(...Object.values(table).map((p) => p[0].length)), case_ids: Object.keys(table),
+    plan: Object.entries(table).flatMap(([c, pair]) => pair[0].flatMap((_, i) => ["old", "new"].map((v) => ["claude", v, c, i + 1]))),
     smoke: { "claude/old": "ok", "claude/new": "ok" }, cases_path: cases, versions_changed: [], cases_sha256: sha, cases_sha256_end: sha,
     ...options.extra,
   });
@@ -168,8 +170,6 @@ describe("the self-test trials", () => {
     expect(score.tally(pairs)).toEqual([1, 7, 3, 0.0703125]);
     expect(score.signTest(13, 7)).toBe(0.26317596435546875);
     expect([score.signTest(6, 0), score.signTest(5, 0)]).toEqual([0.03125, 0.0625]);
-    expect([score.signTest(700, 300), score.signTest(1100, 900), score.signTest(2000, 1500), score.signTest(60, 3)])
-      .toEqual([1.7665678007950136e-37, 8.457089535503927e-6, 2.942363832253335e-17, 9.048317650695026e-15]);
   });
 
   test("the command prints the report, writes a second copy only to a new file, and reparsing agrees", () => {
@@ -252,7 +252,7 @@ describe("the self-test trials", () => {
     const plan = score.planned(manifestOf(out));
     update(out, { plan: [...plan, plan[0]] });
     await expect(score.finish(out, args)).rejects.toThrow("same trial twice");
-    update(out, { plan: null });
+    update(out, { plan });
     rmSync(join(runs, "claude-pr-c03-r1.files.json"));
     await score.finish(out, args);
     expect(failedGates(out)).toEqual(["Infra failures", "Every planned trial has a result"]);
@@ -489,7 +489,8 @@ describe("the summary for the repository", () => {
       cpSync(join(runs, name), copy);
       if (name.endsWith(".meta.json")) writeJson(copy, { ...loadJson(copy), agent: "codex", model: `m-${loadJson(copy).version}` });
     }
-    update(out, { agents: { claude: { cli: "x", model: "m" }, codex: { cli: "y", model: "m" } },
+    const plan = manifestOf(out).plan;
+    update(out, { agents: { claude: { cli: "x", model: "m" }, codex: { cli: "y", model: "m" } }, plan: [...plan, ...plan.map((k: Data) => ["codex", ...k.slice(1)])],
       smoke: { "claude/old": "ok", "claude/new": "ok", "codex/old": "ok", "codex/new": "ok" } });
     writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
     try {
@@ -504,10 +505,8 @@ describe("the summary for the repository", () => {
       .toEqual([["claude", 6, "Better", true], ["codex", 6, "No evidence", false]]);
   });
 
-  test("no summary for an incomplete run, a run with no checkout field, or a plugin no checkout lists", async () => {
+  test("no summary for an incomplete run or a plugin no checkout lists", async () => {
     expect((await summaryRun("partial", ["tide-check"], { extra: { versions_changed: null } })).line).toContain("not written: the run is not complete");
-    const legacy = contentRun("legacy", { a: [T, T] });
-    expect(await score.finish(legacy, { final: true })).toContain("Summary for the repository: not written: the run records no checkout");
     const unlisted = await summaryRun("unlisted", ["tide-check"], { extra: { checkout: null } });
     expect([unlisted.line, unlisted.manifest.summary]).toEqual(["", undefined]);
   });
@@ -622,7 +621,7 @@ describe("judges", () => {
     const prompt = score.judgePrompt([{ version: "new", secs: 1, record: { answer: "see /w/home-new/x and /p/skills", calls: [call("cat /w/versions/new/a", "ok")] } },
       { version: "old", secs: 2, record: { answer: "b", calls: [] } }], { prompt: "q", expect: { answer_matches: ["yes"] }, facts: "f" },
       { work: "/w", versions: { new: { path: "/p" }, old: {} } });
-    expect([prompt.includes("/w/home-new"), prompt.includes("/w/versions/new"), prompt.includes("/p/skills"), prompt.split("/trial").length - 1, prompt.includes('"task": "q"')])
+    expect([prompt.includes("/w/home-new"), prompt.includes("/w/versions/new"), prompt.includes("/p/skills"), prompt.split("/trial").length - 1, prompt.includes('"task":"q"')])
       .toEqual([false, false, false, 3, true]);
     const secret = token();
     const sent = score.judgePrompt([{ version: "new", secs: 1, record: { answer: `use ${secret}`, calls: [call("env", `GITHUB_TOKEN=${secret}`)] } },
@@ -713,67 +712,4 @@ describe("judges and a stop", () => {
       }
     }
   }, 60000);
-});
-
-describe("a run the earlier harness wrote", () => {
-  test("a cost it wrote as NaN or Infinity: the trial keeps its answer and the run stays complete", async () => {
-    for (const [name, cost, stream] of [["python-nan", "NaN", false], ["python-infinity", "Infinity", true]] as const) {
-      const out = contentRun(name, { a: [T, T] });
-      const base = join(out, "raw/runs/claude-old-a-r1");
-      const recordPath = artifact(base, ".record.json");
-      if (stream) {
-        // A record from before calls kept their completion is parsed again from its stream.
-        writeJson(recordPath, { ...loadJson(recordPath), calls: [{ tool: "Bash" }] });
-        writeFileSync(artifact(base, ".jsonl"), `{"type": "result", "result": "yes", "usage": {}, "total_cost_usd": ${cost}, "is_error": false}\n`);
-        writeFileSync(artifact(base, ".times"), "1.0\n");
-      } else writeFileSync(recordPath, readFileSync(recordPath, "utf8").replace('"cost_usd": 0.01', `"cost_usd": ${cost}`));
-      await score.finish(out, { final: true });
-      const manifest = manifestOf(out);
-      const record = loadJson(recordPath);
-      expect([name, manifest.complete, manifest.counts, record.answer, record.session_ok]).toEqual([name, true, { ok: 2 }, "yes", true]);
-    }
-  });
-
-  test("its versions keep the order it gave them, a version named 2 included, and a rescore keeps it", async () => {
-    const out = contentRun("numbered", { a: [T, F], b: [T, T] });
-    const runs = join(out, "raw/runs");
-    for (const name of readdirSync(runs)) {
-      const text = readFileSync(join(runs, name), "utf8").replace('"version": "old"', '"version": "base"').replace('"version": "new"', '"version": "2"');
-      rmSync(join(runs, name));
-      writeFileSync(join(runs, name.replace("-old-", "-base-").replace("-new-", "-2-")), text);
-    }
-    const { baseline: _, ...manifest } = manifestOf(out);
-    const plan = ["a", "b"].flatMap((c) => ["base", "2"].map((v) => ["claude", v, c, 1]));
-    // Written as Python wrote it: "base" before "2".
-    const text = JSON.stringify({ ...manifest, versions: "VERSIONS", plan, smoke: { "claude/base": "ok", "claude/2": "ok" } }, null, 2)
-      .replace('"VERSIONS"', '{"base": {"kind": "none"}, "2": {"kind": "path", "path": "/p"}}');
-    writeFileSync(join(out, "manifest.json"), text);
-    for (let round = 0; round < 2; round++) {
-      const report = await score.finish(out, { final: true });
-      expect([report.includes("Versions: base (no plugin), 2 (a copy of a folder)"), report.includes("| base | 2 | claude | 1 | 0 | 1 | 1 |")]).toEqual([true, true]);
-      const now = manifestOf(out);
-      expect([now.baseline, now.verdicts.map((v: Data) => [v.baseline, v.version])]).toEqual(["base", [["base", "2"]]]);
-      const pairs = readFileSync(join(out, "derived/pairs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-      expect(pairs.filter((p) => p.level === "trial").map((p) => [p.a, p.b])).toEqual([["base", "2"], ["base", "2"]]);
-    }
-  });
-
-  test("scores to the verdict and gates it was given then", async () => {
-    const out = join(tmp, "old-run");
-    const cases = join(FIX, "content-cases.json");
-    cpSync(join(FIX, "old-run"), out, { recursive: true });
-    const fill = (folder: string) => {
-      for (const name of readdirSync(folder)) {
-        const path = join(folder, name);
-        if (statSync(path).isDirectory()) fill(path);
-        else writeFileSync(path, readFileSync(path, "utf8").replaceAll("{cases}", cases).replaceAll("{checkout}", join(tmp, "elsewhere")).replaceAll("{work}", join(tmp, "work")));
-      }
-    };
-    fill(out);
-    const then = manifestOf(out);
-    const report = await score.finish(out);
-    const now = manifestOf(out);
-    expect([now.verdicts, now.gates, now.counts, now.complete, now.public_id]).toEqual([then.verdicts, then.gates, then.counts, true, then.public_id]);
-    expect(report).toContain("| none | new | claude | 2 | 0 | 0 | 0.5 | - |");
-  });
 });

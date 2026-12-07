@@ -2,84 +2,29 @@
 // is binary and a trial passes when every grader its case names passes.
 import { type Call, classify, type Data, loadsSkill, succeeded } from "../agents.ts";
 import { type Column, type Context, type Metrics, steps } from "./common.ts";
-import { literal, pyRegExp } from "./pyre.ts";
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
 const PATTERNS = ["answer_matches", "answer_excludes"]; // graders whose operands are regular expressions
 
-// A grader's pattern as it runs on the answer: Python's `re` meaning, case ignored (pyre.ts).
+// A grader's pattern as it runs on the answer: a JavaScript regular expression, case ignored.
 function pattern(testCase: Data, grader: string, text: string): RegExp {
   try {
-    return pyRegExp(text);
+    return new RegExp(text, "iu");
   } catch (error) {
     throw new Error(`Case ${testCase.id}: \`${grader}\` holds ${JSON.stringify(text)}, which is no regular expression (${error instanceof Error ? error.message : error})`);
   }
 }
 
-const ANY = String.raw`[\s\S]`; // one character, under `u` one code point
-
-// Python's fnmatch.fnmatchcase(): `*` and `?` match any character, a slash included, and a class
-// reads as fnmatch translates it (a range that runs backward is empty).
+// A shell-style pattern: `*` matches any run of characters, a slash included, `?` one character, and
+// `[...]` (or `[!...]`) a class.
 function glob(text: string): RegExp {
-  const pat = Array.from(text);
-  const n = pat.length;
-  let out = "";
-  let star = false;
-  for (let i = 0; i < n; ) {
-    const c = pat[i++];
-    if (c === "*") {
-      if (!star) out += `${ANY}*`;
-      star = true;
-      continue;
-    }
-    star = false;
-    if (c === "?") out += ANY;
-    else if (c === "[") {
-      let j = i;
-      if (pat[j] === "!") j++;
-      if (pat[j] === "]") j++;
-      while (j < n && pat[j] !== "]") j++;
-      if (j >= n) {
-        out += "\\[";
-        continue;
-      }
-      let stuff = members(pat, i, j);
-      i = j + 1;
-      if (!stuff) out += "(?!)";
-      else if (stuff === "!") out += ANY;
-      else {
-        if (stuff[0] === "!") stuff = "^" + stuff.slice(1);
-        else if (stuff[0] === "^" || stuff[0] === "[") stuff = "\\" + stuff;
-        out += `[${stuff}]`;
-      }
-    } else out += literal(c);
-  }
+  const out = text.replace(/\[!?[^\]]*\]|[*?]|[^*?[]+|\[/gu, (part) => {
+    if (part === "*") return "[\\s\\S]*";
+    if (part === "?") return "[\\s\\S]";
+    if (part.length > 1 && part.startsWith("[")) return part.startsWith("[!") ? `[^${part.slice(2)}` : part;
+    return part.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  });
   return new RegExp(`^(?:${out})$`, "u");
-}
-
-// The inside of a glob class, pat[i:j], as fnmatch writes it: backslashes doubled, a range that runs
-// backward dropped, any other hyphen escaped.
-function members(pat: string[], i: number, j: number): string {
-  const escaped = (part: string[]) => part.join("").replaceAll("\\", "\\\\").replaceAll("]", "\\]");
-  if (!pat.slice(i, j).includes("-")) return escaped(pat.slice(i, j));
-  const chunks: string[][] = [];
-  for (let k = pat[i] === "!" ? i + 2 : i + 1; ; k += 3) {
-    k = pat.indexOf("-", k);
-    if (k < 0 || k >= j) break;
-    chunks.push(pat.slice(i, k));
-    i = k + 1;
-  }
-  const last = pat.slice(i, j);
-  if (last.length) chunks.push(last);
-  else chunks[chunks.length - 1].push("-");
-  const code = (c: string | undefined) => c?.codePointAt(0) ?? 0;
-  for (let k = chunks.length - 1; k > 0; k--) {
-    if (code(chunks[k - 1].at(-1)) > code(chunks[k][0])) {
-      chunks[k - 1] = [...chunks[k - 1].slice(0, -1), ...chunks[k].slice(1)];
-      chunks.splice(k, 1);
-    }
-  }
-  return chunks.map((part) => escaped(part).replaceAll("-", "\\-")).join("-");
 }
 
 type Grader = (value: unknown) => boolean;
