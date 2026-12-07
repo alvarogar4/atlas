@@ -230,6 +230,9 @@ const BLOCKED: [string, string][] = [
   ["open vscode://file/Users/jdoe/app/main.ts:12", "home-path"], ["open file://localhost/Users/jdoe/notes.md", "home-path"],
   ["https://sentry.example.com/issues/1?file=/Users/jdoe/app/main.ts", "home-path"], ["https://example.com/open?path=%2FUsers%2Fjdoe%2Fapp", "home-path"],
   ["https://docs.github.com/x?next=/home/jdoe", "home-path"],
+  ["https://example.com/login?next=http%3A%2F%2Flocalhost%3A3000%2FUsers%2Fjdoe%2Fproject", "home-path"],
+  ["https://example.com/login?next=http://127.0.0.1:8080/home/jdoe/x", "home-path"],
+  ["https://example.com/login?next=https%3A%2F%2Fapp.example.com%2Foauth%3Fredirect_uri%3Dhttp%253A%252F%252Flocalhost%252FUsers%252Fjdoe", "home-path"],
   // email addresses
   ["write to someone@corp-mail.io", "email"], ["mail jürgen@bäckerei.de", "email"], ["mail support@anthropic.com", "email"],
   ['write to "first last"@company.com', "email"], ["https://example.com/signup?email=someone%40corp-mail.io", "email"],
@@ -308,7 +311,8 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   "const token = `atlas-lock-${randomBytes(8).toString(\"hex\")}`;", '["Authorization", "Content-Type"]', "https://example.com/search?code=python",
   "Claude-Session: https://claude.ai/code/session_01AbCdEfGh2IjKlMn3OpQrSt", "const key = items[0].id;", "Cache key: 1ffd21b",
   "https://catalog.example.com/products?code=SKU12345", "https://example.com/login?next=https%3A%2F%2Fapi.github.com%2Fusers%2Foctocat", '{ session_id: "0aaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee" }', "{ session: S3, in_subagent: true }",
-  "If PASS: open the pull request.", '"path-key": "^3.1.0"', "- name: cache-key\n  value: 1ffd21b"];
+  "If PASS: open the pull request.", '"path-key": "^3.1.0"', "- name: cache-key\n  value: 1ffd21b",
+  "https://example.com/login?next=http%3A%2F%2Flocalhost%3A3000%2Fdashboard"];
 
 describe("scrub", () => {
   test("a field named like a credential holds one, brackets in its value too", () => {

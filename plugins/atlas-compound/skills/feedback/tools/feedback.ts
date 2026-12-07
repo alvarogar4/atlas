@@ -544,6 +544,20 @@ function lineHits(where: number | string, line: string, blocked: Hit[]): void {
   blocked.push(...mine.filter((h, i) => mine.findIndex((o) => JSON.stringify(o) === JSON.stringify(h)) === i));
 }
 
+// A web address: on this computer's own server, its path is a folder here; elsewhere, each value of its query,
+// %-decoded, is read as a path, or as a web address of its own when it is one.
+function linkHits(url: string, home: RegExp[], found: (rule: string, text: string, why: string) => void): void {
+  if (LOCAL_HOST.test(url)) {
+    for (const m of url.replace(LOCAL_HOST, "").matchAll(HOME_IN_LINK)) found("home-path", m[0], "a home folder path that names a user");
+    return;
+  }
+  for (const pair of (url.split("#")[0].split("?")[1] ?? "").split("&")) {
+    const value = percent(pair.slice(pair.indexOf("=") + 1));
+    if (/^https?:\/\//i.test(value)) linkHits(value, home, found);
+    else for (const pattern of home) for (const m of value.matchAll(pattern)) found("home-path", m[0], "a home folder path that names a user");
+  }
+}
+
 function spellingHits(where: number | string, line: string, blocked: Hit[], home: RegExp[]): void {
   const found = (rule: string, text: string, why: string) => blocked.push(hit(where, rule, text, why));
   const links = [...line.matchAll(WEB_LINK)].map((m) => ({ start: m.index, end: m.index + m[0].length, url: m[0], local: LOCAL_HOST.test(m[0]) }));
@@ -552,15 +566,7 @@ function spellingHits(where: number | string, line: string, blocked: Hit[], home
       if (!links.some((l) => !l.local && l.start <= m.index && m.index < l.end)) found("home-path", m[0], "a home folder path that names a user");
     }
   }
-  for (const link of links.filter((l) => l.local)) {
-    for (const m of link.url.replace(LOCAL_HOST, "").matchAll(HOME_IN_LINK)) found("home-path", m[0], "a home folder path that names a user");
-  }
-  for (const link of links.filter((l) => !l.local)) { // each value of a web address's query, %-decoded
-    for (const pair of (link.url.split("#")[0].split("?")[1] ?? "").split("&")) {
-      const value = percent(pair.slice(pair.indexOf("=") + 1));
-      if (!/^https?:\/\//i.test(value)) for (const pattern of home) for (const m of value.matchAll(pattern)) found("home-path", m[0], "a home folder path that names a user");
-    }
-  }
+  for (const link of links) linkHits(link.url, home, found);
   for (const [address] of line.matchAll(EMAIL)) {
     if (!(PUBLIC_MAIL.has(address.toLowerCase()) || EXAMPLE_HOST.test(address.slice(address.lastIndexOf("@") + 1).toLowerCase()))) found("email", address, "an email address");
   }
