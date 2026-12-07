@@ -465,7 +465,7 @@ describe("judges", () => {
     writeFileSync(join(bin, "codex"), `#!/bin/sh\nenv > '${log}.codex-env'\nprintf '%s\\n' "$@" > '${log}.codex'\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf '%s' '${vote}' > "$out"\n`);
     writeFileSync(join(bin, "claude"), `#!/bin/sh\nenv > '${log}.claude-env'\nprintf '%s\\n' "$@" > '${log}.claude'\nprintf '%s' '${JSON.stringify({ result: vote })}'\n`);
     for (const name of ["codex", "claude"]) chmodSync(join(bin, name), 0o755);
-    const added = { ANTHROPIC_BASE_URL: "https://gateway.example.invalid", OPENAI_BASE_URL: "https://gateway.example.invalid", OPENAI_API_KEY: "o", ANTHROPIC_API_KEY: "a" };
+    const added = { ANTHROPIC_BASE_URL: "https://gateway.example.invalid", OPENAI_BASE_URL: "https://gateway.example.invalid", OPENAI_API_KEY: "o", ANTHROPIC_API_KEY: "a", JUDGE_CANARY: "k" };
     const path = process.env.PATH;
     Object.assign(process.env, { PATH: `${bin}:${path}`, ...added });
     try {
