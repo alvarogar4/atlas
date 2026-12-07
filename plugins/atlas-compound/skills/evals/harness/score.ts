@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { catalog, expandUser, home, repos } from "../../setup/tools/config.ts";
+import { catalog, expandUser, home, realpathLoose, repos } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { head, redact } from "../../setup/tools/redact.ts";
 import {
@@ -412,7 +412,7 @@ function unmasked(vote: any, marks: Record<string, string>): Data {
 }
 
 // Optional and advisory: two blind judges per matched pair of the shared cases, never a private one.
-// The Codex judge signs in from a copy of the credentials in the work area, deleted at the end.
+// The Codex judge signs in from a copy of the credentials in the work area, deleted at the end, or with CODEX_API_KEY.
 async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): Promise<string[]> {
   const harness = await import("./run.ts");
   const cases = shared(spec);
@@ -422,7 +422,7 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
   const work = harness.workDir(out);
   const held = harness.claim(work, out);
   try {
-    const source = realpathSync(expandUser(process.env.CODEX_HOME || join(home(), ".codex")));
+    const source = realpathLoose(expandUser(process.env.CODEX_HOME || join(home(), ".codex"))); // absent when you sign in with CODEX_API_KEY
     harness.prepareCodex(source, join(work, "codexhome-judge"), [], true);
     writeFileSync(join(work, "atlas.env"), "");
     const judgeNames = ["codex", "sonnet"];

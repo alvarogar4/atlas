@@ -471,6 +471,22 @@ describe("judges", () => {
     expect(JSON.parse(prompt.slice(prompt.indexOf("\n") + 1)).task).toBe("Use Spanish. Cite the current policy. My notes are in /v. Use exactly two sentences.");
   });
 
+  test("with no Codex home, the Codex judge signs in with CODEX_API_KEY, which the Claude judge never gets", async () => {
+    const out = contentRun("key-only", { a: [T, T] }, { shared: ["a"] });
+    const [bin, log] = standIns("key-only");
+    const added: Record<string, string> = { PATH: `${bin}:${process.env.PATH}`, CODEX_HOME: join(tmp, "no-codex-home"), CODEX_API_KEY: "c" };
+    const before = Object.fromEntries(Object.keys(added).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, added);
+    try {
+      await score.finish(out, { judge: true });
+    } finally {
+      for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    const names = (cli: string) => readFileSync(join(log, `${cli}-env`), "utf8").split("\n").map((l) => l.split("=")[0]);
+    expect([names("codex").includes("CODEX_API_KEY"), names("claude").includes("CODEX_API_KEY"), readdirSync(join(out, "judge/old/new/claude/a/1")).sort()])
+      .toEqual([true, false, ["codex.json", "sonnet.json"]]);
+  });
+
   test("only shared cases are judged, votes are saved with credentials redacted, and the work area goes", async () => {
     const out = join(tmp, "judged");
     unpack(out);

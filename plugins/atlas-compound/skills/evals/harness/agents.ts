@@ -78,7 +78,7 @@ export const JUDGE_ENV = ["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TERM", "L
   "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"];
 // Each judge gets its own provider's sign-in variables and no other's.
 export const JUDGE_KEYS: Record<string, string[]> = {
-  codex: ["OPENAI_API_KEY"], sonnet: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"],
+  codex: ["OPENAI_API_KEY", "CODEX_API_KEY"], sonnet: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"],
 };
 
 // One judge's environment: JUDGE_ENV and its JUDGE_KEYS from yours, and the run's own empty config.
