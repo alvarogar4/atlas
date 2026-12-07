@@ -50,7 +50,6 @@ scripts/check-style.sh
 plugins/atlas-writing/skills/humanizer/tools/lint.sh --self-check
 plugins/atlas-writing/skills/translator/tools/check.sh --self-check
 (cd plugins/atlas-compound && bun test)
-for t in $(find plugins/atlas-compound -name selftest.py | sort); do uv run --no-project --no-config --python 3.13 --quiet python -I "$t" || echo "FAILED $t"; done
 ```
 
 Bump `version` in the `plugin.json` of every plugin you changed: an unchanged version reaches nobody. The version lives only there, never in the catalog.

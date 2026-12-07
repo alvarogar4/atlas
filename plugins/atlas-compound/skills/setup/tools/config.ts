@@ -101,7 +101,7 @@ export function readKey(name: string, env = true, path?: string): string | undef
   return assigned(name, env, path).at(-1) || undefined;
 }
 
-// Python's Path.resolve(): the system resolves the part that exists, the rest is added as written.
+// The real path of the part that exists, the rest added as written.
 export function realpathLoose(path: string): string {
   const full = resolve(path);
   const parent = dirname(full);
