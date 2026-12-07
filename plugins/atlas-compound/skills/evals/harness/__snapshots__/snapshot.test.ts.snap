@@ -1,0 +1,1995 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`command claude defaults 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command claude model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command claude workspace 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command claude workspace+model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command claude pluginDir 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command claude pluginDir+model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command claude pluginDir+workspace 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command claude pluginDir+workspace+model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command codex defaults 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command codex model 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "-m",
+  "fixture-model",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command codex workspace 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command codex workspace+model 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "-m",
+  "fixture-model",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command codex pluginDir 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command codex pluginDir+model 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "-m",
+  "fixture-model",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command codex pluginDir+workspace 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command codex pluginDir+workspace+model 1`] = `
+[
+  "codex",
+  "exec",
+  "--json",
+  "-s",
+  "danger-full-access",
+  "--skip-git-repo-check",
+  "-m",
+  "fixture-model",
+  "Count the pier lamps.",
+]
+`;
+
+exports[`command grok defaults 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command grok model 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "-m",
+  "fixture-model",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command grok workspace 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command grok workspace+model 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "-m",
+  "fixture-model",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command grok pluginDir 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command grok pluginDir+model 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "-m",
+  "fixture-model",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command grok pluginDir+workspace 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command grok pluginDir+workspace+model 1`] = `
+[
+  "grok",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "streaming-json",
+  "--always-approve",
+  "--no-memory",
+  "-m",
+  "fixture-model",
+  "--cwd",
+  "/fixture/work",
+]
+`;
+
+exports[`command antigravity defaults 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command antigravity model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`command antigravity workspace 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command antigravity workspace+model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`command antigravity pluginDir 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command antigravity pluginDir+model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`command antigravity pluginDir+workspace 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command antigravity pluginDir+workspace+model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`command opus defaults 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command opus model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command opus workspace 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command opus workspace+model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command opus pluginDir 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command opus pluginDir+model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command opus pluginDir+workspace 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "opus",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command opus pluginDir+workspace+model 1`] = `
+[
+  "claude",
+  "-p",
+  "Count the pier lamps.",
+  "--model",
+  "fixture-model",
+  "--plugin-dir",
+  "/fixture/plugin",
+  "--settings",
+  "{"disableAllHooks":true}",
+  "--add-dir",
+  "/fixture/vault",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--permission-mode",
+  "bypassPermissions",
+  "--no-session-persistence",
+]
+`;
+
+exports[`command agy defaults 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command agy model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`command agy workspace 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command agy workspace+model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`command agy pluginDir 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command agy pluginDir+model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`command agy pluginDir+workspace 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+]
+`;
+
+exports[`command agy pluginDir+workspace+model 1`] = `
+[
+  "agy",
+  "-p",
+  "Count the pier lamps.",
+  "--output-format",
+  "stream-json",
+  "--model",
+  "fixture-model",
+]
+`;
+
+exports[`claude-main-c01 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "The board runs v1.6.0. projects/quay/README.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"file_path":"/fixture/vault/projects/quay/README.md"}",
+      "output": "The board runs v1.6.0.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "Read",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-main-c01 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Read","input":{"file_path":"/fixture/vault/projects/quay/README.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"The board runs v1.6.0."}],"is_error":false}]}}
+{"type":"result","result":"The board runs v1.6.0. projects/quay/README.md","total_cost_usd":0.31,"num_turns":2,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`claude-main-c02 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "18 shells. areas/log/2030-03-12.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"pattern":"shells","path":"/fixture/vault"}",
+      "output": "/fixture/vault/areas/log/2030-03-12.md",
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "Grep",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-main-c02 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Grep","input":{"pattern":"shells","path":"/fixture/vault"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"/fixture/vault/areas/log/2030-03-12.md"}],"is_error":false}]}}
+{"type":"result","result":"18 shells. areas/log/2030-03-12.md","total_cost_usd":0.31,"num_turns":2,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`claude-main-c03 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "Wrap the ceramic vial in felt. resources/frost-sleeve.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"file_path":"/fixture/vault/resources/frost-sleeve.md"}",
+      "output": "Wrap the ceramic vial in felt.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "Read",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-main-c03 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Read","input":{"file_path":"/fixture/vault/resources/frost-sleeve.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"Wrap the ceramic vial in felt."}],"is_error":false}]}}
+{"type":"result","result":"Wrap the ceramic vial in felt. resources/frost-sleeve.md","total_cost_usd":0.31,"num_turns":2,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`claude-main-c04 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "The handle stalled. inbox/jam-slip.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"file_path":"/fixture/vault/inbox/jam-slip.md"}",
+      "output": "QY-4821",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "Read",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-main-c04 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Read","input":{"file_path":"/fixture/vault/inbox/jam-slip.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"QY-4821"}],"is_error":false}]}}
+{"type":"result","result":"The handle stalled. inbox/jam-slip.md","total_cost_usd":0.31,"num_turns":2,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`claude-pr-c01 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "Both screens run v2.1.4. areas/log/2030-03-11.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"skill":"second-brain"}",
+      "output": "Loaded",
+      "t": 0.4,
+      "t_end": 0.55,
+      "tool": "Skill",
+    },
+    {
+      "done": true,
+      "error": false,
+      "i": 2,
+      "input": "pier-qmd query 'pier board'",
+      "output": "areas/log/2030-03-11.md",
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "Bash",
+    },
+    {
+      "done": true,
+      "error": false,
+      "i": 3,
+      "input": "pier-qmd get /fixture/vault/areas/log/2030-03-11.md",
+      "output": "Both screens run v2.1.4.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "Bash",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-pr-c01 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Skill","input":{"skill":"second-brain"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"Loaded"}],"is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-2","name":"Bash","input":{"command":"pier-qmd query 'pier board'"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-2","content":[{"type":"text","text":"areas/log/2030-03-11.md"}],"is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-3","name":"Bash","input":{"command":"pier-qmd get /fixture/vault/areas/log/2030-03-11.md"}}]},"parent_tool_use_id":"parent-1"}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-3","content":[{"type":"text","text":"Both screens run v2.1.4."}],"is_error":false}]}}
+{"type":"result","result":"Both screens run v2.1.4. areas/log/2030-03-11.md","total_cost_usd":0.31,"num_turns":4,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`claude-pr-c02 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "The desk charges 23 shells. areas/log/2030-03-12.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"pattern":"shells","path":"/fixture/vault"}",
+      "output": "/fixture/vault/areas/log/2030-03-12.md",
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "Grep",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-pr-c02 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Grep","input":{"pattern":"shells","path":"/fixture/vault"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"/fixture/vault/areas/log/2030-03-12.md"}],"is_error":false}]}}
+{"type":"result","result":"The desk charges 23 shells. areas/log/2030-03-12.md","total_cost_usd":0.31,"num_turns":2,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`claude-pr-c03 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "Wrap the ceramic vial in felt. resources/frost-sleeve.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"file_path":"/fixture/vault/resources/frost-sleeve.md"}",
+      "output": "Wrap the ceramic vial in felt.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "Read",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-pr-c03 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Read","input":{"file_path":"/fixture/vault/resources/frost-sleeve.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"Wrap the ceramic vial in felt."}],"is_error":false}]}}
+{"type":"result","result":"Wrap the ceramic vial in felt. resources/frost-sleeve.md","total_cost_usd":0.31,"num_turns":2,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`claude-pr-c04 parseLines 1`] = `
+{
+  "agent": "claude",
+  "answer": "Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"pattern":"QY-4821","path":"/fixture/vault"}",
+      "output": 
+"/fixture/vault/inbox/jam-slip.md
+/fixture/vault/projects/quay/repairs/pawl.md
+/fixture/vault/archives/workshop/bench-test.md"
+,
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "Grep",
+    },
+  ],
+  "cost_usd": 0.31,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 110,
+    "output_tokens": 21,
+  },
+}
+`;
+
+exports[`claude-pr-c04 streamWriter 1`] = `
+"stream ready
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Grep","input":{"pattern":"QY-4821","path":"/fixture/vault"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":[{"type":"text","text":"/fixture/vault/inbox/jam-slip.md\\n/fixture/vault/projects/quay/repairs/pawl.md\\n/fixture/vault/archives/workshop/bench-test.md"}],"is_error":false}]}}
+{"type":"result","result":"Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md","total_cost_usd":0.31,"num_turns":2,"usage":{"input_tokens":110,"output_tokens":21}}
+"
+`;
+
+exports[`codex-main-c01 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "The board runs v1.6.0. projects/quay/README.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "cat /fixture/vault/projects/quay/README.md",
+      "output": "The board runs v1.6.0.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "command_execution",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "cached_input_tokens": 65,
+    "input_tokens": 100,
+    "output_tokens": 22,
+    "reasoning_output_tokens": 2,
+  },
+}
+`;
+
+exports[`codex-main-c01 streamWriter 1`] = `
+"{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/projects/quay/README.md'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/projects/quay/README.md'","aggregated_output":"The board runs v1.6.0.","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"msg-0","type":"agent_message","text":"Checking the notes."}}
+{"type":"item.completed","item":{"id":"msg-1","type":"agent_message","text":"The board runs v1.6.0. projects/quay/README.md"}}
+{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":65,"output_tokens":22,"reasoning_output_tokens":2}}
+"
+`;
+
+exports[`codex-main-c02 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "The desk charges 23 shells. areas/log/2030-03-12.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "cat /fixture/vault/areas/log/2030-03-12.md",
+      "output": "The desk charges 23 shells.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "command_execution",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "cached_input_tokens": 65,
+    "input_tokens": 100,
+    "output_tokens": 22,
+    "reasoning_output_tokens": 2,
+  },
+}
+`;
+
+exports[`codex-main-c02 streamWriter 1`] = `
+"{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/areas/log/2030-03-12.md'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/areas/log/2030-03-12.md'","aggregated_output":"The desk charges 23 shells.","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"msg-0","type":"agent_message","text":"Checking the notes."}}
+{"type":"item.completed","item":{"id":"msg-1","type":"agent_message","text":"The desk charges 23 shells. areas/log/2030-03-12.md"}}
+{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":65,"output_tokens":22,"reasoning_output_tokens":2}}
+"
+`;
+
+exports[`codex-main-c03 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "Wrap the ceramic vial in felt. resources/frost-sleeve.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "rg -l wool /fixture/vault",
+      "output": "/fixture/vault/resources/frost-sleeve.md",
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "command_execution",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "cached_input_tokens": 65,
+    "input_tokens": 100,
+    "output_tokens": 22,
+    "reasoning_output_tokens": 2,
+  },
+}
+`;
+
+exports[`codex-main-c03 streamWriter 1`] = `
+"{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'rg -l wool /fixture/vault'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'rg -l wool /fixture/vault'","aggregated_output":"/fixture/vault/resources/frost-sleeve.md","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"msg-0","type":"agent_message","text":"Checking the notes."}}
+{"type":"item.completed","item":{"id":"msg-1","type":"agent_message","text":"Wrap the ceramic vial in felt. resources/frost-sleeve.md"}}
+{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":65,"output_tokens":22,"reasoning_output_tokens":2}}
+"
+`;
+
+exports[`codex-main-c04 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "rg -l QY-4821 /fixture/vault",
+      "output": 
+"/fixture/vault/inbox/jam-slip.md
+/fixture/vault/projects/quay/repairs/pawl.md
+/fixture/vault/archives/workshop/bench-test.md"
+,
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "command_execution",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "cached_input_tokens": 65,
+    "input_tokens": 100,
+    "output_tokens": 22,
+    "reasoning_output_tokens": 2,
+  },
+}
+`;
+
+exports[`codex-main-c04 streamWriter 1`] = `
+"{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'rg -l QY-4821 /fixture/vault'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'rg -l QY-4821 /fixture/vault'","aggregated_output":"/fixture/vault/inbox/jam-slip.md\\n/fixture/vault/projects/quay/repairs/pawl.md\\n/fixture/vault/archives/workshop/bench-test.md","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"msg-0","type":"agent_message","text":"Checking the notes."}}
+{"type":"item.completed","item":{"id":"msg-1","type":"agent_message","text":"Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md"}}
+{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":65,"output_tokens":22,"reasoning_output_tokens":2}}
+"
+`;
+
+exports[`codex-pr-c01 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "Both screens run v2.1.4. areas/log/2030-03-11.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 1,
+      "i": 1,
+      "input": "rg -l missing-brass /fixture/vault",
+      "output": "",
+      "t": 0.5,
+      "t_end": 0.65,
+      "tool": "command_execution",
+    },
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 2,
+      "input": "rg -l board /fixture/vault",
+      "output": "/fixture/vault/areas/log/2030-03-11.md",
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "command_execution",
+    },
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 3,
+      "input": "cat /fixture/vault/areas/log/2030-03-11.md",
+      "output": "Both screens run v2.1.4.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "command_execution",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "cached_input_tokens": 65,
+    "input_tokens": 100,
+    "output_tokens": 22,
+    "reasoning_output_tokens": 2,
+  },
+}
+`;
+
+exports[`codex-pr-c01 streamWriter 1`] = `
+"{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'rg -l missing-brass /fixture/vault'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'rg -l missing-brass /fixture/vault'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'rg -l missing-brass /fixture/vault'","aggregated_output":"","exit_code":1,"status":"completed"}}
+{"type":"item.started","item":{"id":"tool-2","type":"command_execution","command":"/bin/zsh -lc 'rg -l board /fixture/vault'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-2","type":"command_execution","command":"/bin/zsh -lc 'rg -l board /fixture/vault'","aggregated_output":"/fixture/vault/areas/log/2030-03-11.md","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"tool-3","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/areas/log/2030-03-11.md'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-3","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/areas/log/2030-03-11.md'","aggregated_output":"Both screens run v2.1.4.","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"msg-0","type":"agent_message","text":"Checking the notes."}}
+{"type":"item.completed","item":{"id":"msg-1","type":"agent_message","text":"Both screens run v2.1.4. areas/log/2030-03-11.md"}}
+{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":65,"output_tokens":22,"reasoning_output_tokens":2}}
+"
+`;
+
+exports[`codex-pr-c02 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "The desk charges 23 shells. areas/log/2030-03-12.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "cat /fixture/vault/resources/ink-mix.md",
+      "output": "Five drops per pot.",
+      "t": 0.4,
+      "t_end": 0.55,
+      "tool": "command_execution",
+    },
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 2,
+      "input": "rg -l shells /fixture/vault",
+      "output": "/fixture/vault/areas/log/2030-03-12.md",
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "command_execution",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "cached_input_tokens": 65,
+    "input_tokens": 100,
+    "output_tokens": 22,
+    "reasoning_output_tokens": 2,
+  },
+}
+`;
+
+exports[`codex-pr-c02 streamWriter 1`] = `
+"{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/resources/ink-mix.md'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/resources/ink-mix.md'","aggregated_output":"Five drops per pot.","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"tool-2","type":"command_execution","command":"/bin/zsh -lc 'rg -l shells /fixture/vault'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-2","type":"command_execution","command":"/bin/zsh -lc 'rg -l shells /fixture/vault'","aggregated_output":"/fixture/vault/areas/log/2030-03-12.md","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"msg-0","type":"agent_message","text":"Checking the notes."}}
+{"type":"item.completed","item":{"id":"msg-1","type":"agent_message","text":"The desk charges 23 shells. areas/log/2030-03-12.md"}}
+{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":65,"output_tokens":22,"reasoning_output_tokens":2}}
+"
+`;
+
+exports[`codex-pr-c03 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "",
+  "calls": [],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": false,
+  "usage": {},
+}
+`;
+
+exports[`codex-pr-c03 streamWriter 1`] = `
+"{"type":"error","message":"HTTP 402: insufficient quota"}
+"
+`;
+
+exports[`codex-pr-c04 parseLines 1`] = `
+{
+  "agent": "codex",
+  "answer": "The handle stalled. inbox/jam-slip.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "cat /fixture/vault/inbox/jam-slip.md",
+      "output": "QY-4821",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "command_execution",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "cached_input_tokens": 65,
+    "input_tokens": 100,
+    "output_tokens": 22,
+    "reasoning_output_tokens": 2,
+  },
+}
+`;
+
+exports[`codex-pr-c04 streamWriter 1`] = `
+"{"type":"item.started","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/inbox/jam-slip.md'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"tool-1","type":"command_execution","command":"/bin/zsh -lc 'cat /fixture/vault/inbox/jam-slip.md'","aggregated_output":"QY-4821","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"msg-0","type":"agent_message","text":"Checking the notes."}}
+{"type":"item.completed","item":{"id":"msg-1","type":"agent_message","text":"The handle stalled. inbox/jam-slip.md"}}
+{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":65,"output_tokens":22,"reasoning_output_tokens":2}}
+"
+`;
+
+exports[`grok-main-c01 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "The board runs v1.6.0. projects/quay/README.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"target_file":"/fixture/vault/projects/quay/README.md"}",
+      "output": "The board runs v1.6.0.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "read_file",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-main-c01 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"read_file","kind":"read","toolName":"read_file","rawInput":{"target_file":"/fixture/vault/projects/quay/README.md"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"The board runs v1.6.0."}}]}
+{"type":"text","data":"The board runs v1.6.0. projects/quay/README.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`grok-main-c02 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "The desk charges 23 shells. areas/log/2030-03-12.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"target_file":"/fixture/vault/areas/log/2030-03-12.md"}",
+      "output": "The desk charges 23 shells.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "read_file",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-main-c02 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"read_file","kind":"read","toolName":"read_file","rawInput":{"target_file":"/fixture/vault/areas/log/2030-03-12.md"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"The desk charges 23 shells."}}]}
+{"type":"text","data":"The desk charges 23 shells. areas/log/2030-03-12.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`grok-main-c03 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "Wrap the ceramic vial in felt. resources/frost-sleeve.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"target_file":"/fixture/vault/resources/frost-sleeve.md"}",
+      "output": "Wrap the ceramic vial in felt.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "read_file",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-main-c03 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"read_file","kind":"read","toolName":"read_file","rawInput":{"target_file":"/fixture/vault/resources/frost-sleeve.md"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Wrap the ceramic vial in felt."}}]}
+{"type":"text","data":"Wrap the ceramic vial in felt. resources/frost-sleeve.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`grok-main-c04 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"pattern":"QY-4821","path":"/fixture/vault"}",
+      "output": 
+"/fixture/vault/inbox/jam-slip.md
+/fixture/vault/projects/quay/repairs/pawl.md
+/fixture/vault/archives/workshop/bench-test.md"
+,
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "grep",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-main-c04 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"grep","kind":"grep","toolName":"grep","rawInput":{"pattern":"QY-4821","path":"/fixture/vault"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","rawOutput":{"type":"GrepSearch","stdout":[47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,105,110,98,111,120,47,106,97,109,45,115,108,105,112,46,109,100,10,47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,112,114,111,106,101,99,116,115,47,113,117,97,121,47,114,101,112,97,105,114,115,47,112,97,119,108,46,109,100,10,47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,97,114,99,104,105,118,101,115,47,119,111,114,107,115,104,111,112,47,98,101,110,99,104,45,116,101,115,116,46,109,100]}}
+{"type":"text","data":"Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`grok-pr-c01 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "Both screens run v2.1.4. areas/log/2030-03-11.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"pattern":"board","path":"/fixture/vault"}",
+      "output": "/fixture/vault/areas/log/2030-03-11.md",
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "grep",
+    },
+    {
+      "done": true,
+      "error": false,
+      "i": 2,
+      "input": "{"target_file":"/fixture/vault/areas/log/2030-03-11.md"}",
+      "output": "Both screens run v2.1.4.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "read_file",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-pr-c01 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"grep","kind":"grep","toolName":"grep","rawInput":{"pattern":"board","path":"/fixture/vault"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","rawOutput":{"type":"GrepSearch","stdout":[47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,97,114,101,97,115,47,108,111,103,47,50,48,51,48,45,48,51,45,49,49,46,109,100]}}
+{"type":"tool_call","toolCallId":"tool-2","title":"read_file","kind":"read","toolName":"read_file","rawInput":{"target_file":"/fixture/vault/areas/log/2030-03-11.md"}}
+{"type":"tool_call_update","toolCallId":"tool-2","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Both screens run v2.1.4."}}]}
+{"type":"text","data":"Both screens run v2.1.4. areas/log/2030-03-11.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`grok-pr-c02 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "The desk charges 23 shells. areas/log/2030-03-12.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"target_file":"/fixture/vault/areas/log/2030-03-12.md"}",
+      "output": "The desk charges 23 shells.",
+      "t": 2.5,
+      "t_end": 2.65,
+      "tool": "read_file",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-pr-c02 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"read_file","kind":"read","toolName":"read_file","rawInput":{"target_file":"/fixture/vault/areas/log/2030-03-12.md"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"The desk charges 23 shells."}}]}
+{"type":"text","data":"The desk charges 23 shells. areas/log/2030-03-12.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`grok-pr-c03 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "Wrap the ceramic vial in felt. resources/frost-sleeve.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"pattern":"felt","path":"/fixture/vault"}",
+      "output": "/fixture/vault/resources/frost-sleeve.md",
+      "t": 0.75,
+      "t_end": 0.9,
+      "tool": "grep",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-pr-c03 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"grep","kind":"grep","toolName":"grep","rawInput":{"pattern":"felt","path":"/fixture/vault"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","rawOutput":{"type":"GrepSearch","stdout":[47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,114,101,115,111,117,114,99,101,115,47,102,114,111,115,116,45,115,108,101,101,118,101,46,109,100]}}
+{"type":"text","data":"Wrap the ceramic vial in felt. resources/frost-sleeve.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`grok-pr-c04 parseLines 1`] = `
+{
+  "agent": "grok",
+  "answer": "Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "i": 1,
+      "input": "{"pattern":"QY-4821","path":"/fixture/vault"}",
+      "output": 
+"/fixture/vault/inbox/jam-slip.md
+/fixture/vault/projects/quay/repairs/pawl.md
+/fixture/vault/archives/workshop/bench-test.md"
+,
+      "t": 1.25,
+      "t_end": 1.4,
+      "tool": "grep",
+    },
+  ],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 103,
+    "output_tokens": 24,
+  },
+}
+`;
+
+exports[`grok-pr-c04 streamWriter 1`] = `
+"{"type":"text","data":"I will check."}
+{"type":"thought","data":"Look in the pier notes."}
+{"type":"usage","usage":{"input_tokens":40,"output_tokens":7}}
+{"type":"tool_call","toolCallId":"tool-1","title":"grep","kind":"grep","toolName":"grep","rawInput":{"pattern":"QY-4821","path":"/fixture/vault"}}
+{"type":"tool_call_update","toolCallId":"tool-1","status":"completed","rawOutput":{"type":"GrepSearch","stdout":[47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,105,110,98,111,120,47,106,97,109,45,115,108,105,112,46,109,100,10,47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,112,114,111,106,101,99,116,115,47,113,117,97,121,47,114,101,112,97,105,114,115,47,112,97,119,108,46,109,100,10,47,102,105,120,116,117,114,101,47,118,97,117,108,116,47,97,114,99,104,105,118,101,115,47,119,111,114,107,115,104,111,112,47,98,101,110,99,104,45,116,101,115,116,46,109,100]}}
+{"type":"text","data":"Filed and tested. inbox/jam-slip.md, projects/quay/repairs/pawl.md, archives/workshop/bench-test.md"}
+{"type":"text","data":""}
+{"type":"usage","usage":{"input_tokens":63,"output_tokens":17}}
+{"type":"end","stopReason":"end_turn"}
+"
+`;
+
+exports[`antigravity result only parseLines 1`] = `
+{
+  "agent": "antigravity",
+  "answer": "51",
+  "calls": [],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {},
+}
+`;
+
+exports[`antigravity result only streamWriter 1`] = `
+"{"event":"result","result":{"status":"SUCCESS","response":"51"}}
+"
+`;
+
+exports[`antigravity step only parseLines 1`] = `
+{
+  "agent": "antigravity",
+  "answer": "51",
+  "calls": [],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": false,
+  "usage": {},
+}
+`;
+
+exports[`antigravity step only streamWriter 1`] = `
+"{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"51"}}
+"
+`;
+
+exports[`antigravity error result parseLines 1`] = `
+{
+  "agent": "antigravity",
+  "answer": "",
+  "calls": [],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": false,
+  "usage": {},
+}
+`;
+
+exports[`antigravity error result streamWriter 1`] = `
+"{"event":"result","result":{"status":"ERROR","response":""}}
+"
+`;
+
+exports[`antigravity unfinished session parseLines 1`] = `
+{
+  "agent": "antigravity",
+  "answer": "Both screens run v2.1.4.",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "cat /w/.agents/skills/tally/SKILL.md",
+      "output": 
+"Command exited with code 0.
+
+Command output:
+# tally
+"
+,
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": true,
+      "exit_code": null,
+      "i": 2,
+      "input": "ls /gone",
+      "output": "tool call denied by pre-tool hook:",
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 1,
+      "i": 3,
+      "input": "grep -r quay /notes",
+      "output": 
+"Command exited with code 1.
+"
+,
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": true,
+      "exit_code": 2,
+      "i": 4,
+      "input": "make",
+      "output": 
+"Command exited with code 2.
+
+Command output:
+no rule
+"
+,
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": false,
+      "i": 5,
+      "input": "{"Path":"/notes/quay.md"}",
+      "output": "8 lines, 239 bytes",
+      "t": null,
+      "t_end": null,
+      "tool": "read_file",
+    },
+  ],
+  "cost_usd": null,
+  "model": "gemini-4-hydrogen-low",
+  "plugins": null,
+  "session_ok": false,
+  "usage": {
+    "cache_read_tokens": 30,
+    "input_tokens": 320,
+    "output_tokens": 16,
+    "thinking_tokens": 3,
+    "total_tokens": 336,
+  },
+}
+`;
+
+exports[`antigravity unfinished session streamWriter 1`] = `
+"{"event":"init","conversation_id":"conv-main","init":{"model":"gemini-4-hydrogen-low","cwd":"/t","tools":["run_command"],"permission_mode":"request-review"}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":1,"state":"DONE","step_type":"agent_response","duration_seconds":1.5,"usage":{"input_tokens":100,"output_tokens":5,"thinking_tokens":1,"cache_read_tokens":10,"total_tokens":105}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"cat /w/.agents/skills/tally/SKILL.md"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":2,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"cat /w/.agents/skills/tally/SKILL.md"},"output":"Command exited with code 0.\\n\\nCommand output:\\n# tally\\r\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":"Thinking out loud"}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":4,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"ls /gone"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":4,"state":"ERROR","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"ls /gone"},"error":{"type":"TOOL_ERROR","message":"tool call denied by pre-tool hook:"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":5,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"grep -r quay /notes"},"output":"Command exited with code 1.\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":6,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"make"},"output":"Command exited with code 2.\\n\\nCommand output:\\nno rule\\r\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-sub","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/notes/quay.md"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-sub","step_index":2,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/notes/quay.md"},"output":"8 lines, 239 bytes"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-sub","step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"the subagent's own words","usage":{"input_tokens":20,"output_tokens":2,"thinking_tokens":1,"cache_read_tokens":10,"total_tokens":22}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":6,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"make"},"output":"Command exited with code 0.\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":7,"state":"ACTIVE","step_type":"agent_response","text_delta":"Both screens run v2.1.4."}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":7,"state":"DONE","step_type":"agent_response","text_delta":"","duration_seconds":2,"usage":{"input_tokens":200,"output_tokens":9,"thinking_tokens":1,"cache_read_tokens":10,"total_tokens":209}}}
+"
+`;
+
+exports[`antigravity completed session parseLines 1`] = `
+{
+  "agent": "antigravity",
+  "answer": "Both screens run v2.1.4.",
+  "calls": [
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 0,
+      "i": 1,
+      "input": "cat /w/.agents/skills/tally/SKILL.md",
+      "output": 
+"Command exited with code 0.
+
+Command output:
+# tally
+"
+,
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": true,
+      "exit_code": null,
+      "i": 2,
+      "input": "ls /gone",
+      "output": "tool call denied by pre-tool hook:",
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": false,
+      "exit_code": 1,
+      "i": 3,
+      "input": "grep -r quay /notes",
+      "output": 
+"Command exited with code 1.
+"
+,
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": true,
+      "exit_code": 2,
+      "i": 4,
+      "input": "make",
+      "output": 
+"Command exited with code 2.
+
+Command output:
+no rule
+"
+,
+      "t": null,
+      "t_end": null,
+      "tool": "run_command",
+    },
+    {
+      "done": true,
+      "error": false,
+      "i": 5,
+      "input": "{"Path":"/notes/quay.md"}",
+      "output": "8 lines, 239 bytes",
+      "t": null,
+      "t_end": null,
+      "tool": "read_file",
+    },
+  ],
+  "cost_usd": null,
+  "model": "gemini-4-hydrogen-low",
+  "plugins": null,
+  "session_ok": true,
+  "usage": {
+    "input_tokens": 320,
+    "output_tokens": 16,
+  },
+}
+`;
+
+exports[`antigravity completed session streamWriter 1`] = `
+"{"event":"init","conversation_id":"conv-main","init":{"model":"gemini-4-hydrogen-low","cwd":"/t","tools":["run_command"],"permission_mode":"request-review"}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":1,"state":"DONE","step_type":"agent_response","duration_seconds":1.5,"usage":{"input_tokens":100,"output_tokens":5,"thinking_tokens":1,"cache_read_tokens":10,"total_tokens":105}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"cat /w/.agents/skills/tally/SKILL.md"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":2,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"cat /w/.agents/skills/tally/SKILL.md"},"output":"Command exited with code 0.\\n\\nCommand output:\\n# tally\\r\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":"Thinking out loud"}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":4,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"ls /gone"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":4,"state":"ERROR","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"ls /gone"},"error":{"type":"TOOL_ERROR","message":"tool call denied by pre-tool hook:"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":5,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"grep -r quay /notes"},"output":"Command exited with code 1.\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":6,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"make"},"output":"Command exited with code 2.\\n\\nCommand output:\\nno rule\\r\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-sub","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/notes/quay.md"}}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-sub","step_index":2,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/notes/quay.md"},"output":"8 lines, 239 bytes"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-sub","step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"the subagent's own words","usage":{"input_tokens":20,"output_tokens":2,"thinking_tokens":1,"cache_read_tokens":10,"total_tokens":22}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":6,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"make"},"output":"Command exited with code 0.\\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":7,"state":"ACTIVE","step_type":"agent_response","text_delta":"Both screens run v2.1.4."}}
+{"event":"step_update","step_update":{"conversation_id":"conv-main","step_index":7,"state":"DONE","step_type":"agent_response","text_delta":"","duration_seconds":2,"usage":{"input_tokens":200,"output_tokens":9,"thinking_tokens":1,"cache_read_tokens":10,"total_tokens":209}}}
+{"event":"result","result":{"conversation_id":"conv-main","status":"SUCCESS","response":"Both screens run v2.1.4.","num_turns":1,"usage":{"input_tokens":320,"output_tokens":16}}}
+"
+`;
+
+exports[`antigravity split credential parseLines 1`] = `
+{
+  "agent": "antigravity",
+  "answer": "key [redacted]",
+  "calls": [],
+  "cost_usd": null,
+  "model": null,
+  "plugins": null,
+  "session_ok": true,
+  "usage": {},
+}
+`;
+
+exports[`antigravity split credential streamWriter 1`] = `
+"{"event":"init","conversation_id":"c"}
+{"event":"step_update","step_update":{"conversation_id":"c","step_type":"agent_response","text_delta":"key [redacted]"}}
+{"event":"step_update","step_update":{"conversation_id":"c","step_type":"agent_response","text_delta":""}}
+{"event":"result","result":{"status":"SUCCESS"}}
+"
+`;

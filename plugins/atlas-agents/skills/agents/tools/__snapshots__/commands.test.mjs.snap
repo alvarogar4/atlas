@@ -1,0 +1,2049 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`codex task read-only unboxed 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task read-only unboxed model 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task read-only unboxed effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task read-only unboxed model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task read-only boxed 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task read-only boxed model 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task read-only boxed effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task read-only boxed model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task write 1`] = `
+{
+  "args": [
+    "exec",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task write model 1`] = `
+{
+  "args": [
+    "exec",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task write effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task write model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task resume 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "resume",
+    "session-7",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task resume model 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "resume",
+    "session-7",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task resume effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "resume",
+    "session-7",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task resume model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "resume",
+    "session-7",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task schema 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "--output-schema",
+    "/fixture/schema.json",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task schema model 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "--output-schema",
+    "/fixture/schema.json",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task schema effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-c",
+    "model_reasoning_effort="high"",
+    "--output-schema",
+    "/fixture/schema.json",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex task schema model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "--output-schema",
+    "/fixture/schema.json",
+    "-",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`codex native review branch 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--base",
+    "main",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+  ],
+}
+`;
+
+exports[`codex native review branch model 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--base",
+    "main",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "review_model="fixture-model"",
+  ],
+}
+`;
+
+exports[`codex native review branch effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--base",
+    "main",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-c",
+    "model_reasoning_effort="high"",
+  ],
+}
+`;
+
+exports[`codex native review branch model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--base",
+    "main",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "review_model="fixture-model"",
+    "-c",
+    "model_reasoning_effort="high"",
+  ],
+}
+`;
+
+exports[`codex native review working-tree 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--uncommitted",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+  ],
+}
+`;
+
+exports[`codex native review working-tree model 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--uncommitted",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "review_model="fixture-model"",
+  ],
+}
+`;
+
+exports[`codex native review working-tree effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--uncommitted",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-c",
+    "model_reasoning_effort="high"",
+  ],
+}
+`;
+
+exports[`codex native review working-tree model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--ignore-rules",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "approval_policy="never"",
+    "-c",
+    "mcp_servers.fixture-server.enabled=false",
+    "review",
+    "--uncommitted",
+    "--json",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "-m",
+    "fixture-model",
+    "-c",
+    "review_model="fixture-model"",
+    "-c",
+    "model_reasoning_effort="high"",
+  ],
+}
+`;
+
+exports[`claude task read-only unboxed 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task read-only unboxed model 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task read-only unboxed effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task read-only unboxed model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task read-only boxed 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task read-only boxed model 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task read-only boxed effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task read-only boxed model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task write 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--dangerously-skip-permissions",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task write model 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--dangerously-skip-permissions",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task write effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--dangerously-skip-permissions",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task write model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--dangerously-skip-permissions",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task resume 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--resume",
+    "session-7",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task resume model 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--resume",
+    "session-7",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task resume effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--resume",
+    "session-7",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task resume model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--resume",
+    "session-7",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task schema 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--json-schema",
+    "{"type":"object"}",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task schema model 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--json-schema",
+    "{"type":"object"}",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task schema effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--json-schema",
+    "{"type":"object"}",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`claude task schema model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--json-schema",
+    "{"type":"object"}",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--settings",
+    "{"disableAllHooks":true}",
+  ],
+  "stdin": "Count the pier lamps.",
+}
+`;
+
+exports[`grok task read-only unboxed 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task read-only unboxed model 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task read-only unboxed effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--reasoning-effort",
+    "high",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task read-only unboxed model+effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--reasoning-effort",
+    "high",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task read-only boxed 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--sandbox",
+    "off",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task read-only boxed model 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--sandbox",
+    "off",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task read-only boxed effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--reasoning-effort",
+    "high",
+    "--sandbox",
+    "off",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task read-only boxed model+effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--reasoning-effort",
+    "high",
+    "--sandbox",
+    "off",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task write 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--sandbox",
+    "off",
+  ],
+}
+`;
+
+exports[`grok task write model 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--sandbox",
+    "off",
+  ],
+}
+`;
+
+exports[`grok task write effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--reasoning-effort",
+    "high",
+    "--sandbox",
+    "off",
+  ],
+}
+`;
+
+exports[`grok task write model+effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--reasoning-effort",
+    "high",
+    "--sandbox",
+    "off",
+  ],
+}
+`;
+
+exports[`grok task resume 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--resume",
+    "session-7",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task resume model 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--resume",
+    "session-7",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task resume effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--reasoning-effort",
+    "high",
+    "--resume",
+    "session-7",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task resume model+effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--reasoning-effort",
+    "high",
+    "--resume",
+    "session-7",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task schema 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--json-schema",
+    "{"type":"object"}",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task schema model 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--json-schema",
+    "{"type":"object"}",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task schema effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "--reasoning-effort",
+    "high",
+    "--json-schema",
+    "{"type":"object"}",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`grok task schema model+effort 1`] = `
+{
+  "args": [
+    "--prompt-file",
+    "/fixture/prompt.txt",
+    "--verbatim",
+    "--output-format",
+    "json",
+    "--no-subagents",
+    "--always-approve",
+    "-m",
+    "fixture-model",
+    "--reasoning-effort",
+    "high",
+    "--json-schema",
+    "{"type":"object"}",
+    "--sandbox",
+    "read-only",
+    "--tools",
+    "read_file,grep,list_dir",
+    "--disallowed-tools",
+    "search_tool,use_tool,CallMcpTool,GetMcpTools",
+    "--deny",
+    "Bash",
+    "--deny",
+    "Edit",
+    "--deny",
+    "Write",
+    "--deny",
+    "MCPTool",
+    "--disable-web-search",
+  ],
+}
+`;
+
+exports[`agy task read-only unboxed 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task read-only unboxed model 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task read-only unboxed effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task read-only unboxed model+effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task read-only boxed 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--mode",
+    "plan",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task read-only boxed model 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--mode",
+    "plan",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task read-only boxed effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--mode",
+    "plan",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task read-only boxed model+effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--mode",
+    "plan",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task write 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--dangerously-skip-permissions",
+    "--disable-slash-commands",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task write model 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--dangerously-skip-permissions",
+    "--disable-slash-commands",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task write effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--dangerously-skip-permissions",
+    "--disable-slash-commands",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task write model+effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--dangerously-skip-permissions",
+    "--disable-slash-commands",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task resume 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--conversation",
+    "session-7",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task resume model 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--conversation",
+    "session-7",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task resume effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--conversation",
+    "session-7",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task resume model+effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--conversation",
+    "session-7",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task schema 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--json-schema",
+    "/fixture/schema.json",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task schema model 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--json-schema",
+    "/fixture/schema.json",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task schema effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--effort",
+    "high",
+    "--json-schema",
+    "/fixture/schema.json",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`agy task schema model+effort 1`] = `
+{
+  "args": [
+    "--output-format",
+    "json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+    "--json-schema",
+    "/fixture/schema.json",
+    "--mode",
+    "plan",
+    "--sandbox",
+    "-p=Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`grok task read-only under /tmp 1`] = `"Grok's read-only sandbox can write /tmp, /var/tmp and its own folder: run a read-only Grok job on a repository elsewhere"`;
+
+exports[`agy task prompt over 120 KiB 1`] = `"the prompt is over 120 KiB, more than agy takes in one argument"`;
