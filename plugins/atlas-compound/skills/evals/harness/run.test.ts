@@ -341,6 +341,7 @@ test("a stream file holds no credential, even one sent in pieces or over plain l
       ...text([`Key ${t.slice(0, 20)}`, `${t.slice(20)} done`]), JSON.stringify({ type: "end", stopReason: "end_turn" })],
     [...text([`-----BEGIN ${kind}-----\nb3Blbn`, "NzaC1rZXktdjEA\n", "AAAABG5vbmUA\n-----END ", `${kind}----- done`]), JSON.stringify({ type: "end", stopReason: "end_turn" })],
     ["password:", "Hunter2Q7x", `-----BEGIN ${kind}-----`, "b3BlbnNzaC1rZXktdjEA", `-----END ${kind}-----`, JSON.stringify({ type: "end", stopReason: "end_turn" })],
+    [`-----BEGIN ${kind}-----`, "NzaC1rZXktdjEA", ...text(["ok"]), "AAAABG5vbmUA", `-----END ${kind}-----`, JSON.stringify({ type: "end", stopReason: "end_turn" })],
   ]) {
     const [path, times] = [join(tmp, "kept.jsonl"), join(tmp, "kept.times")];
     const sink = new LineSink(path, run.streamWriter("grok"), times);
@@ -506,6 +507,7 @@ describe("the CLI", () => {
       for (const [what, extra, change] of [
         ["the model of claude", ["--model", "claude=sonnet"], null],
         ["the versions", ["--versions", "none"], null],
+        ["the split", ["--split", "dev"], null],
         ["the cases file", [], () => writeFileSync(cases, Buffer.concat([text, Buffer.from("\n")]))],
         ["the machine", [], () => writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-b\n")],
       ] as [string, string[], (() => void) | null][]) {

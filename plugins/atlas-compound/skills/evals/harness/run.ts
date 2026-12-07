@@ -19,7 +19,7 @@ import {
   dataDir, evalRoots, expandUser, gitEnv, home, machine, mainCheckout, pluginSource, privateDir, readKey, realpathLoose, safeName,
 } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
-import { redact } from "../../setup/tools/redact.ts";
+import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
   AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, command, DEFAULT_MODEL, evidence, event, HARNESS, isObject,
   isolation, loadJson, loadsSkill, now, parseLines, piece, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
@@ -448,6 +448,9 @@ const breaks = (text: string) => text.split("\n").length - 1;
 // sends in pieces (Grok's text events, Antigravity's text deltas) is held until it ends and then
 // written whole in its first piece (wholeMessages): what reaches the file is the joined text,
 // redacted as one.
+const KEY_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
+const KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
+
 export function streamWriter(agent: string): Writer {
   const name = canonical(agent);
   const root = { id: null as unknown }; // what piece() keeps of the stream so far
@@ -455,9 +458,18 @@ export function streamWriter(agent: string): Writer {
   const open = new Set<string>();
   let held: string[] = [];
   let plain = "";
+  let block = false; // plain text flushed so far ended inside a private key block
   const flush = (): string => {
     const end = plain.endsWith("\n") ? "\n" : "";
-    let out = redact(plain, false);
+    let [rest, out] = [plain, ""];
+    if (block) {
+      // The rest of a block an event cut: masked through its last line.
+      const close = [...plain.matchAll(KEY_END)][0];
+      [rest, out, block] = [close ? plain.slice(close.index + close[0].length) : "", MARK, !close];
+    }
+    const [opened, closed] = [[...rest.matchAll(KEY_BEGIN)].at(-1), [...rest.matchAll(KEY_END)].at(-1)];
+    if (opened) block = !closed || closed.index < opened.index;
+    out += redact(rest, false);
     if (end && out.endsWith("\n")) out = out.slice(0, -1);
     out += "\n".repeat(Math.max(0, breaks(plain) - end.length - breaks(out))) + end;
     plain = "";
