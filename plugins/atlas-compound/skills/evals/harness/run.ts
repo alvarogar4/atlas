@@ -970,7 +970,7 @@ export async function holdRun(out: string, body: (stop: Stop, claimWork: () => s
       markStopped(out, "interrupted");
       throw new Interrupted("interrupted");
     }
-    if (work) markStopped(out, "failed", { error: `${(error as Error).name}: ${(error as Error).message}` });
+    if (work) markStopped(out, "failed", { error: redact(`${(error as Error).name}: ${(error as Error).message}`, false) });
     throw error;
   } finally {
     for (const sig of SIGNALS) process.off(sig, onSignal).on(sig, () => {});
