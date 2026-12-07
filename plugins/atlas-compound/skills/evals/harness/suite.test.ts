@@ -8,7 +8,7 @@ import { type Call, type Data, writeJson } from "./agents.ts";
 import * as content from "./scorers/content.ts";
 import { get, rank } from "./scorers/index.ts";
 import * as retrieval from "./scorers/retrieval.ts";
-import { assemble, findCases, loadSuite, ready } from "./suite.ts";
+import { assemble, findCases, loadSuite } from "./suite.ts";
 
 const FIX = join(import.meta.dir, "fixtures");
 const WORKSPACE = "/fixture/vault";
@@ -70,13 +70,6 @@ describe("the cases file", () => {
     expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: ["("] } }] })).toThrow("which is no regular expression");
     expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_excludes: ["ok", "[a-"] } }] })).toThrow("`answer_excludes`");
     expect(suiteOf({ scorer: "retrieval", cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"], current_fact: "(" } }] })).toThrow("current_fact");
-  });
-
-  test("a suite its scorer cannot score without a workspace is stopped before any trial", () => {
-    const spec = loadSuite(join(FIX, "retrieval-cases.json"));
-    expect(() => ready(spec, null)).toThrow("pass --workspace");
-    expect(() => ready(spec, WORKSPACE)).not.toThrow();
-    expect(() => ready(loadSuite(join(FIX, "content-cases.json")), null)).not.toThrow();
   });
 
   test("--cases: a path, or a suite name in the private cases folder", () => {

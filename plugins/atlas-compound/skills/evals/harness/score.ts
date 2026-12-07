@@ -266,15 +266,11 @@ export function planned(manifest: Data): Key[] {
 }
 
 export function describe(name: string, version: Data): string {
-  const kind = version.kind ?? null;
+  const { kind, commit, ref, id, plugin_version: release, dirty } = version;
   if (kind === "none") return `${name} (no plugin)`;
-  const commit = version.commit ? ` \`${head(String(version.commit), 12)}\`` : "";
-  const kinds: Record<string, string> = {
-    ref: `ref ${cell(version.ref)}`,
-    path: "a copy of a folder" + (version.dirty ? ", with uncommitted changes" : ""),
-    installed: `installed ${cell(version.id)} ${version.plugin_version ? cell(version.plugin_version) : ""}`.trimEnd(),
-  };
-  return `${name}${commit} (${has(kinds, kind) ? kinds[kind] : cell(kind)})`;
+  const what = kind === "ref" ? `ref ${ref}` : kind === "path" ? `a copy of a folder${dirty ? ", with uncommitted changes" : ""}`
+    : kind === "installed" ? `installed ${id}${release ? ` ${release}` : ""}` : cell(kind);
+  return `${name}${commit ? ` \`${head(String(commit), 12)}\`` : ""} (${what})`;
 }
 
 function combinations<T>(items: T[]): [T, T][] {
@@ -406,23 +402,14 @@ async function judgeVote(judge: string, prompt: string, env: Record<string, stri
     const output = join(scratch, "answer");
     const argv = judgeCommand(judge, prompt, output, settings);
     const childEnv = judge === "codex" ? { ...env, CODEX_HOME: join(work, "codexhome-judge") } : env;
-    const [code, raw] = await harness.supervised(argv, { cwd: scratch, env: childEnv, stdio: ["ignore", "pipe", "inherit"] }, async (proc) => {
-      const read = new Promise<string>((resolve) => {
-        const chunks: Buffer[] = [];
-        const done = () => resolve(Buffer.concat(chunks).toString("utf8"));
-        if (!proc.stdout) return done();
-        proc.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-        proc.stdout.once("close", done);
-        proc.once("error", done);
-      });
-      // Both waits end when the scoring is stopped, the wait for the exit too.
-      const text = await Promise.race([read, STOP.signal.then(() => null)]);
-      const code = text === null ? null : await Promise.race([harness.exited(proc), STOP.signal.then(() => null)]);
-      if (text === null || code === null) throw new Interrupted("interrupted");
-      return [code, text] as const;
-    });
+    const stdout = openSync(join(scratch, "stdout"), "w");
+    const code = await harness.supervised(argv, { cwd: scratch, env: childEnv, stdio: ["ignore", stdout, "inherit"] }, async (proc) => {
+      const code = await Promise.race([harness.exited(proc), STOP.signal.then(() => null)]); // a stop ends the wait
+      if (code === null) throw new Interrupted("interrupted");
+      return code;
+    }).finally(() => closeSync(stdout));
     if (code) throw new Error(`${argv[0]} exited with ${code}`); // never the argv: it holds the prompt
-    return judge === "codex" ? loadJson(output) : JSON.parse(JSON.parse(raw).result);
+    return judge === "codex" ? loadJson(output) : JSON.parse(loadJson(join(scratch, "stdout")).result);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -470,8 +457,8 @@ async function judges(out: string, manifest: Data, cases: Map<string, Data>, row
     const envs = Object.fromEntries(judgeNames.map((name) => [name, judgeEnv(join(work, "atlas.env"), name)]));
     const settings = claudeSettings([...new Set([...Object.keys(inventory()), ...(manifest.disabled ?? [])])].sort()); // every plugin off
     for (const [x, y] of combinations(versionNames(manifest))) {
-      const votes = new Map(judgeNames.map((name) => [name, new Map<string, number>()]));
-      const errors = new Map(judgeNames.map((name) => [name, 0]));
+      const count: Record<string, number> = {}; // "judge field winner" → votes, "judge" → failures
+      const bump = (key: string) => (count[key] = (count[key] ?? 0) + 1);
       for (const [l, r] of pairs(rows, x, y)) {
         const testCase = cases.get(l.case);
         if (!testCase) {
@@ -491,21 +478,17 @@ async function judges(out: string, manifest: Data, cases: Map<string, Data>, row
             }
             recleaned(path);
             const result = loadJson(path);
-            const tallied = votes.get(name) ?? new Map();
-            for (const field of FIELDS) {
-              const at = keyOf([field, result[`${field}_winner`]]);
-              tallied.set(at, (tallied.get(at) ?? 0) + 1);
-            }
+            for (const field of FIELDS) bump(`${name} ${field} ${result[`${field}_winner`]}`);
           } catch (error) {
             if (error instanceof Interrupted || STOP.isSet) throw error;
             // Never print the error's text: a failed command's text holds the prompt (private text).
             process.stderr.write(`Judge ${name} failed for ${path}: ${errorText(error)[0]}\n`);
-            errors.set(name, (errors.get(name) ?? 0) + 1);
+            bump(name);
           }
         }
       }
-      for (const [name, tallied] of votes) {
-        for (const field of FIELDS) summary.push([x, y, name, field, ...[x, y, "tie"].map((v) => tallied.get(keyOf([field, v])) ?? 0), errors.get(name)]);
+      for (const name of judgeNames) {
+        for (const field of FIELDS) summary.push([x, y, name, field, ...[x, y, "tie"].map((v) => count[`${name} ${field} ${v}`] ?? 0), count[name] ?? 0]);
       }
     }
   } finally {
@@ -708,16 +691,8 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
   return [note + (review.length ? "; check these first: " + hits(review) : ""), target];
 }
 
-export type FinishOptions = {
-  cases?: string | null;
-  workspace?: string | null;
-  reparse?: boolean;
-  judge?: boolean;
-  baseline?: string | null;
-  primary?: string | null;
-  extraReport?: string | null;
-  final?: boolean;
-};
+export type FinishOptions = Partial<Record<"cases" | "workspace" | "baseline" | "primary" | "extraReport", string | null>>
+  & Partial<Record<"reparse" | "judge" | "final", boolean>>;
 
 // Score a results folder: derived rows, report, verdict. Nothing is written unless this process has
 // the folder to itself: the run that scores at its own end (`final`) holds the lock already, any other
@@ -852,9 +827,7 @@ if (import.meta.main) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error) => {
-      const [kind, message] = errorText(error);
-      const why = error instanceof Interrupted || STOP.isSet ? "interrupted" : kind === "Error" ? message : `${kind}: ${message}`;
-      process.stderr.write(`Scoring stopped: ${why}\n`);
+      process.stderr.write(`Scoring stopped: ${error instanceof Interrupted || STOP.isSet ? "interrupted" : errorText(error)[1]}\n`);
       process.exit(1);
     },
   );
