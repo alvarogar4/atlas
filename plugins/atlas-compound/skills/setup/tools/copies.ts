@@ -9,12 +9,11 @@
 //   list the plugin log each event twice.
 // - Antigravity runs every enabled copy.
 import { spawnSync } from "node:child_process";
-import { closeSync, constants, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 const NAME = "atlas-compound";
-const CAP = 4 * 1024 * 1024; // bytes read of one record file
 const VERSION = /^[0-9A-Za-z.+-]{1,64}$/;
 const WORKSPACES = 8; // workspace folders of an Antigravity event that are looked at
 const MANIFESTS = [".claude-plugin/plugin.json", ".antigravity-plugin/plugin.json", "plugin.json"]; // the last: what `agy plugin import` writes
@@ -39,36 +38,10 @@ const real = (path: string) => {
   }
 };
 
-// A record file's bytes: a regular file of at most CAP bytes, opened without waiting.
-function read(path: string): Buffer | undefined {
-  let fd: number;
-  try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
-  } catch {
-    return undefined;
-  }
-  try {
-    const info = fstatSync(fd);
-    if (!info.isFile() || info.size > CAP) return undefined;
-    const buffer = Buffer.alloc(info.size);
-    let done = 0;
-    while (done < info.size) {
-      const n = readSync(fd, buffer, done, info.size - done, null);
-      if (!n) break;
-      done += n;
-    }
-    return buffer.subarray(0, done);
-  } catch {
-    return undefined;
-  } finally {
-    closeSync(fd);
-  }
-}
-
+// A record file as JSON: an object, else undefined.
 function load(path: string): Json | undefined {
-  const raw = read(path);
   try {
-    const data: unknown = raw === undefined ? undefined : JSON.parse(raw.toString("utf8"));
+    const data: unknown = JSON.parse(readFileSync(path, "utf8"));
     return isObject(data) ? data : undefined;
   } catch {
     return undefined;
@@ -142,10 +115,9 @@ export function claudeCopies(event: Json): Copy[] {
 // say which).
 export function codexCopies(_event: Json): Copy[] {
   const base = folder("CODEX_HOME", ".codex");
-  const raw = read(join(base, "config.toml"));
-  let config: unknown = {};
+  let config: unknown;
   try {
-    config = raw === undefined ? {} : Bun.TOML.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+    config = Bun.TOML.parse(readFileSync(join(base, "config.toml"), "utf8"));
   } catch {
     return [];
   }

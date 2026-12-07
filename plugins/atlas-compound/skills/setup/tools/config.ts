@@ -15,8 +15,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
-  accessSync, chmodSync, closeSync, constants, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync,
-  readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync,
+  accessSync, closeSync, constants, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync,
+  statSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -34,7 +34,6 @@ export const LOCAL_IGNORE = "*\n";
 export const GIT_PLACE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX"] as const;
 const KEY = /^[A-Z][A-Z0-9_]*$/;
-const SPACE = "[\\t\\n\\v\\f\\r ]";
 const REPEATED = ["ATLAS_COMPOUND_REPO"]; // one line per value: `set ... --add` adds one, `unset KEY VALUE` removes one
 const HERE = import.meta.dir;
 const PLUGIN_DIR = resolve(HERE, "..", "..", "..");
@@ -56,6 +55,14 @@ function why(error: unknown): string {
 
 const code = (error: unknown) => (error instanceof Error && "code" in error ? String(error.code) : "");
 
+const isDir = (path: string) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 // --- the config file ------------------------------------------------------------------------
 
 // ATLAS_CONFIG, an absolute path as the log hook reads it, else ~/.config/atlas/.env.
@@ -65,108 +72,52 @@ export function configPath(): string {
   return raw || join(home(), ".config", "atlas", ".env");
 }
 
-// The file's lines, one byte per character (latin1), so bytes that are not UTF-8 come back as they
-// were when the file is written again; [] when there is no file. A file that cannot be read is an
-// error, so nothing falls back to a default or to an exported variable.
+// The file's lines; [] when there is no file. A file that cannot be read is an error, so nothing
+// falls back to a default or to an exported variable.
 function lines(path: string): string[] {
   let text: string;
   try {
-    text = readFileSync(path).toString("latin1");
+    text = readFileSync(path, "utf8");
   } catch (error) {
     if (code(error) === "ENOENT") return [];
     throw new ConfigError(`CONFIG NOT READABLE: ${path}: ${why(error)}`);
   }
-  if (!text) return [];
-  return (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
+  return text ? text.replace(/\n$/, "").split("\n") : [];
 }
-
-const utf8 = (latin1: string) => Buffer.from(latin1, "latin1").toString("utf8");
-const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-const ESCAPED = /([\udc80-\udcff])/u; // a byte that is not UTF-8, as escaped() writes it
-
-// Bytes (one per character) read as Python's surrogateescape reads them: UTF-8, and each byte that is
-// not part of a character as U+DC80 plus the byte. Two texts are equal exactly when their bytes are.
-function escaped(latin1: string): string {
-  const b = Buffer.from(latin1, "latin1");
-  try {
-    return strictUtf8.decode(b);
-  } catch {}
-  let out = "";
-  for (let i = 0; i < b.length;) {
-    const n = b[i] < 0x80 ? 1 : b[i] >= 0xc2 && b[i] <= 0xdf ? 2 : b[i] >= 0xe0 && b[i] <= 0xef ? 3 : b[i] >= 0xf0 && b[i] <= 0xf4 ? 4 : 0;
-    try {
-      if (!n || i + n > b.length) throw new Error("not a character");
-      out += strictUtf8.decode(b.subarray(i, i + n));
-      i += n;
-    } catch {
-      out += String.fromCharCode(0xdc00 + b[i++]);
-    }
-  }
-  return out;
-}
-
-// Text as bytes (one per character): UTF-8, and an escaped byte as the byte itself.
-const bytes = (text: string) => text.split(ESCAPED)
-  .map((part, i) => (i % 2 ? String.fromCharCode(part.charCodeAt(0) - 0xdc00) : Buffer.from(part, "utf8").toString("latin1"))).join("");
 
 function pattern(name: string): RegExp {
   if (!KEY.test(name)) throw new Error(`not a config key: ${JSON.stringify(name)}`);
-  return new RegExp(`^${SPACE}*(?:export${SPACE}+)?${name}${SPACE}*=([^\\n]*)`);
-}
-
-// Python's str.strip() takes off both ends what str.isspace() is true for: not U+FEFF, which trim() takes.
-const PY_SPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
-
-function strip(text: string): string {
-  let start = 0, end = text.length;
-  while (start < end && PY_SPACE.test(text[start])) start++;
-  while (end > start && PY_SPACE.test(text[end - 1])) end--;
-  return text.slice(start, end);
+  return new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=(.*)`);
 }
 
 // A value as written, without the quotes around it; a leading ~/ is the home folder.
 function value(raw: string): string {
-  let v = strip(raw).replaceAll("\r", "");
+  let v = raw.trim();
   if (v.length >= 2 && v[0] === v.at(-1) && `"'`.includes(v[0])) v = v.slice(1, -1);
   return expandUser(v);
 }
 
-// Whether a line's value (one byte per character) is `text`: its bytes are exactly the bytes of text,
-// once both are read as value() reads them. A byte that is not UTF-8 is named by its escape (escaped()).
-function holds(raw: string, text: string): boolean {
-  return value(escaped(raw)) === value(text);
-}
-
-// Every value the file assigns to one key, in file order, empty ones included.
-function assigned(name: string, path?: string): string[] {
+// Every value the file assigns to one key, in file order, empty ones included. An exported variable
+// of the same name replaces every line of the file (env = false reads the file only), once the file
+// is known to be readable.
+function assigned(name: string, env: boolean, path?: string): string[] {
   const find = pattern(name);
-  return lines(path ?? configPath()).flatMap((line) => {
-    const found = find.exec(line);
-    return found ? [value(utf8(found[1]))] : [];
+  const found = lines(path ?? configPath()).flatMap((line) => {
+    const hit = find.exec(line);
+    return hit ? [value(hit[1])] : [];
   });
+  const exported = process.env[name];
+  return env && exported ? [value(exported)] : found;
 }
 
-// Every value of one key, in file order. An exported variable of the same name replaces every line
-// of the file (env = false reads the file only), once the file is known to be readable.
+// Every value of one key, in file order.
 export function readKeys(name: string, env = true, path?: string): string[] {
-  pattern(name);
-  const exported = process.env[name];
-  if (env && exported) {
-    lines(path ?? configPath());
-    return [value(exported)];
-  }
-  return assigned(name, path).filter(Boolean);
+  return assigned(name, env, path).filter(Boolean);
 }
 
 // The value of one key, or undefined. The last line wins, so a later empty line switches the key off.
 export function readKey(name: string, env = true, path?: string): string | undefined {
-  pattern(name);
-  const exported = process.env[name];
-  if (env && exported) {
-    lines(path ?? configPath());
-    return value(exported);
-  }
-  return assigned(name, path).at(-1) || undefined;
+  return assigned(name, env, path).at(-1) || undefined;
 }
 
 // Python's Path.resolve(): the system resolves the part that exists, the rest is added as written.
@@ -180,51 +131,10 @@ export function realpathLoose(path: string): string {
   }
 }
 
-// Where a write to a path lands: the end of its links, also a target that does not exist yet. The
-// path is read one name at a time, as the system reads it: a link is followed where it is met, so a
-// `..` after a linked folder goes up from that folder's real place.
-function linkEnd(path: string): string {
-  const todo = (isAbsolute(path) ? path : `${process.cwd()}/${path}`).split("/").reverse();
-  let at = "/";
-  let hops = 0;
-  while (todo.length) {
-    const name = todo.pop()!;
-    if (!name || name === ".") continue;
-    if (name === "..") {
-      // The system goes up only from a folder that is there: a name made later cannot be gone through.
-      let folder = false;
-      try {
-        folder = statSync(at).isDirectory();
-      } catch {}
-      if (!folder) throw new ConfigError(`${path}: ${at}: no such folder to go up from`);
-      at = dirname(at);
-      continue;
-    }
-    const next = join(at, name);
-    let raw: Buffer;
-    try {
-      raw = readlinkSync(next, "buffer");
-    } catch {
-      at = next; // not a link, or not there yet
-      continue;
-    }
-    let link: string;
-    try {
-      link = strictUtf8.decode(raw);
-    } catch {
-      throw new ConfigError(`${path}: ${next} points to a name that is not UTF-8`);
-    }
-    if (++hops > 40) throw new ConfigError(`${path}: too many levels of symbolic links`);
-    if (link.startsWith("/")) at = "/";
-    todo.push(...link.split("/").reverse());
-  }
-  return at;
-}
-
 // Write a file in one rename, keeping its mode (0600 for a new one): a kill never leaves half a file.
-// A file that is a link keeps being one: its target is rewritten, or made when it is not there yet.
-export function replaceFile(path: string, text: string | Uint8Array): void {
-  const target = linkEnd(path);
+// A file that is a link keeps being one: its target is rewritten.
+export function replaceFile(path: string, text: string): void {
+  const target = realpathLoose(path);
   mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
   let mode = 0o600;
   try {
@@ -232,8 +142,7 @@ export function replaceFile(path: string, text: string | Uint8Array): void {
   } catch {}
   const tmp = join(dirname(target), `.${basename(target)}.${randomBytes(6).toString("hex")}`);
   try {
-    writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
-    chmodSync(tmp, mode);
+    writeFileSync(tmp, text, { mode, flag: "wx" });
     renameSync(tmp, target);
   } finally {
     if (existsSync(tmp)) unlinkSync(tmp);
@@ -244,7 +153,7 @@ function rewrite<T>(path: string | undefined, change: (lines: string[]) => [stri
   const file = path ?? configPath();
   const old = lines(file);
   const [fresh, result] = change(old);
-  if (fresh && fresh.join("\n") !== old.join("\n")) replaceFile(file, Buffer.from(fresh.map((l) => `${l}\n`).join(""), "latin1"));
+  if (fresh && fresh.join("\n") !== old.join("\n")) replaceFile(file, fresh.map((l) => `${l}\n`).join(""));
   return result;
 }
 
@@ -255,14 +164,11 @@ export function writeKey(name: string, text: string, add = false, path?: string)
   if (/[\n\r\0]/.test(text)) throw new Error("a config value sits on one line");
   const file = path ?? configPath();
   return rewrite(file, (old) => {
-    let line = bytes(`${name}=${text}`);
+    let line = `${name}=${text}`;
     const hits = old.flatMap((l, i) => (find.test(l) ? [i] : []));
-    if (add) {
-      if (hits.some((i) => holds(find.exec(old[i])?.[1] ?? "", text))) return [undefined, file];
-      return [[...old, line], file];
-    }
-    if (!hits.length) return [[...old, line], file];
-    if (new RegExp(`^${SPACE}*export${SPACE}`).test(old[hits[0]])) line = `export ${line}`; // a file a shell sources keeps its export
+    if (add && hits.some((i) => value(find.exec(old[i])?.[1] ?? "") === value(text))) return [undefined, file];
+    if (add || !hits.length) return [[...old, line], file];
+    if (/^\s*export\s/.test(old[hits[0]])) line = `export ${line}`; // a file a shell sources keeps its export
     return [old.flatMap((l, i) => (i === hits[0] ? [line] : hits.includes(i) ? [] : [l])), file];
   });
 }
@@ -271,11 +177,10 @@ export function writeKey(name: string, text: string, add = false, path?: string)
 export function removeKey(name: string, text?: string, path?: string): number {
   const find = pattern(name);
   return rewrite(path, (old) => {
-    const goes = (line: string) => {
+    const kept = old.filter((line) => {
       const found = find.exec(line);
-      return Boolean(found) && (text === undefined || holds(found?.[1] ?? "", text));
-    };
-    const kept = old.filter((line) => !goes(line));
+      return !found || (text !== undefined && value(found[1]) !== value(text));
+    });
     return [kept, old.length - kept.length];
   });
 }
@@ -290,7 +195,7 @@ export function stateDir(): string {
 }
 
 function readTag(path: string): string {
-  const tag = readFileSync(path, "latin1").trim();
+  const tag = readFileSync(path, "utf8").trim();
   if (!MACHINE.test(tag)) throw new ConfigError(`${path} holds no machine tag: remove it (a new tag is made), or set ATLAS_MACHINE`);
   return tag;
 }
@@ -305,14 +210,8 @@ function machineId(): string {
     if (!existsSync(path)) {
       mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
       const mine = join(stateDir(), `.${MACHINE_ID}.${process.pid}.${randomBytes(4).toString("hex")}`);
-      const fd = openSync(mine, "wx", 0o600);
+      writeFileSync(mine, `machine-${randomBytes(4).toString("hex")}\n`, { mode: 0o600, flag: "wx" });
       try {
-        try {
-          const tag = Buffer.from(`machine-${randomBytes(4).toString("hex")}\n`);
-          if (writeSync(fd, tag) !== tag.length) throw new Error("machine-id not written whole");
-        } finally {
-          closeSync(fd);
-        }
         linkSync(mine, path);
       } catch (error) {
         if (code(error) !== "EEXIST") throw error;
@@ -343,15 +242,8 @@ export function machine(env = true, path?: string): string {
 
 // The same tag, read only: null when the config sets none and no machine-id is made yet.
 export function machineIfMade(env = true, path?: string): string | null {
-  const tag = configured(env, path);
-  if (tag !== undefined) return tag;
   const file = join(stateDir(), MACHINE_ID);
-  try {
-    return existsSync(file) ? readTag(file) : null;
-  } catch (error) {
-    if (error instanceof ConfigError) throw error;
-    throw new ConfigError(`${file}: ${why(error)}`);
-  }
+  return configured(env, path) ?? (existsSync(file) ? readTag(file) : null);
 }
 
 // --- plugin sources -------------------------------------------------------------------------
@@ -381,14 +273,6 @@ export function mainCheckout(folder: string): string {
   return common && basename(common) === ".git" ? dirname(common) : top;
 }
 
-const isDir = (path: string) => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
 // The configured source checkouts that exist, each as its main checkout, in config order.
 export function repos(env = true, path?: string): string[] {
   const found: string[] = [];
@@ -401,15 +285,18 @@ export function repos(env = true, path?: string): string[] {
   return found;
 }
 
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
 // [data, state] of a JSON file: state is "ok", "missing" or "invalid".
-function json(path: string): [Record<string, unknown> | undefined, "ok" | "missing" | "invalid"] {
+function json(path: string): [Json | undefined, "ok" | "missing" | "invalid"] {
   let data: unknown;
   try {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     return [undefined, code(error) === "ENOENT" ? "missing" : "invalid"];
   }
-  return typeof data === "object" && data !== null && !Array.isArray(data) ? [data as Record<string, unknown>, "ok"] : [undefined, "invalid"];
+  return isObject(data) ? [data, "ok"] : [undefined, "invalid"];
 }
 
 const within = (path: string, root: string) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -421,18 +308,12 @@ export function catalog(repo: string): Map<string, string> {
   const found = new Map<string, string>();
   const root = realpathLoose(repo);
   const [market] = json(join(root, ".claude-plugin", "marketplace.json"));
-  if (market) {
-    const meta = market.metadata;
-    const base = typeof meta === "object" && meta !== null && typeof (meta as Record<string, unknown>).pluginRoot === "string"
-      ? String((meta as Record<string, unknown>).pluginRoot) : "";
-    const entries = Array.isArray(market.plugins) ? market.plugins : [];
-    for (const entry of entries) {
-      if (typeof entry !== "object" || entry === null) continue;
-      const { name, source } = entry as Record<string, unknown>;
-      if (typeof name !== "string" || typeof source !== "string" || !PLUGIN.test(name) || found.has(name)) continue;
-      const folder = realpathLoose(resolve(root, base, source));
-      if (within(folder, root) && isDir(folder)) found.set(name, folder);
-    }
+  const base = isObject(market?.metadata) && typeof market.metadata.pluginRoot === "string" ? market.metadata.pluginRoot : "";
+  for (const entry of Array.isArray(market?.plugins) ? market.plugins : []) {
+    const { name, source } = isObject(entry) ? entry : ({} as Json);
+    if (typeof name !== "string" || typeof source !== "string" || !PLUGIN.test(name) || found.has(name)) continue;
+    const folder = realpathLoose(resolve(root, base, source));
+    if (within(folder, root) && isDir(folder)) found.set(name, folder);
   }
   const [manifest] = json(join(root, ".claude-plugin", "plugin.json"));
   if (manifest && typeof manifest.name === "string" && PLUGIN.test(manifest.name) && !found.has(manifest.name)) found.set(manifest.name, root);
@@ -474,18 +355,10 @@ const SLUG = "([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9._-]+?)(?:\\.git)?/?";
 // (`github.com-work`) names the repository; the feedback tool's push asks `ssh -G` where it leads.
 export function githubSlug(url: string): string | undefined {
   const text = url.trim();
-  let scheme: string;
-  let host: string;
-  let owner: string;
-  let name: string;
   const full = new RegExp(`^([a-z][a-z0-9+.-]*)://(?:[^/@\\s]*@)?([^/:@\\s]+)(?::\\d+)?/${SLUG}$`, "u").exec(text);
-  if (full) [, scheme, host, owner, name] = full;
-  else {
-    const short = new RegExp(`^(?:[^/@:\\s]+@)?([^/:@\\s]+):${SLUG}$`, "u").exec(text);
-    if (!short) return undefined;
-    scheme = "ssh";
-    [, host, owner, name] = short;
-  }
+  const short = full ? null : new RegExp(`^(?:[^/@:\\s]+@)?([^/:@\\s]+):${SLUG}$`, "u").exec(text);
+  const [scheme, host, owner, name] = full ? full.slice(1) : short ? ["ssh", ...short.slice(1)] : [];
+  if (!host) return undefined;
   return GITHUB_HOST.test(host) || (scheme === "ssh" && GITHUB_ALIAS.test(host)) ? `${owner}/${name}` : undefined;
 }
 
@@ -519,14 +392,9 @@ export function ensureIgnored(folder: string): void {
   }
 }
 
-function segment(part: string): string {
-  if (typeof part !== "string" || ["", ".", ".."].includes(part) || /[/\\\0]/.test(part)) {
-    throw new Error(`not one folder name: ${JSON.stringify(part)}`);
-  }
-  return part;
-}
-
-const tagOf = (root: string) => createHash("sha256").update(Buffer.from(realpathLoose(root), "utf8")).digest("hex").slice(0, 8);
+const tagOf = (root: string) => createHash("sha256").update(realpathLoose(root)).digest("hex").slice(0, 8);
+const stored = (root: string) => join(stateDir(), "repos", `${basename(root)}-${tagOf(root)}`);
+const isPlugin = (root: string) => [...catalog(root).values()].some((f) => realpathLoose(f) === realpathLoose(root));
 
 // The folder of a checkout's private data (feedback entries, eval runs): <checkout>/.compound/.local/,
 // which its own .gitignore keeps out of git; or <state folder>/repos/<folder>-<8 hex of its path>/ when
@@ -534,10 +402,8 @@ const tagOf = (root: string) => createHash("sha256").update(Buffer.from(realpath
 // ATLAS_COMPOUND_REPO line names it. `repo` is the main checkout.
 export function privateBase(repo: string, env = true, path?: string): string {
   const root = resolve(repo);
-  const real = realpathLoose(root);
-  const configured = repos(env, path).some((r) => realpathLoose(r) === real);
-  if (configured && ![...catalog(root).values()].some((f) => realpathLoose(f) === real)) return join(root, ".compound", ".local");
-  return join(stateDir(), "repos", `${basename(root)}-${tagOf(root)}`);
+  const configured = repos(env, path).some((r) => realpathLoose(r) === realpathLoose(root));
+  return configured && !isPlugin(root) ? join(root, ".compound", ".local") : stored(root);
 }
 
 // Every folder that may hold a checkout's private data, privateBase() first: a reader also looks in
@@ -545,14 +411,14 @@ export function privateBase(repo: string, env = true, path?: string): string {
 export function privateBases(repo: string, env = true, path?: string): string[] {
   const root = resolve(repo);
   const first = privateBase(repo, env, path);
-  const others = [join(stateDir(), "repos", `${basename(root)}-${tagOf(root)}`)];
-  if (![...catalog(root).values()].some((f) => realpathLoose(f) === realpathLoose(root))) others.push(join(root, ".compound", ".local"));
+  const others = isPlugin(root) ? [stored(root)] : [stored(root), join(root, ".compound", ".local")];
   return [first, ...others.filter((b) => b !== first && isDir(b))];
 }
 
 function steps(plugin: string | null, parts: string[]): string[] {
-  if (plugin !== null && !(typeof plugin === "string" && PLUGIN.test(plugin))) throw new Error(`not a plugin name: ${JSON.stringify(plugin)}`);
-  return [plugin ?? WHOLE_CHECKOUT, ...parts.map(segment)];
+  if (plugin !== null && !PLUGIN.test(plugin)) throw new Error(`not a plugin name: ${JSON.stringify(plugin)}`);
+  for (const part of parts) if (["", ".", ".."].includes(part) || /[/\\\0]/.test(part)) throw new Error(`not one folder name: ${JSON.stringify(part)}`);
+  return [plugin ?? WHOLE_CHECKOUT, ...parts];
 }
 
 // The folders a reader looks in: <base>/<plugin>/<parts> in each of privateBases().
@@ -583,12 +449,11 @@ export function evalRoots(env = true, path?: string): [string | null, string][] 
       for (const folder of privateDirs(root, plugin, ["evals"], env, path)) if (!found.has(folder)) found.set(folder, plugin);
     }
   }
-  const stored = join(stateDir(), "repos");
+  const repoData = join(stateDir(), "repos");
   const listed: string[] = [];
-  for (const checkout of isDir(stored) ? readdirSync(stored) : []) {
-    const place = join(stored, checkout);
-    if (!isDir(place)) continue;
-    for (const plugin of readdirSync(place)) listed.push(join(place, plugin, "evals"));
+  for (const checkout of isDir(repoData) ? readdirSync(repoData) : []) {
+    const place = join(repoData, checkout);
+    if (isDir(place)) for (const plugin of readdirSync(place)) listed.push(join(place, plugin, "evals"));
   }
   for (const folder of listed.sort()) {
     const plugin = basename(dirname(folder));
@@ -602,17 +467,11 @@ export function evalRoots(env = true, path?: string): [string | null, string][] 
 // <checkout>/.compound/.local/ (mode 700) with its own one-line .gitignore; an existing one is kept.
 export function sealLocal(base: string): "created" | "present" {
   mkdirSync(base, { recursive: true, mode: 0o700 });
-  let fd: number;
   try {
-    fd = openSync(join(base, ".gitignore"), "wx", 0o600);
+    writeFileSync(join(base, ".gitignore"), LOCAL_IGNORE, { mode: 0o600, flag: "wx" });
   } catch (error) {
     if (code(error) === "EEXIST") return "present";
     throw error;
-  }
-  try {
-    writeSync(fd, LOCAL_IGNORE);
-  } finally {
-    closeSync(fd);
   }
   return "created";
 }
@@ -624,10 +483,9 @@ export function prepareLocal(repo: string): "created" | "present" {
 // <plugin source>/.compound/README.md, the committed part of a plugin in the loop, for the user to
 // commit. An existing README is kept.
 export function prepareCompound(source: string): "created" | "present" {
-  const folder = join(source, ".compound");
-  const readme = join(folder, "README.md");
+  const readme = join(source, ".compound", "README.md");
   if (existsSync(readme)) return "present";
-  if (!existsSync(folder)) mkdirSync(folder);
+  if (!existsSync(dirname(readme))) mkdirSync(dirname(readme));
   writeFileSync(readme, readFileSync(join(HERE, "..", "templates", "compound-readme.md")), { flag: "wx" });
   return "created";
 }
@@ -636,9 +494,8 @@ export function prepareCompound(source: string): "created" | "present" {
 export function logRoot(env = true, path?: string): string {
   const set = readKey("ATLAS_COMPOUND_DATA", env, path);
   if (!set) return stateDir();
-  const folder = expandUser(set);
-  if (!isAbsolute(folder)) throw new ConfigError(`ATLAS_COMPOUND_DATA=${JSON.stringify(set)}: use an absolute path`);
-  return folder;
+  if (!isAbsolute(set)) throw new ConfigError(`ATLAS_COMPOUND_DATA=${JSON.stringify(set)}: use an absolute path`);
+  return set;
 }
 
 // [folder, where it comes from] for the data that belongs to no single plugin.
@@ -684,31 +541,25 @@ export function statusLine(on: boolean, agent = "claude"): string {
   const settings = agent === "antigravity"
     ? join(home(), ".gemini", "antigravity-cli", "settings.json")
     : join(process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude"), "settings.json");
-  let data: unknown = {};
+  let all: unknown = {};
   if (existsSync(settings)) {
     try {
-      data = JSON.parse(readFileSync(settings, "utf8"));
+      all = JSON.parse(readFileSync(settings, "utf8"));
     } catch (error) {
       throw new ConfigError(`${settings} cannot be read as JSON (${why(error)}); not changing it`);
     }
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) throw new ConfigError(`${settings} does not hold a JSON object; not changing it`);
-  const all = data as Record<string, unknown>;
+  if (!isObject(all)) throw new ConfigError(`${settings} does not hold a JSON object; not changing it`);
   const current = all.statusLine;
-  const command = typeof current === "object" && current !== null ? (current as Record<string, unknown>).command : undefined;
-  const ours = typeof command === "string" && OUR_STATUS_LINE.test(command);
-  if (current !== undefined && current !== null && !ours) {
+  if (current != null && !(isObject(current) && typeof current.command === "string" && OUR_STATUS_LINE.test(current.command))) {
     throw new ConfigError(`${settings} already has another status line; not replacing it. Remove it there first if you want this one`);
   }
   const script = join(PLUGIN_DIR, "scripts", "statusline.sh");
-  const wanted: Record<string, unknown> | undefined = on ? { type: "command", command: `"${script}"` } : undefined;
-  if (wanted && agent === "antigravity") wanted.enabled = true;
+  const wanted: Json | undefined = on ? { type: "command", command: `"${script}"`, ...(agent === "antigravity" ? { enabled: true } : {}) } : undefined;
   if (wanted && !(existsSync(script) && statSync(script).isFile() && OUR_STATUS_LINE.test(String(wanted.command)))) {
     throw new ConfigError(`No status line script at ${script}: it comes with the atlas-compound plugin, not with its skills alone`);
   }
-  const same = wanted && typeof current === "object" && current !== null && !Array.isArray(current) &&
-    Object.keys(current).length === Object.keys(wanted).length && Object.entries(wanted).every(([k, v]) => (current as Record<string, unknown>)[k] === v);
-  if (same || (!on && (current === undefined || current === null))) return `unchanged: ${settings}`;
+  if (JSON.stringify(current ?? null) === JSON.stringify(wanted ?? null)) return `unchanged: ${settings}`;
   if (wanted) all.statusLine = wanted;
   else delete all.statusLine;
   replaceFile(settings, `${JSON.stringify(all, null, 2)}\n`);
@@ -722,12 +573,7 @@ export function copies(): { copies: Record<string, { version: string; path: stri
   const found: Record<string, { version: string; path: string }[]> = {};
   let unsure = false;
   for (const agent of ["claude", "codex", "antigravity"] as const) {
-    let listed: [string, string][];
-    try {
-      listed = [...new Map(READERS[agent]({ cwd: process.cwd() }).map((c) => [JSON.stringify(c), c])).values()];
-    } catch {
-      listed = []; // a record that cannot be read: no copy listed
-    }
+    let listed = [...new Map(READERS[agent]({ cwd: process.cwd() }).map((c) => [JSON.stringify(c), c])).values()];
     if (agent === "antigravity" && listed.length >= 2) {
       const states = agyEnabled();
       if (states === undefined) unsure = true; // every copy on disk is listed
@@ -751,7 +597,7 @@ export function copies(): { copies: Record<string, { version: string; path: stri
 
 // What the config file says, never what a shell exports. It writes nothing: a machine tag not made yet
 // shows as null.
-export function show(): Record<string, unknown> {
+export function show(): Json {
   const cfg = configPath();
   const [data, dataFrom] = dataSource(false);
   const set = readKey("ATLAS_MACHINE", false);
@@ -765,7 +611,7 @@ export function show(): Record<string, unknown> {
       path: repo, github: githubRepo(repo) ?? null, catalog: catalogState(repo),
       plugins: Object.fromEntries([...catalog(repo)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
     })),
-    missing_repos: readKeys("ATLAS_COMPOUND_REPO", false).filter((v) => !isDir(expandUser(v))),
+    missing_repos: readKeys("ATLAS_COMPOUND_REPO", false).filter((v) => !isDir(v)),
   };
 }
 
@@ -814,20 +660,4 @@ export function main(argv: string[]): number {
   return 0;
 }
 
-// The arguments as the system passed them. Bun reads a byte that is not UTF-8 as U+FFFD; on Linux
-// /proc/self/cmdline still holds the bytes, read here with escaped(). Without /proc (macOS), or when the
-// two lists do not line up, Bun's reading stands.
-function args(): string[] {
-  const given = process.argv.slice(2);
-  let all: string[];
-  try {
-    all = readFileSync("/proc/self/cmdline").toString("latin1").split("\0").slice(0, -1);
-  } catch {
-    return given;
-  }
-  const raw = all.slice(all.length - given.length).map(escaped);
-  const same = (a: string, i: number) => (ESCAPED.test(a) ? given[i].includes("\ufffd") : a === given[i]);
-  return all.length >= given.length && raw.every(same) ? raw : given;
-}
-
-if (import.meta.main) process.exit(main(args()));
+if (import.meta.main) process.exit(main(process.argv.slice(2)));
