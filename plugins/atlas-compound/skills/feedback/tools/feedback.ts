@@ -576,8 +576,8 @@ function spellingHits(where: number | string, line: string, blocked: Hit[], home
   });
 }
 
-// Each value the shared redaction rules (net off) take out of a run of lines, on a line that is not context, that
-// mixes letters and digits as a key or a password does and is not a reference to one (`${NAME}`, `<key>`).
+// Each value the shared redaction rules (net off) take out of a run of lines, wholly or in part on a line that is not
+// context, that mixes letters and digits as a key or a password does and is not a reference to one (`${NAME}`, `<key>`).
 function redactorHits(lines: string[], first: number, context: Set<number> | undefined, where: (line: number) => number | string, blocked: Hit[]): void {
   const text = lines.join("\n");
   const pieces = redact(text, false).split(MARK); // what the rules kept, in order: a value sits between two pieces
@@ -589,7 +589,9 @@ function redactorHits(lines: string[], first: number, context: Set<number> | und
     // Ids, links and code in ordinary text: a `Claude-Session:` address, a commit, a session's UUID, a short constant, `items[0].id`.
     const bare = value.replace(/^["'`]+|["'`,;]+$/g, "");
     const plain = bare.length < 6 || /^https?:\/\/[^\s@]+$/.test(bare) || /^[A-Za-z_$][\w$.]*\[/.test(bare) || /^(?:[0-9a-f]{7,12}|[0-9a-f]{40})$/.test(bare) || /^[0-9a-f]{8}(?:-[0-9a-f]{4,12})+$/i.test(bare);
-    const line = first + lineAt(text, at);
+    let line = first + lineAt(text, at); // the value's first line that is not context
+    const last = first + lineAt(text, Math.max(at, end - 1));
+    while (line < last && context?.has(line)) line++;
     if (!context?.has(line) && mixed(value) && !plain && !NOT_LITERAL.test(value.replace(/^["'`]+/, "")) && !value.includes("${")) {
       blocked.push(hit(where(line), "secret", value, "a credential the redaction rules find"));
     }

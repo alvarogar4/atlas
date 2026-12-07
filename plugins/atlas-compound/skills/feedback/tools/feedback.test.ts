@@ -373,6 +373,7 @@ describe("scrub", () => {
     expect([found("password: Hunter2Pass\nplain text"), found(`see ${homePath}\nplain text`), found("Acme Rockets\nplain text")]).toEqual([[], [], []]);
     expect([found("  - name: DB_PASSWORD\n    value: Hunter2Pass"), found("Built for Acme\nRockets last week."), found("plain text\npassword: Hunter2Pass")])
       .toEqual([["secret"], ["word"], ["secret"]]);
+    expect(found("-----BEGIN PRIV" + "ATE KEY-----\n" + Buffer.from("fixture only").toString("base64"))).toEqual(["secret"]);
     config();
   });
 
