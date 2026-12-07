@@ -119,6 +119,8 @@ export const COMMAND_SECRETS: [string, string][] = [
   ["yarn config set npmAuthToken plainword", "plainword"], ["echo 'the password was plainword'", "plainword"],
   ["CREATE USER \"alice\" WITH PASSWORD 'plain word';", "plain word"], ["ALTER USER 'bob'@'localhost' WITH PASSWORD 'plainword'", "plainword"],
   ["CREATE ROLE app\n  WITH LOGIN PASSWORD 'plainword';", "plainword"],
+  ["podman login -u bob \\\n  -p plainword quay.io", "plainword"],
+  ["docker login registry.example.com\ngit status\ndocker login -u bob -p plainword registry.example.com", "plainword"],
 ];
 // What the rules must leave alone, byte for byte.
 export const COMMAND_PLAIN = [
@@ -129,5 +131,6 @@ export const COMMAND_PLAIN = [
   "grep -rn \"user's password 'reset'\" docs", "aws configure list", "test \"$a\" == \"$b\"", "pytest --stepwise tests", "tool --upward 3",
   "cd \"$(pwd)/sub\"", "grep -rnE 'id:[0-9]+' src", "psql -U postgres db", "docker run -v \"$PWD:/work\" image",
   "kubectl cp default/bot1:logs/output .", "curl -XDELETE https://example.com/items/1", "curl -XPUT https://example.com/x",
-  "echo plainword | tool login",
+  "echo plainword | tool login", "podman login quay.io\n\ndiff -p parser-v2.ts parser-v3.ts", "docker login registry.example.com\nmkdir -p out/v2",
+  "curl https://example.com/a\n\ngit checkout -b fix-v2",
 ];

@@ -15,6 +15,7 @@ export const SCAN = 4096; // a text this long goes through each rule at once
 const WINDOW = 2 * SCAN; // characters of a longer text one rule looks at at once
 const BACK = 16; // characters before a window that a rule's lookbehind may read
 const LINE = /\n/g;
+const BREAK = /(?<!\\\r?)\n/g; // a line break that ends a command: after a `\`, the command goes on
 const RULES_FILE = new URL("./redact-rules.txt", import.meta.url);
 
 // One rule over a text that arrives in pieces: `push` takes the next piece and returns what is final
@@ -93,7 +94,9 @@ function compile(block: Map<string, string>, pattern: string): Rule {
   const replacement = block.get("replace") ?? MARK;
   const net = block.get("net") === "yes";
   const check = block.get("check");
-  const after = check?.startsWith("after ") ? new RegExp(check.slice(6), "gu") : undefined;
+  const scoped = /^(after|command) (.+)$/.exec(check ?? "");
+  const after = scoped ? new RegExp(scoped[2], "gu") : undefined;
+  const command = scoped?.[1] === "command";
   const value = check === "mixed" ? mixed : check === "opaque" ? opaque : undefined;
   if (check && !after && !value) throw new Error(`unknown check ${check}`);
   const until = block.has("until") ? new RegExp(block.get("until") ?? "", "gu") : undefined;
@@ -105,24 +108,52 @@ function compile(block: Map<string, string>, pattern: string): Rule {
     const first = after.exec(text);
     return first ? first.index + first[0].length : Infinity;
   };
-  // What a match at `at` becomes, or undefined when it stays: it starts before `from` (where the
-  // first `after` ends) or its value fails the check.
-  const swap = (match: unknown[], at: number, from: number): string | undefined => {
+  // Whether a match may start at a place in `text`, or undefined when it may start nowhere. With `after`,
+  // from where its first mention ends (anywhere when `open`: it came before `text`). With `command`, from
+  // where each mention ends to the line break that ends that command, and from `lo` to the next one when
+  // `open` (the command of the text before goes on there).
+  const scope = (text: string, lo: number, open: boolean): ((at: number) => boolean) | undefined => {
+    if (!after || (open && !command)) return () => true;
+    if (!command) {
+      const from = start(text);
+      return from === Infinity ? undefined : (at) => at >= from;
+    }
+    const breaks = [...text.matchAll(BREAK)].map((m) => m.index);
+    const starts = [...text.matchAll(after)].map((m) => m.index + m[0].length).concat(open ? [lo] : []).sort((x, y) => x - y);
+    let k = 0;
+    const spans = starts.map((s) => {
+      while (k < breaks.length && breaks[k] < s) k++;
+      return [s, breaks[k] ?? Infinity];
+    });
+    if (!spans.length) return undefined;
+    return (at) => { // the first span that ends after `at`, by halves: spans are in order of both ends
+      let [a, b] = [0, spans.length];
+      while (a < b) {
+        const mid = (a + b) >> 1;
+        if (spans[mid][1] <= at) a = mid + 1;
+        else b = mid;
+      }
+      return a < spans.length && spans[a][0] <= at;
+    };
+  };
+  // What a match becomes, or undefined when it stays: it starts outside its program's reach or its
+  // value fails the check.
+  const swap = (match: unknown[], inside: boolean): string | undefined => {
     const found = match.slice(0, groups + 1).map((g) => (typeof g === "string" ? g : ""));
-    if (at < from || (value && !value(found[groups]))) return undefined;
+    if (!inside || (value && !value(found[groups]))) return undefined;
     return replacement.replace(/\\(\d)/g, (_, n: string) => found[Number(n)] ?? "");
   };
 
   const apply = (text: string): string => {
-    const from = start(text);
-    if (from === Infinity) return text;
-    return text.replace(regex, (...args: unknown[]) => swap(args, Number(args[groups + 1]), from) ?? String(args[0]));
+    const inside = scope(text, 0, false);
+    if (!inside) return text;
+    return text.replace(regex, (...args: unknown[]) => swap(args, inside(Number(args[groups + 1]))) ?? String(args[0]));
   };
 
   const pass = (): Pass => {
     let buf = ""; // the input not passed on yet
     let back = ""; // the last characters passed on, for a lookbehind at the start of buf
-    let seen = !after; // the program `after` names has come
+    let seen = !after; // the program the check names has come (with `command`: and its command goes on into buf)
     let drop: RegExp | undefined; // the rest of a match that filled its window goes, up to this
 
     // One window from the start of buf: what it passes on.
@@ -138,8 +169,8 @@ function compile(block: Map<string, string>, pattern: string): Rule {
       }
       const text = back + buf.slice(0, WINDOW);
       const lo = back.length;
-      let from = seen ? 0 : start(text);
-      seen ||= from !== Infinity;
+      const inside = scope(text, lo, seen);
+      if (!command) seen ||= inside !== undefined;
       let out = "";
       let done = lo;
       let commit = end ? text.length : text.length - SCAN;
@@ -152,7 +183,7 @@ function compile(block: Map<string, string>, pattern: string): Rule {
           commit = at; // it may go on past the window: the next window starts with it
           break;
         }
-        const swapped = swap(m, at, from);
+        const swapped = swap(m, inside?.(at) ?? false);
         out += text.slice(done, at) + (swapped ?? m[0]);
         done = to;
         if (to === text.length && !end) {
@@ -165,6 +196,7 @@ function compile(block: Map<string, string>, pattern: string): Rule {
       }
       commit = Math.max(commit, done);
       if (commit > done && pair(text, commit - 1)) commit--;
+      if (command) seen = inside?.(commit) ?? false;
       back = fresh ? "" : text.slice(Math.max(0, commit - BACK), commit);
       buf = buf.slice(commit - lo);
       return out + text.slice(done, commit);

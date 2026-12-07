@@ -175,6 +175,11 @@ describe("long text", () => {
     for (const text of COMMAND_PLAIN) expect(noNet(`${words(3 * SCAN)}${text}`)).toBe(`${words(3 * SCAN)}${text}`);
   });
 
+  test("a flag is read with the program of its own command, however far into a text", () => {
+    const text = `podman login quay.io\n${words(3 * SCAN)}\ndiff -p parser-v2.ts parser-v3.ts\n`;
+    expect([noNet(text), streamed(text, false, 3)]).toEqual([text, text]);
+  });
+
   test("a private key longer than a window goes whole, and the text after it stays", () => {
     const body = Array.from({ length: 400 }, (_, i) => `b3BlbnNzaC1rZXktdjEAAAAA${i}`).join("\n");
     const text = `${words(5000)}-----BEGIN OPENSSH PRIVATE KEY-----\n${body}\n-----END OPENSSH PRIVATE KEY-----\nafter the key`;
