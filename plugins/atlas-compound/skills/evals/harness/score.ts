@@ -658,12 +658,12 @@ export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[
 }
 
 // [plugin folder, checkout] the summary goes to: the checkout the run measured, when the config
-// names it and its catalog lists the plugin. Null otherwise.
-function summarySource(manifest: Data): [string, string] | null {
+// names it, or why there is none when its catalog does not list the plugin. Null for any other run.
+function summarySource(manifest: Data): [string, string] | string | null {
   const checkout = String(manifest.checkout ?? "");
   if (!checkout || !repos().some((r) => real(r) === real(checkout))) return null;
   const folder = catalog(checkout).get(manifest.plugin);
-  return folder ? [folder, checkout] : null;
+  return folder ? [folder, checkout] : "not written: the main checkout does not list the plugin";
 }
 
 type Hit = { rule: string; why: string; where: string };
@@ -688,6 +688,7 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
   try {
     const source = summarySource(manifest);
     if (!source) return null;
+    if (typeof source === "string") return [source, source];
     if (!manifest.complete) return ["not written: the run is not complete", "not written: the run is not complete"];
     const [folder, checkout] = source;
     const data = summary(manifest, spec, rows, failed, comparisons, checks);

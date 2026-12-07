@@ -30,7 +30,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `suite` | The name. It ends the run id and labels every row. Default: the file's name |
 | `scorer` | Required: `retrieval` or `content` |
 | `as_of` | The date you last checked the gold answers, `YYYY-MM-DD`. A case can carry its own |
-| `note` | Free text for whoever maintains the file |
+| `note` | Free text for maintainers |
 | `prompt_prefix`, `prompt_suffix` | Text put before and after every prompt, with nothing else added: say here where the notes are (`" My notes are in {workspace}."`) or how the plugin is addressed |
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
@@ -43,7 +43,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | --- | --- |
 | `id` | Required and unique: letters, digits, dots, dashes, underscores. Part of every file name |
 | `prompt` | Required. What the user would type |
-| `kind` | A label for the report's tables: `trigger`, `no-trigger`, `recency`, whatever splits your cases usefully |
+| `kind` | A label for the report's tables: `trigger`, `no-trigger`, `recency`, whatever splits your cases |
 | `split` | `dev` (the default) or `held-out`. `--split` runs one |
 | `expect` | What the scorer checks |
 | `files` | Path → text, written into the trial's fresh working folder before the agent starts. Paths stay inside it |
@@ -52,7 +52,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `facts` | What the blind judges need to tell two answers apart |
 | `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`) and keeps its id in the repository summary. A run with any case not marked `false` must name its agents with `--agents` |
 
-Escape a backslash twice in a JSON regular expression: `"v2\\.1\\.4"`.
+Patterns are JavaScript regular expressions, case ignored. Escape a backslash twice in JSON: `"v2\\.1\\.4"`.
 
 ## The `content` scorer
 
@@ -60,7 +60,7 @@ For what a skill, a command or other plugin content makes the agent do. A trial 
 
 | `expect` key | Passes when |
 | --- | --- |
-| `answer_matches` | Every regular expression matches the final answer, case ignored |
+| `answer_matches` | Every pattern matches the final answer |
 | `answer_excludes` | None matches |
 | `skill_loaded` | Each named skill was loaded: a Skill tool call with that name (alone or after `plugin:`), or a successful read of `<skill>/SKILL.md` (a read tool, or a command that prints it such as `cat` or `sed`). Listing, testing for or searching the file is no load |
 | `skill_not_loaded` | None of the named skills was loaded |
@@ -85,8 +85,8 @@ For a plugin that looks things up in a folder of notes. It needs `--workspace`, 
 | --- | --- |
 | `must_find` | Required, not empty. The notes that hold the answer, each an equal share of the citation score |
 | `may_find` | Notes that are fair to open, not counted as waste |
-| `current_fact` | A regular expression for the answer that is right today. Without it, the case has no latest score |
-| `stale_facts` | Regular expressions for answers that used to be right |
+| `current_fact` | A pattern for the answer that is right today. Without it, the case has no latest score |
+| `stale_facts` | Patterns for answers that used to be right |
 | `superseded` | Older notes. Opening one without opening a required note raises the superseded-only flag |
 
 Write paths relative to the workspace, with or without `.md`, and end a folder with `/` to accept any note below it. The scorer looks for each path in the answer and in the tool calls, so prefer distinctive paths. A trial passes when every `must_find` note is cited in the final answer and the answer states the `current_fact`, when the case has one.
@@ -116,4 +116,4 @@ Real cases stay in the folder `ATLAS_COMPOUND_CASES` names (the `setup` skill wr
 2. Add the module to `SCORERS` in `{SKILL_DIR}/harness/scorers/index.ts`.
 3. Add tests, each rule passing and failing (`bun test`).
 
-A scorer may also define `validate(case)`, which throws on a case it cannot grade so the suite is refused before any trial, `rank(metrics)` for trial pairs, `COLUMNS` for the report's tables and `flags(metrics)` for its flags table. Metrics that are maps become one column per key in `derived/trials.jsonl`.
+A scorer may also define `validate(case)` and `needs(context)`, which throw on a case it cannot grade or a run that lacks what it needs, before any trial, `rank(metrics)` for trial pairs, `COLUMNS` for the report's tables and `flags(metrics)` for its flags table. Metrics that are maps become one column per key in `derived/trials.jsonl`.
