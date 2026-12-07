@@ -13,9 +13,8 @@ import {
   artifact, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, now, parse, publicId, TERMINAL, writeJson,
   writeJsonl, writeText,
 } from "./agents.ts";
-import { Stop } from "./child.ts";
-import { cell, fixed, general, percent } from "./format.ts";
-import { med, pct, type Scorer } from "./scorers/common.ts";
+import { exited, Stop, supervised } from "./child.ts";
+import { cell, general, med, pct, percent, type Scorer } from "./scorers/common.ts";
 import { get, rank } from "./scorers/index.ts";
 import { loadSuite, ready, type Suite } from "./suite.ts";
 import { inventory } from "./versions.ts";
@@ -28,17 +27,13 @@ type Key = [agent: string, version: string, testCase: string, rep: number];
 type Gate = [name: string, ok: boolean, detail: string];
 type Shares = Record<string, Record<string, number>>;
 
-// Set by SIGINT, SIGTERM or SIGHUP while the judges run: the judge that is running ends, and its work
-// area goes with it.
+// Set by SIGINT, SIGTERM or SIGHUP while the judges run: the running judge ends, its work area goes.
 const STOP = new Stop();
-
-class Interrupted extends Error {}
 
 const has = (object: unknown, key: string): boolean => isObject(object) && Object.hasOwn(object, key);
 const names = (value: unknown): string[] => (isObject(value) ? Object.keys(value) : []);
 const keyOf = (key: unknown[]): string => JSON.stringify(key);
 const sum = (values: number[]): number => values.reduce((total, x) => total + x, 0);
-const filled = (value: unknown): boolean => isObject(value) && Object.keys(value).length > 0;
 
 // Lists of strings and numbers, element by element.
 function compare(a: unknown[], b: unknown[]): number {
@@ -52,8 +47,8 @@ function compare(a: unknown[], b: unknown[]): number {
 
 const real = (path: string): string => (existsSync(path) ? realpathSync(path) : resolve(path));
 
-// The results of the planned trials, and of no other. A record is parsed again from its stream, which
-// parse() saves with credentials redacted, when it is missing or with --reparse.
+// The results of the planned trials. A record is parsed again (redacted) from its stream when it is
+// missing or with --reparse.
 export function readRuns(out: string, spec: Suite, workspace: string | null, plan: Key[], reparse = false): [Data[], Data[]] {
   const module = get(spec.scorer);
   const cases = new Map<string, Data>(spec.cases.map((c: Data) => [c.id, c]));
@@ -64,7 +59,7 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
     const path = artifact(base, ".meta.json");
     if (!existsSync(path)) continue;
     const meta = loadJson(path);
-    if (!TERMINAL.includes(meta.status)) continue; // pending, like a trial with no marker: never a result
+    if (!TERMINAL.includes(meta.status)) continue; // pending: never a result
     const rec = artifact(base, ".record.json");
     if ((reparse || !existsSync(rec)) && existsSync(artifact(base, ".jsonl"))) {
       writeJson(rec, parse(meta.agent, artifact(base, ".jsonl"), artifact(base, ".times")));
@@ -76,8 +71,7 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
     const testCase = cases.get(meta.case);
     if (!testCase) throw new Error(`${name}.meta.json names a case that is not in the cases file: ${meta.case}`);
     const proof = evidence(base);
-    if (proof === null) {
-      // Marked ok, but no finished session or no file listing: shown, never counted as a result.
+    if (proof === null) { // marked ok, but no finished session or no file listing: shown, never counted
       failed.push({ ...meta, status: "error", reason: "evidence", synthetic: true });
       continue;
     }
@@ -189,73 +183,70 @@ export function table(headers: unknown[], rows: Iterable<unknown[]>): string[] {
 }
 
 function aggregate(group: Data[], module: Scorer): unknown[] {
-  const usage = group.map((m) => m.usage).filter(filled);
+  const usage = group.map((m) => m.usage).filter((u) => isObject(u) && Object.keys(u).length);
   const tokens = ["input_tokens", "output_tokens"].map((k) => sum(usage.map((u) => u[k] ?? 0)));
   const costs = group.map((m) => m.cost_usd).filter((c) => typeof c === "number");
   return [group.length, pct(group.map((m) => m.passed)), ...module.COLUMNS.map(([, fn]) => fn(group)),
     med(group.map((m) => m.secs)), med(group.map((m) => m.calls)),
-    costs.length ? `$${fixed(sum(costs), 2)}` : "-", usage.length ? [...tokens, tokens[0] + tokens[1]].join(" / ") : "-"];
+    costs.length ? `$${sum(costs).toFixed(2)}` : "-", usage.length ? [...tokens, tokens[0] + tokens[1]].join(" / ") : "-"];
 }
 
 // Whether the run reached its end-of-run check of the cases file and the versions.
 const ended = (manifest: Data): boolean => Array.isArray(manifest.versions_changed) && Boolean(manifest.cases_sha256_end);
 
+// The results that stand (a trial marked ok with no evidence does not), and the planned trials without one.
+function standing(manifest: Data, all: Data[]): [Data[], Key[]] {
+  const stand = all.filter((m) => !m.synthetic);
+  const have = new Set(stand.map((m) => keyOf([m.agent, m.version, m.case, m.rep])));
+  return [stand, planned(manifest).filter((k) => !have.has(keyOf(k)))];
+}
+
 // What has to hold before a number is believed. One that fails rules Better and Worse out.
 export function gates(manifest: Data, rows: Data[], failed: Data[], agent: string, pair: string[], casesSha: string): Gate[] {
   const smoke = manifest.smoke ?? null;
   const bad = pair.map((v) => `${agent}/${v}`).filter((k) => (has(smoke, k) ? smoke[k] : null) !== "ok");
-  const all = [...rows, ...failed];
-  const mine = all.filter((m) => m.agent === agent && pair.includes(m.version));
-  const broken = new Map<string, number>();
-  for (const m of mine) if (m.status !== "ok") broken.set(m.status, (broken.get(m.status) ?? 0) + 1);
-  const leaked = mine.filter((m) => m.isolated === false);
+  const mine = [...rows, ...failed].filter((m) => m.agent === agent && pair.includes(m.version));
+  const broken: Record<string, number> = {};
+  for (const m of mine) if (m.status !== "ok") broken[m.status] = (broken[m.status] ?? 0) + 1;
+  const leaked = mine.filter((m) => m.isolated === false).length;
   const copies: Data[] = manifest.user_skill_copies ?? [];
   const confirmed = mine.filter((m) => m.isolated === true).length;
   const hashes = new Set([manifest.cases_sha256 ?? null, manifest.cases_sha256_end ?? null, casesSha]);
-  const models = new Set(mine.filter((m) => m.status === "ok" && m.model).map((m) => m.model));
-  const machines = new Set(mine.filter((m) => m.machine).map((m) => m.machine));
-  const have = new Set(all.filter((m) => !m.synthetic).map((m) => keyOf([m.agent, m.version, m.case, m.rep])));
-  const plan = planned(manifest);
-  const missing = plan.filter((k) => !have.has(keyOf(k)));
+  const models = new Set(mine.filter((m) => m.status === "ok" && m.model).map((m) => m.model)).size;
+  const machines = new Set(mine.filter((m) => m.machine).map((m) => m.machine)).size;
+  const [stand, missing] = standing(manifest, [...rows, ...failed]);
   const unended = "the run did not reach its end-of-run check: resume it";
   const changed = manifest.versions_changed;
-  const failures = sum([...broken.values()]);
+  const failures = Object.keys(broken).sort();
   return [
     ["Smoke checks", smoke !== null && !bad.length,
       smoke === null ? "not run (--skip-smoke)" : bad.length ? "failed: " + bad.join(", ") : "passed for " + pair.join(", ")],
-    ["Plugin loaded from the version under test", !leaked.length && !copies.length,
+    ["Plugin loaded from the version under test", !leaked && !copies.length,
       copies.length ? copies.map((c) => `${c.folder} holds a copy of ${c.skills.join(", ")}, which loads in every arm`).join("; ")
-        : leaked.length ? `${leaked.length} trials loaded another copy`
+        : leaked ? `${leaked} trials loaded another copy`
           : confirmed ? `${confirmed} of ${mine.length} trials confirmed by the CLI's own plugin list`
             : "the CLI does not report it: the smoke check is the evidence"],
-    ["Infra failures", !broken.size,
-      broken.size ? `${failures} of ${mine.length} trials failed and are excluded from their pairs (`
-        + [...broken].sort(([x], [y]) => compare([x], [y])).map(([k, n]) => `${k} ${n}`).join(", ") + ")"
-        : `none in ${mine.length} trials`],
+    ["Infra failures", !failures.length, failures.length ? `${sum(Object.values(broken))} of ${mine.length} trials failed and are `
+      + `excluded from their pairs (${failures.map((k) => `${k} ${broken[k]}`).join(", ")})` : `none in ${mine.length} trials`],
     ["Cases file unchanged", hashes.size === 1, hashes.size === 1 ? "same hash at the start, at the end and now"
       : !ended(manifest) ? unended : "the file changed after the run started"],
     ["Versions unchanged", Array.isArray(changed) && !changed.length,
       !Array.isArray(changed) ? unended
         : changed.length ? "changed during the run: " + changed.join(", ") : "every copy of a version has the hash it started with"],
-    ["One model and one machine", models.size <= 1 && machines.size <= 1,
-      models.size > 1 || machines.size > 1 ? `${models.size} models and ${machines.size} machines in these trials: one experiment has one of each`
-        : "every trial ran on the same model and the same machine"],
+    ["One model and one machine", models <= 1 && machines <= 1, models > 1 || machines > 1
+      ? `${models} models and ${machines} machines in these trials: one experiment has one of each` : "every trial ran on the same model and the same machine"],
     ["Every planned trial has a result", !missing.length, missing.length ? `${missing.length} missing`
-      : `${have.size} results for ${plan.length} planned trials`],
+      : `${stand.length} results for ${planned(manifest).length} planned trials`],
   ];
 }
 
-// The run's versions in the order it was given them, as they first appear in its plan. The keys of
-// `versions` alone do not keep it: a JavaScript object puts a name like `2` first.
+// The run's versions in the order its plan first names them (an object's keys put a name like `2` first).
 export function versionNames(manifest: Data): string[] {
-  const order = [...planned(manifest).map((key) => key[1]), ...names(manifest.versions)];
-  return [...new Set(order)].filter((name) => has(manifest.versions, name));
+  return [...new Set([...planned(manifest).map((key) => key[1]), ...names(manifest.versions)])].filter((name) => has(manifest.versions, name));
 }
 
 // The trials the run fixed before it started.
-export function planned(manifest: Data): Key[] {
-  return (manifest.plan ?? []).map((key: Key) => [...key]);
-}
+export const planned = (manifest: Data): Key[] => manifest.plan ?? [];
 
 export function describe(name: string, version: Data): string {
   const { kind, commit, ref, id, plugin_version: release, dirty } = version;
@@ -265,9 +256,7 @@ export function describe(name: string, version: Data): string {
   return `${name}${commit ? ` \`${head(String(commit), 12)}\`` : ""} (${what})`;
 }
 
-function combinations<T>(items: T[]): [T, T][] {
-  return items.flatMap((x, i) => items.slice(i + 1).map((y): [T, T] => [x, y]));
-}
+const combinations = <T>(items: T[]): [T, T][] => items.flatMap((x, i) => items.slice(i + 1).map((y): [T, T] => [x, y]));
 
 function report(manifest: Data, spec: Suite, rows: Data[], failed: Data[], smoke: Data[], comparisons: Data[]): string[] {
   const module = get(spec.scorer);
@@ -374,30 +363,23 @@ export function judgePrompt(pair: Data[], testCase: Data, manifest: Data): strin
     + '(each "A", "B" or "tie"), answer_scores ({"A":0-10,"B":0-10}) and reason (<=60 words).\n' + data;
 }
 
-// One judge, with nothing but the evidence in its prompt: Codex read-only, with no session, config or
-// rule file; Claude Code in safe mode, with no tool and no session. Both run with judgeEnv (agents.ts).
-export function judgeCommand(judge: string, prompt: string, output: string, settings: string): string[] {
-  if (judge === "codex") {
-    return ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", output, prompt];
-  }
-  return ["claude", "-p", prompt, "--model", "sonnet", "--safe-mode", "--output-format", "json", "--tools", "", "--strict-mcp-config",
-    "--settings", settings, "--no-session-persistence"];
-}
-
-// One vote, from an empty folder in the scoring's work area. The judge runs like a trial's agent, in
-// a process group that ends with its vote.
+// One vote, from an empty folder in the scoring's work area, in a process group that ends with it.
+// Nothing but the evidence in the prompt: Codex read-only, with no session, config or rule file;
+// Claude Code in safe mode, with no tool and no session. Both run with judgeEnv (agents.ts).
 async function judgeVote(judge: string, prompt: string, env: Record<string, string>, settings: string, work: string): Promise<any> {
-  const harness = await import("./run.ts");
-  if (STOP.isSet) throw new Interrupted("interrupted"); // no judge starts once the scoring is stopped
+  if (STOP.isSet) throw new Error("interrupted"); // no judge starts once the scoring is stopped
   const scratch = mkdtempSync(join(work, "judge-"));
   try {
     const output = join(scratch, "answer");
-    const argv = judgeCommand(judge, prompt, output, settings);
+    const argv = judge === "codex"
+      ? ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", output, prompt]
+      : ["claude", "-p", prompt, "--model", "sonnet", "--safe-mode", "--output-format", "json", "--tools", "", "--strict-mcp-config",
+        "--settings", settings, "--no-session-persistence"];
     const childEnv = judge === "codex" ? { ...env, CODEX_HOME: join(work, "codexhome-judge") } : env;
     const stdout = openSync(join(scratch, "stdout"), "w");
-    const code = await harness.supervised(argv, { cwd: scratch, env: childEnv, stdio: ["ignore", stdout, "inherit"] }, async (proc) => {
-      const code = await Promise.race([harness.exited(proc), STOP.signal.then(() => null)]); // a stop ends the wait
-      if (code === null) throw new Interrupted("interrupted");
+    const code = await supervised(argv, { cwd: scratch, env: childEnv, stdio: ["ignore", stdout, "inherit"] }, async (proc) => {
+      const code = await Promise.race([exited(proc), STOP.signal.then(() => null)]); // a stop ends the wait
+      if (code === null) throw new Error("interrupted");
       return code;
     }).finally(() => closeSync(stdout));
     if (code) throw new Error(`${argv[0]} exited with ${code}`); // never the argv: it holds the prompt
@@ -471,9 +453,9 @@ async function judges(out: string, manifest: Data, cases: Map<string, Data>, row
             const result = loadJson(path);
             for (const field of FIELDS) bump(`${name} ${field} ${result[`${field}_winner`]}`);
           } catch (error) {
-            if (error instanceof Interrupted || STOP.isSet) throw error;
-            // Never print the error's text: a failed command's text holds the prompt (private text).
-            process.stderr.write(`Judge ${name} failed for ${path}: ${errorText(error)[0]}\n`);
+            if (STOP.isSet) throw error;
+            // Never the error's text: a failed command's text holds the prompt (private text).
+            process.stderr.write(`Judge ${name} failed for ${path}: ${error instanceof Error ? error.constructor.name : typeof error}\n`);
             bump(name);
           }
         }
@@ -559,46 +541,29 @@ function publicNames(manifest: Data, spec: Suite): [Map<string, string>, unknown
 export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Data {
   const module = get(spec.scorer);
   const [caseNames, suite, runId] = publicNames(manifest, spec);
-  const name = (testCase: string) => {
-    if (!caseNames.has(testCase)) caseNames.set(testCase, `#${caseNames.size + 1}`);
-    return caseNames.get(testCase) ?? testCase;
-  };
+  const name = (testCase: string) => caseNames.get(testCase) ?? "#"; // a scored case is always in the file
+  const map = (tree: Data, fn: (value: any, key: string) => unknown): Data => Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, fn(v, k)]));
   // {name: {agent: {version: metrics[]}}} and {agent: {version: metrics[]}}, then the numbers of each list.
   const byCase: Data = {};
   const byVersion: Data = {};
-  const group = (tree: Data, keys: string[]): Data[] => {
-    let node = tree;
-    for (const key of keys.slice(0, -1)) node = node[key] ??= {};
-    return (node[keys[keys.length - 1]] ??= []);
-  };
-  const errors = new Map<string, number>();
-  for (const r of rows) {
-    group(byCase, [name(r.case), r.agent, r.version]).push(r.metrics);
-    group(byVersion, [r.agent, r.version]).push(r.metrics);
-  }
-  for (const r of failed) {
-    group(byVersion, [r.agent, r.version]);
-    errors.set(keyOf([r.agent, r.version]), (errors.get(keyOf([r.agent, r.version])) ?? 0) + 1);
-  }
-  for (const [agent, version] of planned(manifest)) group(byVersion, [agent, version]);
-  const each = (tree: Data, depth: number, fn: (group: Data[], key: string[]) => Data, path: string[] = []): Data =>
-    Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, depth > 1 ? each(v, depth - 1, fn, [...path, k]) : fn(v, [...path, k])]));
+  for (const r of rows) (((byCase[name(r.case)] ??= {})[r.agent] ??= {})[r.version] ??= []).push(r.metrics);
+  for (const [agent, version] of [...rows, ...failed].map((r) => [r.agent, r.version]).concat(planned(manifest))) (byVersion[agent] ??= {})[version] ??= [];
+  for (const r of rows) byVersion[r.agent][r.version].push(r.metrics);
   const round = (x: number) => Number(x.toFixed(4));
-  const passed = (group: Data[]) => group.filter((m) => Boolean(m.passed)).length;
-  const rate = (group: Data[]) => (group.length ? round(passed(group) / group.length) : null);
-  const cases = each(byCase, 3, (group) => ({
-    trials: group.length, passed: passed(group), pass_rate: rate(group),
-    scores: Object.fromEntries(module.COLUMNS.map(([title, fn]) => [title, fn(group)])),
-  }));
-  const totals = each(byVersion, 2, (group, key) => {
+  const counted = (group: Data[]) => {
+    const passed = group.filter((m) => Boolean(m.passed)).length;
+    return { trials: group.length, passed, pass_rate: group.length ? round(passed / group.length) : null };
+  };
+  const cases = map(byCase, (agents) => map(agents, (versions) => map(versions, (group: Data[]) => ({
+    ...counted(group), scores: Object.fromEntries(module.COLUMNS.map(([title, fn]) => [title, fn(group)])),
+  }))));
+  const totals = map(byVersion, (versions, agent) => map(versions, (group: Data[], version) => {
     const costs = group.map((m) => m.cost_usd).filter((c) => typeof c === "number");
-    const usage = group.map((m) => m.usage || {});
     return {
-      trials: group.length, passed: passed(group), pass_rate: rate(group), errors: errors.get(keyOf(key)) ?? 0,
-      cost_usd: costs.length ? round(sum(costs)) : null,
-      input_tokens: sum(usage.map((u) => u.input_tokens ?? 0)), output_tokens: sum(usage.map((u) => u.output_tokens ?? 0)),
+      ...counted(group), errors: failed.filter((r) => r.agent === agent && r.version === version).length, cost_usd: costs.length ? round(sum(costs)) : null,
+      input_tokens: sum(group.map((m) => m.usage?.input_tokens ?? 0)), output_tokens: sum(group.map((m) => m.usage?.output_tokens ?? 0)),
     };
-  });
+  }));
   const versions = Object.fromEntries(versionNames(manifest).map((n) => {
     const v: Data = manifest.versions[n];
     return [n, Object.fromEntries(VERSION_KEYS.filter((k) => v[k] !== null && v[k] !== undefined).map((k) => [k, v[k]]))];
@@ -629,25 +594,19 @@ function summarySource(manifest: Data): [string, string] | string | null {
 type Hit = { rule: string; why: string; where: string };
 
 const hits = (found: Hit[]) => found.map((h) => `${h.rule} (${h.why}) at ${h.where}`).join("; ");
-
-// [the kind of an error, its message].
-function errorText(error: unknown): [string, string] {
-  return error instanceof Error ? [error.constructor.name, error.message] : [typeof error, String(error)];
-}
+const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 // Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the checkout, after
 // the feedback scrub and the redaction rules pass every string and the file name; a hit, or a check
 // that cannot run, writes nothing. Returns [the report's line, the manifest's value], or null.
 // Nothing here stops the report: a failure is a NOT WRITTEN line that quotes no blocked text.
 async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Promise<[string, string] | null> {
-  let target: string;
-  let shown: string;
-  let review: Hit[];
+  const both = (note: string): [string, string] => [note, note];
   try {
     const source = summarySource(manifest);
     if (!source) return null;
-    if (typeof source === "string") return [source, source];
-    if (!manifest.complete) return ["not written: the run is not complete", "not written: the run is not complete"];
+    if (typeof source === "string") return both(source);
+    if (!manifest.complete) return both("not written: the run is not complete");
     const [folder, checkout] = source;
     const data = summary(manifest, spec, rows, failed, comparisons, checks);
     const { scrub } = await import("../../feedback/tools/feedback.ts");
@@ -664,22 +623,16 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
     for (const [where, value] of [...values.map((v) => ["a value", v]), ["the file name", file]]) {
       if (redact(value, false) !== value) blocked.push({ rule: "secret", why: "a credential the redaction rules find", where });
     }
-    if (blocked.length) {
-      const note = "NOT WRITTEN: the feedback scrub blocks it: " + hits(blocked);
-      return [note, note];
-    }
+    if (blocked.length) return both("NOT WRITTEN: the feedback scrub blocks it: " + hits(blocked));
     const results = join(folder, ".compound", "evals", "results");
     mkdirSync(results, { recursive: true });
-    target = join(results, file);
+    const target = join(results, file);
     writeFileSync(target, text);
-    shown = relative(real(checkout), real(target));
-    review = found.review;
+    const note = `${relative(real(checkout), real(target))} in the checkout (no transcript, case text or path: commit it with the change; nothing commits it for you)`;
+    return [note + (found.review.length ? "; check these first: " + hits(found.review) : ""), target];
   } catch (error) { // a scrub list that cannot be read, a full disk: the report and the manifest come first
-    const note = `NOT WRITTEN: ${errorText(error).join(": ")}`;
-    return [note, note];
+    return both(`NOT WRITTEN: ${message(error)}`);
   }
-  const note = `${shown} in the checkout (no transcript, case text or path: commit it with the change; nothing commits it for you)`;
-  return [note + (review.length ? "; check these first: " + hits(review) : ""), target];
 }
 
 export type FinishOptions = Partial<Record<"cases" | "workspace" | "baseline" | "primary" | "extraReport", string | null>>
@@ -710,8 +663,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   const casesPath = options.cases || manifest.cases_path;
   const spec = loadSuite(casesPath); // read once: the hash below is of the bytes the graders come from
   const casesSha: string = spec.sha256;
-  if (manifest.cases_sha256 && casesSha !== manifest.cases_sha256) {
-    // Before a run is read, a row is written or a judge is asked: changed graders grade nothing.
+  if (manifest.cases_sha256 && casesSha !== manifest.cases_sha256) { // changed graders grade nothing
     throw new Error(`${casesPath} is not the cases file this run was planned with (its hash differs): score with `
       + "that file, or start a fresh run");
   }
@@ -727,7 +679,8 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   ready(spec, workspace); // a scorer that lacks what it needs stops before a row is written
   const [rows, failed] = readRuns(out, spec, workspace, planned(manifest), options.reparse ?? false);
   const smokeFolder = join(out, "raw", "smoke");
-  const smoke = (existsSync(smokeFolder) ? readdirSync(smokeFolder) : []).filter((n) => n.endsWith(".meta.json")).sort().map((name) => loadJson(join(smokeFolder, name))).filter((m) => m.status !== "ok");
+  const smoke = (existsSync(smokeFolder) ? readdirSync(smokeFolder) : []).filter((n) => n.endsWith(".meta.json")).sort()
+    .map((name) => loadJson(join(smokeFolder, name))).filter((m) => m.status !== "ok");
   const regression = spec.cases.filter((c: Data) => c.regression).map((c: Data) => c.id);
   const comparisons: Data[] = [];
   const checks = new Map<string, Gate[]>();
@@ -744,24 +697,19 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
       comparisons.push(cmp);
     }
   }
-  if (versions.length === 1) {
-    // Nothing to compare: the one version's gates still say whether its trials can be believed.
-    checks.set(manifest.baseline, gates(manifest, rows, failed, manifest.primary, [manifest.baseline], casesSha));
-  }
+  // Nothing to compare: the one version's gates still say whether its trials can be believed.
+  if (versions.length === 1) checks.set(manifest.baseline, gates(manifest, rows, failed, manifest.primary, [manifest.baseline], casesSha));
   const written = derived(out, manifest, spec, rows, failed, comparisons);
   const lines = report(manifest, spec, rows, failed, smoke, comparisons);
   if (options.judge) lines.push(...(await judges(out, manifest, shared(spec), rows)));
-  const standing = [...rows, ...failed].filter((m) => !m.synthetic);
-  const have = new Set(standing.map((m) => keyOf([m.agent, m.version, m.case, m.rep])));
-  // Complete: every planned trial has a result and the run reached its end-of-run check.
-  const done = ended(manifest) && planned(manifest).every((k) => have.has(keyOf(k)));
+  const [stand, missing] = standing(manifest, [...rows, ...failed]);
+  const done = ended(manifest) && !missing.length; // every planned trial has a result, and the run reached its end
   const status = done ? "complete" : ["running", "interrupted"].includes(manifest.status) ? manifest.status : "failed";
-  // Counted from the results that stand, never from what the run once recorded.
-  const counts = new Map<string, number>();
-  for (const m of standing) counts.set(m.status, (counts.get(m.status) ?? 0) + 1);
+  const counts: Record<string, number> = {}; // from the results that stand, never from what the run once recorded
+  for (const m of stand) counts[m.status] = (counts[m.status] ?? 0) + 1;
   const fields: Data = {
     scored: now(), public_id: manifest.public_id || publicId(manifest.started), baseline: manifest.baseline, primary: manifest.primary,
-    status, complete: done, counts: Object.fromEntries(counts), derived_rows: written,
+    status, complete: done, counts, derived_rows: written,
     ended: manifest.ended || (status !== "running" ? now() : null),
     verdicts: comparisons.filter((c) => c.agent === manifest.primary).map((c) => ({
       agent: c.agent, baseline: c.baseline, version: c.version, label: c.label, reason: c.reason, wins: c.wins, losses: c.losses,
@@ -778,9 +726,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   const markdown = lines.join("\n");
   writeText(join(out, "report.md"), markdown);
   if (options.extraReport) writeFileSync(options.extraReport, markdown, { flag: "wx" }); // never an existing file, even one made meanwhile
-  const current = loadJson(join(out, "manifest.json"));
-  Object.assign(current, fields);
-  writeJson(join(out, "manifest.json"), current);
+  writeJson(join(out, "manifest.json"), { ...loadJson(join(out, "manifest.json")), ...fields });
   return markdown;
 }
 
@@ -819,7 +765,7 @@ if (import.meta.main) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error) => {
-      process.stderr.write(`Scoring stopped: ${error instanceof Interrupted || STOP.isSet ? "interrupted" : errorText(error)[1]}\n`);
+      process.stderr.write(`Scoring stopped: ${STOP.isSet ? "interrupted" : message(error)}\n`);
       process.exit(1);
     },
   );

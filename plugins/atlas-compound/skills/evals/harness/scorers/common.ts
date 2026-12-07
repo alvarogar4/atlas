@@ -1,7 +1,11 @@
 // What every scorer shares: the shape of a scorer (reference/cases.md, "Add a scorer", says what each
 // part does) and the numbers each one reports. Only `passed` decides. Everything else is reported.
 import { type Data } from "../agents.ts";
-import { general, percent } from "../format.ts";
+
+// Numbers and values as the reports print them: at most `precision` significant digits, "-" for no value.
+export const percent = (value: number, decimals: number): string => `${(value * 100).toFixed(decimals)}%`;
+export const general = (value: number, precision = 6): string => String(Number(value.toPrecision(precision)));
+export const cell = (value: unknown): string => (value === null || value === undefined ? "-" : String(value));
 
 // A grader's pattern as it runs: a JavaScript regular expression, case ignored. One that does not
 // compile names its case and key.

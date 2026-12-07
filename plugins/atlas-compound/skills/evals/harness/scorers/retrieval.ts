@@ -3,19 +3,17 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { type Call, classify, type Data, isObject, READ_TOOLS } from "../agents.ts";
 import { shlexSplit } from "../shlex.ts";
-import { type Column, type Context, med, type Metrics, pct, regex } from "./common.ts";
+import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
 const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
 
 export function normalize(text: string, workspace: string): string {
   return text.replaceAll(workspace.replace(/\/+$/, "") + "/", "").replace(/\.md(?![\p{L}\p{N}_])/gu, "");
 }
 
 export function matches(path: string, text: string): boolean {
-  if (path.endsWith("/")) return new RegExp(escape(path) + String.raw`[^\s/)"'\]}]`).test(text);
+  if (path.endsWith("/")) return new RegExp(path.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&") + String.raw`[^\s/)"'\]}]`).test(text);
   return text.includes(path);
 }
 
@@ -78,16 +76,15 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   const citations = normalize(answer, workspace);
   const seen = new Set<string>();
   const waste = new Set<string>();
-  const kinds: Record<string, number> = {};
   const searches: string[] = [];
   let first: [number | null, number | null] = [null, null];
   let opened: [number | null, number | null] = [null, null];
   let n = 0;
   let openedOld = false;
   const calls: Call[] = record.calls;
-  for (const call of calls) {
-    const kind = classify(call);
-    kinds[kind] = (kinds[kind] ?? 0) + 1;
+  const kinds = calls.map(classify);
+  for (const [i, call] of calls.entries()) {
+    const kind = kinds[i];
     const input = normalize(call.input, workspace);
     const text = input + "\n" + normalize(call.output, workspace);
     const hits = must.filter((p) => matches(p, text));
@@ -117,10 +114,9 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   return {
     found: must.filter((p) => matches(p, citations)).length / must.length, surfaced: seen.size / must.length,
     latest, stale_only: Boolean(stale && !latest), superseded_only: openedOld && opened[0] === null,
-    calls: n, secs: meta.secs, calls_to_relevant: first[0], secs_to_relevant: first[1],
-    opened_calls: opened[0], opened_secs: opened[1], waste: waste.size, wasted_notes: [...waste].sort(),
-    first_search: searches[0] ?? null, counts: kinds, research: Math.max(0, searches.length - 1),
-    cost_usd: record.cost_usd, usage: record.usage,
+    calls_to_relevant: first[0], secs_to_relevant: first[1], opened_calls: opened[0], opened_secs: opened[1],
+    waste: waste.size, wasted_notes: [...waste].sort(), first_search: searches[0] ?? null, research: Math.max(0, searches.length - 1),
+    ...steps(record, meta, kinds),
   };
 }
 
@@ -133,8 +129,7 @@ export function score(record: Data, meta: Data, testCase: Data, context: Context
 }
 
 export function rank(m: Data): number[] {
-  const secs = m.secs_to_relevant;
-  return [m.found, m.latest || 0, secs !== null && secs !== undefined ? -secs : -Infinity];
+  return [m.found, m.latest || 0, typeof m.secs_to_relevant === "number" ? -m.secs_to_relevant : -Infinity];
 }
 
 export function flags(m: Data): string[] {
