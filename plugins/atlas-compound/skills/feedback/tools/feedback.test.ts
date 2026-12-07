@@ -288,6 +288,7 @@ const BLOCKED: [string, string][] = [
   [`{"crv": "P-256", "d": "${"a1B2c3D4e5".repeat(4)}", "kty": "EC"}`, "secret"], ["https://app.example.com/callback?code=4a1B2c3D4e5&state=xyz", "secret"],
   [`{\n  "kty": "EC",\n  "crv": "P-256",\n  "x": "f83OJ3D2",\n  "d": "${"a1B2c3D4e5".repeat(4)}"\n}`, "secret"],
   ["podman login -u bob \\\n  -p Hunter2Pass quay.io", "secret"], ["The password is now set to Hunter2Pass.", "secret"],
+  ["Type: SecureString\nValue: " + "a1".repeat(20), "secret"], [`{"Type": "SecureString", "Value": "${"a1".repeat(20)}"}`, "secret"],
 ];
 
 // What an issue and an eval summary hold in ordinary use.
@@ -307,7 +308,7 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   "const token = `atlas-lock-${randomBytes(8).toString(\"hex\")}`;", '["Authorization", "Content-Type"]', "https://example.com/search?code=python",
   "Claude-Session: https://claude.ai/code/session_01AbCdEfGh2IjKlMn3OpQrSt", "const key = items[0].id;", "Cache key: 1ffd21b",
   "https://catalog.example.com/products?code=SKU12345", "https://example.com/login?next=https%3A%2F%2Fapi.github.com%2Fusers%2Foctocat", '{ session_id: "0aaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee" }', "{ session: S3, in_subagent: true }",
-  "If PASS: open the pull request.", '"path-key": "^3.1.0"'];
+  "If PASS: open the pull request.", '"path-key": "^3.1.0"', "- name: cache-key\n  value: 1ffd21b"];
 
 describe("scrub", () => {
   test("a field named like a credential holds one, brackets in its value too", () => {
