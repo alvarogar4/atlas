@@ -22,7 +22,7 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts" --plugin pier-
 | `installed` or `installed:<name>@<marketplace>` | Claude Code's installed copy, copied the same way |
 | `none` | No plugin: the baseline that shows what the plugin is worth |
 
-The agents get the copy and its hash is taken there: a trial cannot write into your folder, and a copy that changes fails "Versions unchanged". The plugin's place in a commit comes from that commit's `.claude-plugin/marketplace.json`, or a root `.claude-plugin/plugin.json` for a repository that is one plugin. Its skills are in `skills/` and the folders `plugin.json` lists under `skills`. A `ref:` is read from the configured checkout (`ATLAS_COMPOUND_REPO`) or `--repo`, which may hold a plugin from another marketplace.
+The agents get the copy and its hash is taken there: a trial cannot write into your folder, and a copy that changes fails "Versions unchanged". The plugin's place in a commit comes from that commit's `.claude-plugin/marketplace.json`, or a root `.claude-plugin/plugin.json` for a repository that is one plugin. Its skills are in `skills/` and the folders `plugin.json` lists under `skills`. A `ref:` is read from the configured checkout (`ATLAS_COMPOUND_REPO`) or `--repo`, which may be a bare repository or a plugin from another marketplace.
 
 ## Flags of `run.ts`
 

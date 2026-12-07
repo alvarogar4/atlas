@@ -148,7 +148,9 @@ describe("resolving a version", () => {
     expect(() => resolve({ kind: "ref", ref: "no-such-ref" }, "pier-notes", repo, work("x2"))).toThrow("no-such-ref");
     expect(() => resolve({ kind: "ref", ref: "HEAD" }, "pier-notes", null, work("x3"))).toThrow("ATLAS_COMPOUND_REPO");
     expect([git(repo, "status", "--porcelain"), recorded(next), resolve({ kind: "none" }, "pier-notes", null, work("n")).folder]).toEqual([status, { kind: "ref", ref: "HEAD", commit: nested }, null]);
-    expect(checkout(repo)).toBe(repo);
+    const bare = join(tmp, "bare.git");
+    spawnSync("git", ["clone", "-q", "--bare", repo, bare]);
+    expect([checkout(repo), checkout(bare), resolve({ kind: "ref", ref: "HEAD" }, "pier-notes", bare, work("bare")).commit]).toEqual([repo, bare, nested]);
   });
 
   test("a folder: a copy, with the commit it stands on and whether it has uncommitted changes", () => {

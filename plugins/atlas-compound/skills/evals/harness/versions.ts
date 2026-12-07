@@ -31,13 +31,14 @@ export function toml(text: string, what: string): Data {
   }
 }
 
-// The top of the work tree a --repo names.
+// The repository a --repo names: the top of its work tree, or the git folder of a bare one.
 export function checkout(folder: string): string {
-  try {
-    return realpathLoose(git(folder, "rev-parse", "--show-toplevel"));
-  } catch {
-    throw new Error(`--repo ${folder} is not a git repository`);
+  for (const question of ["--show-toplevel", "--absolute-git-dir"]) {
+    try {
+      return realpathLoose(git(folder, "rev-parse", question));
+    } catch {}
   }
+  throw new Error(`--repo ${folder} is not a git repository`);
 }
 
 // NAME=ref:<ref> | NAME=path:<folder> | NAME=installed[:<id>] | NAME=none, in the order given; a bare
