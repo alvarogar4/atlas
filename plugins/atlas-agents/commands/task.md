@@ -1,0 +1,7 @@
+---
+description: Hand a task to another coding agent, read-only unless --write
+argument-hint: '[--write] [--resume <session>|--resume-last] [--prompt-file <file>] [--agent codex,claude,grok,agy] [--model <m>] [--effort <e>] [--background] [--timeout <minutes>] <prompt>'
+disable-model-invocation: true
+---
+
+Load the `atlas-agents:agents` skill and run its `task` command with these arguments, as given: $ARGUMENTS

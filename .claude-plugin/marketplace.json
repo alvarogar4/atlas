@@ -3,7 +3,7 @@
   "owner": {
     "name": "Alvaro"
   },
-  "description": "Atlas: focused plugins for a second brain, writing, marketing, media, customer work and the improvement loop for the plugins themselves. Each one works on its own, with or without a knowledge base.",
+  "description": "Atlas: focused plugins for a second brain, writing, marketing, media, customer work, calling other coding agents and the improvement loop for the plugins themselves. Each one works on its own, with or without a knowledge base.",
   "plugins": [
     {
       "name": "atlas-core",
@@ -34,6 +34,11 @@
       "name": "atlas-compound",
       "source": "./plugins/atlas-compound",
       "description": "The improvement loop for agent plugins: feedback as a GitHub issue plus private context, improvements through a pull request, evals across agents for any plugin, an opt-in session and tool-call log with DuckDB analytics, and a review of old memories and instruction files."
+    },
+    {
+      "name": "atlas-agents",
+      "source": "./plugins/atlas-agents",
+      "description": "Reviews, adversarial reviews and tasks on another coding agent (Codex, Claude Code, Grok, agy), from any of them, in parallel and in the background."
     }
   ],
   "renames": {

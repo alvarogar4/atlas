@@ -43,7 +43,8 @@ atlas-compound/status none
 atlas-compound/evals none
 atlas-compound/analytics none
 atlas-compound/memory-review lookup
-atlas-compound/examples/tide-desk/slack-water none'
+atlas-compound/examples/tide-desk/slack-water none
+atlas-agents/agents none'
 
 B_BEGIN='<!-- BEGIN ATLAS BRAIN CONTRACT'
 B_END='<!-- END ATLAS BRAIN CONTRACT -->'

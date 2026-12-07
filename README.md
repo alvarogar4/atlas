@@ -1,17 +1,18 @@
 # Atlas
 
-Atlas is six focused plugins for Claude Code that also load as standard [Agent Skills](https://agentskills.io) in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents. Each one works on its own, with or without a knowledge base (a "brain").
+Atlas is seven focused plugins for Claude Code that also load as standard [Agent Skills](https://agentskills.io) in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents. Each one works on its own, with or without a knowledge base (a "brain").
 
 ## The plugins
 
 | Plugin | Version | Skills | Agents | Works best with |
 | --- | --- | --- | --- | --- |
-| `atlas-core` | 4.0.8 | `second-brain` (capture, recall, PARA, projects, competitors), `driver` (day plan; daily, weekly, monthly reviews), `strategy` (frameworks, decisions, OKRs) | `researcher`, `critic`, `digest` | `atlas-marketing`, `atlas-customers` |
+| `atlas-core` | 4.0.9 | `second-brain` (capture, recall, PARA, projects, competitors), `driver` (day plan; daily, weekly, monthly reviews), `strategy` (frameworks, decisions, OKRs) | `researcher`, `critic`, `digest` | `atlas-marketing`, `atlas-customers` |
 | `atlas-writing` | 4.0.7 | `humanizer` (43 patterns and a linter), `translator` (22 patterns, locale files) | | |
 | `atlas-marketing` | 4.0.10 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
 | `atlas-media` | 4.0.6 | `images`, `diagrams`, `video` | | `atlas-marketing` |
 | `atlas-customers` | 2.0.5 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
 | `atlas-compound` | 1.0.0 | `feedback`, `improve`, `status`, `setup` (the feedback loop: an issue plus private context, then a pull request), `evals` (compare versions of any plugin across agents), `analytics` (an opt-in session and tool-call log, queried with DuckDB), `memory-review` (old memories and instruction files) | | Any plugin, from Atlas or not |
+| `atlas-agents` | 1.0.0 | `agents` (reviews and tasks on Codex, Claude Code, Grok and agy) | | |
 
 ## Install
 
@@ -25,6 +26,7 @@ Atlas is six focused plugins for Claude Code that also load as standard [Agent S
 /plugin install atlas-media@atlas-marketplace
 /plugin install atlas-customers@atlas-marketplace
 /plugin install atlas-compound@atlas-marketplace
+/plugin install atlas-agents@atlas-marketplace
 ```
 
 Install only the ones you want. To set up a knowledge base: `/atlas-core:second-brain setup`. To set up the improvement loop: `/atlas-compound:setup`.
@@ -34,11 +36,11 @@ Install only the ones you want. To set up a knowledge base: `/atlas-core:second-
 Run these in an ordinary terminal, not from inside an agent. They need [Bun](https://bun.sh). The skills CLI replaces a skill of the same name without asking, so list both sides first:
 
 ```bash
-bunx skills add alvarogar4/atlas --list    # the 22 Atlas skills
+bunx skills add alvarogar4/atlas --list    # the 23 Atlas skills
 bunx skills list                           # what you have (add -g for your home folder)
 ```
 
-Then install all 22, naming your agent after `-a` (`codex`, `cursor`, `gemini-cli`, `github-copilot`, `opencode` and others; `-g` installs for every project):
+Then install all 23, naming your agent after `-a` (`codex`, `cursor`, `gemini-cli`, `github-copilot`, `opencode` and others; `-g` installs for every project):
 
 ```bash
 bunx skills add alvarogar4/atlas --skill '*' -a codex
@@ -54,6 +56,7 @@ To install less, take whole sets, since the skills of one set read each other's 
 | Media | `images`, `diagrams`, `video` |
 | Customers | `calls`, `customer-success`, `sales` |
 | Compound | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review` (the names are short: check that you have no `setup` or `status` skill of your own first) |
+| Agents | `agents` |
 
 ## With or without a brain
 
@@ -95,7 +98,7 @@ Each plugin is a folder under `plugins/`.
 
 ```
 .
-├── .claude-plugin/marketplace.json     # the catalog: six plugins
+├── .claude-plugin/marketplace.json     # the catalog: seven plugins
 ├── plugins/
 │   └── <name>/
 │       ├── .claude-plugin/plugin.json  # the manifest: name, version, agents
