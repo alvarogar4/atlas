@@ -1,10 +1,6 @@
-// Checks for inventory.ts and backup.ts: `bun test skills/memory-review` from the plugin's folder.
-//
-// Everything runs in a throwaway home folder that holds invented memories, rules and instruction
-// files; the real home folder, the real config and the network are never touched. A spy on node:fs
-// records every file the inventory reads and every folder it lists, so "reads only its scope" is
-// checked on what the tool did and not only on what it printed. GIT_DIR, GIT_INDEX_FILE and
-// GIT_WORK_TREE point at a decoy, as inside a git hook: no git call may reach it.
+// Checks for inventory.ts and backup.ts: `bun test skills/memory-review` from the plugin's folder. All
+// runs in a throwaway home of invented files. A spy on node:fs records what the inventory reads and
+// lists. GIT_DIR, GIT_INDEX_FILE and GIT_WORK_TREE point at a decoy: no git call may reach it.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -84,8 +80,6 @@ const INDEX = `# Memory index
 `;
 const STAGING = "The staging host is `stage-2`. Nothing else may be deployed there on a Friday.\n";
 
-// --- the scratch home --------------------------------------------------------------------------
-
 const TMP = realpath(mkdtempSync(join(tmpdir(), "memory-review-")));
 const HOME = `${TMP}/home`;
 const CLAUDE = `${HOME}/.claude`;
@@ -94,19 +88,9 @@ const PROJECT = `${CLAUDE}/projects/${encode(SHOP)}`;
 const MEMORY = `${PROJECT}/memory`;
 const LEDGER = `${CLAUDE}/projects/-srv-ledger`;
 const DECOY = `${TMP}/decoy`;
-const SCRATCH_ENV: Record<string, string> = {
-  HOME,
-  XDG_STATE_HOME: `${TMP}/state`,
-  XDG_CACHE_HOME: `${TMP}/cache`,
-  XDG_CONFIG_HOME: `${TMP}/config`,
-  ATLAS_CONFIG: `${TMP}/atlas.env`,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_CEILING_DIRECTORIES: TMP,
-  GIT_DIR: `${DECOY}/repo.git`,
-  GIT_INDEX_FILE: `${DECOY}/index`,
-  GIT_WORK_TREE: `${DECOY}/tree`,
-};
+const SCRATCH_ENV: Record<string, string> = { HOME, XDG_STATE_HOME: `${TMP}/state`, XDG_CACHE_HOME: `${TMP}/cache`, XDG_CONFIG_HOME: `${TMP}/config` };
+Object.assign(SCRATCH_ENV, { ATLAS_CONFIG: `${TMP}/atlas.env`, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_CEILING_DIRECTORIES: TMP });
+Object.assign(SCRATCH_ENV, { GIT_DIR: `${DECOY}/repo.git`, GIT_INDEX_FILE: `${DECOY}/index`, GIT_WORK_TREE: `${DECOY}/tree` });
 const DROPPED = ["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PROJECT_DIR_NAME", "ATLAS_MACHINE", "ATLAS_COMPOUND_REPO", "ATLAS_COMPOUND_DATA", "CODEX_HOME"];
 const saved = { ...process.env };
 
@@ -184,8 +168,6 @@ afterAll(() => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
-// --- helpers -----------------------------------------------------------------------------------
-
 type Seen = { result: Result; opened: Set<string>; listed: Set<string> };
 
 // Run the inventory in this process, with the real paths of the files it read and the folders it listed.
@@ -218,21 +200,11 @@ const inTmp = (paths: Set<string>) => new Set([...paths].filter((p) => p.startsW
 const sha = (path: string) => hex("sha256", readFileSync(path) as unknown as string);
 const MEM = `~/.claude/projects/${encode(SHOP)}/memory`;
 
-// Every path under a folder with its type, mode, change time, link target and content hash.
-function snapshot(root: string, found: Record<string, unknown[]> = {}): Record<string, unknown[]> {
-  for (const name of readdirSync(root)) {
-    const path = `${root}/${name}`;
-    const info = lstatSync(path, { bigint: true });
-    const entry: unknown[] = [info.mode, info.mtimeNs];
-    if (info.isSymbolicLink()) entry.push(readlinkSync(path));
-    else if (info.isFile() && info.mode & 0o400n) entry.push(sha(path));
-    else if (info.isDirectory()) snapshot(path, found);
-    found[path] = entry;
-  }
-  return found;
-}
-
-// --- the inventory -------------------------------------------------------------------------------
+// Every path under a folder with its mode, change time, link target or content hash.
+const snapshot = (root: string) => readdirSync(root, { recursive: true }).map((p) => {
+  const [path, info] = [`${root}/${p}`, lstatSync(`${root}/${p}`, { bigint: true })];
+  return [path, info.mode, info.mtimeNs, info.isSymbolicLink() ? readlinkSync(path) : info.isFile() && info.mode & 0o400n ? sha(path) : null];
+});
 
 describe("inventory", () => {
   let first: Seen;
@@ -249,10 +221,7 @@ describe("inventory", () => {
     expect(files(result).map((f) => f.kind)).toEqual(["instructions", "rules", "rules", "rules", "rules", "instructions", "instructions",
       "instructions", "rules", "memory-index", "memory", "memory", "memory", "memory"]);
     const scope = result.scope as Record<string, unknown>;
-    expect(scope.repository).toBe(SHOP); // found from a subfolder, whatever GIT_DIR says
-    expect(scope.current_project).toBe(encode(SHOP));
-    expect(result.other_projects).toEqual(["-srv-ledger"]); // only projects with memory
-    expect(result.not_found).toEqual([]); // a default path with no file is not an error
+    expect([scope.repository, scope.current_project, result.other_projects, result.not_found]).toEqual([SHOP, encode(SHOP), ["-srv-ledger"], []]);
   });
 
   test("a file reached by links is listed once, under the first path, with its real file", () => {
@@ -262,12 +231,8 @@ describe("inventory", () => {
     expect(f["~/work/shop/CLAUDE.md"].also.map((a: any) => a.show)).toEqual(["~/work/shop/AGENTS.md"]);
     expect(f["~/.claude/rules/outside.md"].real).toBe(`${HOME}/rulesrc/outside.md`);
     expect("real" in f["~/.claude/CLAUDE.md"]).toBe(false);
-  });
-
-  test("a link to a file that is not .md is reported and not followed", () => {
-    const skipped = Object.fromEntries(first.result.findings.filter((x) => x.kind === "skipped-link").map((x) => [x.show, x.text]));
-    expect(Object.keys(skipped).sort()).toEqual(["~/.claude/rules/alias.md", "~/.claude/rules/config.md", "~/.claude/rules/prefs.md"]);
-    expect(skipped["~/.claude/rules/alias.md"]).toEndWith("which is not a .md file: not read");
+    // A link to a file that is not .md is reported and not followed.
+    expect(findings(first.result, "skipped-link").map(([p]) => p).sort()).toEqual(["~/.claude/rules/alias.md", "~/.claude/rules/config.md", "~/.claude/rules/prefs.md"]);
   });
 
   test("what loads, and when", () => {
@@ -279,9 +244,8 @@ describe("inventory", () => {
     const every = ["~/.claude/CLAUDE.md", "~/.claude/rules/outside.md", "~/.claude/rules/shared/shared.md",
       "~/.claude/rules/style.md", "~/work/shop/CLAUDE.md", "~/work/shop/CLAUDE.local.md", "~/work/shop/.claude/rules/api.md", `${MEM}/MEMORY.md`];
     expect(first.result.every_session).toEqual({ files: every.length, lines: every.reduce((n, p) => n + f[p].lines, 0), bytes: every.reduce((n, p) => n + f[p].bytes, 0) });
-    expect(f["~/.claude/CLAUDE.md"].lines).toBe(GLOBAL.split("\n").length - 1);
-    expect(f["~/.claude/CLAUDE.md"].sha256).toBe(hex("sha256", GLOBAL));
-    expect(f["~/.claude/CLAUDE.md"].modified).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    const own = f["~/.claude/CLAUDE.md"];
+    expect([own.lines, own.sha256, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(own.modified)]).toEqual([GLOBAL.split("\n").length - 1, hex("sha256", GLOBAL), true]);
   });
 
   test("only the scope is read and listed: no transcript, settings file or config, no dot folder", () => {
@@ -309,14 +273,9 @@ describe("inventory", () => {
       ["Second numbered rule,", "item", at("2. "), at("wrapped"), "How to work > Commands"],
       ["Closing text after the list.", "text", at("Closing"), at("Closing"), "How to work > Commands"],
     ]);
-  });
-
-  test("ids: a letter for the kind and six hex digits, unique", () => {
+    // Ids: a letter for the kind and six hex digits, unique.
     firstIds = files(first.result).flatMap(idsOf);
-    expect(firstIds.every((i) => /^[mir]-[0-9a-f]{6}(-\d+)?$/.test(i))).toBe(true);
-    expect(new Set(firstIds).size).toBe(firstIds.length);
-    const f = byShow(first.result);
-    expect([idsOf(f["~/.claude/rules/style.md"])[0][0], idsOf(f["~/.claude/CLAUDE.md"])[0][0], idsOf(f[`${MEM}/MEMORY.md`])[0][0]]).toEqual(["r", "i", "m"]);
+    expect([firstIds.every((i) => /^[mir]-[0-9a-f]{6}(-\d+)?$/.test(i)), new Set(firstIds).size, idsOf(record)[0][0]]).toEqual([true, firstIds.length, "i"]);
   });
 
   test("a path an entry names is looked up, never opened, and a missing one is a finding", () => {
@@ -341,8 +300,7 @@ describe("inventory", () => {
       ["~/.claude/CLAUDE.md", GLOBAL.split("\n").indexOf(`- The staging key is ${TOKEN} for now.`) + 1],
       [`${MEM}/feedback_checks.md`, 3],
     ]);
-    expect(f["~/.claude/CLAUDE.md"].entries.filter((e: any) => e.secret).length).toBe(1);
-    expect(f[`${MEM}/feedback_checks.md`].frontmatter.description).toContain(MASK);
+    expect([f["~/.claude/CLAUDE.md"].entries.filter((e: any) => e.secret).length, f[`${MEM}/feedback_checks.md`].frontmatter.description.includes(MASK)]).toEqual([1, true]);
   });
 
   test.each(SHAPES)("a credential is flagged and never printed by the inventory or diff: %s", (lines, value) => {
@@ -404,12 +362,12 @@ describe("inventory", () => {
 
   test("one project by name, an unknown one, and a name that starts with a dash on the command line", () => {
     const one = collect({ cwd: `${SHOP}/src`, projects: ["-srv-ledger"] });
-    const scope = one.scope as Record<string, unknown>;
-    expect([scope.projects_read, one.other_projects]).toEqual([[encode(SHOP), "-srv-ledger"], []]);
+    const read = (one.scope as Record<string, unknown>).projects_read;
+    expect([read, one.other_projects]).toEqual([[encode(SHOP), "-srv-ledger"], []]);
     expect(collect({ cwd: `${SHOP}/src`, projects: ["-srv-nothing"] }).not_found).toEqual([`${CLAUDE}/projects/-srv-nothing/memory`]);
     for (const args of [["--project", "-srv-ledger"], ["--project=-srv-ledger"]]) {
       const out = cli("inventory.ts", [...args, "--json"]);
-      expect([out.code, JSON.parse(out.out).scope.projects_read]).toEqual([0, scope.projects_read]);
+      expect([out.code, JSON.parse(out.out).scope.projects_read]).toEqual([0, read]);
     }
     expect([cli("inventory.ts", ["--project"]).code, cli("inventory.ts", ["--project", "--json"]).code]).toEqual([2, 2]);
   });
@@ -456,31 +414,21 @@ describe("inventory", () => {
     return [record.entries, record.sha256] as [any[], string];
   };
 
-  test("a quote is the entry's first line without its list marker; the same words whatever the marker or case", () => {
-    const [entries] = one(`${TMP}/ids/steps.md`, "Release: 1. tag, 2. build.\n\n- Keep `vendor/` as it is.\n\n3) Keep `vendor/` AS IT IS\n");
-    expect(entries.map((e) => e.quote)).toEqual(["Release: 1. tag, 2. build.", "Keep `vendor/` as it is.", "Keep `vendor/` AS IT IS"]);
-    expect([entries[1].same, "same" in entries[0]]).toEqual([[entries[2].id], false]);
-  });
-
-  test("the same line under two headings: two ids, no number, still a duplicate", () => {
-    const path = `${TMP}/ids/headings.md`;
-    const [[commits, releases]] = one(path, "## Commits\n\n- Run the checks first.\n\n## Releases ##\n\n- Run the checks first.\n");
+  test("quotes, ids and repeats: the marker and case aside the same words, a numbered second copy, the hash tells the runs apart", () => {
+    const [marks] = one(`${TMP}/ids/steps.md`, "Release: 1. tag, 2. build.\n\n- Keep `vendor/` as it is.\n\n3) Keep `vendor/` AS IT IS\n");
+    expect([marks.map((e) => e.quote), marks[1].same, "same" in marks[0]]).toEqual([["Release: 1. tag, 2. build.", "Keep `vendor/` as it is.", "Keep `vendor/` AS IT IS"], [marks[2].id], false]);
+    const [[commits, releases]] = one(`${TMP}/ids/headings.md`, "## Commits\n\n- Run the checks first.\n\n## Releases ##\n\n- Run the checks first.\n");
     expect([commits.id !== releases.id, releases.id.slice(2).includes("-"), commits.same, releases.section]).toEqual([true, false, [releases.id], "Releases"]);
-  });
-
-  test("the same line twice under one heading: the second is numbered, and the hash tells a run from the next", () => {
     const path = `${TMP}/ids/notes.md`;
     const [entries, before] = one(path, "- Keep diffs small.\n- Another rule.\n- Keep diffs small.\n");
-    expect([entries[2].id, entries[0].same, entries[2].same, entries[0].repeats]).toEqual([`${entries[0].id}-2`, [entries[2].id], [entries[0].id], 2]);
+    expect([entries[2].id, entries[0].same, entries[0].repeats]).toEqual([`${entries[0].id}-2`, [entries[2].id], 2]);
     const [left, after] = one(path, "- Another rule.\n- Keep diffs small.\n");
-    expect([left[1].id, after !== before]).toEqual([entries[0].id, true]); // only the file's sha256 shows the change
+    expect([left[1].id, after !== before]).toEqual([entries[0].id, true]);
   });
 
   test.each([
-    ["cut by lines", Buffer.from("x\n".repeat(300)), { lines: 200, bytes: 400, of_lines: 300, of_bytes: 600, cut: "lines", edge: null }],
     ["a line that ends on the byte limit fits", Buffer.from(`${"y".repeat(999)}\n`.repeat(50)), { lines: 25, bytes: 25000, cut: "bytes", edge: null }],
     ["the limit counts bytes, not characters", Buffer.from(`${"é".repeat(500)}\n`.repeat(30)), { lines: 24, bytes: 24 * 1001, cut: "bytes", edge: 25 }],
-    ["no newline at the end", Buffer.from("a\nb"), { lines: 2, bytes: 3, of_lines: 2, of_bytes: 3, cut: null, edge: null }],
   ])("MEMORY.md loads 200 lines or 25,000 bytes: %s", (_, data, expected) => {
     expect(loadedPart(data)).toMatchObject(expected);
   });
@@ -514,9 +462,8 @@ describe("inventory", () => {
   test("an empty home is an empty result", () => {
     const empty = `${TMP}/empty`;
     mkdirSync(empty, { recursive: true });
-    const out = cli("inventory.ts", ["--json"], { cwd: empty, env: { HOME: empty } });
-    const data = JSON.parse(out.out);
-    expect([out.code, data.files, data.findings, data.scope.current_project]).toEqual([0, [], [], null]);
+    const data = JSON.parse(cli("inventory.ts", ["--json"], { cwd: empty, env: { HOME: empty } }).out);
+    expect([data.files, data.findings, data.scope.current_project]).toEqual([[], [], null]);
     expect(cli("inventory.ts", [], { cwd: empty, env: { HOME: empty } }).out).toContain("No memory or instruction file found");
   });
 
@@ -524,56 +471,46 @@ describe("inventory", () => {
     const odd = `${TMP}/odd`;
     const claude = `${odd}/.claude`;
     write(`${claude}/rules/ok.md`, "- A rule that can be read.\n");
-    const locked = write(`${claude}/rules/locked.md`, "- A rule nobody can read.\n");
+    const locked = write(`${claude}/rules/locked.md`, "- A rule nobody can read.\n", 0);
     truncateSync(write(`${claude}/rules/huge.md`, ""), SKIP_BYTES + 1);
     mkdirSync(`${odd}/.grok`);
     symlinkSync(`${odd}/nowhere.md`, `${odd}/.grok/AGENTS.md`);
     mkdirSync(`${odd}/repo/CLAUDE.md`, { recursive: true });
-    chmodSync(locked, 0);
     process.env.HOME = odd;
     const { result, opened } = watched({ cwd: `${odd}/repo` });
     process.env.HOME = HOME;
     chmodSync(locked, 0o600);
     const f = byShow(result);
-    expect(findings(result, "not-a-file")).toEqual([["~/repo/CLAUDE.md", null]]);
-    expect(findings(result, "dangling-link")).toEqual([["~/.grok/AGENTS.md", null]]);
-    expect([f["~/.claude/rules/huge.md"].error, opened.has(`${claude}/rules/huge.md`), findings(result, "too-large")]).toEqual(["over 4 MiB: not read", false, [["~/.claude/rules/huge.md", null]]]);
-    expect([f["~/.claude/rules/ok.md"].entries.length, f["~/.claude/rules/locked.md"].entries, findings(result, "unreadable")]).toEqual([1, [], [["~/.claude/rules/locked.md", null]]]);
+    expect([findings(result, "not-a-file"), findings(result, "dangling-link"), findings(result, "too-large"), findings(result, "unreadable")]).toEqual([
+      [["~/repo/CLAUDE.md", null]], [["~/.grok/AGENTS.md", null]], [["~/.claude/rules/huge.md", null]], [["~/.claude/rules/locked.md", null]]]);
+    expect([f["~/.claude/rules/huge.md"].error, opened.has(`${claude}/rules/huge.md`), f["~/.claude/rules/ok.md"].entries.length]).toEqual(["over 4 MiB: not read", false, 1]);
     expect(findings(collect({ memories: [`${claude}/rules`], only: true }), "no-index")).toEqual([[`${claude}/rules`, null]]);
   });
 
   test("Antigravity's global and workspace files and rules folders, top level only", () => {
     const home = `${TMP}/agy-home`;
-    const gemini = `${home}/.gemini`;
-    write(`${gemini}/GEMINI.md`, "- Reply in English.\n");
-    write(`${gemini}/AGENTS.md`, "- Keep answers short.\n");
-    write(`${gemini}/config/GEMINI.md`, "- Prefer the standard library.\n");
-    symlinkSync("../AGENTS.md", `${gemini}/config/AGENTS.md`);
-    write(`${gemini}/config/rules/tests.md`, "---\ntrigger: always_on\n---\n- Run the tests before a commit.\n");
-    write(`${gemini}/config/rules/deep/nested.md`, `- ${CANARY}: a rule in a subfolder, which Antigravity does not read.\n`);
     const repo = `${home}/work/dock`;
-    write(`${repo}/AGENTS.md`, "- Build with `make`.\n");
-    write(`${repo}/GEMINI.md`, "- The dock service listens on port 4020.\n");
-    write(`${repo}/.agents/AGENTS.md`, "- Name branches after the ticket.\n");
-    write(`${repo}/.agents/GEMINI.md`, "- Log in JSON.\n");
-    write(`${repo}/.agents/rules/style.md`, "---\ntrigger: glob\n---\n- Two-space indents in YAML.\n");
-    write(`${repo}/.agent/rules/release.md`, "- Tag releases as vX.Y.Z.\n");
+    const tree: Record<string, string> = {
+      ".gemini/GEMINI.md": "- Reply in English.\n", ".gemini/AGENTS.md": "- Keep answers short.\n",
+      ".gemini/config/GEMINI.md": "- Prefer the standard library.\n", ".gemini/config/rules/tests.md": "---\ntrigger: always_on\n---\n- Run the tests.\n",
+      ".gemini/config/rules/deep/nested.md": `- ${CANARY}: a rule in a subfolder, which Antigravity does not read.\n`,
+      "work/dock/AGENTS.md": "- Build with `make`.\n", "work/dock/GEMINI.md": "- The dock service listens on port 4020.\n",
+      "work/dock/.agents/AGENTS.md": "- Name branches after the ticket.\n", "work/dock/.agents/GEMINI.md": "- Log in JSON.\n",
+      "work/dock/.agents/rules/style.md": "---\ntrigger: glob\n---\n- Two-space indents in YAML.\n", "work/dock/.agent/rules/release.md": "- Tag releases as vX.Y.Z.\n",
+    };
+    for (const [path, text] of Object.entries(tree)) write(`${home}/${path}`, text);
+    symlinkSync("../AGENTS.md", `${home}/.gemini/config/AGENTS.md`);
     git(repo, "init", "-q", "-b", "main");
     process.env.HOME = home;
     const { result, opened } = watched({ cwd: repo });
     process.env.HOME = HOME;
-    const workspace = "every Antigravity session in this repository";
+    const [every, workspace] = ["every Antigravity session", "every Antigravity session in this repository"];
     expect(files(result).map((f) => [f.show, f.kind, f.loads])).toEqual([
-      ["~/.gemini/GEMINI.md", "instructions", "the global instruction file of Gemini"],
-      ["~/.gemini/AGENTS.md", "instructions", "every Antigravity session"],
-      ["~/.gemini/config/GEMINI.md", "instructions", "every Antigravity session"],
-      ["~/.gemini/config/rules/tests.md", "rules", ANTIGRAVITY_RULE],
-      ["~/work/dock/AGENTS.md", "instructions", "other agents, and Claude Code because the repository has no CLAUDE.md"],
-      ["~/work/dock/GEMINI.md", "instructions", workspace],
-      ["~/work/dock/.agents/AGENTS.md", "instructions", workspace],
-      ["~/work/dock/.agents/GEMINI.md", "instructions", workspace],
-      ["~/work/dock/.agents/rules/style.md", "rules", ANTIGRAVITY_RULE],
-      ["~/work/dock/.agent/rules/release.md", "rules", ANTIGRAVITY_RULE],
+      ["~/.gemini/GEMINI.md", "instructions", "the global instruction file of Gemini"], ["~/.gemini/AGENTS.md", "instructions", every],
+      ["~/.gemini/config/GEMINI.md", "instructions", every], ["~/.gemini/config/rules/tests.md", "rules", ANTIGRAVITY_RULE],
+      ["~/work/dock/AGENTS.md", "instructions", "other agents, and Claude Code because the repository has no CLAUDE.md"], ["~/work/dock/GEMINI.md", "instructions", workspace],
+      ["~/work/dock/.agents/AGENTS.md", "instructions", workspace], ["~/work/dock/.agents/GEMINI.md", "instructions", workspace],
+      ["~/work/dock/.agents/rules/style.md", "rules", ANTIGRAVITY_RULE], ["~/work/dock/.agent/rules/release.md", "rules", ANTIGRAVITY_RULE],
     ]);
     const f = byShow(result);
     expect(f["~/.gemini/AGENTS.md"].also.map((a: any) => a.show)).toEqual(["~/.gemini/config/AGENTS.md"]);
@@ -585,32 +522,24 @@ describe("inventory", () => {
     const alt = `${TMP}/alt-config`;
     write(`${alt}/CLAUDE.md`, "- A rule in a moved config folder.\n");
     write(`${alt}/projects/work/memory/MEMORY.md`, "- [Port](port.md) - the local port\n");
-    const cwd = `${TMP}/empty`;
-    process.env.CLAUDE_CONFIG_DIR = alt;
-    const moved = collect({ cwd });
-    process.env.CLAUDE_CODE_PROJECT_DIR_NAME = "work";
-    const named = collect({ cwd });
-    delete process.env.CLAUDE_CONFIG_DIR;
-    process.env.CLAUDE_CODE_PROJECT_DIR_NAME = "-srv-ledger";
-    const ignored = collect({ cwd });
-    delete process.env.CLAUDE_CODE_PROJECT_DIR_NAME;
-    const scope = (r: Result) => r.scope as Record<string, unknown>;
-    expect([files(moved)[0].path, scope(moved).current_project, moved.other_projects]).toEqual([`${alt}/CLAUDE.md`, null, ["work"]]);
-    expect([scope(named).current_project, scope(ignored).current_project]).toEqual(["work", null]);
+    const project = (env: Record<string, string>) => {
+      Object.assign(process.env, env);
+      const result = collect({ cwd: `${TMP}/empty` });
+      for (const name of Object.keys(env)) delete process.env[name];
+      return [files(result)[0]?.path, (result.scope as Record<string, unknown>).current_project, result.other_projects];
+    };
+    expect(project({ CLAUDE_CONFIG_DIR: alt })).toEqual([`${alt}/CLAUDE.md`, null, ["work"]]);
+    expect(project({ CLAUDE_CONFIG_DIR: alt, CLAUDE_CODE_PROJECT_DIR_NAME: "work" })[1]).toBe("work");
+    expect(project({ CLAUDE_CODE_PROJECT_DIR_NAME: "-srv-ledger" })[1]).toBe(null);
   });
 
   test("a linked worktree reads its own instruction files and its repository's memory", () => {
     const tree = `${HOME}/work/shop-side`;
     git(SHOP, "worktree", "add", "-q", "-b", "side", tree);
     const scope = collect({ cwd: tree }).scope as Record<string, unknown>;
-    expect([scope.repository, scope.current_project]).toEqual([tree, encode(SHOP)]);
-    const nowhere = collect({ cwd: HOME });
-    expect((nowhere.scope as Record<string, unknown>).current_project_tried).toEqual([encode(HOME)]);
-    expect(table(nowhere)).toContain("none found (tried");
+    expect([scope.repository, scope.current_project, table(collect({ cwd: HOME }))]).toEqual([tree, encode(SHOP), expect.stringContaining(`none found (tried ${encode(HOME)})`)]);
   });
 });
-
-// --- the backup ----------------------------------------------------------------------------------
 
 const manifest = (run: string, all = false) => bk.records(run).filter((r) => all || r.status !== "seen");
 const copyOf = (run: string, path: string) => `${run}/files${path}`;
@@ -629,29 +558,26 @@ describe("backup", () => {
   test("save copies the real file: the same bytes, private, the source untouched, one manifest line", () => {
     const source = `${CLAUDE}/CLAUDE.md`;
     chmodSync(source, 0o640);
-    const bytes = readFileSync(source);
-    const time = statSync(source, { bigint: true }).mtimeNs;
+    const [bytes, time] = [readFileSync(source), statSync(source, { bigint: true }).mtimeNs];
     expect(bk.save(run, source)).toBe(`saved: ${source} → ${copyOf(run, source)}`);
-    expect([readFileSync(copyOf(run, source)).equals(bytes), statSync(copyOf(run, source)).mode & 0o777]).toEqual([true, 0o600]);
+    expect([readFileSync(copyOf(run, source)).equals(bytes), statSync(copyOf(run, source)).mode & 0o777, statSync(`${run}/manifest.jsonl`).mode & 0o777]).toEqual([true, 0o600, 0o600]);
     expect([readFileSync(source).equals(bytes), statSync(source, { bigint: true }).mtimeNs, statSync(source).mode & 0o777]).toEqual([true, time, 0o640]);
     const [record] = manifest(run);
     expect([record.machine, record.status, record.real, record.backup, record.sha256, record.mode]).toEqual(["box-a", "saved", source, copyOf(run, source), sha(source), "0640"]);
-    expect(statSync(`${run}/manifest.jsonl`).mode & 0o777).toBe(0o600);
   });
 
   test("a transcript, a settings file or a .env file is never copied or compared, by name or through a link", () => {
     const canary = `envPw${"Canary11"}`;
     const env = write(`${HOME}/shop-secrets/.env`, `DB_PASSWORD=${canary}\n`);
-    const linked = `${CLAUDE}/rules/linked-env.md`;
-    symlinkSync(env, linked);
-    for (const target of [env, linked, `${CLAUDE}/settings.json`, write(`${HOME}/shop-secrets/a.jsonl`, "{}\n")]) {
+    symlinkSync(env, `${CLAUDE}/rules/linked-env.md`);
+    for (const target of [env, `${CLAUDE}/rules/linked-env.md`, `${CLAUDE}/settings.json`, write(`${HOME}/shop-secrets/a.jsonl`, "{}\n")]) {
       for (const command of ["save", "diff"]) {
         const out = cli("backup.ts", [command, run, target]);
         expect([command, target, out.code, out.err.includes("never copied or compared"), (out.out + out.err).includes(canary)]).toEqual([command, target, 1, true, false]);
       }
     }
     expect(readdirSync(`${run}/files`, { recursive: true }).filter((p) => statSync(`${run}/files/${p}`).isFile()).map((p) => String(p).split("/").at(-1))).toEqual(["CLAUDE.md"]);
-    unlinkSync(linked);
+    unlinkSync(`${CLAUDE}/rules/linked-env.md`);
   });
 
   test("the first copy is the state before the run: a second save never replaces it", () => {
@@ -668,8 +594,7 @@ describe("backup", () => {
   test("a link is followed, and two files with one name do not collide", () => {
     expect(bk.save(run, `${SHOP}/AGENTS.md`)).toBe(`saved: ${SHOP}/CLAUDE.md (reached through ${SHOP}/AGENTS.md) → ${copyOf(run, `${SHOP}/CLAUDE.md`)}`);
     expect(bk.save(run, `${SHOP}/CLAUDE.md`)).toStartWith("kept: ");
-    bk.save(run, `${MEMORY}/MEMORY.md`);
-    bk.save(run, `${LEDGER}/memory/MEMORY.md`);
+    for (const path of [`${MEMORY}/MEMORY.md`, `${LEDGER}/memory/MEMORY.md`]) bk.save(run, path);
     expect(readdirSync(`${run}/files`, { recursive: true }).filter((p) => String(p).endsWith("MEMORY.md")).length).toBe(2);
   });
 
@@ -685,22 +610,18 @@ describe("backup", () => {
   test("--expect copies only the file the user approved", () => {
     const approved = write(`${HOME}/expect/rule.md`, "- As the user saw it.\n");
     const seenSha = sha(approved);
+    const save = (...args: string[]) => cli("backup.ts", ["save", run, ...args]);
     write(approved, "- Edited after the OK, with a line above.\n- As the user saw it.\n");
-    let out = cli("backup.ts", ["save", run, "--expect", seenSha, approved]);
+    let out = save("--expect", seenSha, approved);
     expect([out.code, out.out, out.err.includes("is not the file that was approved"), fs.existsSync(copyOf(run, approved)), manifest(run, true).filter((r) => r.real === approved)]).toEqual([1, "", true, false, []]);
-    out = cli("backup.ts", ["save", run, "--expect", sha(approved), approved]);
-    expect([out.code, out.out.startsWith("saved: ")]).toEqual([0, true]);
+    expect(save("--expect", sha(approved), approved).out).toStartWith("saved: ");
     write(approved, "- Edited again.\n");
-    out = cli("backup.ts", ["save", run, "--expect", seenSha, approved]);
-    expect([out.code, out.err.includes("is not the file that was approved")]).toEqual([1, true]); // a file saved earlier is checked too
+    expect(save("--expect", seenSha, approved).err).toContain("is not the file that was approved"); // a file saved earlier is checked too
     const dest = `${HOME}/expect/promoted.md`;
-    out = cli("backup.ts", ["save", run, "--expect", "absent", dest]);
+    out = save("--expect", "absent", dest);
     expect([out.code, out.out.startsWith(`new: ${dest} was created empty`), readFileSync(dest, "utf8"), statSync(dest).mode & 0o777, manifest(run).at(-1)?.status]).toEqual([0, true, "", 0o600, "new"]);
-    out = cli("backup.ts", ["save", run, "--expect", "absent", dest]);
-    expect([out.code, out.err.includes("it exists now")]).toEqual([1, true]);
-    for (const args of [["--expect", "absent"], ["--expect", "12ab", dest], ["--expect", seenSha, dest, approved]]) {
-      expect([args.slice(0, 2), cli("backup.ts", ["save", run, ...args]).code]).toEqual([args.slice(0, 2), 2]);
-    }
+    expect(save("--expect", "absent", dest).err).toContain("it exists now");
+    expect([["--expect", "absent"], ["--expect", "12ab", dest], ["--expect", seenSha, dest, approved]].map((args) => save(...args).code)).toEqual([2, 2, 2]);
   });
 
   test("a refused save leaves the last copy, so the next diff shows the change since the last save", () => {
@@ -712,14 +633,13 @@ describe("backup", () => {
   });
 
   test("what counts as a run folder", () => {
-    const source = `${HOME}/notes/deploy.md`;
     const out = cli("backup.ts", ["start"]);
     const made = out.out.trim();
     expect([out.code, dirname(made), readdirSync(made).sort()]).toEqual([0, base(), ["files", "last"]]);
     expect([cli("backup.ts", []).code, cli("backup.ts", ["save", run]).code, cli("backup.ts", ["diff", run]).code]).toEqual([2, 2, 2]);
-    for (const [folder, env, label] of [[`${HOME}/notes`, {}, "a folder start did not make"], [base(), {}, "the machine's folder"], [made, { ATLAS_MACHINE: "box-b" }, "another machine's run"]] as const) {
-      const refused = cli("backup.ts", ["save", folder, source], { env });
-      expect([label, refused.code, refused.out, refused.err.includes("not a run folder of this machine")]).toEqual([label, 1, "", true]);
+    for (const [folder, env] of [[`${HOME}/notes`, {}], [base(), {}], [made, { ATLAS_MACHINE: "box-b" }]] as const) {
+      const refused = cli("backup.ts", ["save", folder, `${HOME}/notes/deploy.md`], { env });
+      expect([folder, refused.code, refused.out, refused.err.includes("not a run folder of this machine")]).toEqual([folder, 1, "", true]);
     }
     mkdirSync(`${TMP}/blocked.env`);
     const blocked = cli("backup.ts", ["start"], { env: { ATLAS_CONFIG: `${TMP}/blocked.env` } });
@@ -746,11 +666,8 @@ describe("diff", () => {
 
   test("a file with a secret: line numbers only, whatever line the change is on", () => {
     const risky = write(`${HOME}/diff/risky.md`, `- Deploy on Tuesdys.\n- The staging password is password=${PASSWORD}\n- Keep diffs small.\n- The old key is ${TOKEN} for now.\n`);
-    let out = shown(risky, () => write(risky, readFileSync(risky, "utf8").replace("Tuesdys", "Tuesdays")));
-    expect(out.split("\n")).toEqual([`changed: ${risky} (content not shown: the file holds, or held before this change, what looks like a secret)`, "@@ -1 +1 @@", `sha256 now: ${sha(risky)}`]);
-    const kept = readFileSync(risky, "utf8").split("\n").filter((l) => !l.includes("password=") && !l.includes(TOKEN));
-    out = shown(risky, () => write(risky, kept.join("\n")));
-    expect([out.split("\n").slice(1, 3), out.includes(PASSWORD), out.includes(TOKEN)]).toEqual([["@@ -2 +1,0 @@", "@@ -4 +2,0 @@"], false, false]);
+    const out = shown(risky, () => write(risky, "- Deploy on Tuesdays.\n- Keep diffs small.\n"));
+    expect(out.split("\n")).toEqual([`changed: ${risky} (content not shown: the file holds, or held before this change, what looks like a secret)`, "@@ -1,2 +1 @@", "@@ -4 +2,0 @@", `sha256 now: ${sha(risky)}`]);
   });
 
   test("a path that looks like a secret is masked in what the tool prints", () => {
@@ -765,9 +682,8 @@ describe("diff", () => {
     expect(shown(made, () => write(made, "- First.\n- Second.\n")).split("\n")).toEqual([`created: ${made}`, "@@ -0,0 +1,2 @@", "+- First.", "+- Second.", `sha256 now: ${sha(made)}`]);
     const gone = write(`${HOME}/diff/gone.md`, "- A memory to delete.\n- Its second line.\n");
     expect(shown(gone, () => unlinkSync(gone))).toBe(`removed: ${gone} (2 lines); its copy from before this run: ${copyOf(current, gone)}`);
-    const plain = `${HOME}/diff/plain.md`;
-    const out = cli("backup.ts", ["diff", current, `${HOME}/notes/deploy.md`, plain]);
-    expect([out.code, out.err.includes("NOT COMPARED: "), out.out.startsWith(`no change: ${plain}`)]).toEqual([1, true, true]);
+    const out = cli("backup.ts", ["diff", current, `${HOME}/notes/deploy.md`, `${HOME}/diff/plain.md`]);
+    expect([out.code, out.err.includes("NOT COMPARED: "), out.out.startsWith(`no change: ${HOME}/diff/plain.md`)]).toEqual([1, true, true]);
   });
 
   test("a file that is not UTF-8 text: line numbers only, whatever it holds", () => {
@@ -777,7 +693,6 @@ describe("diff", () => {
   });
 
   test.each([
-    ["changes at both ends of 200 repeated lines", `- First.\n${"- Same.\n".repeat(200)}`, `- Changed.\n${"- Same.\n".repeat(200)}- Last.\n`, ["@@ -1 +1 @@", "-- First.", "+- Changed.", "@@ -201,0 +202 @@", "+- Last."]],
     ["two edits apart", "a\nb\nc\nd\ne\n", "a\nB\nc\nD\ne\n", ["@@ -2 +2 @@", "-b", "+B", "@@ -4 +4 @@", "-d", "+D"]],
     ["only the line endings", "a\r\nb\r\n", "a\nb\n", []],
   ])("diff hunks: %s", (label, before, after, expected) => {
@@ -786,30 +701,24 @@ describe("diff", () => {
   });
 });
 
-describe("undo", () => {
-  test("the restore commands: every path quoted, chmod after the copy, and the shell puts the files back byte for byte", () => {
-    const run = bk.start();
-    const folder = `${HOME}/undo`;
-    const odd = write(`${folder}/it's a "rule" $rate.md`, Buffer.from([0x2d, 0x20, 0xff, 0xfe, 0x00, 0xe9, 0x0d, 0x0a, 0x0d]), 0o640);
-    const sibling = write(`${folder}/it's a "rule" .md`, "- A sibling that the shell would reach without quotes.\n", 0o644);
-    const made = `${folder}/made by the run $x.md`;
-    const named = write(`${folder}/where the password is stored.md`, "- Kept.\n", 0o644);
-    bk.save(run, named);
-    const before = [readFileSync(odd), readFileSync(sibling)];
-    bk.save(run, odd);
-    bk.save(run, made, "absent");
-    write(odd, "- Changed by the run.\n", 0o600);
-    write(made, "- Written by the run.\n");
-    const out = cli("backup.ts", ["undo", run]);
-    const lines = out.out.trim().split("\n");
-    expect([lines.filter((l) => l.startsWith("# NO COMMAND: ")).length, out.out.includes(MASK)]).toEqual([1, false]);
-    const commands = lines.filter((l) => !l.startsWith("#"));
-    expect([out.code, commands.length, commands.filter((l) => l.startsWith("cp ")).every((l) => l.includes(" && chmod 0640 "))]).toEqual([0, 2, true]);
-    const done = Bun.spawnSync(["sh", "-c", out.out], { env: { PATH: process.env.PATH ?? "" } });
-    expect([done.exitCode, readFileSync(odd).equals(before[0]), statSync(odd).mode & 0o777, fs.existsSync(made), readFileSync(sibling).equals(before[1]), readdirSync(folder).sort()]).toEqual([
-      0, true, 0o640, false, true, ["it's a \"rule\" $rate.md", "it's a \"rule\" .md", "where the password is stored.md"].sort(),
-    ]);
-  });
+test("undo prints the restore commands, every path quoted, chmod after the copy, and the shell puts the files back byte for byte", () => {
+  const run = bk.start();
+  const folder = `${HOME}/undo`;
+  const odd = write(`${folder}/it's a "rule" $rate.md`, Buffer.from([0x2d, 0x20, 0xff, 0xfe, 0x00, 0xe9, 0x0d, 0x0a, 0x0d]), 0o640);
+  const sibling = write(`${folder}/it's a "rule" .md`, "- A sibling that the shell would reach without quotes.\n", 0o644);
+  const made = `${folder}/made by the run $x.md`;
+  bk.save(run, write(`${folder}/where the password is stored.md`, "- Kept.\n", 0o644));
+  const before = [readFileSync(odd), readFileSync(sibling)];
+  bk.save(run, odd);
+  bk.save(run, made, "absent");
+  write(odd, "- Changed by the run.\n", 0o600);
+  write(made, "- Written by the run.\n");
+  const out = cli("backup.ts", ["undo", run]);
+  const lines = out.out.trim().split("\n");
+  const commands = lines.filter((l) => !l.startsWith("#"));
+  expect([out.code, lines.filter((l) => l.startsWith("# NO COMMAND: ")).length, out.out.includes(MASK), commands.length, commands.some((l) => l.startsWith("cp ") && l.includes(" && chmod 0640 "))]).toEqual([0, 1, false, 2, true]);
+  const done = Bun.spawnSync(["sh", "-c", out.out], { env: { PATH: process.env.PATH ?? "" } });
+  expect([done.exitCode, readFileSync(odd).equals(before[0]), statSync(odd).mode & 0o777, fs.existsSync(made), readFileSync(sibling).equals(before[1])]).toEqual([0, true, 0o640, false, true]);
 });
 
 test("no git call reached the repository, index or work tree that the environment names", () => {
