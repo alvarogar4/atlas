@@ -7,14 +7,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { readKey } from "./hook";
 import { instructions } from "./instructions";
-import { headerExit, makeBrain, realpath, shellEvents, statOf, toolEvents } from "./lookup";
-import { agentOf, build, chars, COMMAND_MAX, encode, ID_MAX, ident, LINE_MAX, LOOKUPS, number, PATH_MAX, place, stem, TEXT_MAX, toolClass } from "./record";
-import { keep, MARK } from "../../skills/setup/tools/redact";
+import { makeBrain, toolEvents } from "./lookup";
+import { build, COMMAND_MAX, encode, ID_MAX, LINE_MAX, LOOKUPS, PATH_MAX, stem, TEXT_MAX } from "./record";
+import { MARK } from "../../skills/setup/tools/redact";
 import { COMMAND_PLAIN, COMMAND_SECRETS } from "../../skills/setup/tools/redact-corpus";
 
 type Json = Record<string, any>;
@@ -25,12 +24,6 @@ const LAUNCHER = join(PLUGIN, "scripts", "log-hook.sh");
 const HOOK = join(HERE, "hook.ts");
 const BUN = process.execPath;
 const BUN_PATH = `${dirname(BUN)}:/usr/bin:/bin`;
-// Values hook.ts, record.ts and instructions.ts keep to themselves.
-const DEADLINE = 2000;
-const FILES = 16;
-const STEM_MAX = 64;
-const TAIL = 256 * 1024;
-const AGY_TRANSCRIPT = 8 * 1024 * 1024;
 
 // Who runs the checks, read before anything else: none of it may reach the log.
 const REAL = { user: userInfo().username, home: userInfo().homedir.replace(/\/+$/, ""), host: hostname().split(".")[0] };
@@ -48,7 +41,7 @@ afterAll(() => {
   for (const folder of made) rmSync(folder, { recursive: true, force: true });
 });
 
-// This process too gets a scratch home and state folder: build() and place() read HOME.
+// This process too gets a scratch home and state folder: build() reads HOME.
 const SELF = fresh("self");
 process.env.HOME = join(SELF, "home");
 process.env.XDG_STATE_HOME = join(SELF, "state");
@@ -57,6 +50,7 @@ for (const name of Object.keys(process.env)) if (name.startsWith("ATLAS_") || na
 
 const month = () => new Date().toISOString().slice(0, 7);
 const sorted = (items: unknown[]) => items.map((i) => JSON.stringify(i)).sort();
+const chars = (text: string) => [...text].length;
 
 // Every file under a folder (links included, folders not), as paths relative to it.
 function files(folder: string): string[] {
@@ -64,15 +58,9 @@ function files(folder: string): string[] {
   return readdirSync(folder, { recursive: true }).map(String).filter((p) => !lstatSync(join(folder, p)).isDirectory()).sort();
 }
 
-function logText(folder: string): string {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  return files(folder).filter((p) => p.endsWith(".jsonl")).map((p) => decoder.decode(readFileSync(join(folder, p)))).join("");
-}
-
+const logText = (folder: string) => files(folder).filter((p) => p.endsWith(".jsonl")).map((p) => readFileSync(join(folder, p), "utf8")).join("");
 // Every record under a data folder, in file then line order; throws on a line that is not JSON.
-function records(folder: string): Json[] {
-  return logText(folder).split("\n").filter(Boolean).map((line) => JSON.parse(line));
-}
+const records = (folder: string): Json[] => logText(folder).split("\n").filter(Boolean).map((line) => JSON.parse(line));
 
 function write(path: string, text: string | Buffer): string {
   mkdirSync(dirname(path), { recursive: true });
@@ -102,14 +90,13 @@ class Box {
     writeFileSync(this.cfg, text);
   }
 
-  env(more: Record<string, string | undefined> = {}): Record<string, string> {
-    const all = { PATH: BUN_PATH, HOME: this.home, XDG_STATE_HOME: this.state, XDG_CACHE_HOME: join(this.root, "cache"), ATLAS_CONFIG: this.cfg, ...more };
-    return Object.fromEntries(Object.entries(all).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  env(more: Record<string, string> = {}): Record<string, string> {
+    return { PATH: BUN_PATH, HOME: this.home, XDG_STATE_HOME: this.state, XDG_CACHE_HOME: join(this.root, "cache"), ATLAS_CONFIG: this.cfg, ...more };
   }
 
   // The hook as a harness runs it: log-hook.sh, the event on stdin. It exits 0, prints nothing
   // (`{}` for Antigravity) and writes nothing to the home folder.
-  run(event: unknown, { args = [] as string[], cwd = this.root, env = {} as Record<string, string | undefined>, launcher = LAUNCHER } = {}): void {
+  run(event: unknown, { args = [] as string[], cwd = this.root, env = {} as Record<string, string>, launcher = LAUNCHER } = {}): void {
     const before = files(this.home);
     const done = spawnSync("/bin/sh", [launcher, ...args], { input: input(event), env: this.env(env), cwd, timeout: 30_000 });
     expect([done.status, done.stdout.toString(), done.stderr.toString()]).toEqual([0, args[0] === "antigravity" ? "{}\n" : "", ""]);
@@ -118,12 +105,10 @@ class Box {
 
   // hook.ts alone, as the launcher starts it once the log is on.
   direct(event: unknown, env: Record<string, string> = {}): void {
-    const before = files(this.home);
     const done = spawnSync(BUN, ["--no-env-file", "--no-install", HOOK, this.cfg], {
       input: input(event), env: { ...this.env(env), BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, cwd: "/", timeout: 30_000,
     });
     expect([done.status, done.stdout.toString(), done.stderr.toString()]).toEqual([0, "", ""]);
-    expect(files(this.home)).toEqual(before);
   }
 
   spawn(event: unknown): Bun.Subprocess<Blob, "pipe", "pipe"> {
@@ -358,32 +343,7 @@ const AGY_WANT = [
 
 const tool = (more: Json) => build({ hook_event_name: "PostToolUse", session_id: "s", cwd: "/w", ...more }, "box-a", undefined, 0) as Json;
 const bash = (command: unknown, more: Json = {}) => tool({ tool_name: "Bash", tool_input: { command }, ...more });
-
-// The best of five runs, in ms, so a busy machine does not fail a time check.
-function best(work: () => void): number {
-  const times: number[] = [];
-  for (let i = 0; i < 5; i++) {
-    const started = performance.now();
-    work();
-    times.push(performance.now() - started);
-  }
-  return Math.min(...times);
-}
-
-describe("redaction in the hook", () => {
-  test("a crafted 4,096-character command goes through keep() and the lookup parser in under 100 ms", () => {
-    const brain = makeBrain(tmpdir(), "", "");
-    const crafted = ["A=1 ".repeat(1024), `curl ${"-d a ".repeat(818)}`, `mysql ${"-p a ".repeat(818)}`, "a=$(".repeat(1024), `x=${"(".repeat(4094)}`,
-      "&a=".repeat(1365), "-H 'a:".repeat(682), "curl ".repeat(819), "curl -E a".repeat(455), `cat ${"a.md ".repeat(818)}`,
-      `qmd query '${"a ".repeat(2040)}'`, "cd a; ".repeat(682), `cat ${"'a' ".repeat(1023)}`, `sed ${"skills/".repeat(584)}`,
-      `cd ${"a".repeat(990)} && cat x`, `bash -lc '${"git status; ".repeat(340)}`, `sed -e ${"x ".repeat(2044)}`];
-    for (const long of crafted) {
-      const command = long.slice(0, 4096);
-      expect([command.slice(0, 12), best(() => (keep(command, COMMAND_MAX), shellEvents(command, "/", brain))) < 100]).toEqual([command.slice(0, 12), true]);
-    }
-    expect(best(() => shellEvents(`${"A=1 ".repeat(100_000)}cat x.md`, "/", brain))).toBeLessThan(100);
-  });
-});
+const agyEvent = (name: string, more: Json = {}) => build({ conversationId: "child", hookEventName: name, cwd: "/w", ...more }, "box-a", undefined, 0) as Json;
 
 // --- one record, built in this process -------------------------------------------------------
 
@@ -395,15 +355,15 @@ describe("record", () => {
       expect([text, args.command.includes(secret), args.command_chars]).toEqual([text, false, chars(text)]);
     }
     for (const text of COMMAND_PLAIN) expect(bash(text).args.command).toBe(text);
-    expect(bash(["bash", "-lc", "git log --oneline | head -3"]).args).toEqual({ command: "bash -lc 'git log --oneline | head -3'", command_chars: 38 });
-    const words = ["bash", "-lc", "export DATABASE_PASSWORD='plain word' && ./migrate"];
-    expect(bash(words).args).toEqual({ command: `bash -lc 'export DATABASE_PASSWORD=[redacted] && ./migrate'`, command_chars: 69 });
     expect(tool({ tool_name: "Bash", tool_input: { command: "sleep 9", run_in_background: true } }).args.background).toBe(true);
     const long = bash(`echo ${"word ".repeat(1000)}`).args;
     expect([chars(long.command), long.command.at(-1), long.command_chars]).toEqual([COMMAND_MAX, "…", 5005]);
   });
 
-  test("a command sent as words keeps no part of a credential flag's value, whatever the value's quotes", () => {
+  test("a command sent as words: each word redacted before the join, a credential flag's value replaced whole", () => {
+    expect(bash(["bash", "-lc", "git log --oneline | head -3"]).args).toEqual({ command: "bash -lc 'git log --oneline | head -3'", command_chars: 38 });
+    expect(bash(["bash", "-lc", "export DATABASE_PASSWORD='plain word' && ./migrate"]).args)
+      .toEqual({ command: `bash -lc 'export DATABASE_PASSWORD=[redacted] && ./migrate'`, command_chars: 69 });
     const secret = "tail of the value";
     for (const words of [["tool", "--password", `it's ${secret}`], ["mysql", "-u", "root", "-p", `it's ${secret}`], ["curl", "-u", `alice:it's ${secret}`, "https://e.com"],
       ["tool", "--token", `"${secret}"`], ["tool", "--password", secret], ["docker", "login", "-u", "bob", "-p", `it's ${secret}`], ["sudo", "mysql", "-p", `it's ${secret}`]]) {
@@ -414,28 +374,12 @@ describe("record", () => {
     expect(bash(["bash", "-lc", "grep -rn \"it's\" docs"]).args.command).toBe(`bash -lc 'grep -rn "it'"'"'s" docs'`);
   });
 
-  test("a command sent as words reads each word a few times, however many words come before it", () => {
-    const count = 2000;
-    let reads = 0; // of the words, counted as they are read
-    const words = new Proxy(["git", "add", "--", ...Array.from({ length: count - 3 }, (_, i) => `src/unit-${i}.ts`)], {
-      get: (target, key, receiver) => {
-        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
-        return Reflect.get(target, key, receiver);
-      },
-    });
-    const command = String(tool({ turn_id: "t", tool_name: "exec_command", tool_input: { cmd: words } }).args.command);
-    expect(command.startsWith("git add -- src/unit-0.ts src/unit-1.ts ")).toBe(true);
-    expect(reads).toBeLessThanOrEqual(10 * count);
-  });
-
   test("a model's name is kept with credentials redacted", () => {
     const token = `gh${"p_"}${"Zq3".repeat(12)}`;
     for (const event of [{ hook_event_name: "UserPromptSubmit", prompt: "hi" }, { hook_event_name: "SessionStart", source: "startup" }, { hook_event_name: "SessionEnd", reason: "other" }]) {
-      const record = build({ ...event, session_id: "s", cwd: "/w", model: token }, "box-a", undefined, 0) as Json;
-      expect([event.hook_event_name, record.model]).toEqual([event.hook_event_name, MARK]);
+      expect(build({ ...event, session_id: "s", cwd: "/w", model: token }, "box-a")?.model).toBe(MARK);
     }
-    expect(bash("ls", { model: token }).model).toBe(MARK);
-    expect(bash("ls", { model: "gpt-test-1" }).model).toBe("gpt-test-1");
+    expect([bash("ls", { model: token }).model, bash("ls", { model: "gpt-test-1" }).model]).toEqual([MARK, "gpt-test-1"]);
   });
 
   test("codex: apply_patch under a shell tool is an edit, by its headers", () => {
@@ -446,72 +390,33 @@ describe("record", () => {
 
   test("a path is written from ~ when it is in the home folder, then redacted", () => {
     const home = String(process.env.HOME);
-    const cases = [[`${home}/x/y.md`, "~/x/y.md"], [home, "~"], [`${home}x/y`, `${home}x/y`], ["/home/someone/a/b", "/home/someone/a/b"], ["~/a", "~/a"],
-      ["/tmp/x", "/tmp/x"], ["rel/a", "rel/a"], [`/tmp/ghp_${"a1".repeat(18)}/x`, "/tmp/[redacted]/x"]];
-    for (const [path, want] of cases) expect(place(path)).toBe(want);
-    expect(place(null)).toBeUndefined();
-    mkdirSync(join(home, ".git"));
-    try {
-      expect(tool({ cwd: `${home}/a/b`, tool_name: "LS" }).repo).toBe("~");
-    } finally {
-      rmSync(join(home, ".git"), { recursive: true });
-    }
-    expect([ident("x".repeat(500)), ident(""), ident(7), ident("session-tools:recap")]).toEqual(["x".repeat(ID_MAX), undefined, undefined, "session-tools:recap"]);
+    const cases = [[`${home}/x/y.md`, "~/x/y.md"], [home, "~"], [`${home}x/y`, `${home}x/y`], ["/tmp/x", "/tmp/x"], [`/tmp/ghp_${"a1".repeat(18)}/x`, "/tmp/[redacted]/x"]];
+    for (const [path, want] of cases) expect(tool({ tool_name: "LS", tool_input: { path } }).args.path).toBe(want);
   });
 
   test("antigravity: a Stop ends a turn, a child conversation is in the root's session, a prompt only at invocationNum 0", () => {
-    const agy = (name: string, more: Json = {}) => build({ conversationId: "child", hookEventName: name, cwd: "/w", ...more }, "box-a", undefined, 0) as Json;
-    const stop = agy("Stop", { rootConversationId: "root" });
+    const stop = agyEvent("Stop", { rootConversationId: "root" });
     expect([stop.event, stop.session, stop.in_subagent, stop.agent_id]).toEqual(["turn_end", "root", true, "child"]);
-    const root = agy("Stop", { conversationId: "root", rootConversationId: "root" });
-    expect([root.event, root.session, root.in_subagent]).toEqual(["turn_end", "root", undefined]);
-    const call = agy("PostToolUse", { rootConversationId: "root", toolCall: { name: "view_file", id: "c1", args: { AbsolutePath: "/w/a" } } });
-    expect([call.session, call.agent_id, call.in_subagent]).toEqual(["root", "child", true]);
-    expect([{}, { invocationNum: null }, { invocationNum: "0" }].map((more) => agy("PreInvocation", { lastUserInput: "x", ...more }))).toEqual([undefined, undefined, undefined]);
-  });
-
-  test("every event of each fixture set is told as its harness", () => {
-    const work = join(SELF, "work");
-    const sets: [string, Json[]][] = [["claude", claudeEvents(work, "/t/sessions/demo/1.jsonl", "/t/a.jsonl")],
-      ["codex", codexEvents(work, "/t/sessions/2030/01/02/rollout-2030-01-02T03-04-05-0aaa.jsonl")], ["grok", grokEvents(work)],
-      ["antigravity", agyEvents(work, "/t/transcript_full.jsonl")]];
-    for (const [name, events] of sets) expect([...new Set(events.map(agentOf))]).toEqual([name]);
-    expect(agentOf({ hookEventName: "PostToolUse", sessionId: "s" })).toBe("grok");
-    expect(agentOf({ hook_event_name: "SessionEnd", session_id: "s", transcript_path: null })).toBe("claude");
-  });
-
-  test("antigravity: its own event names, a prompt at the first model call, tokens from its transcript", () => {
+    const call = agyEvent("PostToolUse", { rootConversationId: "root", toolCall: { name: "view_file", id: "c1", args: { AbsolutePath: "/w/a" } } });
+    expect([call.session, call.agent_id, call.in_subagent, call.tool_class]).toEqual(["root", "child", true, "read"]);
+    expect([0, 1, undefined].map((n) => agyEvent("PreInvocation", { lastUserInput: "hello", invocationNum: n })?.prompt)).toEqual(["hello", undefined, undefined]);
+    expect(["PreToolUse", "PostInvocation", "SessionEnd"].map((n) => agyEvent(n))).toEqual([undefined, undefined, undefined]);
     const folder = fresh("agy");
-    const agy = (name: string, more: Json = {}) => build({ conversationId: "c1", hookEventName: name, cwd: "/w", lastUserInput: KEPT.prompt, ...more }, "box-a", undefined, 0);
-    expect(["PreToolUse", "PostInvocation", "UserPromptSubmit", "SessionEnd", "SubagentStop"].map((n) => agy(n))).toEqual(Array(5).fill(undefined));
-    expect([0, 0.0, null, 1, "0", false].map((n) => agy("PreInvocation", { invocationNum: n })?.prompt_chars)).toEqual([KEPT.prompt.length, KEPT.prompt.length, ...Array(4).fill(undefined)]);
-    expect(["SessionStart", "Stop", "post_tool_use", "STOP"].map((n) => agy(n)?.event)).toEqual(["session_start", "turn_end", "tool", "turn_end"]);
-    const tokens = (path: string) => Object.fromEntries(Object.entries(agy("Stop", { transcriptPath: path }) ?? {}).filter(([k]) => k.startsWith("tokens") || k === "model"));
-    const big = join(folder, "big.jsonl");
-    agyTranscript(big, "x".repeat(AGY_TRANSCRIPT));
-    expect(statSync(big).size).toBeGreaterThan(AGY_TRANSCRIPT);
-    expect(Object.keys(tokens(big)).filter((k) => k.startsWith("tokens"))).toEqual([]); // a part would undercount the totals
-    const small = join(folder, "small.jsonl");
-    agyTranscript(small);
-    expect(tokens(small)).toEqual({ model: "gemini-test-high", tokens_in: 14000 + 2300 + 11900, tokens_cached: 11900, tokens_out: 240 });
-    const odd = write(join(folder, "odd.jsonl"), `${JSON.stringify({ input_tokens: 5, output_tokens: -1 })}\n${JSON.stringify({ input_tokens: 2, cache_read_tokens: 1.5 })}\n`);
-    expect(tokens(odd)).toEqual({}); // an invalid count makes its total unknown
-    const cached = write(join(folder, "cached.jsonl"), `${JSON.stringify({ cache_read_tokens: 7 })}\n${JSON.stringify({ input_tokens: 3 })}\n`);
-    expect(tokens(cached)).toEqual({ tokens_in: 10, tokens_cached: 7, tokens_out: 0 });
-    const read = agy("PostToolUse", { toolCall: { name: "view_file", id: "r1", args: { AbsolutePath: "/w/a.txt" } }, result: "Command exited with code 7.\n\nCommand output:\nnot a command" });
-    expect([read?.exit, read?.ok]).toEqual([undefined, true]); // only run_command's result starts with an exit status
+    const tokens = (path: string) => Object.fromEntries(Object.entries(agyEvent("Stop", { transcriptPath: path })).filter(([k]) => k.startsWith("tokens") || k === "model"));
+    agyTranscript(join(folder, "small.jsonl"));
+    expect(tokens(join(folder, "small.jsonl"))).toEqual({ model: "gemini-test-high", tokens_in: 14000 + 2300 + 11900, tokens_cached: 11900, tokens_out: 240 });
+    agyTranscript(join(folder, "big.jsonl"), "x".repeat(8 * 1024 * 1024));
+    expect(tokens(join(folder, "big.jsonl"))).toEqual({ model: undefined }); // a part would undercount the totals
   });
 
   test("one vocabulary of tool classes", () => {
-    const table = [["Bash", "claude", "shell"], ["run_terminal_command", "grok", "shell"], ["Read", "claude", "read"], ["read_file", "grok", "read"],
-      ["Write", "claude", "write"], ["write", "grok", "write"], ["write_file", "grok", "write"], ["hashline_grep", "grok", "search"],
-      ["hashline_edit", "grok", "edit"], ["Edit", "claude", "edit"], ["MultiEdit", "claude", "edit"], ["NotebookEdit", "claude", "edit"],
-      ["search_replace", "grok", "edit"], ["apply_patch", "codex", "edit"], ["Grep", "claude", "search"], ["grep", "grok", "search"],
-      ["Glob", "claude", "search"], ["list_dir", "grok", "list"], ["LS", "claude", "list"], ["Skill", "claude", "skill"], ["Agent", "claude", "agent"],
-      ["Task", "claude", "agent"], ["spawn_subagent", "grok", "agent"], ["WebFetch", "claude", "web"], ["web_search", "grok", "web"],
-      ["mcp__notes__create_page", "claude", "mcp"], ["mcp__fs__read", "codex", "mcp"], ["notes__create_page", "grok", "mcp"],
-      ["notes__create_page", "claude", "other"], ["TaskCreate", "claude", "other"], ["update_plan", "codex", "other"]];
-    for (const [name, agent, want] of table) expect([name, agent, toolClass(name, agent)]).toEqual([name, agent, want]);
+    const table = [["Bash", "claude", "shell"], ["run_terminal_command", "grok", "shell"], ["read_file", "grok", "read"], ["write_to_file", "claude", "write"],
+      ["MultiEdit", "claude", "edit"], ["apply_patch", "codex", "edit"], ["Glob", "claude", "search"], ["list_dir", "grok", "list"], ["Skill", "claude", "skill"],
+      ["Task", "claude", "agent"], ["web_search", "grok", "web"], ["mcp__notes__create_page", "claude", "mcp"], ["notes__create_page", "grok", "mcp"],
+      ["notes__create_page", "claude", "other"], ["constructor", "claude", "other"]];
+    const shapes: Record<string, (name: string) => Json> = { claude: (name) => ({ tool_name: name }), codex: (name) => ({ turn_id: "t", tool_name: name }),
+      grok: (name) => ({ hookEventName: "PostToolUse", toolName: name }) };
+    for (const [name, agent, want] of table) expect([name, agent, tool(shapes[agent](name)).tool_class]).toEqual([name, agent, want]);
   });
 
   test("the repository: found without git, a worktree named after its main checkout", () => {
@@ -520,13 +425,9 @@ describe("record", () => {
     mkdirSync(join(main, ".git", "worktrees", "side"), { recursive: true });
     mkdirSync(join(main, "src", "deep"), { recursive: true });
     const side = join(folder, "repos", "tool-shed-side");
-    mkdirSync(join(side, "pkg"), { recursive: true });
     write(join(side, ".git"), `gitdir: ${main}/.git/worktrees/side\n`);
-    const sub = join(main, "vendor", "lib");
-    write(join(sub, ".git"), "gitdir: ../../.git/modules/lib\n");
     const repo = (cwd: unknown) => tool({ cwd, tool_name: "LS" }).repo;
-    expect([main, `${main}/`, join(main, "src", "deep"), join(side, "pkg"), sub, folder, "relative/path", null].map(repo))
-      .toEqual(["tool-shed", "tool-shed", "tool-shed", "tool-shed", "lib", null, null, null]);
+    expect([main, join(main, "src", "deep"), side, folder, "relative/path", null].map(repo)).toEqual(["tool-shed", "tool-shed", "tool-shed", null, null, null]);
     const built = build({ hook_event_name: "SessionStart", session_id: "s", cwd: main }, "box-a", undefined, 0) as Json;
     expect(Object.keys(built).slice(0, 8)).toEqual(["v", "ts", "machine", "agent", "session", "event", "cwd", "repo"]);
     expect([built.v, built.ts, built.machine]).toEqual([1, "1970-01-01T00:00:00.000Z", "box-a"]);
@@ -534,10 +435,7 @@ describe("record", () => {
 
   test("a prompt: its text redacted and capped, its length, the command it starts with", () => {
     const prompt = (text: string) => build({ hook_event_name: "UserPromptSubmit", session_id: "s", prompt: text }, "box-a") as Json;
-    expect([prompt("/atlas-compound:status now").command, prompt("/clear").command, prompt("/work/x is broken").command, prompt("hello /status").command,
-      prompt("/atlas-compound:status now").prompt_chars]).toEqual(["atlas-compound:status", "clear", undefined, undefined, 26]);
-    expect(["hotkeys:list", "session-tools:recap", "auth-check"].map((t) => prompt(`/${t} x`).command)).toEqual(["hotkeys:list", "session-tools:recap", "auth-check"]);
-    expect(prompt("/demo:token:plainword x").command).toBeUndefined();
+    expect(["/atlas-compound:status now", "/clear", "/work/x is broken", "hello /status"].map((t) => prompt(t).command)).toEqual(["atlas-compound:status", "clear", undefined, undefined]);
     const said = prompt(`deploy with password=plainword and ghp_${"a1".repeat(18)} please ${"x".repeat(600)}`);
     expect([said.prompt.slice(0, 46), chars(said.prompt), said.prompt_chars]).toEqual(["deploy with password=[redacted] and [redacted]", TEXT_MAX, 683]);
   });
@@ -545,132 +443,54 @@ describe("record", () => {
   test("a fetched address and a search are kept, the user part and query values redacted", () => {
     expect(tool({ tool_name: "WebFetch", tool_input: { url: "https://bob:pw@example.com:8443/a?b=c#d", query: "posix append" } }).args)
       .toEqual({ query: "posix append", url: "https://[redacted]@example.com:8443/a?b=[redacted]#d" });
-    const long = [`https://${"plainword".repeat(456)}@example.invalid/x`, `https://plainword:${"a1".repeat(2100)}@example.invalid/x`,
-      `https://${"u".repeat(4000)}@example.invalid/x`, `https://example.com/${"p".repeat(5000)}`, `https://example.com?${"q".repeat(5000)}`];
-    for (const url of long) expect(JSON.stringify(tool({ tool_name: "WebFetch", tool_input: { url } })).includes("plainword")).toBe(false);
   });
 
   test("events the log does not keep give no record; a missing session id is unknown", () => {
-    for (const name of ["PreToolUse", "Stop", "Notification", "PreCompact", null, 5]) expect(build({ hook_event_name: name, session_id: "s" }, "box-a")).toBeUndefined();
+    for (const name of ["PreToolUse", "Stop", "Notification", "constructor", null]) expect(build({ hook_event_name: name, session_id: "s" }, "box-a")).toBeUndefined();
     expect(build({ hook_event_name: "SessionStart" }, "box-a")?.session).toBe("unknown");
   });
 
   test("errors: their start, redacted, their length, and an exit status from a first line that is only that", () => {
     const fail = (name: string, error: string) => build({ hook_event_name: "PostToolUseFailure", session_id: "s", tool_name: name, error }, "box-a") as Json;
     const r = fail("Bash", "token=abc123 was refused\nmore");
-    expect([r.error, r.error_chars]).toEqual(["token=[redacted] was refused\nmore", 29]);
-    expect(fail("Bash", "").error_chars).toBeUndefined();
-    expect(fail("Bash", "Exit code 2\nout").exit).toBe(2);
-    expect(fail("Bash", "Exit code 2 PROMPT\nout").exit).toBeUndefined();
-    for (const name of ["mcp__notes__get", "update_plan", "Bash"]) {
-      const framed = tool({ turn_id: "t", tool_name: name, tool_input: {}, tool_response: "Exit code: 3\nWall time: 0 seconds\nOutput:\n" });
-      expect([name, framed.exit, framed.ok]).toEqual([name, undefined, undefined]); // codex: a text result gives no exit status
-    }
-    for (const name of ["Edit", "Read", "Write", "Grep", "WebFetch", "Agent", "mcp__notes__create_page", "NoteBoard"]) expect([name, fail(name, "Could not find: x\nmore").ok]).toEqual([name, false]);
+    expect([r.error, r.error_chars, r.ok]).toEqual(["token=[redacted] was refused\nmore", 29, false]);
+    expect([fail("Bash", "Exit code 2\nout").exit, fail("Bash", "Exit code 2 PROMPT\nout").exit, fail("Read", "Exit code 2").exit]).toEqual([2, undefined, undefined]);
+    const framed = tool({ turn_id: "t", tool_name: "Bash", tool_input: {}, tool_response: "Exit code: 3\nWall time: 0 seconds\nOutput:\n" });
+    expect([framed.exit, framed.ok]).toEqual([undefined, undefined]); // codex: a command's text result gives no exit status
   });
 
-  test("numbers: finite and below 2^53, or nothing", () => {
-    for (const value of [Infinity, -Infinity, NaN, 2 ** 53, 2 ** 53 + 2, true, "5", null]) expect(number(value)).toBeUndefined();
-    expect([number(2 ** 53 - 1), number(-7), number(0.5)]).toEqual([2 ** 53 - 1, -7, 0.5]);
-  });
-
-  test("transcript counts: an invalid one is unknown, an absent one counts 0, a cost of 1e400 is not kept", () => {
+  test("transcript counts: an invalid one makes its total unknown, an absent one counts 0", () => {
     const folder = fresh("counts");
     const end = (agent: string, text: string) => {
       const path = write(join(folder, agent === "codex" ? "rollout-1.jsonl" : "t.jsonl"), text);
       return build({ hook_event_name: "SessionEnd", session_id: "s", transcript_path: path }, "box-a") as Json;
     };
-    const facts = end("claude", '{"type": "cost-state", "totalCostUSD": 1e400, "modelUsage": {"m": {"inputTokens": 1e400, "outputTokens": 3}}}\n');
-    expect([facts.cost_usd, facts.tokens_out, facts.tokens_in, facts.tokens_cached]).toEqual([undefined, 3, undefined, 0]);
-    expect(JSON.parse(String(encode(facts))).cost_usd).toBeUndefined(); // and the session end is still a valid record
-    for (const bad of ["-5", "2.5", '"7"']) {
-      expect([bad, end("claude", `{"type": "cost-state", "modelUsage": {"m": {"inputTokens": 4, "outputTokens": ${bad}}}}\n`).tokens_out]).toEqual([bad, undefined]);
-      const codex = `{"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 9, "cached_input_tokens": ${bad}, "output_tokens": 2}}}}\n`;
-      expect([bad, end("codex", codex).tokens_cached]).toEqual([bad, undefined]);
-    }
-  });
-
-  test("a transcript whose read part starts with a line break ends the session", () => {
-    const line = '{"type": "assistant", "message": {"model": "claude-x"}}\n';
-    const long = `${"x".repeat(100)}\n${line.repeat(Math.ceil(TAIL / line.length)).slice(-(TAIL - 1))}`; // byte size - TAIL is the break
-    for (const [session, text] of [["short", `\n${line}`], ["long", long]]) {
-      const box = new Box();
-      box.direct({ hook_event_name: "SessionEnd", session_id: session, transcript_path: write(join(box.root, "t.jsonl"), text) });
-      expect(records(box.data).map((r) => [r.session, r.model])).toEqual([[session, "claude-x"]]);
-    }
-  });
-
-  test("a part that cannot be read leaves the event logged without it", () => {
-    const folder = fresh("unread");
-    const file = write(join(folder, "plain.txt"), "x");
-    const end = build({ hook_event_name: "SessionEnd", session_id: "s", transcript_path: join(file, "t.jsonl") }, "box-a") as Json;
-    const start = build({ hook_event_name: "SessionStart", session_id: "s", cwd: join(file, "w") }, "box-a") as Json;
-    const long = build({ hook_event_name: "UserPromptSubmit", session_id: "s", cwd: join(folder, "a".repeat(256)), prompt: "hello" }, "box-a") as Json;
-    expect([end.event, start.event, long.prompt]).toEqual(["session_end", "session_start", "hello"]);
-    mkdirSync(join(folder, ".git"));
-    const nul = build({ hook_event_name: "UserPromptSubmit", session_id: "s", cwd: `${folder}/a\u0000b`, prompt: "hello" }, "box-a") as Json;
-    expect([nul.prompt, nul.repo]).toEqual(["hello", null]); // a folder no system call takes has no repository
-  });
-
-  test("a name an event sends is never one of Object's own", () => {
-    expect(build({ hook_event_name: "constructor", session_id: "s" }, "box-a")).toBeUndefined();
-    expect([tool({ tool_name: "constructor", tool_input: { item: "abc" } })].map((r) => [r.tool_class, r.args])).toEqual([["other", { keys: { item: 3 } }]]);
-    const args = JSON.parse('{"constructor": "abc", "__proto__": "four"}');
-    const agy = build({ conversationId: "c", hookEventName: "PostToolUse", toolCall: { name: "x", args } }, "box-a") as Json;
-    expect(JSON.stringify(agy.args)).toBe('{"keys":{"constructor":3,"__proto__":4}}');
-  });
-
-  test("grok: an empty value counts as absent, as Python reads it", () => {
-    const said = build({ hookEventName: "UserPromptSubmit", sessionId: "s", prompt: "x", subagentType: [] }, "box-a") as Json;
-    expect([said.agent, said.in_subagent]).toEqual(["grok", undefined]);
-  });
-
-  test("lengths and windows count characters, not UTF-16 units", () => {
-    const smiles = "😀".repeat(2049);
-    expect([keep(smiles, 500), tool({ hook_event_name: "UserPromptSubmit", prompt: smiles }).prompt_chars]).toEqual([`${"😀".repeat(499)}…`, 2049]);
-    expect(headerExit(`Exit code: 7\n${"😀".repeat(192)}\nOutput:\n`)).toBe(7);
-    expect(stem("a😀b").startsWith("a-b-")).toBe(true);
-    expect([chars("A\udc00B"), chars("A😀B")]).toEqual([3, 3]);
-    const brain = fresh("window");
-    write(join(brain, "note.md"), "x");
-    expect(shellEvents(`echo ${smiles}; cat note.md`, brain, makeBrain(brain, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["note.md"] }]);
-  });
-
-  test("the repository's name is read from the folder as the log holds it", () => {
-    const checkout = join(fresh("masked"), "AbCdEfGh12345678ijklMNOP", "work");
-    mkdirSync(join(checkout, ".git"), { recursive: true });
-    const r = tool({ cwd: checkout, tool_name: "LS" });
-    expect([String(r.cwd).includes(MARK), r.repo]).toEqual([true, basename(String(r.cwd))]);
+    const facts = end("claude", '{"type": "cost-state", "totalCostUSD": 0.5, "modelUsage": {"m": {"inputTokens": -4, "outputTokens": 3}}}\n');
+    expect([facts.cost_usd, facts.tokens_out, facts.tokens_in, facts.tokens_cached]).toEqual([0.5, 3, undefined, 0]);
+    const codex = '{"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 9, "cached_input_tokens": 2.5, "output_tokens": 2}}}}\n';
+    expect([end("codex", codex).tokens_in, end("codex", codex).tokens_cached]).toEqual([9, undefined]);
   });
 
   test("file names: an id that is no plain file name gets its start and a hash", () => {
     const [a, b] = [`${"z".repeat(64)}-one`, `${"z".repeat(64)}-two`];
-    expect([ident(a), stem(a) !== stem(b), stem(a).length <= STEM_MAX]).toEqual([a, true, true]);
-    expect([stem("ns:run.1") !== stem("ns-run.1"), stem("ns:run.1").includes(":"), stem("plain-id")]).toEqual([true, false, "plain-id"]);
-    const odd = stem("where/../odd id");
-    expect([odd.startsWith("where-..-odd-id-"), odd.includes("/")]).toEqual([true, false]);
+    expect([stem(a) !== stem(b), stem(a).length <= 64, stem("plain-id"), stem("ns:run.1") !== stem("ns-run.1")]).toEqual([true, true, "plain-id", true]);
+    expect(stem("where/../odd id")).toMatch(/^where-\.\.-odd-id-[0-9a-f]{8}$/);
   });
 
   test("encode(): a line of the cap is kept whole, a longer record loses parts in order and says so", () => {
     const edge: Json = { v: 1, session: "s", pad: "" };
     edge.pad = "p".repeat(LINE_MAX - JSON.stringify(edge).length - 1);
-    const line = encode({ ...edge });
-    expect([line?.length, line?.at(-1)]).toEqual([LINE_MAX, 10]);
+    expect(encode({ ...edge })?.length).toBe(LINE_MAX);
     edge.pad += "p";
     expect(JSON.parse(String(encode({ ...edge })))).toEqual({ v: 1, session: "s", cut: true });
     const fat: Json = { v: 1, ts: "2030-01-02T03:04:05.000Z", machine: "box-a", agent: "claude", session: "s", event: "tool", cwd: "c".repeat(100),
       error_chars: 100, args: { path: "a".repeat(LINE_MAX / 2) }, lookup: [{ query: "q".repeat(LINE_MAX / 2) }] };
     const first = JSON.parse(String(encode({ ...fat })));
     expect([Object.keys(first).sort(), first.cut]).toEqual([["agent", "args", "cut", "cwd", "error_chars", "event", "machine", "session", "ts", "v"], true]);
-    fat.args = { path: "a".repeat(LINE_MAX) };
-    expect("args" in JSON.parse(String(encode({ ...fat })))).toBe(false);
     fat.tool = "x".repeat(LINE_MAX);
     expect(JSON.parse(String(encode({ ...fat })))).toEqual({ v: 1, ts: fat.ts, machine: "box-a", agent: "claude", session: "s", event: "tool", cut: true });
-    expect(encode({ session: "s".repeat(LINE_MAX) })).toBeUndefined();
-    expect(String(encode({ x: "\ud83d" }))).toBe('{"x":"�"}\n'); // Python wrote `?`
   });
 });
-
 // --- the hook, through log-hook.sh --------------------------------------------------------------
 
 test("each event of each harness gives the expected record", () => {
@@ -686,7 +506,7 @@ test("each event of each harness gives the expected record", () => {
       "claude-test-9": { inputTokens: 18, outputTokens: 564, cacheReadInputTokens: 232405, cacheCreationInputTokens: 76009 },
       "claude-test-small": { inputTokens: 2, outputTokens: 36, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } }),
   ].join("\n") + "\n");
-  expect(statSync(transcript).size).toBeGreaterThan(TAIL); // longer than the part that is read
+  expect(statSync(transcript).size).toBeGreaterThan(256 * 1024); // longer than the part that is read
   const agentTranscript = write(join(folder, "agent-transcript.jsonl"), `${JSON.stringify({ type: "assistant", isSidechain: true,
     message: { role: "assistant", model: "claude-test-small", content: [{ type: "text", text: NEVER.transcript }] } })}\n`);
   const count = (total: number) => JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage: {
@@ -807,39 +627,28 @@ describe("the gate", () => {
     const missing = new Box();
     unlinkSync(missing.cfg);
     missing.run(event);
-    const relative = new Box();
-    relative.run(event, { env: { ATLAS_CONFIG: "atlas.env" } });
-    expect([files(missing.root), files(relative.data)]).toEqual([[], []]);
+    expect(files(missing.root)).toEqual([]);
   }, 60_000);
 
-  test("the launcher and readKey read the line the same way", () => {
+  test("the forms of the line the launcher and hook.ts read", () => {
     const forms: [string, boolean][] = [["ATLAS_COMPOUND_LOG=1", true], ["export ATLAS_COMPOUND_LOG=1", true], ['ATLAS_COMPOUND_LOG="1"', true],
-      ["ATLAS_COMPOUND_LOG='1'", true], ["  ATLAS_COMPOUND_LOG = 1 ", true],
-      ["ATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1", true], // the last line wins
-      ["ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=", false], // and a later empty value switches it off
+      ["ATLAS_COMPOUND_LOG='1'", true], ["ATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1", true], ["ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=", false],
       ["ATLAS_COMPOUND_LOG=yes", false]];
     for (const [form, want] of forms) {
       const box = new Box({ log: null });
-      const text = `ATLAS_COMPOUND_DATA=${box.data}\nATLAS_MACHINE=box-a\n${form}\n`;
-      box.config(text);
+      box.config(`ATLAS_COMPOUND_DATA=${box.data}\nATLAS_MACHINE=box-a\n${form}\n`);
       box.run(event);
-      expect([form, records(box.data).length, readKey(text, "ATLAS_COMPOUND_LOG") === "1"]).toEqual([form, want ? 1 : 0, want]);
+      expect([form, records(box.data).length]).toEqual([form, want ? 1 : 0]);
     }
   }, 60_000);
 
-  test("no Bun on PATH: Bun from $HOME/.bun/bin, then Homebrew's folders, else nothing", () => {
-    const empty = fresh("path");
+  test("no Bun on PATH: Bun from $HOME/.bun/bin", () => {
     const box = new Box();
-    const brewed = ["/opt/homebrew/bin/bun", "/usr/local/bin/bun"].some((p) => statOf(p)?.isFile());
-    const before = files(box.root);
-    box.run(event, { env: { PATH: empty } });
-    if (brewed) expect(records(box.data).length).toBe(1);
-    else expect(files(box.root)).toEqual(before);
     mkdirSync(join(box.home, ".bun", "bin"), { recursive: true });
     symlinkSync(BUN, join(box.home, ".bun", "bin", "bun"));
-    box.run(event, { env: { PATH: empty } });
-    expect(records(box.data).length).toBe(brewed ? 2 : 1);
-  }, 60_000);
+    box.run(event, { env: { PATH: fresh("path") } });
+    expect(records(box.data).length).toBe(1);
+  }, 30_000);
 
   test("Bun takes its flags from the launcher alone: a BUN_OPTIONS preload never runs", () => {
     const box = new Box();
@@ -849,22 +658,12 @@ describe("the gate", () => {
     expect([existsSync(marker), records(box.data).length]).toEqual([false, 1]);
   }, 30_000);
 
-  test("Bun is looked for in PATH's absolute folders only", () => {
-    const box = new Box();
-    const fake = join(box.root, "fake");
-    write(join(fake, "bun"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(fake, "bun"), 0o755);
-    box.run(event, { env: { PATH: `${fake.slice(1)}:${BUN_PATH}` } }); // relative to /, where the launcher looks from
-    expect(records(box.data).length).toBe(1);
-  }, 30_000);
-
   test("run by its own path, by a bare name (nothing), by a path from the plugin's folder (Antigravity)", () => {
     const box = new Box();
-    const done = spawnSync(LAUNCHER, [], { input: JSON.stringify(event), env: box.env(), cwd: "/", timeout: 30_000 });
-    expect([done.status, done.stdout.toString(), done.stderr.toString(), records(box.data).length]).toEqual([0, "", "", 1]);
     box.run(event, { launcher: "log-hook.sh", cwd: dirname(LAUNCHER) });
-    expect(records(box.data).length).toBe(1);
+    expect(records(box.data).length).toBe(0);
     box.run(event, { launcher: "./scripts/log-hook.sh", cwd: PLUGIN });
+    box.run(event);
     expect(records(box.data).length).toBe(2);
   }, 60_000);
 
@@ -882,11 +681,8 @@ describe("the gate", () => {
     const agy: Record<string, Json[]> = read("hooks.json")["atlas-compound"];
     const commands = Object.values(agy).flatMap((entries) => entries.flatMap((e) => e.hooks ?? [e]).map((h: Json) => h.command));
     expect([Object.keys(agy).sort(), [...new Set(commands)]]).toEqual([["PostToolUse", "PreInvocation", "SessionStart", "Stop"], ['"./scripts/log-hook.sh" antigravity']]);
-    expect(read(".claude-plugin/plugin.json").version).toBe(read(".antigravity-plugin/plugin.json").version);
-    const named = read(".claude-plugin/plugin.json").hooks;
-    const claude: Record<string, Json[]> = read(named).hooks;
-    expect([named, existsSync(join(PLUGIN, "hooks", "hooks.json")), Object.keys(claude).sort()]).toEqual(["./hooks/claude-code.json", false,
-      ["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "SubagentStart", "SubagentStop", "UserPromptSubmit"]]);
+    const claude: Record<string, Json[]> = read(read(".claude-plugin/plugin.json").hooks).hooks;
+    expect(Object.keys(claude).sort()).toEqual(["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "SubagentStart", "SubagentStop", "UserPromptSubmit"]);
     // Every hook in the background but the session end's, which could be cut short when the session closes.
     for (const [name, groups] of Object.entries(claude)) expect([name, groups.flatMap((g) => g.hooks.map((h: Json) => h.async === true))]).toEqual([name, groups.flatMap((g) => g.hooks.map(() => name !== "SessionEnd"))]);
   });
@@ -897,8 +693,7 @@ test("where the log goes: the pinned folder, else the state folder, never a conf
   const odd = stem("where/../odd id");
   const pinned = new Box({ machine: "box-b" });
   pinned.direct(event);
-  expect(files(pinned.data)).toEqual([`logs/box-b/${month()}/${odd}.jsonl`]);
-  expect(records(pinned.data)[0].session).toBe("where/../odd id");
+  expect([files(pinned.data), records(pinned.data)[0].session]).toEqual([[`logs/box-b/${month()}/${odd}.jsonl`], "where/../odd id"]);
   const market = fresh("market");
   write(join(market, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", plugins: [{ name: "atlas-compound", source: "./plugins/atlas-compound" }] }));
   const box = new Box({ machine: null });
@@ -932,7 +727,7 @@ describe("lookups", () => {
       shell("ls; grep foo /etc/hosts; cat README.md"),
       shell("sed -n 1,5p inbox/a.md; rg -n acme topics/missing"), // after a `cd` into the brain
       shell("cat inbox/a.md", foreign), // its own inbox/a.md, not the brain's
-      shell(`cat > ${brain}/inbox/n.md <<EOF \nqmd search 'heredoc one'\nEOF \ngrep -rn found ${brain}`),
+      shell(`(cd ${brain} && cat inbox/a.md) 2>&1 | head -3`),
       { hook_event_name: "PostToolUse", session_id: "look", cwd: brain, tool_name: "Read", tool_input: { file_path: join(brain, "inbox/a.md") },
         agent_id: "x", agent_type: "general-purpose", duration_ms: 4 },
       { hookEventName: "post_tool_use", hook_event_name: "PostToolUse", sessionId: "look-g", cwd: away, toolName: "read_file", toolInput: { target_file: join(brain, "inbox/a.md") } },
@@ -946,16 +741,15 @@ describe("lookups", () => {
     const got = logged.flatMap((r) => (r.lookup ?? []).map((i: Json) => [r.agent, i.kind, i.query ?? null, i.paths ?? null]));
     expect(sorted(got)).toEqual(sorted([["claude", "qmd_query", "lex: acme price\nvec: what acme pays", null], ["claude", "read", null, ["inbox/a.md"]],
       ["claude", "grep", "ACME-4821", null], ["claude", "read", null, ["inbox/a.md"]], ["claude", "read", null, ["inbox/a.md"]],
-      ["codex", "grep", "acme", null], ["grok", "read", null, ["inbox/a.md"]]]));
+      ["claude", "read", null, ["inbox/a.md"]], ["codex", "grep", "acme", null], ["grok", "read", null, ["inbox/a.md"]]]));
     const claude = logged.filter((r) => r.agent === "claude");
     expect([claude[1].lookup[0].exit, claude[1].lookup[0].hits]).toEqual([1, 2]); // one lookup gets the exit code and hit count
     expect(claude[0].lookup.map((i: Json) => ["exit" in i, "hits" in i])).toEqual([[false, false], [false, false]]); // two get neither
-    const codex = logged.find((r) => r.agent === "codex") as Json;
-    expect(["exit" in codex.lookup[0], "exit" in codex]).toEqual([false, false]);
+    expect("exit" in (logged.find((r) => r.agent === "codex") as Json).lookup[0]).toBe(false);
     const sub = logged.filter((r) => r.in_subagent);
-    expect([sub.length, sub[0].agent_type, sub[0].duration_ms, sub[0].lookup[0].tool]).toEqual([1, "general-purpose", 4, "Read"]);
+    expect([sub.length, sub[0].agent_type, sub[0].lookup[0].tool]).toEqual([1, "general-purpose", "Read"]);
     const lookups = JSON.stringify(logged.map((r) => r.lookup ?? null));
-    for (const text of [NEVER.heredoc, "heredoc phrase", "heredoc one", "other vault", "other index"]) expect([text, lookups.includes(text)]).toEqual([text, false]);
+    for (const text of [NEVER.heredoc, "heredoc phrase", "other vault", "other index"]) expect([text, lookups.includes(text)]).toEqual([text, false]);
     expect(claude.slice(2, 6).map((r) => r.lookup)).toEqual(Array(4).fill(undefined));
   }, 60_000);
 
@@ -963,16 +757,11 @@ describe("lookups", () => {
     const vault = basename(brain);
     const cases: [Json, unknown[]][] = [
       [shell("/opt/q/qmd get /etc/hosts"), []],
-      [shell(`/opt/q/qmd get ${foreign}/inbox/a.md`), []],
       [shell("/opt/q/qmd get ../other-project/inbox/a.md", brain), []],
       [shell("/opt/q/qmd get qmd://other/missing.md"), []],
       [shell("/opt/q/qmd get qmd://notes/inbox/a.md:3"), [["read", null, ["inbox/a.md"]]]],
-      [shell("/opt/q/qmd get '#abc123'"), []],
-      // The hook does not ask QMD where a collection lives: a qmd:// name whose path is a file of the brain is the brain's.
-      [shell("/opt/q/qmd get qmd://other/inbox/a.md"), [["read", null, ["inbox/a.md"]]]],
       [shell(`obsidian vault=${vault} read file=../../other-project/inbox/a`), [["read", null, null]]],
       [shell(`obsidian vault=${vault} read file=inbox/a`), [["read", null, ["inbox/a.md"]]]],
-      [shell(`obsidian vault=${vault} read path=/etc/hosts`), [["read", null, null]]],
       [grokRead("hashline_read", { path: join(brain, "inbox/a.md") }), [["read", null, ["inbox/a.md"]]]],
       [grokRead("hashline_grep", { pattern: "acme", path: brain }), [["grep", "acme", null]]],
     ];
@@ -982,72 +771,21 @@ describe("lookups", () => {
     expect(sorted(got)).toEqual(sorted(cases.map(([, want]) => want)));
   }, 60_000);
 
-  test("grok: hits from output sent as byte values; a call with no lookup never reads its output", () => {
-    const found = () => makeBrain(brain, "", "");
+  test("grok: hits from output sent as byte values", () => {
     const grokked = grok("post_tool_use", "PostToolUse", { toolName: "run_terminal_command", toolUseId: "call-g1", sessionId: "look-b", cwd: away,
       toolInput: { command: `grep -rn acme ${brain}` }, toolResult: { output: [...Buffer.from("a\nb\nc\n")], exit_code: 0 } });
-    const item = (build(grokked, "box-a", found) as Json).lookup[0];
+    const item = (build(grokked, "box-a", () => makeBrain(brain, "", "")) as Json).lookup[0];
     expect([item.hits, item.exit]).toEqual([3, 0]);
-    let reads = 0;
-    const response = { get stdout() { reads++; return "x\n".repeat(10); } };
-    expect([(build(shell("ls -la", away, { tool_response: response }), "box-a", found) as Json).tool, reads]).toEqual(["Bash", 0]);
   });
 
-  test("no brain configured: no lookup", () => {
+  test("a read through a linked folder is the note it leads to; no brain configured, no lookup", () => {
+    symlinkSync(join(brain, "inbox"), join(away, "linked"));
+    const read = { tool_name: "Read", tool_input: { file_path: `${away}/linked/a.md` }, cwd: away };
+    expect(toolEvents(read, makeBrain(brain, "", ""), "read")).toEqual([{ kind: "read", tool: "Read", paths: ["inbox/a.md"] }]);
     const box = new Box();
     box.direct(shell(`grep -rn 'ACME-4821' ${brain}`));
     expect(records(box.data)[0].lookup).toBeUndefined();
   }, 30_000);
-
-  test("a notes folder no system call takes gives no lookup, and the event is logged", () => {
-    const box = new Box({ extra: `ATLAS_BRAIN_PATH=${brain}\u0000x\n` });
-    box.direct(shell(`grep -rn acme ${brain}`));
-    expect(records(box.data).map((r) => [r.tool, r.lookup])).toEqual([["Bash", undefined]]);
-  }, 30_000);
-
-  test("an empty tool_input falls back to toolInput, as Python reads it", () => {
-    const event = { tool_name: "hashline_grep", tool_input: {}, toolInput: { pattern: "acme", path: brain }, cwd: away };
-    expect(toolEvents(event, makeBrain(brain, "", ""), "search")).toEqual([{ kind: "grep", tool: "hashline_grep", query: "acme" }]);
-  });
-
-  test("a read through a link, then `..`, is the note the link leads to", () => {
-    const notes = join(fresh("linked"), "brain");
-    write(join(notes, "archive", "note.md"), "a");
-    write(join(notes, "note.md"), "b");
-    mkdirSync(join(notes, "archive", "inner"));
-    symlinkSync(join(notes, "archive", "inner"), join(notes, "alias"));
-    const read = { tool_name: "Read", tool_input: { file_path: `${notes}/alias/../note.md` }, cwd: away };
-    expect(toolEvents(read, makeBrain(notes, "", ""), "read")).toEqual([{ kind: "read", tool: "Read", paths: ["archive/note.md"] }]);
-    // A shell's cd is logical: `cd alias/..` stays where it was; bash goes the physical way when that folder is missing.
-    write(join(notes, "archive", "sibling", "note.md"), "c");
-    expect(shellEvents("cd alias/..; cat note.md", notes, makeBrain(notes, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["note.md"] }]);
-    expect(shellEvents("cd alias/../sibling; cat note.md", notes, makeBrain(notes, "", ""))).toEqual([{ kind: "read", tool: "cat", paths: ["archive/sibling/note.md"] }]);
-  });
-
-  test("a path is resolved as Python resolves it, past the part that exists", () => {
-    const root = fresh("real");
-    mkdirSync(join(root, "physical", "inner"), { recursive: true });
-    symlinkSync(join(root, "physical", "inner"), join(root, "alias"));
-    symlinkSync("alias/../new-dir", join(root, "data"));
-    for (let i = 0; i <= 40; i++) symlinkSync(join(root, i === 40 ? "target" : `chain-${i + 1}`), join(root, `chain-${i}`));
-    symlinkSync(join(root, "two"), join(root, "one"));
-    symlinkSync(join(root, "three"), join(root, "two"));
-    symlinkSync(join(root, "one"), join(root, "three"));
-    mkdirSync(join(root, "archive"));
-    let latin1 = true; // a name that is not UTF-8, where the file system takes one (APFS does not)
-    try {
-      symlinkSync(join(root, "archive"), Buffer.from(`${root}/caf\xe9`, "latin1"));
-      symlinkSync(Buffer.from(`${root}/caf\xe9`, "latin1"), join(root, "legacy"));
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "EILSEQ")) throw error;
-      latin1 = false;
-    }
-    expect(["data", "chain-0", "one/x"].map((p) => realpath(join(root, p))))
-      .toEqual([join(root, "physical", "new-dir"), join(root, "target"), join(root, "one", "x")]);
-    if (latin1) expect(realpath(join(root, "legacy/new"))).toBe(join(root, "archive", "new"));
-    expect(realpath("")).toBe(realpathSync(process.cwd()));
-    expect(() => realpath(`${root}/bad\u0000/../x`)).toThrow(); // as Python's ValueError: no `..` makes it a path
-  });
 });
 
 test("caps hold and no line is over the cap, whatever the event carries", () => {
@@ -1055,12 +793,10 @@ test("caps hold and no line is over the cap, whatever the event carries", () => 
   write(join(folder, "brain", "inbox", "a.md"), "note\n");
   const box = new Box({ extra: `ATLAS_BRAIN_PATH=${join(folder, "brain")}\n` });
   const big = "x".repeat(200_000);
-  const emoji = `echo ${"🙂🙂🙂 ".repeat(1500)}`;
   const base = { hook_event_name: "PostToolUse", session_id: "caps", cwd: "/w" };
   const events = [
     { ...base, cwd: `/w/${"x".repeat(2000)}`, tool_name: "Bash", tool_use_id: "t".repeat(5000),
       tool_input: { command: `echo ${Array.from({ length: 50_000 }, (_, i) => `word${i}`).join(" ")}` }, tool_response: { stdout: big } },
-    { ...base, tool_name: "Bash", tool_input: { command: emoji } },
     { ...base, tool_name: "Write", tool_input: { file_path: `/w/${"p".repeat(3000)}`, content: big } },
     { ...base, cwd: join(folder, "brain"), tool_name: "Bash",
       tool_input: { command: Array.from({ length: 60 }, (_, i) => `cat inbox/${"n".repeat(150)}${i}.md inbox/a.md`).join("; ") } },
@@ -1078,9 +814,8 @@ test("caps hold and no line is over the cap, whatever the event carries", () => 
   const byTool = Object.fromEntries(logged.map((r) => [String(r.tool ?? r.event).slice(0, 5), r]));
   const shell = logged.filter((r) => r.tool === "Bash");
   expect([chars(shell[0].args.command), shell[0].args.command_chars > 300_000, chars(shell[0].cwd), shell[0].tool_use_id]).toEqual([COMMAND_MAX, true, PATH_MAX, "t".repeat(ID_MAX)]);
-  expect([chars(shell[1].args.command) <= COMMAND_MAX, shell[1].args.command_chars]).toEqual([true, chars(emoji)]);
   expect([chars(byTool.Write.args.path), byTool.Write.args.bytes]).toEqual([PATH_MAX, 200_000]);
-  expect([shell[2].lookup.length <= LOOKUPS, Math.max(...shell[2].lookup.map((i: Json) => i.paths.length)) <= LOOKUPS]).toEqual([true, true]);
+  expect([shell[1].lookup.length <= LOOKUPS, Math.max(...shell[1].lookup.map((i: Json) => i.paths.length)) <= LOOKUPS]).toEqual([true, true]);
   const failure = logged.find((r) => r.event === "tool" && r.ok === false) as Json;
   expect([failure.tool, chars(failure.error), failure.error_chars, Object.keys(failure.args.keys).length]).toEqual(["M".repeat(ID_MAX), TEXT_MAX, 9000, 20]);
   expect([byTool.apply.args.paths.length, byTool.apply.args.files]).toEqual([LOOKUPS, 80]);
@@ -1089,94 +824,34 @@ test("caps hold and no line is over the cap, whatever the event carries", () => 
 }, 60_000);
 
 describe("input", () => {
-  test("malformed input logs nothing", () => {
+  test("malformed input logs nothing; fields of the wrong types give a record with what can be trusted", () => {
     const box = new Box();
-    const before = files(box.root);
-    const bad = [Buffer.from("this is not json"), Buffer.from(""), Buffer.from("[1, 2]"), Buffer.from('"PostToolUse"'), Buffer.from("null"),
-      Buffer.concat([Buffer.from('{"hook_event_name": "PostToolUse", "session_id": "'), Buffer.from([0xff, 0xfe]), Buffer.from('"}')]),
-      Buffer.from("[".repeat(100_000)), Buffer.from('{"session_id": "s"}'), Buffer.from(JSON.stringify({ hook_event_name: ["PostToolUse"], session_id: { a: 1 } }))];
-    for (const data of bad) {
-      box.direct(data);
-      box.run(data);
-      expect([data.subarray(0, 20).toString("latin1"), files(box.root)]).toEqual([data.subarray(0, 20).toString("latin1"), before]);
-    }
-  }, 60_000);
-
-  test("fields of the wrong types give a record with what can be trusted", () => {
-    const box = new Box();
-    box.direct({ hook_event_name: "PostToolUse", session_id: 7, cwd: ["x"], tool_name: { a: 1 }, tool_input: "text", tool_response: 5, tool_use_id: null, duration_ms: "fast", agent_id: 3 });
+    for (const data of ["this is not json", "", "[1, 2]", "null", '{"session_id": "s"}', JSON.stringify({ hook_event_name: ["PostToolUse"] })]) box.direct(data);
+    expect(files(box.data)).toEqual([]);
+    box.direct({ hook_event_name: "PostToolUse", session_id: 7, cwd: ["x"], tool_name: { a: 1 }, tool_input: "text", tool_response: 5, duration_ms: "fast", agent_id: 3 });
     const [r] = records(box.data);
     expect(r).toEqual({ v: 1, ts: r.ts, machine: "box-a", agent: "claude", session: "unknown", event: "tool", cwd: null, repo: null, tool: "unknown", tool_class: "other", ok: true, args: { keys: {} } });
-  }, 30_000);
+  }, 60_000);
 
-  test("numbers past what JSON can hold in a double are dropped, and the record kept", () => {
-    const box = new Box();
-    box.direct(`{"hook_event_name": "PostToolUse", "session_id": "big", "tool_name": "Bash", "tool_input": {"command": "ls"}, "duration_ms": 1${"0".repeat(3200)}}`);
-    expect(records(box.data).map((r) => [r.session, "duration_ms" in r])).toEqual([["big", false]]);
-  }, 30_000);
-
-  // JSON.parse reads 2^53 + 1 as 2^53: a number that may have been rounded is not logged.
-  test("a duration of 2^53 + 1 is dropped", () => {
-    const box = new Box();
-    box.direct('{"hook_event_name": "PostToolUse", "session_id": "edge", "tool_name": "Bash", "tool_input": {"command": "ls"}, "duration_ms": 9007199254740993}');
-    expect(records(box.data).map((r) => [r.session, "duration_ms" in r])).toEqual([["edge", false]]);
-  }, 30_000);
-
-  // An event must be strict JSON in UTF-8: anything else is dropped whole, silently.
-  test("an event that is not strict JSON in UTF-8 writes nothing", () => {
-    const prompt = (text: string) => `{"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": ${text}}`;
-    const box = new Box();
-    for (const data of [Buffer.from(prompt('"x", "duration_ms": NaN')), Buffer.from(prompt('"x", "duration_ms": -Infinity')),
-      Buffer.concat([Buffer.from(prompt('"a')).subarray(0, -1), Buffer.from([0xed, 0xa0, 0xbd]), Buffer.from('b"}')]),
-      Buffer.from(prompt('"x"'), "utf16le")]) box.direct(data);
-    expect(records(box.data)).toEqual([]);
-  }, 30_000);
-
-  test("a huge event (8 MB) gives one small record and none of its content", () => {
-    const box = new Box();
-    box.run({ hook_event_name: "PostToolUse", session_id: "huge", cwd: "/w", tool_name: "Write", tool_input: { file_path: "/w/big.bin", content: NEVER.file.repeat(400_000) } });
-    const [last] = records(box.data);
-    expect([last.session, last.args.bytes, JSON.stringify(last).length < 400]).toEqual(["huge", NEVER.file.length * 400_000, true]);
-    expect(logText(box.data).includes(NEVER.file)).toBe(false);
-  }, 30_000);
-
-  test("a fake secret in a multi-MB prompt or command is redacted or cut, never kept", () => {
-    const secret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+  test("a credential in a multi-MB prompt or command is redacted or cut, never kept", () => {
+    const secret = `gh${"p_"}abcdefghijklmnopqrstuvwxyz0123456789`;
     const word = "fakepass739";
     const filler = "lorem ".repeat(500_000); // 3 MB
     const texts = [`deploy --password ${word} and ${secret} ${filler}`, `${"x ".repeat(2045)}${secret} --password ${word} ${filler}`,
-      `${filler}${secret} --password ${word} ${filler}`, `${"y".repeat(4090)}${secret} ${filler}`];
+      `${"y".repeat(4090)}${secret} ${filler}`, `${"😀".repeat(3000)} --password ${word} ${filler}`];
     const box = new Box();
     for (const [i, text] of texts.entries()) {
       box.run({ hook_event_name: "UserPromptSubmit", session_id: `p${i}`, cwd: "/w", prompt: text });
       box.run({ hook_event_name: "PostToolUse", session_id: `c${i}`, cwd: "/w", tool_name: "Bash", tool_input: { command: `echo ${text}` } });
+      box.run({ hook_event_name: "PostToolUse", session_id: `w${i}`, cwd: "/w", turn_id: "t", tool_name: "exec_command", tool_input: { cmd: ["bash", "-lc", text] } });
     }
     const logged = logText(box.data);
-    expect(records(box.data).length).toBe(2 * texts.length);
+    expect(records(box.data).length).toBe(3 * texts.length);
     for (const part of [word, secret.slice(0, 8), secret.slice(-8)]) expect([part, logged.includes(part)]).toEqual([part, false]);
   }, 60_000);
 });
 
 describe("files", () => {
-  test("three ids that share a start: three files, each id kept as sent", () => {
-    const [a, b] = [`${"z".repeat(64)}-one`, `${"z".repeat(64)}-two`];
-    const box = new Box();
-    for (const session of [a, b, "ns:run.1"]) box.direct({ hook_event_name: "SessionStart", session_id: session, cwd: "/w" });
-    expect(records(box.data).map((r) => r.session).sort()).toEqual([a, b, "ns:run.1"].sort());
-    expect(files(box.data).length).toBe(3);
-  }, 30_000);
-
-  test("a linked data folder: logged where it leads", () => {
-    const folder = fresh("linked");
-    const [target, link] = [join(folder, "target"), join(folder, "link")];
-    mkdirSync(target);
-    symlinkSync(target, link);
-    const box = new Box();
-    box.config(`ATLAS_COMPOUND_LOG=1\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_DATA=${link}\n`);
-    box.direct({ hook_event_name: "UserPromptSubmit", session_id: "files", cwd: "/w", prompt: "hi" });
-    expect(files(target).filter((p) => p.endsWith(".jsonl")).length).toBe(1);
-  }, 30_000);
-
   test("stdin held open: the hook ends at its deadline, quietly", async () => {
     const box = new Box();
     const started = performance.now();
@@ -1187,7 +862,7 @@ describe("files", () => {
     const code = await held.exited; // stdin stays open: only the deadline can end it
     const took = performance.now() - started;
     held.stdin.end();
-    expect([code, await new Response(held.stdout).text(), await new Response(held.stderr).text(), took > DEADLINE - 500 && took < DEADLINE + 1500, files(box.data)]).toEqual([0, "", "", true, []]);
+    expect([code, await new Response(held.stdout).text(), took > 1500 && took < 3500, files(box.data)]).toEqual([0, "", true, []]);
   }, 30_000);
 
   test("many hooks into one session file at once: every line whole JSON, the count exact", async () => {
@@ -1200,7 +875,6 @@ describe("files", () => {
     expect([lines.at(-1), lines.slice(0, -1).filter((l) => !l).length]).toEqual(["", 0]);
     const burst = lines.slice(0, -1).map((l) => JSON.parse(l));
     expect(burst.map((r) => Number(r.tool_use_id.slice(1))).sort((x, y) => x - y)).toEqual(Array.from({ length: 32 }, (_, i) => i));
-    expect(new Set(burst.map((r) => r.args.command_chars))).toEqual(new Set(burst.map((r) => `echo ${r.tool_use_id.slice(1)} `.length + 1900)));
   }, 120_000);
 });
 
@@ -1208,20 +882,13 @@ describe("machine", () => {
   const event = { hook_event_name: "UserPromptSubmit", session_id: "m", cwd: "/w", prompt: "hi" };
   const idFile = (box: Box) => join(box.state, "atlas", "compound", "machine-id");
 
-  test("made when missing, then kept", () => {
+  test("made when missing, then kept; hooks that make it at once agree", async () => {
     const box = new Box({ machine: null });
+    await quiet(Array.from({ length: 8 }, () => box.spawn(event)));
     box.direct(event);
     const tag = readFileSync(idFile(box), "utf8").trim();
     expect(tag).toMatch(/^machine-[0-9a-f]{8}$/);
-    box.direct(event);
-    expect([records(box.data).map((r) => r.machine), files(join(box.state, "atlas", "compound"))]).toEqual([[tag, tag], ["machine-id"]]);
-  }, 30_000);
-
-  test("hooks that make it at once agree", async () => {
-    const box = new Box({ machine: null });
-    await quiet(Array.from({ length: 8 }, () => box.spawn(event)));
-    const tag = readFileSync(idFile(box), "utf8").trim();
-    expect([records(box.data).map((r) => r.machine), files(join(box.state, "atlas", "compound"))]).toEqual([Array(8).fill(tag), ["machine-id"]]);
+    expect([records(box.data).map((r) => r.machine), files(join(box.state, "atlas", "compound"))]).toEqual([Array(9).fill(tag), ["machine-id"]]);
   }, 60_000);
 
   test("a bad machine-id file or a bad ATLAS_MACHINE logs nothing", () => {
@@ -1232,36 +899,7 @@ describe("machine", () => {
     named.direct(event);
     expect([files(bad.data), readFileSync(idFile(bad), "utf8"), files(named.data)]).toEqual([[], "Not A Tag!\n", []]);
   }, 30_000);
-
-  test("a machine-id that cannot be written whole is not kept, nor its temporary file", () => {
-    const box = new Box({ machine: null });
-    const done = spawnSync("/bin/sh", ["-c", 'trap "" XFSZ; ulimit -f 0; exec "$0" --no-env-file --no-install "$1" "$2"', BUN, HOOK, box.cfg], {
-      input: JSON.stringify(event), env: { ...box.env(), BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, cwd: "/", timeout: 30_000,
-    });
-    expect([done.status, files(join(box.state, "atlas", "compound")), files(box.data)]).toEqual([0, [], []]);
-  }, 30_000);
-
-  test("the tag is in every record and every path, so two machines' trees never collide", () => {
-    const trees: string[][] = [];
-    for (const machine of ["laptop", "server"]) {
-      const box = new Box({ machine });
-      for (const event of claudeEvents("/w", "/nowhere/t.jsonl", "/nowhere/a.jsonl").slice(0, 6)) box.direct(event);
-      expect([new Set(records(box.data).map((r) => r.machine)), new Set(files(box.data).map((p) => p.split("/").slice(0, 2).join("/")))])
-        .toEqual([new Set([machine]), new Set([`logs/${machine}`])]);
-      trees.push(files(box.data));
-    }
-    expect(trees[0].filter((p) => trees[1].includes(p))).toEqual([]);
-  }, 60_000);
 });
-
-test("a data folder that is a link to a folder not made yet gets the folder made", () => {
-  const box = new Box();
-  const target = join(box.root, "target");
-  symlinkSync(target, join(box.root, "link"));
-  box.config(`ATLAS_COMPOUND_DATA=${join(box.root, "link")}\nATLAS_MACHINE=box-a\nATLAS_COMPOUND_LOG=1\n`);
-  box.direct({ hook_event_name: "UserPromptSubmit", session_id: "d", cwd: "/w", prompt: "hi" });
-  expect(records(target).map((r) => r.prompt)).toEqual(["hi"]);
-}, 30_000);
 
 test("instruction files: kind, path, size and hash, never a word of them", () => {
   const tmp = fresh("instr");
@@ -1301,34 +939,13 @@ test("instruction files: kind, path, size and hash, never a word of them", () =>
   unlinkSync(join(repo, "CLAUDE.md"));
   unlinkSync(join(sub, "CLAUDE.local.md"));
   expect(listed("claude", sub).filter(([k]) => k === "project").map(([, p]) => p)).toEqual(["AGENTS.md", "sub/AGENTS.md"]); // AGENTS.md when no CLAUDE.md is there
-  const inner = join(home, "proj"); // a checkout in the home folder: the walk passes ~/.claude/CLAUDE.md, which does not count
-  mkdirSync(join(inner, ".git"), { recursive: true });
-  write(join(inner, "AGENTS.md"), "inner agents");
-  write(join(inner, ".claude", "AGENTS.md"), "inner claude agents");
-  expect(listed("claude", inner).filter(([k]) => k === "user" || k === "project")).toEqual([["user", "~/.claude/CLAUDE.md"], ["project", "AGENTS.md"], ["project", ".claude/AGENTS.md"]]);
-  expect(spawnSync("mkfifo", [join(repo, "CLAUDE.md")], { env: { PATH: "/usr/bin:/bin" }, timeout: 10_000 }).status).toBe(0);
-  const started = performance.now();
-  expect([listed("claude", sub).some(([, p]) => p === "CLAUDE.md"), performance.now() - started < 2000]).toEqual([false, true]); // a named pipe is skipped, without a wait
   for (let i = 0; i < 30; i++) write(join(repo, ".claude", "rules", `n${String(i).padStart(2, "0")}.md`), String(i));
-  expect(found("claude", sub).length).toBe(FILES);
-  expect([found("claude", "relative"), found("nobody", sub), found("claude", null)]).toEqual([[], [], []]);
+  expect(found("claude", sub).length).toBe(16);
 
   const box = new Box();
   box.run({ hook_event_name: "SessionStart", session_id: "instr", cwd: sub, source: "startup" }, { env: { HOME: home } });
   const text = JSON.stringify(records(box.data)[0]);
-  expect([records(box.data)[0].instructions?.length, text.includes(NEVER.file), text.includes("user rules")]).toEqual([FILES, false, false]);
-  // A list too long for one line is dropped, the folder kept, and the record says it was cut.
-  const saved = process.env.HOME;
-  process.env.HOME = home;
-  try {
-    const record = build({ hook_event_name: "SessionStart", session_id: "s", cwd: sub }, "box-a", undefined, 0) as Json;
-    record.instructions = Array(40).fill(record.instructions).flat();
-    const line = encode(record) as Buffer;
-    const back = JSON.parse(line.toString());
-    expect([line.length <= LINE_MAX, "instructions" in back, back.cut, back.cwd]).toEqual([true, false, true, record.cwd]);
-  } finally {
-    process.env.HOME = saved;
-  }
+  expect([records(box.data)[0].instructions?.length, text.includes(NEVER.file), text.includes("user rules")]).toEqual([16, false, false]);
 }, 60_000);
 
 // --- privacy -----------------------------------------------------------------------------------

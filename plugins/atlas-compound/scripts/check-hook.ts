@@ -12,8 +12,6 @@ import { existsSync, readdirSync, readFileSync, realpathSync, unlinkSync } from 
 import { join } from "node:path";
 import { bunPath, ConfigError, configPath, logRoot, machine, readKey } from "../skills/setup/tools/config";
 
-const quote = (text: string) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", `'"'"'`)}'`);
-
 // What stopped the line, in the order the hook meets it.
 function whyNot(config: string): string {
   if (readKey("ATLAS_COMPOUND_LOG", false, config) !== "1") return "the log is off in the config (ATLAS_COMPOUND_LOG is not 1): turn it on first";
@@ -25,7 +23,7 @@ function whyNot(config: string): string {
   }
   const bun = bunPath();
   if (!bun) return "no Bun on PATH, in ~/.bun/bin or in Homebrew's folders: install it from https://bun.sh";
-  return `the hook ran and wrote nothing: check that \`${quote(bun)} --version\` runs and the data folder ${logRoot(false, config)} can be written`;
+  return `the hook ran and wrote nothing: check that \`${bun} --version\` runs and the data folder ${logRoot(false, config)} can be written`;
 }
 
 export function main(argv: string[]): number {

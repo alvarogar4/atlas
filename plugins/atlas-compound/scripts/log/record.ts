@@ -9,10 +9,10 @@
 // and token counts. A tool it does not know gets its input's key names and string lengths.
 import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { basename, dirname, join, normalize } from "node:path";
-import { instructions } from "./instructions";
-import { type Brain, expandUser, headerExit, home, lineCount, type Lookup, outcome as lookupOutcome, QUERY_MAX, shellJoin, statOf, toolEvents, truthy } from "./lookup";
-import { head, keep, MARK, redact, SCAN } from "../../skills/setup/tools/redact";
+import { basename } from "node:path";
+import { checkout, instructions } from "./instructions";
+import { type Brain, expandUser, headerExit, home, lineCount, type Lookup, outcome as lookupOutcome, QUERY_MAX, shellJoin, statOf, toolEvents } from "./lookup";
+import { head, MARK, redact, SCAN } from "../../skills/setup/tools/redact";
 
 export const LINE_MAX = 16384; // bytes of one record, its newline included
 export const COMMAND_MAX = 2000; // every cap counts the mark of a cut
@@ -21,7 +21,6 @@ export const TEXT_MAX = 500; // a pattern, a query, an address, a description, a
 export const ID_MAX = 120; // an id or a name
 const WORD_START = 256; // characters of a command's word read to see whether it is a credential's value
 const STEM_MAX = 64; // characters of a log file's name, before .jsonl
-const BIG = 2 ** 53; // numbers kept are below this: past it JSON.parse may have rounded them
 const TAIL = 256 * 1024; // bytes read from the end of a transcript
 const AGY_TRANSCRIPT = 8 * 1024 * 1024; // an Antigravity transcript is read whole, up to this size
 export const LOOKUPS = 8; // lookups kept per tool call, and paths per lookup
@@ -60,7 +59,7 @@ const OLD_KEYS = ["old_string", "old_str"];
 const NEW_KEYS = ["new_string", "new_str", "new_source", "content", "contents"];
 const PATCH_HEADERS = ["*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: "];
 // The command a prompt starts with: `name` or `plugin:skill`.
-const COMMAND = /^\/([a-z0-9][a-z0-9_-]{0,63}(?::[a-z0-9][a-z0-9_-]{0,63})?)(?:[\t\n\v\f\r ]|$)/;
+const COMMAND = /^\/([a-z0-9][a-z0-9_-]{0,63}(?::[a-z0-9][a-z0-9_-]{0,63})?)(?:\s|$)/;
 const STEM = new RegExp(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,${STEM_MAX - 1}}$`);
 
 // --- small readers ---------------------------------------------------------------------------
@@ -86,20 +85,21 @@ function safely<T>(part: () => T): T | undefined {
 }
 
 // Characters (code points) of a string.
-export function chars(text: string): number {
-  let n = 0;
-  for (let i = 0; i < text.length; i++, n++) {
-    const c = text.charCodeAt(i);
-    const low = text.charCodeAt(i + 1);
-    if (c >= 0xd800 && c < 0xdc00 && low >= 0xdc00 && low < 0xe000) i++;
-  }
-  return n;
-}
-
+const chars = (text: string) => text.length - (text.match(/[\ud800-\udbff][\udc00-\udfff]/g)?.length ?? 0);
 const size = (text: string) => Buffer.byteLength(text, "utf8");
 
+// Text as the log may hold it: only its first SCAN characters, cut back to the last space when it
+// was longer, credentials replaced, then cut to `limit` characters, a final … included.
+function keep(text: Value, limit: number): string | undefined {
+  if (typeof text !== "string") return undefined;
+  const cut = text.length > SCAN;
+  const start = cut ? text.slice(0, Math.max(...[" ", "\n", "\t"].map((c) => text.lastIndexOf(c, SCAN - 1))) + 1) : text;
+  const done = redact(start);
+  return cut || chars(done) > limit ? `${head(done, limit - 1)}…` : done;
+}
+
 // An id or a name a harness sent, cut at ID_MAX; undefined for anything else.
-export const ident = (value: Value) => (typeof value === "string" && value ? head(value, ID_MAX) : undefined);
+const ident = (value: Value) => (typeof value === "string" && value ? head(value, ID_MAX) : undefined);
 
 // A model's name, through keep() as any text the log holds; undefined for anything else.
 const modelId = (value: Value) => (typeof value === "string" && value ? keep(value, ID_MAX) : undefined);
@@ -112,7 +112,7 @@ function firstText(data: Json, names: string[]): string | undefined {
 const text = (data: Json, names: string[], limit = TEXT_MAX) => keep(firstText(data, names), limit);
 
 // A path as the log holds it: from `~` when it is in the home folder, then keep().
-export function place(path: Value, limit = PATH_MAX): string | undefined {
+function place(path: Value, limit = PATH_MAX): string | undefined {
   if (typeof path !== "string") return undefined;
   const mine = home().replace(/\/+$/, "");
   return keep(mine.startsWith("/") && (path === mine || path.startsWith(`${mine}/`)) ? `~${path.slice(mine.length)}` : path, limit);
@@ -122,22 +122,21 @@ export function place(path: Value, limit = PATH_MAX): string | undefined {
 // STEM_MAX characters, else its start and a hash of all of it, so two ids never share a file.
 export function stem(session: string): string {
   if (STEM.test(session)) return session;
-  const start = session.replace(/[^A-Za-z0-9_.-]/gu, "-").slice(0, STEM_MAX - 9).replace(/^[.-]+/, "") || "x";
+  const start = session.replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, STEM_MAX - 9).replace(/^[.-]+/, "") || "x";
   return `${start}-${createHash("sha256").update(session).digest("hex").slice(0, 8)}`;
 }
 
-// A number the log can hold: finite and within ±2^53.
-export const number = (value: Value) => (typeof value === "number" && Number.isFinite(value) && Math.abs(value) < BIG ? value : undefined);
+// A number the log can hold; a whole one; a count (whole, zero or more), else undefined (unknown, not 0).
+const number = (value: Value) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const whole = (value: Value) => (number(value) === undefined ? undefined : Math.trunc(Number(value)));
-// A count: a whole number, zero or more; undefined (unknown, not 0) for anything else.
-const count = (value: Value) => (number(value) !== undefined && Number(value) >= 0 && Number.isInteger(value) ? Number(value) : undefined);
+const count = (value: Value) => (Number.isInteger(value) && Number(value) >= 0 ? Number(value) : undefined);
 
 // --- which harness, which repository ---------------------------------------------------------
 
 // The harness, told from the event alone. Antigravity names the session conversationId; Grok sends
 // camelCase keys beside the snake_case ones; Codex puts turn_id on turn events and names its
 // transcript rollout-...; Claude Code is what is left.
-export function agentOf(event: Json): string {
+function agentOf(event: Json): string {
   if ("conversationId" in event) return "antigravity";
   if ("hookEventName" in event) return "grok";
   const transcript = event.transcript_path;
@@ -165,96 +164,53 @@ function antigravityEvent(event: Json): Json | undefined {
     out.agent_id = event.conversationId;
   }
   if (hook === "UserPromptSubmit") {
-    if (event.invocationNum === undefined || event.invocationNum === null || number(event.invocationNum) !== 0) return undefined;
+    if (event.invocationNum !== 0) return undefined;
     out.prompt = event.lastUserInput;
   } else if (hook === "TurnEnd") out.reason = event.terminationReason;
   else if (hook === "PostToolUse") {
     const call = asObject(event.toolCall);
-    out.tool_name = call.name;
-    out.tool_use_id = call.id;
-    out.tool_input = isObject(call.args) ? agyArgs(call.args) : call.args;
-    if (typeof event.error === "string" && event.error) {
-      out.hook_event_name = "PostToolUseFailure";
-      out.error = event.error;
-    }
+    Object.assign(out, { tool_name: call.name, tool_use_id: call.id, tool_input: isObject(call.args) ? agyArgs(call.args) : call.args });
+    if (typeof event.error === "string" && event.error) Object.assign(out, { hook_event_name: "PostToolUseFailure", error: event.error });
     const found = typeof event.result === "string" && call.name === "run_command" ? AGY_EXIT.exec(event.result) : null;
-    if (found && typeof event.result === "string") {
-      out.tool_response = { exit_code: Number(found[1]), stdout: found[2] ? event.result.slice(found[0].length) : null };
-    }
+    if (found) out.tool_response = { exit_code: Number(found[1]), stdout: found[2] ? String(event.result).slice(found[0].length) : null };
   }
   return out;
 }
 
-// The name of the git checkout a folder is in, by walking up for `.git`; a linked worktree gets
-// its main checkout's name.
+// The name of the git checkout a folder is in; a linked worktree gets its main checkout's name, as
+// the folder is logged.
 function repoOf(cwd: Value): string | undefined {
-  if (typeof cwd !== "string" || !cwd.startsWith("/") || cwd.includes("\0")) return undefined;
-  let folder = normalize(cwd).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
-  for (let level = 0; level < 64; level++) {
-    const marker = join(folder, ".git");
-    const info = statOf(marker, true);
-    if (info) {
-      if (info.isFile()) {
-        const pointer = readStart(marker, 4096).toString("utf8");
-        const main = /^gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]/.exec(pointer);
-        if (main) folder = main[1].replace(/[/\\]+$/, "");
-      }
-      return keep(basename(place(folder) ?? ""), ID_MAX) || undefined; // the name as the folder is logged
-    }
-    const parent = dirname(folder);
-    if (parent === folder) return undefined;
-    folder = parent;
-  }
-  return undefined;
-}
-
-function readStart(path: string, limit: number): Buffer {
-  try {
-    const fd = openSync(path, "r");
-    try {
-      const data = Buffer.alloc(limit);
-      return data.subarray(0, readSync(fd, data, 0, limit, 0));
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    return Buffer.alloc(0);
-  }
+  if (typeof cwd !== "string" || !cwd.startsWith("/")) return undefined;
+  const [, main] = checkout(cwd);
+  return main ? keep(basename(place(main) ?? ""), ID_MAX) || undefined : undefined;
 }
 
 // --- what a tool call was about: a summary by allowlist, never the input ---------------------
 
-export function toolClass(tool: string, agent: string): string {
+function toolClass(tool: string, agent: string): string {
   const known = own(CLASSES, tool.toLowerCase());
   if (known) return known;
   return tool.startsWith("mcp__") || (agent === "grok" && tool.includes("__")) ? "mcp" : "other";
 }
 
-// A word of a command sent as words, as the log may hold it: redacted alone, before the quoting a
-// join adds, and replaced whole when the words before it take it as a credential's value
-// (`--password`, then the word). `context` is the words before it (shellWords).
-function shellWord(word: string, context: string): string {
-  const alone = keep(word, SCAN) ?? "";
-  if (!context) return alone;
-  const start = head(word, WORD_START);
-  return redact(`${context} ${start}`).endsWith(` ${redact(start)}`) ? alone : MARK;
-}
-
-// The words of a command, each text word as shellWord stores it. The context of a word is the text
-// words before it joined by spaces, or their first and last WORD_START characters when they are
-// longer. It is carried from word to word, so the time grows with the words and not with their square.
+// The words of a command sent as words, each as the log may hold it: redacted alone, before the
+// quoting a join adds, and replaced whole when the words before it take it as a credential's value
+// (`--password`, then the word). The words before it are read as their first 2 × WORD_START
+// characters, or their first and last WORD_START when they are longer.
 function shellWords(words: unknown[]): unknown[] {
-  let length = 0; // of the text words so far, joined by spaces
-  let first = ""; // their first 2 × WORD_START characters
-  let last = ""; // their last WORD_START characters
+  let start = "";
+  let end = "";
+  let long = false;
   let texts = 0;
   return words.map((word) => {
     if (typeof word !== "string") return word;
-    const stored = shellWord(word, length > 2 * WORD_START ? `${first.slice(0, WORD_START)} ${last}` : first);
-    const space = texts++ ? " " : "";
-    length += space.length + word.length;
-    if (first.length < 2 * WORD_START) first = `${first}${space}${word.slice(0, 2 * WORD_START)}`.slice(0, 2 * WORD_START);
-    last = `${last}${space}${word.slice(-WORD_START)}`.slice(-WORD_START);
+    const context = long ? `${start.slice(0, WORD_START)} ${end}` : start;
+    const piece = word.slice(0, WORD_START);
+    const stored = context && !redact(`${context} ${piece}`).endsWith(` ${redact(piece)}`) ? MARK : (keep(word, SCAN) ?? "");
+    const joined = `${start}${texts++ ? " " : ""}${word.slice(0, 2 * WORD_START + 1)}`;
+    long ||= joined.length > 2 * WORD_START;
+    start = joined.slice(0, 2 * WORD_START);
+    end = `${end} ${word.slice(-WORD_START)}`.slice(-WORD_START);
     return stored;
   });
 }
@@ -264,8 +220,7 @@ function shellArgs(data: Json): Json {
   // Codex sends the words of a command: each is redacted before the join (shellWords).
   const command = Array.isArray(sent) ? shellJoin(shellWords(sent)) : sent;
   if (typeof command !== "string") return {};
-  const length = Array.isArray(sent) ? chars(shellJoin(sent)) : chars(command);
-  const args: Json = { command: keep(command, COMMAND_MAX), command_chars: length };
+  const args: Json = { command: keep(command, COMMAND_MAX), command_chars: chars(Array.isArray(sent) ? shellJoin(sent) : command) };
   if (pick(data, "run_in_background", "background") === true) args.background = true;
   return args;
 }
@@ -278,10 +233,8 @@ function patchOf(data: Json): string | undefined {
 
 function readArgs(data: Json, response: Value): Json {
   const args: Json = { path: place(firstText(data, PATH_KEYS)) };
-  if (isObject(response)) {
-    const shape = isObject(response.file) ? response.file : response.FileContent;
-    if (isObject(shape)) args.lines = whole(pick(shape, "numLines", "total_lines"));
-  }
+  const shape = isObject(response) ? (isObject(response.file) ? response.file : response.FileContent) : undefined;
+  if (isObject(shape)) args.lines = whole(pick(shape, "numLines", "total_lines"));
   return args;
 }
 
@@ -303,9 +256,8 @@ function editArgs(data: Json): Json {
   const args: Json = { path: place(firstText(data, PATH_KEYS)) };
   const edits = Array.isArray(data.edits) ? data.edits : undefined;
   const parts = edits ? edits.filter(isObject) : [data];
-  const sizes = (part: Json, names: string[]) => names.reduce((sum, name) => sum + (typeof part[name] === "string" ? size(String(part[name])) : 0), 0);
-  args.old_bytes = parts.reduce((sum, part) => sum + sizes(part, OLD_KEYS), 0);
-  args.new_bytes = parts.reduce((sum, part) => sum + sizes(part, NEW_KEYS), 0);
+  const bytes = (names: string[]) => parts.reduce((sum, part) => sum + names.reduce((n, name) => n + (typeof part[name] === "string" ? size(String(part[name])) : 0), 0), 0);
+  Object.assign(args, { old_bytes: bytes(OLD_KEYS), new_bytes: bytes(NEW_KEYS) });
   if (edits) args.edits = edits.length;
   if (data.replace_all === true) args.replace_all = true;
   return args;
@@ -347,10 +299,9 @@ function outcome(event: Json, agent: string, failed: boolean, kind: string): Jso
   if (failed) {
     const facts: Json = { ok: false };
     const error = pick(event, "error", "toolError");
-    if (typeof error === "string" && error) Object.assign(facts, { error: keep(error, TEXT_MAX), error_chars: chars(error) });
-    if (typeof error === "string" && kind === "shell") {
-      const first = head(error, SCAN + 1).split(/\r\n|[\n\v\f\r\x1c-\x1e\x85\u2028\u2029]/, 1)[0].trim();
-      const code = error ? /^Exit code:? (\d{1,9})$/.exec(first) : null;
+    if (typeof error === "string" && error) {
+      Object.assign(facts, { error: keep(error, TEXT_MAX), error_chars: chars(error) });
+      const code = kind === "shell" ? /^Exit code:? (\d{1,9})$/.exec(error.slice(0, SCAN).split("\n", 1)[0].trim()) : null;
       if (code) facts.exit = Number(code[1]);
     }
     if (pick(event, "is_interrupt", "isInterrupt") === true) facts.interrupted = true;
@@ -371,46 +322,46 @@ function outcome(event: Json, agent: string, failed: boolean, kind: string): Jso
 
 // --- the end of a transcript: a model id and token counts, never text ------------------------
 
-// The last lines of a transcript, newest first, from at most `limit` bytes at its end. With `entire`,
-// a longer file gives none: a part would undercount what it adds up.
-function tailLines(path: Value, limit = TAIL, entire = false): Buffer[] {
+// The lines of a transcript's last `limit` bytes, newest first. With `entire`, a longer file gives
+// none: a part would undercount what it adds up.
+function tailLines(path: Value, limit = TAIL, entire = false): string[] {
   if (typeof path !== "string") return [];
   const file = expandUser(path);
-  if (!file.startsWith("/") || !(statOf(file)?.isFile() ?? false)) return [];
-  let data: Buffer;
-  let start: number;
+  if (!file.startsWith("/") || !statOf(file)?.isFile()) return [];
+  const fd = openSync(file, "r");
   try {
-    const fd = openSync(file, "r");
-    try {
-      const total = fstatSync(fd).size;
-      if (entire && total > limit) return [];
-      start = Math.max(0, total - limit);
-      const buffer = Buffer.alloc(Math.min(limit, total));
-      data = buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, start));
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    return [];
+    const total = fstatSync(fd).size;
+    if (entire && total > limit) return [];
+    const data = Buffer.alloc(Math.min(limit, total));
+    const lines = data.subarray(0, readSync(fd, data, 0, data.length, total - data.length)).toString("utf8").split("\n");
+    if (total > limit) lines.shift(); // the end of a line that began before the part read
+    return lines.filter((line) => line.trim()).reverse();
+  } finally {
+    closeSync(fd);
   }
-  const lines: Buffer[] = [];
-  for (let end = data.length; end >= 0; ) {
-    const from = end > 0 ? data.lastIndexOf(10, end - 1) : -1; // a negative offset counts from the end
-    if (from < 0 && start > 0) break; // the end of a line that began before the window
-    const line = data.subarray(from + 1, end);
-    if (line.toString("latin1").trim()) lines.push(line);
-    if (from < 0) break;
-    end = from;
-  }
-  return lines;
 }
 
-function parsed(line: Buffer): Json {
+function parsed(line: string): Json {
   try {
-    return asObject(JSON.parse(line.toString("utf8")));
+    return asObject(JSON.parse(line));
   } catch {
     return {};
   }
+}
+
+// The sum of the counts under `keys` in every item: one that is not there adds 0, one that is there
+// and invalid makes the sum unknown.
+function sum(items: Json[], keys: string[]): number | undefined {
+  let total = 0;
+  for (const item of items) {
+    for (const key of keys) {
+      if (item[key] === undefined || item[key] === null) continue;
+      const value = count(item[key]);
+      if (value === undefined) return undefined;
+      total += value;
+    }
+  }
+  return total;
 }
 
 // What the end of a session's transcript says about the whole session: the model and the token
@@ -421,37 +372,27 @@ function transcriptFacts(path: Value, agent: string): Json {
   const facts: Json = {};
   if (agent !== "claude" && agent !== "codex") return facts;
   for (const line of tailLines(path)) {
-    if (agent === "claude") {
-      if (line.includes('"cost-state"') && !("tokens_out" in facts)) {
-        const entry = parsed(line);
-        const usage = isObject(entry.modelUsage) ? Object.values(entry.modelUsage).filter(isObject) : [];
-        if (entry.type === "cost-state" && usage.length) {
-          // A count that is not there adds 0; one that is there and invalid makes the total unknown.
-          const total = (...keys: string[]) => {
-            const found = usage.flatMap((u) => keys.filter((k) => u[k] !== undefined && u[k] !== null).map((k) => count(u[k])));
-            return found.includes(undefined) ? undefined : count(found.reduce((sum: number, v) => sum + Number(v), 0));
-          };
-          Object.assign(facts, {
-            tokens_in: total("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"),
-            tokens_cached: total("cacheReadInputTokens"),
-            tokens_out: total("outputTokens"),
-          });
-          const cost = number(entry.totalCostUSD);
-          if (cost !== undefined) facts.cost_usd = Math.round(cost * 1e6) / 1e6;
-        }
-      } else if (line.includes('"assistant"') && !("model" in facts)) {
-        const entry = parsed(line);
-        const model = asObject(entry.message).model;
-        if (entry.type === "assistant" && typeof model === "string" && model && !model.startsWith("<")) facts.model = modelId(model);
+    if (agent === "claude" && line.includes('"cost-state"') && !("tokens_out" in facts)) {
+      const entry = parsed(line);
+      const usage = isObject(entry.modelUsage) ? Object.values(entry.modelUsage).filter(isObject) : [];
+      if (entry.type === "cost-state" && usage.length) {
+        Object.assign(facts, {
+          tokens_in: sum(usage, ["inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"]),
+          tokens_cached: sum(usage, ["cacheReadInputTokens"]),
+          tokens_out: sum(usage, ["outputTokens"]),
+        });
+        const cost = number(entry.totalCostUSD);
+        if (cost !== undefined) facts.cost_usd = Math.round(cost * 1e6) / 1e6;
       }
-    } else if (line.includes('"token_count"') && !("tokens_out" in facts)) {
+    } else if (agent === "claude" && line.includes('"assistant"') && !("model" in facts)) {
+      const entry = parsed(line);
+      const model = asObject(entry.message).model;
+      if (entry.type === "assistant" && typeof model === "string" && model && !model.startsWith("<")) facts.model = modelId(model);
+    } else if (agent === "codex" && line.includes('"token_count"') && !("tokens_out" in facts)) {
       const payload = asObject(parsed(line).payload);
-      const info = payload.type === "token_count" ? asObject(payload.info) : {};
-      if (isObject(info.total_token_usage)) {
-        const total = info.total_token_usage;
-        Object.assign(facts, { tokens_in: count(total.input_tokens), tokens_cached: count(total.cached_input_tokens), tokens_out: count(total.output_tokens) });
-      }
-    } else if (line.includes('"turn_context"') && !("model" in facts)) {
+      const total = asObject(payload.type === "token_count" ? asObject(payload.info).total_token_usage : undefined);
+      if (Object.keys(total).length) Object.assign(facts, { tokens_in: count(total.input_tokens), tokens_cached: count(total.cached_input_tokens), tokens_out: count(total.output_tokens) });
+    } else if (agent === "codex" && line.includes('"turn_context"') && !("model" in facts)) {
       const entry = parsed(line);
       const model = asObject(entry.payload).model;
       if (entry.type === "turn_context" && typeof model === "string" && model) facts.model = modelId(model);
@@ -461,31 +402,14 @@ function transcriptFacts(path: Value, agent: string): Json {
   return facts;
 }
 
-// Antigravity's totals: every step's counts added up (one that is invalid makes its total unknown),
-// the newest step that names a model gives the model. tokens_in counts the cached tokens too.
+// Antigravity's totals: every step's counts added up, the newest step that names a model gives the
+// model. tokens_in counts the cached tokens too.
 function agyTranscriptFacts(path: Value): Json {
-  const facts: Json = {};
-  const totals: Record<string, number | undefined> = { tokens_in: 0, tokens_cached: 0, tokens_out: 0 };
-  const adds: [string, string[]][] = [["tokens_in", ["input_tokens", "cache_read_tokens"]], ["tokens_cached", ["cache_read_tokens"]], ["tokens_out", ["output_tokens"]]];
-  let seen = false;
-  for (const line of tailLines(path, AGY_TRANSCRIPT, true)) {
-    if (!['"input_tokens"', '"output_tokens"', '"cache_read_tokens"', '"model"'].some((key) => line.includes(key))) continue;
-    const entry = parsed(line);
-    if (!("model" in facts) && typeof entry.model === "string" && entry.model) facts.model = modelId(entry.model);
-    const present = ["input_tokens", "cache_read_tokens", "output_tokens"].filter((k) => entry[k] !== undefined && entry[k] !== null);
-    if (!present.length) continue;
-    seen = true;
-    for (const [name, keys] of adds) {
-      for (const key of keys) {
-        const sofar = totals[name];
-        if (present.includes(key) && sofar !== undefined) {
-          const value = count(entry[key]);
-          totals[name] = value === undefined ? undefined : count(sofar + value);
-        }
-      }
-    }
+  const steps = tailLines(path, AGY_TRANSCRIPT, true).filter((line) => /"(?:input_tokens|output_tokens|cache_read_tokens|model)"/.test(line)).map(parsed);
+  const facts: Json = { model: modelId(steps.map((step) => step.model).find((model) => typeof model === "string" && model)) };
+  if (steps.some((step) => ["input_tokens", "cache_read_tokens", "output_tokens"].some((key) => step[key] !== undefined && step[key] !== null))) {
+    Object.assign(facts, { tokens_in: sum(steps, ["input_tokens", "cache_read_tokens"]), tokens_cached: sum(steps, ["cache_read_tokens"]), tokens_out: sum(steps, ["output_tokens"]) });
   }
-  if (seen) Object.assign(facts, totals);
   return facts;
 }
 
@@ -498,10 +422,7 @@ function toolRecord(event: Json, agent: string, failed: boolean, brain: (() => B
   const response = pick(event, "tool_response", "toolResult");
   let kind = toolClass(tool, agent);
   const patch = kind === "shell" ? patchOf(data) : undefined;
-  if (patch !== undefined) {
-    kind = "edit";
-    data = { command: patch };
-  }
+  if (patch !== undefined) [kind, data] = ["edit", { command: patch }];
   const fields: Json = { tool: ident(tool), tool_class: kind, tool_use_id: ident(pick(event, "tool_use_id", "toolUseId")) };
   Object.assign(fields, outcome(event, agent, failed, kind));
   fields.duration_ms = whole(pick(event, "duration_ms", "durationMs"));
@@ -509,7 +430,7 @@ function toolRecord(event: Json, agent: string, failed: boolean, brain: (() => B
   if (kind === "agent") {
     const result = asObject(response);
     Object.assign(fields, {
-      subagent_type: ident([pick(data, "subagent_type"), pick(result, "subagent_type", "agentType")].find(truthy)),
+      subagent_type: ident(pick(data, "subagent_type") || pick(result, "subagent_type", "agentType")),
       sub_id: ident(pick(result, "agentId", "subagent_id")),
       sub_model: modelId(result.resolvedModel),
       sub_tokens: whole(result.totalTokens),
@@ -521,19 +442,13 @@ function toolRecord(event: Json, agent: string, failed: boolean, brain: (() => B
   if (Object.keys(args).length) fields.args = args;
   const found = ["shell", "read", "search"].includes(kind) && brain ? brain() : undefined;
   if (found) {
-    let lookups: Lookup[];
-    let code: Value;
-    let lines: number | undefined;
-    try {
-      lookups = toolEvents(event, found, kind).slice(0, LOOKUPS);
-      [code, lines] = lookups.length === 1 ? lookupOutcome(event) : [undefined, undefined];
-    } catch {
-      lookups = []; // a command the parser cannot read is a command with no lookup
-    }
+    // a command the parser cannot read is a command with no lookup
+    const lookups: Lookup[] = safely(() => toolEvents(event, found, kind).slice(0, LOOKUPS)) ?? [];
+    const [code, lines] = lookups.length === 1 ? lookupOutcome(event) : [undefined, undefined];
     for (const item of lookups) {
       if (kind !== "shell") item.tool = String(fields.tool);
       if (item.query !== undefined) item.query = keep(item.query, QUERY_MAX);
-      if (item.paths) item.paths = item.paths.slice(0, LOOKUPS).flatMap((p) => place(String(p)) ?? []);
+      if (item.paths) item.paths = item.paths.slice(0, LOOKUPS).flatMap((p) => place(p) ?? []);
       if (lookups.length === 1) {
         // the agent reports one exit code and one output for the whole command
         if (whole(code) !== undefined) item.exit = whole(code);
@@ -553,7 +468,7 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
   if (!event) return undefined;
   const name = pick(event, "hook_event_name", "hookEventName");
   const kind = typeof name === "string" ? own(EVENTS, name.replaceAll("_", "").toLowerCase()) : undefined;
-  if (!kind || typeof name !== "string") return undefined;
+  if (!kind) return undefined;
   const cwd = event.cwd;
   const record: Json = {
     v: 1, ts: new Date(now).toISOString(), machine, agent, session: ident(pick(event, "session_id", "sessionId")) ?? "unknown",
@@ -562,7 +477,7 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
   const fields: Json = {};
   if (kind === "session_start") {
     Object.assign(fields, { source: ident(event.source), model: modelId(event.model) });
-    const listed = safely(() => instructions(agent, cwd, home()));
+    const listed = safely(() => instructions(agent, cwd, home()))?.map((file) => ({ ...file, path: keep(file.path, PATH_MAX) }));
     fields.instructions = listed?.length ? listed : undefined;
   } else if (kind === "session_end" || kind === "turn_end") {
     Object.assign(fields, { reason: ident(event.reason), model: modelId(event.model) });
@@ -574,7 +489,7 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
     }
     fields.model = modelId(event.model);
   } else if (kind === "tool") {
-    Object.assign(fields, toolRecord(event, agent, name.replaceAll("_", "").toLowerCase() === "posttoolusefailure", brain));
+    Object.assign(fields, toolRecord(event, agent, String(name).replaceAll("_", "").toLowerCase() === "posttoolusefailure", brain));
     fields.model = modelId(event.model);
   } else {
     Object.assign(fields, { agent_id: ident(pick(event, "agent_id", "subagentId")), agent_type: ident(pick(event, "agent_type", "subagentType")) });
@@ -584,7 +499,7 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
   // its calls with agent_id; Grok gives it a session of its own and marks every event with subagentType.
   const inside =
     agent === "grok"
-      ? truthy(event.subagentType) && kind !== "subagent_start" ? record.session : undefined
+      ? event.subagentType && kind !== "subagent_start" ? record.session : undefined
       : kind !== "subagent_start" && kind !== "subagent_stop" ? ident(event.agent_id) : undefined;
   if (inside) Object.assign(fields, { in_subagent: true, agent_id: inside });
   if (fields.agent_type === undefined) fields.agent_type = ident(pick(event, "agent_type", "subagentType"));
@@ -592,14 +507,8 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
   return record;
 }
 
-// Half a character (a lone surrogate) becomes U+FFFD, in a key too, so a line is always valid UTF-8.
-const wellFormed = (_key: string, value: unknown) =>
-  typeof value === "string" ? value.toWellFormed()
-  : isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key.toWellFormed(), v]))
-  : value;
-
 function lineOf(record: Json): Buffer | undefined {
-  const line = Buffer.from(`${JSON.stringify(record, wellFormed)}\n`, "utf8");
+  const line = Buffer.from(`${JSON.stringify(record)}\n`, "utf8");
   return line.length <= LINE_MAX ? line : undefined;
 }
 

@@ -20,22 +20,19 @@ import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { statOf } from "./lookup";
-import { keep } from "../../skills/setup/tools/redact";
 
 const FILES = 16; // files listed for one session
 const READ_MAX = 1 << 20; // bytes hashed of one file
-const LEVELS = 64; // folders walked from the session's folder
 const DEPTH = 3; // folders below a Claude Code rules folder
-const PATH_MAX = 300;
 const MANAGED = ["/etc/claude-code/CLAUDE.md", "/Library/Application Support/ClaudeCode/CLAUDE.md"];
 const POINTER = /^gitdir:\s*(.+?)[/\\]\.git[/\\]worktrees[/\\]/;
 
-export type Instruction = { kind: string; path: string | undefined; bytes: number; sha?: string };
+export type Instruction = { kind: string; path: string; bytes: number; sha?: string };
 type Listed = [kind: string, path: string];
 
 const isFile = (path: string) => statOf(path)?.isFile() ?? false;
-const isDir = (path: string) => statOf(path)?.isDirectory() ?? false;
 
+// The first `size` bytes of a file.
 function readHead(path: string, size: number): Buffer {
   const fd = openSync(path, "r");
   try {
@@ -46,40 +43,24 @@ function readHead(path: string, size: number): Buffer {
   }
 }
 
-// [the root of the checkout `cwd` is in, the main checkout's root], by walking up for `.git`.
+// [the root of the checkout `cwd` is in, the main checkout's root], by walking up for `.git`; a
+// linked worktree's `.git` file names its main checkout.
 export function checkout(cwd: string): [string | undefined, string | undefined] {
-  let folder = normalize(cwd);
-  for (let level = 0; level < LEVELS; level++) {
+  for (let folder = normalize(cwd); ; folder = dirname(folder)) {
     const marker = join(folder, ".git");
     const info = statOf(marker, true);
     if (info) {
-      let main: string | undefined;
-      if (info.isFile()) {
-        try {
-          main = POINTER.exec(readHead(marker, 4096).toString("utf8"))?.[1]?.replace(/[/\\]+$/, "");
-        } catch {
-          main = undefined;
-        }
-      }
+      const main = info.isFile() ? POINTER.exec(readHead(marker, 4096).toString("utf8"))?.[1] : undefined;
       return [folder, main || folder];
     }
-    const parent = dirname(folder);
-    if (parent === folder) return [undefined, undefined];
-    folder = parent;
+    if (dirname(folder) === folder) return [undefined, undefined];
   }
-  return [undefined, undefined];
 }
 
 // The folders from `cwd` up to `stop` (up to / when undefined), the session's folder first.
 function walk(cwd: string, stop: string | undefined): string[] {
-  const folders: string[] = [];
-  let folder = normalize(cwd);
-  for (let level = 0; level < LEVELS; level++) {
-    folders.push(folder);
-    const parent = dirname(folder);
-    if (folder === stop || parent === folder) break;
-    folder = parent;
-  }
+  const folders = [cwd];
+  for (let f = cwd; f !== stop && dirname(f) !== f; f = dirname(f)) folders.push(dirname(f));
   return folders;
 }
 
@@ -94,45 +75,33 @@ function rules(folder: string, depth = 0): string[] {
   return names.flatMap((name) => {
     const path = join(folder, name);
     if (name.endsWith(".md") && isFile(path)) return [path];
-    return depth > 0 && isDir(path) ? rules(path, depth - 1) : [];
+    return depth > 0 && statOf(path)?.isDirectory() ? rules(path, depth - 1) : [];
   });
 }
 
 const tag = (kind: string, paths: string[]): Listed[] => paths.map((path) => [kind, path]);
 
-function claude(cwd: string, home: string): Listed[] {
-  const [root, main] = checkout(cwd);
+function claude(cwd: string, home: string, root: string | undefined, main: string | undefined): Listed[] {
   const user = join(home, ".claude", "CLAUDE.md"); // the walk may pass it: it does not count
   const found: Listed[] = [...tag("managed", MANAGED), ["user", user], ...tag("user-rule", rules(join(home, ".claude", "rules"), DEPTH))];
   const folders = walk(cwd, undefined).reverse();
-  let tree: Listed[] = folders.flatMap((f): Listed[] => [
-    ["project", join(f, "CLAUDE.md")],
-    ["project", join(f, ".claude", "CLAUDE.md")],
-    ["project-local", join(f, "CLAUDE.local.md")],
-  ]);
-  if (!tree.some(([, path]) => path !== user && isFile(path))) {
-    tree = folders.flatMap((f): Listed[] => [
-      ["project", join(f, "AGENTS.md")],
-      ["project", join(f, ".claude", "AGENTS.md")],
-    ]);
-  }
-  found.push(...tree, ...tag("rule", rules(join(root ?? normalize(cwd), ".claude", "rules"), DEPTH)));
-  found.push(["memory", join(home, ".claude", "projects", (main ?? normalize(cwd)).replace(/[^A-Za-z0-9]/g, "-"), "memory", "MEMORY.md")]);
+  let tree = folders.flatMap((f): Listed[] => [["project", join(f, "CLAUDE.md")], ["project", join(f, ".claude", "CLAUDE.md")], ["project-local", join(f, "CLAUDE.local.md")]]);
+  if (!tree.some(([, path]) => path !== user && isFile(path))) tree = folders.flatMap((f) => tag("project", [join(f, "AGENTS.md"), join(f, ".claude", "AGENTS.md")]));
+  found.push(...tree, ...tag("rule", rules(join(root ?? cwd, ".claude", "rules"), DEPTH)));
+  found.push(["memory", join(home, ".claude", "projects", (main ?? cwd).replace(/[^A-Za-z0-9]/g, "-"), "memory", "MEMORY.md")]);
   return found;
 }
 
-function codex(cwd: string, home: string): Listed[] {
-  const [root] = checkout(cwd);
+function codex(cwd: string, home: string, root: string | undefined): Listed[] {
   const configured = process.env.CODEX_HOME;
-  const codexHome = configured?.startsWith("/") ? configured : join(home, ".codex");
   const first = (folder: string) => [join(folder, "AGENTS.override.md"), join(folder, "AGENTS.md")].find(isFile);
-  const found: [string, string | undefined][] = [["user", first(codexHome)], ...walk(cwd, root ?? normalize(cwd)).reverse().map((f): [string, string | undefined] => ["project", first(f)])];
-  return found.flatMap(([kind, path]): Listed[] => (path ? [[kind, path]] : []));
+  const found: [string, string | undefined][] = [["user", first(configured?.startsWith("/") ? configured : join(home, ".codex"))]];
+  for (const f of walk(cwd, root ?? cwd).reverse()) found.push(["project", first(f)]);
+  return found.filter((entry): entry is Listed => entry[1] !== undefined);
 }
 
-function grok(cwd: string, _home: string): Listed[] {
-  const [root] = checkout(cwd);
-  const top = root ?? normalize(cwd);
+function grok(cwd: string, _home: string, root: string | undefined): Listed[] {
+  const top = root ?? cwd;
   const found = walk(cwd, top).reverse().flatMap((f): Listed[] => [
     ...tag("project", ["AGENTS.md", "Agents.md", "AGENT.md", "CLAUDE.md", "Claude.md"].map((name) => join(f, name))),
     ["project-local", join(f, "CLAUDE.local.md")],
@@ -141,50 +110,42 @@ function grok(cwd: string, _home: string): Listed[] {
   return [...found, ...tag("rule", [...rules(join(top, ".claude", "rules")), ...rules(join(top, ".cursor", "rules"))])];
 }
 
-function antigravity(cwd: string, home: string): Listed[] {
-  const [root] = checkout(cwd);
+function antigravity(cwd: string, home: string, root: string | undefined): Listed[] {
   const gemini = join(home, ".gemini");
   const found: Listed[] = [gemini, join(gemini, "config")].flatMap((f) => tag("user", [join(f, "AGENTS.md"), join(f, "GEMINI.md")]));
   found.push(...tag("user-rule", rules(join(gemini, "config", "rules"))));
-  for (const f of walk(cwd, root ?? normalize(cwd))) {
+  for (const f of walk(cwd, root ?? cwd)) {
     found.push(...tag("project", [join(f, "AGENTS.md"), join(f, "GEMINI.md"), join(f, ".agents", "AGENTS.md"), join(f, ".agents", "GEMINI.md")]));
     found.push(...tag("rule", [...rules(join(f, ".agents", "rules")), ...rules(join(f, ".agent", "rules"))]));
   }
   return found;
 }
 
-const AGENTS: Record<string, (cwd: string, home: string) => Listed[]> = { claude, codex, grok, antigravity };
+const AGENTS: Record<string, (cwd: string, home: string, root: string | undefined, main: string | undefined) => Listed[]> = { claude, codex, grok, antigravity };
 
 // Whether a rule's front matter has `paths:`: Claude Code loads it only when a matching file is read.
 function conditional(head: Buffer): boolean {
-  const lines = head.toString("latin1").split("\n");
+  const lines = head.toString("utf8").split("\n");
   if (lines[0].trim() !== "---") return false;
-  for (const line of lines.slice(1)) {
-    if (line.trim() === "---") return false;
-    if (line.includes(":") && line.slice(0, line.indexOf(":")).trim() === "paths") return true;
-  }
-  return false;
+  const end = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
+  return lines.slice(1, end < 0 ? undefined : end).some((line) => /^\s*paths\s*:/.test(line));
 }
 
 function shown(path: string, root: string | undefined, home: string): string {
-  for (const [base, mark] of [
-    [root, ""],
-    [home, "~/"],
-  ]) {
-    const trimmed = base?.replace(/\/+$/, "");
-    if (base && base !== "/" && path.startsWith(`${trimmed}/`)) return mark + path.slice((trimmed ?? "").length + 1);
-  }
-  return path;
+  if (root && root !== "/" && path.startsWith(`${root}/`)) return path.slice(root.length + 1);
+  const mine = home.replace(/\/+$/, "");
+  return mine && path.startsWith(`${mine}/`) ? `~/${path.slice(mine.length + 1)}` : path;
 }
 
+// The instruction files `agent` loads in `folder`, paths as written for the log (not yet redacted).
 export function instructions(agent: string, folder: unknown, home: string): Instruction[] {
-  const lister = AGENTS[agent];
-  if (!lister || typeof folder !== "string" || !folder.startsWith("/") || folder.includes("\0")) return [];
-  const cwd = normalize(folder).replace(/(.)\/+$/, "$1"); // os.path.normpath: no final slash
-  const [root] = checkout(cwd);
+  const lister = Object.hasOwn(AGENTS, agent) ? AGENTS[agent] : undefined;
+  if (!lister || typeof folder !== "string" || !folder.startsWith("/")) return [];
+  const cwd = normalize(folder).replace(/(.)\/+$/, "$1");
+  const [root, main] = checkout(cwd);
   const files: Instruction[] = [];
   const seen = new Set<string>();
-  for (const [kind, path] of lister(cwd, home)) {
+  for (const [kind, path] of lister(cwd, home, root, main)) {
     if (files.length >= FILES) break;
     if (!isFile(path)) continue; // a regular file, links followed: a named pipe would wait
     let data: Buffer;
@@ -194,11 +155,8 @@ export function instructions(agent: string, folder: unknown, home: string): Inst
       const fd = openSync(path, "r");
       try {
         const info = fstatSync(fd);
-        size = info.size;
-        id = `${info.dev}:${info.ino}`;
-        if (seen.has(id)) continue;
-        const want = size <= READ_MAX ? READ_MAX : 4096;
-        const buffer = Buffer.alloc(Math.min(want, size));
+        [size, id] = [info.size, `${info.dev}:${info.ino}`];
+        const buffer = Buffer.alloc(Math.min(size, READ_MAX));
         data = buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, 0));
       } finally {
         closeSync(fd);
@@ -206,10 +164,10 @@ export function instructions(agent: string, folder: unknown, home: string): Inst
     } catch {
       continue;
     }
-    if ((kind === "rule" || kind === "user-rule") && agent === "claude" && conditional(data.subarray(0, 4096))) continue;
+    if (seen.has(id) || ((kind === "rule" || kind === "user-rule") && agent === "claude" && conditional(data.subarray(0, 4096)))) continue;
     seen.add(id);
-    const entry: Instruction = { kind, path: keep(shown(normalize(path), root, home), PATH_MAX), bytes: size };
-    if (size <= READ_MAX && data.length === size) entry.sha = createHash("sha256").update(data).digest("hex").slice(0, 16);
+    const entry: Instruction = { kind, path: shown(normalize(path), root, home), bytes: size };
+    if (data.length === size) entry.sha = createHash("sha256").update(data).digest("hex").slice(0, 16);
     files.push(entry);
   }
   return files;

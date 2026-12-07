@@ -18,18 +18,12 @@ case "$cfg" in /*) ;; *) exit 0 ;; esac
 case "$0" in /*) here=${0%/*} ;; */*) here=$PWD/${0%/*} ;; *) exit 0 ;; esac
 [ -f "$cfg" ] && [ -r "$cfg" ] || exit 0
 
-# ATLAS_COMPOUND_LOG as config.ts reads it (`export` and spaces allowed, quotes dropped,
-# the last line wins), with the shell alone: this runs on every tool call. hook.ts reads it again.
+# ATLAS_COMPOUND_LOG with the shell alone, as hook.ts reads it again: `KEY=value` or `export KEY=value`,
+# quotes dropped, the last line wins. This runs on every tool call.
 on=
-while IFS= read -r line || [ -n "$line" ]; do
-  case "$line" in *ATLAS_COMPOUND_LOG*) ;; *) continue ;; esac
-  line=${line#"${line%%[![:space:]]*}"}
-  case "$line" in export[[:space:]]*) line=${line#export}; line=${line#"${line%%[![:space:]]*}"} ;; esac
-  case "$line" in ATLAS_COMPOUND_LOG*) line=${line#ATLAS_COMPOUND_LOG} ;; *) continue ;; esac
-  line=${line#"${line%%[![:space:]]*}"}
-  case "$line" in =*) value=${line#=} ;; *) continue ;; esac
-  value=${value#"${value%%[![:space:]]*}"}; value=${value%"${value##*[![:space:]]}"}
-  case "$value" in \"*\") value=${value#\"}; value=${value%\"} ;; \'*\') value=${value#\'}; value=${value%\'} ;; esac
+while read -r line || [ -n "$line" ]; do
+  case "$line" in ATLAS_COMPOUND_LOG=*|"export ATLAS_COMPOUND_LOG="*) value=${line#*=} ;; *) continue ;; esac
+  case "$value" in \"*\"|\'*\') value=${value#?}; value=${value%?} ;; esac
   on=$value
 done < "$cfg"
 [ "$on" = 1 ] || exit 0
