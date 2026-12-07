@@ -1,15 +1,13 @@
-// Credentials out of a text, by the rules of redact-rules.txt beside this file: one module for the
-// log hook and every tool. The rules are read once per process; a file that cannot be read or a rule
-// that does not compile throws, and the caller then writes nothing.
+// Credentials out of a text, by the rules of redact-rules.txt beside this file, for the log hook and
+// every tool. A rules file that cannot be read or compiled throws, and the caller writes nothing.
 //
-// A regex search in JavaScriptCore has a budget, and a search past it ends as if nothing matched (one
-// match some tens of thousands of characters long is enough). So no rule ever sees more than WINDOW
-// characters at once. A text longer than SCAN goes through each rule in turn, a window at a time; a
-// window passes on its text up to SCAN before its end, so a match up to SCAN long is always seen whole
-// in some window. A match that reaches the end of its window is looked at again from a window that
-// starts where it starts. One that fills a whole window is replaced, and the next window starts after
-// it without context, so a long run is taken piece by piece; for a rule outside the net, the rest of
-// its line goes too, or, for a rule with `until` (a private key block), the text through `until`.
+// A JavaScriptCore regex search past its budget ends as if nothing matched (one match some tens of
+// thousands of characters long is enough), so no rule sees more than WINDOW characters at once. A text
+// longer than SCAN goes through each rule a window at a time, and a window passes on its text only up
+// to SCAN before its end: a match up to SCAN long is seen whole in some window. A match that reaches
+// its window's end is looked at again from a window that starts with it. One that fills a whole window
+// is replaced, and the next window starts after it with no context, so a long run goes piece by piece;
+// outside the net, the rest of its line goes too, or the text through `until` (a private key block).
 import { readFileSync } from "node:fs";
 
 export const MARK = "[redacted]";
@@ -45,16 +43,12 @@ export function redact(text: string, net = true): string {
 // The first `n` characters (code points) of a string, read no further than that.
 export function head(text: string, n: number): string {
   let i = 0;
-  for (let count = 0; i < text.length && count < n; count++) i += high(text, i) ? 2 : 1;
+  for (let count = 0; i < text.length && count < n; count++) i += pair(text, i) ? 2 : 1;
   return text.slice(0, i);
 }
 
-// Whether the characters at i and i + 1 are one character (a surrogate pair).
-const high = (text: string, i: number) => {
-  const c = text.charCodeAt(i);
-  const low = text.charCodeAt(i + 1);
-  return c >= 0xd800 && c < 0xdc00 && low >= 0xdc00 && low < 0xe000;
-};
+// Whether the code units at i and i + 1 are one character (a surrogate pair).
+const pair = (text: string, i: number) => /^[\ud800-\udbff][\udc00-\udfff]$/.test(text.slice(i, i + 2));
 
 // `text` as the log may hold it: only its first SCAN characters, cut back to the last space when it
 // was longer, credentials replaced, then cut to `limit` characters, a final … included.
@@ -81,26 +75,13 @@ export function opaque(text: string): boolean {
   return pieces.some((p) => [...p].length >= 20 && /\p{N}/u.test(p) && /\p{Ll}/u.test(p) && /\p{Lu}/u.test(p));
 }
 
-function blocks(text: string): Map<string, string>[] {
-  const found: Map<string, string>[] = [];
-  let block = new Map<string, string>();
-  for (const line of [...text.split("\n"), ""]) {
-    if (line.startsWith("#")) continue;
-    if (line.trim()) {
-      const at = line.indexOf(": ");
-      block.set(at < 0 ? line : line.slice(0, at), at < 0 ? "" : line.slice(at + 2));
-    } else if (block.size) {
-      found.push(block);
-      block = new Map();
-    }
-  }
-  return found;
-}
-
+// The rules file's blocks of `key: value` lines, comments left out.
 function load(text: string): Rule[] {
   const parts = new Map<string, string>();
   const found: Rule[] = [];
-  for (const block of blocks(text)) {
+  const blocks = text.split(/\n\s*\n/).map((block) => new Map(block.split("\n").filter((line) => line.trim() && !line.startsWith("#"))
+    .map((line) => (line.includes(": ") ? [line.slice(0, line.indexOf(": ")), line.slice(line.indexOf(": ") + 2)] : [line, ""]))));
+  for (const block of blocks.filter((b) => b.size)) {
     const pattern = (block.get("pattern") ?? "").replace(/\{([A-Z]+)\}/g, (_, name: string) => {
       const part = parts.get(name);
       if (part === undefined) throw new Error(`no part ${name}`);
@@ -194,7 +175,7 @@ function compile(block: Map<string, string>, pattern: string): Rule {
         if (to === at) regex.lastIndex++;
       }
       commit = Math.max(commit, done);
-      if (commit > done && commit < text.length && high(text, commit - 1)) commit--;
+      if (commit > done && pair(text, commit - 1)) commit--;
       back = fresh ? "" : text.slice(Math.max(0, commit - BACK), commit);
       buf = buf.slice(commit - lo);
       return out + text.slice(done, commit);

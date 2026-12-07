@@ -1,22 +1,11 @@
-// Settings shared by every atlas-compound tool: the Atlas config file (read one key at a time, never
-// whole), the machine tag, the plugin source checkouts and what they hold, and the folders the loop
-// writes to. Nothing here talks to the network.
-//
-//   bun config.ts show                      what this machine resolves to (writes nothing)
-//   bun config.ts get KEY                   one key (every line of a repeated key)
-//   bun config.ts set KEY VALUE [--add]
-//   bun config.ts unset KEY [VALUE]
-//   bun config.ts statusline on|off [antigravity]   Claude Code's status line, or Antigravity's
-//   bun config.ts copies                    the enabled copies of this plugin, per agent, when one has two
-//
-// Keys (in ${ATLAS_CONFIG:-~/.config/atlas/.env}, plain `KEY=value` lines): ATLAS_COMPOUND_REPO (a
-// plugin source checkout, one line each), ATLAS_MACHINE, ATLAS_COMPOUND_LOG, ATLAS_COMPOUND_DATA,
-// ATLAS_COMPOUND_CASES, ATLAS_COMPOUND_SCRUB.
+// Settings shared by every atlas-compound tool: the Atlas config file (${ATLAS_CONFIG:-~/.config/atlas/.env},
+// `KEY=value` lines, read one key at a time, never whole), the machine tag, the plugin source checkouts
+// and what they hold, and the folders the loop writes to. No network. The commands are in USAGE.
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
-  accessSync, closeSync, constants, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync,
-  statSync, unlinkSync, writeFileSync, writeSync,
+  accessSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -28,23 +17,25 @@ export const MACHINE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 export const PLUGIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/; // a plugin name is used as a folder name
 export const MACHINE_ID = "machine-id"; // <state folder>/machine-id: the tag when the config sets no ATLAS_MACHINE
 export const WHOLE_CHECKOUT = "_repo"; // the plugin folder of data about a whole checkout
-// The one line of <checkout root>/.compound/.local/.gitignore: inside the private folder itself, so
-// it needs no commit, and it keeps every file beside it, itself included, out of `git add -A`.
+// <checkout>/.compound/.local/.gitignore: it needs no commit, and keeps the folder out of `git add -A`.
 export const LOCAL_IGNORE = "*\n";
 export const GIT_PLACE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX"] as const;
-const KEY = /^[A-Z][A-Z0-9_]*$/;
 const REPEATED = ["ATLAS_COMPOUND_REPO"]; // one line per value: `set ... --add` adds one, `unset KEY VALUE` removes one
 const HERE = import.meta.dir;
 const PLUGIN_DIR = resolve(HERE, "..", "..", "..");
 
-export function home(): string {
-  return process.env.HOME || homedir();
-}
-
-export function expandUser(path: string): string {
-  return path === "~" || path.startsWith("~/") ? home() + path.slice(1) : path;
-}
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+const code = (error: unknown) => (error instanceof Error && "code" in error ? String(error.code) : "");
+const attempt = <T>(body: () => T, fallback: T): T => {
+  try {
+    return body();
+  } catch {
+    return fallback;
+  }
+};
+const isDir = (path: string) => attempt(() => statSync(path).isDirectory(), false);
 
 // The message of a system error as the system words it ("Permission denied").
 function why(error: unknown): string {
@@ -53,15 +44,13 @@ function why(error: unknown): string {
   return said.charAt(0).toUpperCase() + said.slice(1);
 }
 
-const code = (error: unknown) => (error instanceof Error && "code" in error ? String(error.code) : "");
+export function home(): string {
+  return process.env.HOME || homedir();
+}
 
-const isDir = (path: string) => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
+export function expandUser(path: string): string {
+  return path === "~" || path.startsWith("~/") ? home() + path.slice(1) : path;
+}
 
 // --- the config file ------------------------------------------------------------------------
 
@@ -72,42 +61,34 @@ export function configPath(): string {
   return raw || join(home(), ".config", "atlas", ".env");
 }
 
-// The file's lines; [] when there is no file. A file that cannot be read is an error, so nothing
-// falls back to a default or to an exported variable.
+// The file's lines; [] when there is none. An unreadable file is an error: nothing falls back.
 function lines(path: string): string[] {
-  let text: string;
   try {
-    text = readFileSync(path, "utf8");
+    const text = readFileSync(path, "utf8");
+    return text ? text.replace(/\n$/, "").split("\n") : [];
   } catch (error) {
     if (code(error) === "ENOENT") return [];
     throw new ConfigError(`CONFIG NOT READABLE: ${path}: ${why(error)}`);
   }
-  return text ? text.replace(/\n$/, "").split("\n") : [];
 }
 
 function pattern(name: string): RegExp {
-  if (!KEY.test(name)) throw new Error(`not a config key: ${JSON.stringify(name)}`);
+  if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw new Error(`not a config key: ${JSON.stringify(name)}`);
   return new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=(.*)`);
 }
 
 // A value as written, without the quotes around it; a leading ~/ is the home folder.
 function value(raw: string): string {
-  let v = raw.trim();
-  if (v.length >= 2 && v[0] === v.at(-1) && `"'`.includes(v[0])) v = v.slice(1, -1);
-  return expandUser(v);
+  const v = raw.trim();
+  return expandUser(v.length >= 2 && v[0] === v.at(-1) && `"'`.includes(v[0]) ? v.slice(1, -1) : v);
 }
 
-// Every value the file assigns to one key, in file order, empty ones included. An exported variable
-// of the same name replaces every line of the file (env = false reads the file only), once the file
-// is known to be readable.
+// Every value of one key in file order, empty ones included. An exported variable of the same name
+// replaces them (env = false reads the file only), once the file is known to be readable.
 function assigned(name: string, env: boolean, path?: string): string[] {
   const find = pattern(name);
-  const found = lines(path ?? configPath()).flatMap((line) => {
-    const hit = find.exec(line);
-    return hit ? [value(hit[1])] : [];
-  });
-  const exported = process.env[name];
-  return env && exported ? [value(exported)] : found;
+  const found = lines(path ?? configPath()).flatMap((line) => find.exec(line)?.slice(1).map(value) ?? []);
+  return env && process.env[name] ? [value(process.env[name] ?? "")] : found;
 }
 
 // Every value of one key, in file order.
@@ -123,37 +104,29 @@ export function readKey(name: string, env = true, path?: string): string | undef
 // Python's Path.resolve(): the system resolves the part that exists, the rest is added as written.
 export function realpathLoose(path: string): string {
   const full = resolve(path);
-  try {
-    return realpathSync.native(full);
-  } catch {
-    const parent = dirname(full);
-    return parent === full ? full : join(realpathLoose(parent), basename(full));
-  }
+  const parent = dirname(full);
+  return attempt(() => realpathSync.native(full), parent === full ? full : join(realpathLoose(parent), basename(full)));
 }
 
-// Write a file in one rename, keeping its mode (0600 for a new one): a kill never leaves half a file.
-// A file that is a link keeps being one: its target is rewritten.
+// Write a file in one rename, keeping its mode (0600 for a new one); a link's target is rewritten.
 export function replaceFile(path: string, text: string): void {
   const target = realpathLoose(path);
   mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-  let mode = 0o600;
-  try {
-    mode = statSync(target).mode & 0o777;
-  } catch {}
   const tmp = join(dirname(target), `.${basename(target)}.${randomBytes(6).toString("hex")}`);
   try {
-    writeFileSync(tmp, text, { mode, flag: "wx" });
+    writeFileSync(tmp, text, { mode: attempt(() => statSync(target).mode & 0o777, 0o600), flag: "wx" });
     renameSync(tmp, target);
   } finally {
-    if (existsSync(tmp)) unlinkSync(tmp);
+    rmSync(tmp, { force: true });
   }
 }
 
-function rewrite<T>(path: string | undefined, change: (lines: string[]) => [string[] | undefined, T]): T {
+// The config file's lines changed by `change`, written back when they differ.
+function rewrite<T>(path: string | undefined, change: (lines: string[]) => [string[], T]): T {
   const file = path ?? configPath();
   const old = lines(file);
   const [fresh, result] = change(old);
-  if (fresh && fresh.join("\n") !== old.join("\n")) replaceFile(file, fresh.map((l) => `${l}\n`).join(""));
+  if (fresh.join("\n") !== old.join("\n")) replaceFile(file, fresh.map((l) => `${l}\n`).join(""));
   return result;
 }
 
@@ -164,11 +137,10 @@ export function writeKey(name: string, text: string, add = false, path?: string)
   if (/[\n\r\0]/.test(text)) throw new Error("a config value sits on one line");
   const file = path ?? configPath();
   return rewrite(file, (old) => {
-    let line = `${name}=${text}`;
     const hits = old.flatMap((l, i) => (find.test(l) ? [i] : []));
-    if (add && hits.some((i) => value(find.exec(old[i])?.[1] ?? "") === value(text))) return [undefined, file];
-    if (add || !hits.length) return [[...old, line], file];
-    if (/^\s*export\s/.test(old[hits[0]])) line = `export ${line}`; // a file a shell sources keeps its export
+    if (add && hits.some((i) => value(find.exec(old[i])?.[1] ?? "") === value(text))) return [old, file];
+    if (add || !hits.length) return [[...old, `${name}=${text}`], file];
+    const line = `${/^\s*export\s/.test(old[hits[0]]) ? "export " : ""}${name}=${text}`; // a file a shell sources keeps its export
     return [old.flatMap((l, i) => (i === hits[0] ? [line] : hits.includes(i) ? [] : [l])), file];
   });
 }
@@ -187,8 +159,7 @@ export function removeKey(name: string, text?: string, path?: string): number {
 
 // --- machine tag ----------------------------------------------------------------------------
 
-// ${XDG_STATE_HOME:-~/.local/state}/atlas/compound; a relative XDG_STATE_HOME is ignored, as the XDG
-// spec says.
+// ${XDG_STATE_HOME:-~/.local/state}/atlas/compound; a relative XDG_STATE_HOME is ignored (XDG spec).
 export function stateDir(): string {
   const state = process.env.XDG_STATE_HOME;
   return join(state?.startsWith("/") ? state : join(home(), ".local", "state"), "atlas", "compound");
@@ -200,10 +171,8 @@ function readTag(path: string): string {
   return tag;
 }
 
-// This machine's tag when the config sets no ATLAS_MACHINE: `machine-` and 8 random hex digits, made
-// the first time it is needed and kept in <state folder>/machine-id. Random, so it says nothing about
-// the machine; in the state folder, so a data folder several machines share never shares it. Two
-// processes that make it at once agree: each links a file of its own in place, the first wins.
+// The tag when the config sets no ATLAS_MACHINE: `machine-` and 8 random hex digits, kept in the state
+// folder (never in a shared data folder). Two processes making it at once agree: the first link wins.
 function machineId(): string {
   const path = join(stateDir(), MACHINE_ID);
   try {
@@ -234,8 +203,7 @@ function configured(env: boolean, path?: string): string | undefined {
   return tag;
 }
 
-// The tag every record and path of this machine carries: ATLAS_MACHINE, or the random one kept in the
-// state folder, made when missing.
+// The tag every record and path of this machine carries: ATLAS_MACHINE, else machineId().
 export function machine(env = true, path?: string): string {
   return configured(env, path) ?? machineId();
 }
@@ -251,10 +219,8 @@ export function machineIfMade(env = true, path?: string): string | null {
 // The environment for a git call about a folder: without the variables that point git at another
 // repository (a git hook sets them), and with replacement refs off, so git reads the objects it sends.
 export function gitEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !(GIT_PLACE as readonly string[]).includes(k)) env[k] = v;
-  env.GIT_NO_REPLACE_OBJECTS = "1";
-  return env;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !(GIT_PLACE as readonly string[]).includes(k)));
+  return { ...(env as Record<string, string>), GIT_NO_REPLACE_OBJECTS: "1" };
 }
 
 // `git -C folder ...` and its output, trimmed; undefined when it fails. A question never rewrites
@@ -275,28 +241,18 @@ export function mainCheckout(folder: string): string {
 
 // The configured source checkouts that exist, each as its main checkout, in config order.
 export function repos(env = true, path?: string): string[] {
-  const found: string[] = [];
-  for (const raw of readKeys("ATLAS_COMPOUND_REPO", env, path)) {
-    const folder = expandUser(raw);
-    if (!isDir(folder)) continue;
-    const root = mainCheckout(realpathLoose(folder));
-    if (!found.includes(root)) found.push(root);
-  }
-  return found;
+  const found = readKeys("ATLAS_COMPOUND_REPO", env, path).filter(isDir).map((folder) => mainCheckout(realpathLoose(folder)));
+  return [...new Set(found)];
 }
-
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // [data, state] of a JSON file: state is "ok", "missing" or "invalid".
 function json(path: string): [Json | undefined, "ok" | "missing" | "invalid"] {
-  let data: unknown;
   try {
-    data = JSON.parse(readFileSync(path, "utf8"));
+    const data: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return isObject(data) ? [data, "ok"] : [undefined, "invalid"];
   } catch (error) {
     return [undefined, code(error) === "ENOENT" ? "missing" : "invalid"];
   }
-  return isObject(data) ? [data, "ok"] : [undefined, "invalid"];
 }
 
 const within = (path: string, root: string) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -308,15 +264,15 @@ export function catalog(repo: string): Map<string, string> {
   const found = new Map<string, string>();
   const root = realpathLoose(repo);
   const [market] = json(join(root, ".claude-plugin", "marketplace.json"));
-  const base = isObject(market?.metadata) && typeof market.metadata.pluginRoot === "string" ? market.metadata.pluginRoot : "";
+  const meta = isObject(market?.metadata) ? market.metadata : {};
   for (const entry of Array.isArray(market?.plugins) ? market.plugins : []) {
     const { name, source } = isObject(entry) ? entry : ({} as Json);
     if (typeof name !== "string" || typeof source !== "string" || !PLUGIN.test(name) || found.has(name)) continue;
-    const folder = realpathLoose(resolve(root, base, source));
+    const folder = realpathLoose(resolve(root, typeof meta.pluginRoot === "string" ? meta.pluginRoot : "", source));
     if (within(folder, root) && isDir(folder)) found.set(name, folder);
   }
   const [manifest] = json(join(root, ".claude-plugin", "plugin.json"));
-  if (manifest && typeof manifest.name === "string" && PLUGIN.test(manifest.name) && !found.has(manifest.name)) found.set(manifest.name, root);
+  if (typeof manifest?.name === "string" && PLUGIN.test(manifest.name) && !found.has(manifest.name)) found.set(manifest.name, root);
   return found;
 }
 
@@ -346,20 +302,17 @@ export function pluginMatches(name: string, env = true, path?: string): [string,
   });
 }
 
-const GITHUB_HOST = /^(?:ssh\.)?github\.com$/i;
-const GITHUB_ALIAS = /^github\.com-[A-Za-z0-9_-]+$/i; // github.com-work: an ssh alias, as GitHub's docs name them
 const SLUG = "([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9._-]+?)(?:\\.git)?/?";
 
-// owner/name from a github.com remote URL, or undefined. Only the two names: never a credential, a
-// port or a query. Another host, GitHub Enterprise included, is not GitHub here. An ssh alias
-// (`github.com-work`) names the repository; the feedback tool's push asks `ssh -G` where it leads.
+// owner/name from a github.com remote URL (or an ssh alias such as `github.com-work`), or undefined:
+// never a credential, a port or a query, and no other host, GitHub Enterprise included.
 export function githubSlug(url: string): string | undefined {
   const text = url.trim();
   const full = new RegExp(`^([a-z][a-z0-9+.-]*)://(?:[^/@\\s]*@)?([^/:@\\s]+)(?::\\d+)?/${SLUG}$`, "u").exec(text);
   const short = full ? null : new RegExp(`^(?:[^/@:\\s]+@)?([^/:@\\s]+):${SLUG}$`, "u").exec(text);
   const [scheme, host, owner, name] = full ? full.slice(1) : short ? ["ssh", ...short.slice(1)] : [];
-  if (!host) return undefined;
-  return GITHUB_HOST.test(host) || (scheme === "ssh" && GITHUB_ALIAS.test(host)) ? `${owner}/${name}` : undefined;
+  const github = /^(?:ssh\.)?github\.com$/i.test(host ?? "") || (scheme === "ssh" && /^github\.com-[A-Za-z0-9_-]+$/i.test(host ?? ""));
+  return github ? `${owner}/${name}` : undefined;
 }
 
 // owner/name of a checkout's GitHub remote, from the url its configuration names, as written.
@@ -369,21 +322,13 @@ export function githubRepo(repo: string, remote = "origin"): string | undefined 
 
 // --- folders the loop writes to ---------------------------------------------------------------
 
-// Whether a folder, or a parent of it, holds a .git entry: the answer does not depend on git.
-export function insideCheckout(folder: string): boolean {
-  for (let at = resolve(folder); ; at = dirname(at)) {
-    if (existsSync(join(at, ".git"))) return true;
-    if (dirname(at) === at) return false;
-  }
-}
-
-// Refuse a folder inside a git checkout that git does not ignore: what is written there could be
-// committed. git is asked once, about a file name with an extension and one without.
+// Refuse a folder inside a git checkout (a parent holds a .git entry) that git does not ignore: what
+// is written there could be committed. git is asked once, about a name with an extension and one without.
 export function ensureIgnored(folder: string): void {
   const real = realpathLoose(folder);
-  if (!insideCheckout(real)) return;
   let start = real;
-  while (!isDir(start) && dirname(start) !== start) start = dirname(start);
+  while (!existsSync(join(start, ".git")) && dirname(start) !== start) start = dirname(start);
+  if (!existsSync(join(start, ".git"))) return;
   const probe = spawnSync("git", ["--no-optional-locks", "-C", start, "check-ignore", "--", join(real, "x"), join(real, "x.jsonl")],
     { env: gitEnv(), timeout: 20_000, encoding: "utf8" });
   if (probe.status !== 0 || probe.stdout.split("\n").filter(Boolean).length !== 2) {
@@ -396,10 +341,8 @@ const tagOf = (root: string) => createHash("sha256").update(realpathLoose(root))
 const stored = (root: string) => join(stateDir(), "repos", `${basename(root)}-${tagOf(root)}`);
 const isPlugin = (root: string) => [...catalog(root).values()].some((f) => realpathLoose(f) === realpathLoose(root));
 
-// The folder of a checkout's private data (feedback entries, eval runs): <checkout>/.compound/.local/,
-// which its own .gitignore keeps out of git; or <state folder>/repos/<folder>-<8 hex of its path>/ when
-// the checkout root is itself a plugin folder (an install would copy .local with it) or no
-// ATLAS_COMPOUND_REPO line names it. `repo` is the main checkout.
+// A main checkout's private data folder: <checkout>/.compound/.local/, or <state folder>/repos/<name>-<8 hex>/
+// when the checkout root is a plugin (an install would copy .local) or no ATLAS_COMPOUND_REPO line names it.
 export function privateBase(repo: string, env = true, path?: string): string {
   const root = resolve(repo);
   const configured = repos(env, path).some((r) => realpathLoose(r) === realpathLoose(root));
@@ -433,32 +376,22 @@ export function privateDir(repo: string, plugin: string | null, parts: string[],
   const base = privateBase(repo);
   const folder = join(base, ...steps(plugin, parts));
   if (create) {
-    if (basename(base) === ".local" && basename(dirname(base)) === ".compound") sealLocal(base); // git ignores the folder first
+    if (base.endsWith(join(".compound", ".local"))) sealLocal(base); // git ignores the folder first
     mkdirSync(folder, { recursive: true, mode: 0o700 });
   }
   return folder;
 }
 
-// Every folder that holds eval runs, as [plugin or null, folder]: each configured checkout's plugins
-// (both private bases), <state folder>/repos/<checkout>/<plugin>/evals for any checkout, and
-// <data folder>/evals, whose runs sit one folder deeper, under the plugin's name (plugin null).
+// Every [plugin or null, folder] of eval runs: each configured plugin's (both bases), any checkout's in
+// <state folder>/repos, and <data folder>/evals, whose runs sit one folder deeper (plugin null).
 export function evalRoots(env = true, path?: string): [string | null, string][] {
   const found = new Map<string, string | null>();
   for (const root of repos(env, path)) {
-    for (const plugin of [...catalog(root).keys()].sort()) {
-      for (const folder of privateDirs(root, plugin, ["evals"], env, path)) if (!found.has(folder)) found.set(folder, plugin);
-    }
+    for (const plugin of [...catalog(root).keys()].sort()) for (const folder of privateDirs(root, plugin, ["evals"], env, path)) found.set(folder, plugin);
   }
-  const repoData = join(stateDir(), "repos");
-  const listed: string[] = [];
-  for (const checkout of isDir(repoData) ? readdirSync(repoData) : []) {
-    const place = join(repoData, checkout);
-    if (isDir(place)) for (const plugin of readdirSync(place)) listed.push(join(place, plugin, "evals"));
-  }
-  for (const folder of listed.sort()) {
-    const plugin = basename(dirname(folder));
-    if (isDir(folder) && PLUGIN.test(plugin) && !found.has(folder)) found.set(folder, plugin);
-  }
+  const all = join(stateDir(), "repos");
+  const listed = attempt(() => readdirSync(all).flatMap((c) => attempt(() => readdirSync(join(all, c)), []).map((p) => join(all, c, p, "evals"))), []);
+  for (const folder of listed.sort()) if (isDir(folder) && PLUGIN.test(basename(dirname(folder))) && !found.has(folder)) found.set(folder, basename(dirname(folder)));
   const data = join(dataDir(env, path, false), "evals");
   if (!found.has(data)) found.set(data, null);
   return [...found].map(([folder, plugin]) => [plugin, folder]);
@@ -469,11 +402,11 @@ export function sealLocal(base: string): "created" | "present" {
   mkdirSync(base, { recursive: true, mode: 0o700 });
   try {
     writeFileSync(join(base, ".gitignore"), LOCAL_IGNORE, { mode: 0o600, flag: "wx" });
+    return "created";
   } catch (error) {
     if (code(error) === "EEXIST") return "present";
     throw error;
   }
-  return "created";
 }
 
 export function prepareLocal(repo: string): "created" | "present" {
@@ -493,19 +426,18 @@ export function prepareCompound(source: string): "created" | "present" {
 // Where the log hook writes: ATLAS_COMPOUND_DATA when set, else the state folder.
 export function logRoot(env = true, path?: string): string {
   const set = readKey("ATLAS_COMPOUND_DATA", env, path);
-  if (!set) return stateDir();
-  if (!isAbsolute(set)) throw new ConfigError(`ATLAS_COMPOUND_DATA=${JSON.stringify(set)}: use an absolute path`);
-  return set;
+  if (set && !isAbsolute(set)) throw new ConfigError(`ATLAS_COMPOUND_DATA=${JSON.stringify(set)}: use an absolute path`);
+  return set || stateDir();
 }
 
 // [folder, where it comes from] for the data that belongs to no single plugin.
 export function dataSource(env = true, path?: string): [string, string] {
-  return readKey("ATLAS_COMPOUND_DATA", env, path) ? [logRoot(env, path), "ATLAS_COMPOUND_DATA"] : [stateDir(), "state folder"];
+  return [logRoot(env, path), readKey("ATLAS_COMPOUND_DATA", env, path) ? "ATLAS_COMPOUND_DATA" : "state folder"];
 }
 
 // The data of no single plugin (the session log, eval runs of a plugin no checkout lists).
 export function dataDir(env = true, path?: string, create = true): string {
-  const [folder] = dataSource(env, path);
+  const folder = logRoot(env, path);
   if (create) mkdirSync(folder, { recursive: true, mode: 0o700 });
   return folder;
 }
@@ -520,35 +452,20 @@ export function safeName(text: string, limit = 64): string {
 export function bunPath(): string | undefined {
   const folders = (process.env.PATH ?? "").split(":").filter((d) => d.startsWith("/"));
   const places = [...folders.map((d) => join(d, "bun")), join(home(), ".bun", "bin", "bun"), "/opt/homebrew/bin/bun", "/usr/local/bin/bun"];
-  return places.find((place) => {
-    try {
-      accessSync(place, constants.X_OK);
-      return statSync(place).isFile();
-    } catch {
-      return false;
-    }
-  });
+  return places.find((place) => attempt(() => (accessSync(place, constants.X_OK), statSync(place).isFile()), false));
 }
 
 // --- status line and copies -------------------------------------------------------------------
 
 const OUR_STATUS_LINE = /^"[^"]*\/atlas-compound\/(?:[^"/]+\/)?scripts\/statusline\.sh"$/;
 
-// Set or remove `statusLine` in Claude Code's user settings (${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json)
-// or Antigravity's (~/.gemini/antigravity-cli/settings.json, where it also carries `enabled`), and
-// nothing else. Another status line is never replaced or removed: only one of this plugin's copies'.
+// Set or remove `statusLine` in Claude Code's or Antigravity's user settings (Antigravity's also has
+// `enabled`), and nothing else. Only a status line of this plugin is ever replaced or removed.
 export function statusLine(on: boolean, agent = "claude"): string {
   const settings = agent === "antigravity"
     ? join(home(), ".gemini", "antigravity-cli", "settings.json")
     : join(process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude"), "settings.json");
-  let all: unknown = {};
-  if (existsSync(settings)) {
-    try {
-      all = JSON.parse(readFileSync(settings, "utf8"));
-    } catch (error) {
-      throw new ConfigError(`${settings} cannot be read as JSON (${why(error)}); not changing it`);
-    }
-  }
+  const all = existsSync(settings) ? attempt(() => JSON.parse(readFileSync(settings, "utf8")) as unknown, undefined) : {};
   if (!isObject(all)) throw new ConfigError(`${settings} does not hold a JSON object; not changing it`);
   const current = all.statusLine;
   if (current != null && !(isObject(current) && typeof current.command === "string" && OUR_STATUS_LINE.test(current.command))) {
@@ -615,11 +532,11 @@ export function show(): Json {
   };
 }
 
-const USAGE = `bun config.ts show                      what this machine resolves to
+const USAGE = `bun config.ts show                      what this machine resolves to (writes nothing)
 bun config.ts get KEY                   one key (every line of a repeated key)
 bun config.ts set KEY VALUE [--add]
 bun config.ts unset KEY [VALUE]
-bun config.ts statusline on|off [antigravity]
+bun config.ts statusline on|off [antigravity]   Claude Code's status line, or Antigravity's
 bun config.ts copies                    the enabled copies of this plugin, per agent, when one has two`;
 
 export function main(argv: string[]): number {

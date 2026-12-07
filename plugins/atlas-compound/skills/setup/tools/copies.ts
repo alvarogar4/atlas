@@ -1,13 +1,7 @@
-// The copies of atlas-compound an agent has installed and enabled, for setup's `copies` report. The
-// hook itself never looks: every copy an agent runs writes the event.
-//
-// - Claude Code runs the hooks of one copy per plugin name, chosen by load order, not by version
-//   (code.claude.com/docs/en/plugins/loading, checked 2026-12-06): each event is logged once. Read from
-//   plugins/installed_plugins.json in ${CLAUDE_CONFIG_DIR:-~/.claude}, then `enabledPlugins` in that
-//   folder's settings.json and the project's .claude/settings.json and settings.local.json.
-// - Codex runs one copy per marketplace, each with its own hooks once trusted: two marketplaces that
-//   list the plugin log each event twice.
-// - Antigravity runs every enabled copy.
+// The copies of atlas-compound an agent has installed and enabled, for setup's `copies` report (the
+// hook never looks: every copy an agent runs writes the event). Claude Code runs the hooks of one copy
+// per plugin name, by load order, not by version (code.claude.com/docs/en/plugins/loading, checked
+// 2026-12-06); Codex one copy per marketplace; Antigravity every enabled copy.
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,96 +9,53 @@ import { join } from "node:path";
 
 const NAME = "atlas-compound";
 const VERSION = /^[0-9A-Za-z.+-]{1,64}$/;
-const WORKSPACES = 8; // workspace folders of an Antigravity event that are looked at
 const MANIFESTS = [".claude-plugin/plugin.json", ".antigravity-plugin/plugin.json", "plugin.json"]; // the last: what `agy plugin import` writes
 
 type Json = Record<string, unknown>;
 export type Copy = [version: string, path: string];
 
-const home = () => process.env.HOME || homedir();
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
-const isDir = (path: string) => {
+const attempt = <T>(body: () => T, fallback: T): T => {
   try {
-    return statSync(path).isDirectory();
+    return body();
   } catch {
-    return false;
+    return fallback;
   }
 };
-const real = (path: string) => {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return path;
-  }
-};
-
-// A record file as JSON: an object, else undefined.
-function load(path: string): Json | undefined {
-  try {
-    const data: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return isObject(data) ? data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-// A version as it compares: its parts between `.`, `+` and `-`, a number by its value and before any word.
-export function versionCompare(a: string, b: string): number {
-  const parts = (v: string) => v.split(/[.+-]/).map((p) => (/^[0-9]+$/.test(p) ? [0, Number(p)] as const : [1, p] as const));
-  const [x, y] = [parts(a), parts(b)];
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    if (x[i][0] !== y[i][0]) return x[i][0] - y[i][0];
-    if (x[i][1] !== y[i][1]) return x[i][1] < y[i][1] ? -1 : 1;
-  }
-  return x.length - y.length;
-}
-
-function folder(env: string, fallback: string): string {
-  const value = process.env[env];
-  return value?.startsWith("/") ? value : join(home(), fallback);
-}
+const isDir = (path: string) => attempt(() => statSync(path).isDirectory(), false);
+const real = (path: string) => attempt(() => realpathSync.native(path), path);
+const home = () => process.env.HOME || homedir();
+// A record file's JSON object, else undefined.
+const objectAt = (path: string): Json | undefined => attempt(() => [JSON.parse(readFileSync(path, "utf8")) as unknown].filter(isObject)[0], undefined);
+// $env when it is an absolute path, else ~/<fallback>.
+const folder = (env: string, fallback: string) => (process.env[env]?.startsWith("/") ? (process.env[env] as string) : join(home(), fallback));
 
 // A copy's version, from the first manifest it has.
 function manifestVersion(plugin: string): string | undefined {
-  for (const name of MANIFESTS) {
-    const data = load(join(plugin, name));
-    if (data) return typeof data.version === "string" && VERSION.test(data.version) ? data.version : undefined;
-  }
-  return undefined;
+  const data = MANIFESTS.map((name) => objectAt(join(plugin, name))).find(Boolean);
+  return typeof data?.version === "string" && VERSION.test(data.version) ? data.version : undefined;
 }
 
-// The copies Claude Code's records show as installed and enabled for the project (CLAUDE_PROJECT_DIR,
-// else the event's folder).
+// The copies Claude Code lists in plugins/installed_plugins.json and enables in the user's and the
+// project's settings (CLAUDE_PROJECT_DIR, else the event's folder; a later file wins).
 export function claudeCopies(event: Json): Copy[] {
-  let project = process.env.CLAUDE_PROJECT_DIR;
-  if (!project?.startsWith("/")) project = typeof event.cwd === "string" && event.cwd.startsWith("/") ? event.cwd : undefined;
+  const cwd = typeof event.cwd === "string" && event.cwd.startsWith("/") ? event.cwd : undefined;
+  const project = process.env.CLAUDE_PROJECT_DIR?.startsWith("/") ? process.env.CLAUDE_PROJECT_DIR : cwd;
   const base = folder("CLAUDE_CONFIG_DIR", ".claude");
-  const plugins = load(join(base, "plugins", "installed_plugins.json"))?.plugins;
-  if (!isObject(plugins)) return [];
-  const found: [string, Json, string][] = [];
-  for (const [key, items] of Object.entries(plugins)) {
-    if (key.split("@")[0] !== NAME || !Array.isArray(items)) continue;
-    for (const entry of items) {
-      const path = isObject(entry) ? entry.installPath : undefined;
-      if (typeof path === "string" && path.startsWith("/")) found.push([key, entry as Json, real(path)]);
-    }
-  }
-  if (!found.length) return [];
-  const files = [join(base, "settings.json")];
-  if (project) files.push(join(project, ".claude", "settings.json"), join(project, ".claude", "settings.local.json"));
+  const plugins = objectAt(join(base, "plugins", "installed_plugins.json"))?.plugins;
+  const found = Object.entries(isObject(plugins) ? plugins : {}).flatMap(([key, items]) => (key.split("@")[0] === NAME && Array.isArray(items) ? items : [])
+    .filter((entry): entry is Json => isObject(entry) && typeof entry.installPath === "string" && entry.installPath.startsWith("/"))
+    .map((entry) => [key, entry, real(entry.installPath as string)] as const));
+  const files = [join(base, "settings.json"), ...(project ? [join(project, ".claude", "settings.json"), join(project, ".claude", "settings.local.json")] : [])];
   const enabled = new Map<string, boolean>();
   for (const path of files) { // later files win, key by key
-    const switches = load(path)?.enabledPlugins;
-    if (isObject(switches)) for (const [key, on] of Object.entries(switches)) if (typeof on === "boolean") enabled.set(key, on);
+    const switches = objectAt(path)?.enabledPlugins;
+    for (const [key, on] of Object.entries(isObject(switches) ? switches : {})) if (typeof on === "boolean") enabled.set(key, on);
   }
   const copies: Copy[] = [];
   for (const [key, entry, path] of found) {
-    if (enabled.get(key) !== true) continue;
-    if (entry.scope === "project" || entry.scope === "local") {
-      const where = entry.projectPath;
-      if (!(project && typeof where === "string" && real(where) === real(project))) continue;
-    }
-    const version = isDir(path) ? manifestVersion(path) : undefined; // what is there, not what the record says
+    const elsewhere = (entry.scope === "project" || entry.scope === "local") && !(project && typeof entry.projectPath === "string" && real(entry.projectPath) === real(project));
+    const version = enabled.get(key) === true && !elsewhere && isDir(path) ? manifestVersion(path) : undefined; // what is there, not what the record says
     if (version !== undefined) copies.push([version, path]);
   }
   return copies;
@@ -115,50 +66,31 @@ export function claudeCopies(event: Json): Copy[] {
 // say which).
 export function codexCopies(_event: Json): Copy[] {
   const base = folder("CODEX_HOME", ".codex");
-  let config: unknown;
-  try {
-    config = Bun.TOML.parse(readFileSync(join(base, "config.toml"), "utf8"));
-  } catch {
-    return [];
-  }
-  const plugins = isObject(config) ? config.plugins : undefined;
+  const config = attempt(() => Bun.TOML.parse(readFileSync(join(base, "config.toml"), "utf8")) as unknown, undefined);
+  const plugins = isObject(config) && isObject(config.plugins) ? config.plugins : {};
   const copies: Copy[] = [];
-  for (const [key, table] of isObject(plugins) ? Object.entries(plugins) : []) {
-    const at = key.indexOf("@");
-    const [name, market] = at < 0 ? [key, ""] : [key.slice(0, at), key.slice(at + 1)];
-    if (name !== NAME || !isObject(table) || table.enabled !== true) continue;
-    if (["", ".", ".."].includes(market) || market.includes("/") || market.includes("\0")) continue;
+  for (const [key, table] of Object.entries(plugins)) {
+    const [name, market = ""] = key.split(/@(.*)/);
+    if (name !== NAME || !isObject(table) || table.enabled !== true || ["", ".", ".."].includes(market) || market.includes("/")) continue;
     const cache = join(base, "plugins", "cache", market, NAME);
-    let versions: string[];
-    try {
-      versions = readdirSync(cache).sort();
-    } catch {
-      continue;
-    }
-    let newest: Copy | undefined;
-    for (const version of versions) {
-      const path = join(cache, version);
-      if (VERSION.test(version) && isDir(path) && (!newest || versionCompare(version, newest[0]) > 0)) newest = [version, path];
-    }
-    if (newest) copies.push([newest[0], real(newest[1])]);
+    const versions = attempt(() => readdirSync(cache), []).filter((v) => VERSION.test(v) && isDir(join(cache, v)));
+    const newest = versions.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+    if (newest) copies.push([newest, real(join(cache, newest))]);
   }
   return copies;
 }
 
 // For the list only: the copies in ~/.gemini/config/plugins/ and in .agents/plugins/ of each workspace
-// folder of the event, switched on or not.
+// folder of the event (the first eight), switched on or not.
 export function agyCopies(event: Json): Copy[] {
-  const places = [join(home(), ".gemini", "config", "plugins")];
-  const workspaces = Array.isArray(event.workspacePaths) ? event.workspacePaths : [event.cwd];
-  for (const w of workspaces.slice(0, WORKSPACES)) if (typeof w === "string" && w.startsWith("/")) places.push(join(w, ".agents", "plugins"));
-  const copies: Copy[] = [];
-  for (const place of places) {
+  const workspaces = (Array.isArray(event.workspacePaths) ? event.workspacePaths : [event.cwd]).slice(0, 8);
+  const places = [join(home(), ".gemini", "config", "plugins"),
+    ...workspaces.filter((w): w is string => typeof w === "string" && w.startsWith("/")).map((w) => join(w, ".agents", "plugins"))];
+  return places.flatMap((place) => {
     const path = join(place, NAME);
-    if (!isDir(path)) continue;
-    const version = manifestVersion(path);
-    if (version !== undefined) copies.push([version, real(path)]);
-  }
-  return copies;
+    const version = isDir(path) ? manifestVersion(path) : undefined;
+    return version === undefined ? [] : [[version, real(path)] as Copy];
+  });
 }
 
 export const READERS: Record<"claude" | "codex" | "antigravity", (event: Json) => Copy[]> = {
@@ -170,13 +102,7 @@ export const READERS: Record<"claude" | "codex" | "antigravity", (event: Json) =
 // undefined when agy is not installed or gives no such list.
 export function agyEnabled(): Map<string, boolean> | undefined {
   const done = spawnSync("agy", ["plugin", "list", "--json"], { encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] });
-  if (done.error || done.status !== 0) return undefined;
-  let listed: unknown;
-  try {
-    listed = JSON.parse(done.stdout);
-  } catch {
-    return undefined;
-  }
+  const listed = done.error || done.status !== 0 ? undefined : attempt(() => JSON.parse(done.stdout) as unknown, undefined);
   if (!Array.isArray(listed)) return undefined;
   const states = new Map<string, boolean>();
   for (const item of listed) if (isObject(item) && typeof item.path === "string" && typeof item.enabled === "boolean") states.set(real(item.path), item.enabled);
