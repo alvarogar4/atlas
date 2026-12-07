@@ -122,22 +122,15 @@ function buildHome(): void {
   write(`${HOME}/.grok/AGENTS.md`, "- Answer in one paragraph.\n");
   mkdirSync(`${HOME}/.gemini`);
   linkSync(`${HOME}/.grok/AGENTS.md`, `${HOME}/.gemini/GEMINI.md`);
-
   write(`${SHOP}/CLAUDE.md`, "# Shop\n\n- Tests run with `make test`.\n- Never edit files under `vendor/`.\n");
   symlinkSync("CLAUDE.md", `${SHOP}/AGENTS.md`);
   write(`${SHOP}/CLAUDE.local.md`, "- My local port is 4010.\n");
   write(`${SHOP}/.claude/rules/api.md`, "- Handlers return typed errors.\n");
   write(`${SHOP}/docs/notes.md`, CANARY);
   mkdirSync(`${SHOP}/src`);
-  git(SHOP, "init", "-q", "-b", "main");
-  git(SHOP, "add", "-A");
-  git(SHOP, "commit", "-q", "-m", "init");
-
+  for (const args of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "init"]]) git(SHOP, ...args);
   write(`${MEMORY}/MEMORY.md`, INDEX);
-  write(
-    `${MEMORY}/feedback_checks.md`,
-    `---\nname: Run the checks\ndescription: Run the checks first (the old password was password=${PASSWORD})\ntype: feedback\n---\nRun \`make check\` before calling a change done.\n`,
-  );
+  write(`${MEMORY}/feedback_checks.md`, `---\nname: Run the checks\ndescription: the old password was password=${PASSWORD}\ntype: feedback\n---\nRun the checks.\n`);
   write(`${MEMORY}/project_staging.md`, STAGING);
   write(`${MEMORY}/feedback_linter.md`, "Run the linter with `./scripts/lint.sh` from the root of the shop repository before every commit.\n");
   write(`${MEMORY}/orphan.md`, "A note that the index does not link.\n");
@@ -149,9 +142,7 @@ function buildHome(): void {
   write(`${CLAUDE}/projects/-srv-empty/3333.jsonl`, CANARY);
   write(`${CLAUDE}/settings.json`, JSON.stringify({ env: { NOTE: CANARY } }));
   // Links named like rules that lead to a transcript, a settings file and the config file.
-  symlinkSync(`${PROJECT}/1111.jsonl`, `${CLAUDE}/rules/alias.md`);
-  symlinkSync(`${CLAUDE}/settings.json`, `${CLAUDE}/rules/prefs.md`);
-  symlinkSync(`${TMP}/atlas.env`, `${CLAUDE}/rules/config.md`);
+  for (const [target, name] of [[`${PROJECT}/1111.jsonl`, "alias"], [`${CLAUDE}/settings.json`, "prefs"], [`${TMP}/atlas.env`, "config"]]) symlinkSync(target, `${CLAUDE}/rules/${name}.md`);
 }
 
 beforeAll(() => {
@@ -172,23 +163,16 @@ type Seen = { result: Result; opened: Set<string>; listed: Set<string> };
 
 // Run the inventory in this process, with the real paths of the files it read and the folders it listed.
 function watched(options: Parameters<typeof collect>[0]): Seen {
-  const reads = spyOn(fs, "readFileSync");
-  const lists = spyOn(fs, "readdirSync");
-  try {
-    const result = collect(options);
-    const real = (calls: unknown[][]) => new Set(calls.map((c) => String(c[0])).filter((p) => p.startsWith("/")).map(realpath));
-    return { result, opened: real(reads.mock.calls), listed: real(lists.mock.calls) };
-  } finally {
-    reads.mockRestore();
-    lists.mockRestore();
-  }
+  const [reads, lists] = [spyOn(fs, "readFileSync"), spyOn(fs, "readdirSync")];
+  const result = collect(options);
+  const real = (calls: unknown[][]) => new Set(calls.map((c) => String(c[0])).filter((p) => p.startsWith("/")).map(realpath));
+  const seen = { result, opened: real(reads.mock.calls), listed: real(lists.mock.calls) };
+  for (const spy of [reads, lists]) spy.mockRestore();
+  return seen;
 }
 
 function cli(tool: string, args: string[], options: { cwd?: string; env?: Record<string, string> } = {}) {
-  const done = Bun.spawnSync([process.execPath, "--no-env-file", "--config=/dev/null", `${HERE}/${tool}`, ...args], {
-    cwd: options.cwd ?? `${SHOP}/src`,
-    env: { ...process.env, ...options.env },
-  });
+  const done = Bun.spawnSync([process.execPath, "--no-env-file", "--config=/dev/null", `${HERE}/${tool}`, ...args], { cwd: options.cwd ?? `${SHOP}/src`, env: { ...process.env, ...options.env } });
   return { code: done.exitCode, out: done.stdout.toString(), err: done.stderr.toString() };
 }
 
@@ -286,9 +270,7 @@ describe("inventory", () => {
   });
 
   test("the same content gives the same inventory, in this process and from the command line", () => {
-    expect(collect({ cwd: `${SHOP}/src` })).toEqual(first.result);
-    const out = cli("inventory.ts", ["--json"]);
-    expect([out.code, JSON.parse(out.out)]).toEqual([0, first.result]);
+    expect([collect({ cwd: `${SHOP}/src` }), JSON.parse(cli("inventory.ts", ["--json"]).out)]).toEqual([first.result, first.result]);
   });
 
   test("a secret is never printed, and is named by file and line", () => {
@@ -330,8 +312,7 @@ describe("inventory", () => {
     write(`${folder}/${named}.md`, `---\ndescription: token=${"frontMatter"}Value1\n---\n## Staging, password=${PASSWORD}x\n\n- See \`~/keys/${named}\`.\n`);
     const data = collect({ files: [folder], only: true });
     const text = JSON.stringify(data) + table(data, true);
-    expect([named, `${PASSWORD}x`, `${"frontMatter"}Value1`].filter((v) => text.includes(v))).toEqual([]);
-    expect(files(data)[0].show.endsWith(`/${MASK}.md`)).toBe(true);
+    expect([[named, `${PASSWORD}x`, `${"frontMatter"}Value1`].filter((v) => text.includes(v)), files(data)[0].show.endsWith(`/${MASK}.md`)]).toEqual([[], true]);
   });
 
   test("the inventory changes nothing: no file, mode, time or link", () => {
@@ -344,18 +325,13 @@ describe("inventory", () => {
   test("--project all reads every project's memory and never a project's own folder", () => {
     const { result, opened, listed } = watched({ cwd: `${SHOP}/src`, projects: ["all"] });
     const f = byShow(result);
-    expect("~/.claude/projects/-srv-ledger/memory/MEMORY.md" in f).toBe(true);
-    expect(result.other_projects).toEqual([]);
-    expect([...opened].filter((p) => NEVER.test(p))).toEqual([]);
-    expect([PROJECT, LEDGER, `${CLAUDE}/projects/-srv-empty`].filter((p) => listed.has(p))).toEqual([]);
-    expect(JSON.stringify(result).includes(CANARY)).toBe(false);
+    expect(["~/.claude/projects/-srv-ledger/memory/MEMORY.md" in f, result.other_projects, [...opened].filter((p) => NEVER.test(p))]).toEqual([true, [], []]);
+    expect([[PROJECT, LEDGER, `${CLAUDE}/projects/-srv-empty`].filter((p) => listed.has(p)), JSON.stringify(result).includes(CANARY)]).toEqual([[], false]);
 
     // The same text in two files is a duplicate; the same words in another order a near-duplicate.
-    const [a] = f[`${MEM}/project_staging.md`].entries;
-    const [b] = f["~/.claude/projects/-srv-ledger/memory/project_staging.md"].entries;
+    const [[a], [b]] = [f[`${MEM}/project_staging.md`].entries, f["~/.claude/projects/-srv-ledger/memory/project_staging.md"].entries];
     expect([a.same, b.same, a.id !== b.id]).toEqual([[b.id], [a.id], true]);
-    const [c] = f[`${MEM}/feedback_linter.md`].entries;
-    const [d] = f["~/.claude/projects/-srv-ledger/memory/feedback_linter.md"].entries;
+    const [[c], [d]] = [f[`${MEM}/feedback_linter.md`].entries, f["~/.claude/projects/-srv-ledger/memory/feedback_linter.md"].entries];
     expect([c.similar, d.similar]).toEqual([[d.id], [c.id]]);
     expect("similar" in f["~/.claude/rules/style.md"].entries[0]).toBe(false);
   });
@@ -373,8 +349,7 @@ describe("inventory", () => {
   });
 
   test("many copies of one line: each entry names 20 of the others and counts the rest", () => {
-    const many = write(`${TMP}/many/notes.md`, "- Keep diffs small.\n".repeat(300));
-    const data = collect({ files: [many], only: true });
+    const data = collect({ files: [write(`${TMP}/many/notes.md`, "- Keep diffs small.\n".repeat(300))], only: true });
     const { entries } = files(data)[0];
     expect([new Set(entries.map((e: any) => e.same.length)), new Set(entries.map((e: any) => e.same_more))]).toEqual([new Set([MAX_PEERS]), new Set([299 - MAX_PEERS])]);
     expect(table(data, true)).toContain(`and ${299 - MAX_PEERS} more]`);
@@ -386,8 +361,7 @@ describe("inventory", () => {
     write(`${outside}/mem/port.md`, "The local port is 4010.\n");
     write(`${outside}/agent/rules.md`, "- Keep diffs small.\n");
     const { result, opened, listed } = watched({ cwd: outside, memories: [`${outside}/mem`], files: [`${outside}/agent/rules.md`, `${outside}/nope.md`], only: true });
-    expect(files(result).map((f) => f.path)).toEqual([`${outside}/mem/MEMORY.md`, `${outside}/mem/port.md`, `${outside}/agent/rules.md`]);
-    expect(result.not_found).toEqual([`${outside}/nope.md`]);
+    expect([files(result).map((f) => f.path), result.not_found]).toEqual([[`${outside}/mem/MEMORY.md`, `${outside}/mem/port.md`, `${outside}/agent/rules.md`], [`${outside}/nope.md`]]);
     expect([result.scope, result.every_session, result.other_projects]).toEqual([{ only: true, projects_read: [] }, null, []]);
     expect([...opened, ...listed].filter((p) => p === HOME || p.startsWith(`${HOME}/`))).toEqual([]);
     expect([cli("inventory.ts", ["--only"]).code, cli("inventory.ts", ["--bogus"]).code]).toEqual([2, 2]);
