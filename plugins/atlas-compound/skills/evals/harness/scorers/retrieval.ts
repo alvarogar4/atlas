@@ -89,7 +89,9 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   const kinds = calls.map(classify);
   for (const [i, call] of calls.entries()) {
     const kind = kinds[i];
-    const input = normalize(call.input, workspace);
+    // A read's own text and the notes it opens, as their paths resolve (`cd .. && cat vault/notes/a.md` opens `notes/a.md`).
+    const notes = kind === "read" || kind === "qmd_get" ? openedNotes(call, workspace) : [];
+    const input = [call.input, ...notes].map((text) => normalize(text, workspace)).join("\n");
     const text = input + "\n" + normalize(call.output, workspace);
     const hits = must.filter((p) => matches(p, text));
     for (const hit of hits) seen.add(hit);
@@ -107,7 +109,7 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
     if ((kind === "read" || kind === "qmd_get") && succeeded(call)) { // a read that failed opened nothing
       if (opened[0] === null && must.some((p) => matches(p, input))) opened = [n, call.t];
       openedOld ||= old.some((p) => matches(p, input));
-      for (const note of openedNotes(call, workspace)) {
+      for (const note of notes) {
         if (!allowed.some((p) => matches(p, normalize(note, workspace)))) waste.add(note);
       }
     }

@@ -89,7 +89,7 @@ For a plugin that looks things up in a folder of notes. It needs `--workspace`, 
 | `stale_facts` | Patterns for answers that used to be right |
 | `superseded` | Older notes. Opening one without opening a required note raises the superseded-only flag |
 
-Write paths relative to the workspace, with or without `.md`, and end a folder with `/` to accept any note below it; any other path matches that note whole. The scorer looks for each path in the answer and in the tool calls, so prefer distinctive paths. A trial passes when every `must_find` note is cited in the final answer and the answer states the `current_fact`, when the case has one.
+Write paths relative to the workspace, with or without `.md`, and end a folder with `/` to accept any note below it; any other path matches that note whole. The scorer looks for each path in the answer and in the tool calls, where a read also counts for the note its path resolves to from the folder it ran in, so prefer distinctive paths. A trial passes when every `must_find` note is cited in the final answer and the answer states the `current_fact`, when the case has one.
 
 | Metric | Meaning |
 | --- | --- |

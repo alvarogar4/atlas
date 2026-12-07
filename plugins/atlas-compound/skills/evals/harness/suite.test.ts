@@ -161,6 +161,12 @@ describe("the retrieval scorer", () => {
       .toEqual([true, true, true, true, true]);
   });
 
+  test("a read from another folder opens the note its path resolves to", () => {
+    const via = (path: string) => scored(rec("Refunds take a week.", [call("Bash", `cd .. && cat vault/${path}`, { output: "Refunds take a week." })]),
+      { must_find: ["notes/policy"] });
+    expect([via("notes/policy.md"), via("archive/notes/policy.md")].map((m) => [m.surfaced, m.opened_calls])).toEqual([[1, 1], [0, null]]);
+  });
+
   test("only a read that completed without an error opens a note", () => {
     const failed = { error: true, output: "File does not exist." };
     const m = scored(rec("Per notes/archive.md, a week.", [read("notes/nowhere.md", failed), read("notes/current.md", failed), read("notes/archive.md")]),
