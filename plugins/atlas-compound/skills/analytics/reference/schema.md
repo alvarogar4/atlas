@@ -115,7 +115,7 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 
 Eval runs come from `<private folder>/<plugin>/evals/<machine>/<run-id>/` (`<checkout>/.compound/.local`, or the state folder's `repos/<folder>-<8 hex>` for a one-plugin repository or an unconfigured checkout) and `<data dir>/evals/<plugin>/<machine>/<run-id>/`; `machine` and `run_id` are the folder's. A run with a derived file missing or broken, or complete but short of planned rows, has `loaded` false and stays out of `eval_trials` and `eval_pairs`. `case` is an SQL word: use `case_id`.
 
-Feedback entries come from the front matter of `<private folder>/<plugin>/feedback/<machine>/*.md` and `<private folder>/_repo/feedback/<machine>/*.md`; missing fields come from the place and file name, `session` and `agent` from the entry's `Session id:` and `Agent:` lines. Old categories read under their new names (`wrong-approach` as `wrong-pattern`, `skipped-step` as `missing-check`). Every text is read with credentials as `[redacted]`. The issue's state on GitHub is not here.
+Feedback entries come from the front matter of `<private folder>/<plugin>/feedback/<machine>/*.md` and `<private folder>/_repo/feedback/<machine>/*.md`; missing fields come from the place and file name, `session` and `agent` from the entry's `Session id:` and `Agent:` lines. The issue's state on GitHub is not here.
 
 A file that cannot be read or parsed is left out, with a count and an example on stderr (`--paths` lists them under `skipped`). A value its column cannot hold is empty. Records written by an earlier version are read as they are.
 

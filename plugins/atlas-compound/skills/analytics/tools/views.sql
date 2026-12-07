@@ -1,9 +1,7 @@
--- The built-in views, made after the tables are loaded (../reference/schema.md). query.ts puts the
--- pattern of a shell command that prints a SKILL.md in place of the two markers below.
-
--- Events with `root`: the session an event belongs to. Grok gives a subagent a session of its
--- own (its id is the subagent's id): its events are folded into the session that started it,
--- and a subagent's subagent into that session's root, up to 16 levels.
+-- The built-in views (../reference/schema.md). query.ts puts the pattern of a shell command that
+-- prints a SKILL.md in place of the two markers below.
+-- Events with `root`: the session an event belongs to. A Grok subagent's own session is folded
+-- into the session that started it, up to 16 levels.
 CREATE VIEW events_rooted AS
 WITH RECURSIVE parent AS (
   SELECT machine, agent, agent_id AS child, min(session) AS parent FROM events
@@ -22,10 +20,8 @@ SELECT e.*, COALESCE(t.root, e.session) AS root
 FROM events e
 LEFT JOIN top t ON t.machine = e.machine AND t.agent = e.agent AND t.child = e.session;
 
--- A tool call. Of a shell command the log keeps its text, credentials redacted and cut
--- (`command`), and its length; `program` is its first word, after a `bash -lc '` that wraps it
--- (as Codex sends one) and any `NAME=value` words, its folder stripped. Of an error, its start,
--- redacted, and its length.
+-- A tool call. `program` is a shell command's first word, after a `bash -lc '` that wraps it
+-- and any `NAME=value` words, its folder stripped.
 CREATE VIEW tool_calls AS
 SELECT ts, machine, agent, root AS session, repo, cwd, tool, tool_class, tool_use_id, ok, "exit", error, error_chars,
        COALESCE(interrupted, false) AS interrupted, duration_ms, COALESCE(in_subagent, false) AS in_subagent,
@@ -41,8 +37,7 @@ SELECT ts, machine, agent, root AS session, repo, prompt, prompt_chars, command,
        agent_type, model
 FROM events_rooted WHERE event = 'prompt';
 
--- A session. Antigravity ends a turn, never the session: its turn_end carries the token totals
--- of the session so far, and its sessions are never `closed`.
+-- A session. Antigravity's turn_end carries the session's token totals so far; it never closes one.
 CREATE VIEW sessions AS
 SELECT machine, agent, root AS session,
        min(ts) AS started, max(ts) AS ended, epoch(max(ts) - min(ts)) AS seconds,
@@ -66,12 +61,9 @@ SELECT machine, agent, root AS session,
 FROM (SELECT *, COALESCE(in_subagent, false) AS sub FROM events_rooted)
 GROUP BY machine, agent, root;
 
--- A skill load, however the harness did it: the Skill tool (Claude Code) when the call did not
--- fail, a command the user typed that names a plugin's skill, or a read of a skill's SKILL.md that
--- did not fail, in Codex, Grok and Antigravity (how they load one): the read tool on it, or a shell
--- command that starts with a reader (`cat`, `sed`, `head`...) printing it, after an optional
--- `cd <folder> &&` or a `bash -lc '` that wraps it. Claude Code reports its loads through the
--- Skill tool, so a read of a SKILL.md there (to edit it, say) is no load.
+-- A skill load: the Skill tool (Claude Code) when the call did not fail, a command the user typed
+-- that names a plugin's skill, or, outside Claude Code, a read of a SKILL.md that did not fail (the
+-- read tool, or a shell command that starts with a reader printing it).
 CREATE VIEW skill_loads AS
 SELECT ts, machine, agent, session, repo, skill, CASE WHEN contains(skill, ':') THEN split_part(skill, ':', 1) END AS plugin,
        split_part(skill, ':', -1) AS name, how, in_subagent, agent_type
@@ -93,8 +85,7 @@ FROM (
     AND regexp_matches(command, $$SHELL_READ$$)
 );
 
--- One row per subagent: the launch (the agent tool's record, with what the harness reported
--- when it ended) joined to what the log saw of it (its start, its stop, its own tool calls).
+-- One row per subagent: the launch (the agent tool's record) joined to its start, stop and calls.
 CREATE VIEW agent_runs AS
 WITH launch AS (SELECT * FROM events_rooted WHERE event = 'tool' AND tool_class = 'agent'),
      begun AS (SELECT machine, agent, root, agent_id, min(ts) AS ts, any_value(agent_type) AS agent_type
@@ -126,8 +117,7 @@ SELECT ts, machine, agent, session, repo, tool AS via, tool_use_id, in_subagent,
        item.kind AS kind, item.tool AS tool, item.query AS query, item.paths AS paths, item.hits AS hits, item."exit" AS "exit"
 FROM (SELECT *, unnest(lookup) AS item, generate_subscripts(lookup, 1) AS n FROM tool_calls WHERE lookup IS NOT NULL);
 
--- One row per instruction file a session loaded at its start: the `instructions` lists of the
--- session_start records, unnested. A size and a hash, never the text.
+-- One row per instruction file a session loaded at its start: a size and a hash, never the text.
 CREATE VIEW instruction_files AS
 SELECT ts, machine, agent, root AS session, repo, cwd, COALESCE(in_subagent, false) AS in_subagent, n,
        item.kind AS kind, item.path AS path, item.bytes AS bytes, item.sha AS sha
