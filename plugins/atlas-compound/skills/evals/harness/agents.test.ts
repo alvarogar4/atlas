@@ -54,6 +54,17 @@ describe("streams", () => {
     expect([graded.graders, graded.calls]).toEqual([{ tools_used: true, max_calls: false }, 2]);
   });
 
+  test("a Codex MCP call keeps its result, or its error, as its output", () => {
+    const mcp = (id: string, status: string, more: Data = {}) =>
+      ({ id, type: "mcp_tool_call", server: "qmd", tool: "query", arguments: { query: "policy" }, result: null, error: null, status, ...more });
+    const rec = record("codex",
+      { type: "item.started", item: mcp("i1", "in_progress") },
+      { type: "item.completed", item: mcp("i1", "completed", { result: { content: [{ type: "text", text: `notes/policy.md ${token()}` }], structured_content: null } }) },
+      { type: "item.started", item: mcp("i2", "in_progress") },
+      { type: "item.completed", item: mcp("i2", "failed", { error: { message: "qmd is not running" } }) }, { type: "turn.completed", usage: {} });
+    expect(rec.calls.map((c) => [c.output, c.error, c.input.includes("notes/policy")])).toEqual([["notes/policy.md [redacted]", false, false], ["qmd is not running", true, false]]);
+  });
+
   test("a call with no final result read nothing", () => {
     const codex = record("codex",
       { type: "item.started", item: { id: "i1", type: "command_execution", command: `/bin/zsh -lc 'cat ${SKILL_MD}'`, status: "in_progress" } },

@@ -271,7 +271,9 @@ function codexEvent(event: Data, t: number | null, record: TrialRecord, start: S
     // Every other tool Codex uses (file_change, mcp_tool_call, web_search...) is a call too.
     const { id, type, status, ...args } = item;
     start(id, String(what), args, t);
-    if (kind === "item.completed") finish(id, { output: "", error: status === "failed", t_end: t, done: true });
+    if (kind === "item.completed") { // an MCP call's result, or its error, is its output
+      finish(id, { output: bounded(content(item.result) || String(item.error?.message ?? "")), error: status === "failed", t_end: t, done: true });
+    }
   }
   if (kind === "item.completed" && what === "agent_message") record.answer = item.text ?? null;
   if (kind === "turn.completed") Object.assign(record, { usage: event.usage ?? {}, session_ok: true });
