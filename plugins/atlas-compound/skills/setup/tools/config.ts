@@ -455,33 +455,7 @@ export function bunPath(): string | undefined {
   return places.find((place) => attempt(() => (accessSync(place, constants.X_OK), statSync(place).isFile()), false));
 }
 
-// --- status line and copies -------------------------------------------------------------------
-
-const OUR_STATUS_LINE = /^"[^"]*\/atlas-compound\/(?:[^"/]+\/)?scripts\/statusline\.sh"$/;
-
-// Set or remove `statusLine` in Claude Code's or Antigravity's user settings (Antigravity's also has
-// `enabled`), and nothing else. Only a status line of this plugin is ever replaced or removed.
-export function statusLine(on: boolean, agent = "claude"): string {
-  const settings = agent === "antigravity"
-    ? join(home(), ".gemini", "antigravity-cli", "settings.json")
-    : join(process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude"), "settings.json");
-  const all = existsSync(settings) ? attempt(() => JSON.parse(readFileSync(settings, "utf8")) as unknown, undefined) : {};
-  if (!isObject(all)) throw new ConfigError(`${settings} does not hold a JSON object; not changing it`);
-  const current = all.statusLine;
-  if (current != null && !(isObject(current) && typeof current.command === "string" && OUR_STATUS_LINE.test(current.command))) {
-    throw new ConfigError(`${settings} already has another status line; not replacing it. Remove it there first if you want this one`);
-  }
-  const script = join(PLUGIN_DIR, "scripts", "statusline.sh");
-  const wanted: Json | undefined = on ? { type: "command", command: `"${script}"`, ...(agent === "antigravity" ? { enabled: true } : {}) } : undefined;
-  if (wanted && !(existsSync(script) && statSync(script).isFile() && OUR_STATUS_LINE.test(String(wanted.command)))) {
-    throw new ConfigError(`No status line script at ${script}: it comes with the atlas-compound plugin, not with its skills alone`);
-  }
-  if (JSON.stringify(current ?? null) === JSON.stringify(wanted ?? null)) return `unchanged: ${settings}`;
-  if (wanted) all.statusLine = wanted;
-  else delete all.statusLine;
-  replaceFile(settings, `${JSON.stringify(all, null, 2)}\n`);
-  return `${on ? "set" : "removed"}: ${settings}`;
-}
+// --- copies -----------------------------------------------------------------------------------
 
 // The agents that run two or more enabled copies of atlas-compound, each copy with its version and
 // folder (copies.ts). Skills installed alone have no hook, and nothing to compare.
@@ -536,7 +510,6 @@ const USAGE = `bun config.ts show                      what this machine resolve
 bun config.ts get KEY                   one key (every line of a repeated key)
 bun config.ts set KEY VALUE [--add]
 bun config.ts unset KEY [VALUE]
-bun config.ts statusline on|off [antigravity]   Claude Code's status line, or Antigravity's
 bun config.ts copies                    the enabled copies of this plugin, per agent, when one has two`;
 
 export function main(argv: string[]): number {
@@ -561,8 +534,6 @@ export function main(argv: string[]): number {
           + "install it from https://bun.sh, then run this again");
       }
       console.log(writeKey(name, text, add));
-    } else if (command === "statusline" && ["on", "off"].includes(rest[0]) && (rest.length === 1 || (rest.length === 2 && rest[1] === "antigravity"))) {
-      console.log(statusLine(rest[0] === "on", rest[1] ?? "claude"));
     } else if (command === "copies" && !rest.length) console.log(JSON.stringify(copies(), null, 2));
     else if (command === "unset" && (rest.length === 1 || rest.length === 2)) console.log(removeKey(rest[0], rest[1]));
     else {

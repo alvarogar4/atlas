@@ -47,7 +47,7 @@ Nothing else: no telemetry, no upload. The log and eval results stay on disk, an
 
 ## Configuration
 
-The Atlas config file, `~/.config/atlas/.env` (or an absolute `ATLAS_CONFIG`), one `KEY=value` per line. Setup writes the keys one at a time and touches no instruction or settings file, apart from `statusLine` when you ask.
+The Atlas config file, `~/.config/atlas/.env` (or an absolute `ATLAS_CONFIG`), one `KEY=value` per line. Setup writes the keys one at a time and touches no instruction file and no agent's settings.
 
 | Key | What it holds |
 | --- | --- |
@@ -98,10 +98,6 @@ Every credential in a kept text becomes `[redacted]`, by the rules in `skills/se
 | Codex | Trust the hooks in `/hooks`; again after an update |
 | Grok | The plugin trusted; hooks run in the foreground. Grok also loads Claude Code's install |
 | Antigravity | The plugin installed and enabled; hooks run in the foreground |
-
-## Status line
-
-Optional, in Claude Code and Antigravity: the context window's fill and the session's short id. Setup writes one `statusLine` key on a yes and never replaces yours.
 
 ## Evals for any plugin
 

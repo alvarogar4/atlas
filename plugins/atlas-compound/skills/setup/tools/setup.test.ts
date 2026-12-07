@@ -327,41 +327,14 @@ describe("the command line", () => {
   });
 });
 
-describe("the status line and the copies of the plugin", () => {
+describe("the copies of the plugin", () => {
   const claudeDir = join(TMP, "claude-config");
   const settings = join(claudeDir, "settings.json");
-  const script = join(PLUGIN, "scripts", "statusline.sh");
   const env = { CLAUDE_CONFIG_DIR: claudeDir };
-  const line = (...args: string[]) => runWith(env, "statusline", ...args);
   const alone = join(TMP, "skills-alone", "skills", "setup", "tools", "config.ts"); // skills installed alone, no plugin around them
   beforeAll(() => {
     for (const name of ["config.ts", "copies.ts"]) write(join(dirname(alone), name), read(join(HERE, name)));
   });
-
-  test("Claude Code's: set and removed in its own key, an older copy's replaced, never another line; refused for skills alone", () => {
-    const ours = { type: "command", command: `"${script}"` };
-    expect([line("on").code, readJson(settings), mode(settings)]).toEqual([0, { statusLine: ours }, 0o600]);
-    writeFileSync(settings, JSON.stringify({ model: "x", statusLine: { type: "command", command: '"/old/cache/atlas-compound/0.9.0/scripts/statusline.sh"' } }));
-    expect([line("on").code, readJson(settings), line("on").out.startsWith("unchanged")]).toEqual([0, { model: "x", statusLine: ours }, true]);
-    expect([line("off").code, readJson(settings)]).toEqual([0, { model: "x" }]);
-    for (const other of [JSON.stringify({ statusLine: { type: "command", command: "~/bin/my-line.sh" } }), "{not json"]) {
-      writeFileSync(settings, other);
-      expect([line("on").code, line("off").code, read(settings)]).toEqual([1, 1, other]);
-    }
-    rmSync(settings);
-    const done = tool(alone, ["statusline", "on"], { env });
-    expect([done.code, done.err.includes("No status line script"), readdirSync(claudeDir)]).toEqual([1, true, []]);
-  }, 30_000);
-
-  test("Antigravity's: its own settings file, with `enabled`, never another line; Claude Code's untouched", () => {
-    const agy = join(HOME, ".gemini", "antigravity-cli", "settings.json");
-    const ours = { type: "command", command: `"${script}"`, enabled: true };
-    expect([line("on", "antigravity").code, readJson(agy), existsSync(settings)]).toEqual([0, { statusLine: ours }, false]);
-    expect([line("off", "antigravity").code, readJson(agy)]).toEqual([0, {}]);
-    const foreign = JSON.stringify({ statusLine: { type: "command", command: "~/bin/agy-line.sh", enabled: true } });
-    writeFileSync(agy, foreign);
-    expect([line("on", "antigravity").code, read(agy), line("on", "codex").code]).toEqual([1, foreign, 2]);
-  }, 30_000);
 
   describe("two enabled copies in one agent", () => {
     const mine = readJson(join(PLUGIN, ".claude-plugin", "plugin.json")).version as string;
