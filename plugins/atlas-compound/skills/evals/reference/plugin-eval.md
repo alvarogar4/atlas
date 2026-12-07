@@ -63,7 +63,7 @@ Then it copies what the command wrote to `<results>/raw/`, credentials redacted,
 | --- | --- |
 | `--plugin NAME` | The plugin under test. Required |
 | `--version NAME=SPEC` | `ref:<git ref>`, `path:<folder>` or `installed`. Default: `current`, the plugin's folder in the checkout `--repo` names, else in its configured checkout. The name `none` is refused |
-| `--repo FOLDER` | The source checkout for a `ref:` and for the default version, and where the results go. A bare repository works for a `ref:` |
+| `--repo FOLDER` | The source checkout for a `ref:` and for the default version, and where the results go. |
 | `--out FOLDER` | The results folder. Default: where a harness run goes, with a run id `<date>-<time>-plugin-eval-<four random characters>`. A folder that already holds a native result is refused |
 | `--max-cost-usd USD` | The hard ceiling handed to the native command, a positive number. Default 5 |
 | `--trust-plugin` | Passes the native `--trust-plugin` |

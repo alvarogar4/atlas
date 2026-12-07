@@ -22,7 +22,7 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts" --plugin pier-
 | `installed` or `installed:<name>@<marketplace>` | Claude Code's installed copy, copied the same way |
 | `none` | No plugin: the baseline that shows what the plugin is worth |
 
-The agents get the copy and its hash is taken there: a trial cannot write into your folder, and a copy that changes fails "Versions unchanged". The plugin's place in a commit comes from that commit's `.claude-plugin/marketplace.json`, or a root `.claude-plugin/plugin.json` for a repository that is one plugin. Its skills are in `skills/` and the folders `plugin.json` lists under `skills`. A `ref:` is read from the configured checkout (`ATLAS_COMPOUND_REPO`) or `--repo`, which may be a bare repository or a plugin from another marketplace.
+The agents get the copy and its hash is taken there: a trial cannot write into your folder, and a copy that changes fails "Versions unchanged". The plugin's place in a commit comes from that commit's `.claude-plugin/marketplace.json`, or a root `.claude-plugin/plugin.json` for a repository that is one plugin. Its skills are in `skills/` and the folders `plugin.json` lists under `skills`. A `ref:` is read from the configured checkout (`ATLAS_COMPOUND_REPO`) or `--repo`, which may hold a plugin from another marketplace.
 
 ## Flags of `run.ts`
 
@@ -49,7 +49,7 @@ The agents get the copy and its hash is taken there: a trial cannot write into y
 | `--also-disable ID,ID` | Other installed plugins to switch off for the run, as `name@marketplace` |
 | `--baseline NAME` | The version the others are compared with. Default: the first |
 | `--primary AGENT` | The agent the verdict is for. Default: the first |
-| `--cleanup` | Undo what killed runs left, then stop. With `--out`, that run too, when it is a run of this harness; any other folder is refused. Exits non-zero when a hidden path could not be put back |
+| `--cleanup` | Undo what killed runs left, then stop. With `--out`, that run too. Exits non-zero when a hidden path could not be put back |
 
 `score.ts` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` (`workflows/decide.md`) and `--report FILE` (a new file). It does not score a folder a run is using.
 
@@ -108,7 +108,7 @@ The default results folder:
 - for a repository that is one plugin, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/evals/<machine>/<run-id>/`;
 - for any other plugin, `<data folder>/evals/<plugin>/<machine>/<run-id>/`.
 
-`--out` overrides it. `--resume` looks in the same checkout first, then in every folder of runs that analytics reads, and resumes with the checkout the run recorded. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`, and the folder is private (mode 700). Each trial's stream and error output, and what `claude plugin eval` writes, are kept with credentials as `[redacted]`: the rules of `../setup/tools/redact-rules.txt` that `../setup/tools/redact.ts` applies, and any value under a key named like a credential. The scorers and judges read the trials as kept, and the judge prompt takes the case's text through the same rules, so write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
+`--out` overrides it. `--resume` looks in that checkout's results folder. The run id is `<YYYY-MM-DD>-<HHMMSS>-<suite>-<four random characters>`, and the folder is private (mode 700). Each trial's stream and error output, and what `claude plugin eval` writes, are kept with credentials as `[redacted]`: the rules of `../setup/tools/redact-rules.txt` that `../setup/tools/redact.ts` applies, and any value under a key named like a credential. The scorers and judges read the trials as kept, and the judge prompt takes the case's text through the same rules, so write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
 
 `manifest.json` is rewritten as trials finish:
 

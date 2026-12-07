@@ -1,5 +1,4 @@
-// Load a cases file and build each prompt. One format for every suite; what a suite tests is its
-// scorer's business, never the runner's.
+// Load a cases file and build each prompt: one format for every suite; what it tests is its scorer's business.
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
@@ -12,14 +11,12 @@ const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PLACEHOLDER = "{workspace}";
 const HARNESS_FOLDERS = [".git", ".agents", ".grok"];
 
-// The cases file with its defaults filled in: scorer, suite, sha256, cases, prompt_prefix, prompt_suffix,
-// env, config and config_inherit, and whatever else the file states.
+// The cases file with its defaults filled in (prompt_prefix, prompt_suffix, env, config, config_inherit), suite and sha256.
 export type Suite = Data;
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
-// A path to a cases file, or a bare suite name looked up in the private cases folder
-// (ATLAS_COMPOUND_CASES): <name>.json, then <name>/cases.json.
+// A path to a cases file, or a suite name in ATLAS_COMPOUND_CASES: <name>.json, then <name>/cases.json.
 export function findCases(value: string): string {
   const path = expandUser(value);
   if (isFile(path)) return resolve(path);
@@ -34,10 +31,8 @@ export function findCases(value: string): string {
   throw new Error(`No cases file at ${value}`);
 }
 
-// The cases file as the runner and the scorer use it. The file is read once: `sha256` is the hash of
-// the very bytes that were parsed, so what is recorded is what was run or scored. Every case is
-// checked against its scorer here (a grader pattern that does not compile included), so a suite the
-// scorer cannot score stops before any trial runs.
+// The cases file, read once: `sha256` hashes the bytes parsed. Every case is checked against its scorer
+// here, so a suite the scorer cannot score stops before any trial runs.
 export function loadSuite(path: string): Suite {
   const data = readFileSync(path);
   let raw: unknown;
@@ -49,12 +44,8 @@ export function loadSuite(path: string): Suite {
   if (!isObject(raw) || !Array.isArray(raw.cases)) throw new Error(`${path}: expected a JSON object with a \`cases\` list`);
   if (!("scorer" in raw)) throw new Error(`${path}: name the suite's \`scorer\`; this harness has ${NAMES.join(", ")}`);
   const module = get(raw.scorer);
-  const spec: Data = { ...raw, sha256: createHash("sha256").update(data).digest("hex") };
+  const spec: Data = { prompt_prefix: "", prompt_suffix: "", config: {}, config_inherit: [], env: {}, ...raw, sha256: createHash("sha256").update(data).digest("hex") };
   spec.suite = safeName(String(raw.suite || basename(path, extname(path))));
-  for (const key of ["prompt_prefix", "prompt_suffix"]) if (!(key in spec)) spec[key] = "";
-  if (!("config" in spec)) spec.config = {};
-  if (!("config_inherit" in spec)) spec.config_inherit = [];
-  if (!("env" in spec)) spec.env = {};
   const env = spec.env;
   if (!isObject(env) || Object.entries(env).some(([k, v]) => !VARIABLE.test(k) || typeof v !== "string" || k.startsWith("ATLAS_") || GIT_PLACE.includes(k))) {
     throw new Error(`${path}: \`env\` maps variable names to strings (Atlas keys go in \`config\`)`);
@@ -71,9 +62,7 @@ export function loadSuite(path: string): Suite {
     if (typeof ("private" in testCase ? testCase.private : true) !== "boolean") {
       throw new Error(`Case ${testCase.id}: \`private\` is true or false (a case is private unless it says false)`);
     }
-    if (!("kind" in testCase)) testCase.kind = "";
-    if (!("split" in testCase)) testCase.split = "dev";
-    if (!("files" in testCase)) testCase.files = {};
+    for (const [k, v] of Object.entries({ kind: "", split: "dev", files: {} })) if (!(k in testCase)) testCase[k] = v;
     if (!isObject(testCase.files)) throw new Error(`Case ${testCase.id}: \`files\` maps paths to their text`);
     for (const rel of Object.keys(testCase.files)) {
       const parts = rel.split("/").filter((p) => p && p !== ".");
@@ -91,8 +80,7 @@ export function loadSuite(path: string): Suite {
   return spec;
 }
 
-// What the run gives the suite's scorer is enough to score it (retrieval needs the workspace). The
-// runner calls this before the first trial, the scoring before it reads one.
+// What the run gives the suite's scorer is enough to score it (retrieval needs the workspace).
 export function ready(spec: Suite, workspace: string | null): void {
   get(spec.scorer).needs?.({ workspace });
 }
