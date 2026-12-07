@@ -1,7 +1,7 @@
 // Score a lookup in a folder of notes: which notes the answer cites, whether it states the current
 // fact, and the steps to the first relevant note. No judge.
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { type Call, classify, type Data, isObject, READ_TOOLS } from "../agents.ts";
+import { type Call, classify, type Data, isObject, READ_TOOLS, succeeded } from "../agents.ts";
 import { shlexSplit } from "../shlex.ts";
 import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
@@ -104,7 +104,7 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
       if (first[0] === null) first = [n, t];
       else if (t !== null && (first[1] === null || t < first[1])) first = [first[0], t];
     }
-    if (kind === "read" || kind === "qmd_get") {
+    if ((kind === "read" || kind === "qmd_get") && succeeded(call)) { // a read that failed opened nothing
       if (opened[0] === null && must.some((p) => matches(p, input))) opened = [n, call.t];
       openedOld ||= old.some((p) => matches(p, input));
       for (const note of openedNotes(call, workspace)) {

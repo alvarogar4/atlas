@@ -160,4 +160,11 @@ describe("the retrieval scorer", () => {
     expect(["see notes/policy.", "notes/policy:3:", "qmd://n/notes/policy", "[p](notes/policy)"].map((text) => retrieval.matches("notes/policy", text)))
       .toEqual([true, true, true, true]);
   });
+
+  test("only a read that completed without an error opens a note", () => {
+    const failed = { error: true, output: "File does not exist." };
+    const m = scored(rec("Per notes/archive.md, a week.", [read("notes/nowhere.md", failed), read("notes/current.md", failed), read("notes/archive.md")]),
+      { must_find: ["notes/current"], may_find: ["notes/archive"], superseded: ["notes/archive"] });
+    expect([m.opened_calls, m.superseded_only, m.wasted_notes]).toEqual([null, true, []]);
+  });
 });
