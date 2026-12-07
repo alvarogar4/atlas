@@ -8,7 +8,7 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/../feedback/tools/feedback.ts"
 
 ### 1. Collect the items
 
-`{TOOL} list --json` returns one object per repository (`path` is its checkout, `github` its `owner/name`) with `entries` (each with `status`, `path`, `machine`, `issue_number`, `issue_state`, `unlinked_issue`), `issue_only` (open feedback issues with no entry on this machine, each with `author` and `mine`) and `legacy`.
+`{TOOL} list --json` returns `repos`, one object per repository (`path` is its checkout, `github` its `owner/name`) with `entries` (each with `status`, `path`, `machine`, `issue_number`, `issue_state`, `unlinked_issue`), `issue_only` (open feedback issues with no entry on this machine, each with `author` and `mine`) and `legacy`.
 
 | The request | The items |
 | --- | --- |

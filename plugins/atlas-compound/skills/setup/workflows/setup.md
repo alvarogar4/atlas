@@ -60,7 +60,8 @@ Personal views for every plugin go in the folder `query.ts --paths` prints as pe
 
 ### 6. Session log
 
-Follow `workflows/log.md`. 
+Follow `workflows/log.md`.
+
 ### 7. Status line
 
 Only in Claude Code and Antigravity. Offer once a line with the context window's fill and the session's short id; a yes writes the one `statusLine` key in that agent's user settings. **Stop and wait.** Then `{CONFIG} statusline on` (`statusline on antigravity` there). It never replaces another status line: report that one and leave it. `statusline off` (`statusline off antigravity` there) removes only this one; after a plugin update, run `statusline on` again.
