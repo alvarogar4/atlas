@@ -62,15 +62,11 @@ Personal views for every plugin go in the folder `query.ts --paths` prints as pe
 
 Follow `workflows/log.md`.
 
-### 7. Status line
-
-Only in Claude Code and Antigravity. Offer once a line with the context window's fill and the session's short id; a yes writes the one `statusLine` key in that agent's user settings. **Stop and wait.** Then `{CONFIG} statusline on` (`statusline on antigravity` there). It never replaces another status line: report that one and leave it. `statusline off` (`statusline off antigravity` there) removes only this one; after a plugin update, run `statusline on` again.
-
-### 8. DuckDB
+### 7. DuckDB
 
 Analytics reads the log with the `duckdb` command. When `duckdb --version` fails, say how to install it (`brew install duckdb` on macOS, [duckdb.org](https://duckdb.org) elsewhere).
 
-### 9. Optional keys
+### 8. Optional keys
 
 Offer each once:
 
@@ -84,6 +80,6 @@ Offer each once:
 
 The user fills it in. Add words only when dictated, and never print the list.
 
-### 10. Sum up
+### 9. Sum up
 
 Run `{CONFIG} show` and say what changed, what stayed and what is missing. Then the next commands: `/atlas-compound:feedback <observation>` and `/atlas-compound:status`.

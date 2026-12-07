@@ -1,4 +1,4 @@
-// Checks for setup's check after `log on` (check-hook.ts) and the status line (statusline.sh):
+// Checks for setup's check after `log on` (check-hook.ts):
 // `bun test scripts` from the plugin's folder. The hook's own checks are in log/hook.test.ts.
 //
 // Everything runs in a scratch folder with a scratch config, home and state folder: the real config,
@@ -61,28 +61,3 @@ describe("setup's check after `log on`", () => {
   test.skipIf(SYSTEM_BUN)("no Bun: it says so", () => verdict(["no Bun", "1", NO_BUN_PATH, false, "NOT LOGGED: no Bun"]), 60_000);
 });
 
-describe("the status line", () => {
-  const show = (data: unknown, b = box("statusline"), cwd = TMP) =>
-    spawnSync(join(HERE, "statusline.sh"), [], { input: typeof data === "string" ? data : JSON.stringify(data), cwd, env: b.env, encoding: "utf8", timeout: 60_000 }).stdout;
-  const window = (used: number) => ({ context_window_size: 200000, current_usage: { input_tokens: used, cache_read_input_tokens: 1000, cache_creation_input_tokens: null } });
-
-  test("the share of the window, colored from 40% and 70%, and a short id; nothing on bad input", () => {
-    expect([show({ session_id: "1a2b3c4d-0000", context_window: window(19000) }), show({ session_id: "x", context_window: window(89000) }),
-      show({ context_window: window(149000) }), show({ session_id: "ab\x1b[31mcd", context_window: null }), show("not json"), show("")])
-      .toEqual(["10% context | session 1a2b3c4d", "\x1b[38;5;208m45% context\x1b[0m | session x", "\x1b[31m75% context\x1b[0m", "session ab31mc", "", ""]);
-  }, 60_000);
-
-  test("with Bun in ~/.bun/bin only, from a folder whose bunfig.toml preloads a script: the line shows, nothing runs, nothing is written", () => {
-    const folder = join(TMP, "sl-cwd");
-    const marker = join(folder, "preloaded");
-    mkdirSync(folder);
-    writeFileSync(join(folder, "preload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran\\n");\n`);
-    writeFileSync(join(folder, "bunfig.toml"), `preload = [${JSON.stringify(join(folder, "preload.ts"))}]\n`);
-    const b = box("statusline-cwd", "", true);
-    spawnSync(BUN, [join(HERE, "statusline.ts")], { input: "{}", cwd: folder, env: b.env, timeout: 30_000 }); // plain `bun` there runs it
-    expect(existsSync(marker)).toBe(true);
-    rmSync(marker);
-    const before = files(b.home);
-    expect([show({ session_id: "ab" }, { ...b, env: { ...b.env, PATH: NO_BUN_PATH } }, folder), existsSync(marker), files(b.home)]).toEqual(["session ab", false, before]);
-  }, 30_000);
-});

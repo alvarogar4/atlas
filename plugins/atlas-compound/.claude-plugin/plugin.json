@@ -1,7 +1,7 @@
 {
   "name": "atlas-compound",
   "description": "The improvement loop for agent plugins: feedback saved as a GitHub issue plus private context, improvements applied through a pull request, evals across agents for any plugin, an opt-in session and tool-call log with DuckDB analytics, and a review of old memories and instruction files.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "Alvaro"
   },
