@@ -78,7 +78,7 @@ Show, in one message:
 After writing, the user's tools and the day's file show the same day. With no calendar or time-block tool, the day's file is the schedule: say so once and keep going.
 
 ### 6. During the day
-Keep the user's tools and the day's file in sync after every change, reading the tools again before each write.
+Keep the user's tools and the day's file in sync after every change. Before each update to the day's blocks (a new block, a move, a block done, a clash you are about to raise), read the day's calendar events again in the same turn, when a tool can reach them: their start and end times are the truth. The day's file is your own copy, and a query to a task or time-block tool can lag behind edits the user makes in the calendar. Copy the calendar's times into the day's file, place new blocks around them, and raise a clash only when that read still shows it.
 
 - **"Starting X"**: reply with that block's goal, the context it needs, and when it ends. If the block has no agreed goal, propose one first.
 - **A new task or to-do comes in**: propose its goal and date with it, and save it once the user agrees. If the user wants it done now, hand it off as **The driver stays free** in SKILL.md says.
