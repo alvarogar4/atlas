@@ -1,6 +1,7 @@
 // JSON as Python's json module reads it: also the bare tokens NaN, Infinity and -Infinity, which
 // Python writes for a float that is not a finite number. Files the earlier Python tools wrote may
-// hold them; JSON.parse refuses the whole line.
+// hold them; JSON.parse refuses the whole line. They are values only: as a property name, Python and
+// this refuse the text.
 
 // `reviver` is JSON.parse's, called after the tokens are numbers again.
 export function parsePy(text: string, reviver?: (key: string, value: unknown, context?: { source?: string }) => unknown): unknown {
@@ -33,6 +34,7 @@ export function parsePy(text: string, reviver?: (key: string, value: unknown, co
     } else out += c;
   }
   return JSON.parse(out, (key, value, context) => {
+    if (key.startsWith(mark)) throw new SyntaxError(`${key.slice(mark.length)} is a value, not a property name`);
     const number = typeof value === "string" && value.startsWith(mark) ? tokens[value.slice(mark.length)] : value;
     return reviver ? reviver(key, number, number === value ? context : undefined) : number;
   });

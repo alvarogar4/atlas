@@ -577,6 +577,9 @@ const HOME = [ // a home folder path that holds a user's name
   rx(`(?<![\\w/.~$-])~[a-z][${W}.-]*(?![${W}~-])(?:/${END}*)?`, "i"), // ~name, ~name/x
   rx(`\\b[a-z]:(?:\\\\{1,2}|/)users(?:\\\\{1,2}|/)[^${NWS}${BT}'"<>]+`, "i"), // C:\Users\name, C:\\Users\\name in JSON, C:/Users/name
 ];
+// The same, read where JSON's escapes are undone: there the folder after users/ or home/ starts with a
+// letter, a digit or _, so a pattern such as /^\/users\/[a-z]+$/ in a doc is no home path.
+const HOME_UNESCAPED = [rx(ROOTED + HOME_DIR + `[${W}]` + END + "*", "i"), ...HOME.slice(1)];
 // A path inside a web address is part of that address, not a folder on this computer; on this
 // computer's own server (localhost) it is one.
 const WEB_LINK = rx(`\\bhttps?://[^${NWS}<>)\\]'"${BT}]+`, "i");
@@ -768,18 +771,23 @@ function spellings(text: string): string[] {
     found.push(text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => loose.decode(Buffer.from(run.replaceAll("%", ""), "hex"))
       .replace(CONTROL, " ")).replaceAll("+", " "));
   }
-  if (text.includes("\\")) {
-    const plain = text.replace(/\\(?:u([0-9A-Fa-f]{4})|(["\\/bfnrt]))/g, (_, hex: string | undefined, c: string) =>
-      (hex ? String.fromCharCode(parseInt(hex, 16)) : "\"\\/".includes(c) ? c : " ").replace(CONTROL, " "));
-    if (plain !== text) found.push(plain);
-  }
+  const plain = unescaped(text);
+  if (plain !== text) found.push(plain);
   return found;
 }
 
+// The text with JSON's string escapes undone, or the text itself when it holds none.
+function unescaped(text: string): string {
+  if (!text.includes("\\")) return text;
+  return text.replace(/\\(?:u([0-9A-Fa-f]{4})|(["\\/bfnrt]))/g, (_, hex: string | undefined, c: string) =>
+    (hex ? String.fromCharCode(parseInt(hex, 16)) : "\"\\/".includes(c) ? c : " ").replace(CONTROL, " "));
+}
+
 function lineHits(where: number | string, line: string, blocked: Hit[]): void {
+  const plain = unescaped(line);
   for (const text of spellings(line)) {
     const links = find(WEB_LINK, text).map(({ index, match }) => ({ index, end: index + match[0].length, local: LOCAL_HOST.test(match[0]) }));
-    for (const pattern of HOME) {
+    for (const pattern of text !== line && text === plain ? HOME_UNESCAPED : HOME) {
       for (const { index, match } of find(pattern, text)) {
         if (!links.some((l) => !l.local && l.index <= index && index < l.end)) blocked.push(hit(where, "home-path", match[0], "a home folder path that names a user"));
       }

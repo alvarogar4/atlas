@@ -232,6 +232,19 @@ describe("the config file", () => {
     expect([done.code, lstatSync(link).isSymbolicLink(), read(target), mode(target)]).toEqual([0, true, "ATLAS_MACHINE=box-n\n", 0o600]);
   });
 
+  test("a write through a link whose `..` follows a linked folder lands on the file the link reads, and the file beside it stays", () => {
+    const at = join(TMP, "updown");
+    mkdirSync(join(at, "real", "deep"), { recursive: true });
+    symlinkSync("real/deep", join(at, "via"));
+    symlinkSync("via/../settings.env", join(at, "config"));
+    write(join(at, "settings.env"), "KEEP=this file\n");
+    cc.writeKey("ATLAS_MACHINE", "box-a", false, join(at, "config"));
+    cc.writeKey("ATLAS_MACHINE", "box-b", false, `${at}/via/../other.env`); // not join(), which drops `via/..`
+    expect([read(join(at, "settings.env")), read(join(at, "config")), lstatSync(join(at, "config")).isSymbolicLink(),
+      read(join(at, "real", "other.env")), existsSync(join(at, "other.env"))])
+      .toEqual(["KEEP=this file\n", "ATLAS_MACHINE=box-a\n", true, "ATLAS_MACHINE=box-b\n", false]);
+  });
+
   test("unset and set --add match a value by its exact bytes", () => {
     const lines = Buffer.from("ATLAS_COMPOUND_REPO=/notes/\xff\nATLAS_COMPOUND_REPO=/notes/\xef\xbf\xbd\n", "latin1");
     const file = write(join(TMP, "bytes.env"), lines);
@@ -239,6 +252,20 @@ describe("the config file", () => {
     expect(readFileSync(file).equals(Buffer.from("ATLAS_COMPOUND_REPO=/notes/\xff\n", "latin1"))).toBe(true);
     cc.writeKey("ATLAS_COMPOUND_REPO", "/notes/�", true, file);
     expect(readFileSync(file).equals(lines)).toBe(true);
+  });
+
+  // Bun reads such a byte in an argument as U+FFFD; Linux keeps the bytes in /proc, macOS has none.
+  test.if(existsSync("/proc/self/cmdline"))("set --add and unset match an argument that is not UTF-8 by its bytes", () => {
+    const file = join(TMP, "raw.env");
+    const row = Buffer.from("ATLAS_COMPOUND_REPO=/repos/\xff\n", "latin1");
+    const shell = (command: string) => {
+      const done = spawnSync("/bin/sh", ["-c", `"$0" --no-env-file --config=/dev/null "$1" ${command} ATLAS_COMPOUND_REPO "$(printf '/repos/\\377')" $2`,
+        BUN, TOOL, command === "set" ? "--add" : ""], { env: childEnv({ ATLAS_CONFIG: file }), encoding: "utf8", timeout: TIMEOUT });
+      return [done.status, done.stdout.trim()];
+    };
+    write(file, row);
+    expect([shell("set"), readFileSync(file).equals(row)]).toEqual([[0, file], true]);
+    expect([shell("unset"), readFileSync(file).length]).toEqual([[0, "1"], 0]);
   });
 });
 

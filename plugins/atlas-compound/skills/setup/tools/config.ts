@@ -81,8 +81,33 @@ function lines(path: string): string[] {
 }
 
 const utf8 = (latin1: string) => Buffer.from(latin1, "latin1").toString("utf8");
-const bytes = (text: string) => Buffer.from(text, "utf8").toString("latin1");
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const ESCAPED = /([\udc80-\udcff])/u; // a byte that is not UTF-8, as escaped() writes it
+
+// Bytes (one per character) read as Python's surrogateescape reads them: UTF-8, and each byte that is
+// not part of a character as U+DC80 plus the byte. Two texts are equal exactly when their bytes are.
+function escaped(latin1: string): string {
+  const b = Buffer.from(latin1, "latin1");
+  try {
+    return strictUtf8.decode(b);
+  } catch {}
+  let out = "";
+  for (let i = 0; i < b.length;) {
+    const n = b[i] < 0x80 ? 1 : b[i] >= 0xc2 && b[i] <= 0xdf ? 2 : b[i] >= 0xe0 && b[i] <= 0xef ? 3 : b[i] >= 0xf0 && b[i] <= 0xf4 ? 4 : 0;
+    try {
+      if (!n || i + n > b.length) throw new Error("not a character");
+      out += strictUtf8.decode(b.subarray(i, i + n));
+      i += n;
+    } catch {
+      out += String.fromCharCode(0xdc00 + b[i++]);
+    }
+  }
+  return out;
+}
+
+// Text as bytes (one per character): UTF-8, and an escaped byte as the byte itself.
+const bytes = (text: string) => text.split(ESCAPED)
+  .map((part, i) => (i % 2 ? String.fromCharCode(part.charCodeAt(0) - 0xdc00) : Buffer.from(part, "utf8").toString("latin1"))).join("");
 
 function pattern(name: string): RegExp {
   if (!KEY.test(name)) throw new Error(`not a config key: ${JSON.stringify(name)}`);
@@ -96,14 +121,10 @@ function value(raw: string): string {
   return expandUser(v);
 }
 
-// Whether a line's value (one byte per character) is `text`: its bytes are exactly the UTF-8 of text,
-// once both are read as value() reads them. Bytes that are not UTF-8 are no value a command can name.
+// Whether a line's value (one byte per character) is `text`: its bytes are exactly the bytes of text,
+// once both are read as value() reads them. A byte that is not UTF-8 is named by its escape (escaped()).
 function holds(raw: string, text: string): boolean {
-  try {
-    return value(strictUtf8.decode(Buffer.from(raw, "latin1"))) === value(text);
-  } catch {
-    return false;
-  }
+  return value(escaped(raw)) === value(text);
 }
 
 // Every value the file assigns to one key, in file order, empty ones included.
@@ -149,19 +170,33 @@ export function realpathLoose(path: string): string {
   }
 }
 
-// Where a write to a path lands: the end of its links, also a target that does not exist yet.
+// Where a write to a path lands: the end of its links, also a target that does not exist yet. The
+// path is read one name at a time, as the system reads it: a link is followed where it is met, so a
+// `..` after a linked folder goes up from that folder's real place.
 function linkEnd(path: string): string {
-  let target = realpathLoose(path);
-  for (let hops = 0; hops < 40; hops++) {
-    let next: string;
-    try {
-      next = readlinkSync(target);
-    } catch {
-      return target;
+  const todo = (isAbsolute(path) ? path : `${process.cwd()}/${path}`).split("/").reverse();
+  let at = "/";
+  let hops = 0;
+  while (todo.length) {
+    const name = todo.pop()!;
+    if (!name || name === ".") continue;
+    if (name === "..") {
+      at = dirname(at);
+      continue;
     }
-    target = realpathLoose(resolve(dirname(target), next));
+    const next = join(at, name);
+    let link: string;
+    try {
+      link = readlinkSync(next);
+    } catch {
+      at = next; // not a link, or not there yet
+      continue;
+    }
+    if (++hops > 40) throw new ConfigError(`${path}: too many levels of symbolic links`);
+    if (link.startsWith("/")) at = "/";
+    todo.push(...link.split("/").reverse());
   }
-  throw new ConfigError(`${path}: too many levels of symbolic links`);
+  return at;
 }
 
 // Write a file in one rename, keeping its mode (0600 for a new one): a kill never leaves half a file.
@@ -757,4 +792,20 @@ export function main(argv: string[]): number {
   return 0;
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+// The arguments as the system passed them. Bun reads a byte that is not UTF-8 as U+FFFD; on Linux
+// /proc/self/cmdline still holds the bytes, read here with escaped(). Without /proc (macOS), or when the
+// two lists do not line up, Bun's reading stands.
+function args(): string[] {
+  const given = process.argv.slice(2);
+  let all: string[];
+  try {
+    all = readFileSync("/proc/self/cmdline").toString("latin1").split("\0").slice(0, -1);
+  } catch {
+    return given;
+  }
+  const raw = all.slice(all.length - given.length).map(escaped);
+  const same = (a: string, i: number) => (ESCAPED.test(a) ? given[i].includes("\ufffd") : a === given[i]);
+  return all.length >= given.length && raw.every(same) ? raw : given;
+}
+
+if (import.meta.main) process.exit(main(args()));

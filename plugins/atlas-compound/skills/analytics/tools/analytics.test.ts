@@ -161,6 +161,24 @@ describe("loaders", () => {
       .toEqual([true, NaN, NaN, Infinity, -Infinity, 3n, NaN, 0]);
   });
 
+  test("eval runs: a bare NaN or Infinity as a property name is no JSON object, so the run is not loaded whole", () => {
+    const place = join(fresh("loaders"), "evals");
+    evalRun(join(place, "laptop", "run"), { complete: true }, ['{"case": "broken", NaN: 1}', '{"case": "nested", "x": {Infinity: 2}}']);
+    SKIPPED.clear();
+    const [runs, trials] = evalRows([{ plugin: "demo-plugin", place: "plugin", folder: place, depth: 2 }]);
+    expect([runs[0].loaded, trials.length, [...SKIPPED].map(([reason, [count]]) => [reason, count])])
+      .toEqual([false, 0, [[`derived file of an eval run: a line that is not a JSON object, so ${PARTIAL}`, 1]]]);
+  });
+
+  test("eval runs: each check keeps its own result when two labels redact alike", () => {
+    const place = join(fresh("loaders"), "evals");
+    const checks = { "ssh://lint@ci.example/job": false, "ssh://test@ci.example/job": true, "ssh://[redacted]@ci.example/job (2)": true };
+    evalRun(join(place, "laptop", "run"), { complete: true }, [{ agent: "claude", case: "a", checks }]);
+    const [, trials] = evalRows([{ plugin: "demo-plugin", place: "plugin", folder: place, depth: 2 }]);
+    expect(trials[0].checks).toEqual({ "ssh://[redacted]@ci.example/job": false, "ssh://[redacted]@ci.example/job (2)": true,
+      "ssh://[redacted]@ci.example/job (2) (2)": true });
+  });
+
   test("feedback: a folder named like an entry is left out and said so; agent and old category names", () => {
     const entries = join(fresh("loaders"), "feedback", "laptop");
     mkdirSync(join(entries, "2030-01-01-a-folder.md"), { recursive: true });

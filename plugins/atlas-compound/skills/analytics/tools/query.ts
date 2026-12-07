@@ -264,11 +264,19 @@ function jsonLines(path: string, needed: boolean): [Row[], boolean] {
 }
 
 // Every text of a value, at any depth, keys too, with credentials redacted as the feedback rows are.
+// A key that redacts like an earlier one gets ` (2)`, ` (3)`… in file order, so each keeps its value.
 function redacted(value: unknown): unknown {
   if (typeof value === "string") return redact(value, false);
   if (Array.isArray(value)) return value.map(redacted);
-  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [redact(k, false), redacted(v)]));
-  return value;
+  if (!isObject(value)) return value;
+  const used = new Set<string>();
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => {
+    const key = redact(k, false);
+    let free = key;
+    for (let n = 2; used.has(free); n++) free = `${key} (${n})`;
+    used.add(free);
+    return [free, redacted(v)];
+  }));
 }
 
 // [runs, trials, pairs] as rows, and per place what was found. A run is a folder with a manifest.json

@@ -334,6 +334,8 @@ const PERSONAL: [string, string, string][] = [
   ["a %-escaped home path", "%2FUsers%2Ffixture%2Fnotes.md", "home-path"],
   ["a home path in JSON with escaped slashes", '{"file": "\\/Users\\/fixture\\/notes.md"}', "home-path"],
   ["a home path in JSON with \\u escapes", '{"file": "\\u002fhome\\u002ffixture\\u002fnotes.md"}', "home-path"],
+  ["a home path with escaped slashes in a pattern", String.raw`match /^\/home\/fixture\// in the log`, "home-path"],
+  ["a home path in a JSON file address", '{"url": "file:\\/\\/\\/Users\\/fixture\\/notes.md"}', "home-path"],
   ["a quoted-local-part email", 'write to "first last"@company.com', "email"],
 ];
 
@@ -356,6 +358,12 @@ describe("scrub", () => {
 
   test.each(PERSONAL)("%s is blocked", (_, text, rule) => {
     expect(rules(text)).toContain(rule);
+  });
+
+  test("a route pattern with escaped slashes in a doc passes", () => {
+    for (const text of [String.raw`Use the regex /^\/users\/[a-z]+$/ to match the HTTP route.`, String.raw`route /^\/home\/\d+$/ and /^\/users\/(\w+)$/`]) {
+      expect({ text, rules: rules(text) }).toEqual({ text, rules: [] });
+    }
   });
 
   test("an issue body with a commit hash and links that end in ?tab=readme passes", () => {
