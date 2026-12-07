@@ -141,7 +141,6 @@ describe("the content scorer", () => {
 describe("the retrieval scorer", () => {
   test("note paths, opened notes and its rank", () => {
     expect(retrieval.normalize("[ink](/fixture/vault/resources/ink.md)", WORKSPACE)).toBe("[ink](resources/ink)");
-    expect([retrieval.matches("areas/log/", "areas/log/a"), retrieval.matches("areas/log/", "areas/log/")]).toEqual([true, false]);
     expect(retrieval.openedNotes(call("Bash", "cat '/fixture/vault/a b.md' /tmp/no.md"), WORKSPACE)).toEqual(["a b.md"]);
     expect(retrieval.rank({ found: 1, latest: null, secs_to_relevant: null }).slice(0, 2)).toEqual([1, 0]);
     expect(() => retrieval.score(rec(""), { secs: 1 }, { id: "x", expect: { must_find: ["a"] } }, { workspace: null })).toThrow("--workspace");
@@ -159,6 +158,7 @@ describe("the retrieval scorer", () => {
       ["notes/policy", "archive/notes/policy"]].map(([path, text]) => retrieval.matches(path, text))).toEqual([false, false, false, false, false]);
     expect(["see notes/policy.", "notes/policy:3:", "qmd://n/notes/policy", "[p](notes/policy)", "cat ./notes/policy"].map((text) => retrieval.matches("notes/policy", text)))
       .toEqual([true, true, true, true, true]);
+    expect([retrieval.matches("areas/log/", "areas/log/a"), retrieval.matches("areas/log/", "areas/log/")]).toEqual([true, false]);
   });
 
   test("a read from another folder opens the note its path resolves to", () => {
