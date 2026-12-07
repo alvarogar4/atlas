@@ -209,7 +209,11 @@ describe("the CLI", () => {
     mkdirSync(join(out, "raw"), { recursive: true });
     cpSync(RECORDED, join(out, "raw", pe.RESULT));
     writeFileSync(join(out, "raw/report.html"), `<p>GITHUB_TOKEN=${token()} </p>\n`);
+    writeFileSync(join(out, "raw/run.log"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`GITHUB_TOKEN=${token()}\n`, "utf16le")]));
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0xff]);
+    writeFileSync(join(out, "raw/shot.png"), png);
     const done = cli(["--plugin", "tide-desk", "--version", `example=path:${EXAMPLE}`, "--out", out, "--import-only"]);
+    expect([readFileSync(join(out, "raw/run.log"), "utf8"), readFileSync(join(out, "raw/shot.png")).equals(png)]).toEqual(["GITHUB_TOKEN=[redacted]\n", true]);
     // Filed with no exit code: the result is kept, and never complete.
     expect([done.status, loadJson(join(out, "manifest.json")).complete, readFileSync(join(out, "raw/report.html"), "utf8")]).toEqual([0, false, "<p>GITHUB_TOKEN=[redacted] </p>\n"]);
   });

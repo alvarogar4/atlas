@@ -1,7 +1,8 @@
 // Run Claude Code's own `claude plugin eval` on one version of a plugin and file the result like a
 // harness run (manifest.json, derived/trials.jsonl). Usage: `plugin-eval.ts --help`. The command always
 // runs with --no-publish, writes into the work area, and its files reach the results folder redacted.
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { isUtf8 } from "node:buffer";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { catalog, expandUser, machine, pluginSource, realpathLoose } from "../../setup/tools/config.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
@@ -147,6 +148,15 @@ export function importResult(out: string, plugin: string, name: string, version:
 const filesBelow = (folder: string): string[] =>
   existsSync(folder) ? (readdirSync(folder, { recursive: true }) as string[]).filter((rel) => lstatSync(join(folder, rel)).isFile()).sort() : [];
 
+// A native file with credentials redacted: UTF-16 text (with its byte order mark) is read as text first,
+// and a binary file (not UTF-8, with a NUL byte) is left as it is.
+function redactNative(path: string): void {
+  const data = readFileSync(path);
+  if (data[0] === 0xff && data[1] === 0xfe) writeFileSync(path, new TextDecoder("utf-16le").decode(data.subarray(2)));
+  else if (!isUtf8(data) && data.subarray(0, 8192).includes(0)) return;
+  redactFile(path);
+}
+
 // The name a file is published under: every name in its path with credentials redacted.
 const published = (rel: string) => rel.split("/").map((name) => redact(name, false) || MARK).join("/");
 
@@ -154,7 +164,7 @@ const published = (rel: string) => rel.split("/").map((name) => redact(name, fal
 function publish(staged: string, raw: string): void {
   for (const rel of filesBelow(staged)) {
     const from = join(staged, rel);
-    redactFile(from);
+    redactNative(from);
     const to = join(raw, published(rel));
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(from, to);
@@ -224,7 +234,7 @@ async function execute(args: Dict, work: string, stop: Stop): Promise<number> {
     }
     if (stop.isSet) throw new Interrupted("interrupted");
     if (vs.treeDigest(version.folder) !== version.tree_sha256) throw new Error(`The copy of the plugin changed during the run: ${version.folder}`);
-  } else for (const rel of filesBelow(raw)) redactFile(join(raw, rel)); // a result filed by hand is redacted where it is
+  } else for (const rel of filesBelow(raw)) redactNative(join(raw, rel)); // a result filed by hand is redacted where it is
   const manifest = importResult(args.out, args.plugin, name, version, exitCode, started);
   LOG.info(`Report: ${join(args.out, "report.md")}`);
   for (const v of manifest.verdicts) LOG.info(`Verdict: ${v.label} for ${v.version} against ${v.baseline} (${v.agent})`);
