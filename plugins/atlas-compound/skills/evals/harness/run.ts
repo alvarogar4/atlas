@@ -1052,6 +1052,10 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 // changes nothing.
 export async function holdRun(out: string, body: (stop: Stop, claimWork: () => string) => Promise<number>): Promise<number> {
   const lock = openSync(join(out, ".lock"), "a");
+  if (flock(lock, LOCK_EX | LOCK_NB) !== 0) {
+    closeSync(lock);
+    throw new Error(`another run is using ${out}`);
+  }
   const stop = new Stop();
   const onSignal = () => {
     interrupted = true;
@@ -1060,7 +1064,6 @@ export async function holdRun(out: string, body: (stop: Stop, claimWork: () => s
   let work: string | undefined;
   let claimed: Held | undefined;
   try {
-    if (flock(lock, LOCK_EX | LOCK_NB) !== 0) throw new Error(`another run is using ${out}`);
     for (const sig of SIGNALS) process.on(sig, onSignal);
     return await body(stop, () => {
       work = workDir(out);

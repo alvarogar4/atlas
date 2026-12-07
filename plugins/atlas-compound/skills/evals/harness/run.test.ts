@@ -735,7 +735,7 @@ describe("the CLI", () => {
       const running = manifestOf(out);
       expect([existsSync(cases), running.status, running.complete, running.ended, census().length > 0]).toEqual([false, "running", false, null, true]);
       const second = cli(cmd);
-      expect([second.status !== 0, second.stderr.includes(`another run is using ${out}`)]).toEqual([true, true]);
+      expect([second.status !== 0, second.stderr.includes(`another run is using ${out}`), existsSync(cases)]).toEqual([true, true, false]);
       started.proc.kill("SIGTERM");
       expect(await started.done).not.toBe(0);
     } finally {
