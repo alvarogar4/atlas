@@ -303,6 +303,7 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   String.raw`Use the regex /^\/users\/[a-z]+$/ to match the HTTP route.`, `The step came in with 3f9a2c1 (commit ${"9c1e4b7a".repeat(5)}).`,
   '"author": { "name": "Example Owner" }', '"keywords": ["feedback", "evals"]', "const key = event.toolCallId;",
   "const token = `atlas-lock-${randomBytes(8).toString(\"hex\")}`;", '["Authorization", "Content-Type"]', "https://example.com/search?code=python",
+  "Claude-Session: https://claude.ai/code/session_01AbCdEfGh2IjKlMn3OpQrSt", '{ session_id: "0aaaaaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee" }', "{ session: S3, in_subagent: true }",
   "If PASS: open the pull request.", '"path-key": "^3.1.0"'];
 
 describe("scrub", () => {

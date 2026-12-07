@@ -586,7 +586,10 @@ function redactorHits(where: number | string, before: string | null, line: strin
     const end = i === pieces.length - 1 ? text.length - pieces[i].length : text.indexOf(pieces[i], at + 1);
     if (end < at) return;
     const value = text.slice(at, end);
-    if (end > prev.length && mixed(value) && !NOT_LITERAL.test(value.replace(/^["'`]+/, "")) && !value.includes("${")) {
+    // Ids and links in ordinary text: a `Claude-Session:` address, a session's UUID, a short constant.
+    const bare = value.replace(/^["'`]+|["'`,;]+$/g, "");
+    const plain = bare.length < 6 || /^https?:\/\/[^\s@]+$/.test(bare) || /^[0-9a-f]{8}(?:-[0-9a-f]{4,12})+$/i.test(bare);
+    if (end > prev.length && mixed(value) && !plain && !NOT_LITERAL.test(value.replace(/^["'`]+/, "")) && !value.includes("${")) {
       blocked.push(hit(where, "secret", value, "a credential the redaction rules find"));
     }
     at = end + pieces[i].length;
