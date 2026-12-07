@@ -434,6 +434,21 @@ describe("the summary for the repository", () => {
 });
 
 describe("judges", () => {
+  // Stand-ins for the judges' CLIs: each call votes a tie, writes its arguments to a file of its own in the
+  // log folder (`codex.<random>`, `claude.<random>`) and its environment to `codex-env` or `claude-env`.
+  function standIns(name: string): [bin: string, log: string] {
+    const [bin, log] = [join(tmp, `${name}-bin`), join(tmp, `${name}-log`)];
+    for (const folder of [bin, log]) mkdirSync(folder);
+    const vote = JSON.stringify({ answer_winner: "tie", trajectory_winner: "tie", overall_winner: "tie", answer_scores: { A: 5, B: 5 }, reason: `see ${token()}` });
+    const keep = (cli: string) => `env > '${log}/${cli}-env'\nprintf '%s\\n' "$@" > "$(mktemp '${log}/${cli}.XXXXXX')"\n`;
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\n${keep("codex")}out=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf '%s' '${vote}' > "$out"\n`);
+    writeFileSync(join(bin, "claude"), `#!/bin/sh\n${keep("claude")}printf '%s' '${JSON.stringify({ result: vote })}'\n`);
+    for (const cli of ["codex", "claude"]) chmodSync(join(bin, cli), 0o755);
+    return [bin, log];
+  }
+  // The arguments of every call to one judge's CLI, a list per call.
+  const calls = (log: string, cli: string) => readdirSync(log).filter((n) => n.startsWith(`${cli}.`)).map((n) => readFileSync(join(log, n), "utf8").split("\n"));
+
   test("the prompt names no version and holds no credential", () => {
     const call = (input: string, output: string) => ({ i: 1, t: 1, t_end: 1, tool: "Bash", input, output, error: false, done: true });
     const prompt = score.judgePrompt([{ version: "new", secs: 1, record: { answer: "see /w/home-new/x and /p/skills", calls: [call("cat /w/versions/new/a", "ok")] } },
@@ -458,13 +473,7 @@ describe("judges", () => {
     const shared = join(tmp, "shared-cases.json");
     writeJson(shared, { ...raw, cases: raw.cases.map((c: Data) => (c.id === "c01" ? c : { ...c, private: false })) });
     update(out, { cases_path: shared, cases_sha256: sha256(shared), cases_sha256_end: sha256(shared) });
-    const bin = join(tmp, "judge-bin");
-    const log = join(tmp, "judge-log");
-    mkdirSync(bin);
-    const vote = JSON.stringify({ answer_winner: "tie", trajectory_winner: "tie", overall_winner: "tie", answer_scores: { A: 5, B: 5 }, reason: `see ${token()}` });
-    writeFileSync(join(bin, "codex"), `#!/bin/sh\nenv > '${log}.codex-env'\nprintf '%s\\n' "$@" > '${log}.codex'\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf '%s' '${vote}' > "$out"\n`);
-    writeFileSync(join(bin, "claude"), `#!/bin/sh\nenv > '${log}.claude-env'\nprintf '%s\\n' "$@" > '${log}.claude'\nprintf '%s' '${JSON.stringify({ result: vote })}'\n`);
-    for (const name of ["codex", "claude"]) chmodSync(join(bin, name), 0o755);
+    const [bin, log] = standIns("judge");
     const added = { ANTHROPIC_BASE_URL: "https://gateway.example.invalid", OPENAI_BASE_URL: "https://gateway.example.invalid", OPENAI_API_KEY: "o", ANTHROPIC_API_KEY: "a", JUDGE_CANARY: "k" };
     const path = process.env.PATH;
     Object.assign(process.env, { PATH: `${bin}:${path}`, ...added });
@@ -475,7 +484,7 @@ describe("judges", () => {
       process.env.PATH = path;
     }
     for (const [name, own] of [["codex", ["OPENAI_API_KEY"]], ["claude", ["ANTHROPIC_API_KEY"]]] as const) {
-      const seen = readFileSync(`${log}.${name}-env`, "utf8").split("\n").map((l) => l.split("=")[0]);
+      const seen = readFileSync(join(log, `${name}-env`), "utf8").split("\n").map((l) => l.split("=")[0]);
       expect([Object.keys(added).filter((k) => seen.includes(k)), seen.includes("HOME")]).toEqual([own, true]);
     }
     const votes = (readdirSync(join(out, "judge"), { recursive: true }) as string[]).filter((n) => n.endsWith(".json")).map((n) => join(out, "judge", n));
@@ -483,11 +492,16 @@ describe("judges", () => {
     for (const v of votes) expect([readFileSync(v, "utf8").includes(token()), loadJson(v).reason]).toEqual([false, "see [redacted]"]);
     const report = readFileSync(join(out, "report.md"), "utf8");
     expect([existsSync(run.workDir(out)), report.includes("## Blind judges"), report.includes("1 private cases were not")]).toEqual([false, true, true]);
-    expect(readFileSync(`${log}.claude`, "utf8").includes("Which build runs on the Quay tally board?")).toBe(false);
+    // Each call to each judge carries the text of one case, the shared case of its pair.
+    for (const [cli, judge] of [["codex", "codex"], ["claude", "sonnet"]]) {
+      const carried = calls(log, cli).map((argv) => raw.cases.filter((c: Data) => argv.join("\n").includes(c.prompt)).map((c: Data) => c.id).join(","));
+      expect([cli, carried.sort()]).toEqual([cli, votes.filter((v) => v.endsWith(`/${judge}.json`)).map((v) => v.split("/").at(-3)).sort()]);
+    }
     // No session, no config and read-only for Codex; safe mode, no tool and no session for Claude Code.
-    const argv = (name: string) => readFileSync(`${log}.${name}`, "utf8").split("\n");
-    expect([["--ephemeral", "--ignore-user-config", "--ignore-rules", "read-only"].filter((a) => !argv("codex").includes(a)),
-      ["--safe-mode", "--strict-mcp-config", "--no-session-persistence"].filter((a) => !argv("claude").includes(a)), argv("claude")[argv("claude").indexOf("--tools") + 1]]).toEqual([[], [], ""]);
+    for (const argv of calls(log, "codex")) expect(["--ephemeral", "--ignore-user-config", "--ignore-rules", "read-only"].filter((a) => !argv.includes(a))).toEqual([]);
+    for (const argv of calls(log, "claude")) {
+      expect([["--safe-mode", "--strict-mcp-config", "--no-session-persistence"].filter((a) => !argv.includes(a)), argv[argv.indexOf("--tools") + 1]]).toEqual([[], ""]);
+    }
   });
 });
 
