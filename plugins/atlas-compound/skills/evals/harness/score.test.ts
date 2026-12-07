@@ -450,17 +450,25 @@ describe("judges", () => {
   const calls = (log: string, cli: string) => readdirSync(log).filter((n) => n.startsWith(`${cli}.`)).map((n) => readFileSync(join(log, n), "utf8").split("\n"));
 
   test("the prompt names no version and holds no credential", () => {
+    const bare = { prompt_prefix: "", prompt_suffix: "" };
     const call = (input: string, output: string) => ({ i: 1, t: 1, t_end: 1, tool: "Bash", input, output, error: false, done: true });
     const prompt = score.judgePrompt([{ version: "new", secs: 1, record: { answer: "see /w/home-new/x and /p/skills", calls: [call("cat /w/versions/new/a", "ok")] } },
       { version: "old", secs: 2, record: { answer: "b", calls: [] } }], { prompt: "q", expect: { answer_matches: ["yes"] }, facts: "f" },
-      { work: "/w", versions: { new: { path: "/p" }, old: {} } });
+      { work: "/w", versions: { new: { path: "/p" }, old: {} } }, bare);
     expect([prompt.includes("/w/home-new"), prompt.includes("/w/versions/new"), prompt.includes("/p/skills"), prompt.split("/trial").length - 1, prompt.includes('"task":"q"')])
       .toEqual([false, false, false, 3, true]);
     const secret = token();
     const sent = score.judgePrompt([{ version: "new", secs: 1, record: { answer: `use ${secret}`, calls: [call("env", `GITHUB_TOKEN=${secret}`)] } },
       { version: "old", secs: 2, record: { answer: "b", calls: [] } }], { prompt: "q", expect: { answer_matches: ["yes"] }, facts: `the key is ${secret}` },
-      { work: "/w", versions: { new: {}, old: {} } });
+      { work: "/w", versions: { new: {}, old: {} } }, bare);
     expect([sent.includes(secret), sent.split("[redacted]").length - 1]).toEqual([false, 3]);
+  });
+
+  test("the judges get the task the agents got: the suite's prefix and suffix, the run's workspace filled in", () => {
+    const trial = (version: string) => ({ version, secs: 1, record: { answer: "a", calls: [] } });
+    const spec = { prompt_prefix: "Use Spanish. ", prompt_suffix: " My notes are in {workspace}. Use exactly two sentences." };
+    const prompt = score.judgePrompt([trial("new"), trial("old")], { prompt: "Cite the current policy." }, { workspace: "/v", versions: {} }, spec);
+    expect(JSON.parse(prompt.slice(prompt.indexOf("\n") + 1)).task).toBe("Use Spanish. Cite the current policy. My notes are in /v. Use exactly two sentences.");
   });
 
   test("only shared cases are judged, votes are saved with credentials redacted, and the work area goes", async () => {

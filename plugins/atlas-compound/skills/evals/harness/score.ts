@@ -16,7 +16,7 @@ import {
 import { exited, Stop, supervised } from "./child.ts";
 import { cell, general, med, pct, percent, type Scorer } from "./scorers/common.ts";
 import { get, rank } from "./scorers/index.ts";
-import { loadSuite, ready, type Suite } from "./suite.ts";
+import { assemble, loadSuite, ready, type Suite } from "./suite.ts";
 import { inventory } from "./versions.ts";
 
 const ALPHA = 0.05;
@@ -338,14 +338,15 @@ function closing(manifest: Data, comparisons: Data[], checks: Map<string, Gate[]
   return lines;
 }
 
-export function judgePrompt(pair: Data[], testCase: Data, manifest: Data): string {
+// The task is the prompt the run sent the agents (suite.ts, assemble).
+export function judgePrompt(pair: Data[], testCase: Data, manifest: Data, spec: Suite): string {
   const trials: Data = {};
   pair.forEach((row, i) => {
     const rec = row.record;
     const calls = rec.calls.slice(0, 40).map((c: Data) => [c.error ? "error" : "ok", head(`${c.tool} ${c.input} -> ${c.output}`, 260)]);
     trials["AB"[i]] = { seconds: row.secs, calls, errors: rec.calls.filter((c: Data) => c.error).length, answer: rec.answer };
   });
-  let data = JSON.stringify(clean({ task: testCase.prompt, expect: testCase.expect ?? {}, facts: testCase.facts ?? "", trials }));
+  let data = JSON.stringify(clean({ task: assemble(spec, testCase, manifest.workspace ?? null), expect: testCase.expect ?? {}, facts: testCase.facts ?? "", trials }));
   // A path that names the version would unblind the judge.
   const work = manifest.work || "";
   for (const row of pair) {
@@ -412,8 +413,9 @@ function unmasked(vote: any, marks: Record<string, string>): Data {
 
 // Optional and advisory: two blind judges per matched pair of the shared cases, never a private one.
 // The Codex judge signs in from a copy of the credentials in the work area, deleted at the end.
-async function judges(out: string, manifest: Data, cases: Map<string, Data>, rows: Data[]): Promise<string[]> {
+async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): Promise<string[]> {
   const harness = await import("./run.ts");
+  const cases = shared(spec);
   const summary: unknown[][] = [];
   const unsent = new Set<string>();
   harness.sweep();
@@ -443,7 +445,7 @@ async function judges(out: string, manifest: Data, cases: Map<string, Data>, row
           const path = join(folder, `${name}.json`);
           try {
             if (!existsSync(path)) {
-              const vote = await judgeVote(name, judgePrompt(pair, testCase, manifest), envs[name], settings, work);
+              const vote = await judgeVote(name, judgePrompt(pair, testCase, manifest, spec), envs[name], settings, work);
               writeJson(path, clean(unmasked(vote, marks)));
             }
             const result = loadJson(path);
@@ -694,7 +696,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   if (versions.length === 1) checks.set(manifest.baseline, gates(manifest, rows, failed, manifest.primary, [manifest.baseline], casesSha));
   const written = derived(out, manifest, spec, rows, failed, comparisons);
   const lines = report(manifest, spec, rows, failed, smoke, comparisons);
-  if (options.judge) lines.push(...(await judges(out, manifest, shared(spec), rows)));
+  if (options.judge) lines.push(...(await judges(out, manifest, spec, rows)));
   const [stand, missing] = standing(manifest, [...rows, ...failed]);
   const done = ended(manifest) && !missing.length; // every planned trial has a result, and the run reached its end
   const status = done ? "complete" : ["running", "interrupted"].includes(manifest.status) ? manifest.status : "failed";
