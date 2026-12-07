@@ -50,60 +50,27 @@ function compare(a: unknown[], b: unknown[]): number {
   return a.length - b.length;
 }
 
-// The path a link leads to, or the path itself when it does not exist.
-function real(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-}
-
-// The names of a folder's `*.meta.json` files, sorted; none when the folder is absent.
-function metas(folder: string): string[] {
-  if (!existsSync(folder)) return [];
-  return readdirSync(folder).filter((name) => name.endsWith(".meta.json")).sort();
-}
+const real = (path: string): string => (existsSync(path) ? realpathSync(path) : resolve(path));
 
 // A JSON file of a trial saved again with credentials redacted by the current rules (clean()), when
 // that changes it.
 function recleaned(path: string): void {
-  let found: unknown;
-  try {
-    found = loadJson(path);
-  } catch {
-    return; // absent, or not JSON: nothing to save again
-  }
-  const cleaned = clean(found);
-  if (JSON.stringify(cleaned) !== JSON.stringify(found)) writeJson(path, cleaned);
+  const found = existsSync(path) ? loadJson(path) : undefined;
+  if (found !== undefined && JSON.stringify(clean(found)) !== JSON.stringify(found)) writeJson(path, clean(found));
 }
-
-// The results of the planned trials, and of no other: a result file that the plan does not name
-// belongs to another experiment, and scoring it would count evidence the run never planned. Every
-// finished trial's record and file listing, a failed trial's too, is read with credentials redacted by
-// the current rules, and saved again when that changes it.
+// The results of the planned trials, and of no other. Every finished trial's record and file listing,
+// a failed trial's too, is read with credentials redacted by the current rules, and saved again when
+// that changes it.
 export function readRuns(out: string, spec: Suite, workspace: string | null, plan: Key[], reparse = false): [Data[], Data[]] {
   const module = get(spec.scorer);
   const cases = new Map<string, Data>(spec.cases.map((c: Data) => [c.id, c]));
-  const folder = join(out, "raw", "runs");
-  const planNames = new Map<string, Key>(plan.map((key) => [`${key[0]}-${key[1]}-${key[2]}-r${key[3]}`, key]));
-  if (planNames.size !== plan.length) throw new Error("The run's plan names the same trial twice");
-  const stray = metas(folder).filter((name) => !planNames.has(name.slice(0, -".meta.json".length)));
-  if (stray.length) {
-    throw new Error(`${folder} holds results that are not in the run's plan (${stray.slice(0, 3).join(", ")}`
-      + `${stray.length > 3 ? ", ..." : ""}): they belong to another experiment; use a fresh results folder`);
-  }
   const rows: Data[] = [];
   const failed: Data[] = [];
-  for (const name of [...planNames.keys()].sort()) {
-    const base = join(folder, name);
+  for (const name of plan.map((key) => `${key[0]}-${key[1]}-${key[2]}-r${key[3]}`).sort()) {
+    const base = join(out, "raw", "runs", name);
     const path = artifact(base, ".meta.json");
     if (!existsSync(path)) continue;
     const meta = loadJson(path);
-    const want = planNames.get(name) ?? [];
-    if (!isObject(meta) || [meta.agent, meta.version, meta.case, meta.rep].some((value, i) => value !== want[i])) {
-      throw new Error(`${name}.meta.json holds the result of another trial`);
-    }
     if (!TERMINAL.includes(meta.status)) continue; // pending, like a trial with no marker: never a result
     const rec = artifact(base, ".record.json");
     if ((reparse || !existsSync(rec)) && existsSync(artifact(base, ".jsonl"))) {
@@ -131,13 +98,13 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
   return [rows, failed];
 }
 
-function* pairs(rows: Data[], left: string, right: string): Generator<[Data, Data]> {
-  const index = new Map<string, Data>();
-  for (const r of rows) index.set(keyOf([r.version, r.agent, r.case, r.rep]), r);
-  for (const row of index.values()) {
-    const other = index.get(keyOf([right, row.agent, row.case, row.rep]));
-    if (row.version === left && other) yield [row, other];
-  }
+// Trial pairs: the same agent, case and repeat on two versions.
+function pairs(rows: Data[], left: string, right: string): [Data, Data][] {
+  const index = new Map(rows.map((r) => [keyOf([r.version, r.agent, r.case, r.rep]), r]));
+  return rows.filter((l) => l.version === left).flatMap((l) => {
+    const r = index.get(keyOf([right, l.agent, l.case, l.rep]));
+    return r ? [[l, r] as [Data, Data]] : [];
+  });
 }
 
 // The two-sided exact sign test: the chance of a split at least this uneven when both sides are even.
@@ -152,17 +119,10 @@ export function signTest(a: number, b: number): number {
   return Math.min(1, Number(2n * tail) / 2 ** n);
 }
 
-export function tally(matched: Iterable<[Data, Data]>): [number, number, number, number] {
-  let a = 0;
-  let b = 0;
-  let ties = 0;
-  for (const [left, right] of matched) {
-    const order = compare(left.rank, right.rank);
-    if (order > 0) a++;
-    else if (order < 0) b++;
-    else ties++;
-  }
-  return [a, b, ties, signTest(a, b)];
+export function tally(matched: [Data, Data][]): [number, number, number, number] {
+  const orders = matched.map(([left, right]) => Math.sign(compare(left.rank, right.rank)));
+  const [a, b] = [1, -1].map((side) => orders.filter((o) => o === side).length);
+  return [a, b, orders.length - a - b, signTest(a, b)];
 }
 
 // The Wilson score interval for k passes out of n: honest at small n and at 0 or n passes.
@@ -179,27 +139,18 @@ export function wilson(k: number, n: number, z = Z95): [number, number] {
 // that have a result on both versions count: a repeat that failed to run on one side says nothing
 // about the other.
 export function caseShares(rows: Data[], agent: string, pair?: readonly [string, string] | null): Shares {
-  const seen = new Map<string, Map<string, Map<unknown, boolean>>>();
-  for (const r of rows) {
-    if (r.agent !== agent) continue;
-    if (!seen.has(r.case)) seen.set(r.case, new Map());
-    const by = seen.get(r.case) ?? new Map();
-    if (!by.has(r.version)) by.set(r.version, new Map());
-    by.get(r.version)?.set(r.rep, Boolean(r.metrics.passed));
-  }
-  const shares: [string, Record<string, number>][] = [];
-  for (const [testCase, found] of seen) {
-    let by = found;
-    if (pair && pair.length) {
-      const left = found.get(pair[0]) ?? new Map();
-      const right = found.get(pair[1]) ?? new Map();
-      const both = [...left.keys()].filter((rep) => right.has(rep));
-      by = new Map(pair.map((v) => [v, new Map(both.map((rep) => [rep, (found.get(v) ?? new Map()).get(rep) ?? false]))]));
+  const seen: Record<string, Record<string, Map<unknown, boolean>>> = {};
+  for (const r of rows) if (r.agent === agent) ((seen[r.case] ??= {})[r.version] ??= new Map()).set(r.rep, Boolean(r.metrics.passed));
+  const shares: Shares = {};
+  for (const [testCase, by] of Object.entries(seen)) {
+    const share: Record<string, number> = {};
+    for (const v of pair ?? Object.keys(by)) {
+      const reps = [...(by[v]?.keys() ?? [])].filter((rep) => !pair || pair.every((other) => by[other]?.has(rep)));
+      if (reps.length) share[v] = reps.filter((rep) => by[v].get(rep)).length / reps.length;
     }
-    const share = [...by].filter(([, flags]) => flags.size).map(([v, flags]): [string, number] => [v, [...flags.values()].filter(Boolean).length / flags.size]);
-    if (share.length) shares.push([testCase, Object.fromEntries(share)]);
+    if (Object.keys(share).length) shares[testCase] = share;
   }
-  return Object.fromEntries(shares);
+  return shares;
 }
 
 // A case passes on a version when more than half of its scored repeats pass.
@@ -356,7 +307,7 @@ function report(manifest: Data, spec: Suite, rows: Data[], failed: Data[], smoke
   lines.push("## Head-to-head", "", "Trial pairs: the same agent, case and repeat on two versions.", "");
   const headToHead: unknown[][] = [];
   for (const [x, y] of combinations(versions)) {
-    const matched = [...pairs(rows, x, y)];
+    const matched = pairs(rows, x, y);
     for (const a of [...agents, "Overall"]) {
       const [wins, losses, ties, p] = tally(matched.filter(([l]) => a === "Overall" || l.agent === a));
       headToHead.push([x, y, a, wins, losses, ties, general(p)]);
@@ -652,50 +603,42 @@ export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[
     if (!caseNames.has(testCase)) caseNames.set(testCase, `#${caseNames.size + 1}`);
     return caseNames.get(testCase) ?? testCase;
   };
-  const byCase = new Map<string, [string[], Data[]]>();
-  const byVersion = new Map<string, [string[], Data[]]>();
-  const add = (map: Map<string, [string[], Data[]]>, key: string[], metrics: Data | null) => {
-    const at = keyOf(key);
-    if (!map.has(at)) map.set(at, [key, []]);
-    if (metrics) map.get(at)?.[1].push(metrics);
+  // {name: {agent: {version: metrics[]}}} and {agent: {version: metrics[]}}, then the numbers of each list.
+  const byCase: Data = {};
+  const byVersion: Data = {};
+  const group = (tree: Data, keys: string[]): Data[] => {
+    let node = tree;
+    for (const key of keys.slice(0, -1)) node = node[key] ??= {};
+    return (node[keys[keys.length - 1]] ??= []);
   };
-  for (const r of rows) {
-    add(byCase, [name(r.case), r.agent, r.version], r.metrics);
-    add(byVersion, [r.agent, r.version], r.metrics);
-  }
   const errors = new Map<string, number>();
-  for (const r of failed) {
-    const at = keyOf([r.agent, r.version]);
-    errors.set(at, (errors.get(at) ?? 0) + 1);
-    add(byVersion, [r.agent, r.version], null);
+  for (const r of rows) {
+    group(byCase, [name(r.case), r.agent, r.version]).push(r.metrics);
+    group(byVersion, [r.agent, r.version]).push(r.metrics);
   }
-  for (const [agent, version] of planned(manifest)) add(byVersion, [agent, version], null);
+  for (const r of failed) {
+    group(byVersion, [r.agent, r.version]);
+    errors.set(keyOf([r.agent, r.version]), (errors.get(keyOf([r.agent, r.version])) ?? 0) + 1);
+  }
+  for (const [agent, version] of planned(manifest)) group(byVersion, [agent, version]);
+  const each = (tree: Data, depth: number, fn: (group: Data[], key: string[]) => Data, path: string[] = []): Data =>
+    Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, depth > 1 ? each(v, depth - 1, fn, [...path, k]) : fn(v, [...path, k])]));
   const round = (x: number) => Number(x.toFixed(4));
   const passed = (group: Data[]) => group.filter((m) => Boolean(m.passed)).length;
   const rate = (group: Data[]) => (group.length ? round(passed(group) / group.length) : null);
-  const sorted = (map: Map<string, [string[], Data[]]>) => [...map.values()].sort(([a], [b]) => compare(a, b));
-  const nest = (entries: [string[], Data][]) => {
-    const tree: Data = {};
-    for (const [key, value] of entries) {
-      let node = tree;
-      for (const part of key.slice(0, -1)) node = Object.hasOwn(node, part) ? node[part] : (node[part] = {});
-      node[key[key.length - 1]] = value;
-    }
-    return tree;
-  };
-  const cases = nest(sorted(byCase).map(([key, group]) => [key, {
+  const cases = each(byCase, 3, (group) => ({
     trials: group.length, passed: passed(group), pass_rate: rate(group),
     scores: Object.fromEntries(module.COLUMNS.map(([title, fn]) => [title, fn(group)])),
-  }]));
-  const totals = nest(sorted(byVersion).map(([key, group]) => {
+  }));
+  const totals = each(byVersion, 2, (group, key) => {
     const costs = group.map((m) => m.cost_usd).filter((c) => typeof c === "number");
     const usage = group.map((m) => m.usage || {});
-    return [key, {
+    return {
       trials: group.length, passed: passed(group), pass_rate: rate(group), errors: errors.get(keyOf(key)) ?? 0,
       cost_usd: costs.length ? round(sum(costs)) : null,
       input_tokens: sum(usage.map((u) => u.input_tokens ?? 0)), output_tokens: sum(usage.map((u) => u.output_tokens ?? 0)),
-    }];
-  }));
+    };
+  });
   const versions = Object.fromEntries(versionNames(manifest).map((n) => {
     const v: Data = manifest.versions[n];
     return [n, Object.fromEntries(VERSION_KEYS.filter((k) => v[k] !== null && v[k] !== undefined).map((k) => [k, v[k]]))];
@@ -714,32 +657,13 @@ export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[
   };
 }
 
-// Every string of a JSON value, keys included, as it decodes.
-function* strings(value: unknown): Generator<string> {
-  if (typeof value === "string") yield value;
-  else if (Array.isArray(value)) for (const item of value) yield* strings(item);
-  else if (isObject(value)) {
-    for (const [key, item] of Object.entries(value)) {
-      yield key;
-      yield* strings(item);
-    }
-  }
-}
-
 // [plugin folder, checkout] the summary goes to: the checkout the run measured, when the config
-// names it and its catalog lists the plugin. A string says why there is none when the user should
-// hear it (a checkout whose catalog does not list the plugin, such as a plugin that is only on a
-// linked worktree's branch). Null for a run of no configured checkout.
-function summarySource(manifest: Data): [string, string] | string | null {
-  if (!manifest.checkout) return null;
-  const checkout = String(manifest.checkout);
-  if (!repos().some((r) => real(r) === real(checkout))) return null;
+// names it and its catalog lists the plugin. Null otherwise.
+function summarySource(manifest: Data): [string, string] | null {
+  const checkout = String(manifest.checkout ?? "");
+  if (!checkout || !repos().some((r) => real(r) === real(checkout))) return null;
   const folder = catalog(checkout).get(manifest.plugin);
-  if (!folder) {
-    return "not written: the main checkout does not list the plugin (a plugin only on a linked worktree's branch: "
-      + "score the run again once the main checkout lists it)";
-  }
-  return [folder, checkout];
+  return folder ? [folder, checkout] : null;
 }
 
 type Hit = { rule: string; why: string; where: string };
@@ -751,44 +675,31 @@ function errorText(error: unknown): [string, string] {
   return error instanceof Error ? [error.constructor.name, error.message] : [typeof error, String(error)];
 }
 
-// A message with the plugin's own folder and the home folder named, not spelled out.
-const PLUGIN_ROOT = join(import.meta.dir, "..", "..", "..");
-const noPaths = (message: string) => {
-  const named = message.replaceAll(PLUGIN_ROOT, "<plugin>");
-  const base = home();
-  return base.length > 1 ? named.replaceAll(`${base}/`, "~/") : named;
-};
-
 // Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the configured
 // checkout, after the feedback tool's scrub, which checks issue text the same way, and the redaction
 // rules on every string and on the file name: a blocked hit, or a check that cannot run, writes
 // nothing. Never committed or pushed: the user commits the file with the change. Returns [the
 // report's line, the manifest's value], or null for a plugin no configured checkout lists. Nothing
-// here may stop the report: any failure is a NOT WRITTEN line, and the line holds no absolute path
-// and no blocked text.
+// here may stop the report: any failure is a NOT WRITTEN line, and the line holds no blocked text.
 async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Promise<[string, string] | null> {
-  let source: ReturnType<typeof summarySource>;
-  try {
-    source = summarySource(manifest);
-  } catch (error) { // the report and the manifest come first
-    const note = `NOT WRITTEN: ${noPaths(errorText(error)[1])}`;
-    return [note, note];
-  }
-  if (!source) return null;
-  if (typeof source === "string") return [source, source];
-  if (!manifest.complete) return ["not written: the run is not complete", "not written: the run is not complete"];
-  const [folder, checkout] = source;
   let target: string;
   let shown: string;
   let review: Hit[];
   try {
+    const source = summarySource(manifest);
+    if (!source) return null;
+    if (!manifest.complete) return ["not written: the run is not complete", "not written: the run is not complete"];
+    const [folder, checkout] = source;
     const data = summary(manifest, spec, rows, failed, comparisons, checks);
     const { scrub } = await import("../../feedback/tools/feedback.ts");
     // The scrub reads the exact text that is written, and every string of it once more as it decodes
     // (no `\n` or `\"` escape splits a word); the file name too.
-    const text = JSON.stringify(data, null, 2) + "\n";
+    const values: string[] = [];
+    const text = JSON.stringify(data, (key, value) => {
+      values.push(key, ...(typeof value === "string" ? [value] : []));
+      return value;
+    }, 2) + "\n";
     const file = `${data.run_id}.json`;
-    const values = [...strings(data)];
     const found = scrub([[null, text], ["a value", values.join("\n")], ["the file name", file]]);
     const blocked: Hit[] = [...found.blocked];
     for (const [where, value] of [...values.map((v) => ["a value", v]), ["the file name", file]]) {
@@ -804,9 +715,8 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
     writeFileSync(target, text);
     shown = relative(real(checkout), real(target));
     review = found.review;
-  } catch (error) { // an absent feedback skill, a scrub list that cannot be read, a full disk
-    const [kind, message] = errorText(error);
-    const note = `NOT WRITTEN: ${kind}: ${noPaths(message.replaceAll(checkout, "<checkout>"))}`;
+  } catch (error) { // a scrub list that cannot be read, a full disk: the report and the manifest come first
+    const note = `NOT WRITTEN: ${errorText(error).join(": ")}`;
     return [note, note];
   }
   const note = `${shown} in the checkout (no transcript, case text or path: commit it with the change; nothing commits it for you)`;
@@ -865,7 +775,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   ready(spec, workspace); // a scorer that lacks what it needs stops before a row is written
   const [rows, failed] = readRuns(out, spec, workspace, planned(manifest), options.reparse ?? false);
   const smokeFolder = join(out, "raw", "smoke");
-  const smoke = metas(smokeFolder).map((name) => loadJson(join(smokeFolder, name))).filter((m) => m.status !== "ok");
+  const smoke = (existsSync(smokeFolder) ? readdirSync(smokeFolder) : []).filter((n) => n.endsWith(".meta.json")).sort().map((name) => loadJson(join(smokeFolder, name))).filter((m) => m.status !== "ok");
   const regression = spec.cases.filter((c: Data) => c.regression).map((c: Data) => c.id);
   const comparisons: Data[] = [];
   const checks = new Map<string, Gate[]>();
@@ -936,20 +846,10 @@ const FLAGS = {
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 export async function main(argv: string[]): Promise<number> {
-  let args: Data;
-  try {
-    args = parseArgs({ args: argv, options: FLAGS }).values;
-  } catch (error) {
-    process.stderr.write(`${USAGE}score.ts: error: ${errorText(error)[1]}\n`);
-    return 2;
-  }
-  if (args.help) {
-    process.stdout.write(USAGE);
-    return 0;
-  }
-  if (!args.out) {
-    process.stderr.write(`${USAGE}score.ts: error: --out is required\n`);
-    return 2;
+  const args = parseArgs({ args: argv, options: FLAGS }).values; // an unknown flag throws
+  if (args.help || !args.out) {
+    (args.help ? process.stdout : process.stderr).write(USAGE);
+    return args.help ? 0 : 2;
   }
   process.umask(0o077);
   const onSignal = () => STOP.set(); // a judge's Codex home is removed on the way out

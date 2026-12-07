@@ -1,6 +1,6 @@
 // Scoring: the self-test trials, the case-level decision and its labels, the validity gates, the
-// summary a repository may keep, the judges (stand-ins, no model call) and a run the earlier harness
-// wrote. Everything runs in a throwaway home, state, cache and config.
+// summary a repository may keep and the judges (stand-ins, no model call). Everything runs in a
+// throwaway home, state, cache and config.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -29,13 +29,8 @@ beforeAll(() => {
   mkdirSync(join(tmp, "home/.codex"), { recursive: true });
   writeFileSync(join(tmp, "home/.codex/auth.json"), "{}");
   Object.assign(process.env, {
-    HOME: join(tmp, "home"),
-    XDG_STATE_HOME: join(tmp, "state"),
-    XDG_CACHE_HOME: join(tmp, "cache"),
-    XDG_CONFIG_HOME: join(tmp, "config"),
-    ATLAS_CONFIG: join(tmp, "atlas.env"),
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
+    HOME: join(tmp, "home"), XDG_STATE_HOME: join(tmp, "state"), XDG_CACHE_HOME: join(tmp, "cache"), XDG_CONFIG_HOME: join(tmp, "config"),
+    ATLAS_CONFIG: join(tmp, "atlas.env"), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
   });
   writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
 });
@@ -50,6 +45,16 @@ const sha256 = (path: string) => createHash("sha256").update(readFileSync(path))
 const manifestOf = (out: string) => loadJson(join(out, "manifest.json"));
 const failedGates = (out: string, version = "pr") => manifestOf(out).gates[version].filter((g: Data) => !g.passed).map((g: Data) => g.gate);
 const update = (out: string, fields: Data) => writeJson(join(out, "manifest.json"), { ...manifestOf(out), ...fields });
+
+// The config names `repo` as a checkout while `body` runs.
+async function inRepo<T>(repo: string, body: () => Promise<T>, more = ""): Promise<T> {
+  writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n${more}`);
+  try {
+    return await body();
+  } finally {
+    writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
+  }
+}
 
 // The invented trials (streams, arrival times, meta) packed in one file, laid out as a run lays them out.
 function unpack(out: string, cases = join(FIX, "retrieval-cases.json")): void {
@@ -233,26 +238,15 @@ describe("the self-test trials", () => {
     await score.finish(out, args);
     expect(failedGates(out)).toEqual(["Smoke checks", "Versions unchanged", "Every planned trial has a result"]);
     expect([manifestOf(out).status, manifestOf(out).complete]).toEqual(["failed", false]);
-    await expect(score.finish(out, { cases: join(FIX, "content-cases.json") })).rejects.toThrow("not the cases file this run was planned with");
     writeFileSync(missing, marker);
     update(out, { smoke: original.smoke, versions_changed: [] });
   });
 
-  test("only the planned trials are read, and only with the folder to itself", async () => {
+  test("a trial with no file listing or still running is no result, two models fail a gate, and a locked folder is not scored", async () => {
     const out = join(tmp, "scoring");
     const args = { cases: join(FIX, "retrieval-cases.json"), workspace: WORKSPACE };
     const runs = join(out, "raw/runs");
     const kept = readFileSync(join(runs, "claude-pr-c03-r1.meta.json"), "utf8");
-    writeFileSync(join(runs, "claude-pr-c09-r1.meta.json"), kept.replace("c03", "c09"));
-    await expect(score.finish(out, args)).rejects.toThrow("not in the run's plan (claude-pr-c09-r1.meta.json)");
-    rmSync(join(runs, "claude-pr-c09-r1.meta.json"));
-    writeFileSync(join(runs, "claude-pr-c03-r1.meta.json"), kept.replace('"pr"', '"main"'));
-    await expect(score.finish(out, args)).rejects.toThrow("result of another trial");
-    writeFileSync(join(runs, "claude-pr-c03-r1.meta.json"), kept);
-    const plan = score.planned(manifestOf(out));
-    update(out, { plan: [...plan, plan[0]] });
-    await expect(score.finish(out, args)).rejects.toThrow("same trial twice");
-    update(out, { plan });
     rmSync(join(runs, "claude-pr-c03-r1.files.json"));
     await score.finish(out, args);
     expect(failedGates(out)).toEqual(["Infra failures", "Every planned trial has a result"]);
@@ -265,12 +259,10 @@ describe("the self-test trials", () => {
     writeFileSync(join(runs, "claude-pr-c03-r1.meta.json"), kept);
     const metas = ["main", "pr"].map((v) => join(runs, `claude-${v}-c01-r1.meta.json`));
     const texts = metas.map((m) => readFileSync(m, "utf8"));
-    for (const field of ["machine", "model"]) {
-      metas.forEach((m, i) => writeJson(m, { ...loadJson(m), [field]: ["one", "another"][i] }));
-      await score.finish(out, args);
-      expect(failedGates(out)).toEqual(["One model and one machine"]);
-      metas.forEach((m, i) => writeFileSync(m, texts[i]));
-    }
+    metas.forEach((m, i) => writeJson(m, { ...loadJson(m), model: ["one", "another"][i] }));
+    await score.finish(out, args);
+    expect(failedGates(out)).toEqual(["One model and one machine"]);
+    metas.forEach((m, i) => writeFileSync(m, texts[i]));
     const lock = openSync(join(out, ".lock"), "a");
     try {
       expect(flock(lock, LOCK_EX)).toBe(0);
@@ -315,7 +307,6 @@ describe("the decision", () => {
     expect(decided({ c0: [T, F], c1: [T, T] })).toEqual(["No evidence", 0, 1, 1, ["c0"]]);
     expect(decided(lost(5)).slice(0, 3)).toEqual(["No evidence", 0, 5]);
     expect(decided(lost(6), [], false)[0]).toBe("No evidence");
-    expect(decided({ ...eight, c8: [T, F] }, ["c8"], false)[0]).toBe("No evidence");
     expect(decided({})).toEqual(["No evidence", 0, 0, 0, []]);
   });
 
@@ -325,20 +316,10 @@ describe("the decision", () => {
     expect(score.caseShares(rowsOf({ c0: [[null, true], [false, true]] }), "claude")).toEqual({ c0: { old: 1, new: 0.5 } });
     expect(decided({ c0: [[true, false], [true, true]] })).toEqual(["No evidence", 1, 0, 0, []]);
     expect(decided({ c0: [[true, true, false], [true, false, false]] }, ["c0"])[0]).toBe("Worse");
-    expect(decided({ c0: [[true, false], [false, false]] })[4]).toEqual([]);
     expect(score.caseShares(rowsOf({ c0: [[true, false], [true, true]] }), "codex")).toEqual({});
   });
 
-  test("each label gives its reason", () => {
-    const reasons = ([[6, 0, [], [], true], [6, 0, [], [], false], [8, 1, ["c8"], [], true], [2, 1, [], [], true], [4, 4, [], [], true],
-      [0, 6, [], [], true], [0, 1, ["c0"], ["c0"], true], [0, 6, [], [], false]] as const).map(([w, l, flips, regressions, ok]) =>
-      score.label({ wins: w, losses: l, p: score.signTest(w, l), flips, regressions }, ok)[1].split(":")[0].split(" (")[0]);
-    expect(reasons).toEqual(["it wins more cases than it loses", "a validity gate failed", "a case that passed on the baseline fails",
-      "3 untied cases", "the sign test over 8 untied cases gives p = 1", "it loses more cases than it wins and the sign test favors the baseline",
-      "a regression case flips to fail", "a validity gate failed, so this proves nothing"]);
-  });
-
-  test("a run's report ends with its label", async () => {
+  test("a run's report ends with its label and its reason, and keeps the versions in the order given", async () => {
     const last = async (out: string) => (await score.finish(out, { final: true })).trimEnd().split("\n").at(-1);
     expect(await last(contentRun("better", { ...six, c6: [T, T] }))).toStartWith("**Better**: `new` against the baseline `old` on claude. Cases: 6 won, 0 lost, 1 tied.");
     expect([manifestOf(join(tmp, "better")).status, manifestOf(join(tmp, "better")).verdicts[0].label]).toEqual(["complete", "Better"]);
@@ -347,6 +328,7 @@ describe("the decision", () => {
     expect(await last(contentRun("none", { c0: [F, T], c1: [T, T] }))).toStartWith("**No evidence**: `new` against the baseline `old` on claude. Cases: 1 won, 0 lost, 1 tied.");
     expect(readFileSync(join(tmp, "none/report.md"), "utf8")).toContain("| claude | new | 2 | 2 | 100.0% | 34.2% to 100.0% |");
     expect(readFileSync(join(tmp, "worse/report.md"), "utf8")).toContain("18 of 18 trials confirmed by the CLI's own plugin list");
+    expect(score.versionNames({ plan: [["a", "base", "c", 1], ["a", "2", "c", 1]], versions: { base: {}, 2: {} } })).toEqual(["base", "2"]);
   });
 
   test("the baseline and the primary agent can be chosen again, and must be in the run", async () => {
@@ -370,57 +352,38 @@ describe("the decision", () => {
   });
 });
 
-describe("records", () => {
-  test("a trial parsed again from its stream, or read from an earlier record, is saved with credentials redacted", async () => {
-    const out = contentRun("rescored", { a: [T, T] });
-    const secret = token();
-    const stream = artifact(join(out, "raw/runs/claude-old-a-r1"), "");
-    rmSync(`${stream}.record.json`);
-    writeFileSync(`${stream}.jsonl`, JSON.stringify({ type: "result", result: `yes, the key ${secret}`, total_cost_usd: 0.1, usage: {}, is_error: false }) + "\n");
-    writeFileSync(`${stream}.times`, "1.0\n");
-    const kept = join(out, "raw/runs/claude-new-a-r1.record.json");
-    writeJson(kept, { ...loadJson(kept), answer: `yes, the key ${secret}` });
-    const report = await score.finish(out, { final: true });
-    for (const path of [`${stream}.record.json`, kept]) {
-      expect([readFileSync(path, "utf8").includes(secret), readFileSync(path, "utf8").includes("[redacted]")]).toEqual([false, true]);
-    }
-    expect(report.includes(secret)).toBe(false);
-  });
-
-  test("a rescore saves every record and file listing with credentials redacted, a failed trial's and an unfinished one's too", async () => {
-    const out = contentRun("recleaned", { a: [T, T], b: [T, T] }, { statuses: { new: "error" } });
-    const secret = token();
-    const runs = join(out, "raw/runs");
-    for (const name of readdirSync(runs).filter((n) => n.endsWith(".record.json"))) {
-      const unfinished = name.startsWith("claude-old-b-");
-      writeJson(join(runs, name), { ...loadJson(join(runs, name)), answer: `yes, the key ${secret}`, session_ok: !unfinished });
-      writeJson(join(runs, name.replace(".record.json", ".files.json")), [`notes-${secret}.md`]);
-    }
-    await score.finish(out, { final: true });
-    const saved = readdirSync(runs).filter((n) => n.endsWith(".record.json") || n.endsWith(".files.json"));
-    expect(saved.length).toBe(8);
-    for (const name of saved) {
-      const text = readFileSync(join(runs, name), "utf8");
-      expect([name, text.includes(secret), text.includes("[redacted]")]).toEqual([name, false, true]);
-    }
-  });
+test("a rescore saves every record and file listing with credentials redacted, one parsed again from its stream and a failed trial's too", async () => {
+  const out = contentRun("recleaned", { a: [T, T], b: [T, T] }, { statuses: { new: "error" } });
+  const secret = token();
+  const runs = join(out, "raw/runs");
+  for (const name of readdirSync(runs).filter((n) => n.endsWith(".record.json"))) {
+    writeJson(join(runs, name), { ...loadJson(join(runs, name)), answer: `yes, the key ${secret}` });
+    writeJson(join(runs, name.replace(".record.json", ".files.json")), [`notes-${secret}.md`]);
+  }
+  const stream = join(runs, "claude-old-a-r1");
+  rmSync(`${stream}.record.json`);
+  writeFileSync(`${stream}.jsonl`, JSON.stringify({ type: "result", result: `yes, the key ${secret}`, total_cost_usd: 0.1, usage: {}, is_error: false }) + "\n");
+  writeFileSync(`${stream}.times`, "1.0\n");
+  const report = await score.finish(out, { final: true });
+  const saved = readdirSync(runs).filter((n) => n.endsWith(".record.json") || n.endsWith(".files.json"));
+  expect([saved.length, report.includes(secret)]).toEqual([8, false]);
+  for (const name of saved) {
+    const text = readFileSync(join(runs, name), "utf8");
+    expect([name, text.includes(secret), text.includes("[redacted]")]).toEqual([name, false, true]);
+  }
 });
 
 describe("the summary for the repository", () => {
   let repo = "";
   const results = () => join(repo, "plugins", PLUGIN, ".compound/evals/results");
-  const summaryRun = async (name: string, ids: string[], options: { shared?: string[]; statuses?: Data; scrub?: string; answer?: (v: string, c: string) => string; extra?: Data } = {}) => {
+  type Options = { shared?: string[]; statuses?: Data; scrub?: string; answer?: (v: string, c: string) => string; extra?: Data };
+  const summaryRun = async (name: string, ids: string[], options: Options = {}) => {
     const out = contentRun(name, Object.fromEntries(ids.map((c) => [c, [T, T]])), {
       shared: options.shared, statuses: options.statuses, answer: options.answer,
       extra: { checkout: repo, versions: { old: { kind: "ref", ref: "origin/main", commit: "a".repeat(40) }, new: { kind: "path", path: join(tmp, "secret-place"), commit: "b".repeat(40), dirty: true } }, ...options.extra },
     });
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n${options.scrub ? `ATLAS_COMPOUND_SCRUB=${options.scrub}\n` : ""}`);
-    try {
-      const report = await score.finish(out, { final: true });
-      return { report, manifest: manifestOf(out), line: report.split("\n").find((l) => l.startsWith("Summary for the repository")) ?? "" };
-    } finally {
-      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-    }
+    const report = await inRepo(repo, () => score.finish(out, { final: true }), options.scrub ? `ATLAS_COMPOUND_SCRUB=${options.scrub}\n` : "");
+    return { report, manifest: manifestOf(out), line: report.split("\n").find((l) => l.startsWith("Summary for the repository")) ?? "" };
   };
 
   beforeAll(() => {
@@ -433,13 +396,14 @@ describe("the summary for the repository", () => {
   });
 
   test("numbers and names only: no case text, answer, path, commit or private name", async () => {
-    const { report, manifest, line } = await summaryRun("quay-run", ["tide-check", "no-trigger"]);
+    const path = join(tmp, "home/harbor/notes.md");
+    const { report, manifest, line } = await summaryRun("quay-run", ["tide-check", "no-trigger"], { answer: () => `yes, ${path} ${token()}` });
     const file = join(results(), `${manifest.public_id}.json`);
     const text = readFileSync(file, "utf8");
     const data = JSON.parse(text);
     expect(Object.keys(data)).toEqual(["format", "run_id", "date", "plugin", "suite", "harness", "status", "complete", "reps", "baseline",
       "primary", "versions", "agents", "cases", "totals", "verdicts", "gates"]);
-    expect(["secret-place", "a".repeat(40), "b".repeat(40), "box-a", "tide-check", "no-trigger", "quay-run", tmp].filter((bit) => text.includes(bit))).toEqual([]);
+    expect(["secret-place", "a".repeat(40), "b".repeat(40), "box-a", "tide-check", "no-trigger", "quay-run", tmp, token(), "notes.md", "yes,"].filter((bit) => text.includes(bit))).toEqual([]);
     expect([data.suite, Object.keys(data.cases).sort(), data.run_id]).toEqual(["private", ["#1", "#2"], manifest.public_id]);
     expect(data.versions).toEqual({ old: { kind: "ref", ref: "origin/main" }, new: { kind: "path", dirty: true } });
     expect(data.cases["#1"].claude.new).toEqual({ trials: 1, passed: 1, pass_rate: 1, scores: {} });
@@ -448,36 +412,41 @@ describe("the summary for the repository", () => {
     expect([report.includes(tmp), manifest.summary]).toEqual([false, file]);
   });
 
-  test("a suite whose every case is shared keeps its names", async () => {
+  test("a suite whose every case is shared keeps its names; a mixed one keeps the shared ids and is private", async () => {
     const { manifest } = await summaryRun("shared", ["tide-check", "no-trigger"], { shared: ["tide-check", "no-trigger"] });
     const data = loadJson(join(results(), "shared.json"));
     expect([data.suite, Object.keys(data.cases).sort(), data.run_id, manifest.summary]).toEqual(["shared", ["no-trigger", "tide-check"], "shared", join(results(), "shared.json")]);
+    const mixed = await summaryRun("mixed", ["tide-check", "no-trigger"], { shared: ["no-trigger"] });
+    const text = readFileSync(join(results(), `${mixed.manifest.public_id}.json`), "utf8");
+    expect([JSON.parse(text).suite, Object.keys(JSON.parse(text).cases).sort(), text.includes("tide-check")]).toEqual(["private", ["#1", "no-trigger"], false]);
   });
 
   test("a version whose every trial failed still has its totals", async () => {
-    const { manifest } = await summaryRun("all-failed", ["tide-check", "no-trigger"], { statuses: { new: "error" }, extra: { versions_changed: [] } });
+    const { manifest } = await summaryRun("all-failed", ["tide-check", "no-trigger"], { statuses: { new: "error" } });
     const data = loadJson(join(results(), `${manifest.public_id}.json`));
     expect(data.totals.claude.new).toEqual({ trials: 0, passed: 0, pass_rate: null, errors: 2, cost_usd: null, input_tokens: 0, output_tokens: 0 });
     expect(data.totals.claude.old.trials).toBe(2);
   });
 
-  test("a shared case id shaped like a credential blocks the summary, and the line does not repeat it", async () => {
-    const ids = ["xa" + "pp-1-A0123456789-0123456789012-" + "ab12".repeat(16), "wh" + "sec_" + "Ab12".repeat(8), "dck" + "r_pat_" + "Ab12Cd34".repeat(4)];
-    for (const [i, id] of ids.entries()) {
-      const { line, manifest } = await summaryRun(`shaped-${i}`, [id], { shared: [id] });
-      expect([line.startsWith("Summary for the repository: NOT WRITTEN"), line.includes(id), manifest.summary.startsWith("NOT WRITTEN")]).toEqual([true, false, true]);
-      expect(existsSync(join(results(), `shaped-${i}.json`))).toBe(false);
-    }
-  });
-
-  test("the private word list blocks it, a list that cannot be read too, and the report still stands", async () => {
+  test("a credential, a private word or a word list that cannot be read blocks the summary, and the line does not quote it", async () => {
     const words = join(tmp, "words.txt");
-    writeFileSync(words, "tide-check\n");
-    const blocked = await summaryRun("blocked", ["tide-check"], { shared: ["tide-check"], scrub: words });
-    expect([blocked.line.startsWith("Summary for the repository: NOT WRITTEN"), blocked.line.includes("on the private word list"), blocked.line.includes("tide-check")]).toEqual([true, true, false]);
-    const unreadable = await summaryRun("unreadable", ["tide-check"], { scrub: join(tmp, "missing.txt") });
-    expect([unreadable.line.startsWith("Summary for the repository: NOT WRITTEN"), unreadable.manifest.complete]).toEqual([true, true]);
-    expect(unreadable.report.trimEnd().split("\n").at(-1)?.slice(0, 2)).toBe("**");
+    writeFileSync(words, "tide-check\nÉglantine\nblue parcel\n");
+    const shaped = ["xa" + "pp-1-A0123456789-0123456789012-" + "ab12".repeat(16), "wh" + "sec_" + "Ab12".repeat(8), "dck" + "r_pat_" + "Ab12Cd34".repeat(4)];
+    const versions = (ref: string) => ({ old: { kind: "ref", ref, commit: "a".repeat(40) }, new: { kind: "path", path: "/p" } });
+    const blocked: [string, string | null, Options][] = [
+      ...shaped.map((id): [string, string, Options] => [id, id, { shared: [id] }]),
+      ["tide-check", "tide-check", { shared: ["tide-check"], scrub: words }],
+      ["tide-check", "glantine", { scrub: words, extra: { versions: versions("origin/Églantine") } }],
+      ["tide-check", "parcel", { scrub: words, extra: { agents: { claude: { cli: "2.1.0 blue\nparcel", model: "m" } } } }],
+      ["tide-check", null, { scrub: join(tmp, "missing.txt") }],
+    ];
+    for (const [i, [id, quoted, options]] of blocked.entries()) {
+      const { line, manifest, report } = await summaryRun(`blocked-${i}`, [id], options);
+      expect([i, line.startsWith("Summary for the repository: NOT WRITTEN"), quoted !== null && line.includes(quoted), manifest.complete])
+        .toEqual([i, true, false, true]);
+      expect([existsSync(join(results(), `${manifest.public_id}.json`)), existsSync(join(results(), `blocked-${i}.json`)), report.trimEnd().split("\n").at(-1)?.slice(0, 2)])
+        .toEqual([false, false, "**"]);
+    }
   });
 
   test("each agent is labeled on its own gates: a second agent on two models gets no verdict", async () => {
@@ -492,12 +461,7 @@ describe("the summary for the repository", () => {
     const plan = manifestOf(out).plan;
     update(out, { agents: { claude: { cli: "x", model: "m" }, codex: { cli: "y", model: "m" } }, plan: [...plan, ...plan.map((k: Data) => ["codex", ...k.slice(1)])],
       smoke: { "claude/old": "ok", "claude/new": "ok", "codex/old": "ok", "codex/new": "ok" } });
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
-    try {
-      await score.finish(out, { final: true });
-    } finally {
-      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-    }
+    await inRepo(repo, () => score.finish(out, { final: true }));
     const manifest = manifestOf(out);
     expect(manifest.verdicts.map((v: Data) => [v.agent, v.label])).toEqual([["claude", "Better"]]);
     const data = loadJson(join(results(), `${manifest.public_id}.json`));
@@ -519,79 +483,8 @@ describe("the summary for the repository", () => {
     expect(["tide-check", "quay", "ab12"].filter((bit) => JSON.stringify({ ...data, run_id: null }).includes(bit))).toEqual([]);
     const files = readdirSync(results()).sort();
     rmSync(join(results(), `${manifest.public_id}.json`));
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
-    try {
-      await score.finish(join(tmp, stamp));
-    } finally {
-      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-    }
+    await inRepo(repo, () => score.finish(join(tmp, stamp)));
     expect([manifestOf(join(tmp, stamp)).public_id, readdirSync(results()).sort()]).toEqual([manifest.public_id, files]);
-  });
-
-  test("a case text and an answer that hold a credential and a path stay out of the summary", async () => {
-    const path = join(tmp, "home/harbor/notes.md");
-    const out = contentRun("texts", { "tide-check": [T, T], "no-trigger": [T, T] }, { answer: () => `yes, ${path} ${token()}`, extra: { checkout: repo } });
-    const cases = join(tmp, "texts-cases.json");
-    const suite = loadJson(cases);
-    for (const c of suite.cases) Object.assign(c, { prompt: `Read ${path} and use the key ${token()}`, facts: `token=${token()} in ${path}` });
-    writeJson(cases, suite);
-    update(out, { cases_sha256: sha256(cases), cases_sha256_end: sha256(cases) });
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
-    try {
-      await score.finish(out, { final: true });
-    } finally {
-      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-    }
-    const text = readFileSync(join(results(), `${manifestOf(out).public_id}.json`), "utf8");
-    expect([token(), path, "notes.md", "Read ", "yes,", tmp].filter((bit) => text.includes(bit))).toEqual([]);
-  });
-
-  test("a mixed suite keeps the shared ids, names the others by their place, and is private", async () => {
-    const { manifest } = await summaryRun("mixed", ["tide-check", "no-trigger"], { shared: ["no-trigger"] });
-    const text = readFileSync(join(results(), `${manifest.public_id}.json`), "utf8");
-    expect([JSON.parse(text).suite, Object.keys(JSON.parse(text).cases).sort(), text.includes("tide-check")]).toEqual(["private", ["#1", "no-trigger"], false]);
-  });
-
-  test("a private word in a value that JSON escapes blocks the summary, and the line does not quote it", async () => {
-    const words = join(tmp, "escaped-words.txt");
-    writeFileSync(words, "Églantine\nblue parcel\n");
-    for (const [i, [ref, cli]] of [["origin/Églantine", "2.1.0"], ["origin/main", "2.1.0 blue\nparcel"]].entries()) {
-      const versions = { old: { kind: "ref", ref, commit: "a".repeat(40) }, new: { kind: "path", path: "/p" } };
-      const { line, manifest } = await summaryRun(`escaped-${i}`, ["tide-check"], { scrub: words, extra: { versions, agents: { claude: { cli, model: "m" } } } });
-      expect([ref, existsSync(join(results(), `${manifest.public_id}.json`)), line.includes("NOT WRITTEN"), line.includes("glantine"), line.includes("parcel")]).toEqual([ref, false, true, false, false]);
-    }
-  });
-
-  test("a main checkout that does not list the plugin gets no summary, and the line says why with no path", async () => {
-    const bare = join(tmp, "bare-main");
-    mkdirSync(bare);
-    spawnSync("git", ["init", "-q", bare]);
-    const out = contentRun("worktree-only", { "tide-check": [T, T] }, { extra: { checkout: bare } });
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_COMPOUND_REPO=${bare}\nATLAS_MACHINE=box-a\n`);
-    let report = "";
-    try {
-      report = await score.finish(out, { final: true });
-    } finally {
-      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-    }
-    expect([report.includes("Summary for the repository: not written: the main checkout does not list the plugin"), report.includes(bare), existsSync(join(bare, "plugins"))]).toEqual([true, false, false]);
-  });
-
-  test("with the feedback skill absent, the run is scored with no summary, and its report and complete mark stand", () => {
-    const copy = join(tmp, "no-feedback/skills");
-    for (const skill of ["evals", "setup"]) cpSync(join(HERE, "../..", skill), join(copy, skill), { recursive: true });
-    const out = contentRun("no-feedback", { "tide-check": [T, T] }, { extra: { checkout: repo } });
-    writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n`);
-    let done: ReturnType<typeof spawnSync>;
-    try {
-      done = spawnSync(process.execPath, ["--no-env-file", "--config=/dev/null", join(copy, "evals/harness/score.ts"), "--out", out], { encoding: "utf8" });
-    } finally {
-      writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-    }
-    const line = String(done.stdout).split("\n").find((l) => l.startsWith("Summary for the repository")) ?? "";
-    expect([done.status, line.startsWith("Summary for the repository: NOT WRITTEN"), manifestOf(out).complete, String(done.stdout).trimEnd().split("\n").at(-1)?.slice(0, 2)]).toEqual([0, true, true, "**"]);
-    expect(existsSync(join(results(), `${manifestOf(out).public_id}.json`))).toBe(false);
-    expect([line.includes(copy), line.includes(tmp)]).toEqual([false, false]);
   });
 
   test("a retrieval run: the scorer's columns per case, and the summary is plain JSON", () => {

@@ -3,7 +3,7 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { type Call, classify, type Data, isObject, READ_TOOLS } from "../agents.ts";
 import { shlexSplit } from "../shlex.ts";
-import { type Column, type Context, med, type Metrics, pct } from "./common.ts";
+import { type Column, type Context, med, type Metrics, pct, regex } from "./common.ts";
 
 const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
@@ -53,19 +53,11 @@ export function openedNotes(call: Call, workspace: string): string[] {
   return found;
 }
 
-const fact = (text: unknown) => new RegExp(String(text), "iu"); // a JavaScript regular expression, case ignored
-
 // A case this scorer can grade: its facts are patterns that compile.
 export function validate(testCase: Data): void {
   const expect = testCase.expect ?? {};
   for (const key of FACTS) {
-    for (const text of key === "current_fact" ? [expect[key]].filter(Boolean) : (expect[key] ?? [])) {
-      try {
-        fact(text);
-      } catch (error) {
-        throw new Error(`Case ${testCase.id}: \`${key}\` holds ${JSON.stringify(text)}, which is no regular expression (${error instanceof Error ? error.message : error})`);
-      }
-    }
+    for (const text of key === "current_fact" ? [expect[key]].filter(Boolean) : (expect[key] ?? [])) regex(testCase, key, text);
   }
 }
 
@@ -120,8 +112,8 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
     }
   }
   const current = expect.current_fact;
-  const latest = current ? Number(fact(current).test(answer)) : null;
-  const stale = (expect.stale_facts ?? []).some((p: string) => fact(p).test(answer));
+  const latest = current ? Number(regex(testCase, "current_fact", current).test(answer)) : null;
+  const stale = (expect.stale_facts ?? []).some((p: string) => regex(testCase, "stale_facts", p).test(answer));
   return {
     found: must.filter((p) => matches(p, citations)).length / must.length, surfaced: seen.size / must.length,
     latest, stale_only: Boolean(stale && !latest), superseded_only: openedOld && opened[0] === null,

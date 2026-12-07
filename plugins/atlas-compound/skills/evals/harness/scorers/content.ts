@@ -1,19 +1,10 @@
 // Score what a skill or other plugin content made the agent do, with code graders only. Each grader
 // is binary and a trial passes when every grader its case names passes.
 import { type Call, classify, type Data, loadsSkill, succeeded } from "../agents.ts";
-import { type Column, type Context, type Metrics, steps } from "./common.ts";
+import { type Column, type Context, type Metrics, regex, steps } from "./common.ts";
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
 const PATTERNS = ["answer_matches", "answer_excludes"]; // graders whose operands are regular expressions
-
-// A grader's pattern as it runs on the answer: a JavaScript regular expression, case ignored.
-function pattern(testCase: Data, grader: string, text: string): RegExp {
-  try {
-    return new RegExp(text, "iu");
-  } catch (error) {
-    throw new Error(`Case ${testCase.id}: \`${grader}\` holds ${JSON.stringify(text)}, which is no regular expression (${error instanceof Error ? error.message : error})`);
-  }
-}
 
 // A shell-style pattern: `*` matches any run of characters, a slash included, `?` one character, and
 // `[...]` (or `[!...]`) a class.
@@ -38,7 +29,7 @@ function graders(record: Data, files: string[], testCase: Data): [string[], Reco
   // The skill tool, or a read of the skill's SKILL.md that succeeded. Naming the path is no load.
   const loaded = (skill: unknown) => calls.some((c) => loadsSkill(c, String(skill)) && succeeded(c));
   const exists = (text: unknown) => files.some((f) => glob(String(text)).test(f));
-  const found = (grader: string, text: unknown) => pattern(testCase, grader, String(text)).test(answer);
+  const found = (grader: string, text: unknown) => regex(testCase, grader, text).test(answer);
   return [kinds, {
     answer_matches: (v) => list(v).every((p) => found("answer_matches", p)),
     answer_excludes: (v) => !list(v).some((p) => found("answer_excludes", p)),
@@ -71,7 +62,8 @@ export function validate(testCase: Data): void {
       throw new Error(`Case ${testCase.id}: \`${name}\` has nothing to check: give it `
         + (name === "max_calls" ? "a number of calls" : "at least one non-empty string"));
     }
-    if (PATTERNS.includes(name)) for (const text of list(value)) pattern(testCase, name, String(text));
+    if (PATTERNS.includes(name)) for (const text of list(value)) regex(testCase, name, text);
+    if (name.startsWith("files_")) for (const text of list(value)) glob(String(text)); // a class that is no regular expression throws
   }
 }
 

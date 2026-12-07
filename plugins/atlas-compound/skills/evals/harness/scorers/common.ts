@@ -1,22 +1,17 @@
-// What every scorer shares: the shape of a scorer and the numbers each one reports.
-//
-//     score(record, meta, case, context) → { passed: boolean, ...metrics }
-//
-//     record   the parsed trial (answer, calls, usage, cost_usd), as agents.ts parse() returns it
-//     meta     the trial's meta (agent, version, case, rep, secs, status)
-//     case     the case as the cases file states it
-//     context  { workspace: the folder the agents worked on or null, files: the paths left in the trial's working folder }
-//
-// Only `passed` decides. Everything else is reported. To add a scorer: write scorers/<name>.ts with
-// that function and add it to SCORERS in scorers/index.ts. A module may also export:
-//
-//     rank(metrics)     the list a trial-level pair is compared on (default: [passed])
-//     COLUMNS           extra columns of the report's tables: [title, function of a list of metrics]
-//     flags(metrics)    what the report's Flags table says about a trial (default: nothing)
-//     validate(case)    throw for a case this scorer cannot grade (checked when the suite loads)
-//     needs(context)    throw when the run lacks what this scorer needs (checked before the first trial)
+// What every scorer shares: the shape of a scorer (reference/cases.md, "Add a scorer", says what each
+// part does) and the numbers each one reports. Only `passed` decides. Everything else is reported.
 import { type Data } from "../agents.ts";
 import { general, percent } from "../format.ts";
+
+// A grader's pattern as it runs: a JavaScript regular expression, case ignored. One that does not
+// compile names its case and key.
+export function regex(testCase: Data, key: string, text: unknown): RegExp {
+  try {
+    return new RegExp(String(text), "iu");
+  } catch (error) {
+    throw new Error(`Case ${testCase.id}: \`${key}\` holds ${JSON.stringify(text)}, which is no regular expression (${error instanceof Error ? error.message : error})`);
+  }
+}
 
 export type Metrics = Data & { passed: boolean };
 export type Context = { workspace: string | null; files?: string[] };
