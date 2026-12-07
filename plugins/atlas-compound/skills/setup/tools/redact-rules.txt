@@ -1,9 +1,8 @@
 # Credentials in a text, each replaced by [redacted].
 #
 # Read by redact.ts beside this file, which the log hook and every tool use. A pattern is a
-# JavaScript regular expression run with the s and u flags: `.` matches a newline too, \s and \S
-# are ASCII (redact.ts spells them out), (?!.) is the end of the text, and case-insensitive is
-# `flags: i`, with (?-i:...) to turn it off inside.
+# JavaScript regular expression run with the s and u flags: `.` matches a newline too, (?!.) is the
+# end of the text, and case-insensitive is `flags: i`, with (?-i:...) to turn it off inside.
 #
 # One block of `key: value` lines per rule, a blank line between blocks:
 #   rule     the rule's name
@@ -13,13 +12,14 @@
 #   check    mixed: the value mixes letters and digits; opaque: the value reads as encoded data;
 #            after <regex>: only after the first place <regex> matches (the program a flag is for).
 #            The value is the pattern's last group, else the whole match
-#   until    where a match that fills the longest window goes on to (a text longer than 4096
-#            characters is redacted in windows, see redact.ts); without it, the end of its line
+#   until    where a match that fills a whole window goes on to (a text longer than 4096
+#            characters is redacted in windows, see redact.ts); without it, the end of its line,
+#            and for a rule of the net nothing more
 #   net      yes: a rule of the net, which catches token shapes nobody listed, and commit hashes
 #            too. The net comes last; redact(text, false) runs the rules without it
 #
-# Rules run in order, each over the whole window. No rule may go quadratic on a long run of word
-# characters: a name or a scheme is bounded in length, or starts only where its run starts.
+# Rules run in order, each over the whole text or window. No rule may go quadratic on a long run of
+# word characters: a name or a scheme is bounded in length, or starts only where its run starts.
 
 part: MARKED
 pattern: \[redacted\]
