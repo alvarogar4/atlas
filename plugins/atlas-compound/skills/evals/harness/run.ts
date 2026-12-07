@@ -527,6 +527,8 @@ export function counts(out: string, plan: [string, string, string, number][]): D
 
 // Set by SIGINT, SIGTERM or SIGHUP: the run stops at its next step and undoes what it changed.
 let interrupted = false;
+// The hidden paths the last run held and could not put back: they wait for --cleanup.
+let waiting = 0;
 
 export class Interrupted extends Error {}
 
@@ -944,7 +946,9 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 // Hold the results folder `out` for one run: its lock and the signals that stop it. However it ends,
-// the work area goes, then the hidden paths come back; a claimed run that did not end is marked so.
+// the sign-in copies go, then the hidden paths come back, then the work area goes; a path whose place
+// was taken keeps the work area's marker, so a later --cleanup finds the run. A claimed run that did
+// not end is marked so.
 export async function holdRun(out: string, body: (stop: Stop, claimWork: () => string) => Promise<number>): Promise<number> {
   const lock = openSync(join(out, ".lock"), "a");
   if (flock(lock, LOCK_EX | LOCK_NB) !== 0) {
@@ -974,9 +978,11 @@ export async function holdRun(out: string, body: (stop: Stop, claimWork: () => s
     throw error;
   } finally {
     for (const sig of SIGNALS) process.off(sig, onSignal).on(sig, () => {});
-    if (work) erase(work);
+    // As sweep does: the sign-in copies go first, and the marker `out` stays until every hidden path is back.
+    if (work && isDir(work)) for (const item of readdirSync(work)) if (item !== ".lock" && item !== "out") erase(join(work, item));
+    waiting = restoreHidden(out).length;
+    if (work && !waiting) erase(work);
     claimed?.close();
-    restoreHidden(out);
     closeSync(lock);
   }
 }
@@ -1027,7 +1033,11 @@ export async function main(argv: string[]): Promise<number> {
 
 export function runMain(entry: (argv: string[]) => Promise<number>): void {
   entry(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
-    const why = error instanceof Interrupted ? "interrupted; changes outside the results folder were undone" : (error as Error).message;
+    const why = !(error instanceof Interrupted)
+      ? (error as Error).message
+      : waiting
+        ? `interrupted; ${waiting} hidden path${waiting === 1 ? "" : "s"} could not be put back (see above): move away what took their place, then run --cleanup`
+        : "interrupted; changes outside the results folder were undone";
     process.stderr.write(`Run stopped: ${why}\n`);
     process.exit(1);
   });

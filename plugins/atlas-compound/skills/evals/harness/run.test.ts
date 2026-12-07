@@ -597,6 +597,36 @@ describe("the CLI", () => {
     expect(started.stderr().includes("Run stopped: interrupted")).toBe(true);
   }, LONG);
 
+  test("a stopped run whose hidden folder was made again keeps its work area's marker: a later --cleanup puts the tracked file back", async () => {
+    const own = join(tmp, "conflict-ws");
+    const held = join(own, "private/cases.json");
+    mkdirSync(dirname(held), { recursive: true });
+    cpSync(join(FIX, "retrieval-cases.json"), held);
+    git(own, ["init", "-q"]);
+    git(own, ["add", "private"]);
+    const out = join(tmp, "conflict-out");
+    const work = run.workDir(out);
+    const cmd = [...base, "--workspace", own, "--cases", held, "--refs", "main=HEAD", "--agents", "claude", "--only-cases", "c01", "--reps", "1", "--skip-smoke", "--out", out];
+    touch("hang");
+    const started = start(cmd);
+    try {
+      await ready(join(work, "home-main/claude-main-c01-r1/ready"), started);
+      expect(git(own, ["ls-files", "-v"])).toBe("S private/cases.json");
+      mkdirSync(join(own, "private")); // something makes the hidden folder again before the stop
+      started.proc.kill("SIGTERM");
+      expect(await started.done).not.toBe(0);
+    } finally {
+      await end(started);
+      untouch("hang");
+    }
+    expect(await settled(2)).toEqual([]);
+    const told = [started.stderr().includes("RESTORE CONFLICT"), started.stderr().includes("then run --cleanup\n"), existsSync(join(work, "out")), existsSync(join(work, "home-main"))];
+    rmSync(join(own, "private"), { recursive: true });
+    const cleaned = cli(["--cleanup"]);
+    expect([...told, cleaned.status, existsSync(held), git(own, ["ls-files", "-v"]), existsSync(join(out, "hidden.json")), existsSync(work)])
+      .toEqual([true, true, true, false, 0, true, "H private/cases.json", false, false]);
+  }, LONG);
+
   test("a run killed outright is undone by the next start: its files come back, and the sign-in copies go with its work area", async () => {
     mkdirSync(join(tmp, "home/.codex"), { recursive: true });
     writeFileSync(join(tmp, "home/.codex/auth.json"), '{"sample":true}');
