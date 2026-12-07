@@ -38,8 +38,8 @@ function declared(result: unknown): number | null {
 }
 
 // Turn the native result in <out>/raw into manifest.json, derived/ rows and a short report: the arm
-// with the plugin is the version, the one without is `none`. Complete only after exit code 0 with
-// every declared arm run present.
+// with the plugin is the version, the one without is `none`. Complete only after exit code 0, or 1
+// when only the threshold failed, with every declared arm run present.
 export function importResult(out: string, plugin: string, name: string, version: Dict, exitCode: number | null = null, started: string | null = null): Dict {
   const path = join(out, "raw", RESULT);
   if (!existsSync(path)) throw new Error(`No ${RESULT} in ${join(out, "raw")}: the native run wrote no result (exit code ${String(exitCode)})`);
@@ -73,13 +73,15 @@ export function importResult(out: string, plugin: string, name: string, version:
   const used = arms.map(([, v]) => v).filter((v) => trials.some((t) => t.version === v));
   const partial = Boolean(result.partial);
   const broken = trials.filter((t) => t.status !== "ok").length;
+  // Exit code 1 with no arm run in error and a case below the threshold is a full measurement.
+  const belowThreshold = exitCode === 1 && !broken && result.aggregates?.casesPassed < result.aggregates?.casesTotal;
   const problem = partial
     ? result.partialReason || "the native run stopped early"
     : trials.length !== expected
       ? `the result holds ${trials.length} of the ${expected} arm runs it declares`
       : exitCode === null
         ? "imported without the native command's exit code: whether it ran to its end is not known"
-        : exitCode
+        : exitCode && !belowThreshold
           ? `the native command ended with exit code ${exitCode}: a case scored below the threshold, or one did not load or run (the native report says which)`
           : null;
   const done = problem === null;

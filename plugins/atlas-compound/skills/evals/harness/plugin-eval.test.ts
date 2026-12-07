@@ -110,7 +110,7 @@ describe("importing a result", () => {
     expect(existsSync(join(out, "report.md"))).toBe(true);
   });
 
-  test("complete means exit code 0, the shape of a result, and every arm run it declares", () => {
+  test("complete means exit code 0 (or 1 with a case below the threshold), the shape of a result, and every arm run it declares", () => {
     const out = join(tmp, "native-shapes");
     mkdirSync(join(out, "raw"), { recursive: true });
     const result = loadJson(RECORDED);
@@ -149,7 +149,7 @@ describe("the CLI", () => {
   });
 
   test("every way out of the native command leaves its files redacted", async () => {
-    // A case below the threshold, a command that wrote no result, and a copy of the plugin that changed.
+    // Exit 1 with no case below the threshold, a command that wrote no result, and a copy of the plugin that changed.
     for (const [name, extra, rc] of [
       ["native-low", { FAKE_EXIT: "1" }, 1],
       ["native-absent", { FAKE_EXIT: "1", FIXTURE: join(tmp, "missing.json") }, 1],
@@ -182,6 +182,24 @@ describe("the CLI", () => {
     expect([group > 0, left]).toEqual([true, []]);
     expect([loadJson(join(out, "manifest.json")).status, "report.html" in published(out), holding(out), existsSync(workDir(out))]).toEqual(["interrupted", true, [], false]);
   }, 60_000);
+
+  test("a native exit 1 from cases below the threshold, every arm run done, is complete and labeled; the wrapper still exits 1", () => {
+    // Six cases the version loses: it fails each one, the arm without the plugin passes.
+    const result = loadJson(RECORDED);
+    const [failing, passing] = [result.cases[1].arms.without[0], result.cases[1].arms.with[0]];
+    const lost = (i: number) => ({ ...result.cases[1], name: `lost-${i}`, aggregates: { score: 0, passRate: 0, scoreWithout: 1, passRateWithout: 1, delta: -1 },
+      arms: { with: [{ ...failing }], without: [{ ...passing }] } });
+    const worse = { ...result, aggregates: { ...result.aggregates, casesTotal: 6, casesPassed: 0 }, cases: [1, 2, 3, 4, 5, 6].map(lost) };
+    const errored = structuredClone(worse);
+    errored.cases[0].arms.with[0].error = "the case timed out";
+    for (const [name, data, status, label] of [["native-worse", worse, "complete", "Worse"], ["native-errored", errored, "failed", "No evidence"]] as [string, unknown, string, string][]) {
+      const fixture = join(tmp, `${name}.json`);
+      writeJson(fixture, data);
+      const done = cli(cmd(join(tmp, name)), { FAKE_EXIT: "1", FIXTURE: fixture });
+      const manifest = loadJson(join(tmp, name, "manifest.json"));
+      expect([name, done.status, manifest.status, manifest.complete, manifest.native.exit_code, manifest.verdicts[0].label]).toEqual([name, 1, status, status === "complete", 1, label]);
+    }
+  });
 
   test("a refused command stops before anything is touched", () => {
     const out = join(tmp, "native-cli");
