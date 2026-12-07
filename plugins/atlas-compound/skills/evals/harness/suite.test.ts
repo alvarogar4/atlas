@@ -147,4 +147,17 @@ describe("the retrieval scorer", () => {
     expect(() => retrieval.score(rec(""), { secs: 1 }, { id: "x", expect: { must_find: ["a"] } }, { workspace: null })).toThrow("--workspace");
     expect(() => retrieval.score(rec(""), { secs: 1 }, { id: "x", expect: {} }, { workspace: WORKSPACE })).toThrow("Empty must_find");
   });
+
+  const read = (path: string, more: Partial<Call> = {}) => call("Read", JSON.stringify({ file_path: `${WORKSPACE}/${path}` }), more);
+  const scored = (record: Data, expect: Data) => retrieval.score(record, { secs: 1 }, { id: "x", expect }, { workspace: WORKSPACE });
+
+  test("a note's path matches that note whole, and a path that ends with / any note below it", () => {
+    const m = scored(rec("Per notes/policy-old.md, refunds take a week.", [read("notes/policy-old.md")]),
+      { must_find: ["notes/policy"], superseded: ["notes/policy-old"] });
+    expect([m.found, m.surfaced, m.superseded_only, m.passed]).toEqual([0, 0, true, false]);
+    expect([["notes/policy", "notes/policy-old"], ["notes/policy", "notes/policy/a"], ["notes/policy", "notes/policy.v2"], ["policy", "old-policy"]]
+      .map(([path, text]) => retrieval.matches(path, text))).toEqual([false, false, false, false]);
+    expect(["see notes/policy.", "notes/policy:3:", "qmd://n/notes/policy", "[p](notes/policy)"].map((text) => retrieval.matches("notes/policy", text)))
+      .toEqual([true, true, true, true]);
+  });
 });

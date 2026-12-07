@@ -12,9 +12,12 @@ export function normalize(text: string, workspace: string): string {
   return text.replaceAll(workspace.replace(/\/+$/, "") + "/", "").replace(/\.md(?![\p{L}\p{N}_])/gu, "");
 }
 
+// A path that ends with `/` takes any note below that folder; any other path takes that note whole
+// (`notes/policy` is not in `notes/policy-old`).
 export function matches(path: string, text: string): boolean {
-  if (path.endsWith("/")) return new RegExp(path.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&") + String.raw`[^\s/)"'\]}]`).test(text);
-  return text.includes(path);
+  const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (path.endsWith("/")) return new RegExp(escaped + String.raw`[^\s/)"'\]}]`).test(text);
+  return new RegExp(String.raw`(?<![\p{L}\p{N}_.-])` + escaped + String.raw`(?![\p{L}\p{N}_/-]|\.[\p{L}\p{N}_])`, "u").test(text);
 }
 
 // The notes a read opens, from its arguments: quoted paths, and a shell's explicit cd.
