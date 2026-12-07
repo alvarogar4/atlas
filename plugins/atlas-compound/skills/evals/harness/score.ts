@@ -85,9 +85,7 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
     if (!testCase) throw new Error(`${name}.meta.json names a case that is not in the cases file: ${meta.case}`);
     const proof = evidence(base);
     if (proof === null) {
-      // Marked ok, but the stream shows no finished session or the file listing is gone: nothing to
-      // grade. A missing listing is not an empty folder. The row is shown, never counted as a
-      // result: `synthetic` keeps it out of completion.
+      // Marked ok, but no finished session or no file listing: shown, never counted as a result.
       failed.push({ ...meta, status: "error", reason: "evidence", synthetic: true });
       continue;
     }
@@ -134,10 +132,8 @@ export function wilson(k: number, n: number, z = Z95): [number, number] {
   return [Math.max(0, (center - half) / (1 + (z * z) / n)), Math.min(1, (center + half) / (1 + (z * z) / n))];
 }
 
-// {case: {version: the share of its scored repeats that passed}}. Repeats of one case are not
-// independent, so the case is the unit of evidence, never the repeat. With `pair`, only the repeats
-// that have a result on both versions count: a repeat that failed to run on one side says nothing
-// about the other.
+// {case: {version: the share of its scored repeats that passed}}: the case is the unit of evidence.
+// With `pair`, only the repeats that have a result on both versions count.
 export function caseShares(rows: Data[], agent: string, pair?: readonly [string, string] | null): Shares {
   const seen: Record<string, Record<string, Map<unknown, boolean>>> = {};
   for (const r of rows) if (r.agent === agent) ((seen[r.case] ??= {})[r.version] ??= new Map()).set(r.rep, Boolean(r.metrics.passed));
@@ -390,12 +386,8 @@ export function judgePrompt(pair: Data[], testCase: Data, manifest: Data): strin
     + '(each "A", "B" or "tie"), answer_scores ({"A":0-10,"B":0-10}) and reason (<=60 words).\n' + data;
 }
 
-// One judge, with nothing but the evidence in its prompt: Codex keeps no session, may only read, and
-// loads no config, rule or instruction file (its home holds the sign-in alone); Claude Code runs in
-// safe mode (no CLAUDE.md, skill, plugin, hook, MCP server, custom agent or output style; the sign-in
-// works as usual), gets no tool and keeps no session. Both run with agents.ts judgeEnv, so no gateway
-// or provider variable of yours sends the evidence elsewhere, and neither gets the other provider's
-// credentials.
+// One judge, with nothing but the evidence in its prompt: Codex read-only, with no session, config or
+// rule file; Claude Code in safe mode, with no tool and no session. Both run with judgeEnv (agents.ts).
 export function judgeCommand(judge: string, prompt: string, output: string, settings: string): string[] {
   if (judge === "codex") {
     return ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", output, prompt];
@@ -461,10 +453,8 @@ function unmasked(vote: any, marks: Record<string, string>): Data {
   };
 }
 
-// Optional and advisory: two blind judges per matched pair of the cases given (shared()), and no
-// other: a private case is never sent. They never change a label. The Codex judge signs in from a
-// copy of the credentials in a home of its own, in the work area, deleted when the scoring ends or is
-// found interrupted.
+// Optional and advisory: two blind judges per matched pair of the shared cases, never a private one.
+// The Codex judge signs in from a copy of the credentials in the work area, deleted at the end.
 async function judges(out: string, manifest: Data, cases: Map<string, Data>, rows: Data[]): Promise<string[]> {
   const harness = await import("./run.ts");
   const summary: unknown[][] = [];
@@ -579,11 +569,9 @@ function derived(out: string, manifest: Data, spec: Suite, rows: Data[], failed:
 export const SUMMARY = "atlas-compound-eval-summary/1";
 const VERSION_KEYS = ["kind", "ref", "id", "plugin_version", "dirty"]; // never a path, nor a commit: the scrub reads a commit as an id
 
-// [case id → the name the summary gives it, suite, run id]. A case keeps its id only when the cases
-// file marks it `"private": false`; any other is `#<its place in the file>` (no id has a `#`), never a
-// hash, which a short id's guess would match. The suite keeps its name only when every case of the
-// file is marked so; any other is `private`, and the run id is the run's public_id, never its
-// folder's name.
+// [case id → the name the summary gives it, suite, run id]. A case keeps its id only when marked
+// `"private": false`, any other is `#<its place in the file>`. The suite and the run id keep their
+// names only when every case is so marked; otherwise they are `private` and the run's public_id.
 function publicNames(manifest: Data, spec: Suite): [Map<string, string>, unknown, string] {
   const sharedIds = new Set(spec.cases.filter((c: Data) => c.private === false).map((c: Data) => c.id));
   const caseNames = new Map<string, string>(spec.cases.map((c: Data, i: number) => [c.id, sharedIds.has(c.id) ? c.id : `#${i + 1}`]));
@@ -591,11 +579,9 @@ function publicNames(manifest: Data, spec: Suite): [Map<string, string>, unknown
   return [caseNames, "private", manifest.public_id || publicId(manifest.started)];
 }
 
-// The run as a repository may keep it: names, pass rates, scores and cost, and each agent's verdict
-// with the gates of that agent's own trials (`gates` is the primary agent's). Never a transcript, an
-// answer, a case's text, a path, a commit or the machine tag, and the id of a case or the name of a
-// suite only when the cases file says they are not private (publicNames). Every agent and version the
-// run planned has its totals, also one whose trials all failed.
+// The run as a repository may keep it: names, pass rates, scores, cost, verdicts and gates. Never a
+// transcript, an answer, a case's text, a path, a commit or the machine tag. Every agent and version
+// the run planned has its totals, also one whose trials all failed.
 export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Data {
   const module = get(spec.scorer);
   const [caseNames, suite, runId] = publicNames(manifest, spec);
@@ -675,12 +661,10 @@ function errorText(error: unknown): [string, string] {
   return error instanceof Error ? [error.constructor.name, error.message] : [typeof error, String(error)];
 }
 
-// Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the configured
-// checkout, after the feedback tool's scrub, which checks issue text the same way, and the redaction
-// rules on every string and on the file name: a blocked hit, or a check that cannot run, writes
-// nothing. Never committed or pushed: the user commits the file with the change. Returns [the
-// report's line, the manifest's value], or null for a plugin no configured checkout lists. Nothing
-// here may stop the report: any failure is a NOT WRITTEN line, and the line holds no blocked text.
+// Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the checkout, after
+// the feedback scrub and the redaction rules pass every string and the file name; a hit, or a check
+// that cannot run, writes nothing. Returns [the report's line, the manifest's value], or null.
+// Nothing here stops the report: a failure is a NOT WRITTEN line that quotes no blocked text.
 async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Promise<[string, string] | null> {
   let target: string;
   let shown: string;
@@ -797,15 +781,12 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
     // Nothing to compare: the one version's gates still say whether its trials can be believed.
     checks.set(manifest.baseline, gates(manifest, rows, failed, manifest.primary, [manifest.baseline], casesSha));
   }
-  // What a reader of the derived files checks them against: a complete run has a row of trials.jsonl
-  // for every trial of `plan`, and each file has the rows counted here.
   const written = derived(out, manifest, spec, rows, failed, comparisons);
   const lines = report(manifest, spec, rows, failed, smoke, comparisons);
   if (options.judge) lines.push(...(await judges(out, manifest, shared(spec), rows)));
   const standing = [...rows, ...failed].filter((m) => !m.synthetic);
   const have = new Set(standing.map((m) => keyOf([m.agent, m.version, m.case, m.rep])));
-  // Complete means every planned trial has a result and the run itself recorded its end-of-run
-  // verification. Scoring a run that was cut before that never promotes it.
+  // Complete: every planned trial has a result and the run reached its end-of-run check.
   const done = ended(manifest) && planned(manifest).every((k) => have.has(keyOf(k)));
   const status = done ? "complete" : ["running", "interrupted"].includes(manifest.status) ? manifest.status : "failed";
   // Counted from the results that stand, never from what the run once recorded.
