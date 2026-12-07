@@ -1032,7 +1032,44 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
 }
 
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-const ignore = () => {};
+
+// Hold the results folder `out` for one run: its lock, and the signals that stop the run. `body`
+// gets the stop and claims the work area when it is ready to. However it ends, the work area goes
+// first (the sign-in copies with it), then the hidden paths come back; a run that claimed its work
+// area and did not reach its end is marked interrupted or failed. From the cleanup on, a signal
+// changes nothing.
+export async function holdRun(out: string, body: (stop: Stop, claimWork: () => string) => Promise<number>): Promise<number> {
+  const lock = openSync(join(out, ".lock"), "a");
+  const stop = new Stop();
+  const onSignal = () => {
+    interrupted = true;
+    stop.set();
+  };
+  let work: string | undefined;
+  let claimed: Held | undefined;
+  try {
+    if (flock(lock, LOCK_EX | LOCK_NB) !== 0) throw new Error(`another run is using ${out}`);
+    for (const sig of SIGNALS) process.on(sig, onSignal);
+    return await body(stop, () => {
+      work = workDir(out);
+      claimed = claim(work, out);
+      return work;
+    });
+  } catch (error) {
+    if (work && (error instanceof Interrupted || interrupted)) {
+      markStopped(out, "interrupted");
+      throw new Interrupted("interrupted");
+    }
+    if (work) markStopped(out, "failed", { error: `${(error as Error).name}: ${(error as Error).message}` });
+    throw error;
+  } finally {
+    for (const sig of SIGNALS) process.off(sig, onSignal).on(sig, () => {});
+    if (work) erase(work);
+    claimed?.close();
+    restoreHidden(out);
+    closeSync(lock);
+  }
+}
 
 export async function main(argv: string[]): Promise<number> {
   const args = argumentsOf(argv);
@@ -1062,52 +1099,19 @@ export async function main(argv: string[]): Promise<number> {
   args.out = out;
   chmodSync(out, 0o700);
   logTo(join(out, "progress.log"));
-  const lock = openSync(join(out, ".lock"), "a");
   try {
-    if (flock(lock, LOCK_EX | LOCK_NB) !== 0) throw new Error(`another run is using ${out}`);
-    const stop = new Stop();
-    const onSignal = () => {
-      interrupted = true;
-      stop.set();
-    };
-    for (const sig of SIGNALS) process.on(sig, onSignal);
-    let work: string | undefined;
-    let claimed: Held | undefined;
-    try {
-      if (restoreHidden(out).length) return 1; // this folder's own earlier run, if it was killed
-      markStopped(out, "interrupted");
+    return await holdRun(out, async (stop, claimWork) => {
+      if (restoreHidden(args.out).length) return 1; // this folder's own earlier run, if it was killed
+      markStopped(args.out, "interrupted");
       if (args.cleanup) return 0;
-      work = workDir(out);
-      claimed = claim(work, out);
-      try {
-        if (!plannedBefore) {
-          args.casesGiven = findCases(args.casesArg);
-          planRun(args, out);
-        }
-        return await execute(args, work, stop);
-      } catch (error) {
-        if (error instanceof Interrupted || interrupted) {
-          markStopped(out, "interrupted");
-          throw new Interrupted("interrupted");
-        }
-        markStopped(out, "failed", { error: `${(error as Error).name}: ${(error as Error).message}` });
-        throw error;
+      const work = claimWork();
+      if (!plannedBefore) {
+        args.casesGiven = findCases(args.casesArg);
+        planRun(args, args.out);
       }
-    } finally {
-      // From here a signal changes nothing: the cleanup runs to its end. The sign-in copies go first,
-      // with the work area; then the hidden paths come back.
-      for (const sig of SIGNALS) {
-        process.off(sig, onSignal);
-        process.on(sig, ignore);
-      }
-      if (work) {
-        erase(work);
-        claimed?.close();
-      }
-      restoreHidden(out);
-    }
+      return execute(args, work, stop);
+    });
   } finally {
-    closeSync(lock);
     logTo(undefined);
   }
 }

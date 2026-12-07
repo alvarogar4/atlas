@@ -6,15 +6,14 @@
 //
 // The report is never published: the command always runs with --no-publish. The native command
 // writes into the run's work area; what it wrote reaches the results folder with credentials redacted.
-import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { catalog, expandUser, machine, pluginSource, realpathLoose } from "../../setup/tools/config.ts";
-import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import { agentEnv, HARNESS, loadJson, now, redactFile, writeJsonl, writeText } from "./agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
-import { claim, defaultOut, erase, type Held, LOG, markStopped, measuredCheckout, sweep, update, workDir } from "./run.ts";
+import { defaultOut, holdRun, Interrupted, LOG, markStopped, measuredCheckout, sweep, update } from "./run.ts";
 import { caseShares, compareCases, describe, label, table } from "./score.ts";
 import * as vs from "./versions.ts";
 
@@ -34,65 +33,36 @@ export function command(folder: string, raw: string, maxCost: number, extra: str
       throw new Error(`${flag.split("=")[0]} is set by this wrapper: results stay in the results folder, unpublished, under the wrapper's own cost ceiling`);
   }
   if (!(typeof maxCost === "number" && Number.isFinite(maxCost) && maxCost > 0)) throw new Error("--max-cost-usd takes a positive, finite number of dollars");
-  return [
-    "claude",
-    "plugin",
-    "eval",
-    folder,
-    "--no-publish",
-    "--output-dir",
-    raw,
-    "--json",
-    join(raw, "result.json"),
-    "--max-cost-usd",
-    String(maxCost),
-    ...(trust ? ["--trust-plugin"] : []),
-    ...extra,
-  ];
+  return ["claude", "plugin", "eval", folder, "--no-publish", "--output-dir", raw, "--json", join(raw, "result.json"), "--max-cost-usd", String(maxCost),
+    ...(trust ? ["--trust-plugin"] : []), ...extra];
 }
 
 const isDict = (value: unknown): value is Dict => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-// Whether one arm run says how it ended: passed or not, or the error that stopped it.
-function outcome(run: unknown): boolean {
-  return isDict(run) && (typeof run.passed === "boolean" || Boolean(run.error && typeof run.error === "string"));
-}
-
 // How many arm runs a native result says it holds (cases x arms x repeats), or null when it does not
-// have the shape of a result.
+// have the shape of a result: cases with a name, repeats and arms whose runs say how they ended.
 export function declared(result: unknown): number | null {
-  const [cases, suite] = isDict(result) ? [result.cases, result.suite] : [undefined, undefined];
-  if (!Array.isArray(cases) || !cases.length || !isDict(suite)) return null;
-  const arms = suite.ablation === "with-without" ? 2 : 1;
-  let total = 0;
-  for (const c of cases) {
-    const runs = isDict(c) ? c.runsPerCase : undefined;
-    if (
-      !(Number.isInteger(runs) && runs > 0 && typeof c.name === "string" && isDict(c.arms) && Object.values(c.arms).every((v) => Array.isArray(v) && v.every(outcome)))
-    )
-      return null;
-    total += runs * arms;
-  }
-  return total;
+  const ended = (run: unknown) => isDict(run) && (typeof run.passed === "boolean" || (typeof run.error === "string" && Boolean(run.error)));
+  if (!isDict(result) || !Array.isArray(result.cases) || !result.cases.length || !isDict(result.suite)) return null;
+  const sound = result.cases.every((c) => isDict(c) && Number.isInteger(c.runsPerCase) && c.runsPerCase > 0 && typeof c.name === "string"
+    && isDict(c.arms) && Object.values(c.arms).every((v) => Array.isArray(v) && v.every(ended)));
+  return sound ? result.cases.reduce((n: number, c: Dict) => n + c.runsPerCase * (result.suite.ablation === "with-without" ? 2 : 1), 0) : null;
 }
 
 // Why a result's runs do not match what it declares, or null: unique case names, the arms of the
 // ablation and no other, the declared repeats in each, and as many cases as its aggregate counts.
 export function mismatch(result: Dict): string | null {
   const cases: Dict[] = result.cases;
-  const arms = result.suite.ablation === "with-without" ? ["with", "without"] : ["with"];
-  const names = cases.map((c) => c.name);
-  if (new Set(names).size !== names.length) return "two cases with one name";
+  const arms = result.suite.ablation === "with-without" ? "with,without" : "with";
+  if (new Set(cases.map((c) => c.name)).size !== cases.length) return "two cases with one name";
   for (const c of cases) {
-    const have = Object.keys(c.arms).sort();
-    if (have.length !== arms.length || !arms.every((arm) => have.includes(arm)))
-      return `case ${c.name} has the arms ${have.join(", ") || "none"}, not ${[...arms].sort().join(", ")}`;
-    const short = arms.filter((arm) => c.arms[arm].length !== c.runsPerCase);
-    if (short.length) return `case ${c.name} declares ${c.runsPerCase} runs and arm ${short[0]} holds ${c.arms[short[0]].length}`;
+    const have = Object.keys(c.arms).sort().join(",");
+    if (have !== arms) return `case ${c.name} has the arms ${have || "none"}, not ${arms}`;
+    const short = arms.split(",").find((arm) => c.arms[arm].length !== c.runsPerCase);
+    if (short) return `case ${c.name} declares ${c.runsPerCase} runs and arm ${short} holds ${c.arms[short].length}`;
   }
-  const total = (result.aggregates ?? {}).casesTotal;
-  if (total !== cases.length) return `the aggregate counts ${String(total)} cases and the result holds ${cases.length}`;
-  return null;
+  const total = result.aggregates?.casesTotal;
+  return total === cases.length ? null : `the aggregate counts ${total} cases and the result holds ${cases.length}`;
 }
 
 // Turn the native result in <out>/raw into manifest.json, derived/ rows and a short report. The arm
@@ -109,33 +79,18 @@ export function importResult(out: string, plugin: string, name: string, version:
   if (!source.some((p) => p.name === plugin))
     throw new Error(`The result in ${path} is for ${source.map((p) => String(p.name)).join(", ") || "no plugin"}, not for ${plugin}`);
   const head = { run_id: basename(out), machine: machine(), plugin, suite: SUITE };
-  const arms: [string, string][] = [
-    ["with", name],
-    ["without", "none"],
-  ];
+  const arms: [string, string][] = [["with", name], ["without", "none"]];
   const trials: Dict[] = [];
   const rows: Dict[] = [];
-  const cases: Dict[] = result.cases ?? [];
+  const cases: Dict[] = result.cases;
   for (const c of cases) {
     for (const [arm, versionName] of arms) {
-      ((c.arms ?? {})[arm] ?? []).forEach((one: Dict, i: number) => {
-        const graders = new Map<string, boolean>();
-        for (const g of one.graders ?? []) if (g.scored ?? true) graders.set(g.name, Boolean(g.passed));
+      (c.arms[arm] ?? []).forEach((one: Dict, i: number) => {
+        const graders = new Map<string, boolean>((one.graders ?? []).filter((g: Dict) => g.scored ?? true).map((g: Dict) => [g.name, Boolean(g.passed)]));
         const status = one.error ? "error" : "ok";
         const row: Dict = {
-          ...head,
-          agent: "claude",
-          version: versionName,
-          case: c.name,
-          kind: null,
-          split: null,
-          rep: i + 1,
-          status,
-          secs: one.durationSeconds ?? null,
-          passed: status === "ok" ? Boolean(one.passed) : null,
-          score: one.score ?? null,
-          turns: one.turns ?? null,
-          cost_usd: one.costUsd ?? null,
+          ...head, agent: "claude", version: versionName, case: c.name, kind: null, split: null, rep: i + 1, status, secs: one.durationSeconds ?? null,
+          passed: status === "ok" ? Boolean(one.passed) : null, score: one.score ?? null, turns: one.turns ?? null, cost_usd: one.costUsd ?? null,
           failed: [...graders].filter(([, ok]) => !ok).map(([g]) => g).sort(),
         };
         for (const [g, ok] of graders) row[`graders_${String(g).replace(/[^\p{L}\p{N}_]/gu, "_")}`] = ok;
@@ -163,17 +118,9 @@ export function importResult(out: string, plugin: string, name: string, version:
     const [labelled, reason] = label(cmp, done && !broken);
     verdicts = [{ agent: "claude", baseline: "none", version: name, label: labelled, reason, wins: cmp.wins, losses: cmp.losses, ties: cmp.ties, p: cmp.p, flips: cmp.flips }];
   }
-  const pairs = Object.entries((cmp?.outcomes ?? {}) as Dict).map(([c, result_]) => ({
-    ...head,
-    level: "case",
-    agent: "claude",
-    case: c,
-    rep: null,
-    a: "none",
-    b: name,
-    winner: ({ win: name, loss: "none" } as Dict)[result_] ?? "tie",
-    a_share: shares[c].none,
-    b_share: shares[c][name],
+  const pairs = Object.entries((cmp?.outcomes ?? {}) as Dict).map(([c, outcome]) => ({
+    ...head, level: "case", agent: "claude", case: c, rep: null, a: "none", b: name, winner: ({ win: name, loss: "none" } as Dict)[outcome] ?? "tie",
+    a_share: shares[c].none, b_share: shares[c][name],
   }));
   mkdirSync(join(out, "derived"), { recursive: true });
   writeJsonl(join(out, "derived", "trials.jsonl"), trials);
@@ -184,43 +131,18 @@ export function importResult(out: string, plugin: string, name: string, version:
   for (const t of trials) counts[t.status] = (counts[t.status] ?? 0) + 1;
   const suite: Dict = result.suite ?? {};
   const manifest = update(out, {
-    ...head,
-    scorer: SUITE,
-    harness: HARNESS,
-    status: done ? "complete" : "failed",
-    complete: done,
-    started: started || (result.startedAt ?? null),
-    ended: now(),
-    error: problem,
-    versions: Object.fromEntries(used.map((v) => [v, v === name ? { ...vs.recorded(version) } : { kind: "none", commit: null, tree_sha256: null }])),
-    baseline: used.includes("none") ? "none" : name,
-    primary: "claude",
-    agents: { claude: { cli: result.claudeVersion ?? null, model: models.join(", ") || "default" } },
-    reps: Math.max(0, ...cases.map((c) => c.runsPerCase || 1)),
-    cases: cases.length,
-    case_ids: cases.map((c) => c.name),
-    counts,
-    derived_rows: { trials: trials.length, pairs: pairs.length },
-    verdicts,
+    ...head, scorer: SUITE, harness: HARNESS, status: done ? "complete" : "failed", complete: done, started: started || (result.startedAt ?? null),
+    ended: now(), error: problem, baseline: used.includes("none") ? "none" : name, primary: "claude",
+    versions: Object.fromEntries(used.map((v) => [v, v === name ? vs.recorded(version) : { kind: "none", commit: null, tree_sha256: null }])),
+    agents: { claude: { cli: result.claudeVersion ?? null, model: models.join(", ") || "default" } }, reps: Math.max(0, ...cases.map((c) => c.runsPerCase || 1)),
+    cases: cases.length, case_ids: cases.map((c) => c.name), counts, derived_rows: { trials: trials.length, pairs: pairs.length }, verdicts,
     native: {
-      exit_code: exitCode,
-      declared_runs: expected,
-      plugins: source,
-      root: suite.root ?? null,
-      partial,
-      partialReason: result.partialReason ?? null,
-      schemaVersion: result.schemaVersion ?? null,
-      costUsd: result.costUsd ?? null,
-      durationSeconds: result.durationSeconds ?? null,
-      threshold: suite.threshold ?? null,
-      ablation: suite.ablation ?? null,
-      ...totals,
+      exit_code: exitCode, declared_runs: expected, plugins: source, root: suite.root ?? null, partial, partialReason: result.partialReason ?? null,
+      schemaVersion: result.schemaVersion ?? null, costUsd: result.costUsd ?? null, durationSeconds: result.durationSeconds ?? null,
+      threshold: suite.threshold ?? null, ablation: suite.ablation ?? null, ...totals,
     },
   });
-  const passedOf = (c: Dict, arm: string) => {
-    const runs: Dict[] = (c.arms ?? {})[arm] ?? [];
-    return `${runs.filter((r) => Boolean(r.passed)).length} of ${runs.length}`;
-  };
+  const passedOf = (c: Dict, arm: string) => `${(c.arms[arm] ?? []).filter((r: Dict) => r.passed).length} of ${(c.arms[arm] ?? []).length}`;
   const lines = [
     `# Eval report: ${plugin}, claude plugin eval`,
     "",
@@ -251,22 +173,8 @@ export function importResult(out: string, plugin: string, name: string, version:
 }
 
 // Every regular file below `folder`, as paths relative to it.
-function filesBelow(folder: string, rel = ""): string[] {
-  const found: string[] = [];
-  let names: string[];
-  try {
-    names = readdirSync(join(folder, rel)).sort();
-  } catch {
-    return found;
-  }
-  for (const name of names) {
-    const path = rel ? `${rel}/${name}` : name;
-    const kind = lstatSync(join(folder, path));
-    if (kind.isDirectory()) found.push(...filesBelow(folder, path));
-    else if (kind.isFile()) found.push(path);
-  }
-  return found;
-}
+const filesBelow = (folder: string): string[] =>
+  existsSync(folder) ? (readdirSync(folder, { recursive: true }) as string[]).filter((rel) => lstatSync(join(folder, rel)).isFile()).sort() : [];
 
 // The name a file is published under: every name in its path with credentials redacted.
 const published = (rel: string) => rel.split("/").map((name) => redact(name, false) || MARK).join("/");
@@ -321,10 +229,6 @@ export function argumentsOf(argv: string[]): Dict {
   return { plugin: a.plugin, version: a.version, repo: a.repo, out: a.out, maxCostUsd: a.max_cost_usd, trustPlugin: a.trust_plugin, importOnly: a.import_only, extra: a.rest };
 }
 
-let interrupted = false;
-
-class Interrupted extends Error {}
-
 async function execute(args: Dict, work: string, stop: Stop): Promise<number> {
   let source = pluginSource(args.plugin);
   if (args.repo) {
@@ -360,7 +264,7 @@ async function execute(args: Dict, work: string, stop: Stop): Promise<number> {
     } finally {
       publish(staged, raw);
     }
-    if (interrupted) throw new Interrupted("interrupted");
+    if (stop.isSet) throw new Interrupted("interrupted");
     if (vs.treeDigest(version.folder) !== version.tree_sha256) throw new Error(`The copy of the plugin changed during the run: ${version.folder}`);
   } else redactInPlace(raw);
   const manifest = importResult(args.out, args.plugin, name, version, exitCode, started);
@@ -383,9 +287,6 @@ function unused(out: string, importOnly: boolean): void {
     throw new Error(`${join(out, "raw")} already holds a native result: every run gets a results folder of its own (leave --out out, or name a new folder)`);
 }
 
-const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-const ignore = () => {};
-
 export async function main(argv: string[]): Promise<number> {
   const args = argumentsOf(argv);
   process.umask(0o077);
@@ -398,45 +299,11 @@ export async function main(argv: string[]): Promise<number> {
   } else out = defaultOut(args.plugin, SUITE, null, measuredCheckout(args.plugin, args.repo));
   args.out = out;
   chmodSync(out, 0o700);
-  const lock = openSync(join(out, ".lock"), "a");
-  try {
-    if (flock(lock, LOCK_EX | LOCK_NB) !== 0) throw new Error(`another run is using ${out}`);
+  return holdRun(out, async (stop, claimWork) => {
     unused(out, args.importOnly); // again, with the folder to itself: another run may have filled it meanwhile
-    const stop = new Stop();
-    const onSignal = () => {
-      interrupted = true;
-      stop.set();
-    };
-    for (const sig of SIGNALS) process.on(sig, onSignal);
-    let work: string | undefined;
-    let claimed: Held | undefined;
-    try {
-      markStopped(out, "interrupted");
-      work = workDir(out);
-      claimed = claim(work, out);
-      try {
-        return await execute(args, work, stop);
-      } catch (error) {
-        if (error instanceof Interrupted || interrupted) {
-          markStopped(out, "interrupted");
-          throw new Interrupted("interrupted");
-        }
-        markStopped(out, "failed", { error: `${(error as Error).name}: ${(error as Error).message}` });
-        throw error;
-      }
-    } finally {
-      for (const sig of SIGNALS) {
-        process.off(sig, onSignal);
-        process.on(sig, ignore);
-      }
-      if (work) {
-        erase(work);
-        claimed?.close();
-      }
-    }
-  } finally {
-    closeSync(lock);
-  }
+    markStopped(out, "interrupted");
+    return execute(args, claimWork(), stop);
+  });
 }
 
 if (import.meta.main) {

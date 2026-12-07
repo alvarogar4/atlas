@@ -5,20 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  cpSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import * as run from "./run.ts";
@@ -304,10 +291,7 @@ describe("homes and configs", () => {
     const skill = join(version.folder, "skills/tally/SKILL.md");
     writeFileSync(skill, "---\nname: tally\n---\n# tally\n");
     const marked: Record<string, any> = {
-      versions: new Map([
-        ["new", version],
-        ["zero", { kind: "none", folder: null }],
-      ]),
+      versions: new Map([["new", version], ["zero", { kind: "none", folder: null }]]),
       smokeSkill: "tally",
       digests: { new: vs.treeDigest(version.folder), zero: null },
       skillDigests: { new: { tally: vs.treeDigest(dirname(skill)) }, zero: {} },
@@ -817,10 +801,7 @@ describe("the CLI", () => {
     untouch("alter");
     const altered = join(tmp, "agy-altered/raw/runs");
     const markers = readdirSync(altered).filter((n) => n.endsWith(".meta.json")).map((n) => loadJson(join(altered, n)));
-    expect(markers.map((m) => [m.version, m.status, m.reason ?? null, m.tree_ok]).sort()).toEqual([
-      ["new", "error", "changed", false],
-      ["none", "ok", null, true],
-    ]);
+    expect(markers.map((m) => [m.version, m.status, m.reason ?? null, m.tree_ok]).sort()).toEqual([["new", "error", "changed", false], ["none", "ok", null, true]]);
     expect(done.stderr.includes("the copy of the version the trial was handed changed during the trial")).toBe(true);
   }, LONG);
 
@@ -1035,10 +1016,7 @@ describe("the CLI", () => {
 
   test("versions run in the order given, a name like a number included: the smoke skill comes from the first", () => {
     const folders = { base: join(tmp, "order-base"), 2: join(tmp, "order-two") };
-    for (const [folder, skills] of [
-      [folders.base, ["common"]],
-      [folders[2], ["added", "common"]],
-    ] as [string, string[]][]) {
+    for (const [folder, skills] of [[folders.base, ["common"]], [folders[2], ["added", "common"]]] as [string, string[]][]) {
       mkdirSync(join(folder, ".claude-plugin"), { recursive: true });
       writeFileSync(join(folder, ".claude-plugin/plugin.json"), '{"name": "pier-notes"}');
       for (const skill of skills) {
