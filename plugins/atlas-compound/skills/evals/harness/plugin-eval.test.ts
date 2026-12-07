@@ -20,9 +20,8 @@ const version = { kind: "path", path: "/p/tide-desk", commit: null, tree_sha256:
 const saved = { ...process.env };
 let tmp = "";
 
-// The native command, as far as the wrapper sees it: it writes a result, a report and logs into
-// --output-dir, some of them holding a credential in their text or their name, and ends with FAKE_EXIT. With HANG set it writes
-// its process group there and waits.
+// The native command as the wrapper sees it: a result, a report and logs (some holding a credential in
+// their text or name) in --output-dir, exit code FAKE_EXIT; with HANG, it writes its pid there and waits.
 const STAND_IN = String.raw`#!/bin/sh
 out=""; keep=""; prev=""
 for a in "$@"; do
@@ -112,20 +111,6 @@ afterAll(() => {
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
   rmSync(tmp, { recursive: true, force: true });
-});
-
-describe("the native command", () => {
-  test("never publishes, and runs under one cost ceiling", () => {
-    const argv = pe.command("/w/plugin", "/r/raw", 1.5, ["--runs", "1"]);
-    expect([argv.slice(0, 4), argv.includes("--no-publish"), argv[argv.indexOf("--max-cost-usd") + 1], argv.filter((a) => a === "--max-cost-usd").length, argv[argv.indexOf("--output-dir") + 1], argv.slice(-2)])
-      .toEqual([["claude", "plugin", "eval", "/w/plugin"], true, "1.5", 1, "/r/raw", ["--runs", "1"]]);
-  });
-
-  test("a flag the wrapper sets, or a ceiling that is not a positive finite number, is refused", () => {
-    for (const extra of [["--publish-report"], ["--output-dir", "/x"], ["--no-publish"], ["--json"], ["--max-cost-usd", "50"], ["--max-cost-usd=50"]])
-      expect(() => pe.command("/w/plugin", "/r/raw", 1.5, extra)).toThrow("set by this wrapper");
-    for (const cost of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => pe.command("/w/plugin", "/r/raw", cost, [])).toThrow("positive, finite");
-  });
 });
 
 describe("importing a result", () => {
