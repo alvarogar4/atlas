@@ -14,7 +14,14 @@ The improvement loop for agent plugins. You save what a skill did wrong as feedb
 | `analytics` | Answers questions over the log, eval runs and feedback with DuckDB | "Which skills did I never load this month?" |
 | `memory-review` | Inventories memory and instruction files and applies only the changes you approve | "Review my memories" |
 
-In Claude Code, call a skill as `/atlas-compound:<skill>`.
+In Claude Code, call a skill as `/atlas-compound:<skill>`. Five commands go straight to one flow, and run only when you type them:
+
+| Command | Does |
+| --- | --- |
+| `/atlas-compound:log-on`, `/atlas-compound:log-off` | Turns the session log on or off |
+| `/atlas-compound:eval-cases` | Writes or reviews eval cases |
+| `/atlas-compound:eval-run` | Launches, watches or resumes an eval run, or cleans up after a stopped one |
+| `/atlas-compound:eval-decide` | Reads an eval report and decides whether the result is real |
 
 ## Install
 
