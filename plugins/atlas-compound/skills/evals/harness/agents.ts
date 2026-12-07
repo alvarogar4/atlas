@@ -139,7 +139,10 @@ export function unwrap(cmd: string): string {
 
 export function content(value: unknown): string {
   if (Array.isArray(value)) return value.map(content).join("\n");
-  if (isObject(value)) return content("text" in value ? value.text : (value.content ?? ""));
+  if (isObject(value)) {
+    const text = content("text" in value ? value.text : (value.content ?? value.resource ?? ""));
+    return text || (isObject(value.structured_content) ? JSON.stringify(value.structured_content) : "");
+  }
   return typeof value === "string" ? value : "";
 }
 

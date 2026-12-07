@@ -61,8 +61,14 @@ describe("streams", () => {
       { type: "item.started", item: mcp("i1", "in_progress") },
       { type: "item.completed", item: mcp("i1", "completed", { result: { content: [{ type: "text", text: `notes/policy.md ${token()}` }], structured_content: null } }) },
       { type: "item.started", item: mcp("i2", "in_progress") },
-      { type: "item.completed", item: mcp("i2", "failed", { error: { message: "qmd is not running" } }) }, { type: "turn.completed", usage: {} });
-    expect(rec.calls.map((c) => [c.output, c.error, c.input.includes("notes/policy")])).toEqual([["notes/policy.md [redacted]", false, false], ["qmd is not running", true, false]]);
+      { type: "item.completed", item: mcp("i2", "failed", { error: { message: "qmd is not running" } }) },
+      { type: "item.started", item: mcp("i3", "in_progress") },
+      { type: "item.completed", item: mcp("i3", "completed", { result: { content: [], structured_content: { path: "notes/policy.md" } } }) },
+      { type: "item.started", item: mcp("i4", "in_progress") },
+      { type: "item.completed", item: mcp("i4", "completed", { result: { content: [{ type: "resource", resource: { uri: "qmd://n/notes/policy.md", text: "notes/policy.md" } }] } }) },
+      { type: "turn.completed", usage: {} });
+    expect(rec.calls.map((c) => [c.output, c.error, c.input.includes("notes/policy")])).toEqual([["notes/policy.md [redacted]", false, false], ["qmd is not running", true, false],
+      ['{"path":"notes/policy.md"}', false, false], ["notes/policy.md", false, false]]);
   });
 
   test("a call with no final result read nothing", () => {

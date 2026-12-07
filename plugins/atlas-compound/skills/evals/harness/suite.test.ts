@@ -155,10 +155,10 @@ describe("the retrieval scorer", () => {
     const m = scored(rec("Per notes/policy-old.md, refunds take a week.", [read("notes/policy-old.md")]),
       { must_find: ["notes/policy"], superseded: ["notes/policy-old"] });
     expect([m.found, m.surfaced, m.superseded_only, m.passed]).toEqual([0, 0, true, false]);
-    expect([["notes/policy", "notes/policy-old"], ["notes/policy", "notes/policy/a"], ["notes/policy", "notes/policy.v2"], ["policy", "old-policy"]]
-      .map(([path, text]) => retrieval.matches(path, text))).toEqual([false, false, false, false]);
-    expect(["see notes/policy.", "notes/policy:3:", "qmd://n/notes/policy", "[p](notes/policy)"].map((text) => retrieval.matches("notes/policy", text)))
-      .toEqual([true, true, true, true]);
+    expect([["notes/policy", "notes/policy-old"], ["notes/policy", "notes/policy/a"], ["notes/policy", "notes/policy.v2"], ["policy", "old-policy"],
+      ["notes/policy", "archive/notes/policy"]].map(([path, text]) => retrieval.matches(path, text))).toEqual([false, false, false, false, false]);
+    expect(["see notes/policy.", "notes/policy:3:", "qmd://n/notes/policy", "[p](notes/policy)", "cat ./notes/policy"].map((text) => retrieval.matches("notes/policy", text)))
+      .toEqual([true, true, true, true, true]);
   });
 
   test("only a read that completed without an error opens a note", () => {
