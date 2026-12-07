@@ -727,7 +727,12 @@ describe("push", () => {
       ["a home folder in a file", () => commitFile("notes.md", `see ${homePath}/list.md\n`), "home-path"],
       ["a binary file", () => commitFile("blob.dat", Buffer.from("\0\nzeppelin\n")), "unreadable"],
       ["a UTF-32 file", () => commitFile("owner.txt", Buffer.from([0xff, 0xfe, 0, 0, 0x7a, 0, 0, 0])), "unreadable"],
-      ["a Latin-1 file name", () => { writeFileSync(Buffer.from(`${wt}/Z\xfcrich Bank.md`, "latin1"), "x\n"); git(wt, "add", "-A"); git(wt, "commit", "-q", "-m", "tidy: more"); }, "unreadable"],
+      ["a Latin-1 file name", () => { // built in the index: macOS refuses to create a file whose name is not UTF-8
+        const blob = spawnSync("git", ["-C", wt, "hash-object", "-w", "--stdin"], { env, input: "x\n", encoding: "utf8" }).stdout.trim();
+        const line = Buffer.concat([Buffer.from(`100644 ${blob}\t`), Buffer.from("Z\xfcrich Bank.md", "latin1"), Buffer.from([0])]);
+        expect(spawnSync("git", ["-C", wt, "update-index", "-z", "--index-info"], { env, input: line }).status).toBe(0);
+        git(wt, "commit", "-q", "-m", "tidy: more");
+      }, "unreadable"],
     ];
     config(`ATLAS_COMPOUND_SCRUB=${words}`);
     for (const [label, change, rule] of changes) {
