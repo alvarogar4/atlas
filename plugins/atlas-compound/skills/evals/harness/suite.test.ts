@@ -104,16 +104,21 @@ describe("the cases file", () => {
   });
 
   test("grader patterns load with the meaning Python's re gave them, and one it refused is refused", () => {
-    for (const text of ["a\\-b", "\\\"x\\\"", "a\\ b", "{\"k\"", "x}", "]", "\\w{,2}", "(?m)(?s)^x", "(?s-m:x)", "(?P<a>x)(?P=a)"]) {
+    for (const text of ["a\\-b", "\\\"x\\\"", "a\\ b", "{\"k\"", "x}", "]", "\\w{,2}", "(?m)(?s)^x", "(?s-m:x)", "(?P<a>x)"]) {
       expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [text] } }] })).not.toThrow();
     }
     for (const [text, why] of [["\\p{L}", "bad escape \\p"], ["[\\w-z]", "bad character range"], ["[z-a]", "bad character range"], ["\\e", "bad escape"],
       ["a(?m)b", "global flags not at the start"], ["x|(?s)y", "global flags not at the start"], ["(?i-i:x)", "flag turned on and off"], ["(?-:x)", "missing flag"],
-      ["(?P<a$>x)", "bad character in group name"], ["(?P=a)(?P<a>x)", "unknown group name"], ["(?P<a>x(?P=a))", "cannot refer to an open group"],
-      ["(?P<a>x)|(?P<a>y)", "redefinition of group name"]]) {
+      ["(?P<a$>x)", "bad character in group name"], ["(?P<a>x)|(?P<a>y)", "redefinition of group name"]]) {
       expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [text] } }] })).toThrow(why);
     }
     expect(suiteOf({ scorer: "retrieval", cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"], stale_facts: ["\\q"] } }] })).toThrow("stale_facts");
+  });
+
+  test("a grader pattern with a reference to a named group, (?P=name), is refused when it loads", () => {
+    for (const text of ["^(?P<n>a)?b(?P=n)$", "(?<=(?P<x>a)(?P=x))b", "(?P<a>x)(?P=a)", "(?P=a)(?P<a>x)"]) {
+      expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [text] } }] })).toThrow("(?P=name)");
+    }
   });
 
   test("a suite its scorer cannot score without a workspace is stopped before any trial", () => {
@@ -199,7 +204,7 @@ describe("the content scorer", () => {
       ["(?ms)^a.b$", "x\na\nb\ny", [2, 5]], ["(?s)(?-s:.)", "\n", null], ["(?s:a.b)|a.c", "a\nc", null], ["(?m:^a$)$", "a\nb", null],
       ["(?s:[)].)", ")\n", [0, 2]], ["(?s:(x.)+(?-s:.))", "x\nx\nz", [0, 5]], ["(?m:(?-m:a$))", "a\nb", null], ["(?m:^b)", "a\rb", null],
       ["(?m:a$)", "a b", null], ["(?m:^$)", "a\n", [2, 2]], ["(?m:^\\w+$)", "a b\ncafé", [4, 8]], ["(?-i:(?i:a)B)", "AB", [0, 2]],
-      ["(?-i:(?i:a)B)", "Ab", null], ["(?P<item>blue) (?P=item)", "blue blue", [0, 9]], ["(?P<item>blue) (?P=item)", "blue red", null],
+      ["(?-i:(?i:a)B)", "Ab", null], ["(?P<item>blue) red", "blue red", [0, 8]], ["(?P<item>blue) red", "blue blue", null],
     ] as const) {
       const found = pyRegExp(pattern).exec(text);
       const at = (n: number) => Array.from(text.slice(0, n)).length;

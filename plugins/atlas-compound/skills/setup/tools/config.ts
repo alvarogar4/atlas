@@ -114,9 +114,19 @@ function pattern(name: string): RegExp {
   return new RegExp(`^${SPACE}*(?:export${SPACE}+)?${name}${SPACE}*=([^\\n]*)`);
 }
 
+// Python's str.strip() takes off both ends what str.isspace() is true for: not U+FEFF, which trim() takes.
+const PY_SPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+
+function strip(text: string): string {
+  let start = 0, end = text.length;
+  while (start < end && PY_SPACE.test(text[start])) start++;
+  while (end > start && PY_SPACE.test(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+
 // A value as written, without the quotes around it; a leading ~/ is the home folder.
 function value(raw: string): string {
-  let v = raw.trim().replaceAll("\r", "");
+  let v = strip(raw).replaceAll("\r", "");
   if (v.length >= 2 && v[0] === v.at(-1) && `"'`.includes(v[0])) v = v.slice(1, -1);
   return expandUser(v);
 }
@@ -181,16 +191,28 @@ function linkEnd(path: string): string {
     const name = todo.pop()!;
     if (!name || name === ".") continue;
     if (name === "..") {
+      // The system goes up only from a folder that is there: a name made later cannot be gone through.
+      let folder = false;
+      try {
+        folder = statSync(at).isDirectory();
+      } catch {}
+      if (!folder) throw new ConfigError(`${path}: ${at}: no such folder to go up from`);
       at = dirname(at);
       continue;
     }
     const next = join(at, name);
-    let link: string;
+    let raw: Buffer;
     try {
-      link = readlinkSync(next);
+      raw = readlinkSync(next, "buffer");
     } catch {
       at = next; // not a link, or not there yet
       continue;
+    }
+    let link: string;
+    try {
+      link = strictUtf8.decode(raw);
+    } catch {
+      throw new ConfigError(`${path}: ${next} points to a name that is not UTF-8`);
     }
     if (++hops > 40) throw new ConfigError(`${path}: too many levels of symbolic links`);
     if (link.startsWith("/")) at = "/";

@@ -245,6 +245,32 @@ describe("the config file", () => {
       .toEqual(["KEEP=this file\n", "ATLAS_MACHINE=box-a\n", true, "ATLAS_MACHINE=box-b\n", false]);
   });
 
+  test("a write through a link that goes up from a folder that is not there is refused, and the file beside it stays", () => {
+    const at = join(TMP, "gone-up");
+    mkdirSync(at);
+    symlinkSync("missing/../other.env", join(at, "config"));
+    write(join(at, "other.env"), "KEEP=this file\n");
+    const done = runWith({ ATLAS_CONFIG: join(at, "config") }, "set", "ATLAS_MACHINE", "box-u");
+    expect([done.code === 0, done.err.includes("no such folder"), read(join(at, "other.env")), existsSync(join(at, "missing"))])
+      .toEqual([false, true, "KEEP=this file\n", false]);
+  });
+
+  test("a write through a link whose target is not UTF-8 is refused, and the file named like it stays", () => {
+    const at = join(TMP, "raw-link");
+    mkdirSync(at);
+    const config = join(at, "config");
+    symlinkSync(Buffer.from("file-\xff", "latin1"), config);
+    write(join(at, "file-\ufffd"), "OTHER=keep\n");
+    const done = runWith({ ATLAS_CONFIG: config }, "set", "ATLAS_MACHINE", "box-r");
+    expect([done.code === 0, done.err.includes("not UTF-8"), read(join(at, "file-\ufffd")), readdirSync(at).length]).toEqual([false, true, "OTHER=keep\n", 2]);
+  });
+
+  test("unset matches a value with the ends Python's strip() takes: a U+FEFF stays part of it", () => {
+    const file = write(join(TMP, "feff.env"), "ATLAS_COMPOUND_REPO=name\nATLAS_COMPOUND_REPO=name\ufeff\nATLAS_COMPOUND_REPO=\x1cname\x85\n");
+    expect(cc.removeKey("ATLAS_COMPOUND_REPO", "name", file)).toBe(2);
+    expect(read(file)).toBe("ATLAS_COMPOUND_REPO=name\ufeff\n");
+  });
+
   test("unset and set --add match a value by its exact bytes", () => {
     const lines = Buffer.from("ATLAS_COMPOUND_REPO=/notes/\xff\nATLAS_COMPOUND_REPO=/notes/\xef\xbf\xbd\n", "latin1");
     const file = write(join(TMP, "bytes.env"), lines);

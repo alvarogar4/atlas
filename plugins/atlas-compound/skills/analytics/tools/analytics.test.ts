@@ -179,6 +179,33 @@ describe("loaders", () => {
       "ssh://[redacted]@ci.example/job (2) (2)": true });
   });
 
+  test("eval runs: two labels that redact alike get the same names in every row, whatever the order of their keys", () => {
+    const place = join(fresh("loaders"), "evals");
+    const [lint, test] = ["ssh://lint@ci.example/job", "ssh://test@ci.example/job"];
+    evalRun(join(place, "laptop", "run"), { complete: true },
+      [{ agent: "claude", case: "a", checks: { [lint]: false, [test]: true } }, { agent: "claude", case: "b", checks: { [test]: true, [lint]: false } }]);
+    const [, trials] = evalRows([{ plugin: "demo-plugin", place: "plugin", folder: place, depth: 2 }]);
+    const both = { "ssh://[redacted]@ci.example/job": false, "ssh://[redacted]@ci.example/job (2)": true };
+    expect([trials[0].checks, trials[1].checks, Object.keys(trials[1].checks as object)]).toEqual([both, both,
+      ["ssh://[redacted]@ci.example/job (2)", "ssh://[redacted]@ci.example/job"]]);
+  });
+
+  test("eval runs: a label with a lone surrogate keeps its own result beside a `?` label", () => {
+    const place = join(fresh("loaders"), "evals");
+    evalRun(join(place, "laptop", "run"), { complete: true }, ['{"agent": "claude", "case": "a", "checks": {"\\ud800": true, "?": false}}']);
+    const [, trials] = evalRows([{ plugin: "demo-plugin", place: "plugin", folder: place, depth: 2 }]);
+    expect(trials[0].checks).toEqual({ "?": false, "? (2)": true });
+  });
+
+  test("eval runs: a string or number under a key named like a credential is read as [redacted]", () => {
+    const place = join(fresh("loaders"), "evals");
+    const details = { password: "sample-value", api_key: 12345, token: "", pass: true, note: "kept", nested: { client_secret: "plain words" } };
+    evalRun(join(place, "laptop", "run"), { complete: true, auth: "sample-value" }, [{ agent: "claude", case: "a", details }]);
+    const [runs, trials] = evalRows([{ plugin: "demo-plugin", place: "plugin", folder: place, depth: 2 }]);
+    expect([runs[0].auth, trials[0].details]).toEqual(["[redacted]",
+      { password: "[redacted]", api_key: "[redacted]", token: "", pass: true, note: "kept", nested: { client_secret: "[redacted]" } }]);
+  });
+
   test("feedback: a folder named like an entry is left out and said so; agent and old category names", () => {
     const entries = join(fresh("loaders"), "feedback", "laptop");
     mkdirSync(join(entries, "2030-01-01-a-folder.md"), { recursive: true });

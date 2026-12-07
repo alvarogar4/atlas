@@ -23,11 +23,12 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { constants, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { Subprocess } from "bun";
+import { SECRET_KEY } from "../../evals/harness/agents.ts";
 import {
   catalog, ConfigError, configPath, dataDir, evalRoots, logRoot, MACHINE, machine, plugins, privateDirs, repos,
 } from "../../setup/tools/config.ts";
 import { parsePy } from "../../setup/tools/pyjson.ts";
-import { redact } from "../../setup/tools/redact.ts";
+import { MARK, redact } from "../../setup/tools/redact.ts";
 
 const PROG = "query.ts";
 const MONTH = /^[0-9]{4}-[0-9]{2}$/;
@@ -263,20 +264,27 @@ function jsonLines(path: string, needed: boolean): [Row[], boolean] {
   return [rows, !bad];
 }
 
-// Every text of a value, at any depth, keys too, with credentials redacted as the feedback rows are.
-// A key that redacts like an earlier one gets ` (2)`, ` (3)`… in file order, so each keeps its value.
+// Every text of a value, at any depth, keys too, with credentials redacted as the feedback rows are,
+// and a string or number under a key named like a credential (`password`, `api_key`) masked whole,
+// as the eval harness masks it when it writes. A key that is written like another one (redacted, a
+// lone surrogate as `?`) gets ` (2)`, ` (3)`…, given in the order of what the keys are written as,
+// then of the keys as they were: each keeps its value, and the same keys get the same names in every
+// row, whatever their order there. The row keeps its order.
 function redacted(value: unknown): unknown {
   if (typeof value === "string") return redact(value, false);
   if (Array.isArray(value)) return value.map(redacted);
   if (!isObject(value)) return value;
   const used = new Set<string>();
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => {
-    const key = redact(k, false);
+  const names = new Map<string, string>();
+  const keys = Object.keys(value).map((k) => [k, redact(lone(k), false)]).sort(([a, x], [b, y]) => byCodePoint(x, y) || byCodePoint(a, b));
+  for (const [k, key] of keys) {
     let free = key;
     for (let n = 2; used.has(free); n++) free = `${key} (${n})`;
     used.add(free);
-    return [free, redacted(v)];
-  }));
+    names.set(k, free);
+  }
+  const masked = (k: string, v: unknown) => SECRET_KEY.test(k) && ((typeof v === "string" && v !== "") || typeof v === "number" || typeof v === "bigint");
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [names.get(k), masked(k, v) ? MARK : redacted(v)]));
 }
 
 // [runs, trials, pairs] as rows, and per place what was found. A run is a folder with a manifest.json
