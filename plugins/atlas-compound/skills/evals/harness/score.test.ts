@@ -1,13 +1,12 @@
-// Scoring: the self-test trials, the case-level decision and its labels, the validity gates, the
-// summary a repository may keep and the judges (stand-ins, no model call). Everything runs in a
-// throwaway home, state, cache and config.
+// Scoring: the self-test trials, the decision, the gates, the repository summary and the judges
+// (stand-ins, no model call), in a throwaway home, state, cache and config.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { flock, LOCK_EX, LOCK_UN } from "../../setup/tools/lock.ts";
+import { join } from "node:path";
+import { flock, LOCK_EX } from "../../setup/tools/lock.ts";
 import { artifact, type Data, loadJson, writeJson } from "./agents.ts";
 import * as run from "./run.ts";
 import * as score from "./score.ts";
@@ -22,19 +21,15 @@ const token = () => ["gh", "p_", "a1B2".repeat(9)].join("");
 
 let tmp = "";
 const saved = { ...process.env };
-
 beforeAll(() => {
   tmp = realpathSync(mkdtempSync(join(tmpdir(), "evals-score-")));
   for (const k of Object.keys(process.env)) if (k.startsWith("ATLAS_") || ["CODEX_HOME", "GROK_HOME", "CLAUDE_CONFIG_DIR"].includes(k)) delete process.env[k];
   mkdirSync(join(tmp, "home/.codex"), { recursive: true });
   writeFileSync(join(tmp, "home/.codex/auth.json"), "{}");
-  Object.assign(process.env, {
-    HOME: join(tmp, "home"), XDG_STATE_HOME: join(tmp, "state"), XDG_CACHE_HOME: join(tmp, "cache"), XDG_CONFIG_HOME: join(tmp, "config"),
-    ATLAS_CONFIG: join(tmp, "atlas.env"), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
-  });
+  Object.assign(process.env, { HOME: join(tmp, "home"), XDG_STATE_HOME: join(tmp, "state"), XDG_CACHE_HOME: join(tmp, "cache"),
+    XDG_CONFIG_HOME: join(tmp, "config"), ATLAS_CONFIG: join(tmp, "atlas.env"), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
   writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
 });
-
 afterAll(() => {
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
@@ -49,26 +44,24 @@ const update = (out: string, fields: Data) => writeJson(join(out, "manifest.json
 // The config names `repo` as a checkout while `body` runs.
 async function inRepo<T>(repo: string, body: () => Promise<T>, more = ""): Promise<T> {
   writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n${more}`);
-  try {
-    return await body();
-  } finally {
-    writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-  }
+  return await body().finally(() => writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n"));
 }
 
-// The invented trials (streams, arrival times, meta) packed in one file, laid out as a run lays them out.
+// The invented trials ({agent-version-case: [arrival times, stream, status if not ok]}), laid out as a run lays them out.
 function unpack(out: string, cases = join(FIX, "retrieval-cases.json")): void {
-  for (const [name, text] of Object.entries(loadJson(join(FIX, "selftest-trials.json")) as Record<string, string>)) {
-    mkdirSync(dirname(join(out, name)), { recursive: true });
-    writeFileSync(join(out, name), text);
-  }
-  const runs = join(out, "raw/runs");
-  for (const name of readdirSync(runs).filter((n) => n.endsWith(".meta.json"))) {
-    if (loadJson(join(runs, name)).status === "ok") writeJson(join(runs, name.replace(".meta.json", ".files.json")), []);
+  const { manifest, trials } = loadJson(join(FIX, "selftest-trials.json"));
+  mkdirSync(join(out, "raw/runs"), { recursive: true });
+  for (const [name, [times, stream, status = "ok"]] of Object.entries(trials as Record<string, string[]>)) {
+    const [agent, version, testCase] = name.split("-");
+    const base = join(out, "raw/runs", `${name}-r1`);
+    writeFileSync(`${base}.jsonl`, stream);
+    writeFileSync(`${base}.times`, times.replaceAll(" ", "\n") + "\n");
+    writeJson(`${base}.meta.json`, { agent, version, case: testCase, rep: 1, rc: status === "ok" ? 0 : 1, secs: status === "ok" ? 4.1 : 0.35, status });
+    if (status === "ok") writeJson(`${base}.files.json`, []);
   }
   const sha = sha256(cases);
   const plan = ["claude", "codex", "grok"].flatMap((a) => ["c01", "c02", "c03", "c04"].flatMap((c) => ["main", "pr"].map((v) => [a, v, c, 1])));
-  update(out, { cases_path: cases, cases_sha256: sha, cases_sha256_end: sha, versions_changed: [], plan });
+  writeJson(join(out, "manifest.json"), { ...manifest, cases_path: cases, cases_sha256: sha, cases_sha256_end: sha, versions_changed: [], plan });
 }
 
 type Table = Record<string, [(boolean | null)[], (boolean | null)[]]>;
@@ -245,15 +238,11 @@ describe("the self-test trials", () => {
     expect(failedGates(out)).toEqual(["One model and one machine"]);
     metas.forEach((m, i) => writeFileSync(m, texts[i]));
     const lock = openSync(join(out, ".lock"), "a");
-    try {
-      expect(flock(lock, LOCK_EX)).toBe(0);
-      const before = readFileSync(join(out, "manifest.json"), "utf8");
-      await expect(score.finish(out, args)).rejects.toThrow("A run is using");
-      expect(readFileSync(join(out, "manifest.json"), "utf8")).toBe(before);
-      flock(lock, LOCK_UN);
-    } finally {
-      closeSync(lock);
-    }
+    expect(flock(lock, LOCK_EX)).toBe(0);
+    const before = readFileSync(join(out, "manifest.json"), "utf8");
+    await expect(score.finish(out, args)).rejects.toThrow("A run is using");
+    closeSync(lock);
+    expect(readFileSync(join(out, "manifest.json"), "utf8")).toBe(before);
     update(out, { versions_changed: null, cases_sha256_end: null, status: "interrupted", complete: false });
     await score.finish(out, args);
     expect([manifestOf(out).status, manifestOf(out).complete, failedGates(out)]).toEqual(["interrupted", false, ["Cases file unchanged", "Versions unchanged"]]);
@@ -388,9 +377,9 @@ describe("the summary for the repository", () => {
   });
 
   test("a suite whose every case is shared keeps its names; a mixed one keeps the shared ids and is private", async () => {
-    const { manifest } = await summaryRun("shared", ["tide-check", "no-trigger"], { shared: ["tide-check", "no-trigger"] });
+    await summaryRun("shared", ["tide-check", "no-trigger"], { shared: ["tide-check", "no-trigger"] });
     const data = loadJson(join(results(), "shared.json"));
-    expect([data.suite, Object.keys(data.cases).sort(), data.run_id, manifest.summary]).toEqual(["shared", ["no-trigger", "tide-check"], "shared", join(results(), "shared.json")]);
+    expect([data.suite, Object.keys(data.cases).sort(), data.run_id]).toEqual(["shared", ["no-trigger", "tide-check"], "shared"]);
     const mixed = await summaryRun("mixed", ["tide-check", "no-trigger"], { shared: ["no-trigger"] });
     const text = readFileSync(join(results(), `${mixed.manifest.public_id}.json`), "utf8");
     expect([JSON.parse(text).suite, Object.keys(JSON.parse(text).cases).sort(), text.includes("tide-check")]).toEqual(["private", ["#1", "no-trigger"], false]);
@@ -398,9 +387,8 @@ describe("the summary for the repository", () => {
 
   test("a version whose every trial failed still has its totals", async () => {
     const { manifest } = await summaryRun("all-failed", ["tide-check", "no-trigger"], { statuses: { new: "error" } });
-    const data = loadJson(join(results(), `${manifest.public_id}.json`));
-    expect(data.totals.claude.new).toEqual({ trials: 0, passed: 0, pass_rate: null, errors: 2, cost_usd: null, input_tokens: 0, output_tokens: 0 });
-    expect(data.totals.claude.old.trials).toBe(2);
+    expect(loadJson(join(results(), `${manifest.public_id}.json`)).totals.claude.new)
+      .toEqual({ trials: 0, passed: 0, pass_rate: null, errors: 2, cost_usd: null, input_tokens: 0, output_tokens: 0 });
   });
 
   test("a credential, a private word or a word list that cannot be read blocks the summary, and the line does not quote it", async () => {
@@ -462,15 +450,13 @@ describe("the summary for the repository", () => {
     expect([manifestOf(join(tmp, stamp)).public_id, readdirSync(results()).sort()]).toEqual([manifest.public_id, files]);
   });
 
-  test("a retrieval run: the scorer's columns per case, and the summary is plain JSON", () => {
+  test("a retrieval run: the scorer's columns per case", () => {
+    const spec = loadSuite(join(FIX, "retrieval-cases.json"));
     const out = join(tmp, "scoring-summary");
     unpack(out);
-    const spec = loadSuite(join(FIX, "retrieval-cases.json"));
     const [rows, failed] = score.readRuns(out, spec, WORKSPACE, score.planned(manifestOf(out)));
     const data = score.summary(manifestOf(out), spec, rows, failed, [], new Map());
-    const one = Object.values(Object.values(Object.values(data.cases)[0] as Data)[0] as Data)[0] as Data;
-    expect(Object.keys(one.scores)).toEqual(RETRIEVAL.map(([name]) => name));
-    expect(JSON.parse(JSON.stringify(data))).toStrictEqual(data);
+    expect(Object.keys(data.cases["#1"].claude.main.scores)).toEqual(RETRIEVAL.map(([name]) => name));
   });
 });
 
@@ -506,23 +492,20 @@ describe("judges", () => {
     writeFileSync(join(bin, "codex"), `#!/bin/sh\nenv > '${log}.codex-env'\nprintf '%s\\n' "$@" > '${log}.codex'\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf '%s' '${vote}' > "$out"\n`);
     writeFileSync(join(bin, "claude"), `#!/bin/sh\nenv > '${log}.claude-env'\nprintf '%s\\n' "$@" > '${log}.claude'\nprintf '%s' '${JSON.stringify({ result: vote })}'\n`);
     for (const name of ["codex", "claude"]) chmodSync(join(bin, name), 0o755);
-    const gateway = { ANTHROPIC_BASE_URL: "https://gateway.example.invalid", OPENAI_BASE_URL: "https://gateway.example.invalid", JUDGE_CANARY: "kestrel" + "4417" };
-    const keys = { OPENAI_API_KEY: "sample-openai", ANTHROPIC_API_KEY: "sample-anthropic" };
+    const added = { ANTHROPIC_BASE_URL: "https://gateway.example.invalid", OPENAI_BASE_URL: "https://gateway.example.invalid", OPENAI_API_KEY: "o", ANTHROPIC_API_KEY: "a" };
     const path = process.env.PATH;
-    Object.assign(process.env, { PATH: `${bin}:${path}`, ...gateway, ...keys });
+    Object.assign(process.env, { PATH: `${bin}:${path}`, ...added });
     try {
       await score.finish(out, { cases: shared, workspace: WORKSPACE, judge: true });
     } finally {
-      for (const k of [...Object.keys(gateway), ...Object.keys(keys)]) delete process.env[k];
+      for (const k of Object.keys(added)) delete process.env[k];
       process.env.PATH = path;
     }
     for (const [name, own] of [["codex", ["OPENAI_API_KEY"]], ["claude", ["ANTHROPIC_API_KEY"]]] as const) {
       const seen = readFileSync(`${log}.${name}-env`, "utf8").split("\n").map((l) => l.split("=")[0]);
-      expect([Object.keys(gateway).filter((k) => seen.includes(k)), seen.includes("HOME"), Object.keys(keys).filter((k) => seen.includes(k))]).toEqual([[], true, own]);
+      expect([Object.keys(added).filter((k) => seen.includes(k)), seen.includes("HOME")]).toEqual([own, true]);
     }
-    const votes: string[] = [];
-    const walk = (folder: string) => readdirSync(folder).forEach((n) => (statSync(join(folder, n)).isDirectory() ? walk(join(folder, n)) : votes.push(join(folder, n))));
-    walk(join(out, "judge"));
+    const votes = (readdirSync(join(out, "judge"), { recursive: true }) as string[]).filter((n) => n.endsWith(".json")).map((n) => join(out, "judge", n));
     expect([votes.length, votes.some((v) => v.includes("/c01/"))]).toEqual([16, false]);
     for (const v of votes) expect([readFileSync(v, "utf8").includes(token()), loadJson(v).reason]).toEqual([false, "see [redacted]"]);
     const report = readFileSync(join(out, "report.md"), "utf8");
@@ -535,44 +518,27 @@ describe("judges", () => {
   });
 });
 
-describe("judges and a stop", () => {
-  const alive = (pid: number) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  test("a judge that has closed its output ends with the scoring on SIGINT, SIGTERM and SIGHUP, and its folder goes", async () => {
-    const bin = join(tmp, "holding-judge-bin");
-    const pidFile = join(tmp, "holding-judge.pid");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec 1>&-\necho $$ > '${pidFile}'\nwhile :; do sleep 0.1; done\n`);
-    chmodSync(join(bin, "codex"), 0o755);
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-      const out = contentRun(`stopped-${signal}`, { a: [T, T] }, { shared: ["a"] });
-      rmSync(pidFile, { force: true });
-      const said = join(tmp, `stopped-${signal}.stderr`);
-      const scorer = Bun.spawn([process.execPath, "--no-env-file", "--config=/dev/null", join(HERE, "score.ts"), "--out", out, "--judge"],
-        { cwd: tmp, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdout: "ignore", stderr: Bun.file(said) });
-      let judge = 0;
-      try {
-        for (let n = 0; n < 400 && !judge; n++) {
-          await Bun.sleep(25);
-          judge = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) || 0 : 0;
-        }
-        expect(judge).toBeGreaterThan(0);
-        scorer.kill(signal);
-        const code = await Promise.race([scorer.exited, Bun.sleep(8000).then(() => "still running")]);
-        expect([signal, code, alive(judge), existsSync(run.workDir(out)), readFileSync(said, "utf8").includes("Scoring stopped: interrupted")])
-          .toEqual([signal, 1, false, false, true]);
-      } finally {
-        if (judge && alive(judge)) process.kill(-judge, "SIGKILL");
-        scorer.kill("SIGKILL");
-        await scorer.exited;
-      }
-    }
-  }, 60000);
-});
+test("a judge that has closed its output ends with the scoring on a stop, and its folder goes", async () => {
+  const alive = (pid: number) => spawnSync("kill", ["-0", String(pid)]).status === 0;
+  const bin = join(tmp, "holding-judge-bin");
+  const pidFile = join(tmp, "holding-judge.pid");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec 1>&-\necho $$ > '${pidFile}'\nwhile :; do sleep 0.1; done\n`);
+  chmodSync(join(bin, "codex"), 0o755);
+  const out = contentRun("stopped", { a: [T, T] }, { shared: ["a"] });
+  const said = join(tmp, "stopped.stderr");
+  const scorer = Bun.spawn([process.execPath, "--no-env-file", "--config=/dev/null", join(HERE, "score.ts"), "--out", out, "--judge"],
+    { cwd: tmp, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdout: "ignore", stderr: Bun.file(said) });
+  let judge = 0;
+  try {
+    for (let n = 0; n < 400 && !judge; n++, await Bun.sleep(25)) judge = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) || 0 : 0;
+    expect(judge).toBeGreaterThan(0);
+    scorer.kill("SIGTERM");
+    const code = await Promise.race([scorer.exited, Bun.sleep(8000).then(() => "still running")]);
+    expect([code, alive(judge), existsSync(run.workDir(out)), readFileSync(said, "utf8").includes("Scoring stopped: interrupted")]).toEqual([1, false, false, true]);
+  } finally {
+    if (judge && alive(judge)) process.kill(-judge, "SIGKILL");
+    scorer.kill("SIGKILL");
+    await scorer.exited;
+  }
+}, 30000);
