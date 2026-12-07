@@ -465,6 +465,15 @@ describe("save", () => {
     expect(calls("issue list").map((c) => c[c.indexOf("--limit") + 1])).toEqual(["20", "30"]);
   });
 
+  test("an issue with the draft's id whose author gh cannot confirm: --resume creates nothing and keeps the draft", () => {
+    ghState({ reset: true, mute_create: true });
+    expect(run([...base, "--title", "Unconfirmed author"]).code).toBe(1);
+    const draft = entryOf("Unconfirmed author");
+    ghState({ mute_create: false, fail: ["api user"] });
+    const out = run(["save", "--resume", draft]);
+    expect([out.code, out.stdout.includes("duplicate"), ghState().issues.length, parseEntry(draft)[0].status]).toEqual([1, true, 1, "draft"]);
+  });
+
   test("a draft whose issue exists is linked with the text the issue has, a credential redacted", () => {
     ghState({ reset: true, mute_create: true });
     run([...base, "--title", "Posted already"]);

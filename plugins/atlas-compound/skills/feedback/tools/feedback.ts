@@ -179,10 +179,15 @@ function readIssues(slug: string, ...args: string[]): Issue[] {
 }
 
 // The issue the login gh works as filed with an entry's id, or null. The search index runs a few seconds
-// behind a new issue, so the newest issues are read too. GhError when GitHub did not answer.
+// behind a new issue, so the newest issues are read too. GhError when GitHub did not answer, or when
+// an issue carries the id and gh did not say which login it works as.
 function findIssue(slug: string, ident: string): Issue | null {
   for (const args of [["--search", `${ident} in:body`, "--limit", "20"], ["--limit", "30"]]) {
-    for (const issue of readIssues(slug, ...args)) if (issue.mine && issueIds(issue.body).includes(ident)) return issue;
+    for (const issue of readIssues(slug, ...args)) {
+      if (!issueIds(issue.body).includes(ident)) continue;
+      if (issue.mine) return issue;
+      if (!ghLogin()) throw new GhError(`issue #${issue.number} carries it, and gh did not say which login it works as`);
+    }
   }
   return null;
 }
