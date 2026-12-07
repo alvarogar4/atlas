@@ -70,7 +70,7 @@ Then it copies what the command wrote to `<results>/raw/`, credentials redacted,
 | `--import-only` | Files a native result already in `<out>/raw` without running anything. With no exit code to go by, it is never `complete`. A folder already filed with the native exit code is refused |
 | `-- ...` | The rest goes to the native command: `--case`, `--tag`, `--runs`, `--model`, `--concurrency`, `--threshold` |
 
-**Never published.** The wrapper always passes `--no-publish`, and refuses `--publish-report`, `--output-dir`, `--json`, `--report` and `--max-cost-usd` after `--`, before it touches the results folder.
+The wrapper refuses `--publish-report`, `--output-dir`, `--json`, `--report` and `--max-cost-usd` after `--`, before it touches the results folder.
 
 **Trust.** The native command asks before its first run in a plugin folder it does not know, and stops without a terminal. Every version is a fresh copy, so a run without a terminal always needs `--trust-plugin`. Pass it only for a plugin whose code and suite you would run yourself, and ask the user first.
 

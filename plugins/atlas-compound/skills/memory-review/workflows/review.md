@@ -41,8 +41,6 @@ Ask what to review:
    - Git history: `git -C <repo> log --follow --format='%as %s' -- <file>`, and `git -C <repo> log -S'<a few words of the item>' --format='%as %s' -- <file>` for when a line arrived.
    - Feedback entries, on this machine only: `{BUN} "{SKILL_DIR}/../feedback/tools/feedback.ts" list --json --local`. Two or more entries about one behavior are a correction that keeps coming back. When the command fails, go on without it.
    - The session log, when it is on: ask the `analytics` skill, for example whether the skill a memory talks about is ever loaded.
-
-   With no evidence either way, the verdict is Keep or Ask, never Delete.
 4. **Present one batch** of five to ten items, the surest first:
 
    ```

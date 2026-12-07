@@ -25,7 +25,7 @@ The two flags keep a `.env` and a `bunfig.toml` of the folder you are in out of 
 
 ## Rules
 
-- **Write only what the user confirms, one thing at a time.** Setup writes config keys, the data folder, `<plugin>/.compound/README.md` and `<checkout>/.compound/.local/` (both through `check --prepare`, with confirmed paths only), and on request the one `statusLine` key through `config.ts statusline`. Never an instruction file or any other setting. **Stop and wait** at each question; with nobody to answer, report the state and the first question and write nothing.
+- **Write only what the user confirms, one thing at a time.** Setup writes config keys, the data folder, `<plugin>/.compound/README.md` and `<checkout>/.compound/.local/` (both through `check --prepare`, with confirmed paths only), and on request the one `statusLine` key through `config.ts statusline`. Never an instruction file or any other setting.
 - **Change the config only with `set` or `unset`.** Read it with `show`, which reads the file alone; `get` also answers from an exported variable. Never open the file with another command: it holds other tools' keys.
 - **`CONFIG NOT READABLE` stops everything.** Report it; never fall back to defaults.
 - **Main checkouts only.** Never add a linked worktree or a copy in an agent's plugin store.

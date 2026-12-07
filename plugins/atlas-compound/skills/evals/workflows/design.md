@@ -46,13 +46,8 @@ The verdict counts cases, not trials: repeats of one case are not independent. C
 | --- | --- | --- | --- | --- |
 | 5 | 5 | 0 | 0.063 | No evidence, even with a clean sweep |
 | 6 | 6 | 0 | 0.031 | The smallest result that can say Better |
-| 8 | 7 | 1 | 0.070 | No evidence |
-| 9 | 8 | 1 | 0.039 | Better, if the lost case did not pass before |
-| 12 | 10 | 2 | 0.039 | The same |
-| 20 | 15 | 5 | 0.041 | The same |
-| 20 | 13 | 7 | 0.263 | No evidence |
 
-A small suite only shows a big effect: six wins and four ties in ten cases is a result, three wins, two losses and five ties is noise. For a small expected improvement, write many more cases, or accept No evidence and decide on other grounds. `--reps` makes each case's result steadier (two or three for behavior that varies) and adds no cases.
+The rule is in step 3 of `workflows/decide.md`. A small suite only shows a big effect: six wins and four ties in ten cases is a result, three wins, two losses and five ties is noise. For a small expected improvement, write many more cases, or accept No evidence and decide on other grounds. `--reps` makes each case's result steadier (two or three for behavior that varies) and adds no cases.
 
 ### 7. Decide where the cases live
 

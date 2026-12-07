@@ -41,7 +41,7 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/newer.ts"   # {N
 - **Nothing leaves this computer.** The one copy is a pull the user asks for (`reference/machines.md`), between their own machines over their own `ssh`. `{NEWER}` sends logged search phrases to QMD again. Put rows in an issue, a pull request or a message only when the user asks, and never a machine tag.
 - **Read-only.** The SQL cannot write files, load extensions, run commands or reach the network. To keep a result, print it with `--csv` or `--json` and let the user choose where it goes.
 - **The log holds what happened and the start of what was typed, never what came back** (`reference/schema.md` gives what is kept and its caps).
-- **Say what a number cannot say.** An empty `ok` is an outcome the agent did not report (every Codex shell command, Grok tools other than its shell): leave those out of a failure rate and give their count. Codex reports no durations and Grok no model. Tokens and cost exist only for sessions that ended, or per turn in Antigravity. Only Claude Code reports a skill load as such. Elsewhere a load is a successful read of `SKILL.md`, so say "never loaded" of Claude Code sessions only and "no read seen" of the others.
+- **Say what a number cannot say.** Leave an empty `ok`, an outcome the agent did not report, out of a failure rate and give its count, and say a skill was "never loaded" of Claude Code sessions only and "no read seen" of the others: what each agent reports is in `reference/schema.md`.
 - **Never start the DuckDB UI** (`duckdb -ui`): it downloads its pages from a server.
 - **Never open the Atlas config yourself**: `--paths` shows what the tool resolved.
 

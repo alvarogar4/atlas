@@ -25,11 +25,11 @@ The log is off until the user turns it on. Explain it in two lines before asking
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off
 ```
 
-`set` refuses without Bun (on PATH, in `~/.bun/bin` or Homebrew's folders): say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
+`set` refuses without Bun: say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
 
 Before turning it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
 
-Confirm with `{CONFIG} show`, never `get`, which also reads exported variables.
+Confirm with `{CONFIG} show`.
 
 ### 3. Check it and say what each agent needs
 

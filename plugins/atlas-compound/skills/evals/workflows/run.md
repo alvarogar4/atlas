@@ -24,7 +24,7 @@ Tell the user, in one message, the number of trials, the expected cost and time,
 
 - **The versions.** A `path:` is read as it stands when the run starts, uncommitted changes included. Make sure the candidate is what you mean to judge.
 - **The baseline** is the first version named: `none` for "is the plugin worth having", the version that runs today for "is the change better".
-- **The workspace** (`--workspace`): every version reads the same folder and the agents can write there, so use a copy when the folder matters. Keep the results folder and the cases outside it, and the workspace outside the checkout of the plugin under test.
+- **The workspace** (`--workspace`): every version reads the same folder and the agents can write there, so use a copy when the folder matters. Where it, the results and the cases may sit: `reference/harness.md`, "What gets hidden".
 - **Other plugins** that would change the result, log the session or send data out: `--also-disable name@marketplace`.
 - **User-level copies** of the plugin's skills load in every arm and fail the isolation gate (the folders are in `reference/harness.md`). Move them away first.
 - **The agents.** A plugin with no skill runs with `--agents claude`. Antigravity runs only when named (`--agents claude,antigravity`) and works on your real home (`reference/harness.md`): tell the user before it runs, and suggest moving an installed copy out of `~/.gemini/config/plugins/` for the run.

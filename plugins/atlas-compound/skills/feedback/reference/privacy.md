@@ -2,8 +2,6 @@
 
 Issues and pull requests can be read by anyone in a public repository and by the whole team in a private one. The entry stays on this computer, out of Git and of every plugin folder (the checkout's `.compound/.local/`, or `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/` for a repository that is one plugin), with credentials as `[redacted]`. So the issue describes the pattern and the entry keeps the case.
 
-Two checks run before any text is posted: the tool's, which matches patterns, and yours, which reads for meaning. Neither replaces the other.
-
 ## The tool's check
 
 `feedback.ts scrub <file>` runs it on any text. `save` runs it on the issue's title and body, `push` on every commit of an improvement, and `pr` on the pull request's title and body, each on exactly the text sent. It blocks, and no flag lets an item through:

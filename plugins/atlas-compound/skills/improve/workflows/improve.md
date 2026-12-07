@@ -180,7 +180,7 @@ Under the table: the items skipped and why, the version bumps, the checks run wi
 
 ## A run that was interrupted
 
-It leaves a worktree in a temporary folder (`git -C <checkout> worktree list`) and a branch (`git -C <checkout> branch --list "feedback/*"`). Steps 2 and 5 go on from them. Clear only improve's own (a worktree at `<folder>/change` in a folder `mktemp -d` made, and its branch), and only when the user asks:
+It leaves a worktree in a temporary folder (`git -C <checkout> worktree list`) and a branch (`git -C <checkout> branch --list "feedback/*"`). Clear only improve's own worktree (step 2 says which) and its branch, and only when the user asks:
 
 ```bash
 git -C <checkout> worktree remove <path of the worktree> &&
