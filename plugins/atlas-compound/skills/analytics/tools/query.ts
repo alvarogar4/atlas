@@ -317,8 +317,8 @@ export function table(title: string, fixed: Columns, rows: Row[], work: string, 
     }
   }
   if (!rows.length) return `CREATE TABLE ${title} (${[...columns].map(([c, k]) => `${name(c)} ${k}`).join(", ")});\n`;
-  const path = join(work, `${title}.jsonl`);
-  writeFileSync(path, rows.map((row) => JSON.stringify(Object.fromEntries([...columns].map(([c, k]) => [c, fits(row[c], k)]))) + "\n").join(""));
+  const path = join(work, `${title}.jsonl`), whole = (_: string, v: unknown) => (typeof v === "string" ? v.toWellFormed() : v); // DuckDB stops at a lone surrogate
+  writeFileSync(path, rows.map((row) => JSON.stringify(Object.fromEntries([...columns].map(([c, k]) => [c, fits(row[c], k)])), whole) + "\n").join(""));
   const spec = [...columns].map(([c, k]) => `${lit(c)}: ${lit(k)}`).join(", ");
   return `CREATE TABLE ${title} AS SELECT * FROM read_json(${lit(path)}, format='newline_delimited', columns={${spec}});\n`;
 }
@@ -406,9 +406,7 @@ export function childEnv(work: string): Record<string, string> {
 }
 
 // The DuckDB running now, whether a signal is ending the query, and what to do then.
-let running: Subprocess | undefined;
-let ending = false;
-let onEnd: (() => void) | undefined;
+let running: Subprocess | undefined, ending = false, onEnd: (() => void) | undefined;
 
 // [exit status, stdout, stderr] of DuckDB run as `argv`, with `sql` on its input. Past `seconds` it
 // is killed and Late is thrown; a signal that ends the query kills it, and its handler ends the rest.

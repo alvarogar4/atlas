@@ -182,7 +182,7 @@ export function evalRun(folder: string, manifest: Record<string, unknown>, trial
 export function entry(folder: string, session: string, meta: Record<string, unknown>, issueSession?: string, agent = "Claude Code"): string {
   mkdirSync(folder, { recursive: true });
   const all: Record<string, unknown> = { machine: "laptop", repo: "example/tool-shed", category: "missing-check", ...meta };
-  const head = Object.entries(all).map(([k, v]) => `${k}: ${/[:"']/.test(String(v)) ? JSON.stringify(String(v)) : v}`).join("\n");
+  const head = Object.entries(all).map(([k, v]) => `${k}: ${/^[A-Za-z0-9][\w ./:#@+-]*$/.test(String(v)) && !/: | $/.test(String(v)) ? v : JSON.stringify(String(v))}`).join("\n");
   const mine = `# ${all.title}\n\n## Session\n\n- Agent: ${agent}\n- Session id: ${session}\n`;
   const issue = "## What happened\n\nThe skill skipped a step.\n" + (issueSession ? `\n- Session id: ${issueSession}\n` : "");
   const slug = String(all.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -345,7 +345,7 @@ export function generateEvals(world: World): void {
     started: "2030-01-04T09:00:00Z", ended: "not a time", versions: { v1: {} }, agents: { codex: {} },
   }, [
     { run_id: loose, agent: "codex", version: "v1", case: "k1", rep: 1, status: "ok", secs: 3.5, passed: true, score: 0.75, failed: [] },
-    { run_id: loose, agent: "codex", version: "v1", case: "k2", rep: "two", status: "ok", secs: "slow", passed: "yes", score: 1 },
+    { run_id: loose, agent: "codex", version: "v1", case: "k2", rep: "two", status: "ok", secs: "slow", passed: "yes", score: 1, note: "\ud800" },
   ], [{ run_id: loose, level: "case", agent: "codex", case: "k1", a: "v1", b: "v1", winner: "tie" }]);
   appendFileSync(join(looseFolder, "derived", "trials.jsonl"), "not JSON\n");
 }
