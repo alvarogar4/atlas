@@ -106,7 +106,7 @@ export function signTest(a: number, b: number): number {
     tail += comb;
     comb = (comb * BigInt(n - k)) / BigInt(k + 1);
   }
-  return Math.min(1, Number(2n * tail) / 2 ** n);
+  return Math.min(1, Number(((2n * tail) << 64n) >> BigInt(n)) / 2 ** 64);
 }
 
 export function tally(matched: [Data, Data][]): [number, number, number, number] {
@@ -706,6 +706,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
     throw new Error(`${out} records no cases file (a \`claude plugin eval\` run is scored by that command, and `
       + "its report is already there): nothing to score");
   }
+  if (!Array.isArray(manifest.plan)) throw new Error(`${out} records no plan of its trials: nothing to score`);
   const casesPath = options.cases || manifest.cases_path;
   const spec = loadSuite(casesPath); // read once: the hash below is of the bytes the graders come from
   const casesSha: string = spec.sha256;

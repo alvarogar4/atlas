@@ -257,6 +257,8 @@ describe("the self-test trials", () => {
     update(out, { versions_changed: null, cases_sha256_end: null, status: "interrupted", complete: false });
     await score.finish(out, args);
     expect([manifestOf(out).status, manifestOf(out).complete, failedGates(out)]).toEqual(["interrupted", false, ["Cases file unchanged", "Versions unchanged"]]);
+    update(out, { plan: null });
+    await expect(score.finish(out)).rejects.toThrow("records no plan");
     update(out, { cases_path: null });
     await expect(score.finish(out)).rejects.toThrow("nothing to score");
   });
