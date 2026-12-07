@@ -14,24 +14,11 @@ export const USAGE = `    bun --no-env-file --config=/dev/null backup.ts start  
     bun --no-env-file --config=/dev/null backup.ts diff RUN FILE...   the lines changed since the last save
     bun --no-env-file --config=/dev/null backup.ts undo RUN           print the commands that put every file back
 
-\`start\` makes \${XDG_STATE_HOME:-~/.local/state}/atlas/compound/memory-review/<machine>/<UTC time>/,
-private (mode 700). RUN is such a folder; anything else is refused.
-
-\`save\` copies the real file behind each path (a link is followed) to RUN/files/<the real path>, mode
-600, and adds its sha256 and mode to RUN/manifest.jsonl. The first state of a file in a run counts:
-a file that has its copy keeps it (\`kept:\`), a path with no file is recorded once as new (\`new:\`).
-Every save also keeps the file as it is now in RUN/last/, for \`diff\`. With \`--expect\`, \`save\`
-copies nothing unless the bytes have that sha256, or, for \`absent\`, no file is there; then it
-creates the file, empty and mode 600.
-
-\`diff\` prints the lines changed since the last \`save\`, with no line around them, masked, and the
-file's sha256 now: only line numbers when the file holds or held a secret, or is not UTF-8 text.
-\`undo\` prints, and runs none of, one command per file: \`cp\` of the first copy and \`chmod\` to its
-mode, or \`rm\` for a file the run created, every path quoted for the shell.
-
-A session transcript, a settings file or a .env file is never copied or compared, by its own path
-or through a link. Every line this tool prints is masked first. Exit code 0 when every file was
-handled, 1 when one was not or the folder or config cannot be used, 2 for a wrong command line.`;
+RUN is a folder that \`start\` made under \${XDG_STATE_HOME:-~/.local/state}/atlas/compound/memory-review/<machine>/.
+\`save\` keeps the first copy of each real file in a run, and the file as it is now for \`diff\`.
+\`diff\` prints the changed lines, masked, or only line numbers when the file holds or held a secret.
+\`undo\` prints the restore commands and runs none. Transcripts, settings and .env files are refused.
+Exit code 0 when every file was handled, 1 when one was not, 2 for a wrong command line.`;
 
 const MANIFEST = "manifest.jsonl";
 const FIRST = ["saved", "new"]; // a file's first state in the run; a `seen` line is what one save saw
@@ -279,4 +266,4 @@ export function main(argv: string[]): number {
   }
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));

@@ -1,21 +1,15 @@
 // Read-only inventory of what an agent was told to remember and how it was told to work.
 // The usage is in USAGE below. Nothing is written; every string printed is masked first.
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { git, home, mainCheckout } from "../../setup/tools/config.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 
 export const USAGE = `bun --no-env-file --config=/dev/null inventory.ts [options]
 
-The default scope, and nothing else, is opened:
-    global    ~/.claude/CLAUDE.md and ~/.claude/rules/**/*.md; ~/.codex/AGENTS.md, ~/.grok/AGENTS.md
-              and ~/.gemini/GEMINI.md when they exist; Antigravity's ~/.gemini/AGENTS.md,
-              ~/.gemini/config/{GEMINI,AGENTS}.md and ~/.gemini/config/rules/*.md
-    repo      CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md, AGENTS.md and .claude/rules/**/*.md at the
-              root of the repository that holds the current folder; for Antigravity, GEMINI.md,
-              .agents/{AGENTS,GEMINI}.md, .agents/rules/*.md and .agent/rules/*.md there
-    memory    ~/.claude/projects/<project>/memory/**/*.md of the current project
+Reads the global, repository and current project memory files of Claude Code, Codex, Grok, Gemini
+and Antigravity (the list is in the skill's reference/layout.md), and nothing else.
 
 Options (each one repeatable, except the switches):
     --repo DIR        one more repository
@@ -27,16 +21,10 @@ Options (each one repeatable, except the switches):
     --entries         add every entry to the table
     --json            print JSON in place of the table
 
-A file reached by two paths is listed once. A link that was not named is followed only to a .md file.
-Entries are split on headings and top-level list items. An id is a letter for the kind of file
-(m memory, i instructions, r rules) and six hex digits made from the file, the entry's section and
-its text; entries with the same digits are numbered (x, x-2) and marked (\`repeats\`). The JSON
-carries each file's sha256. A credential is replaced by [redacted] in every field (the redact rules
-without the net, so a commit hash or a checksum stays), and the output names its file and line.
-
-Never read: session transcripts, settings files and .env files (also when --file names one), and
-anything a file merely mentions (only whether a path exists is checked). Nothing is written.
-\`~/.claude\` is \`CLAUDE_CONFIG_DIR\` when that is set.`;
+A file reached by two paths is listed once. Entries are split on headings and top-level list items,
+each with an id: a letter for the kind of file and six hex digits. Every field is masked: a
+credential is replaced by [redacted] and its file and line are named. Session transcripts, settings
+files and .env files are never read. Nothing is written. \`~/.claude\` is \`CLAUDE_CONFIG_DIR\` when set.`;
 
 export const LOAD_LINES = 200; // of MEMORY.md, the first 200 lines load ...
 export const LOAD_BYTES = 25_000; // ... or the first "25KB", whichever comes first: read here as 25,000 bytes
@@ -88,15 +76,6 @@ export function isDir(path: string): boolean {
     return false;
   }
 }
-
-const exists = (path: string) => {
-  try {
-    statSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const code = (error: unknown) => (error as { code?: string }).code ?? String(error);
 
@@ -173,40 +152,24 @@ export function currentProject(folder: string, names: string[]): [string | null,
 
 export type Loaded = { lines: number; bytes: number; of_lines: number; of_bytes: number; cut: "lines" | "bytes" | null; edge: number | null };
 
-// A file's lines as [start, end without its break, end], in bytes.
-function byteLines(data: Uint8Array): [number, number, number][] {
-  const out: [number, number, number][] = [];
-  for (let start = 0; start < data.length; ) {
-    const at = data.indexOf(10, start);
-    const end = at < 0 ? data.length : at + 1;
-    out.push([start, at < 0 ? end : at, end]);
-    start = end;
-  }
-  return out;
-}
-
 // How much of a MEMORY.md loads at session start: whole lines, up to 200 of them and up to 25,000
 // bytes, whichever limit is reached first. `edge` is the line the byte limit falls inside, when it
 // falls inside one: some of that line loads, and how much is not documented.
 export function loadedPart(data: Uint8Array): Loaded {
-  const lines = byteLines(data);
+  const sizes: number[] = [];
+  for (let start = 0; start < data.length; start += sizes[sizes.length - 1]) sizes.push((data.indexOf(10, start) + 1 || data.length) - start);
   let [count, used] = [0, 0];
   let cut: Loaded["cut"] = null;
-  let edge: number | null = null;
-  for (const [start, , end] of lines) {
-    if (count === LOAD_LINES) {
-      cut = "lines";
-      break;
-    }
-    if (used + end - start > LOAD_BYTES) {
-      cut = "bytes";
-      edge = used < LOAD_BYTES ? count + 1 : null;
+  for (const size of sizes) {
+    if (count === LOAD_LINES || used + size > LOAD_BYTES) {
+      cut = count === LOAD_LINES ? "lines" : "bytes";
       break;
     }
     count++;
-    used += end - start;
+    used += size;
   }
-  return { lines: count, bytes: used, of_lines: lines.length, of_bytes: data.length, cut, edge };
+  const edge = cut === "bytes" && used < LOAD_BYTES ? count + 1 : null;
+  return { lines: count, bytes: used, of_lines: sizes.length, of_bytes: data.length, cut, edge };
 }
 
 // The simple `key: value` pairs of a YAML block at the top of a file, and the index of the first
@@ -330,7 +293,7 @@ export function referenced(text: string, folder: string): Ref[] {
     if (!target || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(target) || /[*?{}<>$|]|\.\.\./.test(target)) continue;
     if (target.startsWith("/") && !(target === base || target.startsWith(`${base}/`))) continue;
     const path = target.startsWith("~/") ? join(base, target.slice(2)) : resolve(folder, target);
-    const ref = { path: target, exists: exists(path) };
+    const ref = { path: target, exists: existsSync(path) };
     if (!found.some((f) => f.path === ref.path)) found.push(ref);
   }
   return found;
@@ -339,43 +302,10 @@ export function referenced(text: string, folder: string): Ref[] {
 // --- the inventory -----------------------------------------------------------------------------
 
 export type Finding = { kind: string; path: string; show: string; text: string; line?: number; ids?: string[] };
-export type Entry = {
-  id: string;
-  line: number;
-  end: number;
-  kind: string;
-  section: string;
-  quote: string;
-  loaded?: "yes" | "partly" | "no";
-  secret?: boolean;
-  refs?: Ref[];
-  repeats?: number;
-  same?: string[];
-  same_more?: number;
-  similar?: string[];
-  _norm: string;
-  _file: string;
-  _base: string;
-  _reach?: string;
-};
-export type FileRecord = {
-  path: string;
-  show: string;
-  kind: string;
-  scope: string;
-  loads: string;
-  bytes: number;
-  lines: number | null;
-  modified: string;
-  also: { path: string; show: string }[];
-  entries: Entry[];
-  _every: boolean;
-  real?: string;
-  sha256?: string;
-  frontmatter?: Record<string, string>;
-  loaded?: Loaded;
-  error?: string;
-};
+export type Entry = { id: string; line: number; end: number; kind: string; section: string; quote: string; loaded?: "yes" | "partly" | "no"; secret?: boolean; refs?: Ref[] }
+  & { repeats?: number; same?: string[]; same_more?: number; similar?: string[]; _norm: string; _file: string; _base: string; _reach?: string };
+export type FileRecord = { path: string; show: string; kind: string; scope: string; loads: string; bytes: number; lines: number | null; modified: string }
+  & { also: { path: string; show: string }[]; entries: Entry[]; _every: boolean; real?: string; sha256?: string; frontmatter?: Record<string, string>; loaded?: Loaded; error?: string };
 
 export class Inventory {
   files: FileRecord[] = [];
@@ -740,10 +670,6 @@ export type Result = ReturnType<typeof collect>;
 
 // --- command line ------------------------------------------------------------------------------
 
-const width = (text: string) => Array.from(text).length;
-const padEnd = (text: string, n: number) => text + " ".repeat(Math.max(0, n - width(text)));
-const padStart = (text: string, n: number) => " ".repeat(Math.max(0, n - width(text))) + text;
-
 export function table(result: Result, withEntries = false): string {
   const scope = result.scope as Record<string, unknown>;
   const out = ["Memory and instruction files (read-only: nothing was changed)"];
@@ -762,18 +688,15 @@ export function table(result: Result, withEntries = false): string {
   }
   if (rows.length === 1) out.push("No memory or instruction file found in this scope.");
   else {
-    const w = [0, 1, 2, 3, 4, 5].map((i) => Math.max(...rows.map((r) => width(r[i]))));
-    for (const r of rows) {
-      const cells = [padEnd(r[0], w[0]), padStart(r[1], w[1]), padStart(r[2], w[2]), padEnd(r[3], w[3]), padStart(r[4], w[4]), padEnd(r[5], w[5]), r[6]];
-      out.push(cells.join("  ").trimEnd());
-    }
+    const w = [0, 1, 2, 3, 4, 5].map((i) => Math.max(...rows.map((r) => r[i].length)));
+    for (const r of rows) out.push(r.map((c, i) => (i === 6 ? c : [1, 2, 4].includes(i) ? c.padStart(w[i]) : c.padEnd(w[i]))).join("  ").trimEnd());
   }
   const every = result.every_session;
   if (every?.files) out.push("", `Every Claude Code session here starts with ${every.files} of these files: ${every.lines} lines, ${every.bytes} bytes.`);
   if (result.findings.length) {
     out.push("", "Findings");
-    const w = Math.max(...result.findings.map((x) => width(x.kind)));
-    for (const x of result.findings) out.push(`  ${padEnd(x.kind, w)}  ${x.show}${x.line !== undefined ? `:${x.line}` : ""}: ${x.text}`);
+    const w = Math.max(...result.findings.map((x) => x.kind.length));
+    for (const x of result.findings) out.push(`  ${x.kind.padEnd(w)}  ${x.show}${x.line !== undefined ? `:${x.line}` : ""}: ${x.text}`);
   }
   if (result.not_found.length) out.push("", `Not found: ${result.not_found.map(show).join(", ")}`);
   if (result.other_projects.length) {
@@ -783,7 +706,7 @@ export function table(result: Result, withEntries = false): string {
     for (const f of files) {
       if (!f.entries.length) continue;
       out.push("", f.show);
-      const w = Math.max(...f.entries.map((e) => width(e.id)));
+      const w = Math.max(...f.entries.map((e) => e.id.length));
       for (const e of f.entries) {
         const flags = [
           e.loaded === "partly" ? " [partly loaded]" : e.loaded === "no" ? " [not loaded]" : "",
@@ -792,7 +715,7 @@ export function table(result: Result, withEntries = false): string {
           e.same?.length ? ` [same as ${e.same.join(", ")}${e.same_more ? ` and ${e.same_more} more` : ""}]` : "",
           e.similar?.length ? ` [like ${e.similar.join(", ")}]` : "",
         ].join("");
-        out.push(`  ${padEnd(e.id, w)}  ${padStart(String(e.line), 4)}  ${e.quote}${flags}`);
+        out.push(`  ${e.id.padEnd(w)}  ${String(e.line).padStart(4)}  ${e.quote}${flags}`);
       }
     }
   } else {
@@ -802,17 +725,7 @@ export function table(result: Result, withEntries = false): string {
   return out.join("\n");
 }
 
-// Text to a file descriptor in full, before the process exits.
-export function print(text: string, fd = 1): void {
-  const data = Buffer.from(`${text}\n`);
-  for (let at = 0; at < data.length; ) {
-    try {
-      at += writeSync(fd, data, at);
-    } catch (error) {
-      if (code(error) !== "EAGAIN") throw error;
-    }
-  }
-}
+export const print = (text: string, fd = 1) => (fd === 1 ? console.log : console.error)(text);
 
 const LINE = "usage: inventory.ts [-h] [--repo DIR] [--project NAME] [--memory DIR] [--file PATH] [--only] [--entries] [--json]";
 
@@ -855,4 +768,4 @@ export function main(argv: string[]): number {
   return 0;
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));
