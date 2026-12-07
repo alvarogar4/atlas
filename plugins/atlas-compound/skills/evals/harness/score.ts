@@ -52,15 +52,8 @@ function compare(a: unknown[], b: unknown[]): number {
 
 const real = (path: string): string => (existsSync(path) ? realpathSync(path) : resolve(path));
 
-// A JSON file of a trial saved again with credentials redacted by the current rules (clean()), when
-// that changes it.
-function recleaned(path: string): void {
-  const found = existsSync(path) ? loadJson(path) : undefined;
-  if (found !== undefined && JSON.stringify(clean(found)) !== JSON.stringify(found)) writeJson(path, clean(found));
-}
-// The results of the planned trials, and of no other. Every finished trial's record and file listing,
-// a failed trial's too, is read with credentials redacted by the current rules, and saved again when
-// that changes it.
+// The results of the planned trials, and of no other. A record is parsed again from its stream, which
+// parse() saves with credentials redacted, when it is missing or with --reparse.
 export function readRuns(out: string, spec: Suite, workspace: string | null, plan: Key[], reparse = false): [Data[], Data[]] {
   const module = get(spec.scorer);
   const cases = new Map<string, Data>(spec.cases.map((c: Data) => [c.id, c]));
@@ -76,7 +69,6 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
     if ((reparse || !existsSync(rec)) && existsSync(artifact(base, ".jsonl"))) {
       writeJson(rec, parse(meta.agent, artifact(base, ".jsonl"), artifact(base, ".times")));
     }
-    for (const file of [rec, artifact(base, ".files.json")]) recleaned(file);
     if (meta.status !== "ok") {
       failed.push(meta);
       continue;
@@ -476,7 +468,6 @@ async function judges(out: string, manifest: Data, cases: Map<string, Data>, row
               const vote = await judgeVote(name, judgePrompt(pair, testCase, manifest), envs[name], settings, work);
               writeJson(path, clean(unmasked(vote, marks)));
             }
-            recleaned(path);
             const result = loadJson(path);
             for (const field of FIELDS) bump(`${name} ${field} ${result[`${field}_winner`]}`);
           } catch (error) {

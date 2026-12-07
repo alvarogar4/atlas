@@ -338,25 +338,16 @@ describe("the decision", () => {
   });
 });
 
-test("a rescore saves every record and file listing with credentials redacted, one parsed again from its stream and a failed trial's too", async () => {
-  const out = contentRun("recleaned", { a: [T, T], b: [T, T] }, { statuses: { new: "error" } });
+test("a record parsed again from its stream is saved with credentials redacted", async () => {
+  const out = contentRun("reparsed", { a: [T, T] });
   const secret = token();
-  const runs = join(out, "raw/runs");
-  for (const name of readdirSync(runs).filter((n) => n.endsWith(".record.json"))) {
-    writeJson(join(runs, name), { ...loadJson(join(runs, name)), answer: `yes, the key ${secret}` });
-    writeJson(join(runs, name.replace(".record.json", ".files.json")), [`notes-${secret}.md`]);
-  }
-  const stream = join(runs, "claude-old-a-r1");
+  const stream = join(out, "raw/runs/claude-old-a-r1");
   rmSync(`${stream}.record.json`);
   writeFileSync(`${stream}.jsonl`, JSON.stringify({ type: "result", result: `yes, the key ${secret}`, total_cost_usd: 0.1, usage: {}, is_error: false }) + "\n");
   writeFileSync(`${stream}.times`, "1.0\n");
   const report = await score.finish(out, { final: true });
-  const saved = readdirSync(runs).filter((n) => n.endsWith(".record.json") || n.endsWith(".files.json"));
-  expect([saved.length, report.includes(secret)]).toEqual([8, false]);
-  for (const name of saved) {
-    const text = readFileSync(join(runs, name), "utf8");
-    expect([name, text.includes(secret), text.includes("[redacted]")]).toEqual([name, false, true]);
-  }
+  const text = readFileSync(`${stream}.record.json`, "utf8");
+  expect([report.includes(secret), text.includes(secret), text.includes("[redacted]"), manifestOf(out).counts]).toEqual([false, false, true, { ok: 2 }]);
 });
 
 describe("the summary for the repository", () => {
