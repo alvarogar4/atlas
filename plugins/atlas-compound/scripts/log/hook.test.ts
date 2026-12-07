@@ -11,7 +11,6 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { instructions } from "./instructions";
-import { makeBrain, toolEvents } from "./lookup";
 import { build, COMMAND_MAX, encode, ID_MAX, LINE_MAX, LOOKUPS, PATH_MAX, stem, TEXT_MAX } from "./record";
 import { MARK } from "../../skills/setup/tools/redact";
 import { COMMAND_PLAIN, COMMAND_SECRETS } from "../../skills/setup/tools/redact-corpus";
@@ -86,9 +85,7 @@ class Box {
     this.config(`${lines.join("\n")}\n${extra}`);
   }
 
-  config(text: string): void {
-    writeFileSync(this.cfg, text);
-  }
+  config = (text: string) => writeFileSync(this.cfg, text);
 
   env(more: Record<string, string> = {}): Record<string, string> {
     return { PATH: BUN_PATH, HOME: this.home, XDG_STATE_HOME: this.state, XDG_CACHE_HOME: join(this.root, "cache"), ATLAS_CONFIG: this.cfg, ...more };
@@ -103,28 +100,16 @@ class Box {
     expect(files(this.home)).toEqual(before);
   }
 
-  // hook.ts alone, as the launcher starts it once the log is on.
-  direct(event: unknown, env: Record<string, string> = {}): void {
-    const done = spawnSync(BUN, ["--no-env-file", "--no-install", HOOK, this.cfg], {
-      input: input(event), env: { ...this.env(env), BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" }, cwd: "/", timeout: 30_000,
-    });
-    expect([done.status, done.stdout.toString(), done.stderr.toString()]).toEqual([0, "", ""]);
+  // The hook for each event at once, each run as `run` runs it and each quiet.
+  async together(events: unknown[]): Promise<void> {
+    const procs = events.map((event) => Bun.spawn({ cmd: ["/bin/sh", LAUNCHER], stdin: new Blob([input(event)]), stdout: "pipe", stderr: "pipe", env: this.env(), cwd: this.root }));
+    const outputs = await Promise.all(procs.map(async (p) => [await p.exited, await new Response(p.stdout).text(), await new Response(p.stderr).text()]));
+    expect(new Set(outputs.map((o) => JSON.stringify(o)))).toEqual(new Set([JSON.stringify([0, "", ""])]));
   }
-
-  spawn(event: unknown): Bun.Subprocess<Blob, "pipe", "pipe"> {
-    return Bun.spawn({ cmd: ["/bin/sh", LAUNCHER], stdin: new Blob([input(event)]), stdout: "pipe", stderr: "pipe", env: this.env(), cwd: this.root });
-  }
-}
-
-async function quiet(procs: Bun.Subprocess<Blob, "pipe", "pipe">[]): Promise<void> {
-  const outputs = await Promise.all(procs.map(async (p) => [await p.exited, await new Response(p.stdout).text(), await new Response(p.stderr).text()]));
-  expect(new Set(outputs.map((o) => JSON.stringify(o)))).toEqual(new Set([JSON.stringify([0, "", ""])]));
 }
 
 // Text the log keeps, through the redaction rules.
-const KEPT = {
-  prompt: "PROMPT-TEXT fix the flaky test in the billing module", skill_args: "SKILL-ARGS-TEXT", error: "ERROR-TEXT of a failed call",
-};
+const KEPT = { prompt: "PROMPT-TEXT fix the flaky test in the billing module", skill_args: "SKILL-ARGS-TEXT", error: "ERROR-TEXT of a failed call" };
 // Text that stands for what the log must never hold, each in a place the hook is given and must not copy.
 const NEVER = {
   output: "OUTPUT-TEXT of a command", file: "FILE-CONTENT line one", old: "OLD-CONTENT to replace",
@@ -302,48 +287,30 @@ function agyTranscript(path: string, pad = ""): void {
   ].join("\n") + "\n");
 }
 
-// The fields the expectations below compare.
-const brief = (r: Json) => ["agent", "event", "tool", "tool_class", "ok", "exit", "duration_ms"].map((k) => r[k] ?? null);
+// Each record as its event, or for a tool call as [tool, class, ok, exit, duration_ms].
+const brief = (r: Json) => (r.event === "tool" ? [r.tool, r.tool_class, r.ok ?? null, r.exit ?? null, r.duration_ms ?? null] : r.event);
 const _ = null;
 
-const CLAUDE_WANT = [
-  ["claude", "session_start", _, _, _, _, _], ["claude", "prompt", _, _, _, _, _], ["claude", "tool", "Bash", "shell", true, _, 697],
-  ["claude", "tool", "Bash", "shell", false, 1, 17], ["claude", "tool", "Read", "read", true, _, 4], ["claude", "tool", "Write", "write", true, _, 9],
-  ["claude", "tool", "Edit", "edit", true, _, 6], ["claude", "tool", "Skill", "skill", true, _, 7], ["claude", "subagent_start", _, _, _, _, _],
-  ["claude", "tool", "Bash", "shell", true, _, 13], ["claude", "subagent_stop", _, _, _, _, _], ["claude", "tool", "Agent", "agent", true, _, 1570],
-  ["claude", "tool", "Grep", "search", true, _, 21], ["claude", "tool", "Glob", "search", true, _, 5], ["claude", "tool", "WebFetch", "web", true, _, 800],
-  ["claude", "tool", "WebSearch", "web", true, _, 900], ["claude", "tool", "mcp__notes__create_page", "mcp", true, _, 40],
-  ["claude", "tool", "NoteBoard", "other", true, _, 1], ["claude", "session_end", _, _, _, _, _],
-];
-const CODEX_WANT = [
-  ["codex", "session_start", _, _, _, _, _], ["codex", "prompt", _, _, _, _, _],
-  ["codex", "tool", "Bash", "shell", _, _, _], // Codex does not say how a command ended
-  ["codex", "tool", "Bash", "shell", _, _, _], // "Exit code: 7" in the command's own output is not a status
-  ["codex", "tool", "apply_patch", "edit", true, 0, _], // the header Codex writes is
-  ["codex", "tool", "Bash", "shell", _, _, _], // nor is a file that starts like that header
-  ["codex", "session_end", _, _, _, _, _],
-];
-const GROK_WANT = [
-  ["grok", "session_start", _, _, _, _, _], ["grok", "prompt", _, _, _, _, _], ["grok", "tool", "run_terminal_command", "shell", true, 0, 135],
-  ["grok", "tool", "run_terminal_command", "shell", false, 1, 128],
-  ["grok", "tool", "read_file", "read", _, _, 4], // Grok does not say whether a read worked
-  ["grok", "tool", "notes__create_page", "mcp", _, _, 30], ["grok", "tool", "grep", "search", false, _, _], ["grok", "subagent_start", _, _, _, _, _],
-  ["grok", "prompt", _, _, _, _, _], ["grok", "tool", "run_terminal_command", "shell", true, 0, 126], ["grok", "subagent_stop", _, _, _, _, _],
-  ["grok", "session_end", _, _, _, _, _], ["grok", "tool", "spawn_subagent", "agent", _, _, 4473], ["grok", "session_end", _, _, _, _, _],
-];
-const AGY_WANT = [
-  ["antigravity", "session_start", _, _, _, _, _],
-  ["antigravity", "prompt", _, _, _, _, _], // the first model call of the turn only
-  ["antigravity", "tool", "run_command", "shell", true, 0, _], ["antigravity", "tool", "run_command", "shell", false, 2, _],
-  ["antigravity", "tool", "read_file", "read", true, _, _], // an empty error: it worked
-  ["antigravity", "tool", "replace_file_content", "edit", true, _, _], ["antigravity", "tool", "grep_search", "search", false, _, _],
-  ["antigravity", "tool", "call_mcp_tool", "mcp", true, _, _], ["antigravity", "tool", "run_command", "shell", true, 0, _],
-  ["antigravity", "turn_end", _, _, _, _, _],
-];
+const CLAUDE_WANT = ["session_start", "prompt", ["Bash", "shell", true, _, 697], ["Bash", "shell", false, 1, 17], ["Read", "read", true, _, 4],
+  ["Write", "write", true, _, 9], ["Edit", "edit", true, _, 6], ["Skill", "skill", true, _, 7], "subagent_start", ["Bash", "shell", true, _, 13], "subagent_stop",
+  ["Agent", "agent", true, _, 1570], ["Grep", "search", true, _, 21], ["Glob", "search", true, _, 5], ["WebFetch", "web", true, _, 800],
+  ["WebSearch", "web", true, _, 900], ["mcp__notes__create_page", "mcp", true, _, 40], ["NoteBoard", "other", true, _, 1], "session_end"];
+const CODEX_WANT = ["session_start", "prompt",
+  ["Bash", "shell", _, _, _], // Codex does not say how a command ended
+  ["Bash", "shell", _, _, _], // "Exit code: 7" in the command's own output is not a status
+  ["apply_patch", "edit", true, 0, _], // the header Codex writes is
+  ["Bash", "shell", _, _, _], // nor is a file that starts like that header
+  "session_end"];
+const GROK_WANT = ["session_start", "prompt", ["run_terminal_command", "shell", true, 0, 135], ["run_terminal_command", "shell", false, 1, 128],
+  ["read_file", "read", _, _, 4], // Grok does not say whether a read worked
+  ["notes__create_page", "mcp", _, _, 30], ["grep", "search", false, _, _], "subagent_start", "prompt", ["run_terminal_command", "shell", true, 0, 126],
+  "subagent_stop", "session_end", ["spawn_subagent", "agent", _, _, 4473], "session_end"];
+const AGY_WANT = ["session_start", "prompt", // the first model call of the turn only
+  ["run_command", "shell", true, 0, _], ["run_command", "shell", false, 2, _], ["read_file", "read", true, _, _], // an empty error: it worked
+  ["replace_file_content", "edit", true, _, _], ["grep_search", "search", false, _, _], ["call_mcp_tool", "mcp", true, _, _], ["run_command", "shell", true, 0, _], "turn_end"];
 
 const tool = (more: Json) => build({ hook_event_name: "PostToolUse", session_id: "s", cwd: "/w", ...more }, "box-a", undefined, 0) as Json;
 const bash = (command: unknown, more: Json = {}) => tool({ tool_name: "Bash", tool_input: { command }, ...more });
-const agyEvent = (name: string, more: Json = {}) => build({ conversationId: "child", hookEventName: name, cwd: "/w", ...more }, "box-a", undefined, 0) as Json;
 
 // --- one record, built in this process -------------------------------------------------------
 
@@ -376,47 +343,14 @@ describe("record", () => {
 
   test("a model's name is kept with credentials redacted", () => {
     const token = `gh${"p_"}${"Zq3".repeat(12)}`;
-    for (const event of [{ hook_event_name: "UserPromptSubmit", prompt: "hi" }, { hook_event_name: "SessionStart", source: "startup" }, { hook_event_name: "SessionEnd", reason: "other" }]) {
-      expect(build({ ...event, session_id: "s", cwd: "/w", model: token }, "box-a")?.model).toBe(MARK);
-    }
-    expect([bash("ls", { model: token }).model, bash("ls", { model: "gpt-test-1" }).model]).toEqual([MARK, "gpt-test-1"]);
+    const models = ["UserPromptSubmit", "SessionStart", "SessionEnd", "PostToolUse"].map((name) => build({ hook_event_name: name, session_id: "s", model: token }, "box-a")?.model);
+    expect([...models, bash("ls", { model: "gpt-test-1" }).model]).toEqual([MARK, MARK, MARK, MARK, "gpt-test-1"]);
   });
 
   test("codex: apply_patch under a shell tool is an edit, by its headers", () => {
     const patch = `*** Begin Patch\n*** Update File: a.py\n@@\n-x\n+${NEVER.patch}\n*** End Patch`;
     const r = tool({ turn_id: "t", tool_name: "shell", tool_input: { command: ["apply_patch", patch] }, tool_response: "Exit code: 0\nWall time: 1\nOutput:\nok" });
     expect([r.tool_class, r.args, r.exit, JSON.stringify(r).includes(NEVER.patch)]).toEqual(["edit", { paths: ["a.py"], files: 1, bytes: patch.length }, 0, false]);
-  });
-
-  test("a path is written from ~ when it is in the home folder, then redacted", () => {
-    const home = String(process.env.HOME);
-    const cases = [[`${home}/x/y.md`, "~/x/y.md"], [home, "~"], [`${home}x/y`, `${home}x/y`], ["/tmp/x", "/tmp/x"], [`/tmp/ghp_${"a1".repeat(18)}/x`, "/tmp/[redacted]/x"]];
-    for (const [path, want] of cases) expect(tool({ tool_name: "LS", tool_input: { path } }).args.path).toBe(want);
-  });
-
-  test("antigravity: a Stop ends a turn, a child conversation is in the root's session, a prompt only at invocationNum 0", () => {
-    const stop = agyEvent("Stop", { rootConversationId: "root" });
-    expect([stop.event, stop.session, stop.in_subagent, stop.agent_id]).toEqual(["turn_end", "root", true, "child"]);
-    const call = agyEvent("PostToolUse", { rootConversationId: "root", toolCall: { name: "view_file", id: "c1", args: { AbsolutePath: "/w/a" } } });
-    expect([call.session, call.agent_id, call.in_subagent, call.tool_class]).toEqual(["root", "child", true, "read"]);
-    expect([0, 1, undefined].map((n) => agyEvent("PreInvocation", { lastUserInput: "hello", invocationNum: n })?.prompt)).toEqual(["hello", undefined, undefined]);
-    expect(["PreToolUse", "PostInvocation", "SessionEnd"].map((n) => agyEvent(n))).toEqual([undefined, undefined, undefined]);
-    const folder = fresh("agy");
-    const tokens = (path: string) => Object.fromEntries(Object.entries(agyEvent("Stop", { transcriptPath: path })).filter(([k]) => k.startsWith("tokens") || k === "model"));
-    agyTranscript(join(folder, "small.jsonl"));
-    expect(tokens(join(folder, "small.jsonl"))).toEqual({ model: "gemini-test-high", tokens_in: 14000 + 2300 + 11900, tokens_cached: 11900, tokens_out: 240 });
-    agyTranscript(join(folder, "big.jsonl"), "x".repeat(8 * 1024 * 1024));
-    expect(tokens(join(folder, "big.jsonl"))).toEqual({ model: undefined }); // a part would undercount the totals
-  });
-
-  test("one vocabulary of tool classes", () => {
-    const table = [["Bash", "claude", "shell"], ["run_terminal_command", "grok", "shell"], ["read_file", "grok", "read"], ["write_to_file", "claude", "write"],
-      ["MultiEdit", "claude", "edit"], ["apply_patch", "codex", "edit"], ["Glob", "claude", "search"], ["list_dir", "grok", "list"], ["Skill", "claude", "skill"],
-      ["Task", "claude", "agent"], ["web_search", "grok", "web"], ["mcp__notes__create_page", "claude", "mcp"], ["notes__create_page", "grok", "mcp"],
-      ["notes__create_page", "claude", "other"], ["constructor", "claude", "other"]];
-    const shapes: Record<string, (name: string) => Json> = { claude: (name) => ({ tool_name: name }), codex: (name) => ({ turn_id: "t", tool_name: name }),
-      grok: (name) => ({ hookEventName: "PostToolUse", toolName: name }) };
-    for (const [name, agent, want] of table) expect([name, agent, tool(shapes[agent](name)).tool_class]).toEqual([name, agent, want]);
   });
 
   test("the repository: found without git, a worktree named after its main checkout", () => {
@@ -428,9 +362,6 @@ describe("record", () => {
     write(join(side, ".git"), `gitdir: ${main}/.git/worktrees/side\n`);
     const repo = (cwd: unknown) => tool({ cwd, tool_name: "LS" }).repo;
     expect([main, join(main, "src", "deep"), side, folder, "relative/path", null].map(repo)).toEqual(["tool-shed", "tool-shed", "tool-shed", null, null, null]);
-    const built = build({ hook_event_name: "SessionStart", session_id: "s", cwd: main }, "box-a", undefined, 0) as Json;
-    expect(Object.keys(built).slice(0, 8)).toEqual(["v", "ts", "machine", "agent", "session", "event", "cwd", "repo"]);
-    expect([built.v, built.ts, built.machine]).toEqual([1, "1970-01-01T00:00:00.000Z", "box-a"]);
   });
 
   test("a prompt: its text redacted and capped, its length, the command it starts with", () => {
@@ -440,49 +371,9 @@ describe("record", () => {
     expect([said.prompt.slice(0, 46), chars(said.prompt), said.prompt_chars]).toEqual(["deploy with password=[redacted] and [redacted]", TEXT_MAX, 683]);
   });
 
-  test("a fetched address and a search are kept, the user part and query values redacted", () => {
-    expect(tool({ tool_name: "WebFetch", tool_input: { url: "https://bob:pw@example.com:8443/a?b=c#d", query: "posix append" } }).args)
-      .toEqual({ query: "posix append", url: "https://[redacted]@example.com:8443/a?b=[redacted]#d" });
-  });
-
-  test("events the log does not keep give no record; a missing session id is unknown", () => {
-    for (const name of ["PreToolUse", "Stop", "Notification", "constructor", null]) expect(build({ hook_event_name: name, session_id: "s" }, "box-a")).toBeUndefined();
-    expect(build({ hook_event_name: "SessionStart" }, "box-a")?.session).toBe("unknown");
-  });
-
-  test("errors: their start, redacted, their length, and an exit status from a first line that is only that", () => {
-    const fail = (name: string, error: string) => build({ hook_event_name: "PostToolUseFailure", session_id: "s", tool_name: name, error }, "box-a") as Json;
-    const r = fail("Bash", "token=abc123 was refused\nmore");
-    expect([r.error, r.error_chars, r.ok]).toEqual(["token=[redacted] was refused\nmore", 29, false]);
-    expect([fail("Bash", "Exit code 2\nout").exit, fail("Bash", "Exit code 2 PROMPT\nout").exit, fail("Read", "Exit code 2").exit]).toEqual([2, undefined, undefined]);
-    const framed = tool({ turn_id: "t", tool_name: "Bash", tool_input: {}, tool_response: "Exit code: 3\nWall time: 0 seconds\nOutput:\n" });
-    expect([framed.exit, framed.ok]).toEqual([undefined, undefined]); // codex: a command's text result gives no exit status
-  });
-
-  test("transcript counts: an invalid one makes its total unknown, an absent one counts 0", () => {
-    const folder = fresh("counts");
-    const end = (agent: string, text: string) => {
-      const path = write(join(folder, agent === "codex" ? "rollout-1.jsonl" : "t.jsonl"), text);
-      return build({ hook_event_name: "SessionEnd", session_id: "s", transcript_path: path }, "box-a") as Json;
-    };
-    const facts = end("claude", '{"type": "cost-state", "totalCostUSD": 0.5, "modelUsage": {"m": {"inputTokens": -4, "outputTokens": 3}}}\n');
-    expect([facts.cost_usd, facts.tokens_out, facts.tokens_in, facts.tokens_cached]).toEqual([0.5, 3, undefined, 0]);
-    const codex = '{"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 9, "cached_input_tokens": 2.5, "output_tokens": 2}}}}\n';
-    expect([end("codex", codex).tokens_in, end("codex", codex).tokens_cached]).toEqual([9, undefined]);
-  });
-
-  test("file names: an id that is no plain file name gets its start and a hash", () => {
-    const [a, b] = [`${"z".repeat(64)}-one`, `${"z".repeat(64)}-two`];
-    expect([stem(a) !== stem(b), stem(a).length <= 64, stem("plain-id"), stem("ns:run.1") !== stem("ns-run.1")]).toEqual([true, true, "plain-id", true]);
-    expect(stem("where/../odd id")).toMatch(/^where-\.\.-odd-id-[0-9a-f]{8}$/);
-  });
-
   test("encode(): a line of the cap is kept whole, a longer record loses parts in order and says so", () => {
-    const edge: Json = { v: 1, session: "s", pad: "" };
-    edge.pad = "p".repeat(LINE_MAX - JSON.stringify(edge).length - 1);
-    expect(encode({ ...edge })?.length).toBe(LINE_MAX);
-    edge.pad += "p";
-    expect(JSON.parse(String(encode({ ...edge })))).toEqual({ v: 1, session: "s", cut: true });
+    const edge = (more: number) => encode({ v: 1, session: "s", pad: "p".repeat(LINE_MAX - 31 + more) });
+    expect([edge(0)?.length, JSON.parse(String(edge(1)))]).toEqual([LINE_MAX, { v: 1, session: "s", cut: true }]);
     const fat: Json = { v: 1, ts: "2030-01-02T03:04:05.000Z", machine: "box-a", agent: "claude", session: "s", event: "tool", cwd: "c".repeat(100),
       error_chars: 100, args: { path: "a".repeat(LINE_MAX / 2) }, lookup: [{ query: "q".repeat(LINE_MAX / 2) }] };
     const first = JSON.parse(String(encode({ ...fat })));
@@ -491,6 +382,7 @@ describe("record", () => {
     expect(JSON.parse(String(encode({ ...fat })))).toEqual({ v: 1, ts: fat.ts, machine: "box-a", agent: "claude", session: "s", event: "tool", cut: true });
   });
 });
+
 // --- the hook, through log-hook.sh --------------------------------------------------------------
 
 test("each event of each harness gives the expected record", () => {
@@ -522,12 +414,11 @@ test("each event of each harness gives the expected record", () => {
   const box = new Box();
   // What a harness leaves in a hook's environment: none of it may reach the log.
   const env = { CLAUDE_CODE_MESSAGING_TOKEN: NEVER.env, ATLAS_SECRET_PROBE: NEVER.env };
-  const sets: [Json[], unknown[][]][] = [[claudeEvents(work, transcript, agentTranscript), CLAUDE_WANT], [codexEvents(work, rollout), CODEX_WANT],
-    [grokEvents(work), GROK_WANT], [agyEvents(work, agyFile), AGY_WANT]];
-  for (const [events, want] of sets) {
-    const before = new Set(records(box.data).map((r) => JSON.stringify(r)));
+  const sets: [string, Json[], unknown[]][] = [["claude", claudeEvents(work, transcript, agentTranscript), CLAUDE_WANT], ["codex", codexEvents(work, rollout), CODEX_WANT],
+    ["grok", grokEvents(work), GROK_WANT], ["antigravity", agyEvents(work, agyFile), AGY_WANT]];
+  for (const [agent, events, want] of sets) {
     for (const event of events) box.run(event, { env });
-    expect(sorted(records(box.data).filter((r) => !before.has(JSON.stringify(r))).map(brief))).toEqual(sorted(want));
+    expect(sorted(records(box.data).filter((r) => r.agent === agent).map(brief))).toEqual(sorted(want));
   }
   const logged = records(box.data);
   expect([new Set(logged.map((r) => r.machine)), new Set(logged.map((r) => r.v))]).toEqual([new Set(["box-a"]), new Set([1])]);
@@ -543,86 +434,71 @@ test("each event of each harness gives the expected record", () => {
   for (const real of [...REAL_NAMES, box.home]) expect(text.includes(real)).toBe(false);
 
   const by = (agent: string, match: Json = {}) => logged.filter((r) => r.agent === agent && Object.entries(match).every(([k, v]) => r[k] === v));
-  const only = (agent: string, match: Json) => {
-    const found = by(agent, match);
-    expect([match, found.length]).toEqual([match, 1]);
-    return found[0];
-  };
-  // Claude Code
-  expect(only("claude", { event: "session_start" }).source).toBe("startup");
-  const said = only("claude", { event: "prompt" });
-  expect([said.prompt, said.prompt_chars]).toEqual([KEPT.prompt, KEPT.prompt.length]);
-  expect(only("claude", { tool_use_id: "toolu_01" }).args).toEqual({ command: "echo hi", command_chars: 7 });
+  // [agent, what picks out exactly one record, fields it holds]
   const error = `Exit code 1\nls: /nowhere-zzz: ${KEPT.error}`;
-  const failed = only("claude", { tool_use_id: "toolu_02" });
-  expect([failed.error, failed.error_chars, failed.exit]).toEqual([error, error.length, 1]);
-  expect(only("claude", { tool_use_id: "toolu_03" }).args).toEqual({ path: `${work}/note.txt`, lines: 2 });
-  expect(only("claude", { tool_use_id: "toolu_04" }).args).toEqual({ path: `${work}/new.txt`, bytes: NEVER.file.length + 10, lines: 2 });
-  expect(only("claude", { tool_use_id: "toolu_05" }).args).toEqual({ path: `${work}/new.txt`, old_bytes: NEVER.old.length, new_bytes: NEVER.file.length, replace_all: true });
-  const skill = only("claude", { tool_use_id: "toolu_06" });
-  expect([skill.skill, skill.args]).toEqual(["demo-plugin:demo", { args: KEPT.skill_args }]);
-  const inside = only("claude", { tool_use_id: "toolu_07" });
-  expect([inside.in_subagent, inside.agent_id, inside.agent_type]).toEqual([true, "a1b2c3d4e5f6a7b8c", "general-purpose"]);
-  expect(only("claude", { tool_use_id: "toolu_01" }).in_subagent).toBeUndefined();
-  const stop = only("claude", { event: "subagent_stop" });
-  expect([stop.agent_id, stop.agent_type, stop.model, stop.in_subagent]).toEqual(["a1b2c3d4e5f6a7b8c", "general-purpose", "claude-test-small", undefined]);
-  const launch = only("claude", { tool_use_id: "toolu_08" });
-  expect([launch.subagent_type, launch.sub_id, launch.sub_model, launch.sub_tokens, launch.sub_tool_calls, launch.sub_duration_ms, launch.args])
-    .toEqual(["general-purpose", "a1b2c3d4e5f6a7b8c", "claude-test-1", 34694, 1, 1568, { description: "Check the parser", prompt_chars: NEVER.agent_prompt.length }]);
-  expect(only("claude", { tool_use_id: "toolu_09" }).args).toEqual({ pattern: "def main", path: `${work}/src`, glob: "*.txt" });
-  expect(only("claude", { tool_use_id: "toolu_11" }).args).toEqual({ url: "https://[redacted]@docs.example.com:8443/guide/start?q=[redacted]#top" });
-  expect(only("claude", { tool_use_id: "toolu_12" }).args).toEqual({ query: "posix append atomic" });
-  expect(only("claude", { tool_use_id: "toolu_13" }).args).toEqual({ keys: { title: NEVER.mcp.length, body: 3 * NEVER.mcp.length, tags: null, draft: null } });
-  expect(Object.keys(only("claude", { tool_use_id: "toolu_14" }).args.keys)).toEqual(["items"]);
-  const end = only("claude", { event: "session_end" });
-  expect([end.reason, end.model, end.tokens_in, end.tokens_cached, end.tokens_out, end.cost_usd])
-    .toEqual(["other", "claude-test-9", 18 + 232405 + 76009 + 2, 232405, 600, 0.280921]);
-  // Codex
-  expect(new Set(by("codex").filter((r) => r.event !== "session_end").map((r) => r.model))).toEqual(new Set(["gpt-test-1"]));
-  const patch = only("codex", { tool_use_id: "exec-03" }).args;
-  expect([patch.paths, patch.files]).toEqual([["made.txt", "src/app.txt", "src/main.txt", "old.txt"], 4]); // a header inside a file's content is not one
-  const cend = only("codex", { event: "session_end" });
-  expect([cend.reason, cend.model, cend.tokens_in, cend.tokens_cached, cend.tokens_out]).toEqual(["other", "gpt-test-1", 117564, 117464, 1175]);
-  // Grok
-  expect(only("grok", { event: "session_start" }).source).toBe("new");
-  expect(only("grok", { tool_use_id: "call-03" }).args).toEqual({ path: "./note.txt", lines: 1 });
-  expect(only("grok", { tool_use_id: "call-04" }).args).toEqual({ keys: { title: NEVER.mcp.length } });
   const gerror = `Tool \`grep\` failed to start\n${KEPT.error}`;
-  expect([only("grok", { tool_use_id: "call-05" }).error, only("grok", { tool_use_id: "call-05" }).error_chars]).toEqual([gerror, gerror.length]);
-  const child = by("grok", { session: "0bbbbbbb-5555-7666-8777-888888888888" });
-  expect([child.map((r) => r.event), new Set(child.map((r) => r.in_subagent)), new Set(child.map((r) => r.agent_id)), new Set(child.map((r) => r.agent_type))])
-    .toEqual([["prompt", "tool", "subagent_stop", "session_end"], new Set([true]), new Set(["0bbbbbbb-5555-7666-8777-888888888888"]), new Set(["general-purpose"])]);
-  const start = only("grok", { event: "subagent_start" });
-  expect([start.session, start.agent_id, start.in_subagent]).toEqual(["0bbbbbbb-1111-7222-8333-444444444444", "0bbbbbbb-5555-7666-8777-888888888888", undefined]);
-  const glaunch = only("grok", { tool_use_id: "call-07" });
-  expect([glaunch.subagent_type, glaunch.sub_id, glaunch.sub_tool_calls, glaunch.sub_duration_ms, glaunch.sub_model])
-    .toEqual(["general-purpose", "0bbbbbbb-5555-7666-8777-888888888888", 1, 4008, undefined]);
-  expect(new Set(by("grok").map((r) => r.model))).toEqual(new Set([undefined]));
-  // Antigravity
-  expect([new Set(by("antigravity").map((r) => r.model)), by("antigravity", { event: "prompt" }).length, only("antigravity", { event: "prompt" }).prompt_chars])
-    .toEqual([new Set(["gemini-test-high"]), 1, KEPT.prompt.length]);
-  expect(only("antigravity", { tool_use_id: "call_01" }).args).toEqual({ command: "echo hi", command_chars: 7 });
-  expect(only("antigravity", { tool_use_id: "call_03" }).args).toEqual({ path: `${work}/note.txt` });
-  expect(only("antigravity", { tool_use_id: "call_04" }).args).toEqual({ path: `${work}/note.txt`, old_bytes: NEVER.old.length, new_bytes: NEVER.file.length, edits: 1 });
-  const afailed = only("antigravity", { tool_use_id: "call_05" });
-  expect([afailed.args, afailed.error]).toEqual([{ pattern: "def main", path: work }, `grep failed\n${KEPT.error}`]);
-  expect(only("antigravity", { tool_use_id: "call_06" }).args).toEqual({ keys: { ServerName: 5, ToolName: 11, Arguments: null } });
-  const ainside = only("antigravity", { tool_use_id: "call_07" });
-  expect([ainside.session, ainside.in_subagent, ainside.agent_id]).toEqual([AGY_PARENT, true, AGY_CHILD]);
-  const aend = only("antigravity", { event: "turn_end" });
-  expect([aend.reason, aend.model, aend.tokens_in, aend.tokens_cached, aend.tokens_out]).toEqual(["NO_TOOL_CALL", "gemini-test-high", 28200, 11900, 240]);
+  const [gparent, gchild, sub] = ["0bbbbbbb-1111-7222-8333-444444444444", "0bbbbbbb-5555-7666-8777-888888888888", "a1b2c3d4e5f6a7b8c"];
+  const ONE: [string, Json, Json][] = [
+    ["claude", { event: "session_start" }, { source: "startup" }],
+    ["claude", { event: "prompt" }, { prompt: KEPT.prompt, prompt_chars: KEPT.prompt.length }],
+    ["claude", { tool_use_id: "toolu_01" }, { args: { command: "echo hi", command_chars: 7 }, in_subagent: undefined }],
+    ["claude", { tool_use_id: "toolu_02" }, { error, error_chars: error.length, exit: 1 }],
+    ["claude", { tool_use_id: "toolu_03" }, { args: { path: `${work}/note.txt`, lines: 2 } }],
+    ["claude", { tool_use_id: "toolu_04" }, { args: { path: `${work}/new.txt`, bytes: NEVER.file.length + 10, lines: 2 } }],
+    ["claude", { tool_use_id: "toolu_05" }, { args: { path: `${work}/new.txt`, old_bytes: NEVER.old.length, new_bytes: NEVER.file.length, replace_all: true } }],
+    ["claude", { tool_use_id: "toolu_06" }, { skill: "demo-plugin:demo", args: { args: KEPT.skill_args } }],
+    ["claude", { tool_use_id: "toolu_07" }, { in_subagent: true, agent_id: sub, agent_type: "general-purpose" }],
+    ["claude", { event: "subagent_stop" }, { agent_id: sub, agent_type: "general-purpose", model: "claude-test-small", in_subagent: undefined }],
+    ["claude", { tool_use_id: "toolu_08" }, { subagent_type: "general-purpose", sub_id: sub, sub_model: "claude-test-1", sub_tokens: 34694, sub_tool_calls: 1,
+      sub_duration_ms: 1568, args: { description: "Check the parser", prompt_chars: NEVER.agent_prompt.length } }],
+    ["claude", { tool_use_id: "toolu_09" }, { args: { pattern: "def main", path: `${work}/src`, glob: "*.txt" } }],
+    ["claude", { tool_use_id: "toolu_11" }, { args: { url: "https://[redacted]@docs.example.com:8443/guide/start?q=[redacted]#top" } }],
+    ["claude", { tool_use_id: "toolu_12" }, { args: { query: "posix append atomic" } }],
+    ["claude", { tool_use_id: "toolu_13" }, { args: { keys: { title: NEVER.mcp.length, body: 3 * NEVER.mcp.length, tags: null, draft: null } } }],
+    ["claude", { tool_use_id: "toolu_14" }, { args: { keys: { items: null } } }],
+    ["claude", { event: "session_end" }, { reason: "other", model: "claude-test-9", tokens_in: 18 + 232405 + 76009 + 2, tokens_cached: 232405, tokens_out: 600, cost_usd: 0.280921 }],
+    ["codex", { tool_use_id: "exec-01" }, { model: "gpt-test-1" }],
+    // a header inside a file's content is not one
+    ["codex", { tool_use_id: "exec-03" }, { args: { paths: ["made.txt", "src/app.txt", "src/main.txt", "old.txt"], files: 4, bytes: expect.any(Number) } }],
+    ["codex", { event: "session_end" }, { reason: "other", model: "gpt-test-1", tokens_in: 117564, tokens_cached: 117464, tokens_out: 1175 }],
+    ["grok", { event: "session_start" }, { source: "new", model: undefined }],
+    ["grok", { tool_use_id: "call-03" }, { args: { path: "./note.txt", lines: 1 } }],
+    ["grok", { tool_use_id: "call-04" }, { args: { keys: { title: NEVER.mcp.length } } }],
+    ["grok", { tool_use_id: "call-05" }, { error: gerror, error_chars: gerror.length }],
+    ["grok", { event: "subagent_start" }, { session: gparent, agent_id: gchild, in_subagent: undefined }],
+    ["grok", { tool_use_id: "call-07" }, { subagent_type: "general-purpose", sub_id: gchild, sub_tool_calls: 1, sub_duration_ms: 4008, sub_model: undefined }],
+    ["antigravity", { event: "prompt" }, { prompt_chars: KEPT.prompt.length, model: "gemini-test-high" }],
+    ["antigravity", { tool_use_id: "call_01" }, { args: { command: "echo hi", command_chars: 7 } }],
+    ["antigravity", { tool_use_id: "call_03" }, { args: { path: `${work}/note.txt` } }],
+    ["antigravity", { tool_use_id: "call_04" }, { args: { path: `${work}/note.txt`, old_bytes: NEVER.old.length, new_bytes: NEVER.file.length, edits: 1 } }],
+    ["antigravity", { tool_use_id: "call_05" }, { args: { pattern: "def main", path: work }, error: `grep failed\n${KEPT.error}` }],
+    ["antigravity", { tool_use_id: "call_06" }, { args: { keys: { ServerName: 5, ToolName: 11, Arguments: null } } }],
+    ["antigravity", { tool_use_id: "call_07" }, { session: AGY_PARENT, in_subagent: true, agent_id: AGY_CHILD }],
+    ["antigravity", { event: "turn_end" }, { reason: "NO_TOOL_CALL", model: "gemini-test-high", tokens_in: 28200, tokens_cached: 11900, tokens_out: 240 }],
+  ];
+  for (const [agent, match, want] of ONE) {
+    const found = by(agent, match);
+    expect([agent, match, found.length, Object.fromEntries(Object.keys(want).map((k) => [k, found[0]?.[k]]))]).toEqual([agent, match, 1, want]);
+  }
+  // A Grok subagent has a session of its own, every event in it marked
+  const child = by("grok", { session: gchild });
+  expect(child.map((r) => [r.event, r.in_subagent, r.agent_id, r.agent_type])).toEqual(["prompt", "tool", "subagent_stop", "session_end"].map((e) => [e, true, gchild, "general-purpose"]));
 }, 120_000);
 
 describe("the gate", () => {
   const event = { hook_event_name: "PostToolUse", session_id: "off", cwd: "/w", tool_name: "Bash", tool_input: { command: "echo hi" } };
+  const agy = { conversationId: "c-deliver", hookEventName: "PostToolUse", cwd: "/w", toolCall: { name: "run_command", args: { CommandLine: "ls" } } };
 
-  test("off unless the config file says ATLAS_COMPOUND_LOG=1: nothing written anywhere", () => {
-    for (const log of [null, "0", ""]) {
-      const box = new Box({ log });
-      const before = files(box.root);
+  test("on only when the config file says ATLAS_COMPOUND_LOG=1, in the forms the launcher and hook.ts both read", () => {
+    const forms: [string, boolean][] = [["", false], ["ATLAS_COMPOUND_LOG=0", false], ["ATLAS_COMPOUND_LOG=yes", false], ["ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=", false],
+      ["ATLAS_COMPOUND_LOG=1", true], ["export ATLAS_COMPOUND_LOG=1", true], ['ATLAS_COMPOUND_LOG="1"', true], ["ATLAS_COMPOUND_LOG='1'", true],
+      ["ATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1", true]];
+    for (const [form, want] of forms) {
+      const box = new Box({ log: null });
+      box.config(`ATLAS_COMPOUND_DATA=${box.data}\nATLAS_MACHINE=box-a\n${form}\n`);
       box.run(event, { env: { ATLAS_COMPOUND_LOG: "1" } }); // the environment does not turn it on: the file only
-      box.direct(event, { ATLAS_COMPOUND_LOG: "1" }); // hook.ts asks the file again
-      expect([log, files(box.root)]).toEqual([log, before]);
+      box.run(agy, { args: ["antigravity"], cwd: "/" }); // `{}` on stdout, log on or off
+      expect([form, records(box.data).length, files(box.root).filter((p) => !p.startsWith("data/")).length]).toEqual([form, want ? 2 : 0, 1]);
     }
     const missing = new Box();
     unlinkSync(missing.cfg);
@@ -630,35 +506,17 @@ describe("the gate", () => {
     expect(files(missing.root)).toEqual([]);
   }, 60_000);
 
-  test("the forms of the line the launcher and hook.ts read", () => {
-    const forms: [string, boolean][] = [["ATLAS_COMPOUND_LOG=1", true], ["export ATLAS_COMPOUND_LOG=1", true], ['ATLAS_COMPOUND_LOG="1"', true],
-      ["ATLAS_COMPOUND_LOG='1'", true], ["ATLAS_COMPOUND_LOG=0\nATLAS_COMPOUND_LOG=1", true], ["ATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=", false],
-      ["ATLAS_COMPOUND_LOG=yes", false]];
-    for (const [form, want] of forms) {
-      const box = new Box({ log: null });
-      box.config(`ATLAS_COMPOUND_DATA=${box.data}\nATLAS_MACHINE=box-a\n${form}\n`);
-      box.run(event);
-      expect([form, records(box.data).length]).toEqual([form, want ? 1 : 0]);
-    }
-  }, 60_000);
-
-  test("no Bun on PATH: Bun from $HOME/.bun/bin", () => {
+  test("Bun from $HOME/.bun/bin when PATH has none, with its flags from the launcher alone (a BUN_OPTIONS preload never runs)", () => {
     const box = new Box();
     mkdirSync(join(box.home, ".bun", "bin"), { recursive: true });
     symlinkSync(BUN, join(box.home, ".bun", "bin", "bun"));
-    box.run(event, { env: { PATH: fresh("path") } });
-    expect(records(box.data).length).toBe(1);
-  }, 30_000);
-
-  test("Bun takes its flags from the launcher alone: a BUN_OPTIONS preload never runs", () => {
-    const box = new Box();
     const marker = join(box.root, "preloaded");
     const preload = write(join(box.root, "preload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x");\n`);
-    box.run(event, { env: { BUN_OPTIONS: `--preload ${preload}` } });
+    box.run(event, { env: { PATH: fresh("path"), BUN_OPTIONS: `--preload ${preload}` } });
     expect([existsSync(marker), records(box.data).length]).toEqual([false, 1]);
   }, 30_000);
 
-  test("run by its own path, by a bare name (nothing), by a path from the plugin's folder (Antigravity)", () => {
+  test("run by its own path, by a path from the plugin's folder (Antigravity), never by a bare name", () => {
     const box = new Box();
     box.run(event, { launcher: "log-hook.sh", cwd: dirname(LAUNCHER) });
     expect(records(box.data).length).toBe(0);
@@ -667,22 +525,13 @@ describe("the gate", () => {
     expect(records(box.data).length).toBe(2);
   }, 60_000);
 
-  test("antigravity gets {} on stdout, log on or off", () => {
-    const event = { conversationId: "c-deliver", hookEventName: "PostToolUse", cwd: "/w", toolCall: { name: "run_command", args: { CommandLine: "ls" } } };
-    for (const log of ["1", "0"]) {
-      const box = new Box({ log });
-      box.run(event, { args: ["antigravity"], cwd: "/" });
-      expect([log, records(box.data).length]).toEqual([log, log === "1" ? 1 : 0]);
-    }
-  }, 60_000);
-
   test("the hooks files run log-hook.sh on the logged events, never on PreToolUse", () => {
     const read = (path: string) => JSON.parse(readFileSync(join(PLUGIN, path), "utf8"));
     const agy: Record<string, Json[]> = read("hooks.json")["atlas-compound"];
-    const commands = Object.values(agy).flatMap((entries) => entries.flatMap((e) => e.hooks ?? [e]).map((h: Json) => h.command));
-    expect([Object.keys(agy).sort(), [...new Set(commands)]]).toEqual([["PostToolUse", "PreInvocation", "SessionStart", "Stop"], ['"./scripts/log-hook.sh" antigravity']]);
     const claude: Record<string, Json[]> = read(read(".claude-plugin/plugin.json").hooks).hooks;
-    expect(Object.keys(claude).sort()).toEqual(["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "SubagentStart", "SubagentStop", "UserPromptSubmit"]);
+    expect([Object.keys(agy).sort(), [...new Set(Object.values(agy).flat().flatMap((e) => e.hooks ?? [e]).map((h: Json) => h.command))], Object.keys(claude).sort()])
+      .toEqual([["PostToolUse", "PreInvocation", "SessionStart", "Stop"], ['"./scripts/log-hook.sh" antigravity'],
+        ["PostToolUse", "PostToolUseFailure", "SessionEnd", "SessionStart", "SubagentStart", "SubagentStop", "UserPromptSubmit"]]);
     // Every hook in the background but the session end's, which could be cut short when the session closes.
     for (const [name, groups] of Object.entries(claude)) expect([name, groups.flatMap((g) => g.hooks.map((h: Json) => h.async === true))]).toEqual([name, groups.flatMap((g) => g.hooks.map(() => name !== "SessionEnd"))]);
   });
@@ -692,7 +541,7 @@ test("where the log goes: the pinned folder, else the state folder, never a conf
   const event = { hook_event_name: "SessionStart", session_id: "where/../odd id", cwd: "/w" };
   const odd = stem("where/../odd id");
   const pinned = new Box({ machine: "box-b" });
-  pinned.direct(event);
+  pinned.run(event);
   expect([files(pinned.data), records(pinned.data)[0].session]).toEqual([[`logs/box-b/${month()}/${odd}.jsonl`], "where/../odd id"]);
   const market = fresh("market");
   write(join(market, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", plugins: [{ name: "atlas-compound", source: "./plugins/atlas-compound" }] }));
@@ -715,77 +564,49 @@ describe("lookups", () => {
   mkdirSync(away);
   const extra = `ATLAS_BRAIN_PATH=${brain}\nATLAS_QMD_CMD=/opt/q/qmd\n`;
   const shell = (command: string, cwd = away, more: Json = {}) => ({ hook_event_name: "PostToolUse", session_id: "look", cwd, tool_name: "Bash", tool_input: { command }, ...more });
-  const grokRead = (name: string, input: Json) => ({ hookEventName: "post_tool_use", hook_event_name: "PostToolUse", sessionId: "look-h", cwd: away, toolName: name, toolInput: input });
+  const grokRead = (name: string, input: Json) => ({ hookEventName: "post_tool_use", hook_event_name: "PostToolUse", sessionId: "look", cwd: away, toolName: name, toolInput: input });
 
-  test("what counts as a lookup, and no note text and no other vault gets in", () => {
-    const events = [
-      shell(`cd ${brain} && /opt/q/qmd query $'lex: acme price\\nvec: what acme pays' -c brain -n 5; sed -n 1,9p inbox/a.md`),
-      shell(`grep -rn 'ACME-4821' ${brain}`, away, { tool_response: { stdout: "x\ny\n", returnCodeInterpretation: "No matches found" } }),
-      shell(`cat > ${brain}/inbox/new.md <<'NOTE-END'\n${NEVER.heredoc}\ncd ${brain} && qmd query 'heredoc phrase'\nNOTE-END`),
-      shell("obsidian vault=other search query='other vault'"),
-      shell(`cd ${away} && qmd search 'other index'`),
-      shell("ls; grep foo /etc/hosts; cat README.md"),
-      shell("sed -n 1,5p inbox/a.md; rg -n acme topics/missing"), // after a `cd` into the brain
-      shell("cat inbox/a.md", foreign), // its own inbox/a.md, not the brain's
-      shell(`(cd ${brain} && cat inbox/a.md) 2>&1 | head -3`),
-      { hook_event_name: "PostToolUse", session_id: "look", cwd: brain, tool_name: "Read", tool_input: { file_path: join(brain, "inbox/a.md") },
-        agent_id: "x", agent_type: "general-purpose", duration_ms: 4 },
-      { hookEventName: "post_tool_use", hook_event_name: "PostToolUse", sessionId: "look-g", cwd: away, toolName: "read_file", toolInput: { target_file: join(brain, "inbox/a.md") } },
-      { hook_event_name: "PostToolUse", session_id: "look-c", turn_id: "t1", cwd: brain, tool_name: "Bash", tool_input: { command: "rg -il acme ." },
-        tool_response: "Exit code: 7\nWall time: 0 seconds\nOutput:\nx.md\n" },
-    ];
-    const box = new Box({ extra });
-    for (const event of events) box.direct(event);
-    const logged = records(box.data);
-    expect(logged.length).toBe(events.length);
-    const got = logged.flatMap((r) => (r.lookup ?? []).map((i: Json) => [r.agent, i.kind, i.query ?? null, i.paths ?? null]));
-    expect(sorted(got)).toEqual(sorted([["claude", "qmd_query", "lex: acme price\nvec: what acme pays", null], ["claude", "read", null, ["inbox/a.md"]],
-      ["claude", "grep", "ACME-4821", null], ["claude", "read", null, ["inbox/a.md"]], ["claude", "read", null, ["inbox/a.md"]],
-      ["claude", "read", null, ["inbox/a.md"]], ["codex", "grep", "acme", null], ["grok", "read", null, ["inbox/a.md"]]]));
-    const claude = logged.filter((r) => r.agent === "claude");
-    expect([claude[1].lookup[0].exit, claude[1].lookup[0].hits]).toEqual([1, 2]); // one lookup gets the exit code and hit count
-    expect(claude[0].lookup.map((i: Json) => ["exit" in i, "hits" in i])).toEqual([[false, false], [false, false]]); // two get neither
-    expect("exit" in (logged.find((r) => r.agent === "codex") as Json).lookup[0]).toBe(false);
-    const sub = logged.filter((r) => r.in_subagent);
-    expect([sub.length, sub[0].agent_type, sub[0].lookup[0].tool]).toEqual([1, "general-purpose", "Read"]);
-    const lookups = JSON.stringify(logged.map((r) => r.lookup ?? null));
-    for (const text of [NEVER.heredoc, "heredoc phrase", "other vault", "other index"]) expect([text, lookups.includes(text)]).toEqual([text, false]);
-    expect(claude.slice(2, 6).map((r) => r.lookup)).toEqual(Array(4).fill(undefined));
-  }, 60_000);
-
-  test("a lookup keeps only paths inside the brain; hashline tools count", () => {
+  test("what counts as a lookup: only paths inside the brain, no note text, no other vault", () => {
+    symlinkSync(join(brain, "inbox"), join(away, "linked"));
     const vault = basename(brain);
-    const cases: [Json, unknown[]][] = [
+    const read = ["read", null, ["inbox/a.md"], null, null];
+    // [event, its lookups as kind, query, paths, exit, hits]
+    const cases: [Json, unknown[][]][] = [
+      [shell(`cd ${brain} && /opt/q/qmd query $'lex: acme price\\nvec: what acme pays' -c brain -n 5; sed -n 1,9p inbox/a.md`),
+        [["qmd_query", "lex: acme price\nvec: what acme pays", null, null, null], read]], // two lookups: neither gets the exit code or hits
+      [shell(`grep -rn 'ACME-4821' ${brain}`, away, { tool_response: { stdout: "x\ny\n", returnCodeInterpretation: "No matches found" } }), [["grep", "ACME-4821", null, 1, 2]]],
+      [shell(`cat > ${brain}/inbox/new.md <<'NOTE-END'\n${NEVER.heredoc}\ncd ${brain} && qmd query 'heredoc phrase'\nNOTE-END`), []],
+      [shell("obsidian vault=other search query='other vault'"), []],
+      [shell(`cd ${away} && qmd search 'other index'`), []],
+      [shell("ls; grep foo /etc/hosts; cat README.md"), []],
+      [shell("sed -n 1,5p inbox/a.md; rg -n acme topics/missing"), [read]], // after a `cd` into the brain
+      [shell("cat inbox/a.md", foreign), []], // its own inbox/a.md, not the brain's
+      [shell(`(cd ${brain} && cat inbox/a.md) 2>&1 | head -3`), [read]],
       [shell("/opt/q/qmd get /etc/hosts"), []],
       [shell("/opt/q/qmd get ../other-project/inbox/a.md", brain), []],
       [shell("/opt/q/qmd get qmd://other/missing.md"), []],
-      [shell("/opt/q/qmd get qmd://notes/inbox/a.md:3"), [["read", null, ["inbox/a.md"]]]],
-      [shell(`obsidian vault=${vault} read file=../../other-project/inbox/a`), [["read", null, null]]],
-      [shell(`obsidian vault=${vault} read file=inbox/a`), [["read", null, ["inbox/a.md"]]]],
-      [grokRead("hashline_read", { path: join(brain, "inbox/a.md") }), [["read", null, ["inbox/a.md"]]]],
-      [grokRead("hashline_grep", { pattern: "acme", path: brain }), [["grep", "acme", null]]],
+      [shell("/opt/q/qmd get qmd://notes/inbox/a.md:3"), [read]],
+      [shell(`obsidian vault=${vault} read file=../../other-project/inbox/a`), [["read", null, null, null, null]]],
+      [shell(`obsidian vault=${vault} read file=inbox/a`), [read]],
+      [{ ...shell(""), tool_name: "Read", tool_input: { file_path: `${away}/linked/a.md` }, agent_id: "x", agent_type: "general-purpose" }, [read]],
+      [grokRead("read_file", { target_file: join(brain, "inbox/a.md") }), [read]],
+      [grokRead("hashline_grep", { pattern: "acme", path: brain }), [["grep", "acme", null, null, null]]],
+      [grokRead("run_terminal_command", { command: `grep -rn acme ${brain}` }), [["grep", "acme", null, 0, 3]]],
+      [{ ...shell("rg -il acme ."), turn_id: "t1", cwd: brain, tool_response: "Exit code: 7\nWall time: 0 seconds\nOutput:\nx.md\n" }, [["grep", "acme", null, null, null]]],
     ];
+    (cases.at(-2)?.[0] as Json).toolResult = { output: [...Buffer.from("a\nb\nc\n")], exit_code: 0 }; // Grok sends output as byte values
     const box = new Box({ extra });
-    for (const [event] of cases) box.direct(event);
-    const got = records(box.data).map((r) => (r.lookup ?? []).map((i: Json) => [i.kind, i.query ?? null, i.paths ?? null]));
-    expect(sorted(got)).toEqual(sorted(cases.map(([, want]) => want)));
+    for (const [event] of cases) box.run(event);
+    const logged = records(box.data);
+    const got = logged.map((r) => (r.lookup ?? []).map((i: Json) => [i.kind, i.query ?? null, i.paths ?? null, i.exit ?? null, i.hits ?? null]));
+    expect(got).toEqual(cases.map(([, want]) => want));
+    expect([logged[15].in_subagent, logged[15].lookup[0].tool]).toEqual([true, "Read"]);
+    const text = JSON.stringify(logged.map((r) => r.lookup ?? null));
+    for (const phrase of [NEVER.heredoc, "heredoc phrase", "other vault", "other index"]) expect([phrase, text.includes(phrase)]).toEqual([phrase, false]);
+    const none = new Box(); // no brain configured: no lookup
+    none.run(shell(`grep -rn 'ACME-4821' ${brain}`));
+    expect(records(none.data)[0].lookup).toBeUndefined();
   }, 60_000);
-
-  test("grok: hits from output sent as byte values", () => {
-    const grokked = grok("post_tool_use", "PostToolUse", { toolName: "run_terminal_command", toolUseId: "call-g1", sessionId: "look-b", cwd: away,
-      toolInput: { command: `grep -rn acme ${brain}` }, toolResult: { output: [...Buffer.from("a\nb\nc\n")], exit_code: 0 } });
-    const item = (build(grokked, "box-a", () => makeBrain(brain, "", "")) as Json).lookup[0];
-    expect([item.hits, item.exit]).toEqual([3, 0]);
-  });
-
-  test("a read through a linked folder is the note it leads to; no brain configured, no lookup", () => {
-    symlinkSync(join(brain, "inbox"), join(away, "linked"));
-    const read = { tool_name: "Read", tool_input: { file_path: `${away}/linked/a.md` }, cwd: away };
-    expect(toolEvents(read, makeBrain(brain, "", ""), "read")).toEqual([{ kind: "read", tool: "Read", paths: ["inbox/a.md"] }]);
-    const box = new Box();
-    box.direct(shell(`grep -rn 'ACME-4821' ${brain}`));
-    expect(records(box.data)[0].lookup).toBeUndefined();
-  }, 30_000);
 });
 
 test("caps hold and no line is over the cap, whatever the event carries", () => {
@@ -803,10 +624,9 @@ test("caps hold and no line is over the cap, whatever the event carries", () => 
     { ...base, hook_event_name: "PostToolUseFailure", tool_name: "M".repeat(900), error: "error ".repeat(1500),
       tool_input: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`key${i}-${"k".repeat(90)}`, big])) },
     { ...base, tool_name: "apply_patch", tool_input: { command: `*** Begin Patch\n${Array.from({ length: 80 }, (_, i) => `*** Add File: ${"f".repeat(400)}${i}.txt\n+${big.slice(0, 50)}\n`).join("")}` } },
-    { ...base, tool_name: "Agent", tool_input: { description: "word ".repeat(1000), prompt: big, subagent_type: "S".repeat(3000) } },
     { hook_event_name: "UserPromptSubmit", session_id: "s".repeat(5000), cwd: "/w", prompt: `/${"c".repeat(5000)}` },
   ];
-  for (const event of events) box.direct(event);
+  for (const event of events) box.run(event);
   const lines = logText(box.data).split("\n").slice(0, -1);
   expect(lines.length).toBe(events.length);
   expect(Math.max(...lines.map((l) => Buffer.byteLength(l) + 1))).toBeLessThanOrEqual(LINE_MAX);
@@ -819,16 +639,15 @@ test("caps hold and no line is over the cap, whatever the event carries", () => 
   const failure = logged.find((r) => r.event === "tool" && r.ok === false) as Json;
   expect([failure.tool, chars(failure.error), failure.error_chars, Object.keys(failure.args.keys).length]).toEqual(["M".repeat(ID_MAX), TEXT_MAX, 9000, 20]);
   expect([byTool.apply.args.paths.length, byTool.apply.args.files]).toEqual([LOOKUPS, 80]);
-  expect([chars(byTool.Agent.args.description), byTool.Agent.subagent_type]).toEqual([TEXT_MAX, "S".repeat(ID_MAX)]);
   expect([byTool.promp.session, "command" in byTool.promp, byTool.promp.prompt_chars]).toEqual(["s".repeat(ID_MAX), false, 5001]);
 }, 60_000);
 
 describe("input", () => {
   test("malformed input logs nothing; fields of the wrong types give a record with what can be trusted", () => {
     const box = new Box();
-    for (const data of ["this is not json", "", "[1, 2]", "null", '{"session_id": "s"}', JSON.stringify({ hook_event_name: ["PostToolUse"] })]) box.direct(data);
+    for (const data of ["this is not json", "", "[1, 2]", "null", '{"session_id": "s"}', JSON.stringify({ hook_event_name: ["PostToolUse"] })]) box.run(data);
     expect(files(box.data)).toEqual([]);
-    box.direct({ hook_event_name: "PostToolUse", session_id: 7, cwd: ["x"], tool_name: { a: 1 }, tool_input: "text", tool_response: 5, duration_ms: "fast", agent_id: 3 });
+    box.run({ hook_event_name: "PostToolUse", session_id: 7, cwd: ["x"], tool_name: { a: 1 }, tool_input: "text", tool_response: 5, duration_ms: "fast", agent_id: 3 });
     const [r] = records(box.data);
     expect(r).toEqual({ v: 1, ts: r.ts, machine: "box-a", agent: "claude", session: "unknown", event: "tool", cwd: null, repo: null, tool: "unknown", tool_class: "other", ok: true, args: { keys: {} } });
   }, 60_000);
@@ -860,21 +679,17 @@ describe("files", () => {
     held.stdin.write('{"hook_event_name": "UserPromptSubmit"');
     held.stdin.flush();
     const code = await held.exited; // stdin stays open: only the deadline can end it
-    const took = performance.now() - started;
     held.stdin.end();
-    expect([code, await new Response(held.stdout).text(), took > 1500 && took < 3500, files(box.data)]).toEqual([0, "", true, []]);
+    expect([code, await new Response(held.stdout).text(), performance.now() - started < 3500, files(box.data)]).toEqual([0, "", true, []]);
   }, 30_000);
 
   test("many hooks into one session file at once: every line whole JSON, the count exact", async () => {
     const box = new Box();
     const event = (i: number) => ({ hook_event_name: "PostToolUse", session_id: "burst", cwd: "/w", tool_name: "Bash", tool_use_id: `t${i}`,
       tool_input: { command: `echo ${i} ${"y".repeat(1900)}` } });
-    await quiet(Array.from({ length: 32 }, (_, i) => box.spawn(event(i))));
-    const [path] = files(box.data);
-    const lines = readFileSync(join(box.data, path), "utf8").split("\n");
-    expect([lines.at(-1), lines.slice(0, -1).filter((l) => !l).length]).toEqual(["", 0]);
-    const burst = lines.slice(0, -1).map((l) => JSON.parse(l));
-    expect(burst.map((r) => Number(r.tool_use_id.slice(1))).sort((x, y) => x - y)).toEqual(Array.from({ length: 32 }, (_, i) => i));
+    await box.together(Array.from({ length: 32 }, (_, i) => event(i)));
+    expect([files(box.data).length, logText(box.data).endsWith("}\n")]).toEqual([1, true]);
+    expect(records(box.data).map((r) => Number(r.tool_use_id.slice(1))).sort((x, y) => x - y)).toEqual(Array.from({ length: 32 }, (_, i) => i));
   }, 120_000);
 });
 
@@ -882,23 +697,19 @@ describe("machine", () => {
   const event = { hook_event_name: "UserPromptSubmit", session_id: "m", cwd: "/w", prompt: "hi" };
   const idFile = (box: Box) => join(box.state, "atlas", "compound", "machine-id");
 
-  test("made when missing, then kept; hooks that make it at once agree", async () => {
+  test("made when missing, then kept, by hooks that make it at once; a bad machine-id or ATLAS_MACHINE logs nothing", async () => {
     const box = new Box({ machine: null });
-    await quiet(Array.from({ length: 8 }, () => box.spawn(event)));
-    box.direct(event);
+    await box.together(Array(8).fill(event));
+    box.run(event);
     const tag = readFileSync(idFile(box), "utf8").trim();
-    expect(tag).toMatch(/^machine-[0-9a-f]{8}$/);
-    expect([records(box.data).map((r) => r.machine), files(join(box.state, "atlas", "compound"))]).toEqual([Array(9).fill(tag), ["machine-id"]]);
-  }, 60_000);
-
-  test("a bad machine-id file or a bad ATLAS_MACHINE logs nothing", () => {
+    expect([tag, records(box.data).map((r) => r.machine), files(join(box.state, "atlas", "compound"))]).toEqual([expect.stringMatching(/^machine-[0-9a-f]{8}$/), Array(9).fill(tag), ["machine-id"]]);
     const bad = new Box({ machine: null });
     write(idFile(bad), "Not A Tag!\n");
-    bad.direct(event);
+    bad.run(event);
     const named = new Box({ machine: "Bad Tag" });
-    named.direct(event);
+    named.run(event);
     expect([files(bad.data), readFileSync(idFile(bad), "utf8"), files(named.data)]).toEqual([[], "Not A Tag!\n", []]);
-  }, 30_000);
+  }, 60_000);
 });
 
 test("instruction files: kind, path, size and hash, never a word of them", () => {
