@@ -39,6 +39,7 @@ const FORMS: [string, string, string][] = [
   ["HAR cookie header", `{"name": "Cookie", "value": "sid=${SECRET}"}`, SECRET],
   ["a password in a URL used as a key", `{"https://me:${SECRET}@registry.example.com": {"ok": true}}`, SECRET],
   ["password in prose, after a qualifier", `The password is now ${SECRET} for everyone.`, SECRET],
+  ["password in prose, after two qualifiers", `The password is now set to ${SECRET}.`, SECRET],
   ["podman login -p", `podman login -u bob -p ${SECRET} quay.io`, SECRET],
   ["AWS SecureString parameter", `{"Parameter": {"Name": "/prod/db/pw", "Type": "SecureString", "Value": "${SECRET}", "Version": 3}}`, SECRET],
   ["AWS SecureString parameter, YAML", `Parameter:\n  Name: /prod/db/pw\n  Type: SecureString\n  Value: ${SECRET}\n  Version: 3\n`, SECRET],
@@ -49,6 +50,7 @@ const FORMS: [string, string, string][] = [
   ["JSON web key, RSA", `{"kty":"RSA","n":"0vx7","e":"AQAB","d":"${run(40)}","p":"${run(30, "QWERTYuiop1234")}","qi":"${run(30, "zxcvbnm5678")}"}`,
     run(30, "QWERTYuiop1234")],
   ["OAuth callback", `https://app.example.com/callback?code=${SECRET}&state=af0ifjsldkj`, SECRET],
+  ["OAuth callback, state first", `https://app.example.com/callback?state=af0ifjsldkj&code=${SECRET}`, SECRET],
 ];
 
 describe("redaction", () => {
@@ -110,6 +112,7 @@ describe("redaction", () => {
     for (const [name, text, secret] of FORMS) expect([name, redact(text).includes(secret), noNet(text).includes(secret)]).toEqual([name, false, false]);
     for (const text of ['{"name": "Accept", "value": "text/html"}', "- name: LOG_LEVEL\n  value: debug", '{"Type": "String", "Value": "eu-west-1"}',
       '{"kty": "EC", "crv": "P-256", "x": "f83OJ3D2"}', '{"d": "2026-12-07", "q": "search words"}']) expect(redact(text)).toBe(text);
+    expect(noNet("https://catalog.example.com/products?code=SKU12345")).toBe("https://catalog.example.com/products?code=SKU12345");
   });
 });
 

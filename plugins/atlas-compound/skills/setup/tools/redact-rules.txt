@@ -157,7 +157,7 @@ replace: \1[redacted]
 
 rule: password in a sentence
 flags: i
-pattern: (\b(?:password|passphrase|passwd)(?:[ \t]+(?:for|of|to|on)\b[^\n.:;=]{0,60}?)?[ \t]+(?:is|was)[ \t]+(?:(?:now|still|currently|(?:set|changed|reset)[ \t]+to)[ \t]+)?)(?![-<$]){VALUE}
+pattern: (\b(?:password|passphrase|passwd)(?:[ \t]+(?:for|of|to|on)\b[^\n.:;=]{0,60}?)?[ \t]+(?:is|was)[ \t]+(?:(?:now|still|currently|(?:set|changed|reset)[ \t]+to)[ \t]+){0,2})(?![-<$]){VALUE}
 replace: \1[redacted]
 
 rule: GitHub token
@@ -230,7 +230,12 @@ pattern: \bcio[A-Za-z0-9]{32}\b
 
 rule: credential in a query string
 flags: i
-pattern: ([?&](?:sig|signature|x-amz-signature|x-goog-signature|x-amz-security-token|access_token|token|api_?key|key|secret|password|passwd|auth|code)=)(?!{MARKED})[^\s&#"'<>]+
+pattern: ([?&](?:sig|signature|x-amz-signature|x-goog-signature|x-amz-security-token|access_token|token|api_?key|key|secret|password|passwd|auth)=)(?!{MARKED})[^\s&#"'<>]+
+replace: \1[redacted]
+
+# An OAuth callback: the code of a query that also carries a state, before or after it.
+rule: OAuth callback code
+pattern: ([?&]state=[^\s#"'<>]*?&code=|[?&]code=(?=[^\s&#"'<>]+&(?:[^\s#"'<>]*&)?state=))(?!{MARKED})[^\s&#"'<>]+
 replace: \1[redacted]
 
 rule: JSON web token

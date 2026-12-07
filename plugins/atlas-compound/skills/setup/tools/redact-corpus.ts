@@ -50,6 +50,7 @@ export const REDACTION: Record<string, [[string, string], string]> = {
   "Stripe key": [["echo sk_live_abcdefghij0123456789", "sk_live_abcdef"], "echo sk_live_ && pk_test_x"],
   "Vault token": [["vault login hvs.CAESIabcdefghijklmnopqrstuv", "CAESIabc"], "echo hvs.short"],
   "crates.io token": [["cargo login cio" + "AbCdEfGhIjKlMnOpQrStUvWxYz012345", "cioAbCdEf"], "cargo login && echo cio"],
+  "OAuth callback code": [["https://app.example.com/callback?state=xyz&code=4a1B2c3D4e5", "4a1B2c3D4e5"], "open https://shop.example.com/products/code-of-conduct"],
   "credential in a query string": [["curl 'https://acct.blob.core.windows.net/c/f?sv=2024&sig=Zm9vYmFy'", "Zm9vYmFy"], "open https://example.com/docs/signature-keys"],
   "JSON web token": [["echo eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcDEF123", "eyJhbGciOiJIUzI1NiJ9"], "echo eyJhbGci"],
   "query-string value": [["curl 'https://example.com/cb?ticket=abc123&x=1#top'", "abc123"], "curl 'https://example.com/a?x' -X GET"],
