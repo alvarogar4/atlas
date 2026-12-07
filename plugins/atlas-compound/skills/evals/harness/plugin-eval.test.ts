@@ -117,14 +117,8 @@ afterAll(() => {
 describe("the native command", () => {
   test("never publishes, and runs under one cost ceiling", () => {
     const argv = pe.command("/w/plugin", "/r/raw", 1.5, ["--runs", "1"]);
-    expect([argv.slice(0, 4), argv.includes("--no-publish"), argv[argv.indexOf("--max-cost-usd") + 1], argv.filter((a) => a === "--max-cost-usd").length, argv[argv.indexOf("--output-dir") + 1], argv.slice(-2)]).toEqual([
-      ["claude", "plugin", "eval", "/w/plugin"],
-      true,
-      "1.5",
-      1,
-      "/r/raw",
-      ["--runs", "1"],
-    ]);
+    expect([argv.slice(0, 4), argv.includes("--no-publish"), argv[argv.indexOf("--max-cost-usd") + 1], argv.filter((a) => a === "--max-cost-usd").length, argv[argv.indexOf("--output-dir") + 1], argv.slice(-2)])
+      .toEqual([["claude", "plugin", "eval", "/w/plugin"], true, "1.5", 1, "/r/raw", ["--runs", "1"]]);
   });
 
   test("a flag the wrapper sets, or a ceiling that is not a positive finite number, is refused", () => {
@@ -183,23 +177,14 @@ describe("the CLI", () => {
     const done = cli(cmd(out));
     expect(done.status).toBe(0);
     const argv = readFileSync(join(out, "raw/argv.txt"), "utf8").trim().split("\n");
-    expect([argv.slice(0, 2), argv[2].startsWith(workDir(out)), argv.includes("--no-publish"), argv.filter((a) => a === "--max-cost-usd").length, argv.includes("--trust-plugin"), argv.slice(-2)]).toEqual([
-      ["plugin", "eval"],
-      true,
-      true,
-      1,
-      true,
-      ["--runs", "1"],
-    ]);
+    expect([argv.slice(0, 2), argv[2].startsWith(workDir(out)), argv.includes("--no-publish"), argv.filter((a) => a === "--max-cost-usd").length, argv.includes("--trust-plugin"), argv.slice(-2)])
+      .toEqual([["plugin", "eval"], true, true, 1, true, ["--runs", "1"]]);
     const manifest = loadJson(join(out, "manifest.json"));
     expect([manifest.status, manifest.complete, manifest.versions.example.kind, manifest.versions.example.tree_sha256, manifest.native.exit_code]).toEqual(["complete", true, "path", digest, 0]);
     expect([treeDigest(EXAMPLE), existsSync(workDir(out))]).toEqual([digest, false]);
     const named = Object.keys(published(out)).filter((path) => /note|run-/.test(path));
-    expect([readFileSync(join(out, "raw/stderr.txt"), "utf8"), named, named.map((path) => readFileSync(join(out, "raw", path), "utf8"))]).toEqual([
-      "log GITHUB_TOKEN=[redacted]\n",
-      ["note-[redacted].md", "run-[redacted]/inner.txt"],
-      ["one\n", "three\n"],
-    ]);
+    expect([readFileSync(join(out, "raw/stderr.txt"), "utf8"), named, named.map((path) => readFileSync(join(out, "raw", path), "utf8"))])
+      .toEqual(["log GITHUB_TOKEN=[redacted]\n", ["note-[redacted].md", "run-[redacted]/inner.txt"], ["one\n", "three\n"]]);
     expect(holding(out)).toEqual([]);
   });
 
@@ -250,11 +235,8 @@ describe("the CLI", () => {
       [[...base.slice(0, at + 1), "0", ...base.slice(at + 2)], "positive, finite"],
     ] as [string[], string][]) {
       const done = cli(argv, { FAKE_EXIT: "1" });
-      expect([done.status !== 0, done.stderr.includes(text), ["raw/aggregate-result.json", "manifest.json"].map((name) => readFileSync(join(out, name))).every((b, i) => b.equals(kept[i]))]).toEqual([
-        true,
-        true,
-        true,
-      ]);
+      expect([done.status !== 0, done.stderr.includes(text), ["raw/aggregate-result.json", "manifest.json"].map((name) => readFileSync(join(out, name))).every((b, i) => b.equals(kept[i]))])
+        .toEqual([true, true, true]);
     }
     for (const spec of [`none=path:${EXAMPLE}`, "none"]) {
       const named = cli(["--plugin", "tide-desk", "--version", spec, "--out", join(tmp, "native-none")]);

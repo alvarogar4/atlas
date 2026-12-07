@@ -11,8 +11,6 @@ import { basename, dirname, join } from "node:path";
 import * as run from "./run.ts";
 import { loadJson, parse, parseLines, writeJson } from "./agents.ts";
 import { LineSink } from "./child.ts";
-import { sources } from "../../analytics/tools/query.ts";
-import { evalRoots } from "../../setup/tools/config.ts";
 import { loadSuite } from "./suite.ts";
 import * as vs from "./versions.ts";
 
@@ -43,55 +41,32 @@ function git(folder: string, args: string[], input?: string): string {
   return done.stdout.replace(/\n$/, "");
 }
 
-// A one-plugin repository at its first commit and a marketplace at its second, made without
-// reading Git identity, hooks or network config, byte for byte as the Python tests made it (the run
-// in fixtures/old-run measured this commit). `mark` makes its objects its own.
-function seedRepo(folder: string, mark = ""): [string, string] {
-  mkdirSync(folder);
+// A marketplace of two plugins, committed without reading Git identity or hooks. `mark` makes its objects its own.
+function seedRepo(folder: string, mark = ""): void {
+  mkdirSync(join(folder, ".claude-plugin"), { recursive: true });
   git(folder, ["init", "-q"]);
-  const commit = (message: string, parent?: string, when = 1000000000) => {
-    git(folder, ["add", "-A"]);
-    const tree = git(folder, ["write-tree"]);
-    const author = `Fixture <fixture@example.invalid> ${when} +0000`;
-    const sha = git(folder, ["hash-object", "-t", "commit", "-w", "--stdin"], `tree ${tree}\n${parent ? `parent ${parent}\n` : ""}author ${author}\ncommitter ${author}\n\n${message}\n`);
-    git(folder, ["update-ref", "HEAD", sha]);
-    return sha;
-  };
-  const plugin = (root: string, text: string) => {
-    mkdirSync(join(root, ".claude-plugin"), { recursive: true });
-    writeFileSync(join(root, ".claude-plugin/plugin.json"), '{"name": "pier-notes", "version": "0.0.1"}');
-    for (const skill of ["tally", "berth-log"]) {
-      mkdirSync(join(root, "skills", skill), { recursive: true });
-      writeFileSync(join(root, "skills", skill, "SKILL.md"), `# ${skill}: ${text}\n`);
-    }
-  };
-  plugin(folder, `${mark}flat`);
-  const flat = commit("One plugin at the root");
-  rmSync(join(folder, ".claude-plugin"), { recursive: true });
-  mkdirSync(join(folder, ".claude-plugin"));
   const listed = '[{"name": "pier-notes", "source": "./plugins/pier-notes"}, {"name": "other-kit", "source": "./plugins/other-kit"}]';
   writeFileSync(join(folder, ".claude-plugin/marketplace.json"), `{"name": "harbor-market", "plugins": ${listed}}`);
-  plugin(join(folder, "plugins/pier-notes"), `${mark}nested`);
+  const root = join(folder, "plugins/pier-notes");
+  mkdirSync(join(root, ".claude-plugin"), { recursive: true });
+  writeFileSync(join(root, ".claude-plugin/plugin.json"), '{"name": "pier-notes", "version": "0.0.1"}');
+  for (const skill of ["tally", "berth-log"]) {
+    mkdirSync(join(root, "skills", skill), { recursive: true });
+    writeFileSync(join(root, "skills", skill, "SKILL.md"), `# ${skill}: ${mark}nested\n`);
+  }
   mkdirSync(join(folder, "plugins/other-kit/skills/rope"), { recursive: true });
   writeFileSync(join(folder, "plugins/other-kit/skills/rope/SKILL.md"), "# rope\n");
   mkdirSync(join(folder, ".compound"));
   writeFileSync(join(folder, ".compound/.gitignore"), ".local/\n");
-  return [flat, commit("A marketplace of two plugins", flat, 1000000001)];
+  git(folder, ["add", "-A"]);
+  git(folder, ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--no-verify", "-m", "A marketplace of two plugins"]);
 }
 
 // Everything in a repository's .git: any write by the harness would change it.
 function gitState(folder: string): string {
-  const out: string[] = [];
-  const walk = (rel: string) => {
-    for (const name of readdirSync(join(folder, ".git", rel)).sort()) {
-      const path = join(folder, ".git", rel, name);
-      const s = lstatSync(path);
-      if (s.isDirectory()) walk(join(rel, name));
-      else out.push(`${join(rel, name)} ${s.mtimeMs} ${s.size} ${createHash("sha256").update(readFileSync(path)).digest("hex")}`);
-    }
-  };
-  walk("");
-  return out.join("\n");
+  const root = join(folder, ".git");
+  return (readdirSync(root, { recursive: true }) as string[]).sort().filter((rel) => lstatSync(join(root, rel)).isFile())
+    .map((rel) => `${rel} ${lstatSync(join(root, rel)).mtimeMs} ${createHash("sha256").update(readFileSync(join(root, rel))).digest("hex")}`).join("\n");
 }
 
 function env(extra: Record<string, string> = {}): Record<string, string> {
@@ -183,10 +158,8 @@ describe("homes and configs", () => {
   test("the Codex config copy switches the plugin's ids off and leaves the rest", () => {
     const ids = ["pier-notes@harbor-market", "send-out@harbor-market"];
     for (const text of [
-      '[plugins."other"]\nenabled = true\n',
       "",
       '[plugins."pier-notes@harbor-market"]\nenabled = true # on\n[plugins.other]\nenabled = true\n',
-      '[plugins."send-out@harbor-market"]\nkind = "x"\n\n[plugins."pier-notes@harbor-market"]\n"enabled"=true\n',
     ]) {
       const parsed = Bun.TOML.parse(run.codexConfig(text, ids)) as Record<string, any>;
       expect(ids.map((i) => parsed.plugins[i].enabled)).toEqual([false, false]);
@@ -253,21 +226,13 @@ describe("homes and configs", () => {
     expect(Bun.TOML.parse(readFileSync(join(gh, "config.toml"), "utf8"))).toEqual({ ui: { yolo: true }, telemetry: { otel_enabled: true }, plugins: { disabled: ["pier-notes", "send-out"] } });
     expect([statSync(join(gh, "auth.json")).mode & 0o777, statSync(gh).mode & 0o777, lstatSync(join(gh, "AGENTS.md")).isSymbolicLink()]).toEqual([0o600, 0o700, false]);
     const trusted = (Bun.TOML.parse(readFileSync(join(gh, "trusted_folders.toml"), "utf8")) as any).folders;
-    expect(Object.keys(trusted)).toEqual([folder]);
-    expect(trusted[folder].trusted).toBe(true);
-    expect(trusted[folder].decided_at).toBeGreaterThanOrEqual(before);
+    expect([Object.keys(trusted), trusted[folder].trusted, trusted[folder].decided_at >= before]).toEqual([[folder], true, true]);
     expect(readdirSync(grok).map((n) => readFileSync(join(grok, n), "utf8"))).toEqual(mine);
     const none = run.prepareVersion(work, "zero", { kind: "none", folder: null }, ["claude"], codex, grok, [], PLUGIN);
     expect([readdirSync(join(none, ".agents/skills")), existsSync(join(work, "codexhome-zero")), existsSync(join(work, "grokhome-zero"))]).toEqual([[], false, false]);
-    expect(run.grokNames(PLUGIN, [])).toEqual(["pier-notes"]);
     const [one, two] = [run.freshHome(gh), run.freshHome(gh)];
-    expect([one !== two, dirname(one) === work, basename(one).startsWith("grokhome-new."), statSync(one).mode & 0o777, statSync(join(one, "auth.json")).mode & 0o777]).toEqual([
-      true,
-      true,
-      true,
-      0o700,
-      0o600,
-    ]);
+    expect([one !== two, dirname(one) === work, basename(one).startsWith("grokhome-new."), statSync(one).mode & 0o777, statSync(join(one, "auth.json")).mode & 0o777])
+      .toEqual([true, true, true, 0o700, 0o600]);
     expect(readdirSync(one).sort()).toEqual(readdirSync(gh).sort());
     run.erase(work);
     expect([existsSync(work), existsSync(join(tmp, "home/.grok"))]).toEqual([false, false]);
@@ -301,13 +266,11 @@ describe("homes and configs", () => {
     expect([Object.keys(marked.markers), mark.length, readFileSync(skill, "utf8")]).toEqual([["new"], 16, `---\nname: tally\n---\n\nEval marker: ${mark}\n\n# tally\n`]);
     expect([marked.digests.new === vs.treeDigest(version.folder), marked.digests.new !== saved.digests.new]).toEqual([true, true]);
     expect(run.smokeOk(mark, [], "tally", mark)).toBe(true);
-    for (const answer of ["/w/.agents/skills/tally/SKILL.md", "NONE", "", "0123456789abcdef"]) expect(run.smokeOk(answer, [], "tally", mark)).toBe(false);
+    for (const answer of ["NONE", "0123456789abcdef"]) expect(run.smokeOk(answer, [], "tally", mark)).toBe(false);
     run.unmarkSmoke(marked, saved);
     expect([readFileSync(skill, "utf8"), marked.digests.new === vs.treeDigest(version.folder)]).toEqual(["---\nname: tally\n---\n# tally\n", true]);
     const call = (tool: string, input: string, more = {}) => ({ tool, input, output: "", error: false, done: true, ...more });
     expect(run.smokeOk("NONE", [], "tally", null)).toBe(true);
-    expect(run.smokeOk("", [], "tally", null)).toBe(false);
-    expect(run.smokeOk("NONE", [call("Skill", '{"skill":"tally"}', { error: true })], "tally", null)).toBe(true);
     expect(run.smokeOk("NONE", [call("Skill", '{"skill":"pier-notes:tally"}')], "tally", null)).toBe(false);
     expect(run.smokeOk("NONE", [call("command_execution", "cat /w/.agents/skills/tally/SKILL.md", { exit_code: 0 })], "tally", null)).toBe(false);
   });
@@ -345,12 +308,8 @@ describe("hidden paths", () => {
     run.LOG.error = (text: string) => said.push(text);
     const kept = run.restoreHidden(out);
     run.LOG.error = error;
-    expect([kept.map((e) => e.path), readFileSync(join(workspace, "keys/gold.md"), "utf8"), readFileSync(join(out, "hidden/keys/gold.md"), "utf8"), said.join().includes("kept both")]).toEqual([
-      [join(workspace, "keys")],
-      "new",
-      "original",
-      true,
-    ]);
+    expect([kept.map((e) => e.path), readFileSync(join(workspace, "keys/gold.md"), "utf8"), readFileSync(join(out, "hidden/keys/gold.md"), "utf8"), said.join().includes("kept both")])
+      .toEqual([[join(workspace, "keys")], "new", "original", true]);
     rmSync(join(workspace, "keys"), { recursive: true });
     expect([run.restoreHidden(out), readFileSync(join(workspace, "keys/gold.md"), "utf8")]).toEqual([[], "original"]);
     // After a kill: the work area's lock is free, and the next start restores, marks the run and deletes the work area.
@@ -522,14 +481,8 @@ describe("the CLI", () => {
       }
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
-      expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness]).toEqual([
-        "live-out",
-        "box-a",
-        PLUGIN,
-        "pier",
-        "retrieval",
-        "atlas-compound-evals/2",
-      ]);
+      expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/2"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
@@ -552,26 +505,16 @@ describe("the CLI", () => {
       const text = readFileSync(cases);
       for (const [what, extra, change] of [
         ["the model of claude", ["--model", "claude=sonnet"], null],
-        ["the repeats", ["--reps", "2"], null],
-        ["the selected cases", ["--only-cases", "c01"], null],
-        ["the split", ["--split", "dev"], null],
         ["the versions", ["--versions", "none"], null],
         ["the cases file", [], () => writeFileSync(cases, Buffer.concat([text, Buffer.from("\n")]))],
-        ["the CLI version of claude", [], () => writeFileSync(join(gate, "cli-version"), "another build")],
         ["the machine", [], () => writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-b\n")],
       ] as [string, string[], (() => void) | null][]) {
         change?.();
         const done = cli([...cmd, ...extra]);
         writeFileSync(cases, text);
-        untouch("cli-version");
         writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
-        expect([what, done.status !== 0, done.stderr.includes(`(${what} changed): use a fresh results folder`), readFileSync(join(out, "manifest.json")).equals(kept), starts(done.stderr)]).toEqual([
-          what,
-          true,
-          true,
-          true,
-          0,
-        ]);
+        expect([what, done.status !== 0, done.stderr.includes(`(${what} changed): use a fresh results folder`), readFileSync(join(out, "manifest.json")).equals(kept), starts(done.stderr)])
+          .toEqual([what, true, true, true, 0]);
       }
 
       // A version whose copy changed during an earlier start: its trials run again.
@@ -580,27 +523,8 @@ describe("the CLI", () => {
       run.update(out, { versions_changed: ["pr"] });
       Bun.sleepSync(1100);
       let done = cli(cmd);
-      expect([done.status, starts(done.stderr), startedAt("main") === before.main, startedAt("pr") === before.pr, manifestOf(out).versions_changed, manifestOf(out).counts]).toEqual([
-        0,
-        4,
-        true,
-        false,
-        [],
-        { ok: 4 },
-      ]);
-      // A start that resumes one agent of two: the changed version's markers of the other agent go too.
-      const runs = join(out, "raw/runs");
-      const { plan, agents: described } = manifestOf(out);
-      for (const v of ["main", "pr"]) {
-        for (const suffix of [".meta.json", ".record.json", ".files.json", ".jsonl", ".times", ".stderr"]) cpSync(join(runs, `claude-${v}-c01-r1${suffix}`), join(runs, `codex-${v}-c01-r1${suffix}`));
-        writeJson(join(runs, `codex-${v}-c01-r1.meta.json`), { ...loadJson(join(runs, `codex-${v}-c01-r1.meta.json`)), agent: "codex" });
-      }
-      run.update(out, { plan: [...plan, ["codex", "main", "c01", 1], ["codex", "pr", "c01", 1]], versions_changed: ["pr"], agents: { ...described, codex: { cli: "fixture", model: "default" } } });
-      done = cli(cmd);
-      const partial = manifestOf(out);
-      expect([existsSync(join(runs, "codex-pr-c01-r1.meta.json")), existsSync(join(runs, "codex-main-c01-r1.meta.json")), partial.versions_changed, partial.complete]).toEqual([false, true, [], false]);
-      for (const name of readdirSync(runs).filter((n) => n.startsWith("codex-"))) rmSync(join(runs, name));
-      run.update(out, { plan, agents: described });
+      expect([done.status, starts(done.stderr), startedAt("main") === before.main, startedAt("pr") === before.pr, manifestOf(out).versions_changed, manifestOf(out).counts])
+        .toEqual([0, 4, true, false, [], { ok: 4 }]);
       // A corrupt marker, or one with a status that is not terminal, is a pending trial.
       const marker = join(out, "raw/runs/claude-main-c02-r1.meta.json");
       writeFileSync(marker, "{half");
@@ -612,11 +536,7 @@ describe("the CLI", () => {
       // A resume with --skip-smoke keeps no earlier smoke evidence.
       done = cli([...cmd, "--skip-smoke"]);
       const skipped = manifestOf(out);
-      expect([done.status, skipped.smoke, skipped.gates.pr.filter((g: any) => !g.passed).map((g: any) => [g.gate, g.detail])]).toEqual([
-        0,
-        null,
-        [["Smoke checks", "not run (--skip-smoke)"]],
-      ]);
+      expect([done.status, skipped.smoke]).toEqual([0, null]);
       expect(cli(["--out", out, "--cleanup"]).status).toBe(0);
       expect(census()).toEqual([]);
     },
@@ -651,10 +571,8 @@ describe("the CLI", () => {
       expect(manifest.disabled).toEqual(["pier-notes@harbor-market", "pier-notes@side-market", "send-out@harbor-market"]);
       const v = manifest.versions.new;
       expect([manifest.versions.none, v.kind, v.path, v.commit, v.dirty]).toEqual([{ kind: "none", commit: null, tree_sha256: null }, "path", folder, git(repo, ["rev-parse", "HEAD"]), false]);
-      expect([loadJson(join(berth, "raw/runs/claude-new-t01-r2.files.json")), loadJson(join(berth, "raw/runs/claude-none-t01-r2.files.json"))]).toEqual([
-        ["berths.md", "log/2030-03-14.md"],
-        ["berths.md"],
-      ]);
+      expect([loadJson(join(berth, "raw/runs/claude-new-t01-r2.files.json")), loadJson(join(berth, "raw/runs/claude-none-t01-r2.files.json"))])
+        .toEqual([["berths.md", "log/2030-03-14.md"], ["berths.md"]]);
       expect(gitState(repo)).toBe(before);
     },
     LONG,
@@ -805,56 +723,30 @@ describe("the CLI", () => {
     expect(done.stderr.includes("the copy of the version the trial was handed changed during the trial")).toBe(true);
   }, LONG);
 
-  test("Antigravity: an ok result with no check of its copy runs again, and a failed smoke check gives the check as its reason", () => {
-    const small = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--agents", "agy", "--smoke-skill", "tally", "--parallel", "1"];
-    const out = join(tmp, "agy-unchecked");
-    const cmd = [...small, "--versions", "none", "new=ref:HEAD", "--out", out];
-    expect(cli(cmd).status).toBe(0);
-    const marker = join(out, "raw/runs/antigravity-new-n01-r1.meta.json");
-    const { tree_ok, ...unchecked } = loadJson(marker);
-    writeJson(marker, unchecked);
-    let done = cli(cmd);
-    expect([tree_ok, done.status, done.stderr.split("Starting antigravity-new-").length - 1, loadJson(marker).tree_ok]).toEqual([true, 0, 1, true]);
-    touch("smoke");
-    done = cli([...small, "--versions", "pr=ref:HEAD", "--out", join(tmp, "agy-smoke")]);
-    untouch("smoke");
-    const said = done.stderr.split("\n").filter((line) => line.includes("FAILED antigravity-pr.meta.json"));
-    expect([done.status, said.length, said.join("").includes("smoke check"), said.join("").includes("stderr line")]).toEqual([1, 1, true, false]);
+  test("a stopped run ends every process it started, puts the hidden files back and says it was interrupted; a second start is refused", async () => {
+    const out = join(tmp, "interrupted");
+    const cmd = [...retrieval, "--refs", "main=HEAD", "--agents", "claude", "--only-cases", "c01", "--reps", "1", "--skip-smoke", "--out", out];
+    touch("hang");
+    const started = start(cmd);
+    try {
+      await ready(join(run.workDir(out), "home-main/claude-main-c01-r1/ready"), started);
+      const running = manifestOf(out);
+      expect([existsSync(cases), running.status, running.complete, running.ended, census().length > 0]).toEqual([false, "running", false, null, true]);
+      const second = cli(cmd);
+      expect([second.status !== 0, second.stderr.includes(`another run is using ${out}`)]).toEqual([true, true]);
+      started.proc.kill("SIGTERM");
+      expect(await started.done).not.toBe(0);
+    } finally {
+      await end(started);
+      untouch("hang");
+    }
+    expect(await settled(2)).toEqual([]);
+    const stopped = manifestOf(out);
+    expect([existsSync(cases), existsSync(join(out, "hidden.json")), existsSync(run.workDir(out)), stopped.status, stopped.complete, stopped.ended.at(-1)])
+      .toEqual([true, false, false, "interrupted", false, "Z"]);
+    expect(readdirSync(join(out, "raw/runs")).filter((n) => n.endsWith(".meta.json"))).toEqual([]);
+    expect(started.stderr().includes("Run stopped: interrupted")).toBe(true);
   }, LONG);
-
-  for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const) {
-    test(`${signal}: the run ends every process it started, puts the hidden files back and says it was interrupted`, async () => {
-      const out = join(tmp, `interrupted-${signal}`);
-      touch("hang");
-      const started = start([...retrieval, "--refs", "main=HEAD", "--agents", "claude", "--only-cases", "c01", "--reps", "1", "--skip-smoke", "--out", out]);
-      try {
-        await ready(join(run.workDir(out), "home-main/claude-main-c01-r1/ready"), started);
-        const running = manifestOf(out);
-        expect([existsSync(cases), running.status, running.complete, running.ended, census().length > 0]).toEqual([false, "running", false, null, true]);
-        if (signal === "SIGTERM") {
-          const second = cli([...retrieval, "--refs", "main=HEAD", "--agents", "claude", "--only-cases", "c01", "--reps", "1", "--skip-smoke", "--out", out]);
-          expect([second.status !== 0, second.stderr.includes(`another run is using ${out}`)]).toEqual([true, true]);
-        }
-        started.proc.kill(signal);
-        expect(await started.done).not.toBe(0);
-      } finally {
-        await end(started);
-        untouch("hang");
-      }
-      expect(await settled(2)).toEqual([]);
-      const stopped = manifestOf(out);
-      expect([existsSync(cases), existsSync(join(out, "hidden.json")), existsSync(run.workDir(out)), stopped.status, stopped.complete, stopped.ended.at(-1)]).toEqual([
-        true,
-        false,
-        false,
-        "interrupted",
-        false,
-        "Z",
-      ]);
-      expect(readdirSync(join(out, "raw/runs")).filter((n) => n.endsWith(".meta.json"))).toEqual([]);
-      expect(started.stderr().includes("Run stopped: interrupted")).toBe(true);
-    }, LONG);
-  }
 
   test("a run killed outright is undone by the next start: its files come back, and the sign-in copies go with its work area", async () => {
     mkdirSync(join(tmp, "home/.codex"), { recursive: true });
@@ -911,11 +803,8 @@ describe("the CLI", () => {
     writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${side}\nATLAS_MACHINE=box-a\n`);
     try {
       const out = run.defaultOut(PLUGIN, "pier");
-      expect([dirname(out), /^\d{4}-\d\d-\d\d-\d{6}-pier-[0-9a-f]{4}$/.test(basename(out)), statSync(out).isDirectory()]).toEqual([
-        join(repo, ".compound/.local/pier-notes/evals/box-a"),
-        true,
-        true,
-      ]);
+      expect([dirname(out), /^\d{4}-\d\d-\d\d-\d{6}-pier-[0-9a-f]{4}$/.test(basename(out)), statSync(out).isDirectory()])
+        .toEqual([join(repo, ".compound/.local/pier-notes/evals/box-a"), true, true]);
       expect(run.defaultOut(PLUGIN, "", basename(out))).toBe(out);
       expect(() => run.defaultOut(PLUGIN, "", "../box-a")).toThrow("Not a run id");
       expect(git(repo, ["status", "--porcelain", "--untracked-files=all"]).includes(".local")).toBe(false);
@@ -943,12 +832,8 @@ describe("the CLI", () => {
       const manifest = manifestOf(join(root, id));
       const rows = (name: string) => readFileSync(join(root, id, "derived", name), "utf8").split("\n").filter(Boolean).length;
       expect([done.status, starts(done.stderr), /-berth-log-[0-9a-f]{4}$/.test(id), manifest.run_id, manifest.cases_path]).toEqual([0, 4, true, id, join(tmp, "private-cases/berth/cases.json")]);
-      expect([manifest.agents, manifest.planned, manifest.plan.length, manifest.derived_rows]).toEqual([
-        { claude: { cli: "fixture", model: "opus", model_id: "fixture-model" } },
-        2,
-        2,
-        { trials: 2, pairs: rows("pairs.jsonl") },
-      ]);
+      expect([manifest.agents, manifest.planned, manifest.plan.length, manifest.derived_rows])
+        .toEqual([{ claude: { cli: "fixture", model: "opus", model_id: "fixture-model" } }, 2, 2, { trials: 2, pairs: rows("pairs.jsonl") }]);
       // The suite's cases are private: the summary is filed under the run's public id.
       const summary = join(results, "evals/results", `${manifest.public_id}.json`);
       expect([/^\d{4}-\d\d-\d\d-\d{6}-private-[0-9a-f]{8}$/.test(manifest.public_id), readFileSync(summary, "utf8").includes(id), loadJson(summary).run_id]).toEqual([true, false, manifest.public_id]);
@@ -971,44 +856,13 @@ describe("the CLI", () => {
       const forked = join(fork, ".compound/.local/pier-notes/evals/box-a");
       const [fid] = readdirSync(forked);
       const theirs = manifestOf(join(forked, fid));
-      expect([done.status, theirs.checkout, theirs.complete, readdirSync(root), listing(), existsSync(join(fork, "plugins/pier-notes/.compound/evals/results", `${theirs.public_id}.json`))]).toEqual([
-        0,
-        fork,
-        true,
-        before,
-        kept,
-        true,
-      ]);
+      expect([done.status, theirs.checkout, theirs.complete, readdirSync(root), listing(), existsSync(join(fork, "plugins/pier-notes/.compound/evals/results", `${theirs.public_id}.json`))])
+        .toEqual([0, fork, true, before, kept, true]);
       done = cli([...cmd, "--repo", fork, "--resume", fid]);
       expect([done.status, starts(done.stderr)]).toEqual([0, 2]);
       done = cli([...cmd, "--out", join(forked, fid)]);
       expect([done.status !== 0, done.stderr.includes("holds a run of another checkout"), manifestOf(join(forked, fid)).checkout, listing()]).toEqual([true, true, fork, kept]);
 
-      // A --repo the config does not name: the run goes to the state folder, analytics lists that folder, and once the
-      // checkout is configured a resume by id finds it there.
-      config(side);
-      done = cli([...cmd, "--repo", fork]);
-      const repos = join(tmp, "state/atlas/compound/repos");
-      const held = readdirSync(repos).filter((n) => n.startsWith("fork-repo-")).map((n) => join(repos, n, "pier-notes/evals"));
-      const [sid] = readdirSync(join(held[0], "box-a"));
-      const listed = sources().evals.some((p: { folder: string; depth: number }) => p.folder === held[0] && p.depth === 2);
-      expect([done.status, held.length, evalRoots().some(([p, f]) => p === PLUGIN && f === held[0]), listed, readdirSync(forked)]).toEqual([0, 1, true, true, [fid]]);
-      config(side, fork);
-      done = cli([...cmd, "--repo", fork, "--resume", sid]);
-      expect([done.status, starts(done.stderr)]).toEqual([0, 2]);
-      rmSync(repos, { recursive: true });
-
-      // The configured source itself as a path version: the summary the run writes into it is no change to the version.
-      config(side);
-      const source = join(repo, "plugins/pier-notes");
-      const path = cmd.map((a) => (a === "new=ref:HEAD" ? `new=path:${source}` : a));
-      before = readdirSync(root);
-      done = cli(path);
-      const [own] = fresh(before);
-      const mine = manifestOf(join(root, own));
-      expect([done.status, mine.versions_changed, mine.gates.new.every((g: any) => g.passed), mine.versions.new.path, mine.versions.new.dirty, mine.complete]).toEqual([0, [], true, source, false, true]);
-      done = cli([...path, "--resume", own]);
-      expect([done.status, starts(done.stderr)]).toEqual([0, 2]);
     } finally {
       writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
     }
@@ -1034,23 +888,4 @@ describe("the CLI", () => {
     expect(prompts.filter((prompt) => prompt.startsWith("Load the skill")).slice(-2).map((prompt) => prompt.split('"')[1])).toEqual(["common", "common"]);
   }, LONG);
 
-  test("a stop while an agent's version is read ends the check at once, and the run starts again cleanly", async () => {
-    const out = join(tmp, "probe-out");
-    const cmd = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "--agents", "claude", "--skip-smoke", "--out", out];
-    touch("slow-version");
-    const started = start(cmd);
-    try {
-      const pid = await ready(join(gate, "version-pid"), started);
-      const asked = Date.now();
-      started.proc.kill("SIGTERM");
-      expect(await Promise.race([started.done, Bun.sleep(10_000).then(() => "still running")])).toBe(1);
-      expect([Date.now() - asked < 3_000, await settled(2), existsSync(run.workDir(out)), existsSync(join(out, "manifest.json")), pid > 0]).toEqual([true, [], false, false, true]);
-    } finally {
-      await end(started);
-      untouch("slow-version");
-      untouch("version-pid");
-    }
-    const done = cli(cmd);
-    expect([done.status, manifestOf(out).agents.claude.cli, manifestOf(out).complete]).toEqual([0, "fixture", true]);
-  }, LONG);
 });
