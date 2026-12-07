@@ -35,7 +35,8 @@ atlas-media/diagrams project
 atlas-media/video project
 atlas-customers/calls lookup
 atlas-customers/customer-success lookup
-atlas-customers/sales lookup'
+atlas-customers/sales lookup
+atlas-agents/agents none'
 
 B_BEGIN='<!-- BEGIN ATLAS BRAIN CONTRACT'
 B_END='<!-- END ATLAS BRAIN CONTRACT -->'

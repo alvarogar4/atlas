@@ -1,6 +1,6 @@
 # Atlas
 
-Atlas is five focused plugins for Claude Code that also load as standard [Agent Skills](https://agentskills.io) in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents. Each one works on its own, with or without a knowledge base (a "brain").
+Atlas is six focused plugins for Claude Code that also load as standard [Agent Skills](https://agentskills.io) in Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents. Each one works on its own, with or without a knowledge base (a "brain").
 
 ## The plugins
 
@@ -11,6 +11,7 @@ Atlas is five focused plugins for Claude Code that also load as standard [Agent 
 | `atlas-marketing` | 4.0.10 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
 | `atlas-media` | 4.0.6 | `images`, `diagrams`, `video` | | `atlas-marketing` |
 | `atlas-customers` | 2.0.5 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
+| `atlas-agents` | 1.0.0 | `agents` (reviews and tasks on Codex, Claude Code, Grok and agy) | | |
 
 ## Install
 
@@ -23,6 +24,7 @@ Atlas is five focused plugins for Claude Code that also load as standard [Agent 
 /plugin install atlas-marketing@atlas-marketplace    # also installs atlas-writing
 /plugin install atlas-media@atlas-marketplace
 /plugin install atlas-customers@atlas-marketplace
+/plugin install atlas-agents@atlas-marketplace
 ```
 
 Install only the ones you want. To set up a knowledge base: `/atlas-core:second-brain setup`.
@@ -32,11 +34,11 @@ Install only the ones you want. To set up a knowledge base: `/atlas-core:second-
 Run these in an ordinary terminal, not from inside an agent. They need [Bun](https://bun.sh). The skills CLI replaces a skill of the same name without asking, so list both sides first:
 
 ```bash
-bunx skills add alvarogar4/atlas --list    # the 15 Atlas skills
+bunx skills add alvarogar4/atlas --list    # the 16 Atlas skills
 bunx skills list                           # what you have (add -g for your home folder)
 ```
 
-Then install all 15, naming your agent after `-a` (`codex`, `cursor`, `gemini-cli`, `github-copilot`, `opencode` and others; `-g` installs for every project):
+Then install all 16, naming your agent after `-a` (`codex`, `cursor`, `gemini-cli`, `github-copilot`, `opencode` and others; `-g` installs for every project):
 
 ```bash
 bunx skills add alvarogar4/atlas --skill '*' -a codex
@@ -51,6 +53,7 @@ To install less, take whole sets, since the skills of one set read each other's 
 | Marketing | `brand`, `editorial`, `content`, `content-review`, plus `humanizer` and `translator` |
 | Media | `images`, `diagrams`, `video` |
 | Customers | `calls`, `customer-success`, `sales` |
+| Agents | `agents` |
 
 ## With or without a brain
 
@@ -84,7 +87,7 @@ Each plugin is a folder under `plugins/`.
 
 ```
 .
-├── .claude-plugin/marketplace.json     # the catalog: five plugins
+├── .claude-plugin/marketplace.json     # the catalog: six plugins
 ├── plugins/
 │   └── <name>/
 │       ├── .claude-plugin/plugin.json  # the manifest: name, version, agents

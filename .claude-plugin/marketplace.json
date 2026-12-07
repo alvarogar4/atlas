@@ -3,7 +3,7 @@
   "owner": {
     "name": "Alvaro"
   },
-  "description": "Atlas: focused plugins for a second brain, writing, marketing, media and customer work. Each one works on its own, with or without a knowledge base.",
+  "description": "Atlas: focused plugins for a second brain, writing, marketing, media, customer work and calling other coding agents. Each one works on its own, with or without a knowledge base.",
   "plugins": [
     {
       "name": "atlas-core",
@@ -29,6 +29,11 @@
       "name": "atlas-customers",
       "source": "./plugins/atlas-customers",
       "description": "External calls (prep, read, follow up), customer success for B2B accounts, and a sales method that qualifies before it invests."
+    },
+    {
+      "name": "atlas-agents",
+      "source": "./plugins/atlas-agents",
+      "description": "Reviews, adversarial reviews and tasks on another coding agent (Codex, Claude Code, Grok, agy), from any of them, in parallel and in the background."
     }
   ],
   "renames": {
