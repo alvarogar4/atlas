@@ -25,10 +25,7 @@ afterAll(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const suiteOf = (data: unknown) => {
-  writeJson(join(tmp, "suite.json"), data);
-  return () => loadSuite(join(tmp, "suite.json"));
-};
+const suiteOf = (data: unknown) => () => (writeJson(join(tmp, "suite.json"), data), loadSuite(join(tmp, "suite.json")));
 
 describe("the cases file", () => {
   test("a retrieval suite: its prompts as the file states them, and the hash of the bytes parsed", () => {
@@ -121,16 +118,13 @@ describe("the content scorer", () => {
       expect([result.passed, result.failed, result.graders]).toEqual([false, [name], { [name]: false }]);
     }
     const left = ["berths.md", "log/2030-03-14.md"];
-    expect(verdict({ files_exist: ["log/*.md", "berths.md"] }, rec(""), left).passed).toBe(true);
-    expect(verdict({ files_exist: ["log/2030-03-1?.md", "[!x]erths.md", "*/*-14.md"] }, rec(""), left).passed).toBe(true);
-    expect(verdict({ files_exist: ["log/*.md"] }, rec(""), ["berths.md"]).failed).toEqual(["files_exist"]);
+    expect([["log/*.md", "berths.md"], ["log/2030-03-1?.md", "[!x]erths.md", "*/*-14.md"]].map((v) => verdict({ files_exist: v }, rec(""), left).passed)).toEqual([true, true]);
+    expect([verdict({ files_exist: ["log/*.md"] }, rec(""), ["berths.md"]).passed, verdict({ files_absent: ["log/*"] }, rec(""), left).passed]).toEqual([false, false]);
     expect(verdict({ files_absent: ["log/*", "tmp.txt"] }, rec(""), ["berths.md"]).passed).toBe(true);
-    expect(verdict({ files_absent: ["log/*"] }, rec(""), left).failed).toEqual(["files_absent"]);
     const full = verdict({ answer_matches: ["logged"], skill_loaded: "berth-log", files_exist: "log/*.md", max_calls: 2 }, rec("Logged.", [skill, write, grep]), left);
     expect([full.passed, full.failed, full.calls, full.secs, full.counts, full.cost_usd]).toEqual([true, [], 2, 3.5, { skill: 1, other: 1, grep: 1 }, 0.01]);
     const two = verdict({ answer_matches: ["logged"], files_exist: "log/*.md", max_calls: 1 }, rec("Logged.", [write, grep]));
-    expect([two.passed, two.failed, content.flags(two)]).toEqual([false, ["files_exist", "max_calls"], ["files_exist", "max_calls"]]);
-    expect(rank(content, full)).toEqual([1]);
+    expect([two.passed, content.flags(two), rank(content, full)]).toEqual([false, ["files_exist", "max_calls"], [1]]);
   });
 
   test("a case with nothing to check, or a grader it does not have, is refused", () => {

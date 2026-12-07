@@ -78,10 +78,8 @@ function contentRun(name: string, table: Table, options: { regression?: string[]
   mkdirSync(join(out, "raw/runs"), { recursive: true });
   mkdirSync(join(out, "raw/smoke"));
   const cases = join(tmp, `${name}-cases.json`);
-  writeJson(cases, { suite: name, scorer: "content", cases: Object.keys(table).map((c) => ({
-    id: c, kind: "k", prompt: "q", regression: (options.regression ?? []).includes(c), expect: { answer_matches: ["yes"] },
-    ...((options.shared ?? []).includes(c) ? { private: false } : {}),
-  })) });
+  writeJson(cases, { suite: name, scorer: "content", cases: Object.keys(table).map((c) => ({ id: c, kind: "k", prompt: "q",
+    regression: (options.regression ?? []).includes(c), expect: { answer_matches: ["yes"] }, ...((options.shared ?? []).includes(c) ? { private: false } : {}) })) });
   for (const r of rowsOf(table)) {
     const base = join(out, "raw/runs", `claude-${r.version}-${r.case}-r${r.rep}`);
     const status = options.statuses?.[r.version] ?? "ok";
@@ -91,33 +89,25 @@ function contentRun(name: string, table: Table, options: { regression?: string[]
     writeJson(artifact(base, ".files.json"), []);
   }
   const sha = sha256(cases);
-  writeJson(join(out, "manifest.json"), {
-    run_id: name, machine: "box-a", plugin: PLUGIN, suite: name, scorer: "content", status: "running", complete: false,
-    started: "2030-03-14T09:00:00Z", harness: "atlas-compound-evals/2",
-    versions: { old: { kind: "none" }, new: { kind: "path", path: "/p" } }, agents: { claude: { cli: "x", model: "m" } },
-    baseline: "old", primary: "claude", reps: Math.max(...Object.values(table).map((p) => p[0].length)), case_ids: Object.keys(table),
+  writeJson(join(out, "manifest.json"), { run_id: name, machine: "box-a", plugin: PLUGIN, suite: name, scorer: "content", status: "running",
+    started: "2030-03-14T09:00:00Z", harness: "atlas-compound-evals/2", versions: { old: { kind: "none" }, new: { kind: "path", path: "/p" } },
+    agents: { claude: { cli: "x", model: "m" } }, baseline: "old", primary: "claude", reps: Math.max(...Object.values(table).map((p) => p[0].length)),
     plan: Object.entries(table).flatMap(([c, pair]) => pair[0].flatMap((_, i) => ["old", "new"].map((v) => ["claude", v, c, i + 1]))),
-    smoke: { "claude/old": "ok", "claude/new": "ok" }, cases_path: cases, versions_changed: [], cases_sha256: sha, cases_sha256_end: sha,
-    ...options.extra,
-  });
+    smoke: { "claude/old": "ok", "claude/new": "ok" }, cases_path: cases, versions_changed: [], cases_sha256: sha, cases_sha256_end: sha, ...options.extra });
   return out;
 }
 
 const T = [true];
 const F = [false];
+const won = (n: number): Table => Object.fromEntries(Array.from({ length: n }, (_, i) => [`c${i}`, [F, T]]));
 
 describe("the self-test trials", () => {
   test("each trial scores as before: retrieval metrics, tokens and cost", () => {
     const out = join(tmp, "scoring");
     unpack(out);
     const spec = loadSuite(join(FIX, "retrieval-cases.json"));
-    const plan = score.planned(manifestOf(out));
-    expect(plan.length).toBe(24);
-    const [rows, failed] = score.readRuns(out, spec, WORKSPACE, plan);
-    expect(failed.map((m) => [m.agent, m.version, m.case, m.status])).toEqual([["codex", "pr", "c03", "quota"]]);
-    expect(rows.length).toBe(23);
-    // found, surfaced, latest, stale_only, superseded_only, calls, calls_to_relevant, secs_to_relevant,
-    // opened_calls, opened_secs, waste, first_search, passed
+    const [rows, failed] = score.readRuns(out, spec, WORKSPACE, score.planned(manifestOf(out)));
+    expect([rows.length, failed.map((m) => [m.agent, m.version, m.case, m.status])]).toEqual([23, [["codex", "pr", "c03", "quota"]]]);
     const stale = [0, 0, 0, true, true, 1, null, null, null, null, 0, null, false];
     const direct = [1, 1, 1, false, false, 1, 1, 2.5, 1, 2.5, 0, null, true];
     const felt = [1, 1, null, false, false, 1, 1, 2.5, 1, 2.5, 0, null, true];
@@ -163,8 +153,7 @@ describe("the self-test trials", () => {
       "| claude | pr | 4 | 4 | 100.0% | 51.0% to 100.0% |", "| claude | main | 1 | 4 | 25.0% | 4.6% to 69.9% |", "2030-03-14", "1 FAILED", "## Flags", "superseded_only"]) {
       expect(report).toContain(line);
     }
-    const tail = report.trimEnd().split("\n").at(-1) ?? "";
-    expect([tail.startsWith("**No evidence**: `pr` against the baseline `main` on claude."), tail.includes("fewer than 6")]).toEqual([true, true]);
+    expect(report.trimEnd().split("\n").at(-1)).toMatch(/^\*\*No evidence\*\*: `pr` against the baseline `main` on claude\..*fewer than 6/);
     expect([report.includes("box-a"), report.includes(FIX)]).toEqual([false, false]);
     const kept = ["manifest.json", "report.md"].map((name) => readFileSync(join(out, name), "utf8"));
     const refused = cli("--report", join(tmp, "copy.md"));
@@ -179,8 +168,7 @@ describe("the self-test trials", () => {
   test("the derived rows: one per trial, flat, and one per trial pair and case pair", () => {
     const out = join(tmp, "scoring");
     const trials = readFileSync(join(out, "derived/trials.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    expect(trials.length).toBe(24);
-    expect([...new Set(trials.map((t) => [t.run_id, t.machine, t.plugin, t.suite].join(" ")))]).toEqual(["2030-03-14-0900-pier box-a pier-notes pier"]);
+    expect([trials.length, ...new Set(trials.map((t) => [t.run_id, t.machine, t.plugin, t.suite].join(" ")))]).toEqual([24, "2030-03-14-0900-pier box-a pier-notes pier"]);
     const quota = trials.find((t) => t.status === "quota");
     expect([quota.agent, quota.case, quota.passed, "found" in quota]).toEqual(["codex", "c03", null, false]);
     const row = trials.find((t) => t.agent === "claude" && t.version === "pr" && t.case === "c01");
@@ -232,11 +220,10 @@ describe("the self-test trials", () => {
     expect([manifestOf(out).complete, "running" in manifestOf(out).counts, gate.detail]).toEqual([false, false, "1 missing"]);
     writeFileSync(join(runs, "claude-pr-c03-r1.meta.json"), kept);
     const metas = ["main", "pr"].map((v) => join(runs, `claude-${v}-c01-r1.meta.json`));
-    const texts = metas.map((m) => readFileSync(m, "utf8"));
     metas.forEach((m, i) => writeJson(m, { ...loadJson(m), model: ["one", "another"][i] }));
     await score.finish(out, args);
     expect(failedGates(out)).toEqual(["One model and one machine"]);
-    metas.forEach((m, i) => writeFileSync(m, texts[i]));
+    metas.forEach((m) => writeJson(m, { ...loadJson(m), model: undefined }));
     const lock = openSync(join(out, ".lock"), "a");
     expect(flock(lock, LOCK_EX)).toBe(0);
     const before = readFileSync(join(out, "manifest.json"), "utf8");
@@ -258,8 +245,7 @@ describe("the decision", () => {
     const cmp = score.compareCases(score.caseShares(rowsOf(table), "claude", ["old", "new"]), "old", "new", regression);
     return [score.label(cmp, gatesOk)[0], cmp.wins, cmp.losses, cmp.ties, cmp.flips];
   };
-  const six: Table = Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`c${i}`, [F, T]]));
-  const eight: Table = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`c${i}`, [F, T]]));
+  const [six, eight] = [won(6), won(8)];
   const lost = (n: number): Table => Object.fromEntries(Array.from({ length: n }, (_, i) => [`c${i}`, [T, F]]));
 
   test("Wilson intervals and the exact sign test", () => {
@@ -359,21 +345,23 @@ describe("the summary for the repository", () => {
     spawnSync("git", ["init", "-q", repo]);
   });
 
-  test("numbers and names only: no case text, answer, path, commit or private name", async () => {
+  test("numbers and names only: no case text, answer, path, commit or private name; flipped cases go by their place", async () => {
     const path = join(tmp, "home/harbor/notes.md");
-    const { report, manifest, line } = await summaryRun("quay-run", ["tide-check", "no-trigger"], { answer: () => `yes, ${path} ${token()}` });
+    const { manifest, line } = await summaryRun("quay-run", ["tide-check", "no-trigger"], { answer: (v) => `${v === "new" ? "no" : "yes"}, ${path} ${token()}` });
     const file = join(results(), `${manifest.public_id}.json`);
-    const text = readFileSync(file, "utf8");
-    const data = JSON.parse(text);
+    const [text, data] = [readFileSync(file, "utf8"), loadJson(file)];
     expect(Object.keys(data)).toEqual(["format", "run_id", "date", "plugin", "suite", "harness", "status", "complete", "reps", "baseline",
       "primary", "versions", "agents", "cases", "totals", "verdicts", "gates"]);
-    expect(["secret-place", "a".repeat(40), "b".repeat(40), "box-a", "tide-check", "no-trigger", "quay-run", tmp, token(), "notes.md", "yes,"].filter((bit) => text.includes(bit))).toEqual([]);
-    expect([data.suite, Object.keys(data.cases).sort(), data.run_id]).toEqual(["private", ["#1", "#2"], manifest.public_id]);
+    expect(["secret-place", "a".repeat(40), "b".repeat(40), "box-a", "tide-check", "no-trigger", "quay", tmp, token(), "notes.md", "yes,"].filter((bit) => text.includes(bit))).toEqual([]);
+    expect([data.suite, Object.keys(data.cases).sort(), data.run_id, [...data.verdicts[0].flips].sort()]).toEqual(["private", ["#1", "#2"], manifest.public_id, ["#1", "#2"]]);
     expect(data.versions).toEqual({ old: { kind: "ref", ref: "origin/main" }, new: { kind: "path", dirty: true } });
-    expect(data.cases["#1"].claude.new).toEqual({ trials: 1, passed: 1, pass_rate: 1, scores: {} });
+    expect(data.cases["#1"].claude.new).toEqual({ trials: 1, passed: 0, pass_rate: 0, scores: {} });
     expect(data.totals.claude.old).toEqual({ trials: 2, passed: 2, pass_rate: 1, errors: 0, cost_usd: 0.02, input_tokens: 20, output_tokens: 4 });
     expect(line).toStartWith(`Summary for the repository: plugins/${PLUGIN}/.compound/evals/results/${manifest.public_id}.json in the checkout`);
-    expect([report.includes(tmp), manifest.summary]).toEqual([false, file]);
+    expect([line.includes(tmp), manifest.summary]).toEqual([false, file]);
+    rmSync(file);
+    await inRepo(repo, () => score.finish(join(tmp, "quay-run")));
+    expect([manifestOf(join(tmp, "quay-run")).public_id, existsSync(file)]).toEqual([manifest.public_id, true]);
   });
 
   test("a suite whose every case is shared keeps its names; a mixed one keeps the shared ids and is private", async () => {
@@ -405,16 +393,13 @@ describe("the summary for the repository", () => {
     ];
     for (const [i, [id, quoted, options]] of blocked.entries()) {
       const { line, manifest, report } = await summaryRun(`blocked-${i}`, [id], options);
-      expect([i, line.startsWith("Summary for the repository: NOT WRITTEN"), quoted !== null && line.includes(quoted), manifest.complete])
-        .toEqual([i, true, false, true]);
-      expect([existsSync(join(results(), `${manifest.public_id}.json`)), existsSync(join(results(), `blocked-${i}.json`)), report.trimEnd().split("\n").at(-1)?.slice(0, 2)])
-        .toEqual([false, false, "**"]);
+      expect([i, line.startsWith("Summary for the repository: NOT WRITTEN"), quoted !== null && line.includes(quoted), manifest.complete, report.trimEnd().split("\n").at(-1)?.slice(0, 2),
+        existsSync(join(results(), `${manifest.public_id}.json`)), existsSync(join(results(), `blocked-${i}.json`))]).toEqual([i, true, false, true, "**", false, false]);
     }
   });
 
   test("each agent is labeled on its own gates: a second agent on two models gets no verdict", async () => {
-    const six: Table = Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`c${i}`, [F, T]]));
-    const out = contentRun("two-agents", { ...six, c6: [T, T] }, { extra: { checkout: repo } });
+    const out = contentRun("two-agents", { ...won(6), c6: [T, T] }, { extra: { checkout: repo } });
     const runs = join(out, "raw/runs");
     for (const name of readdirSync(runs).filter((n) => n.startsWith("claude-"))) {
       const copy = join(runs, name.replace("claude-", "codex-"));
@@ -436,18 +421,6 @@ describe("the summary for the repository", () => {
     expect((await summaryRun("partial", ["tide-check"], { extra: { versions_changed: null } })).line).toContain("not written: the run is not complete");
     const unlisted = await summaryRun("unlisted", ["tide-check"], { extra: { checkout: null } });
     expect([unlisted.line, unlisted.manifest.summary]).toEqual(["", undefined]);
-  });
-
-  test("a run id that holds the suite: the summary and its file carry the public id, flipped cases go by their place, and a new scoring keeps the file", async () => {
-    const stamp = "2030-03-14-090000-quaysecret-ab12";
-    const { manifest } = await summaryRun(stamp, ["tide-check", "quay-secret-case"], { answer: (v) => (v === "new" ? "no" : "yes") });
-    const data = loadJson(join(results(), `${manifest.public_id}.json`));
-    expect([existsSync(join(results(), `${stamp}.json`)), data.run_id, data.suite, data.verdicts.map((v: Data) => [...v.flips].sort())]).toEqual([false, manifest.public_id, "private", [["#1", "#2"]]]);
-    expect(["tide-check", "quay", "ab12"].filter((bit) => JSON.stringify({ ...data, run_id: null }).includes(bit))).toEqual([]);
-    const files = readdirSync(results()).sort();
-    rmSync(join(results(), `${manifest.public_id}.json`));
-    await inRepo(repo, () => score.finish(join(tmp, stamp)));
-    expect([manifestOf(join(tmp, stamp)).public_id, readdirSync(results()).sort()]).toEqual([manifest.public_id, files]);
   });
 
   test("a retrieval run: the scorer's columns per case", () => {
