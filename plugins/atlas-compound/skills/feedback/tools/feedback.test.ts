@@ -227,6 +227,9 @@ const BLOCKED: [string, string][] = [
   ["cc --include=/Users/fixture/include main.c", "home-path"], ["open http://localhost:8000/Users/fixture/site/index.html", "home-path"],
   ["open http://localhost:5173/@fs/Users/fixture/app/main.ts", "home-path"], ['{"path": "\\/home\\/jdoe\\/notes"}', "home-path"],
   ['{"path": "\\u002fUsers\\u002fjdoe\\u002fnotes"}', "home-path"], ["open file:%2F%2F%2Fhome%2Fjdoe%2Fnotes.md", "home-path"],
+  ["open vscode://file/Users/jdoe/app/main.ts:12", "home-path"], ["open file://localhost/Users/jdoe/notes.md", "home-path"],
+  ["https://sentry.example.com/issues/1?file=/Users/jdoe/app/main.ts", "home-path"], ["https://example.com/open?path=%2FUsers%2Fjdoe%2Fapp", "home-path"],
+  ["https://docs.github.com/x?next=/home/jdoe", "home-path"],
   // email addresses
   ["write to someone@corp-mail.io", "email"], ["mail jürgen@bäckerei.de", "email"], ["mail support@anthropic.com", "email"],
   ['write to "first last"@company.com', "email"], ["https://example.com/signup?email=someone%40corp-mail.io", "email"],
@@ -295,7 +298,7 @@ const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /a
   "sort -u list.txt", "git push -u origin main", "aws_secret_access_key = ${AWS_SECRET}", "--password <your password>", "mysql -u root -p mydb",
   "sshpass -p $SSHPASS ssh box", "the overpass = true flag", "pwd = os.getcwd()", "Cookie: <name>=<value>", "PASS=1", "redis-cli -h db -p 6379",
   "echo $TOKEN | docker login -u demo --password-stdin", "gh secret set NAME < key.txt", "the password field is required",
-  "the password for the box is required", "https://github.com/o/r?tab=readme-ov-file", "https://docs.github.com/x?next=/home/y",
+  "the password for the box is required", "https://github.com/o/r?tab=readme-ov-file",
   "curl -H 'Content-Type: application/json' https://api.example.com", "kubectl get secret db -o yaml", "- name: LOG_LEVEL\n  value: debug\n",
   String.raw`Use the regex /^\/users\/[a-z]+$/ to match the HTTP route.`, `The step came in with 3f9a2c1 (commit ${"9c1e4b7a".repeat(5)}).`,
   '"author": { "name": "Example Owner" }', '"keywords": ["feedback", "evals"]', "const key = event.toolCallId;",

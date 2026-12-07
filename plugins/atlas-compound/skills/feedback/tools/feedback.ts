@@ -402,8 +402,9 @@ const NOPH = "(?![-$<{%]|\\.\\.\\.|…)"; // not a variable, a placeholder or an
 const rx = (source: string, flags = "") => new RegExp(source, `${flags}gu`);
 
 const END = `[^\\s${BT}'"<>)\\]]`; // a character a path goes on with
-// Where an absolute path can begin: not inside a word or another path, or right after `file://` or a short flag (`-I/home/x`).
-const ROOTED = "(?:(?<![\\w.~/$-])|(?<=file://)|(?<=(?<![\\w-])-[A-Za-z]{1,12}))";
+// Where an absolute path can begin: not inside a word or another path, right after a scheme and a host
+// (`file://`, `file://localhost`, `vscode://file`), or after a short flag (`-I/home/x`).
+const ROOTED = "(?:(?<![\\w.~/$-])|(?<=://[^\\s/]{0,63})|(?<=(?<![\\w-])-[A-Za-z]{1,12}))";
 const HOME_DIR = `/(?:System/Volumes/Data/|Volumes/[^/\\s${BT}'"<>]+/|mnt/[a-z]/|var/)?(?:users|home)/`;
 const HOME = [ // a home folder path that holds a user's name
   rx(ROOTED + HOME_DIR + END + "+", "i"), // also on a mounted drive, a macOS volume, /var/home
@@ -486,8 +487,7 @@ const looksSecret = (value: string) => {
 
 // A field named like a credential holds a credential, whatever it looks like: a quoted key, an
 // assignment, a key that starts a line (YAML, an env file), or a key followed by a quoted value. The
-// name ends with the credential word (`access_token`, never `output_tokens` or `secretary`); `pass`
-// stands alone or after a separator (`DB_PASS`, never `overpass`), `pwd` only after one (`MYSQL_PWD`).
+// name ends with the credential word (`access_token`, `api_key`, `DB_PASS`, `MYSQL_PWD`).
 const QUOTED = `("[^"\\n]*"|'[^'\\n]*')`;
 const VALUE = `("[^"\\n]*"|'[^'\\n]*'|[^\\s,;}\\]'"${BT}]+)`;
 const FIELD_NAME = `((?:[${W}]*(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)`
@@ -528,9 +528,11 @@ export const showHit = (h: Hit) => `  ${h.where.padEnd(9)} ${h.rule.padEnd(10)} 
 const place = (label: string | null, number: number, lines: number) => (label === null ? number : lines > 1 ? `${label}, line ${number}` : label);
 const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
 
+const percent = (text: string) => text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"));
+
 // A line as written, %-decoded and with JSON's escapes undone: each spelling is checked, each finding once.
 function lineHits(where: number | string, line: string, blocked: Hit[]): void {
-  const decoded = line.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"));
+  const decoded = percent(line);
   const unescaped = line.replace(/\\u([0-9A-Fa-f]{4})|\\([\\/"])/g, (_, hex, c) => (hex ? String.fromCharCode(parseInt(hex, 16)) : c));
   const mine: Hit[] = [];
   for (const text of new Set([line, decoded, unescaped])) spellingHits(where, text, mine, text === unescaped && text !== line ? HOME_UNESCAPED : HOME);
@@ -547,6 +549,11 @@ function spellingHits(where: number | string, line: string, blocked: Hit[], home
   }
   for (const link of links.filter((l) => l.local)) {
     for (const m of link.url.replace(LOCAL_HOST, "").matchAll(HOME_IN_LINK)) found("home-path", m[0], "a home folder path that names a user");
+  }
+  for (const link of links.filter((l) => !l.local)) { // each value of a web address's query, %-decoded
+    for (const pair of (link.url.split("#")[0].split("?")[1] ?? "").split("&")) {
+      for (const pattern of home) for (const m of percent(pair.slice(pair.indexOf("=") + 1)).matchAll(pattern)) found("home-path", m[0], "a home folder path that names a user");
+    }
   }
   for (const [address] of line.matchAll(EMAIL)) {
     if (!(PUBLIC_MAIL.has(address.toLowerCase()) || EXAMPLE_HOST.test(address.slice(address.lastIndexOf("@") + 1).toLowerCase()))) found("email", address, "an email address");
