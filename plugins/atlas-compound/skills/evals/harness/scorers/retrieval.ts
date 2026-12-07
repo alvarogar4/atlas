@@ -54,6 +54,7 @@ export function openedNotes(call: Call, workspace: string): string[] {
 // A case this scorer can grade: its facts are patterns that compile.
 export function validate(testCase: Data): void {
   const expect = testCase.expect ?? {};
+  if (!Array.isArray(expect.must_find) || !expect.must_find.length) throw new Error(`Case ${testCase.id}: \`expect.must_find\` names no note`);
   for (const key of FACTS) {
     for (const text of key === "current_fact" ? [expect[key]].filter(Boolean) : (expect[key] ?? [])) regex(testCase, key, text);
   }

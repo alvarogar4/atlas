@@ -49,7 +49,7 @@ describe("the cases file", () => {
     for (const [data, text] of [
       [{ scorer: S, cases: {} }, "`cases` list"], [{ scorer: "vibes", cases: [] }, "Unknown scorer"],
       [{ cases: [{ id: "a", prompt: "How many rows?" }] }, "name the suite's `scorer`; this harness has retrieval, content"],
-      [{ scorer: S, cases: [{ id: "a/b", prompt: "q" }] }, "unique case IDs"], [{ scorer: S, cases: [{ id: "a", prompt: "q" }, { id: "a", prompt: "q" }] }, "unique case IDs"],
+      [{ scorer: S, cases: [{ id: "a/b", prompt: "q" }] }, "unique case IDs"], [{ scorer: S, cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"] } }, { id: "a", prompt: "q", expect: { must_find: ["a.md"] } }] }, "unique case IDs"],
       [{ scorer: S, cases: [{ id: "a" }] }, "no prompt"], [{ scorer: S, cases: [{ id: "a", prompt: "q", files: { "../x": "" } }] }, "working folder"],
       [{ scorer: S, cases: [{ id: "a", prompt: "q", files: { ".agents/x": "" } }] }, "working folder"],
       [{ scorer: S, env: { ATLAS_BRAIN_PATH: "/x" }, cases: [] }, "`env` maps"], [{ scorer: S, env: { GIT_DIR: "/x" }, cases: [] }, "`env` maps"],
@@ -67,6 +67,7 @@ describe("the cases file", () => {
     expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: ["("] } }] })).toThrow("which is no regular expression");
     expect(suiteOf({ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_excludes: ["ok", "[a-"] } }] })).toThrow("`answer_excludes`");
     expect(suiteOf({ scorer: "retrieval", cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"], current_fact: "(" } }] })).toThrow("current_fact");
+    expect(suiteOf({ scorer: "retrieval", cases: [{ id: "a", prompt: "q", must_find: ["a.md"] }] })).toThrow("names no note");
   });
 
   test("--cases: a path, or a suite name in the private cases folder", () => {
