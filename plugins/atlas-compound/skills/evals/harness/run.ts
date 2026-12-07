@@ -14,7 +14,7 @@ import {
   AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, command, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
   isObject, isolation, loadJson, loadsSkill, now, parseLines, piece, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
-import { capture, exited, Stop, supervised, type Writer } from "./child.ts";
+import { capture, Stop, type Writer } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
 import { assemble, fill, findCases, loadSuite, ready } from "./suite.ts";
@@ -669,22 +669,12 @@ export function markStopped(out: string, status: string, fields: Dict = {}): voi
   if (existsSync(path) && loadJson(path).status === "running") update(out, { status, complete: false, ended: now(), ...fields });
 }
 
-// The CLI's version line, or null after 30 seconds. Codex gets `scratch` as its home, never yours.
-export async function cliVersion(agent: string, scratch?: string, stop = new Stop()): Promise<string | null> {
-  const binary = ({ claude: "claude", codex: "codex", grok: "grok", antigravity: "agy" } as Dict)[agent];
-  const env = agent === "codex" && scratch ? { ...process.env, CODEX_HOME: scratch } : process.env;
-  const program = Bun.which(binary, { PATH: env.PATH ?? "/bin:/usr/bin" });
-  if (!program || stop.isSet) return null;
-  return supervised([program, "--version"], { env, stdio: ["ignore", "pipe", "ignore"] }, async (proc) => {
-    let text = "";
-    proc.stdout?.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
-    const closed = new Promise<void>((resolve) => proc.stdout?.once("close", resolve));
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const limit = new Promise<"limit">((resolve) => (timer = setTimeout(() => resolve("limit"), 30_000)));
-    const how = await Promise.race([Promise.all([closed, exited(proc)]).then(() => "done" as const), limit, stop.signal.then(() => "stop" as const)]);
-    clearTimeout(timer);
-    return how === "done" && text.trim() ? text.trim().split("\n")[0] : null;
-  });
+// The CLI's version line, or null after 30 seconds. It runs in `scratch`, which is also Codex's home: never yours.
+export async function cliVersion(agent: string, scratch: string, stop: Stop): Promise<string | null> {
+  const env = { ...(process.env as Record<string, string>), ...(agent === "codex" ? { CODEX_HOME: scratch } : {}) };
+  const plain = { push: (line: string) => redact(line, false), end: () => "" };
+  const got = await capture([agent === "antigravity" ? "agy" : agent, "--version"], scratch, env, join(scratch, agent), 30, stop, plain);
+  return got.status === "ok" ? (got.lines.find((line) => line.trim())?.trim() ?? null) : null;
 }
 
 // The checkout a run measures: --repo, else the first configured one that lists the plugin, else null.
