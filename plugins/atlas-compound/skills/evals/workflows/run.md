@@ -69,7 +69,7 @@ After a run that was killed outright (a kill signal, a power cut):
 {RUN} --cleanup
 ```
 
-It deletes the work area of every killed run with its sign-in copies, puts hidden paths back and marks the run `interrupted`; the next start of any run does the same first. When a file appeared where a hidden one belongs, it keeps both, prints the paths and exits non-zero, and a new run on that workspace stops: move the one you do not want and run it again. Then check that the workspace has its files back, that a second `--cleanup` prints nothing and exits with 0, and that the work area under the cache folder is gone.
+It deletes the work area of every killed run, and of a stopped run that could not put a hidden path back, with its sign-in copies, puts hidden paths back and marks the run `interrupted`; the next start of any run does the same first. When a file appeared where a hidden one belongs, it keeps both, prints the paths and exits non-zero, and a new run on that workspace stops: move the one you do not want and run it again. Then check that the workspace has its files back, that a second `--cleanup` prints nothing and exits with 0, and that the work area under the cache folder is gone.
 
 ### 7. Score
 

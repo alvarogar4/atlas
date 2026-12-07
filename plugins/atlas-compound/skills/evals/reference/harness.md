@@ -49,7 +49,7 @@ The agents get the copy and its hash is taken there: a trial cannot write into y
 | `--also-disable ID,ID` | Other installed plugins to switch off for the run, as `name@marketplace` |
 | `--baseline NAME` | The version the others are compared with. Default: the first |
 | `--primary AGENT` | The agent the verdict is for. Default: the first |
-| `--cleanup` | Undo what killed runs left, then stop. With `--out`, that run too. Exits non-zero when a hidden path could not be put back |
+| `--cleanup` | Undo what killed runs left, and what a stopped run could not put back, then stop. With `--out`, that run too. Exits non-zero when a hidden path could not be put back |
 
 `score.ts` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse` (rebuild the records from the saved streams), `--judge` (`workflows/decide.md`) and `--report FILE` (a new file). It does not score a folder a run is using.
 
@@ -145,7 +145,7 @@ Before it is written, the text goes through `feedback.ts scrub`, as written and 
 
 A resume keeps finished trials, runs skipped ones again and, with `--retry-failed`, failed ones. It also reruns an `ok` trial whose record or file listing is missing or corrupt, whose marker does not record `tree_ok` (its copy kept its hash), or whose marker cannot be read or holds no final status, and every trial of a version whose copy changed in an earlier start. With `--skip-smoke` it keeps no earlier smoke result for the arms it runs. Smoke results and cached judge votes carry over.
 
-A run killed outright stays `running` until the next start of any run or scoring, or `--cleanup`, cleans up after it (`workflows/run.md`, step 6). Keep the results folder until cleanup succeeds: the hidden copies wait in it.
+A run killed outright stays `running` until the next start of any run or scoring, or `--cleanup`, cleans up after it (`workflows/run.md`, step 6). A stopped run whose hidden path found its place taken leaves the same work, and its last line says so. Keep the results folder until cleanup succeeds: the hidden copies wait in it.
 
 - Pass `--model` for every agent of a run you plan to resume: a CLI that does not name its model records `default`.
 - Copy or move a results folder only after its run has ended and `--cleanup` has nothing left to do.
