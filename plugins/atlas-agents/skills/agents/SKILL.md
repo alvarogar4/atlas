@@ -7,7 +7,7 @@ description: Runs a code review, an adversarial review or a task on another codi
 
 **Brain level: none.** Do not load `second-brain` for it.
 
-Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs" <command> [options]`, flags included, so the repository's Bun settings never load. Where `${CLAUDE_SKILL_DIR}` is not filled in, use the folder this SKILL.md was loaded from. It needs network access and writes its jobs outside the repository: in a sandbox, run it with the sandbox off.
+Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs" <command> [options]`, flags included, so the repository's Bun settings never load. If `${CLAUDE_SKILL_DIR}` is still a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. It needs network access and writes its jobs outside the repository: in a sandbox, run it with the sandbox off.
 
 ## Commands
 
