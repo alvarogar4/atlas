@@ -2,6 +2,8 @@
 
 Lets one coding agent call another. Codex, Claude Code, Grok and Antigravity (`agy`) can each run a review, an adversarial review or a task on any of the others, on one agent or several at once, and get each result back with the model, the session and the reason when it failed.
 
+The runtime also runs eval trials and judge votes for `atlas-compound`.
+
 ## Skills
 
 | Skill | What it does | Example request |

@@ -9,7 +9,6 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { dirname, join } from "node:path";
 import * as run from "./run.ts";
 import { loadJson, parse, parseLines, writeJson } from "./agents.ts";
-import { LineSink } from "./child.ts";
 import { cleanEnv, token, world } from "./fixtures/world.ts";
 import { loadSuite } from "./suite.ts";
 
@@ -195,6 +194,36 @@ describe("hidden paths", () => {
 
 });
 
+test("trial markers preserve exit codes, timeouts and quota evidence from either stream", async () => {
+  const work = join(tmp, "job-status");
+  const bin = join(work, "bin");
+  const jobs = join(work, "jobs");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(jobs);
+  writeFileSync(join(jobs, "other-job.prompt"), "still running");
+  mkdirSync(join(work, "home-none"));
+  const fake = join(bin, "claude");
+  const setup = { work, versions: new Map([["none", { folder: null }]]), env: { PATH: bin }, models: {}, effective: { claude: "fixture" }, off: [] };
+  for (const [status, rc, script] of [
+    ["ok", 0, `echo '{"type":"result","result":"done"}'`],
+    ["quota", 3, "echo 'HTTP 402: insufficient credits'; exit 3"], ["quota", 4, "echo 'quota exceeded' >&2; exit 4"],
+    ["error", 7, "exit 7"], ["timeout", -15, "exec /bin/sleep 30"], ["error", 127, ""],
+  ] as const) {
+    if (script) writeFileSync(fake, "#!/bin/sh\n" + script, { mode: 0o755 });
+    else rmSync(fake); // PATH holds only the stand-in folder
+    const base = join(work, "case" + rc);
+    const [meta] = await run.trial({ ...setup, timeout: rc === -15 ? 0.3 : 30 }, base, "claude", "none", "c1", 1, "/count lamps", new run.Stop());
+    expect([meta.status, meta.rc]).toEqual([status, rc]);
+    expect(readdirSync(jobs)).toEqual(["other-job.prompt"]);
+    if (rc === 127) expect(readFileSync(base + ".stderr", "utf8")).toBe("claude: command not found\n");
+  }
+  const base = join(work, "cannot-save");
+  mkdirSync(base + ".record.json");
+  await expect(run.trial({ ...setup, timeout: 0.3 }, base, "claude", "none", "c1", 1, "fixture", new run.Stop())).rejects.toThrow();
+  expect(existsSync(base + ".stderr")).toBe(true);
+  expect(readdirSync(jobs)).toEqual(["other-job.prompt"]);
+});
+
 // --- a stream as it is kept -------------------------------------------------------------------
 
 test("a stream file holds no credential, even one sent in pieces or over plain lines, and keeps one time per line", () => {
@@ -210,18 +239,15 @@ test("a stream file holds no credential, even one sent in pieces or over plain l
     [`-----BEGIN ${kind}-----`, "NzaC1rZXktdjEA", ...text(["ok"]), "AAAABG5vbmUA", `-----END ${kind}-----`, JSON.stringify({ type: "end", stopReason: "end_turn" })],
   ]) {
     const [path, times] = [join(tmp, "kept.jsonl"), join(tmp, "kept.times")];
-    const sink = new LineSink(path, run.streamWriter("grok"), times);
-    const whole = `${lines.join("\n")}\n`;
-    const seen: string[] = [];
-    for (let at = 0; at < whole.length; at += 7) {
-      sink.push(Buffer.from(whole.slice(at, at + 7)), at / 100);
-      seen.push(readFileSync(path, "utf8"));
-    }
-    sink.end();
-    const file = readFileSync(path, "utf8");
+    const writer = run.streamWriter("grok");
+    const seen = lines.map((line) => writer.push(line + "\n"));
+    const file = seen.join("") + writer.end();
+    const offsets = lines.map((_, n) => String(n / 100));
+    writeFileSync(path, file);
+    writeFileSync(times, offsets.join("\n") + "\n");
     for (const part of [t.slice(0, 20), t.slice(20), "NzaC1rZXkt", "AAAABG5vbmUA", "Hunter2Q7x"]) expect([part, [...seen, file].some((s) => s.includes(part))]).toEqual([part, false]);
     expect([breaks(file), breaks(readFileSync(times, "utf8"))]).toEqual([lines.length, lines.length]);
-    expect(parse("grok", path, times)).toEqual(parseLines("grok", lines, sink.offsets));
+    expect(parse("grok", path, times)).toEqual(parseLines("grok", lines, offsets));
   }
 });
 
@@ -345,7 +371,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/2"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/3"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
@@ -484,11 +510,8 @@ describe("the CLI", () => {
     const started = start([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "new=ref:HEAD", "--agents", "claude", "--skip-smoke", "--out", out]);
     const trial = join(out, "raw/runs/claude-new-n01-r1");
     try {
-      // The trial printed a credential on both streams and waits: what its files hold now is what a reader sees.
       await until(() => existsSync(join(gate, "secret-ready")), started, "the credential");
-      await until(() => existsSync(`${trial}.jsonl`) && readFileSync(`${trial}.jsonl`, "utf8").includes("\n"), started, "the first line", 10);
-      const [stream, stderr] = [readFileSync(`${trial}.jsonl`, "utf8"), readFileSync(`${trial}.stderr`, "utf8")];
-      expect([stream.includes(token()), stream.includes("token [redacted]"), stderr.includes(token())]).toEqual([false, true, false]);
+      expect([existsSync(trial + ".jsonl"), existsSync(trial + ".stderr")]).toEqual([false, false]);
       touch("secret-go");
       expect(await started.done).toBe(0);
     } finally {
@@ -628,6 +651,8 @@ describe("the CLI", () => {
   }, LONG);
 
   test("a run killed outright is undone by the next start: its files come back, and the sign-in copies go with its work area", async () => {
+    mkdirSync(join(tmp, "home/.grok"), { recursive: true });
+    writeFileSync(join(tmp, "home/.grok/auth.json"), '{"sample":true}');
     mkdirSync(join(tmp, "home/.codex"), { recursive: true });
     writeFileSync(join(tmp, "home/.codex/auth.json"), '{"sample":true}');
     writeFileSync(join(tmp, "home/.codex/config.toml"), '[plugins."pier-notes@dock-market"]\nenabled = true\n');
@@ -636,6 +661,7 @@ describe("the CLI", () => {
     const work = run.workDir(dead);
     const cmd = [...retrieval, "--versions", "main=ref:HEAD", "--agents", "codex,grok", "--only-cases", "c01", "--reps", "1", "--skip-smoke", "--out", dead];
     touch("hang");
+    touch("hold-term");
     const started = start(cmd);
     let children: number[] = [];
     try {
@@ -645,19 +671,25 @@ describe("the CLI", () => {
       expect((Bun.TOML.parse(readFileSync(join(work, "codexhome-main/config.toml"), "utf8")) as any).plugins["pier-notes@dock-market"].enabled).toBe(false);
       process.kill(-(started.proc.pid as number), "SIGKILL");
       await started.done;
-      for (const pid of children) process.kill(-pid, "SIGKILL"); // with the harness killed outright, the test stops its agents
+      expect([manifestOf(dead).status, existsSync(work), existsSync(cases)]).toEqual(["running", true, false]);
+      mkdirSync(dirname(cases));
+      writeFileSync(cases, "{}");
+      const cleaning = start(["--cleanup"]);
+      try {
+        await until(() => existsSync(join(gate, "term-ready")), cleaning, "the orphan's cancellation");
+        expect(cli(["--cleanup", "--out", dead]).stderr).toContain("another run is using");
+        touch("term-go");
+        expect(await cleaning.done).toBe(1);
+        expect([cleaning.stderr().includes("kept both"), existsSync(join(dead, "hidden/private/cases.json")), readdirSync(work).sort()]).toEqual([true, true, [".lock", "out"]]);
+      } finally { await end(cleaning); }
+      expect(await settled(2)).toEqual([]);
     } finally {
       await end(started);
       for (const pid of children) kill(-pid);
+      for (const flag of ["hold-term", "term-ready", "term-go"]) untouch(flag);
       untouch("hang");
     }
-    expect(await settled()).toEqual([]);
-    expect([manifestOf(dead).status, existsSync(work), existsSync(cases)]).toEqual(["running", true, false]);
     const publicId = manifestOf(dead).public_id;
-    mkdirSync(dirname(cases));
-    writeFileSync(cases, "{}");
-    const held = cli(["--cleanup"]);
-    expect([held.status, held.stderr.includes("kept both"), existsSync(join(dead, "hidden/private/cases.json")), readdirSync(work).sort()]).toEqual([1, true, true, [".lock", "out"]]);
     const again = cli([...retrieval, "--versions", "none", "--agents", "claude", "--out", join(tmp, "second-out")]);
     expect([again.status !== 0, again.stderr.includes("An interrupted run still holds files of this workspace"), existsSync(join(tmp, "second-out"))]).toEqual([true, true, false]);
     rmSync(dirname(cases), { recursive: true });

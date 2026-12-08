@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeSettings, isolation } from "./agents.ts";
+import { loadRuntime } from "./atlas-agents.ts";
 import { world } from "./fixtures/world.ts";
 import { antigravityRoots, checkout, disabledIds, grokRoots, parseSpecs, recorded, resolve, skills, stage, treeDigest, userCopies } from "./versions.ts";
 
@@ -70,6 +71,21 @@ test("skills: in name order, from the default folder and the ones plugin.json ad
 });
 
 describe("installed copies", () => {
+  test("evals load atlas-agents from the checkout, or the newest compatible version in the same plugin cache", async () => {
+    const tools = "skills/agents/tools/";
+    const runtime = (root: string, api: number, source: string) => {
+      file(root, tools + "agents.mjs", `export const API = ${api};`);
+      file(root, tools + "streams.mjs", `export const source = "${source}";`);
+    };
+    const market = join(tmp, "cache/dock-market");
+    const installed = join(market, "atlas-compound/1.0.0/skills/evals/harness");
+    await expect(loadRuntime(installed)).rejects.toThrow("claude plugin install atlas-agents@atlas-marketplace");
+    for (const [version, api] of [["1.9.0", 1], ["1.10.0", 1], ["2.0.0", 2]] as const) runtime(join(market, "atlas-agents", version), api, version);
+    expect((await loadRuntime(installed)).streams.source).toBe("1.10.0");
+    runtime(join(tmp, "source/plugins/atlas-agents"), 1, "checkout");
+    expect((await loadRuntime(join(tmp, "source/plugins/atlas-compound/skills/evals/harness"))).streams.source).toBe("checkout");
+  });
+
   test("every id of the plugin in Claude Code's list and the Codex config is switched off", () => {
     const listing = join(tmp, "home/.claude/plugins/installed_plugins.json");
     file(join(tmp, "home"), ".claude/plugins/installed_plugins.json", JSON.stringify({ version: 2, plugins: {

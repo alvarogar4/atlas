@@ -5,9 +5,10 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type Call, artifact, classify, claudeSettings, clean, command, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
-  unwrap, writeJson,
+  type Call, artifact, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
+  writeJson,
 } from "./agents.ts";
+import { recordLines, unwrap } from "./atlas-agents.ts";
 import * as content from "./scorers/content.ts";
 import { openedNotes } from "./scorers/retrieval.ts";
 
@@ -25,6 +26,15 @@ const call = (tool: string, input: string, more: Partial<Call> = {}): Call =>
 const SKILL_MD = "/w/.agents/skills/tally/SKILL.md";
 
 describe("streams", () => {
+  test("the adapter keeps whole outputs and the harness redacts a credential across its cut", () => {
+    const output = "x ".repeat(9996) + token() + " after".repeat(5000);
+    const lines = [JSON.stringify({ type: "item.completed", item: { id: "call", type: "command_execution", command: "cat log", aggregated_output: output, exit_code: 0 } })];
+    expect(recordLines("codex", lines, ["0.01"]).calls[0].output).toBe(output);
+    const kept = parseLines("codex", lines, ["0.01"]).calls[0].output;
+    expect([...kept].length).toBeLessThanOrEqual(20000);
+    expect(kept.includes(token().slice(0, 8))).toBe(false);
+  });
+
   test("each CLI's sign that the session ended", () => {
     for (const [agent, stream, ok] of [
       ["claude", '{"type":"result","result":"51","usage":{}}', true], ["claude", '{"type":"assistant","message":{"content":[]}}', false],
@@ -252,18 +262,5 @@ describe("what a call was", () => {
     expect([graded.calls, graded.counts, graded.failed]).toEqual([1, { list: 1 }, ["max_calls", "tools_used"]]);
     const failedRead = call("Bash", "cat skills/slack-water/SKILL.md", { exit_code: 1 });
     expect([classify(failedRead), loadsSkill(failedRead, "slack-water") && succeeded(failedRead)]).toEqual(["skill", false]);
-  });
-});
-
-describe("command lines", () => {
-  test("each agent's command", () => {
-    const off = claudeSettings(["pier-notes@harbor-market"]);
-    let argv = command("claude", "q", "/t", "/v/plugin", "/w", null, off);
-    expect([argv[argv.indexOf("--plugin-dir") + 1], argv[argv.indexOf("--add-dir") + 1], argv[argv.indexOf("--model") + 1]]).toEqual(["/v/plugin", "/w", "opus"]);
-    expect(JSON.parse(argv[argv.indexOf("--settings") + 1]).enabledPlugins).toEqual({ "pier-notes@harbor-market": false });
-    expect(command("codex", "q", "/t", "/v", "/w", "m1").slice(-3)).toEqual(["-m", "m1", "q"]);
-    argv = command("grok", "q", "/t", "/v", "/w");
-    expect([argv.slice(-2), argv.includes("--no-memory"), argv.includes("-m")]).toEqual([["--cwd", "/t"], true, false]);
-    expect(command("agy", "q", "/t", "/v", "/w", "gemini-4-hydrogen-low")).toEqual(["agy", "-p", "q", "--output-format", "stream-json", "--model", "gemini-4-hydrogen-low"]);
   });
 });

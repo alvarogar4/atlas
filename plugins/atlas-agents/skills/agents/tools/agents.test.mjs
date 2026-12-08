@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AGENTS } from "./backends.mjs";
-import { parseArgs, parseReview } from "./agents.mjs";
+import { file, job, parseArgs, parseReview, start, stop } from "./agents.mjs";
 import { reviewTarget } from "./review.mjs";
 
 setDefaultTimeout(30000);
@@ -23,6 +23,10 @@ beforeAll(() => {
 case "$*" in *"mcp list"*) echo '[{"name":"srv","enabled":true}]'; exit 0 ;; esac
 echo '{"type":"thread.started","thread_id":"t-1"}'
 case "$FAKE" in
+  full) printf '\\n'
+    printf '%s' '{"type":"item.completed","item":{"type":"agent_message","text":"café"}}'
+    echo "$FIXTURE_ENV" >&2; sleep .15; printf '\\n{"type":"turn.completed"}'; exit 0 ;;
+  group) sleep 31.7 & echo $! > "$PROBE"; wait ;;
   quota) echo '{"type":"turn.failed","error":{"message":"You have hit your usage limit."}}'; exit 1 ;;
   empty) echo '{"type":"item.completed","item":{"type":"agent_message","text":"  "}}'; echo '{"type":"turn.completed"}'; exit 0 ;;
   badreview) echo '{"type":"item.completed","item":{"type":"agent_message","text":"{\\"verdict\\":\\"pass\\",\\"summary\\":\\"s\\",\\"findings\\":[],\\"error\\":\\"unavailable\\"}"}}'; echo '{"type":"turn.completed"}'; exit 0 ;;
@@ -47,7 +51,13 @@ s=""
 for f in guard.txt "$OUTSIDE/x.txt" "$CLAUDE_CONFIG_DIR/settings.json" "$CLAUDE_CONFIG_DIR/projects/p/memory/x.md" "$HOME/.local/state/atlas-agents/x.txt"; do
   if echo hi > "$f" 2>/dev/null; then s="$s-wrote"; else s="$s-denied"; fi
 done
-echo hi > "$CLAUDE_CONFIG_DIR/projects/x.txt" && echo hi > "$HOME/temp-x.txt" || s=broken
+echo hi > "$CLAUDE_CONFIG_DIR/projects/x.txt" || s=broken
+# The fake home is normally a system temp folder. A custom TMPDIR can put it outside that allowance.
+case "$HOME/" in
+  /private/tmp/*|/private/var/tmp/*|/private/var/folders/*) echo hi > "$HOME/temp-x.txt" || s=broken ;;
+  *) test -w /private/tmp || s=broken
+     if echo hi > "$HOME/temp-x.txt" 2>/dev/null; then case "$s" in *-denied*) s=broken ;; esac; fi ;;
+esac
 echo '{"result":"'$s'","session_id":"s","is_error":false,"subtype":"success"}'
 `, { mode: 0o755 });
   repo = path.join(tmp, "repo");
@@ -228,4 +238,74 @@ test("a job cancelled while its worker starts never starts its agent", () => {
   expect(jobFile(id).childPid).toBeUndefined();
   expect(sleepers()).toBe("");
   expect(cli(["status", id]).stdout).toMatch(/^cancelled /);
+});
+
+async function waitUntil(read) {
+  for (let n = 0; n < 200; n++) {
+    const value = read();
+    if (value) return value;
+    await Bun.sleep(30);
+  }
+  throw new Error("the fake job did not reach the expected state");
+}
+
+const full = (settings = {}) => start({ agent: "codex", mode: "full", prompt: "/count lamps", cwd: repo, jobs: path.join(tmp, "jobs"), env, ...settings });
+const resultOf = ({ folder, id }) => waitUntil(() => {
+  const current = job(folder, id);
+  return ["done", "failed"].includes(current.status) && current;
+});
+
+test("a full job keeps the original lines and their arrival times, and its environment stays out of the job file", async () => {
+  const secret = "fixture-env-value";
+  const { folder, id } = full({ env: { ...env, FAKE: "full", FIXTURE_ENV: secret } });
+  const done = await resultOf({ folder, id });
+  const raw = '{"type":"thread.started","thread_id":"t-1"}\n\n{"type":"item.completed","item":{"type":"agent_message","text":"café"}}\n{"type":"turn.completed"}';
+  expect(fs.readFileSync(file(folder, id, "jsonl"), "utf8")).toBe(raw);
+  const times = fs.readFileSync(file(folder, id, "times"), "utf8").trimEnd().split("\n");
+  expect(times).toHaveLength(4);
+  expect(Number(times[2]) - Number(times[0])).toBeGreaterThan(0.08);
+  expect(done).toMatchObject({ status: "done", result: { exitCode: 0 } });
+  expect(fs.statSync(folder).mode & 0o777).toBe(0o700);
+  expect(fs.readFileSync(file(folder, id, "log"), "utf8")).toBe(secret + "\n");
+  expect(JSON.stringify(done)).not.toContain(secret);
+});
+
+test("a full job accepts a blank answer and records a missing binary or a time limit", async () => {
+  expect(await resultOf(full({ env: { ...env, FAKE: "empty" } }))).toMatchObject({ status: "done", result: { exitCode: 0 } });
+  expect(await resultOf(full({ env: { PATH: tmp } }))).toMatchObject({ error: { kind: "missing" }, result: { exitCode: 127 } });
+  expect(await resultOf(full({ env: { ...env, FAKE: "sleep" }, timeout: 0.005 }))).toMatchObject({ error: { kind: "timeout" }, result: { exitCode: -15 } });
+});
+
+test("stop ends the worker and the whole eval agent group", async () => {
+  const probe = path.join(tmp, "grandchild");
+  const { folder, id } = full({ env: { ...env, FAKE: "group", PROBE: probe } });
+  await waitUntil(() => fs.existsSync(probe));
+  const pid = Number(fs.readFileSync(probe, "utf8"));
+  await stop(folder, id);
+  expect(() => process.kill(pid, 0)).toThrow();
+  expect(job(folder, id)).toMatchObject({ status: "cancelled", error: { kind: "stopped" } });
+});
+
+test("an eval trial runs with full access and a judge vote with nothing of the user's config", () => {
+  const r = { prompt: "p", outFile: "o", cwd: "/w", model: "m", pluginDir: "/plugin", addDir: "/vault", settings: "{}" };
+  expect(AGENTS.claude.command({ ...r, mode: "full" }).args).toEqual(["-p", "p", "--model", "m", "--plugin-dir", "/plugin", "--settings", "{}",
+    "--add-dir", "/vault", "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions", "--no-session-persistence"]);
+  const plain = { ...r, mode: "full", pluginDir: null, addDir: null };
+  expect(AGENTS.codex.command(plain).args).toEqual(["exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check", "-m", "m", "p"]);
+  expect(AGENTS.grok.command(plain).args).toEqual(["-p", "p", "--output-format", "streaming-json", "--always-approve", "--no-memory", "-m", "m", "--cwd", "/w"]);
+  expect(AGENTS.agy.command(plain).args).toEqual(["-p", "p", "--output-format", "stream-json", "--model", "m"]);
+  const bare = { ...r, mode: "bare", pluginDir: null, addDir: null };
+  expect(AGENTS.codex.command(bare).args).toEqual(["exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", "o", "p"]);
+  expect(AGENTS.claude.command(bare).args).toEqual(["-p", "p", "--model", "m", "--safe-mode", "--output-format", "json", "--tools", "", "--strict-mcp-config",
+    "--settings", "{}", "--no-session-persistence"]);
+});
+
+test("agent options keep caller settings and directories out of review and task modes", () => {
+  for (const adapter of Object.values(AGENTS)) for (const write of [false, true]) {
+    for (const flags of [{ settings: "{}" }, { pluginDir: "/fixture/plugin" }, { addDir: "/fixture/work" }]) {
+      expect(() => adapter.command({ write, ...flags })).toThrow(/require/);
+    }
+  }
+  for (const agent of ["grok", "agy"]) expect(() => full({ agent, mode: "bare" })).toThrow("does not support bare");
+  expect(() => full({ mode: "bare", pluginDir: "/fixture/plugin" })).toThrow("require full mode");
 });

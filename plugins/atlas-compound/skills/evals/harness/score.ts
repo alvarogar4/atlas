@@ -13,7 +13,8 @@ import {
   artifact, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, now, parse, publicId, TERMINAL, writeJson,
   writeJsonl, writeText,
 } from "./agents.ts";
-import { exited, Stop, supervised } from "./child.ts";
+import { removeJob, start, waitFor, stopJobs } from "./atlas-agents.ts";
+import { Stop } from "./child.ts";
 import { cell, general, med, pct, percent, type Scorer } from "./scorers/common.ts";
 import { get, rank } from "./scorers/index.ts";
 import { assemble, loadSuite, ready, type Suite } from "./suite.ts";
@@ -367,20 +368,16 @@ async function judgeVote(judge: string, prompt: string, env: Record<string, stri
   if (STOP.isSet) throw new Error("interrupted"); // no judge starts once the scoring is stopped
   const scratch = mkdtempSync(join(work, "judge-"));
   try {
-    const output = join(scratch, "answer");
-    const argv = judge === "codex"
-      ? ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", output, prompt]
-      : ["claude", "-p", prompt, "--model", "sonnet", "--safe-mode", "--output-format", "json", "--tools", "", "--strict-mcp-config",
-        "--settings", settings, "--no-session-persistence"];
-    const childEnv = judge === "codex" ? { ...env, CODEX_HOME: join(work, "codexhome-judge") } : env;
-    const stdout = openSync(join(scratch, "stdout"), "w");
-    const code = await supervised(argv, { cwd: scratch, env: childEnv, stdio: ["ignore", stdout, "inherit"] }, async (proc) => {
-      const code = await Promise.race([exited(proc), STOP.signal.then(() => null)]); // a stop ends the wait
-      if (code === null) throw new Error("interrupted");
-      return code;
-    }).finally(() => closeSync(stdout));
-    if (code) throw new Error(`${argv[0]} exited with ${code}`); // never the argv: it holds the prompt
-    return judge === "codex" ? loadJson(output) : JSON.parse(loadJson(join(scratch, "stdout")).result);
+    const codex = judge === "codex";
+    const jobs = join(work, "jobs");
+    const { id } = start({ agent: codex ? "codex" : "claude", mode: "bare", prompt, cwd: scratch, jobs,
+      env: codex ? { ...env, CODEX_HOME: join(work, "codexhome-judge") } : env, model: codex ? undefined : "sonnet", settings });
+    try {
+      const job = await waitFor(jobs, id, STOP);
+      if (STOP.isSet) throw new Error("interrupted");
+      if (job.status !== "done") throw new Error(`Judge ${judge} failed`);
+      return JSON.parse(job.result.text);
+    } finally { await removeJob(jobs, id); }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -418,7 +415,7 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
   const cases = shared(spec);
   const summary: unknown[][] = [];
   const unsent = new Set<string>();
-  harness.sweep();
+  await harness.sweep(realpathLoose(out)); // finish already holds this results folder
   const work = harness.workDir(out);
   const held = harness.claim(work, out);
   try {
@@ -463,6 +460,7 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
       }
     }
   } finally {
+    await stopJobs(work);
     harness.erase(work);
     held.close();
   }

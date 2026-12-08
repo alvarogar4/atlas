@@ -9,18 +9,20 @@ import {
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { dataDir, expandUser, gitEnv, home, machine, mainCheckout, pluginSource, privateDir, readKey, realpathLoose, safeName } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
+import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
-  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, command, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
-  isObject, isolation, loadJson, loadsSkill, now, parseLines, piece, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
+  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
+  isObject, isolation, loadJson, loadsSkill, now, parseLines, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
-import { capture, Stop, type Writer } from "./child.ts";
+import { cli, file, piece, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
+import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
 import { assemble, fill, findCases, loadSuite, ready } from "./suite.ts";
 import * as vs from "./versions.ts";
 
-export { exited, Stop, supervised } from "./child.ts";
+export { exited, Stop, supervised };
 
 // The agent repeats the marker written into the version's copy of the skill (markSmoke).
 export const SMOKE =
@@ -180,17 +182,29 @@ export function claim(work: string, out: string): { close(): void } {
 // Undo what a killed run or scorer left in every work area whose lock is free: sign-in copies first,
 // then the hidden paths, then the run is marked interrupted. A run that still holds hidden paths is
 // kept for the next start and returned with them.
-export function sweep(): { out: string; paths: string[] }[] {
+export async function sweep(lockedOut?: string): Promise<{ out: string; paths: string[] }[]> {
   const root = workRoot();
   const unresolved: { out: string; paths: string[] }[] = [];
   for (const name of isDir(root) ? readdirSync(root).sort() : []) {
     const work = join(root, name);
     if (!isFile(join(work, "out"))) continue;
-    const fd = openSync(join(work, ".lock"), "a");
+    let fd: number;
+    try { fd = openSync(join(work, ".lock"), "r+"); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; // another cleanup finished first
+      throw error;
+    }
+    let resultLock: number | undefined;
     try {
       if (flock(fd, LOCK_EX | LOCK_NB) !== 0) continue; // its run is still on
-      for (const item of readdirSync(work)) if (item !== ".lock" && item !== "out") erase(join(work, item));
+      if (!isFile(join(work, "out"))) continue;
       const out = readFileSync(join(work, "out"), "utf8");
+      // A resume must not reclaim this folder while we wait for its orphaned workers.
+      if (isDir(out) && realpathLoose(out) !== lockedOut) {
+        resultLock = openSync(join(out, ".lock"), "a");
+        if (flock(resultLock, LOCK_EX | LOCK_NB) !== 0) continue;
+      }
+      await stopJobs(work);
+      for (const item of readdirSync(work)) if (item !== ".lock" && item !== "out") erase(join(work, item));
       let kept: Dict[] = [];
       if (isDir(out)) {
         LOG.warning(`Cleaning up an interrupted run in ${out}`);
@@ -200,6 +214,7 @@ export function sweep(): { out: string; paths: string[] }[] {
       if (kept.length) unresolved.push({ out, paths: kept.map((e) => e.path) });
       else erase(work);
     } finally {
+      if (resultLock !== undefined) closeSync(resultLock);
       closeSync(fd);
     }
   }
@@ -385,15 +400,15 @@ function byteText(value: unknown): unknown {
 
 const breaks = (text: string) => text.split("\n").length - 1;
 
-// A CLI's stream as it is kept (capture's stdout writer). An event keeps its structure, credentials
+// A job's stream as it is kept in the results folder. An event keeps its structure, credentials
 // redacted; plain lines are redacted together when the next event comes and keep their line ends; a
 // message sent in pieces is held and written whole in its first piece, redacted as one.
 const KEY_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
 const KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
 
-export function streamWriter(agent: string): Writer {
+export function streamWriter(agent: string) {
   const name = canonical(agent);
-  const root = { id: null as unknown }; // what piece() keeps of the stream so far
+  const root = { id: null as unknown }; // the main conversation so far
   let before = { id: null as unknown }; // the same, before the first held line
   const open = new Set<string>();
   let held: string[] = [];
@@ -433,7 +448,7 @@ export function streamWriter(agent: string): Writer {
     push(line: string): string {
       if (!held.length) before = { id: root.id };
       const e = event(line);
-      const found = e ? piece(name, e, root) : null;
+      const found = e ? piece(cli(name), e, root) : null;
       if (found?.tool) open.delete(found.message);
       else if (found) open.add(found.message);
       if (!held.length && !open.size) return write(line);
@@ -442,6 +457,30 @@ export function streamWriter(agent: string): Writer {
     },
     end: () => release() + (plain ? flush() : ""),
   };
+}
+
+// A finished job's record. Its stream, times and stderr go redacted into the results folder, its outcome into meta.
+function saveTrial(jobs: string, job: Dict, base: string, agent: string, meta: Dict): Dict {
+  const read = (ext: string) => existsSync(file(jobs, job.id, ext)) ? readFileSync(file(jobs, job.id, ext), "utf8") : "";
+  const rows = (text: string) => text.split("\n").filter((line, n, all) => line || n < all.length - 1);
+  const writer = streamWriter(agent);
+  const fd = openSync(base + ".jsonl", "w");
+  try {
+    for (const [line] of read("jsonl").matchAll(/[^\n]*\n|[^\n]+$/g)) writeSync(fd, writer.push(line));
+    writeSync(fd, writer.end());
+  } finally { closeSync(fd); }
+  const redactor = streamRedactor(false);
+  const log = read("log") || (job.error?.kind === "missing" ? `${cli(agent)}: command not found\n` : "");
+  const stderr = redactor.push(log) + redactor.end();
+  writeFileSync(base + ".times", read("times"));
+  writeFileSync(base + ".stderr", stderr);
+  const rc = job.result?.exitCode ?? (job.error?.kind === "missing" ? 127 : -1);
+  const expired = job.status === "cancelled" || ["timeout", "stopped"].includes(job.error?.kind);
+  const quota = /\b(?:http\S*\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b/i;
+  const secs = ((job.ended ? Date.parse(job.ended) : Date.now()) - Date.parse(job.started ?? job.created)) / 1000;
+  const status = expired ? "timeout" : rc === 0 ? "ok" : quota.test(stderr) || quota.test(readFileSync(base + ".jsonl", "utf8")) ? "quota" : "error";
+  Object.assign(meta, { rc, secs: Math.round(secs * 100) / 100, status });
+  return parseLines(agent, rows(read("jsonl")), rows(read("times")));
 }
 
 // One agent run in a fresh working folder of its own, below the version's test folder.
@@ -469,19 +508,23 @@ export async function trial(run: Dict, base: string, agent: string, name: string
     const used: [string, string][] = agent === "antigravity"
       ? copied.map((rel) => [join(cwd, rel), rel.startsWith(".agents/plugins/") ? run.digests[name] : run.skillDigests[name][basename(rel)]])
       : version.folder ? [[version.folder, run.digests[name]]] : [];
-    const argv = command(agent, prompt, cwd, version.folder, run.workspace, run.models[agent], run.settings);
     LOG.info(`Starting ${basename(base)}`);
     meta = { agent, version: name, case: caseId, rep, started: now(), machine: run.machine };
-    const { lines, offsets, ...captured } = await capture(argv, cwd, env, base, run.timeout, stop, streamWriter(agent));
-    Object.assign(meta, captured);
-    record = parseLines(agent, lines, offsets);
-    meta.model = record.model || run.effective[agent];
-    if (stop.isSet && meta.status === "timeout" && meta.secs < run.timeout) {
-      // Cut by the run's own stop, not by its time limit: this trial has no result.
-      LOG.info(`STOPPED ${basename(base)}`);
-      return [{ ...meta, status: "stopped" }, record];
-    }
-    writeJson(artifact(base, ".record.json"), record);
+    if (stop.isSet) return [{ ...meta, rc: -1, secs: 0, status: "stopped" }, parseLines(agent, [], [])];
+    const jobs = join(run.work, "jobs");
+    const { id } = start({ agent: cli(agent), mode: "full", prompt, cwd, env, jobs, model: run.models[agent] || DEFAULT_MODEL[agent],
+      pluginDir: version.folder, addDir: run.workspace, settings: run.settings, timeout: run.timeout / 60 });
+    try {
+      const job = await waitFor(jobs, id, stop);
+      record = saveTrial(jobs, job, base, agent, meta);
+      meta.model = record.model || run.effective[agent];
+      if (job.status === "cancelled" || job.error?.kind === "stopped") {
+        // Cut by the run's own stop, not by its time limit: this trial has no result.
+        LOG.info(`STOPPED ${basename(base)}`);
+        return [{ ...meta, status: "stopped" }, record];
+      }
+      writeJson(artifact(base, ".record.json"), record);
+    } finally { await removeJob(jobs, id); }
     writeJson(artifact(base, ".files.json"), clean(snapshot(cwd, 5000, copied)));
     meta.isolated = isolation(agent, record, run.plugin, version.folder, run.off);
     // Checked before the marker is written: a result stands only with the version it was run on.
@@ -674,9 +717,18 @@ export function markStopped(out: string, status: string, fields: Dict = {}): voi
 // The CLI's version line, or null after 30 seconds. It runs in `scratch`, which is also Codex's home: never yours.
 export async function cliVersion(agent: string, scratch: string, stop: Stop): Promise<string | null> {
   const env = { ...(process.env as Record<string, string>), ...(agent === "codex" ? { CODEX_HOME: scratch } : {}) };
-  const plain = { push: (line: string) => redact(line, false), end: () => "" };
-  const got = await capture([agent === "antigravity" ? "agy" : agent, "--version"], scratch, env, join(scratch, agent), 30, stop, plain);
-  return got.status === "ok" ? (got.lines.find((line) => line.trim())?.trim() ?? null) : null;
+  if (stop.isSet) return null;
+  return supervised([cli(agent), "--version"], { cwd: scratch, env, stdio: ["ignore", "pipe", "ignore"] }, async (proc) => {
+    let out = "";
+    proc.stdout?.setEncoding("utf8").on("data", (chunk) => { out += chunk; });
+    const closed = new Promise((resolve) => proc.once("close", resolve));
+    let timer: ReturnType<typeof setTimeout>;
+    const limit = new Promise((resolve) => { timer = setTimeout(resolve, 30_000); });
+    try {
+      const code = await Promise.race([Promise.all([exited(proc), closed]).then(([rc]) => rc), stop.signal, limit]);
+      return code === 0 ? out.split("\n").find((line) => line.trim())?.trim() ?? null : null;
+    } finally { clearTimeout(timer!); }
+  });
 }
 
 // The checkout a run measures: --repo, else the first configured one that lists the plugin, else null.
@@ -964,6 +1016,7 @@ export async function holdRun(out: string, body: (stop: Stop, claimWork: () => s
   let claimed: Held | undefined;
   try {
     for (const sig of SIGNALS) process.on(sig, onSignal);
+    await stopJobs(workDir(out)); // the previous owner may have died between sweep and locking the results
     return await body(stop, () => {
       work = workDir(out);
       claimed = claim(work, out);
@@ -979,6 +1032,7 @@ export async function holdRun(out: string, body: (stop: Stop, claimWork: () => s
   } finally {
     for (const sig of SIGNALS) process.off(sig, onSignal).on(sig, () => {});
     // As sweep does: the sign-in copies go first, and the marker `out` stays until every hidden path is back.
+    if (work && isDir(work)) await stopJobs(work);
     if (work && isDir(work)) for (const item of readdirSync(work)) if (item !== ".lock" && item !== "out") erase(join(work, item));
     waiting = restoreHidden(out).length;
     if (work && !waiting) erase(work);
@@ -991,7 +1045,7 @@ export async function main(argv: string[]): Promise<number> {
   const args = argumentsOf(argv);
   process.umask(0o077); // transcripts hold what the agents read
   // First, before any path of this run is looked up: a killed run may hold the very cases file.
-  const unresolved = sweep();
+  const unresolved = await sweep();
   if (args.cleanup && !(args.out || args.resume)) {
     if (unresolved.length) LOG.error(`${unresolved.length} interrupted run${unresolved.length === 1 ? "" : "s"} could not be cleaned up: see above`);
     return unresolved.length ? 1 : 0;

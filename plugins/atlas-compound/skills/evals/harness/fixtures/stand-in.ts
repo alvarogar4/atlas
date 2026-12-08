@@ -89,6 +89,11 @@ if (on("alter") && version === "new" && !prompt.startsWith("Load the skill") && 
   writeFileSync(join(handed, "skills/tally/SKILL.md"), "# tally: changed by a trial\n");
 }
 if (on("hang")) {
+  if (on("hold-term") && agent === "codex") process.once("SIGTERM", async () => {
+    writeFileSync(join(gate, "term-ready"), "");
+    while (!on("term-go")) await Bun.sleep(20);
+    process.exit(0);
+  });
   writeFileSync("ready", String(process.pid));
   await Bun.sleep(60_000);
 }

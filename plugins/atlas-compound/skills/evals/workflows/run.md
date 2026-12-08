@@ -7,6 +7,8 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts"
 bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/score.ts"
 ```
 
+Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself. The harness runs each trial as an `atlas-agents` job.
+
 For `claude plugin eval`, the same steps apply with the wrapper of `reference/plugin-eval.md`: write the budget down, pass `--max-cost-usd`, never publish.
 
 ### 1. Write the budget down

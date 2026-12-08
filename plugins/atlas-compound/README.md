@@ -29,6 +29,8 @@ In Claude Code, call a skill as `/atlas-compound:<skill>`. Five commands go stra
 claude plugin install atlas-compound --marketplace alvarogar4/atlas
 ```
 
+Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself.
+
 Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin install /path/to/atlas/plugins/atlas-compound`, then `agy plugin enable atlas-compound` (from its docs, checked 2026-12-05, not tried here). Antigravity reads `.antigravity-plugin/plugin.json` and `hooks.json`; Claude Code, Codex and Grok read `hooks/claude-code.json`.
 
 | Needs | For |

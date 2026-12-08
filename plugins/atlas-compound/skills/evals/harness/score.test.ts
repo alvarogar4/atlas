@@ -90,7 +90,7 @@ function contentRun(name: string, table: Table, options: { regression?: string[]
   }
   const sha = sha256(cases);
   writeJson(join(out, "manifest.json"), { run_id: name, machine: "box-a", plugin: PLUGIN, suite: name, scorer: "content", status: "running",
-    started: "2030-03-14T09:00:00Z", harness: "atlas-compound-evals/2", versions: { old: { kind: "none" }, new: { kind: "path", path: "/p" } },
+    started: "2030-03-14T09:00:00Z", harness: "atlas-compound-evals/3", versions: { old: { kind: "none" }, new: { kind: "path", path: "/p" } },
     agents: { claude: { cli: "x", model: "m" } }, baseline: "old", primary: "claude", reps: Math.max(...Object.values(table).map((p) => p[0].length)),
     plan: Object.entries(table).flatMap(([c, pair]) => pair[0].flatMap((_, i) => ["old", "new"].map((v) => ["claude", v, c, i + 1]))),
     smoke: { "claude/old": "ok", "claude/new": "ok" }, cases_path: cases, versions_changed: [], cases_sha256: sha, cases_sha256_end: sha, ...options.extra });
@@ -440,7 +440,7 @@ describe("judges", () => {
     const [bin, log] = [join(tmp, `${name}-bin`), join(tmp, `${name}-log`)];
     for (const folder of [bin, log]) mkdirSync(folder);
     const vote = JSON.stringify({ answer_winner: "tie", trajectory_winner: "tie", overall_winner: "tie", answer_scores: { A: 5, B: 5 }, reason: `see ${token()}` });
-    const keep = (cli: string) => `env > '${log}/${cli}-env'\nprintf '%s\\n' "$@" > "$(mktemp '${log}/${cli}.XXXXXX')"\n`;
+    const keep = (cli: string) => `env > '${log}/${cli}-env'\nprintf '%s\\n' "$@" > "$(mktemp '${log}/${cli}.XXXXXX')"\nprintf '%s\\n' ../jobs/*.prompt >> '${log}/visible-prompts'\n`;
     writeFileSync(join(bin, "codex"), `#!/bin/sh\n${keep("codex")}out=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf '%s' '${vote}' > "$out"\n`);
     writeFileSync(join(bin, "claude"), `#!/bin/sh\n${keep("claude")}printf '%s' '${JSON.stringify({ result: vote })}'\n`);
     for (const cli of ["codex", "claude"]) chmodSync(join(bin, cli), 0o755);
@@ -513,6 +513,8 @@ describe("judges", () => {
     }
     const votes = (readdirSync(join(out, "judge"), { recursive: true }) as string[]).filter((n) => n.endsWith(".json")).map((n) => join(out, "judge", n));
     expect([votes.length, votes.some((v) => v.includes("/c01/"))]).toEqual([16, false]);
+    // Each judge sees only its own raw prompt, even while the scoring work area is still open.
+    expect(readFileSync(join(log, "visible-prompts"), "utf8").trimEnd().split("\n")).toHaveLength(votes.length);
     for (const v of votes) expect([readFileSync(v, "utf8").includes(token()), loadJson(v).reason]).toEqual([false, "see [redacted]"]);
     const report = readFileSync(join(out, "report.md"), "utf8");
     expect([existsSync(run.workDir(out)), report.includes("## Blind judges"), report.includes("1 private cases were not")]).toEqual([false, true, true]);

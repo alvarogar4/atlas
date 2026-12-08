@@ -2,7 +2,7 @@
 // fact, and the steps to the first relevant note. No judge.
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { type Call, classify, type Data, isObject, READ_TOOLS, succeeded } from "../agents.ts";
-import { shlexSplit } from "../shlex.ts";
+import { shellWords } from "../atlas-agents.ts";
 import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
 const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
@@ -29,7 +29,7 @@ export function openedNotes(call: Call, workspace: string): string[] {
       const args = JSON.parse(call.input);
       // Claude Code, Grok and Antigravity name the file in these arguments.
       words = [isObject(args) ? args.file_path || args.target_file || args.Path || "" : ""];
-    } else words = shlexSplit(call.input);
+    } else words = shellWords(call.input);
   } catch {
     return [];
   }

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "nod
 import { basename, dirname, extname, join } from "node:path";
 import { expandUser, GIT_PLACE, realpathLoose } from "../../setup/tools/config.ts";
 import { head, MARK, redact, SCAN } from "../../setup/tools/redact.ts";
-import { shellWords, shlexSplit } from "./shlex.ts";
+import { cli, piece, recordLines, shellWords, SHELL, unwrap } from "./atlas-agents.ts";
 
 export type Data = Record<string, any>; // a JSON object read from a file or a stream
 export type Call = {
@@ -19,14 +19,11 @@ export type TrialRecord = {
 export const AGENTS = ["claude", "codex", "grok", "antigravity"];
 // These load a plugin's skills and nothing else; for Antigravity a read of SKILL.md is the evidence.
 export const SKILLS_ONLY = ["codex", "grok", "antigravity"];
-const CODEX_TALK = ["agent_message", "reasoning", "error", "todo_list"]; // stream items that are no tool call
-export const SHELL = ["bash", "command_execution", "run_terminal_command", "run_command"];
 export const READ_TOOLS = ["read", "read_file", "view_file"];
 // The first harness named the Claude Code agent after its model; `agy` is Antigravity's CLI.
 const ALIASES: Record<string, string> = { opus: "claude", agy: "antigravity" };
 export const DEFAULT_MODEL: Record<string, string> = { claude: "opus" };
-const EXIT_CODE = /^Command exited with code (-?\d+)\b/; // how Antigravity's run_command output starts
-export const HARNESS = "atlas-compound-evals/2";
+export const HARNESS = "atlas-compound-evals/3";
 // The statuses a trial's marker may end with: a marker with any other status is pending, never a result.
 export const TERMINAL = ["ok", "error", "timeout", "quota", "skipped"];
 // No agent gets a telemetry switch: these and every OTEL_* variable are dropped, and Claude's exporters are `none`.
@@ -110,46 +107,6 @@ export function isolation(agent: string, record: Data, plugin: string, folder: s
   return mine.length === 1 && realpathLoose(String(mine[0].path)) === realpathLoose(folder);
 }
 
-export function command(agent: string, prompt: string, cwd: string, pluginDir: string | null = null,
-  workspace: string | null = null, model: string | null = null, settings = "{}"): string[] {
-  const name = canonical(agent);
-  const m = (flag: string) => (model ? [flag, model] : []);
-  if (name === "claude") {
-    return ["claude", "-p", prompt, "--model", model || DEFAULT_MODEL.claude, ...(pluginDir ? ["--plugin-dir", pluginDir] : []),
-      "--settings", settings, ...(workspace ? ["--add-dir", workspace] : []), "--output-format", "stream-json", "--verbose",
-      "--permission-mode", "bypassPermissions", "--no-session-persistence"];
-  }
-  if (name === "codex") return ["codex", "exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check", ...m("-m"), prompt];
-  if (name === "grok") return ["grok", "-p", prompt, "--output-format", "streaming-json", "--always-approve", "--no-memory", ...m("-m"), "--cwd", cwd];
-  // Antigravity runs in its default mode, its working folder as workspace (workspaceCopies).
-  if (name === "antigravity") return ["agy", "-p", prompt, "--output-format", "stream-json", ...m("--model")];
-  throw new Error(`Unknown agent ${name}`);
-}
-
-// Codex wraps a command as `<shell> -lc '...'` or `<shell> -c '...'`.
-export function unwrap(cmd: string): string {
-  try {
-    const parts = shlexSplit(cmd);
-    if (parts.length === 3 && ["bash", "zsh", "sh"].includes(basename(parts[0])) && ["-c", "-lc"].includes(parts[1])) return parts[2];
-  } catch {
-    // Not a line the shell would run as it is.
-  }
-  return cmd;
-}
-
-export function content(value: unknown): string {
-  if (Array.isArray(value)) return value.map(content).join("\n");
-  if (isObject(value)) {
-    const text = content("text" in value ? value.text : (value.content ?? value.resource ?? ""));
-    return text || (isObject(value.structured_content) ? JSON.stringify(value.structured_content) : "");
-  }
-  return typeof value === "string" ? value : "";
-}
-
-type Result = { output: string; error: boolean; t_end: number | null; done: boolean; exit_code?: number | null };
-type Start = (key: unknown, tool: string, args: unknown, t: number | null) => void;
-type Finish = (key: unknown, value: Result) => void;
-
 const lines = (path: string) => readFileSync(path, "utf8").split("\n").filter((line, n, all) => line || n < all.length - 1);
 
 // A trial's stream, read from its files: the stream and the arrival times, one per line.
@@ -161,34 +118,8 @@ export function parse(agent: string, jsonlPath: string, timesPath: string): Tria
 // it, keys included, is redacted once the stream is put together.
 export function parseLines(agent: string, lines: string[], offsets: string[]): TrialRecord {
   const name = canonical(agent);
-  const record: TrialRecord = { agent: name, answer: "", calls: [], usage: {}, cost_usd: null, session_ok: false, model: null, plugins: null };
-  const byId = new Map<string, Call>();
-  const results = new Map<string, Result>();
-  const state = { root: null as unknown };
-  const start: Start = (key, tool, args, t) => {
-    if (byId.has(JSON.stringify(key))) return;
-    const value = isObject(args) && typeof args.command === "string" ? unwrap(args.command) : JSON.stringify(args);
-    const call: Call = { i: byId.size + 1, t, t_end: null, tool, input: value, output: "", error: false, done: false };
-    byId.set(JSON.stringify(key), call);
-    record.calls.push(call);
-  };
-  const result = (key: unknown) => results.get(JSON.stringify(key));
-  const finish: Finish = (key, value) => results.set(JSON.stringify(key), value);
-  lines.forEach((line, n) => {
-    const e = event(line);
-    if (!e) return;
-    const t = offsets[n] ? Number(offsets[n]) : null;
-    if (typeof e.model === "string" && !record.model) record.model = e.model;
-    if (name === "claude") claudeEvent(e, t, record, start, finish);
-    else if (name === "codex") codexEvent(e, t, record, start, finish);
-    else if (name === "grok") grokEvent(e, t, record, start, (key) => byId.get(JSON.stringify(key)), result, finish);
-    else if (name === "antigravity") antigravityEvent(e, t, state, record, start, result, finish);
-    else throw new Error(`Unknown agent ${name}`);
-  });
-  for (const [key, value] of results) {
-    const call = byId.get(key);
-    if (call) Object.assign(call, value);
-  }
+  const record: TrialRecord = { ...recordLines(cli(name), lines, offsets), agent: name };
+  for (const call of record.calls) call.output = head(call.output, OUTPUT + SCAN);
   const cleaned: TrialRecord = clean(record);
   for (const call of cleaned.calls) call.output = head(call.output, OUTPUT);
   return cleaned;
@@ -197,24 +128,6 @@ export function parseLines(agent: string, lines: string[], offsets: string[]): T
 // Where a stream sends one message in pieces: Grok's `text` events and Antigravity's `text_delta`
 // between two tool events. Claude Code and Codex send each message whole.
 export type Piece = { message: string; tool: boolean; text: string; set: (text: string) => void };
-
-export function piece(agent: string, event: Data, root: { id: unknown }): Piece | null {
-  const none = () => {};
-  if (agent === "grok") {
-    if (event.type === "tool_call" || event.type === "tool_call_update") return { message: "", tool: true, text: "", set: none };
-    if (event.type === "text" && typeof event.data === "string") return { message: "", tool: false, text: event.data, set: (text) => (event.data = text) };
-    return null;
-  }
-  if (agent !== "antigravity") return null;
-  if (event.event === "init") root.id = event.conversation_id ?? null;
-  const step = event.step_update;
-  if (event.event !== "step_update" || !isObject(step)) return null;
-  const conversation = step.conversation_id ?? null;
-  const message = conversation === null || conversation === (root.id ?? null) ? "" : JSON.stringify(conversation);
-  if (step.step_type === "tool") return { message, tool: true, text: "", set: none };
-  if (step.step_type === "agent_response" && typeof step.text_delta === "string") return { message, tool: false, text: step.text_delta, set: (text) => (step.text_delta = text) };
-  return null;
-}
 
 // The lines of a stream with each message sent in pieces carried whole by its first piece and the
 // others empty. `root` is the main conversation before the first of `lines`.
@@ -234,126 +147,12 @@ export function wholeMessages(agent: string, lines: string[], root: { id: unknow
     });
   };
   events.forEach((e, n) => {
-    const found = e ? piece(name, e, root) : null;
+    const found = e ? piece(cli(name), e, root) : null;
     if (found?.tool) close(found.message);
     else if (found) open.set(found.message, [...(open.get(found.message) ?? []), [n, found]]);
   });
   for (const message of [...open.keys()]) close(message);
   return out;
-}
-
-// A call's output until it is redacted: enough past the cut for a value that straddles it to be seen whole.
-const bounded = (text: string) => head(text, OUTPUT + SCAN);
-
-function claudeEvent(event: Data, t: number | null, record: TrialRecord, start: Start, finish: Finish): void {
-  if (event.type === "system" && event.subtype === "init" && Array.isArray(event.plugins)) {
-    record.plugins = event.plugins.filter(isObject).map((p: Data) => ({ name: p.name ?? null, path: p.path ?? null, source: p.source ?? null }));
-  }
-  const blocks = isObject(event.message) && Array.isArray(event.message.content) ? event.message.content : [];
-  for (const block of blocks.filter(isObject)) {
-    if (block.type === "tool_use") start(block.id, String(block.name), block.input ?? {}, t);
-    if (block.type === "tool_result") finish(block.tool_use_id, { output: bounded(content(block.content)), error: Boolean(block.is_error), t_end: t, done: true });
-  }
-  if (event.type === "result") {
-    Object.assign(record, { answer: event.result ?? "", cost_usd: event.total_cost_usd ?? null, usage: event.usage ?? {}, session_ok: !event.is_error });
-  }
-}
-
-function codexEvent(event: Data, t: number | null, record: TrialRecord, start: Start, finish: Finish): void {
-  const kind = event.type;
-  const item: Data = isObject(event.item) ? event.item : {};
-  const what = item.type;
-  const step = kind === "item.started" || kind === "item.completed";
-  if (what === "command_execution" && step) {
-    start(item.id, "command_execution", { command: item.command ?? "" }, t);
-    if (kind === "item.completed") {
-      const code = item.exit_code ?? null;
-      finish(item.id, { output: bounded(item.aggregated_output || ""), exit_code: code, error: code !== 0 && code !== 1, t_end: t, done: true });
-    }
-  } else if (what && !CODEX_TALK.includes(what) && step) {
-    // Every other tool Codex uses (file_change, mcp_tool_call, web_search...) is a call too.
-    const { id, type, status, ...args } = item;
-    start(id, String(what), args, t);
-    if (kind === "item.completed") { // an MCP call's result, or its error, is its output
-      finish(id, { output: bounded(content(item.result) || String(item.error?.message ?? "")), error: status === "failed", t_end: t, done: true });
-    }
-  }
-  if (kind === "item.completed" && what === "agent_message") record.answer = item.text ?? null;
-  if (kind === "turn.completed") Object.assign(record, { usage: event.usage ?? {}, session_ok: true });
-}
-
-function addUsage(record: TrialRecord, usage: unknown): void {
-  if (isObject(usage)) for (const [key, value] of Object.entries(usage)) if (typeof value === "number") record.usage[key] = (record.usage[key] ?? 0) + value;
-}
-
-function grokEvent(event: Data, t: number | null, record: TrialRecord, start: Start, call: (key: unknown) => Call | undefined,
-  result: (key: unknown) => Result | undefined, finish: Finish): void {
-  const kind = event.type;
-  const key = event.toolCallId;
-  if (kind === "text" && typeof event.data === "string") record.answer += event.data;
-  if (kind === "usage") addUsage(record, event.usage);
-  if (kind === "end") record.session_ok = event.stopReason === "end_turn";
-  if (kind === "tool_call" || kind === "tool_call_update") record.answer = "";
-  if (kind === "tool_call") start(key, String(event.toolName || (event.title ?? "")), event.rawInput ?? {}, t);
-  if (kind !== "tool_call_update" || result(key)?.done) return;
-  // Output may arrive before the end: only a final status completes the call.
-  const raw = event.rawOutput;
-  let output = isObject(raw) ? raw.stdout : raw;
-  if (Array.isArray(output) && output.every((b) => Number.isInteger(b) && b >= 0 && b < 256)) output = Buffer.from(output).toString("utf8");
-  const text = content(output) || content(event.content);
-  const final = event.status === "completed" || event.status === "failed";
-  if (!text && !final) return;
-  const previous = result(key);
-  const value: Result = { output: bounded(text || previous?.output || ""), error: event.status === "failed", t_end: t, done: final };
-  if (final && SHELL.includes(String(call(key)?.tool ?? "").toLowerCase())) {
-    // A shell's exit code counts only with its final status. Kept like Codex's: 1 is no error.
-    const code = isObject(raw) ? (raw.exit_code ?? null) : null;
-    Object.assign(value, { exit_code: code, error: value.error || (code !== 0 && code !== 1) });
-  }
-  finish(key, value);
-}
-
-// One line of `agy --output-format stream-json`: `init`, a `step_update` per step (keyed by conversation
-// and index) and `result`. Only the main conversation's text is the answer.
-function antigravityEvent(event: Data, t: number | null, state: { root: unknown }, record: TrialRecord, start: Start,
-  result: (key: unknown) => Result | undefined, finish: Finish): void {
-  if (event.event === "init") {
-    state.root = event.conversation_id ?? null;
-    if (typeof event.init?.model === "string") record.model = event.init.model;
-    return;
-  }
-  if (event.event === "result") {
-    const outcome: Data = isObject(event.result) ? event.result : {};
-    if (typeof outcome.response === "string") record.answer = outcome.response;
-    if (isObject(outcome.usage)) record.usage = outcome.usage; // the session's total
-    record.session_ok = outcome.status === "SUCCESS";
-    return;
-  }
-  const step = event.step_update;
-  if (event.event !== "step_update" || !isObject(step)) return;
-  const conversation = step.conversation_id ?? null;
-  const main = conversation === null || conversation === (state.root ?? null);
-  if (step.state === "DONE") addUsage(record, step.usage);
-  if (step.step_type === "agent_response" && main && typeof step.text_delta === "string") record.answer += step.text_delta;
-  if (step.step_type !== "tool") return;
-  if (main) record.answer = ""; // only the text after the last tool call is the answer
-  const info: Data = isObject(step.tool_info) ? step.tool_info : {};
-  const tool = String(step.tool_name || info.name || "");
-  const shell = SHELL.includes(tool.toLowerCase());
-  let args: unknown = isObject(info.parameters) ? info.parameters : {};
-  if (shell && isObject(args) && typeof args.CommandLine === "string") args = { command: args.CommandLine };
-  const key = [conversation, step.step_index ?? null];
-  start(key, tool, args, t);
-  if ((step.state !== "DONE" && step.state !== "ERROR") || result(key)?.done) return;
-  const error = isObject(info.error) ? info.error : null;
-  const output = content(info.output) || (error ? String(error.message || "") : "");
-  const value: Result = { output: bounded(output), error: step.state === "ERROR" || error !== null, t_end: t, done: true };
-  if (shell) {
-    const code = EXIT_CODE.exec(output);
-    value.exit_code = code ? Number(code[1]) : null;
-    value.error ||= code !== null && Number(code[1]) !== 0 && Number(code[1]) !== 1;
-  }
-  finish(key, value);
 }
 
 // [record, files] of a finished trial whose stream shows the end of the session, or null.
