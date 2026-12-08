@@ -1,29 +1,6 @@
 /**
- * Image Optimization Utility
- *
- * Optimizes images for web using Sharp. Converts to WebP by default for best compression.
- * Supports batch processing of directories.
- *
- * Output: {name}-{ext}-optimized.webp (hero.png → hero-png-optimized.webp), or
- * {name}-optimized.{ext} with --keep-format. A folder run skips names containing "-optimized"
- * in any case.
- *
- * Usage:
- *   bun image:optimize <input|directory> [options]
- *
- * Options:
- *   --quality, -q    Quality 1-100 (default: 80)
- *   --lossless       Use lossless WebP compression (perfect quality, larger file)
- *   --keep-format    Keep original format instead of converting to WebP
- *   --output, -o     Output path (single file only)
- *
- * Examples:
- *   bun image:optimize hero.png                    # Convert to WebP at 80% quality
- *   bun image:optimize hero.png -q 60              # Lower quality, smaller file
- *   bun image:optimize hero.png --lossless         # Lossless WebP (perfect quality)
- *   bun image:optimize hero.png --keep-format      # Optimize PNG without format change
- *   bun image:optimize ./public/images             # Batch process directory
- *   bun image:optimize hero.png -o out.webp        # Custom output path
+ * Optimizes images for the web with Sharp: WebP by default, or the original format with --keep-format.
+ * Run it with no arguments for the options and examples.
  */
 
 import sharp from "sharp";
@@ -39,7 +16,6 @@ interface OptimizeOptions {
 }
 
 interface OptimizeResult {
-  inputPath: string;
   outputPath: string;
   inputSize: number;
   outputSize: number;
@@ -126,7 +102,6 @@ async function optimizeImage(options: OptimizeOptions): Promise<OptimizeResult> 
   const savingsPercent = (savings / inputSize) * 100;
 
   return {
-    inputPath,
     outputPath: finalOutputPath,
     inputSize,
     outputSize,

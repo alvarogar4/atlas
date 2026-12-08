@@ -1,28 +1,6 @@
 /**
- * Image Polish Utility
- *
- * Enhances images with brightness, contrast, saturation, and sharpening adjustments.
- * All adjustments use multipliers where 1.0 = no change.
- *
- * Usage:
- *   bun polish <input|directory> [options]
- *
- * Options:
- *   --brightness, -b    Brightness multiplier (0.5-2.0, default: 1.0)
- *   --contrast, -c      Contrast multiplier (0.5-2.0, default: 1.0)
- *   --saturation, -s    Saturation multiplier (0.0-2.0, default: 1.0)
- *   --sharpen           Apply sharpening (sigma value 0.5-5.0, default: off)
- *   --auto              Auto-enhance: normalize contrast + light sharpen
- *   --output, -o        Output path (single file only)
- *
- * Examples:
- *   bun polish photo.png --brightness 1.1           # Slightly brighter
- *   bun polish photo.png --contrast 1.2             # More contrast
- *   bun polish photo.png --saturation 1.3           # More vibrant
- *   bun polish photo.png --sharpen 1.5              # Sharpen with sigma 1.5
- *   bun polish photo.png --auto                     # Auto-enhance
- *   bun polish photo.png -b 1.1 -c 1.15 --sharpen 1 # Combine adjustments
- *   bun polish ./images --auto                      # Batch process directory
+ * Polishes images: brightness, contrast and saturation as multipliers (1.0 = no change), sharpening,
+ * or --auto. Run it with no arguments for the options and examples.
  */
 
 import sharp from "sharp";
@@ -40,7 +18,6 @@ interface PolishOptions {
 }
 
 interface PolishResult {
-  inputPath: string;
   outputPath: string;
   adjustments: string[];
 }
@@ -57,9 +34,6 @@ function getOutputPath(inputPath: string): string {
   return join(parsed.dir, `${parsed.name}-polished${parsed.ext}`);
 }
 
-/**
- * Apply polish adjustments to an image
- */
 async function polishImage(options: PolishOptions): Promise<PolishResult> {
   const {
     inputPath,
@@ -110,16 +84,9 @@ async function polishImage(options: PolishOptions): Promise<PolishResult> {
 
   await pipeline.toFile(finalOutputPath);
 
-  return {
-    inputPath,
-    outputPath: finalOutputPath,
-    adjustments,
-  };
+  return { outputPath: finalOutputPath, adjustments };
 }
 
-/**
- * Process all images in a directory
- */
 async function processDirectory(
   dirPath: string,
   options: Omit<PolishOptions, "inputPath" | "outputPath">

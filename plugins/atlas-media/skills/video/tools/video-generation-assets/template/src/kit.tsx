@@ -43,6 +43,7 @@ export const travel = (frame: number, start: number, end: number) =>
 export const master = (frame: number, duration: number, fadeIn = 18, fadeOut = 30) =>
   Math.min(appear(frame, 0, fadeIn), interpolate(frame, [duration - fadeOut, duration - 2], [1, 0], clamp))
 
+// Interpolate a number, or a point with lerpP.
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 export type P = [number, number]
 export const lerpP = (a: P, b: P, t: number): P => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]
@@ -51,6 +52,7 @@ export const lerpP = (a: P, b: P, t: number): P => [lerp(a[0], b[0], t), lerp(a[
 export const toward = (a: P, b: P, d: number): P => lerpP(a, b, d / Math.hypot(b[0] - a[0], b[1] - a[1]))
 
 // ---------- backdrop ----------
+// Black base, brand background, glow and dot grid. Pass opacity={master(frame, DURATION)}.
 export const Backdrop: React.FC<{ opacity: number; children: React.ReactNode }> = ({ opacity, children }) => (
   <AbsoluteFill style={{ background: '#000' }}>
     <FontFaces />

@@ -1,46 +1,11 @@
 /**
- * Image Cropping Utility
- *
- * Unified tool for cropping images with multiple modes:
- * - Aspect ratio: Center crop to specific ratio (16:9, 4:3, 1:1, etc.)
- * - Symmetric trim: Crop percentage from both top+bottom or left+right edges
- * - Individual edges: Crop percentage from any single edge independently
- *
- * IMPORTANT: --vertical and --horizontal crop from EACH side, not total.
- * Example: --vertical 10 removes 10% from top + 10% from bottom = 20% total height reduction
- *
- * Individual edge options can be combined with symmetric options.
- * Example: --vertical 5 --top 5 = 10% from top + 5% from bottom
- *
- * Usage:
- *   bun image:crop <input|directory> [options]
- *
- * Options:
- *   --ratio, -r      Aspect ratio to crop to (e.g., 16:9, 4:3, 1:1)
- *   --vertical, -v   Percentage to crop from top AND bottom (0-50)
- *   --horizontal, -h Percentage to crop from left AND right (0-50)
- *   --top, -t        Percentage to crop from top only (0-50)
- *   --bottom, -b     Percentage to crop from bottom only (0-50)
- *   --left, -l       Percentage to crop from left only (0-50)
- *   --right          Percentage to crop from right only (0-50)
- *   --output, -o     Output path (single file only)
- *
- * Examples:
- *   bun image:crop hero.png --ratio 16:9           # Center crop to 16:9
- *   bun image:crop hero.png -r 1:1                 # Center crop to square
- *   bun image:crop photo.png --vertical 10        # Remove 10% top + 10% bottom
- *   bun image:crop photo.png --horizontal 5       # Remove 5% left + 5% right
- *   bun image:crop photo.png --top 15             # Remove 15% from top only
- *   bun image:crop photo.png --bottom 10          # Remove 10% from bottom only
- *   bun image:crop photo.png --left 5 --right 10  # Remove 5% left + 10% right
- *   bun image:crop photo.png -v 10 -h 5           # Combine vertical + horizontal
- *   bun image:crop ./images --ratio 4:3           # Batch process directory
- *   bun image:crop hero.png -r 16:9 -o out.png    # Custom output path
+ * Crops images: to a centered aspect ratio, by a percentage off each edge, or both (the ratio first).
+ * Run it with no arguments for the options and examples.
  */
 
 import sharp from "sharp";
 import { parse, join } from "node:path";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, stat, unlink } from "node:fs/promises";
 
 interface CropOptions {
   inputPath: string;
@@ -69,9 +34,6 @@ function isSupportedImage(filename: string): boolean {
   return SUPPORTED_EXTENSIONS.includes(ext);
 }
 
-/**
- * Parse aspect ratio string into width and height numbers
- */
 function parseAspectRatio(ratio: string): { width: number; height: number } {
   const parts = ratio.split(":");
   if (parts.length !== 2) {
@@ -92,9 +54,7 @@ function parseAspectRatio(ratio: string): { width: number; height: number } {
   return { width, height };
 }
 
-/**
- * Calculate the largest centered crop area for a given aspect ratio
- */
+// The largest centered crop area for an aspect ratio.
 function calculateCenteredCrop(
   imageWidth: number,
   imageHeight: number,
@@ -124,9 +84,6 @@ function calculateCenteredCrop(
   return { left, top, width: cropWidth, height: cropHeight };
 }
 
-/**
- * Generate output filename based on crop mode
- */
 function generateOutputPath(inputPath: string, ratio?: string): string {
   const parsed = parse(inputPath);
 
@@ -138,10 +95,7 @@ function generateOutputPath(inputPath: string, ratio?: string): string {
   return join(parsed.dir, `${parsed.name}-cropped${parsed.ext}`);
 }
 
-/**
- * Crop an image to a specific aspect ratio, centered, as large as possible
- */
-export async function cropToAspectRatio(
+async function cropToAspectRatio(
   inputPath: string,
   aspectRatio: string,
   outputPath?: string
@@ -186,9 +140,7 @@ export async function cropToAspectRatio(
   };
 }
 
-/**
- * Combined crop: apply ratio first, then all edge crops in a single pass
- */
+// The ratio crop first, then every edge crop in one pass.
 async function cropCombined(options: CropOptions): Promise<CropResult> {
   const {
     inputPath,
@@ -202,115 +154,71 @@ async function cropCombined(options: CropOptions): Promise<CropResult> {
     outputPath,
   } = options;
 
-  // Get original dimensions
-  const originalImage = sharp(inputPath);
-  const originalMetadata = await originalImage.metadata();
+  const originalMetadata = await sharp(inputPath).metadata();
   if (!originalMetadata.width || !originalMetadata.height) {
     throw new Error(`Could not read image dimensions from: ${inputPath}`);
   }
   const originalWidth = originalMetadata.width;
   const originalHeight = originalMetadata.height;
 
-  // Determine final output path
   const finalOutputPath = outputPath || generateOutputPath(inputPath, ratio);
-
-  // Check if we have any edge crops
   const hasEdgeCrops = vertical || horizontal || top || bottom || left || right;
 
-  // Step 1: Ratio crop (if specified)
-  let currentPath = inputPath;
-  let tempFile: string | null = null;
-  let currentWidth = originalWidth;
-  let currentHeight = originalHeight;
-
-  if (ratio) {
-    if (hasEdgeCrops) {
-      // Need temp file for ratio crop
-      tempFile = generateOutputPath(inputPath, ratio) + ".temp";
-      const result = await cropToAspectRatio(currentPath, ratio, tempFile);
-      currentPath = tempFile;
-      currentWidth = result.croppedWidth;
-      currentHeight = result.croppedHeight;
-    } else {
-      // Ratio only, output directly
-      const result = await cropToAspectRatio(currentPath, ratio, finalOutputPath);
-      return {
-        outputPath: finalOutputPath,
-        originalWidth,
-        originalHeight,
-        croppedWidth: result.croppedWidth,
-        croppedHeight: result.croppedHeight,
-      };
-    }
-  }
-
-  // Step 2: Apply all edge crops in a single pass
-  if (hasEdgeCrops) {
-    // Calculate total crop from each edge (individual + symmetric)
-    const cropTopPercent = top + vertical;
-    const cropBottomPercent = bottom + vertical;
-    const cropLeftPercent = left + horizontal;
-    const cropRightPercent = right + horizontal;
-
-    // Calculate pixel offsets and dimensions
-    const extractTop = Math.round(currentHeight * (cropTopPercent / 100));
-    const extractLeft = Math.round(currentWidth * (cropLeftPercent / 100));
-    const extractHeight =
-      currentHeight -
-      Math.round(currentHeight * (cropTopPercent / 100)) -
-      Math.round(currentHeight * (cropBottomPercent / 100));
-    const extractWidth =
-      currentWidth -
-      Math.round(currentWidth * (cropLeftPercent / 100)) -
-      Math.round(currentWidth * (cropRightPercent / 100));
-
-    if (extractWidth <= 0 || extractHeight <= 0) {
-      if (tempFile) await cleanupTempFiles([tempFile]);
-      throw new Error(
-        `Invalid crop: combined percentages result in zero or negative dimensions`
-      );
-    }
-
-    const image = sharp(currentPath);
-    await image
-      .extract({
-        left: extractLeft,
-        top: extractTop,
-        width: extractWidth,
-        height: extractHeight,
-      })
-      .toFile(finalOutputPath);
-
-    // Clean up temp file
-    if (tempFile) await cleanupTempFiles([tempFile]);
-
+  // Ratio only: straight to the output.
+  if (ratio && !hasEdgeCrops) {
+    const result = await cropToAspectRatio(inputPath, ratio, finalOutputPath);
     return {
       outputPath: finalOutputPath,
       originalWidth,
       originalHeight,
-      croppedWidth: extractWidth,
-      croppedHeight: extractHeight,
+      croppedWidth: result.croppedWidth,
+      croppedHeight: result.croppedHeight,
     };
   }
 
-  // No crops specified - shouldn't reach here but handle it
-  throw new Error("No crop mode specified");
-}
-
-async function cleanupTempFiles(files: string[]): Promise<void> {
-  const { unlink } = await import("node:fs/promises");
-  for (const file of files) {
-    try {
-      await unlink(file);
-    } catch {
-      // Ignore cleanup errors
-    }
+  // Ratio and edges: the ratio crop goes to a temp file, and the edges are cut from it.
+  let currentPath = inputPath;
+  let tempFile: string | null = null;
+  let currentWidth = originalWidth;
+  let currentHeight = originalHeight;
+  if (ratio) {
+    tempFile = generateOutputPath(inputPath, ratio) + ".temp";
+    const result = await cropToAspectRatio(inputPath, ratio, tempFile);
+    currentPath = tempFile;
+    currentWidth = result.croppedWidth;
+    currentHeight = result.croppedHeight;
   }
+
+  // Total crop from each edge (its own plus the symmetric one), in pixels.
+  const cropTop = Math.round(currentHeight * ((top + vertical) / 100));
+  const cropBottom = Math.round(currentHeight * ((bottom + vertical) / 100));
+  const cropLeft = Math.round(currentWidth * ((left + horizontal) / 100));
+  const cropRight = Math.round(currentWidth * ((right + horizontal) / 100));
+  const extractHeight = currentHeight - cropTop - cropBottom;
+  const extractWidth = currentWidth - cropLeft - cropRight;
+
+  if (extractWidth <= 0 || extractHeight <= 0) {
+    if (tempFile) await unlink(tempFile).catch(() => {});
+    throw new Error(
+      `Invalid crop: combined percentages result in zero or negative dimensions`
+    );
+  }
+
+  await sharp(currentPath)
+    .extract({ left: cropLeft, top: cropTop, width: extractWidth, height: extractHeight })
+    .toFile(finalOutputPath);
+
+  if (tempFile) await unlink(tempFile).catch(() => {});
+
+  return {
+    outputPath: finalOutputPath,
+    originalWidth,
+    originalHeight,
+    croppedWidth: extractWidth,
+    croppedHeight: extractHeight,
+  };
 }
 
-/**
- * Process all images in a directory
- */
 async function processDirectory(
   dirPath: string,
   options: Omit<CropOptions, "inputPath" | "outputPath">
@@ -350,9 +258,6 @@ async function processDirectory(
   console.log("\nDone!");
 }
 
-/**
- * Parse command line arguments
- */
 function parseArgs(args: readonly string[]): {
   input?: string;
   ratio?: string;

@@ -2,15 +2,11 @@
 
 `{SKILL_DIR}` in this file is the `video` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
 
-A 20-60 s film that tells something: a product or feature launch, a release, a promo. The film is a story with one viewer doing one real task, not a list of features with a logo on it.
-
-**Use this for**: anything over about 15 s that should make someone want the product. **Don't use this for**: a single idea in 8-15 s (a flow, a before/after, a headline): that is a loop, see `tools/video-generation.md`.
-
-The most common failure is good motion around no story: a logo opener, a code panel floating in a dark canvas, a grid of feature cards, a URL. Every step below exists to prevent that.
+A 20 to 60 second film for a product or feature launch, a release or a promo: anything over about 15 s that should make someone want the product. It is a story with one viewer doing one real task, not a list of features with a logo on it, and every step below exists to prevent good motion around no story. A single idea in 8 to 15 seconds (a flow, a before/after, a headline) is a loop: `tools/video-generation.md`.
 
 ## Engine
 
-- **HyperFrames** (preferred when installed): HeyGen's open-source HTML-to-video framework (Apache 2.0, Node 22+). Its `hyperframes` skill covers motion craft, transitions, a render contract and a measured review (`bunx hyperframes check`, `snapshot --review`). Install it with `bunx skills add heygen-com/hyperframes`. Atlas still owns steps 1-4 and 7-8 below. Hand HyperFrames the picked storyboard (with its `Says:`, spine, beats, `BANNED:` and `Sources:`) and the brand tokens, and tell it the story is decided, so it skips its own storyline step. Paid items (HeyGen voices, avatars, catalog music) only with the user's OK.
+- **HyperFrames** (preferred when installed): HeyGen's open-source HTML-to-video framework (Apache 2.0, Node 22+), whose `hyperframes` skill covers motion craft, transitions, a render contract and a measured review (`bunx hyperframes check`, `snapshot --review`). Install it with `bunx skills add heygen-com/hyperframes`. Steps 1 to 4, 7 and 8 below stay yours. Hand HyperFrames the picked storyboard (with its `Says:`, spine, beats, `BANNED:` and `Sources:`) and the brand tokens, and tell it the story is decided, so it skips its own storyline step. Paid items (HeyGen voices, avatars, catalog music) only with the user's OK.
 - **Remotion** (fallback, no new toolchain): the template from `tools/video-generation.md`. Add a `Film` entry to `FORMATS` (1920x1080), set `FPS = 30`, and render the MP4 only with `GIF=0 COMP=Film bun render ...`. The kit's `Backdrop` (glow and dot grid) suits loops, not films: replace it with grounds taken from the brand (see `BANNED:` below).
 
 Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for loops.
@@ -19,13 +15,13 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
 
 1. **Sources and brand.** Read the visual identity and collect the real material: the product's screens (screenshots or a recording, named per beat), the brand's logo and fonts, the copy the user approved. Everything that claims to be the product is the product. If a beat needs a screen you don't have, put a labeled placeholder ("Screenshot: Settings → Members") and ask for it. Never draw a plausible dashboard.
 
-2. **Reference intake.** Most strong launch films start from a reference: the user sends one or picks one from a gallery of launch videos. Download it to the scratchpad and look at it:
+2. **Reference intake.** Most strong launch films start from a reference the user sends or picks from a gallery of launch videos. Download it to the scratchpad and look at it:
 
    ```bash
    bun sheet ${SCRATCH}/ref.mp4      # → ref-sheet-480.png, one frame a second, plus frozen stretches
    ```
 
-   `Read` the sheet and write the reference's beat map: time, act, what is on screen, how it moves to the next beat. Then write one adherence line per dimension, so the user can say how much to borrow:
+   Read the sheet and write the reference's beat map: time, act, what is on screen, how it moves to the next beat. Then write one adherence line per dimension, so the user can say how much to borrow:
 
    ```markdown
    Reference: {url}
@@ -48,14 +44,14 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    - its beats in one line (`hook → … → end card`);
    - its sound in one line.
 
-   | Device                  | What the viewer sees                                                                  |
-   | ----------------------- | ------------------------------------------------------------------------------------- |
-   | Before and after        | the old way failing as a scene (the 45-step guide, the error), then the new way      |
-   | The result first        | the finished output plays, then the camera pulls back to show where it came from      |
+   | Device | What the viewer sees |
+   | --- | --- |
+   | Before and after | the old way failing as a scene (the 45-step guide, the error), then the new way |
+   | The result first | the finished output plays, then the camera pulls back to show where it came from |
    | A moment in someone's day | a person, a time, the message that creates the need ("the migration runs tonight") |
    | One object across tools | the thing being made travels from another tool into the product, which keeps working on it |
-   | A number lands          | one real number, earned by a scene, then made physical                                |
-   | Type carries it         | large kinetic type that cuts on the music, the product appearing in between           |
+   | A number lands | one real number, earned by a scene, then made physical |
+   | Type carries it | large kinetic type that cuts on the music, the product appearing in between |
 
    Make one of the three the bold one. Recommend one with the reason in a clause, save all three as `resources/{NN}-{name}-storylines.md`, and stop until the user picks. With a reference at "Structure: follow", one storyline follows it and the other two don't.
 
@@ -77,17 +73,17 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    Reference: {adherence table from step 2, or "none"}
    ```
 
-   **The shape.** A launch of about 35 s; scale it to the story, never pad it:
+   **The shape.** A launch of about 35 s. Scale it to the story, never pad it:
 
-   | Beat     | Share | Job                                                                 |
-   | -------- | ----- | ------------------------------------------------------------------- |
-   | Hook     | ~8%   | the need, or the feature already working on something recognizable |
-   | Tension  | ~12%  | the old way failing on screen                                      |
-   | Reveal   | ~8%   | the product named, 20-30% in ("Introducing" is fine after the pain) |
-   | Proof    | ~40%  | the real task in the real UI as 3-6 verbs, one beat each           |
-   | Payoff   | ~20%  | the result arrives, at normal speed: the biggest moment, once      |
-   | Claim    | ~8%   | the one thing, in one line                                         |
-   | End card | ~8%   | the mark lands, then the call to action holds 2-3 s                |
+   | Beat | Share | Job |
+   | --- | --- | --- |
+   | Hook | ~8% | the need, or the feature already working on something recognizable |
+   | Tension | ~12% | the old way failing on screen |
+   | Reveal | ~8% | the product named, 20-30% in ("Introducing" is fine after the pain) |
+   | Proof | ~40% | the real task in the real UI as 3-6 verbs, one beat each |
+   | Payoff | ~20% | the result arrives, at normal speed: the biggest moment, once |
+   | Claim | ~8% | the one thing, in one line |
+   | End card | ~8% | the mark lands, then the call to action holds 2-3 s |
 
    - **The spine** carries the film. A named person renewing her ID, a query that goes from failing to 1.4 s: the same data shows up in the hook, the proof and the payoff. A feature that matters to buyers (privacy, permissions, cost) gets its own proof beat that shows it working, not a card that claims it.
    - **Captions narrate.** One line at a time, at most 6 words, built word by word with one accent word. They carry the story on mute, so product text can stay small. A line holds 0.5 s plus 0.3 s a word; the last line at least 2 s.
@@ -109,14 +105,14 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4 360    # → {NN}-{name}-sheet-360.png, phone width: every caption still readable?
    ```
 
-   | Check            | Passes when                                                                          |
-   | ---------------- | ------------------------------------------------------------------------------------ |
-   | Dead stretches   | `frozen 3 s+` is empty, or each stretch is a deliberate hold named in the storyboard |
-   | First frame      | no black warning, and frame 0 shows the hook                                        |
-   | Read time        | every caption is on screen for 0.5 s + 0.3 s a word (check against the beat table)  |
-   | Phone sheet      | every caption reads at 360 px wide                                                  |
-   | Words alone      | the captions, read in order as plain text, make the pitch to a stranger             |
-   | `BANNED`         | no default from the list below appears; any new one found goes into `BANNED:`       |
+   | Check | Passes when |
+   | --- | --- |
+   | Dead stretches | `frozen 3 s+` is empty, or each stretch is a deliberate hold named in the storyboard |
+   | First frame | no black warning, and frame 0 shows the hook |
+   | Read time | every caption is on screen for 0.5 s + 0.3 s a word (check against the beat table) |
+   | Phone sheet | every caption reads at 360 px wide |
+   | Words alone | the captions, read in order as plain text, make the pitch to a stranger |
+   | `BANNED` | no default from the list below appears; any new one found goes into `BANNED:` |
 
    Then follow **Blind review** in `tools/review-and-handoff.md`, with both sheets, the film sheet (`-sheet-480.png`) and the phone sheet (`-sheet-360.png`). Add to the prompt: "Say which beat is the weakest and whether you would watch to the end."
 

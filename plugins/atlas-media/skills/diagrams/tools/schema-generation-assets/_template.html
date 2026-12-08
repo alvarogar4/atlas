@@ -169,7 +169,28 @@
       margin-top: 6px;
     }
 
-    /* === SVG CONNECTIONS === */
+    /* === CSS CONNECTIONS (preferred) === */
+
+    /* Horizontal connector between two elements, with an arrow tip */
+    .connector {
+      position: relative;
+      width: 40px;
+      height: 2px;
+      background: linear-gradient(90deg, var(--primary), var(--primary-glow));
+      align-self: center;
+      box-shadow: 0 0 6px var(--primary-glow);
+    }
+
+    .connector::after {
+      content: "";
+      position: absolute;
+      right: -4px;
+      top: -3px;
+      border: 4px solid transparent;
+      border-left-color: var(--primary-glow);
+    }
+
+    /* === SVG CONNECTIONS (only when CSS layout can't express the path) === */
 
     .connections {
       position: absolute;

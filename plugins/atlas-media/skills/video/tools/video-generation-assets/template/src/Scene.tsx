@@ -31,7 +31,7 @@ export const FORMATS: Record<string, Layout> = {
 }
 
 // Sound is off by default. To add it, put files in public/audio/ and fill these
-// (see "Sound (Optional)" in video-generation.md). Cues start at beat constants, never raw numbers.
+// (see sound.md in the video skill's tools/). Cues start at beat constants, never raw numbers.
 const TRACK: string | undefined = undefined
 const CUES: Cue[] = [] // e.g. [{ at: BLOCK_START, file: 'tick.wav' }]
 

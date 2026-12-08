@@ -1,52 +1,29 @@
 # AI image prompting
 
-Compose prompts for AI image generators (conceptual illustrations, hero images, mood visuals).
+Compose a prompt for an AI image generator: a conceptual illustration, a hero image, a mood visual. Save it as `{name}-prompt.md` in the output folder (**Output location** in SKILL.md).
 
-## Process
+### 1. Gather the requirements
 
-### 1. Check for visual identity
-```bash
-cat ${PROJECT_PATH}/marketing/visual-identity.md 2>/dev/null
-```
+When the project has a visual identity, it is the source of truth for colors, style, mood and rendering, and it wins over every default below. **Visual identity** in SKILL.md says what to do when there is none.
 
-If exists, use as color/style defaults.
+Every prompt needs these three from the user. Ask for the ones the request does not settle:
 
-### 2. Gather requirements from user
-**If visual identity exists (Step 1), use it as the source of truth** for colors, style, mood, and rendering. Only ask the user about subject, purpose, and restrictions.
+- **Subject**: what the image depicts, the concept or the scene.
+- **Purpose and size**: blog header (1200x600), social card (1200x630), square post (1080x1080), hero background (1920x1080), thumbnail or card (400x300), or other dimensions.
+- **Restrictions**: anything to avoid. Default: no text, no logos, no human faces.
 
-**If no visual identity exists**, follow **Visual identity** in SKILL.md: offer to define one with `atlas-marketing:brand` when that skill is available. If the user declines, or it is not installed, ask the style, color, mood and rendering questions below before composing.
+These four come from the visual identity. Ask for them only when none is defined and the user is not defining one now:
 
-> **Note**: Examples throughout this guide (e.g., "isometric", "3D depth", specific hex codes) define the prompt _structure_, not recommended defaults. Never treat example values as the style to use.
+- **Colors**: which dominate, primary and secondary.
+- **Style**: clean and minimal, dramatic and bold, futuristic, classic and elegant, playful, organic.
+- **Mood**: professional, warm, energetic, calm, bold, sophisticated.
+- **Rendering**: illustrated or photorealistic, 2D flat or 3D depth.
 
-**Always ask:**
+The values in this guide ("isometric", "3D depth", a hex code) show the prompt's structure. Never use one as a default style.
 
-1. **Subject**: "What should the image depict? What concept or scene?"
+### 2. Compose the prompt
 
-2. **Purpose/Size**: "What's this for?"
-   - Blog header (1200x600)
-   - Social card (1200x630)
-   - Square post (1080x1080)
-   - Hero background (1920x1080)
-   - Thumbnail/card (400x300)
-   - Other (ask dimensions)
-
-3. **Restrictions**: "Anything to avoid?"
-   - Default: no text, no logos, no human faces. Can be overwritten by visual identity, it always has priority.
-
-**Only ask if no visual identity is defined and user declined to create one:**
-
-4. **Colors**: "What colors should dominate? Primary? Secondary?"
-
-5. **Style**: "What visual style?" (clean/minimal, dramatic/bold, futuristic, classic/elegant, playful, organic, etc.)
-
-6. **Mood**: "What feeling should it evoke?" (professional, warm, energetic, calm, bold, sophisticated, etc.)
-
-7. **Rendering**: "Illustrated or photorealistic? 2D flat or 3D depth?"
-
-### 3. Compose the prompt
-## Prompt structure
-
-Include sections as needed:
+Include the sections the image needs:
 
 ```
 STYLE: {aesthetic based on user's style + mood}
@@ -65,65 +42,15 @@ COLORS: {palette with hex codes}
 
 RENDERING: {vector-like, painterly, flat, 3D depth, etc.}
 
-RESTRICTIONS: {what NOT to include}
+RESTRICTIONS: {what to leave out}
 
 SUBJECT: {main concept/scene}
 
 ELEMENTS: {specific objects with colors and positions}
 ```
 
-## Key principles
-
-### Be specific about colors
-
-Always use hex codes: "Primary #0077B6 (ocean blue)" not "blue tones"
-
-### Define composition
-
-- Specify canvas fill (60%, 75%, etc.)
-- Define positioning (centered, off-center)
-- Leave room for text overlays if needed
-
-### Always add restrictions
-
-Defaults + user restrictions:
-
-- No text, words, letters, numbers
-- No logos or brand names
-- No human faces (unless user wants them)
-
-### Match complexity to size
-
-- Small (thumbnails): fewer elements, simpler
-- Large (heroes): more detail and elements
-
-### Describe elements with colors
-
-Each element should reference the palette:
-
-- "Central icon in Primary (#0077B6)"
-- "Accent shapes in Tertiary (#90E0EF)"
-
-## Elements inspiration
-
-| Concept       | Possible Elements                                 |
-| ------------- | ------------------------------------------------- |
-| Growth        | Stairs, upward arrows, plants, charts trending up |
-| Connection    | Nodes with lines, puzzle pieces, bridges          |
-| Speed         | Motion lines, streamlined shapes, blur trails     |
-| Security      | Shields, locks, enclosed spaces                   |
-| Data          | Charts, grids, flowing streams, dashboards        |
-| Creativity    | Lightbulbs, scattered shapes, color splashes      |
-| Success       | Checkmarks, stars, trophies, peaks                |
-| Communication | Speech bubbles, envelopes, signals                |
-
-## Output location
-
-Save prompts and generated images to the content's `resources/` folder:
-
-```
-${CONTENT_FOLDER}/resources/
-├── hero-prompt.md            # The composed prompt
-├── hero.png                  # Generated image
-└── ...
-```
+- **Colors are hex codes with a name:** "Primary #0077B6 (ocean blue)", not "blue tones". Each element names its palette color: "Central icon in Primary (#0077B6)".
+- **Composition is explicit:** how much of the canvas the subject fills (60%, 75%), where it sits (centered, off-center), and room for a text overlay when one is planned.
+- **Restrictions are always there:** the defaults (no text, words, letters or numbers; no logos or brand names; no human faces unless the user wants them) plus the user's.
+- **Complexity matches size:** fewer, simpler elements for a thumbnail, more detail for a hero.
+- **Elements carry the concept:** growth as stairs, upward arrows or plants; connection as linked nodes, puzzle pieces or bridges; speed as motion lines and blur trails; security as shields and locks; data as charts, grids and flowing streams; creativity as lightbulbs, scattered shapes or color splashes; success as checkmarks, stars and peaks; communication as speech bubbles, envelopes or signals.
