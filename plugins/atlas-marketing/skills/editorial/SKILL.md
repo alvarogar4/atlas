@@ -5,7 +5,7 @@ description: Decides what to publish and when. Manages content themes, the conte
 
 # Editorial
 
-A project's publishing plan: its content themes, its content calendar and the pool of post ideas the calendar picks from.
+A project's publishing plan. Themes say what to write about. Calendars say when and why: a few weeks of scheduled entries under one phase objective, each with its own angle (an opinion or a question) and objective. Post ideas are the bench a calendar picks from. The `content` skill reads the themes and the calendar for every piece and never copies them, so a change here reaches the next piece.
 
 **Brain level: project.**
 
@@ -17,38 +17,24 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## What to read
 
-| What the user wants | Read |
-| --- | --- |
-| View the content calendar, what is scheduled | `calendar/view.md` and `entities/calendar.md` |
-| Plan the next content calendar | `calendar/plan.md` and `entities/calendar.md` |
-| Create, list, edit, archive or restore a theme | `entities/theme.md` |
-| Save, find or update post ideas | `entities/ideas.md` |
-| Audiences, brand voice | the `brand` skill |
-| Work on one piece of content | the `content` skill |
-
-## Setup
-
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
-
-## How it fits
-
-Themes say what to write about: topic areas with their audience, channels, key messages and target frequency. Calendars say when and why: a few weeks of scheduled entries under one phase objective, each entry with its own angle (an opinion or a question) and objective. Post ideas are the bench a calendar picks from.
-
-The `content` skill reads the themes and the calendar for every piece and never copies them. Change a theme or a calendar here, and the next piece picks the change up.
-
-## Where files go
-
-| What | Path |
-| --- | --- |
-| Themes | `{PROJECT_PATH}/marketing/themes/{slug}.md`, archived ones in `themes/_archived/` |
-| Calendars | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, named by the ISO weeks they cover |
-| Post ideas | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, one file per session that produced ideas |
+| What the user wants | Read | Its files |
+| --- | --- | --- |
+| View the content calendar, what is scheduled | `entities/calendar.md` → View | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, named by the ISO weeks they cover |
+| Plan the next content calendar | `workflows/plan-calendar.md` and `entities/calendar.md` | The same |
+| Create, list, edit, archive or restore a theme | `entities/theme.md` | `{PROJECT_PATH}/marketing/themes/{slug}.md`, archived ones in `themes/_archived/` |
+| Save, find or update post ideas | `entities/ideas.md` | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, one file per session that produced ideas |
+| Audiences, brand voice | the `brand` skill | |
+| Work on one piece of content | the `content` skill | |
 
 File names, frontmatter and the `related` rules are in `../content/reference/layout.md`.
 
+## Setup
+
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md` and `{PROJECT_PATH}/marketing/visual-identity.md`. Load them before any work: they win over every default in this plugin (channel templates, CTA patterns, formatting rules). In this skill's files, `{PROJECT_PATH}` is the resolved project root and `{PROJECT}` its name: values you write in, not shell variables.
+
 ## Works with
 
-**Project and brain.** `atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md`, or to search the notes. If it is not, there is no brain (see **Brain** above): work in the current folder with the layout in `../content/reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+`atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md` or to search the notes. If it is not, there is no brain (**Brain** above): work in the current folder with the layout in `../content/reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
 ## Outside Claude Code
 
