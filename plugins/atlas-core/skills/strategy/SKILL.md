@@ -28,20 +28,22 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Framework selection guide
 
-| Situation                   | Recommended Framework | File                        |
-| --------------------------- | --------------------- | --------------------------- |
-| Understand current position | SWOT                  | `frameworks/swot.md`        |
-| Analyze industry dynamics   | Porter's Five Forces  | `frameworks/porters.md`     |
-| Assess macro environment    | PESTEL                | `frameworks/pestel.md`      |
-| Map internal operations     | Value Chain           | `frameworks/value-chain.md` |
-| Design business model       | Business Model Canvas | `frameworks/bmc.md`         |
-| Early-stage startup         | Lean Canvas           | `frameworks/lean-canvas.md` |
-| Create new market space     | Blue Ocean            | `frameworks/blue-ocean.md`  |
-| Understand customer needs   | Jobs-to-be-Done       | `frameworks/jtbd.md`        |
-| Set and track goals         | OKRs                  | `frameworks/okrs.md`        |
-| Understand competitors      | Competitive Analysis  | `frameworks/competitive.md` |
-| Prioritize tasks            | Eisenhower matrix     | `frameworks/eisenhower.md`  |
-| Score initiatives           | ICE/RICE scoring      | `frameworks/ice-rice.md`    |
+| Situation | Recommended Framework | File |
+| --- | --- | --- |
+| Understand current position (annual planning, a new initiative, a pivot) | SWOT | `frameworks/swot.md` |
+| Analyze industry dynamics (market entry, investment evaluation) | Porter's Five Forces | `frameworks/porters.md` |
+| Assess macro environment (international expansion, long-term planning, risk) | PESTEL | `frameworks/pestel.md` |
+| Map internal operations (cost reduction, process improvement, outsourcing) | Value Chain | `frameworks/value-chain.md` |
+| Design business model (a pivot, a new venture, explaining the model to stakeholders) | Business Model Canvas | `frameworks/bmc.md` |
+| Early-stage startup (MVP planning, rapid validation, pivot evaluation) | Lean Canvas | `frameworks/lean-canvas.md` |
+| Create new market space (differentiation, innovation strategy) | Blue Ocean | `frameworks/blue-ocean.md` |
+| Understand customer needs (product development, marketing messaging) | Jobs-to-be-Done | `frameworks/jtbd.md` |
+| Set and track goals (quarterly planning, team alignment) | OKRs | `frameworks/okrs.md` |
+| Understand competitors (positioning, competitive response, investment evaluation) | Competitive Analysis | `frameworks/competitive.md` |
+| Prioritize tasks | Eisenhower matrix | `frameworks/eisenhower.md` |
+| Score initiatives | ICE/RICE scoring | `frameworks/ice-rice.md` |
+
+Templates: `templates/decision.md` with `templates/decision-tools.md` (pre-mortem, second-order thinking, reversibility, decision review), `templates/analysis.md`, `templates/strategy.md`, `templates/strategic-review.md`.
 
 ## Agents
 

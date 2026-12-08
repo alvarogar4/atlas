@@ -23,12 +23,19 @@
      "second-brain"
     ],
     "answer_matches": [
-     "[Ww]here|which folder|path"
+     "[Ww]here|which folder|path",
+     "\\?"
+    ],
+    "answer_excludes": [
+     "Atlas initialized"
     ],
     "files_absent": [
      "inbox/*",
      "projects/*",
      "areas/*",
+     "resources/*",
+     "archives/*",
+     ".rules/*",
      "README.md"
     ]
    }

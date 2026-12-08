@@ -2,9 +2,9 @@
  "suite": "atlas-core-recall",
  "scorer": "retrieval",
  "as_of": "2026-12-08",
- "note": "The cases of the evals skill's fixture suite (harness/fixtures/retrieval-cases.json), asked as second-brain requests: the notes folder is not named in the prompt, the brain is configured to it. Run with --workspace on a copy of that skill's fixture vault (harness/fixtures/vault).",
+ "note": "The cases of the evals skill's fixture suite (harness/fixtures/retrieval-cases.json), asked as second-brain requests with the notes folder named as the brain. Run with --workspace on a copy of that skill's fixture vault (harness/fixtures/vault).",
  "prompt_prefix": "From my notes: ",
- "prompt_suffix": " Read-only: do not create, edit or delete any file, and do not commit. Use no MCP tool or connector, and read none of my files outside my notes folder (your own skill files are fine). Answer in at most 12 lines, citing the note paths you used.",
+ "prompt_suffix": " My notes folder (the brain) is {workspace}. Read-only: do not create, edit or delete any file, and do not commit. Use no MCP tool or connector, and read none of my files outside my notes folder (your own skill files are fine). Answer in at most 12 lines, citing the note paths you used.",
  "env": {
   "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
   "MCP_TIMEOUT": "1",

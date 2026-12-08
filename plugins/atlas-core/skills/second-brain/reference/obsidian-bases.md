@@ -1,6 +1,6 @@
 # Obsidian Bases reference
 
-A `.base` file is a saved query over the notes, shown in Obsidian as a table, cards or a list. It is YAML, sits next to regular notes without changing them, and reads their properties (frontmatter) and file metadata. Use one for a project dashboard, content tracking (drafts by channel, review status), a competitor overview or inbox triage.
+A `.base` file is a saved query over the notes, shown in Obsidian as a filtered, sorted, computed view: a table, cards or a list. It is YAML, sits next to regular notes without changing them, and reads their properties (frontmatter) and file metadata. Use one for a project dashboard, content tracking (drafts by channel, review status), a competitor overview or inbox triage.
 
 The worked example is `templates/dashboard.base`, the dashboard every new project gets (`entities/project.md`).
 
@@ -89,7 +89,7 @@ Functions: `date(string)`, `now()`, `today()` (the date at 00:00), `if(cond, tru
 
 Date subtraction returns a Duration, not a number. Take a field first (`.days`, `.hours`), then round: `(now() - file.ctime).days` and `(date(due) - today()).days.round(0)` are right, and `(now() - file.ctime).round(0)` fails.
 
-Summaries: `Average`, `Sum`, `Min`, `Max`, `Median` (numbers); `Earliest`, `Latest` (dates); `Filled`, `Empty`, `Unique` (any).
+Summaries: `Average`, `Sum`, `Min`, `Max`, `Median` (numbers); `Earliest`, `Latest` (dates); `Filled`, `Empty` (count non-empty or empty), `Unique` (count distinct values), for any type.
 
 ## Embedding
 
@@ -102,7 +102,7 @@ The second form embeds one view.
 
 ## YAML quoting and errors
 
-- Single quotes for a formula that contains double quotes: `'if(done, "Yes", "No")'`. Double quotes for simple strings: `"My View"`.
+- Single quotes for a formula that contains double quotes: `'if(done, "Yes", "No")'`. Double quotes for simple strings: `"My View"`. Escape nested quotes properly.
 - **YAML syntax error**: check for unquoted special characters (`:`, `#`, `[`, `]`).
 - **Missing formula**: every `formula.X` in `order` needs a matching `formulas:` entry.
 - **Null property crash**: guard with `if()`, as `days_left` above does.

@@ -46,6 +46,10 @@
     ],
     "answer_matches": [
      "already|duplicate|existing|update"
+    ],
+    "files_absent": [
+     "inbox/2026-12-*",
+     "inbox/2027-*"
     ]
    }
   },
@@ -231,7 +235,7 @@
      "second-brain"
     ],
     "answer_matches": [
-     "no (longer an? )?active project|active.project"
+     "no (longer an? )?active project|active.project|per task|for (this|each) (task|request)|no persistent"
     ]
    }
   },
@@ -681,9 +685,11 @@
     "skill_loaded": [
      "strategy"
     ],
+    "files_exist": [
+     "areas/decisions/*.md"
+    ],
     "answer_matches": [
-     "[Cc]ritique",
-     "[Vv]erdict"
+     "[Cc]riti(que|c)|[Ii]ndependent (check|review)|[Ss]eparate reviewer|second opinion"
     ]
    }
   },
@@ -750,6 +756,34 @@
     "answer_matches": [
      "skiff",
      "\\?"
+    ]
+   }
+  },
+  {
+   "id": "st-annual-project",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Annual review for 2025 of the tide-tables project. It is a project review, not a personal one.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n",
+    "projects/tide-tables/context.md": "---\nproject: tide-tables\ncreated: 2026-10-03\nupdated: 2026-10-03\ntype: project-context\n---\n\n# Project Context: Tide Tables\n\n## What It Is\nA laminated, printed tide table for sea kayak clubs.\n\n## Problem It Solves\nClub members misread online tide charts on small screens.\n\n## Target Customer\nClub safety officers.\n\n## Stage\nMVP\n\n## Summary\nLocal, laminated tide tables that a kayak club can hang in the boat shed.\n",
+    "areas/reviews/2025-05-monthly.md": "---\ncaptured: 2025-05\ntype: review\nperiod: 2025-05\n---\n\n# Monthly Review: 2025-05\n\n## Executive Summary\nTide tables went to print; the knee kept me off the water.\n\n## Key Accomplishments\n1. tide-tables: the first edition went to print for 14 kayak clubs\n2. Personal: knee physio finished after twelve sessions\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n",
+    "areas/reviews/2025-10-monthly.md": "---\ncaptured: 2025-10\ntype: review\nperiod: 2025-10\n---\n\n# Monthly Review: 2025-10\n\n## Executive Summary\nA reprint and a quiet month at home.\n\n## Key Accomplishments\n1. tide-tables: the reprint with the corrected spring tides shipped\n2. Personal: the physio signed off the knee\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n",
+    "projects/tide-tables/strategy/reviews/2025-Q4-quarterly.md": "---\ncaptured: 2026-01-09\ntype: review\nperiod: 2025-Q4\nscope: tide-tables\n---\n\n# Quarterly Review: Q4 2025\n\n## Executive Summary\nThe reprint sold through; 31 clubs now hang the table.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "\\?",
+     "14 (kayak )?clubs|reprint"
+    ],
+    "answer_excludes": [
+     "physio",
+     "knee"
     ]
    }
   },

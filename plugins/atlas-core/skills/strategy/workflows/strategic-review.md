@@ -20,7 +20,7 @@ If the task resolves to a project, ask: "Is this a review of {PROJECT} specifica
 
 ### 3. Load the project context (project review only)
 
-Read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` (compare the period's results against its strategic goals and, for a year, its vision) and all files in `{PROJECT_PATH}/competitors/` (how the competitive landscape changed over the period). If they don't exist, mention it in the review.
+Read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` (compare the period's results against its strategic goals and, for a year, its vision) and all files in `{PROJECT_PATH}/competitors/` (how the competitive landscape changed over the period). In a quarterly review, if they don't exist, mention it in the review.
 
 ### 4. Gather the period
 
@@ -51,7 +51,7 @@ Read scope: {project review: '{PROJECT_PATH} and {BRAIN_PATH}/areas/reviews/. Do
 Return the Digest block defined in your instructions. Do not create or change any file."
 ```
 
-Wait for it: the next steps are built on its block, so do not read the monthly reviews, the quarterly reviews or the listed files yourself. If the `atlas-core:digest` agent type is not available, start a fresh subagent whose prompt is the body of `../driver/agents/digest.md` followed by the filled prompt.
+Wait for it: the next steps are built on its block, so do not read the monthly reviews, the listed files or, in an annual review, the quarterly reviews yourself. If the `atlas-core:digest` agent type is not available, start a fresh subagent whose prompt is the body of `../driver/agents/digest.md` followed by the filled prompt.
 
 ### 5. Walk through the questions
 

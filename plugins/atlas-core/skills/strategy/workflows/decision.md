@@ -33,12 +33,12 @@ Use the appropriate template from `templates/decision.md`:
 - For significant decisions: use the Full Decision Log template
 - For smaller decisions: use the Quick Decision template
 
-Consider the supplementary tools in `templates/decision-tools.md`:
+Add the supplementary tools from `templates/decision-tools.md` when their case applies:
 
-- Pre-Mortem Analysis (for high-risk decisions)
-- Second-Order Thinking (for decisions with cascading effects)
+- Pre-Mortem Analysis (before finalizing a major or high-risk decision)
+- Second-Order Thinking (for high-impact decisions and decisions with cascading effects)
 - Reversibility Assessment (when unsure about commitment level)
-- Decision Review (a quarterly look back at past decisions)
+- Decision Review (for quarterly reviews of past decisions)
 
 5. **Independent critique** (named step). Always for a Full Decision Log. For a Quick Decision, only when the user asks. Start the `critic` agent with the material and the criteria. Do not send your recommendation, and do not say which option you lean to:
 

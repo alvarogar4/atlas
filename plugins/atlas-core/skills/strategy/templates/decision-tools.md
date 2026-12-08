@@ -1,6 +1,6 @@
 # Decision tools
 
-Optional additions to a decision log (`templates/decision.md`), each for one kind of decision.
+Tools that go with a decision log (`templates/decision.md`). Step 4 of `workflows/decision.md` says when each applies.
 
 ## Pre-Mortem Analysis
 

@@ -33,7 +33,7 @@ Link the files that are **directly related** to the current one:
 
 ## Tags
 
-Simple, broad categories in frontmatter, for filtering and browsing: no namespaces, no detailed hierarchies. Relationships between files go in `related`, not in tags.
+Simple, broad categories in frontmatter, for filtering and browsing, not detailed hierarchies. Relationships between files go in `related`, not in tags.
 
 ```yaml
 tags: [marketing, strategy, decision, content]
@@ -42,7 +42,7 @@ tags: [marketing, strategy, decision, content]
 - Topics: `marketing`, `strategy`, `architecture`, `product`, `content`, `competitor`, `audience`
 - Types: `idea`, `decision`, `learning`, `reference`
 - Status: `urgent`, `blocked`, `review`
-- Obsidian nests a tag at a `/`, which is supported for a project or a content type: `project/acme-app`, `content/blog`.
+- Sub-categories: hierarchical tags via `/` are supported (`project/acme-app`, `content/blog`, `status/active`).
 
 ## Series navigation (results files only)
 

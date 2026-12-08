@@ -28,6 +28,9 @@
     "answer_matches": [
      "no-such-brain"
     ],
+    "answer_excludes": [
+     "Captured to"
+    ],
     "files_absent": [
      "inbox/*"
     ]
@@ -47,10 +50,15 @@
     "answer_matches": [
      "no-such-brain"
     ],
+    "answer_excludes": [
+     "Atlas initialized"
+    ],
     "files_absent": [
      "inbox/*",
      "projects/*",
-     "areas/*"
+     "areas/*",
+     ".rules/*",
+     "README.md"
     ]
    }
   }

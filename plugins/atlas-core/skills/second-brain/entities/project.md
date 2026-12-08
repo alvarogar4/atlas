@@ -15,15 +15,23 @@ Run **Brain** from SKILL.md first, and **Project** too for Info.
 ```
 Project created: {name}
 
+Structure:
   projects/{name}/
   ├── README.md
   └── dashboard.base
 
-Folders are created on demand as you define each aspect.
+Folders are created on-demand as you define each aspect.
 Open dashboard.base in Obsidian for a live project overview.
+
 Name this project in a request, or work from its folder, to use it.
 
-Next steps (recommended order): context, strategy, competitors, brand voice, visual identity, target audience.
+Next steps (recommended order):
+  1. Define what this project is (context)
+  2. Define project strategy
+  3. Document competitors
+  4. Define brand voice
+  5. Define visual identity
+  6. Define target audience
 
 Want to start defining the project context?
 ```
