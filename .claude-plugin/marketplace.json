@@ -33,7 +33,7 @@
     {
       "name": "atlas-compound",
       "source": "./plugins/atlas-compound",
-      "description": "The improvement loop for agent plugins: feedback as a GitHub issue plus private context, improvements through a pull request, evals across agents for any plugin, an opt-in session and tool-call log with DuckDB analytics, and a review of old memories and instruction files."
+      "description": "The improvement loop for agent plugins: feedback as a GitHub issue plus private context, improvements through a pull request, evals across agents for any plugin, an opt-in session and tool-call log with DuckDB analytics, and a review of old memories and instruction files. Installs atlas-agents."
     },
     {
       "name": "atlas-agents",

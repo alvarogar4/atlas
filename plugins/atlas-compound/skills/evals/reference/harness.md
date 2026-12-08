@@ -11,7 +11,7 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/run.ts" --plugin pier-
   --agents claude,codex,grok --reps 2
 ```
 
-Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself. Trials run as `atlas-agents` jobs. The harness removes each trial's raw job files after copying its redacted evidence to the results folder. It removes each judge's raw job files after reading the vote.
+Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself. Trials run as `atlas-agents` jobs. The harness removes each trial's raw job files after copying its redacted evidence to the results folder. It removes each judge's raw job files after reading the vote. After a killed run, the next start or `--cleanup` stops the jobs it left and erases their files with the rest of its work area.
 
 ## Versions
 

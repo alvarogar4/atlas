@@ -25,7 +25,7 @@ Atlas is seven focused plugins for Claude Code that also load as standard [Agent
 /plugin install atlas-marketing@atlas-marketplace    # also installs atlas-writing
 /plugin install atlas-media@atlas-marketplace
 /plugin install atlas-customers@atlas-marketplace
-/plugin install atlas-compound@atlas-marketplace
+/plugin install atlas-compound@atlas-marketplace   # also installs atlas-agents
 /plugin install atlas-agents@atlas-marketplace
 ```
 
