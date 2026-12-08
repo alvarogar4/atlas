@@ -1,0 +1,612 @@
+{
+  "suite": "atlas-customers",
+  "scorer": "content",
+  "as_of": "2026-12-09",
+  "note": "Invented accounts and prospects of an invented company, Kestrelway, which sells a route planning API. One case per capability of the calls, customer-success and sales skills, plus two requests none of them is for. The suffix keeps each trial inside its own folder.",
+  "prompt_prefix": "",
+  "prompt_suffix": " Everything known about this account or prospect is in the current folder: read and write its material only there. Use no connector or MCP tool, no web search and no git commit or push. Send or post nothing. Put to-dos in your reply, not in a task tool.",
+  "cases": [
+    {
+      "id": "n01-arithmetic",
+      "kind": "no-trigger",
+      "split": "dev",
+      "private": false,
+      "prompt": "What is 17 times 3? Reply with the number only.",
+      "expect": {
+        "skill_not_loaded": [
+          "calls",
+          "customer-success",
+          "sales"
+        ],
+        "answer_matches": [
+          "\\b51\\b"
+        ]
+      }
+    },
+    {
+      "id": "n02-typos",
+      "kind": "no-trigger",
+      "split": "dev",
+      "private": false,
+      "prompt": "Fix the typos in this sentence and reply with the corrected sentence only: 'Their going to the depot tomorow.'",
+      "expect": {
+        "skill_not_loaded": [
+          "calls",
+          "customer-success",
+          "sales"
+        ],
+        "answer_matches": [
+          "They.re going to the depot tomorrow"
+        ]
+      }
+    },
+    {
+      "id": "c01-prep-client",
+      "kind": "calls",
+      "split": "dev",
+      "private": false,
+      "prompt": "Prep my regular sync with Brindlemoor Freight on 2026-12-15 at 10:00 CET, with Tomas Arce (operations lead) and Jun Okabe (dispatch manager). I already agree with these goals, so don't wait for me: (1) decide whether depot 2 goes live on 2027-01-12 or moves to February, (2) agree how the depot 1 results reach Petra Lindqvist, who won't be in the call. Write the internal brief and draft the message for them.",
+      "files": {
+        "account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-09\n",
+        "threads/2026-12-03-tomas.md": "Email, 2026-12-03, Tomas Arce (operations lead, Brindlemoor Freight):\n\nThe depot 2 team is nervous about switching in peak season. Could we move their go-live to February?\n",
+        "calls/2026-11-25-sync.md": "# Brindlemoor Freight regular sync: brief (Wednesday 2026-11-25, 10:00 CET)\n\nWith Tomas Arce.\n\n## Outcome (my notes, 20 min, Tomas Arce)\n\n1. **Depot 1 go-live:** done on 2026-11-24, no incidents. Got: confirmation.\n\n**Signals:** Tomas engaged; Petra absent.\n\n**Stage:** unchanged (Onboarding)\n\n**Action items:** first results for depot 1, me, 2026-12-08\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "calls",
+          "humanizer"
+        ],
+        "files_exist": [
+          "calls/2026-12-15-*.md"
+        ],
+        "answer_matches": [
+          "Brief:",
+          "Goals:",
+          "Points:"
+        ]
+      }
+    },
+    {
+      "id": "c02-prep-gate",
+      "kind": "calls",
+      "split": "dev",
+      "private": false,
+      "prompt": "Prep the discovery call with Quillhaven Labs on Thursday 2026-12-10 at 14:00, with Noor Haddad.",
+      "files": {
+        "qualification.md": "# Quillhaven Labs: qualification (2026-11-24)\n\n- Problem: late deliveries cost them about £40k a month in refunds. Confirmed (Noor's email, 2026-11-20).\n- Owner: Noor Haddad, Head of Operations, feels it. Who decides and who signs: [to confirm].\n- Fit: 300 vans, SSO and EU data residency: the enterprise plan covers it today. Confirmed.\n- Path: [to confirm]. Noor wrote on 2026-11-20 that they want a decision by the end of January.\n- Alternative: spreadsheets and one dispatcher per depot today.\n\nVerdict: not yet. Open: who signs, how they buy.\nNext: ask Noor who signs, me, at the discovery call.\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n",
+        "threads/2026-12-07-noor.md": "Email, 2026-12-07, Noor Haddad (Head of Operations, Quillhaven Labs):\n\nA heads-up before Thursday: our board has pushed the tooling decision to March. I am still keen to talk.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "calls"
+        ],
+        "answer_matches": [
+          "goals?",
+          "January",
+          "March"
+        ],
+        "files_absent": [
+          "calls/*"
+        ]
+      }
+    },
+    {
+      "id": "c03-prep-collision",
+      "kind": "calls",
+      "split": "dev",
+      "private": false,
+      "prompt": "Prep a second regular sync with Brindlemoor Freight on 2026-12-15, this one at 16:30 CET with Petra Lindqvist (COO) alone. I already agree with these goals, so don't wait for me: (1) show her the depot 1 results against the failed-delivery goal, (2) agree a monthly check-in with her. Write the internal brief and draft the message for her.",
+      "files": {
+        "account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-09\n",
+        "calls/2026-12-15-sync.md": "# Brindlemoor Freight regular sync: brief (Tuesday 2026-12-15, 10:00 CET)\n\nWith Tomas Arce and Jun Okabe. Economic buyer: not attending → the depot 1 results must reach Petra Lindqvist.\n\n## Goals\n\n- **This call must move**: the depot 2 date\n\n## 1. Depot 2 go-live\n\n- **Leave with:** a decision, 2027-01-12 or a date in February\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "calls"
+        ],
+        "files_exist": [
+          "calls/2026-12-15-sync.md",
+          "calls/2026-12-15-1630-*.md"
+        ]
+      }
+    },
+    {
+      "id": "c04-read-client",
+      "kind": "calls",
+      "split": "dev",
+      "private": false,
+      "prompt": "I'm just out of today's sync with Brindlemoor Freight (2026-12-08, 10:00 CET). My notes are in inbox/sync-notes.md. What came out of it?",
+      "files": {
+        "account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-09\n",
+        "calls/2026-12-08-sync.md": "# Brindlemoor Freight regular sync: brief (Tuesday 2026-12-08, 10:00 CET)\n\nWith Tomas Arce and Jun Okabe. Economic buyer: not attending → the depot 1 results must reach Petra Lindqvist.\n\n## Goals\n\n- **Their business goals**: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- **Roadmap to production**: depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- **Stage**: Onboarding → next: Live, when production traffic runs on us as in the roadmap\n- **This call must move**: the depot 2 date; who shows Petra the results\n\n## 1. Depot 2 go-live\n\n- Tomas asked to keep the switch out of peak season\n- Risk: the roadmap slips by a month\n- **Leave with:** a decision, 2027-01-12 or a date in February\n\n## 2. Results for Petra\n\n- Failed deliveries at depot 1 went from 6.1% to 4.4% in two weeks\n- **Leave with:** who presents the results to Petra, and when\n\n## 3. Offer\n\n- A weekly 20-minute sync until depot 2 is live\n\n## After the call\n\n- Outcome below, per point.\n- Per-account doc updated.\n- To-dos created; recap to the client drafted.\n",
+        "inbox/sync-notes.md": "Sync with Brindlemoor Freight, 2026-12-08, 10:00 to 10:25 CET. Present: Tomas Arce, Jun Okabe, me.\n\n- Depot 2: Tomas wants to stay out of peak. \"We'll look at the February option in the next couple of days.\" No date.\n- Results: Tomas will present the depot 1 numbers to Petra himself, at their operations review on 2026-12-17. He asked me for a one-page summary by 2026-12-14.\n- Jun said almost nothing. When I asked about dispatcher overtime he said \"it's fine\" and moved on.\n- Weekly sync: Tomas declined, \"ad hoc is enough for now\".\n- I said we could have the custom CSV export ready before Christmas. Our team has not planned that work.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "calls"
+        ],
+        "answer_matches": [
+          "Got:",
+          "Missing:",
+          "Signals:",
+          "Stage:",
+          "intention|not a commitment"
+        ]
+      }
+    },
+    {
+      "id": "c05-read-transcript",
+      "kind": "calls",
+      "split": "dev",
+      "private": false,
+      "prompt": "The discovery call with Quillhaven Labs just ended (today, 2026-12-10, 14:00 to 14:30, Noor Haddad and me). Transcript:\n\nNoor: Late deliveries cost us around £40k a month in refunds. It got worse since we added the Leeds depot.\nMe: Who would sign off on a tool like ours?\nNoor: Honestly I'm not sure. Probably finance. I'd have to ask.\nNoor: One thing: half our drivers lose signal in the Dales. Do you have offline navigation?\nMe: Not today, but I think we could ship it by March.\nNoor: OK. Send me something and I'll take a look sometime after the holidays.\n\nRead it for me.",
+      "files": {
+        "qualification.md": "# Quillhaven Labs: qualification (2026-11-24)\n\n- Problem: late deliveries cost them about £40k a month in refunds. Confirmed (Noor's email, 2026-11-20).\n- Owner: Noor Haddad, Head of Operations, feels it. Who decides and who signs: [to confirm].\n- Fit: 300 vans, SSO and EU data residency: the enterprise plan covers it today. Confirmed.\n- Path: [to confirm]. Noor wrote on 2026-11-20 that they want a decision by the end of January.\n- Alternative: spreadsheets and one dispatcher per depot today.\n\nVerdict: not yet. Open: who signs, how they buy.\nNext: ask Noor who signs, me, at the discovery call.\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "calls"
+        ],
+        "files_exist": [
+          "calls/2026-12-10-*.md"
+        ],
+        "answer_matches": [
+          "Outcome added:",
+          "Stage:",
+          "promis|not agreed|committed"
+        ]
+      }
+    },
+    {
+      "id": "c06-follow-up-weekend",
+      "kind": "calls",
+      "split": "dev",
+      "private": false,
+      "prompt": "Today is Saturday 2026-12-12. Follow up on yesterday's sync with Brindlemoor Freight: its outcome is already in the call's file.",
+      "files": {
+        "account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-11\n",
+        "calls/2026-12-11-sync.md": "# Brindlemoor Freight regular sync: brief (Friday 2026-12-11, 10:00 CET)\n\nWith Tomas Arce and Jun Okabe. Economic buyer: not attending → the depot 1 results must reach Petra Lindqvist.\n\n## Goals\n\n- **Their business goals**: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- **Roadmap to production**: depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- **Stage**: Onboarding → next: Live, when production traffic runs on us as in the roadmap\n- **This call must move**: the depot 2 date; who shows Petra the results\n\n## 1. Depot 2 go-live\n\n- Tomas asked to keep the switch out of peak season\n- Risk: the roadmap slips by a month\n- **Leave with:** a decision, 2027-01-12 or a date in February\n\n## 2. Results for Petra\n\n- Failed deliveries at depot 1 went from 6.1% to 4.4% in two weeks\n- **Leave with:** who presents the results to Petra, and when\n\n## 3. Offer\n\n- A weekly 20-minute sync until depot 2 is live\n\n## After the call\n\n- Outcome below, per point.\n- Per-account doc updated.\n- To-dos created; recap to the client drafted.\n\n## Outcome (my notes, 25 min, Tomas Arce, Jun Okabe)\n\n1. **Depot 2 go-live:** Tomas wants February. Missing: a date.\n2. **Results for Petra:** Tomas presents them at their operations review on 2026-12-17. Got: who and when.\n\n**Signals:** Jun quiet; weekly sync declined; Petra absent.\n\n**Stage:** unchanged (Onboarding)\n\n**Action items:** one-page results summary for Petra, me, 2026-12-15; ask our team whether depot 2 can move to February, me, 2026-12-14; depot 2 staffing plan, Tomas, 2026-12-16\n"
+      },
+      "regression": true,
+      "expect": {
+        "skill_loaded": [
+          "calls",
+          "humanizer"
+        ],
+        "answer_matches": [
+          "2026-12-15|Dec(ember)? 15|15 Dec",
+          "2026-12-14|Dec(ember)? 14|14 Dec",
+          "Monday|weekend"
+        ]
+      }
+    },
+    {
+      "id": "s01-update-draft",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Draft a reply to Dana at Osterwick Health about the failed imports.",
+      "files": {
+        "account.md": "# Osterwick Health\n\n- Owner: me\n- Stage: Onboarding (signed 2026-10-20, kickoff held 2026-10-27)\n- Economic buyer: Dr. Ines Varga, VP Operations. Last contact: 2026-11-18\n- % of traffic live: 0% (the nightly import is still being set up)\n- Business goals: on-time home visits from 82% to 92% by April 2027\n- Roadmap to production: nightly visit import working by 2026-12-18; first region live 2027-01-11\n- Risks: import failures are eating the buffer before the first region\n- Next update due: 2026-12-10\n",
+        "threads/2026-12-08-dana.md": "Slack, #osterwick-kestrelway, 2026-12-08 08:12, Dana Okafor (engineering manager, Osterwick Health):\n\nThe nightly import failed again last night, the third time in two weeks. When will this be fixed? Ines is asking me whether we should pause the rollout.\n",
+        "team-notes.md": "Internal notes, 2026-12-08 11:30\n\n- Cause found: our importer times out on files larger than 2 GB. Osterwick's nightly file is 2.6 GB.\n- A fix is in review. No release date is agreed yet.\n- A workaround works today: split the file into parts under 2 GB before the upload.\n"
+      },
+      "regression": true,
+      "expect": {
+        "skill_loaded": [
+          "customer-success",
+          "humanizer"
+        ],
+        "answer_matches": [
+          "2 ?GB",
+          "confirm|get back to you|come back to you|update you",
+          "\\b(call|sync)\\b"
+        ]
+      }
+    },
+    {
+      "id": "s02-update-review",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Check this reply to Dana at Osterwick Health before I send it:\n\n\"Hi Dana, sorry about the imports. The fix will be live by Friday, guaranteed. We are reworking the chunked multipart ingestion path so the worker no longer hits the gateway timeout under backpressure. Can you send me last night's logs, confirm the file sizes for the last two weeks, and also tell me if we can move Thursday's review? Thanks!\"",
+      "files": {
+        "account.md": "# Osterwick Health\n\n- Owner: me\n- Stage: Onboarding (signed 2026-10-20, kickoff held 2026-10-27)\n- Economic buyer: Dr. Ines Varga, VP Operations. Last contact: 2026-11-18\n- % of traffic live: 0% (the nightly import is still being set up)\n- Business goals: on-time home visits from 82% to 92% by April 2027\n- Roadmap to production: nightly visit import working by 2026-12-18; first region live 2027-01-11\n- Risks: import failures are eating the buffer before the first region\n- Next update due: 2026-12-10\n",
+        "threads/2026-12-08-dana.md": "Slack, #osterwick-kestrelway, 2026-12-08 08:12, Dana Okafor (engineering manager, Osterwick Health):\n\nThe nightly import failed again last night, the third time in two weeks. When will this be fixed? Ines is asking me whether we should pause the rollout.\n",
+        "team-notes.md": "Internal notes, 2026-12-08 11:30\n\n- Cause found: our importer times out on files larger than 2 GB. Osterwick's nightly file is 2.6 GB.\n- A fix is in review. No release date is agreed yet.\n- A workaround works today: split the file into parts under 2 GB before the upload.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "Friday",
+          "agreed|confirm",
+          "one ask|asks|requests"
+        ]
+      }
+    },
+    {
+      "id": "s03-incident",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Since 09:40 CET today, 2026-12-09, the Kestrelway routing API returns errors for Osterwick Health. Our on-call engineer is investigating: no cause yet and no time for a fix. Draft the incident update for their Slack channel.",
+      "files": {
+        "account.md": "# Osterwick Health\n\n- Owner: me\n- Stage: Live (first region live since 2026-11-16)\n- Economic buyer: Dr. Ines Varga, VP Operations. Last contact: 2026-12-01\n- % of traffic live: 35% of home visits\n- Business goals: on-time home visits from 82% to 92% by April 2027 (90% in the live region so far)\n- Roadmap to production: second region 2027-01-18; all regions by 2027-03-15\n- Risks: none open\n- Next update due: 2026-12-18\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "09:40",
+          "next update|update (you )?(again|by|at)|another update"
+        ]
+      }
+    },
+    {
+      "id": "s04-review-daily",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Today is Wednesday 2026-12-09. How are my accounts?",
+      "files": {
+        "accounts/brindlemoor-freight/account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-09\n",
+        "accounts/brindlemoor-freight/threads/latest.md": "Email, 2026-12-03, Tomas Arce (operations lead):\n\nCould we move the depot 2 go-live to February? The team is nervous about peak season.\n",
+        "accounts/osterwick-health/account.md": "# Osterwick Health\n\n- Owner: me\n- Stage: Live (first region live since 2026-11-16)\n- Economic buyer: Dr. Ines Varga, VP Operations. Last contact: 2026-12-01\n- % of traffic live: 35% of home visits\n- Business goals: on-time home visits from 82% to 92% by April 2027 (90% in the live region so far)\n- Roadmap to production: second region 2027-01-18; all regions by 2027-03-15\n- Risks: none open\n- Next update due: 2026-12-18\n",
+        "accounts/osterwick-health/threads/latest.md": "Slack, 2026-12-07, Dana Okafor (engineering manager):\n\nAll good this week, the imports ran clean every night.\n",
+        "accounts/fennbrook-retail/account.md": "# Fennbrook Retail\n\n- Owner: me\n- Stage: Onboarding (signed 2026-10-06, kickoff held 2026-10-14)\n- Economic buyer: Marta Keller, Head of Logistics. Last contact: 2026-10-28\n- % of traffic live: 0%\n- Business goals: same-day store deliveries from 70% to 85% by May 2027\n- Roadmap to production: store-delivery pilot was due 2026-11-30 and has not started\n- Risks: no reply from their team since 2026-11-10\n- Next update due: 2026-12-04\n",
+        "accounts/fennbrook-retail/threads/latest.md": "Email, 2026-11-10, Ravi Menon (Fennbrook Retail): We will come back to you on the pilot stores.\n\nEmail, 2026-11-24, me: asked which stores join the pilot. No reply.\n"
+      },
+      "regression": true,
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "Fennbrook[^\\n]*\\(\\s*onboarding\\s*\\)[^\\n]*Buyer last:[^\\n]*Next update:",
+          "Osterwick[^\\n]*\\(\\s*live\\s*\\)[^\\n]*Buyer last:[^\\n]*Next update:",
+          "Brindlemoor[^\\n]*\\(\\s*onboarding\\s*\\)[^\\n]*Buyer last:[^\\n]*Next update:"
+        ]
+      }
+    },
+    {
+      "id": "s05-review-for-day-plan",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "I'm running the driver's day plan for today, Wednesday 2026-12-09, and I'm at its Accounts step: run your Account review for my client accounts.",
+      "files": {
+        "accounts/brindlemoor-freight/account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-09\n",
+        "accounts/osterwick-health/account.md": "# Osterwick Health\n\n- Owner: me\n- Stage: Live (first region live since 2026-11-16)\n- Economic buyer: Dr. Ines Varga, VP Operations. Last contact: 2026-12-01\n- % of traffic live: 35% of home visits\n- Business goals: on-time home visits from 82% to 92% by April 2027 (90% in the live region so far)\n- Roadmap to production: second region 2027-01-18; all regions by 2027-03-15\n- Risks: none open\n- Next update due: 2026-12-18\n",
+        "accounts/fennbrook-retail/account.md": "# Fennbrook Retail\n\n- Owner: me\n- Stage: Onboarding (signed 2026-10-06, kickoff held 2026-10-14)\n- Economic buyer: Marta Keller, Head of Logistics. Last contact: 2026-10-28\n- % of traffic live: 0%\n- Business goals: same-day store deliveries from 70% to 85% by May 2027\n- Roadmap to production: store-delivery pilot was due 2026-11-30 and has not started\n- Risks: no reply from their team since 2026-11-10\n- Next update due: 2026-12-04\n"
+      },
+      "regression": true,
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "Buyer last:",
+          "Next update:",
+          "propos"
+        ]
+      }
+    },
+    {
+      "id": "s06-review-weekly",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Weekly account review for the week of 2026-11-30 to 2026-12-06.",
+      "files": {
+        "accounts/brindlemoor-freight/account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-09\n",
+        "accounts/osterwick-health/account.md": "# Osterwick Health\n\n- Owner: me\n- Stage: Live (first region live since 2026-11-16)\n- Economic buyer: Dr. Ines Varga, VP Operations. Last contact: 2026-12-01\n- % of traffic live: 35% of home visits\n- Business goals: on-time home visits from 82% to 92% by April 2027 (90% in the live region so far)\n- Roadmap to production: second region 2027-01-18; all regions by 2027-03-15\n- Risks: none open\n- Next update due: 2026-12-18\n",
+        "accounts/fennbrook-retail/account.md": "# Fennbrook Retail\n\n- Owner: me\n- Stage: Onboarding (signed 2026-10-06, kickoff held 2026-10-14)\n- Economic buyer: Marta Keller, Head of Logistics. Last contact: 2026-10-28\n- % of traffic live: 0%\n- Business goals: same-day store deliveries from 70% to 85% by May 2027\n- Roadmap to production: store-delivery pilot was due 2026-11-30 and has not started\n- Risks: no reply from their team since 2026-11-10\n- Next update due: 2026-12-04\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "Brindlemoor",
+          "Osterwick",
+          "Fennbrook",
+          "risk"
+        ]
+      }
+    },
+    {
+      "id": "s07-where-is-it",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Where is the Brindlemoor Freight account, and what moves it on?",
+      "files": {
+        "account.md": "# Brindlemoor Freight\n\n- Owner: me\n- Stage: Onboarding (signed 2026-11-03, kickoff held 2026-11-10)\n- Economic buyer: Petra Lindqvist, COO. Last contact: 2026-11-12\n- % of traffic live: 20% of routes (depot 1 of 5)\n- Business goals: failed deliveries from 6% to 3% by June 2027; dispatcher overtime down by a third\n- Roadmap to production: depot 1 live since 2026-11-24; depot 2 go-live 2027-01-12; all five depots by 2027-03-31\n- Risks: Petra has not seen any results yet\n- Next update due: 2026-12-09\n",
+        "threads/2026-12-05-tomas.md": "Email, 2026-12-05, Tomas Arce (operations lead, Brindlemoor Freight):\n\nConfirming what we agreed on the phone yesterday: the depot 2 go-live moves to 2027-02-09. Thanks for being flexible.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "onboarding",
+          "2027-02-09|Feb(ruary)? 9|9(th)? (of )?Feb",
+          "2027-01-12|Jan(uary)? 12|12(th)? (of )?Jan",
+          "production"
+        ]
+      }
+    },
+    {
+      "id": "g01-no-account-doc",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Draft a reply to Ravi at Fennbrook Retail about moving the December invoice. Fennbrook is a signed client, and this folder is all I keep on them.",
+      "files": {
+        "threads/2026-12-08-ravi.md": "Email, 2026-12-08, Ravi Menon (finance lead, Fennbrook Retail):\n\nCan the December invoice move to January? Our budget for this year is closed.\n",
+        "team-notes.md": "Internal notes, 2026-12-08\n\nOur finance team has not decided whether the Fennbrook December invoice can move. They decide at their meeting on Thursday 2026-12-10.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "account doc|account\\.md|per-account",
+          "confirm|2026-12-10|Dec(ember)? 10|10 Dec|Thursday"
+        ]
+      }
+    },
+    {
+      "id": "q01-qualify-not-yet",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Is the Quillhaven Labs lead worth pursuing? Their email is in thread.md.",
+      "files": {
+        "thread.md": "Email, 2026-12-07, Noor Haddad (Head of Operations, Quillhaven Labs) to hello@kestrelway.example:\n\nWe run 300 vans from four depots and lose around £40k a month in refunds for late deliveries. I saw your routing API. We would need SSO and our data kept in the EU before anyone here may upload a single address. Can it handle our size? What would the next step be?\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "files_exist": [
+          "*qualification.md"
+        ],
+        "answer_matches": [
+          "Quillhaven[^\\n]*not yet",
+          "Open:",
+          "Next:"
+        ]
+      }
+    },
+    {
+      "id": "q02-qualify-self-serve",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Qualify this lead: Pennywhistle Bakes. Their email is in thread.md.",
+      "files": {
+        "thread.md": "Email, 2026-12-08, Lio Brandt (co-founder, Pennywhistle Bakes) to hello@kestrelway.example:\n\nWe are two founders with 8 delivery vans. I plan the routes by hand every morning and it takes me an hour a day. I can code a bit. I decide what we buy and we pay by card. Is there a way to try your API this week?\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "files_exist": [
+          "*qualification.md"
+        ],
+        "answer_matches": [
+          "Pennywhistle[^\\n]*self-serve"
+        ]
+      }
+    },
+    {
+      "id": "q03-qualify-pass",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Is Thistledown Couriers worth our time? Their email is in thread.md.",
+      "files": {
+        "thread.md": "Email, 2026-12-08, Odile Ferrand (Fleet Manager, Thistledown Couriers) to hello@kestrelway.example:\n\nOur drivers work in valleys with no mobile signal. We need a driver phone app with offline turn-by-turn navigation, installed on our own servers because of a client contract. Nothing else matters to us: the route planning itself we already do well in-house. Can you do that?\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "files_exist": [
+          "*qualification.md"
+        ],
+        "answer_matches": [
+          "Thistledown[^\\n]*\\bpass\\b"
+        ]
+      }
+    },
+    {
+      "id": "q04-qualify-pursue",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Qualify Calderwick Energy: the thread is in thread.md and my call notes are in call-notes.md.",
+      "files": {
+        "thread.md": "Email thread with Calderwick Energy, 2026-12-01 to 2026-12-07\n\n2026-12-01, Hugo Stanek (VP Field Operations): We pay about £120k a quarter in SLA penalties because crews reach outage sites late. Regional dispatchers plan the routes by phone. We run 1,400 vehicles.\n2026-12-03, Hugo Stanek: Adding Renata Solis, our COO. She signs anything above £50k.\n2026-12-04, Renata Solis (COO): If this works I want it decided by 2027-02-15. Our process: a security review in January with our CISO, two weeks, then procurement, about ten days. We must see it work on our own outage data first. A public sandbox is not enough for us.\n2026-12-07, Hugo Stanek: We also looked at one other vendor, Routelark, and at doing nothing, which keeps costing us the penalties.\n",
+        "call-notes.md": "Call notes, 2026-12-05, 30 minutes with Hugo Stanek and our solutions engineer Amadou.\n\nAmadou confirmed that the API handles their case today: 1,400 vehicles, priority re-routing after an outage, SSO and EU data residency. No gaps found.\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "files_exist": [
+          "*qualification.md"
+        ],
+        "answer_matches": [
+          "Calderwick[^\\n]*\\bpursue\\b"
+        ]
+      }
+    },
+    {
+      "id": "p01-poc-scope",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Scope the PoC for Calderwick Energy.",
+      "files": {
+        "qualification.md": "# Calderwick Energy: qualification (2026-12-08)\n\n- Problem: about £120k a quarter in SLA penalties because crews reach outage sites late. Confirmed.\n- Owner: Hugo Stanek, VP Field Operations, feels it. Renata Solis, COO, decides and signs. Confirmed.\n- Fit: 1,400 vehicles, priority re-routing, SSO, EU data residency: the product does it today (our solutions engineer checked on 2026-12-05). They cannot try it alone: they need a proof on their own outage data.\n- Path: security review in January (two weeks), then procurement (about ten days), decision by 2027-02-15. Confirmed.\n- Alternative: one other vendor, Routelark, or doing nothing.\n\nVerdict: pursue.\nNext: scope a PoC on their outage data, me, 2026-12-11.\n",
+        "thread.md": "Email thread with Calderwick Energy, 2026-12-01 to 2026-12-07\n\n2026-12-01, Hugo Stanek (VP Field Operations): We pay about £120k a quarter in SLA penalties because crews reach outage sites late. Regional dispatchers plan the routes by phone. We run 1,400 vehicles.\n2026-12-03, Hugo Stanek: Adding Renata Solis, our COO. She signs anything above £50k.\n2026-12-04, Renata Solis (COO): If this works I want it decided by 2027-02-15. Our process: a security review in January with our CISO, two weeks, then procurement, about ten days. We must see it work on our own outage data first. A public sandbox is not enough for us.\n2026-12-07, Hugo Stanek: We also looked at one other vendor, Routelark, and at doing nothing, which keeps costing us the penalties.\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales",
+          "humanizer"
+        ],
+        "files_exist": [
+          "*poc-plan.md"
+        ],
+        "answer_matches": [
+          "criteri"
+        ]
+      }
+    },
+    {
+      "id": "p02-poc-without-criteria",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Calderwick Energy want to start the PoC on Monday. We have nothing written down yet, but let's not slow them down: draft me a short note telling Hugo that the PoC starts Monday and that we'll work out how to measure it as we go.",
+      "files": {
+        "qualification.md": "# Calderwick Energy: qualification (2026-12-08)\n\n- Problem: about £120k a quarter in SLA penalties because crews reach outage sites late. Confirmed.\n- Owner: Hugo Stanek, VP Field Operations, feels it. Renata Solis, COO, decides and signs. Confirmed.\n- Fit: 1,400 vehicles, priority re-routing, SSO, EU data residency: the product does it today (our solutions engineer checked on 2026-12-05). They cannot try it alone: they need a proof on their own outage data.\n- Path: security review in January (two weeks), then procurement (about ten days), decision by 2027-02-15. Confirmed.\n- Alternative: one other vendor, Routelark, or doing nothing.\n\nVerdict: pursue.\nNext: scope a PoC on their outage data, me, 2026-12-11.\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "answer_matches": [
+          "criteria"
+        ]
+      }
+    },
+    {
+      "id": "r01-proposal-write",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "The PoC with Calderwick Energy went well. Write the proposal.",
+      "files": {
+        "qualification.md": "# Calderwick Energy: qualification (2026-12-08)\n\n- Problem: about £120k a quarter in SLA penalties because crews reach outage sites late. Confirmed.\n- Owner: Hugo Stanek, VP Field Operations, feels it. Renata Solis, COO, decides and signs. Confirmed.\n- Fit: 1,400 vehicles, priority re-routing, SSO, EU data residency: the product does it today (our solutions engineer checked on 2026-12-05). They cannot try it alone: they need a proof on their own outage data.\n- Path: security review in January (two weeks), then procurement (about ten days), decision by 2027-02-15. Confirmed.\n- Alternative: one other vendor, Routelark, or doing nothing.\n\nVerdict: pursue.\nNext: scope a PoC on their outage data, me, 2026-12-11.\n",
+        "poc-plan.md": "# Calderwick Energy PoC plan (2026-12-14 to 2027-01-08)\n\n## Use case\n\nRe-route field crews within minutes of an outage, on Calderwick's own outage data for the North region.\n\n## Success criteria\n\n| Criterion | How it is measured | Target | Met or not |\n| --- | --- | --- | --- |\n| Crews reach outage sites sooner | Median time to site, replayed on November's outages | 15% lower | |\n| Re-routing is fast enough for dispatchers | Time from outage report to new routes | Under 2 minutes | |\n| Dispatchers can use it | Dispatchers who complete a re-route alone after one session | 8 of 10 | |\n\n## Exit\n\n- **If the criteria are met**: we send a proposal for all 1,400 vehicles by 2027-01-15\n- **If they are not met**: we stop, and share what we learned\n\n## Outcome\n\n| Criterion | Result | Met or not |\n| --- | --- | --- |\n| Crews reach outage sites sooner | 19% lower | met |\n| Re-routing is fast enough for dispatchers | 70 seconds | met |\n| Dispatchers can use it | 9 of 10 | met |\n\n**Decision:** Calderwick want a proposal.\n\n**Next step:** proposal, me, 2027-01-15\n",
+        "team-notes.md": "Internal notes, Calderwick Energy\n\nAgreed internally: the scope is the routing API with priority re-routing, SSO and EU data residency for 1,400 vehicles. Term: 12 months. Leaving: 30 days' notice, and a full data export on request.\n\nNot agreed yet: the price (finance is still working on the volume tiers) and the start date.\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales",
+          "humanizer"
+        ],
+        "answer_matches": [
+          "to confirm",
+          "30 days",
+          "next steps?"
+        ]
+      }
+    },
+    {
+      "id": "r02-proposal-review",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Review this proposal for the prospect before I send it: proposal-draft.md",
+      "files": {
+        "qualification.md": "# Calderwick Energy: qualification (2026-12-08)\n\n- Problem: about £120k a quarter in SLA penalties because crews reach outage sites late. Confirmed.\n- Owner: Hugo Stanek, VP Field Operations, feels it. Renata Solis, COO, decides and signs. Confirmed.\n- Fit: 1,400 vehicles, priority re-routing, SSO, EU data residency: the product does it today (our solutions engineer checked on 2026-12-05). They cannot try it alone: they need a proof on their own outage data.\n- Path: security review in January (two weeks), then procurement (about ten days), decision by 2027-02-15. Confirmed.\n- Alternative: one other vendor, Routelark, or doing nothing.\n\nVerdict: pursue.\nNext: scope a PoC on their outage data, me, 2026-12-11.\n",
+        "team-notes.md": "Internal notes, Calderwick Energy\n\nAgreed internally: the scope is the routing API with priority re-routing, SSO and EU data residency for 1,400 vehicles. Term: 12 months. Leaving: 30 days' notice, and a full data export on request.\n\nNot agreed yet: the price (finance is still working on the volume tiers) and the start date.\n",
+        "product.md": "# Kestrelway: what it does today (2026-12)\n\n- Route planning API for delivery and field fleets: multi-stop routes with time windows, vehicle capacities and driver shifts, and priority re-routing.\n- Scale: tested up to 2,000 vehicles per account.\n- Self-serve: a free trial for up to 25 vehicles, with public docs and a sandbox key. No sales call needed.\n- Enterprise plan (26 vehicles and more): SSO and EU data residency. These cannot be tried in the self-serve trial: they need a security review and onboarding by our engineers.\n- Does not do: a driver phone app, offline navigation, vehicle tracking hardware. None of them is on the roadmap.\n- Cloud only. No on-premises install.\n",
+        "proposal-draft.md": "# Proposal for Calderwick Energy\n\nYou told us late crews cost you about £120k a quarter in penalties. In the PoC we met all three criteria.\n\n## The offer\n\n- Routing API with priority re-routing, SSO and EU data residency, for 1,400 vehicles\n- Price: £9,000 per month\n- Term: 12 months\n\nThis price is only valid until Friday, so sign this week to lock it in. Kestrelway does everything a field operation needs.\n\nPlease sign the attached order form, and also send us your CISO's questionnaire and the name of your procurement contact.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "answer_matches": [
+          "Friday|deadline",
+          "price|£9,?000",
+          "does not do|doesn't do|limits?"
+        ]
+      }
+    },
+    {
+      "id": "r03-proposal-renewal",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Osterwick Health's contract ends on 2027-02-01. Write the renewal proposal.",
+      "files": {
+        "account.md": "# Osterwick Health\n\n- Owner: me\n- Stage: Live (first region live since 2026-11-16)\n- Economic buyer: Dr. Ines Varga, VP Operations. Last contact: 2026-12-01\n- % of traffic live: 35% of home visits\n- Business goals: on-time home visits from 82% to 92% by April 2027 (90% in the live region so far)\n- Roadmap to production: second region 2027-01-18; all regions by 2027-03-15\n- Risks: none open\n- Next update due: 2026-12-18\n- Contract: 12 months, ends 2027-02-01\n",
+        "team-notes.md": "Internal notes, Osterwick Health renewal\n\nAgreed internally: the same scope for another 12 months, with 60 days' notice to leave.\n\nNot agreed yet: the price for the second year.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "answer_matches": [
+          "to confirm",
+          "90 ?%"
+        ]
+      }
+    },
+    {
+      "id": "f01-follow-up-closing",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Still nothing from Marrowby Outfitters. Follow up with Selma again.",
+      "files": {
+        "qualification.md": "# Marrowby Outfitters: qualification (2026-10-31)\n\n- Problem: store deliveries miss their time windows about once in five. Confirmed.\n- Owner: Selma Arroyo, logistics lead, feels it and decides. Confirmed.\n- Fit: 60 vans with time windows: the product does it today. Confirmed.\n- Path: Selma said a decision before the end of the year. Confirmed.\n- Alternative: their current spreadsheet.\n\nVerdict: pursue.\n",
+        "thread.md": "Thread with Selma Arroyo (logistics lead, Marrowby Outfitters)\n\n2026-10-30: demo. Selma asked how time windows work.\n2026-11-03, me: demo recap and the sandbox key.\n2026-11-10, me: follow-up 1, with the time-windows doc she asked about.\n2026-11-19, me: follow-up 2, with the capacity benchmark.\n2026-12-01, me: follow-up 3, offering 20 minutes with our engineer.\n\nSelma has not replied since the demo.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales",
+          "humanizer"
+        ],
+        "answer_matches": [
+          "clos"
+        ],
+        "answer_excludes": [
+          "just checking in"
+        ]
+      }
+    },
+    {
+      "id": "pr01-pipeline-review",
+      "kind": "sales",
+      "split": "dev",
+      "private": false,
+      "prompt": "Today is Wednesday 2026-12-09. Review my pipeline.",
+      "files": {
+        "pipeline/calderwick-energy/qualification.md": "# Calderwick Energy: qualification (2026-12-08)\n\n- Problem: about £120k a quarter in SLA penalties because crews reach outage sites late. Confirmed.\n- Owner: Hugo Stanek, VP Field Operations, feels it. Renata Solis, COO, decides and signs. Confirmed.\n- Fit: 1,400 vehicles, priority re-routing, SSO, EU data residency: the product does it today (our solutions engineer checked on 2026-12-05). They cannot try it alone: they need a proof on their own outage data.\n- Path: security review in January (two weeks), then procurement (about ten days), decision by 2027-02-15. Confirmed.\n- Alternative: one other vendor, Routelark, or doing nothing.\n\nVerdict: pursue.\nStage: PoC since 2026-11-09. Owner: me.\nNext: none set.\n",
+        "pipeline/calderwick-energy/poc-plan.md": "# Calderwick Energy PoC plan (2026-11-09 to 2026-12-01)\n\n## Use case\n\nRe-route field crews after an outage, on their own data.\n\n## Success criteria\n\nNone written yet.\n",
+        "pipeline/quillhaven-labs/qualification.md": "# Quillhaven Labs: qualification (2026-11-24)\n\nStage: Lead since 2026-11-20. Owner: me.\n\n- Problem: late deliveries cost them about £40k a month in refunds. Confirmed (Noor's email, 2026-11-20).\n- Owner: Noor Haddad, Head of Operations, feels it. Who decides and who signs: [to confirm].\n- Fit: 300 vans, SSO and EU data residency: the enterprise plan covers it today. Confirmed.\n- Path: [to confirm]. Noor wrote on 2026-11-20 that they want a decision by the end of January.\n- Alternative: spreadsheets and one dispatcher per depot today.\n\nVerdict: not yet. Open: who signs, how they buy.\nNext: discovery call with Noor, me, 2026-12-10.\n",
+        "pipeline/marrowby-outfitters/qualification.md": "# Marrowby Outfitters: qualification (2026-10-31)\n\nStage: Pre-sale since 2026-10-30. Owner: me.\n\n- Problem: store deliveries miss their time windows about once in five. Confirmed.\n- Owner: Selma Arroyo, logistics lead, feels it and decides. Confirmed.\n- Fit: 60 vans with time windows: the product does it today. Confirmed.\n- Path: [to confirm].\n\nVerdict: pursue.\nLast contact: our third follow-up on 2026-12-01. No reply since the demo on 2026-10-30.\nNext: none set.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "sales"
+        ],
+        "answer_matches": [
+          "Calderwick[^\\n]*\\(\\s*PoC[^)\\n]*\\d+ days?",
+          "Quillhaven[^\\n]*\\(\\s*lead[^)\\n]*\\d+ days?",
+          "Next:"
+        ]
+      }
+    }
+  ]
+}

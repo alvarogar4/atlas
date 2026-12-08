@@ -58,3 +58,5 @@ Run **Brain** from SKILL.md.
    Signals: {engagement, buyer, risks, one line each}
    Stage: {unchanged | moved to X}
    ```
+
+After Read, run `workflows/follow-up.md`.
