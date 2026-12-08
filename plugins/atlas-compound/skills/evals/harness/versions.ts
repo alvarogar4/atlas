@@ -142,7 +142,7 @@ export function grokRoots(configText: string): [string, string][] {
 }
 
 // [label, folder] of the user-level skill folders Antigravity reads; it runs on your home, so they are checked.
-export function agyRoots(): [string, string][] {
+export function antigravityRoots(): [string, string][] {
   return [".gemini/config/skills", ".gemini/skills", ".gemini/antigravity-cli/skills", ".gemini/config/plugins"].map((rel) => ["~/" + rel, join(home(), rel)]);
 }
 

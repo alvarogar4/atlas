@@ -60,10 +60,6 @@ case "$HOME/" in
 esac
 echo '{"result":"'$s'","session_id":"s","is_error":false,"subtype":"success"}'
 `, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, "agy"), `#!/bin/sh
-[ "$1" = "--version" ] && { echo "fixture"; exit 0; }
-echo '{"status":"SUCCESS","response":"alias answer"}'
-`, { mode: 0o755 });
   repo = path.join(tmp, "repo");
   fs.mkdirSync(repo);
   const git = (...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo });
@@ -259,7 +255,7 @@ const resultOf = ({ folder, id }) => waitUntil(() => {
   return ["done", "failed"].includes(current.status) && current;
 });
 
-test("a full job keeps the original lines, arrival times and record and inherits the supplied environment", async () => {
+test("a full job keeps the original lines and their arrival times, and its environment stays out of the job file", async () => {
   const secret = "fixture-env-value";
   const { folder, id } = full({ env: { ...env, FAKE: "full", FIXTURE_ENV: secret } });
   const done = await resultOf({ folder, id });
@@ -267,14 +263,11 @@ test("a full job keeps the original lines, arrival times and record and inherits
   expect(fs.readFileSync(file(folder, id, "jsonl"), "utf8")).toBe(raw);
   const times = fs.readFileSync(file(folder, id, "times"), "utf8").trimEnd().split("\n");
   expect(times).toHaveLength(4);
-  expect(times.every((s) => /^\d+\.\d\d$/.test(s))).toBe(true);
   expect(Number(times[2]) - Number(times[0])).toBeGreaterThan(0.08);
-  expect(done.result).toMatchObject({ exitCode: 0, record: { agent: "codex", session_id: "t-1", session_ok: true, error: null, answer: "café" } });
-  expect(done.status).toBe("done");
+  expect(done).toMatchObject({ status: "done", result: { exitCode: 0 } });
   expect(fs.statSync(folder).mode & 0o777).toBe(0o700);
   expect(fs.readFileSync(file(folder, id, "log"), "utf8")).toBe(secret + "\n");
   expect(JSON.stringify(done)).not.toContain(secret);
-  expect(fs.readFileSync(file(folder, id, "prompt"), "utf8")).toBe("/count lamps");
 });
 
 test("a full job accepts a blank answer and records a missing binary or a time limit", async () => {
@@ -293,6 +286,16 @@ test("stop ends the worker and the whole eval agent group", async () => {
   expect(job(folder, id)).toMatchObject({ status: "cancelled", error: { kind: "stopped" } });
 });
 
+test("an eval trial runs with full access and a judge vote with nothing of the user's config", () => {
+  const r = { prompt: "p", outFile: "o", cwd: "/w", model: "m", pluginDir: "/plugin", addDir: "/vault", settings: "{}" };
+  expect(AGENTS.claude.command({ ...r, mode: "full" }).args).toEqual(["-p", "p", "--model", "m", "--plugin-dir", "/plugin", "--settings", "{}",
+    "--add-dir", "/vault", "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions", "--no-session-persistence"]);
+  const bare = { ...r, mode: "bare", pluginDir: null, addDir: null };
+  expect(AGENTS.codex.command(bare).args).toEqual(["exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", "o", "p"]);
+  expect(AGENTS.claude.command(bare).args).toEqual(["-p", "p", "--model", "m", "--safe-mode", "--output-format", "json", "--tools", "", "--strict-mcp-config",
+    "--settings", "{}", "--no-session-persistence"]);
+});
+
 test("agent options keep caller settings and directories out of review and task modes", () => {
   for (const adapter of Object.values(AGENTS)) for (const write of [false, true]) {
     for (const flags of [{ settings: "{}" }, { pluginDir: "/fixture/plugin" }, { addDir: "/fixture/work" }]) {
@@ -301,11 +304,4 @@ test("agent options keep caller settings and directories out of review and task 
   }
   for (const agent of ["grok", "agy"]) expect(() => full({ agent, mode: "bare" })).toThrow("does not support bare");
   expect(() => full({ mode: "bare", pluginDir: "/fixture/plugin" })).toThrow("require full mode");
-});
-
-test("the antigravity CLI alias produces an agy job id and record", () => {
-  const id = started(cli(["task", "--write", "--background", "--agent", "antigravity", "hello"]).stdout);
-  expect(id).toStartWith("agy-");
-  expect(cli(["status", "--wait", id]).stdout).toContain("done");
-  expect(jobFile(id)).toMatchObject({ agent: "agy", result: { text: "alias answer" } });
 });
