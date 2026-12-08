@@ -16,13 +16,13 @@ import {
   isObject, isolation, loadJson, loadsSkill, now, parseLines, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
 import { cli, file, piece, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
-import { Stop } from "./child.ts";
+import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
 import { assemble, fill, findCases, loadSuite, ready } from "./suite.ts";
 import * as vs from "./versions.ts";
 
-export { exited, Stop, supervised } from "./child.ts";
+export { exited, Stop, supervised };
 
 // The agent repeats the marker written into the version's copy of the skill (markSmoke).
 export const SMOKE =
@@ -718,8 +718,17 @@ export function markStopped(out: string, status: string, fields: Dict = {}): voi
 export async function cliVersion(agent: string, scratch: string, stop: Stop): Promise<string | null> {
   const env = { ...(process.env as Record<string, string>), ...(agent === "codex" ? { CODEX_HOME: scratch } : {}) };
   if (stop.isSet) return null;
-  const got = spawnSync(cli(agent), ["--version"], { cwd: scratch, env, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] });
-  return got.status === 0 ? (got.stdout.split("\n").find((line) => line.trim())?.trim() ?? null) : null;
+  return supervised([cli(agent), "--version"], { cwd: scratch, env, stdio: ["ignore", "pipe", "ignore"] }, async (proc) => {
+    let out = "";
+    proc.stdout?.setEncoding("utf8").on("data", (chunk) => { out += chunk; });
+    const closed = new Promise((resolve) => proc.once("close", resolve));
+    let timer: ReturnType<typeof setTimeout>;
+    const limit = new Promise((resolve) => { timer = setTimeout(resolve, 30_000); });
+    try {
+      const code = await Promise.race([Promise.all([exited(proc), closed]).then(([rc]) => rc), stop.signal, limit]);
+      return code === 0 ? out.split("\n").find((line) => line.trim())?.trim() ?? null : null;
+    } finally { clearTimeout(timer!); }
+  });
 }
 
 // The checkout a run measures: --repo, else the first configured one that lists the plugin, else null.

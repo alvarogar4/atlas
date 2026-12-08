@@ -212,7 +212,7 @@ test("trial markers preserve exit codes, timeouts and quota evidence from either
     if (script) writeFileSync(fake, "#!/bin/sh\n" + script, { mode: 0o755 });
     else rmSync(fake); // PATH holds only the stand-in folder
     const base = join(work, "case" + rc);
-    const [meta] = await run.trial({ ...setup, timeout: 0.3 }, base, "claude", "none", "c1", 1, "/count lamps", new run.Stop());
+    const [meta] = await run.trial({ ...setup, timeout: rc === -15 ? 0.3 : 30 }, base, "claude", "none", "c1", 1, "/count lamps", new run.Stop());
     expect([meta.status, meta.rc]).toEqual([status, rc]);
     expect(readdirSync(jobs)).toEqual(["other-job.prompt"]);
     if (rc === 127) expect(readFileSync(base + ".stderr", "utf8")).toBe("claude: command not found\n");
