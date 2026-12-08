@@ -3,6 +3,19 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { recordLines, piece } from "./streams.mjs";
+export { SHELL, shellWords, unwrap } from "./streams.mjs";
+
+export const BIN = { codex: "codex", claude: "claude", grok: "grok", agy: "agy" };
+export const ALIASES = { antigravity: "agy" };
+export const canonical = (name) => Object.hasOwn(ALIASES, name) ? ALIASES[name] : name;
+const option = (flag, value) => value ? [flag, value] : [];
+
+export function checkOptions(agent, r) {
+  if (r.mode === "bare" && agent !== "codex" && agent !== "claude") throw new Error(`${agent} does not support bare mode`);
+  if (r.mode !== "full" && (r.pluginDir != null || r.addDir != null)) throw new Error("pluginDir and addDir require full mode");
+  if (r.mode !== "full" && r.mode !== "bare" && r.settings != null) throw new Error("settings require full or bare mode");
+}
 
 const run = (bin, args) => spawnSync(bin, args, { encoding: "utf8", timeout: 30000 });
 const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
@@ -38,7 +51,13 @@ function codexServers(cwd) {
 // r: { prompt, promptFile, outFile, schema, schemaFile, write, model, effort, resume, native, target, repo }
 export const AGENTS = {
   codex: {
+    record: (lines, offsets) => recordLines("codex", lines, offsets),
+    piece: () => null,
     command(r) {
+      checkOptions("codex", r);
+      if (r.mode === "bare") return { args: ["exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", r.outFile, r.prompt] };
+      if (r.mode === "full") return { args: ["exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check", ...option("-m", r.model),
+        ...(r.effort ? ["-c", `model_reasoning_effort="${r.effort}"`] : []), r.prompt] };
       const common = ["--json", "--skip-git-repo-check", "-o", r.outFile];
       if (r.model) common.push("-m", r.model, ...(r.native ? ["-c", `review_model="${r.model}"`] : []));
       if (r.effort) common.push("-c", `model_reasoning_effort="${r.effort}"`);
@@ -56,6 +75,9 @@ export const AGENTS = {
       return { args: ["exec", ...access, ...(r.resume ? ["resume", r.resume] : []), ...common, ...schema, "-"], stdin: r.prompt };
     },
     parse(out, r) {
+      if (r.mode === "bare") {
+        try { return { text: fs.readFileSync(r.outFile, "utf8") }; } catch { return { text: "" }; }
+      }
       let sessionId = null, text = "", error = null, lastError = null, completed = false;
       for (const line of out.split("\n")) {
         const e = json(line);
@@ -85,7 +107,15 @@ export const AGENTS = {
   claude: {
     state: () => [`${claudeHome()}/projects/`, path.join(os.homedir(), ".local/state/claude/")],
     shut: () => [new RegExp(`^${pattern(real(claudeHome()))}/projects/[^/]+/memory(/|$)`)], // memory every later session loads
+    record: (lines, offsets) => recordLines("claude", lines, offsets),
+    piece: () => null,
     command(r) {
+      checkOptions("claude", r);
+      if (r.mode === "bare") return { args: ["-p", r.prompt, ...option("--model", r.model), "--safe-mode", "--output-format", "json", "--tools", "",
+        "--strict-mcp-config", "--settings", r.settings ?? "{}", "--no-session-persistence"] };
+      if (r.mode === "full") return { args: ["-p", r.prompt, ...option("--model", r.model), ...option("--plugin-dir", r.pluginDir),
+        "--settings", r.settings ?? "{}", ...option("--add-dir", r.addDir), "--output-format", "stream-json", "--verbose",
+        "--permission-mode", "bypassPermissions", "--no-session-persistence", ...option("--effort", r.effort)] };
       const a = ["-p", "--output-format", "json"];
       if (r.model) a.push("--model", r.model);
       if (r.effort) a.push("--effort", r.effort);
@@ -113,7 +143,12 @@ export const AGENTS = {
   grok: {
     // Grok saves a refreshed login through a temporary .<pid>.<n>.tmp file beside auth.json.
     state: () => [`${grokHome()}/sessions/`, `${grokHome()}/logs/`, `${grokHome()}/auth.json`, new RegExp(`^${pattern(real(grokHome()))}/\\.[0-9]+\\.[0-9]+\\.tmp$`)],
+    record: (lines, offsets) => recordLines("grok", lines, offsets),
+    piece: (event, root) => piece("grok", event, root),
     command(r) {
+      checkOptions("grok", r);
+      if (r.mode === "full") return { args: ["-p", r.prompt, "--output-format", "streaming-json", "--always-approve", "--no-memory",
+        ...option("-m", r.model), "--cwd", r.cwd, ...option("--reasoning-effort", r.effort)] };
       // Off macOS, Grok's read-only sandbox lets it write temp folders and its own folder, so the repository must be elsewhere.
       const open = ["/tmp", "/var/tmp", grokHome()].map(real);
       if (!r.write && !r.boxed && (r.repo ?? []).some((p) => open.some((d) => p === d || p.startsWith(`${d}/`))))
@@ -146,7 +181,11 @@ export const AGENTS = {
 
   agy: {
     state: () => ["brain/", "conversations/", "log/", "antigravity-oauth-token"].map((p) => path.join(os.homedir(), ".gemini/antigravity-cli", p)),
+    record: (lines, offsets) => recordLines("agy", lines, offsets),
+    piece: (event, root) => piece("agy", event, root),
     command(r) {
+      checkOptions("agy", r);
+      if (r.mode === "full") return { args: ["-p", r.prompt, "--output-format", "stream-json", ...option("--model", r.model), ...option("--effort", r.effort)] };
       const a = ["--output-format", "json"];
       if (r.model) a.push("--model", r.model);
       if (r.effort) a.push("--effort", r.effort);

@@ -2047,3 +2047,1096 @@ exports[`agy task schema model+effort 1`] = `
 exports[`grok task read-only under /tmp 1`] = `"Grok's read-only sandbox can write /tmp, /var/tmp and its own folder: run a read-only Grok job on a repository elsewhere"`;
 
 exports[`agy task prompt over 120 KiB 1`] = `"the prompt is over 120 KiB, more than agy takes in one argument"`;
+
+exports[`codex full 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full pluginDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full pluginDir addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model pluginDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model pluginDir addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full effort addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full effort pluginDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model+effort 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model+effort addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model+effort pluginDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex full model+effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "exec",
+    "--json",
+    "-s",
+    "danger-full-access",
+    "--skip-git-repo-check",
+    "-m",
+    "fixture-model",
+    "-c",
+    "model_reasoning_effort="high"",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`codex bare 1`] = `
+{
+  "args": [
+    "exec",
+    "--ephemeral",
+    "--ignore-user-config",
+    "--ignore-rules",
+    "-s",
+    "read-only",
+    "--skip-git-repo-check",
+    "-o",
+    "/fixture/answer.txt",
+    "Count the pier lamps.",
+  ],
+}
+`;
+
+exports[`claude full 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full model 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full model addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full model pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full model pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`claude full effort 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude full effort addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude full effort pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude full effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude full model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude full model+effort addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude full model+effort pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude full model+effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--plugin-dir",
+    "/fixture/plugin",
+    "--settings",
+    "{}",
+    "--add-dir",
+    "/fixture/work",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "bypassPermissions",
+    "--no-session-persistence",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`claude bare 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--model",
+    "fixture-model",
+    "--safe-mode",
+    "--output-format",
+    "json",
+    "--tools",
+    "",
+    "--strict-mcp-config",
+    "--settings",
+    "{}",
+    "--no-session-persistence",
+  ],
+}
+`;
+
+exports[`grok full 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full model 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full model addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full model pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full model pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+  ],
+}
+`;
+
+exports[`grok full effort 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`grok full effort addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`grok full effort pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`grok full effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`grok full model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`grok full model+effort addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`grok full model+effort pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`grok full model+effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "streaming-json",
+    "--always-approve",
+    "--no-memory",
+    "-m",
+    "fixture-model",
+    "--cwd",
+    "/tmp",
+    "--reasoning-effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+  ],
+}
+`;
+
+exports[`agy full addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+  ],
+}
+`;
+
+exports[`agy full pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+  ],
+}
+`;
+
+exports[`agy full pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+  ],
+}
+`;
+
+exports[`agy full model 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+  ],
+}
+`;
+
+exports[`agy full model addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+  ],
+}
+`;
+
+exports[`agy full model pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+  ],
+}
+`;
+
+exports[`agy full model pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+  ],
+}
+`;
+
+exports[`agy full effort 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full effort addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full effort pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full model+effort 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full model+effort addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full model+effort pluginDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+  ],
+}
+`;
+
+exports[`agy full model+effort pluginDir addDir 1`] = `
+{
+  "args": [
+    "-p",
+    "Count the pier lamps.",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "fixture-model",
+    "--effort",
+    "high",
+  ],
+}
+`;

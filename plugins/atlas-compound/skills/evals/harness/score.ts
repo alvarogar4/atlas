@@ -10,10 +10,11 @@ import { catalog, expandUser, home, realpathLoose, repos } from "../../setup/too
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { head, redact } from "../../setup/tools/redact.ts";
 import {
-  artifact, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, now, parse, publicId, TERMINAL, writeJson,
+  artifact, canonical, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, readManifest, readMeta, trialBase, now, parse, publicId, TERMINAL, writeJson,
   writeJsonl, writeText,
 } from "./agents.ts";
-import { exited, Stop, supervised } from "./child.ts";
+import { start, waitFor, stopJobs } from "./atlas-agents.ts";
+import { Stop } from "./child.ts";
 import { cell, general, med, pct, percent, type Scorer } from "./scorers/common.ts";
 import { get, rank } from "./scorers/index.ts";
 import { assemble, loadSuite, ready, type Suite } from "./suite.ts";
@@ -51,10 +52,10 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
   const rows: Data[] = [];
   const failed: Data[] = [];
   for (const name of plan.map((key) => `${key[0]}-${key[1]}-${key[2]}-r${key[3]}`).sort()) {
-    const base = join(out, "raw", "runs", name);
+    const base = trialBase(join(out, "raw", "runs"), name);
     const path = artifact(base, ".meta.json");
     if (!existsSync(path)) continue;
-    const meta = loadJson(path);
+    const meta = readMeta(path);
     if (!TERMINAL.includes(meta.status)) continue; // pending: never a result
     const rec = artifact(base, ".record.json");
     if ((reparse || !existsSync(rec)) && existsSync(artifact(base, ".jsonl"))) {
@@ -367,20 +368,14 @@ async function judgeVote(judge: string, prompt: string, env: Record<string, stri
   if (STOP.isSet) throw new Error("interrupted"); // no judge starts once the scoring is stopped
   const scratch = mkdtempSync(join(work, "judge-"));
   try {
-    const output = join(scratch, "answer");
-    const argv = judge === "codex"
-      ? ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-s", "read-only", "--skip-git-repo-check", "-o", output, prompt]
-      : ["claude", "-p", prompt, "--model", "sonnet", "--safe-mode", "--output-format", "json", "--tools", "", "--strict-mcp-config",
-        "--settings", settings, "--no-session-persistence"];
-    const childEnv = judge === "codex" ? { ...env, CODEX_HOME: join(work, "codexhome-judge") } : env;
-    const stdout = openSync(join(scratch, "stdout"), "w");
-    const code = await supervised(argv, { cwd: scratch, env: childEnv, stdio: ["ignore", stdout, "inherit"] }, async (proc) => {
-      const code = await Promise.race([exited(proc), STOP.signal.then(() => null)]); // a stop ends the wait
-      if (code === null) throw new Error("interrupted");
-      return code;
-    }).finally(() => closeSync(stdout));
-    if (code) throw new Error(`${argv[0]} exited with ${code}`); // never the argv: it holds the prompt
-    return judge === "codex" ? loadJson(output) : JSON.parse(loadJson(join(scratch, "stdout")).result);
+    const codex = judge === "codex";
+    const jobs = join(work, "jobs");
+    const { id } = start({ agent: codex ? "codex" : "claude", mode: "bare", prompt, cwd: scratch, jobs,
+      env: codex ? { ...env, CODEX_HOME: join(work, "codexhome-judge") } : env, model: codex ? undefined : "sonnet", settings });
+    const job = await waitFor(jobs, id, STOP);
+    if (STOP.isSet) throw new Error("interrupted");
+    if (job.status !== "done") throw new Error(`Judge ${judge} failed`);
+    return JSON.parse(job.result.text);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -418,7 +413,7 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
   const cases = shared(spec);
   const summary: unknown[][] = [];
   const unsent = new Set<string>();
-  harness.sweep();
+  await harness.sweep(realpathLoose(out)); // finish already holds this results folder
   const work = harness.workDir(out);
   const held = harness.claim(work, out);
   try {
@@ -444,11 +439,12 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
         for (const name of judgeNames) {
           const path = join(folder, `${name}.json`);
           try {
-            if (!existsSync(path)) {
+            const old = l.agent === "agy" ? join(out, "judge", x, y, "antigravity", l.case, String(l.rep), name + ".json") : path;
+            if (!existsSync(path) && !existsSync(old)) {
               const vote = await judgeVote(name, judgePrompt(pair, testCase, manifest, spec), envs[name], settings, work);
               writeJson(path, clean(unmasked(vote, marks)));
             }
-            const result = loadJson(path);
+            const result = loadJson(existsSync(path) ? path : old);
             for (const field of FIELDS) bump(`${name} ${field} ${result[`${field}_winner`]}`);
           } catch (error) {
             if (STOP.isSet) throw error;
@@ -463,6 +459,7 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
       }
     }
   } finally {
+    await stopJobs(work);
     harness.erase(work);
     held.close();
   }
@@ -649,7 +646,7 @@ export async function finish(out: string, options: FinishOptions = {}): Promise<
 }
 
 async function finishLocked(out: string, options: FinishOptions): Promise<string> {
-  const manifest = loadJson(join(out, "manifest.json"));
+  const manifest = readManifest(join(out, "manifest.json"));
   if (!options.cases && !manifest.cases_path) {
     throw new Error(`${out} records no cases file (a \`claude plugin eval\` run is scored by that command, and `
       + "its report is already there): nothing to score");
@@ -668,14 +665,15 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   }
   const workspace = options.workspace ? resolve(options.workspace) : manifest.workspace || null;
   manifest.baseline = options.baseline || manifest.baseline || versionNames(manifest)[0];
-  manifest.primary = options.primary || manifest.primary || names(manifest.agents)[0];
+  manifest.primary = canonical(options.primary || manifest.primary || names(manifest.agents)[0]);
   if (!has(manifest.versions, manifest.baseline)) throw new Error(`No version named ${manifest.baseline} in this run`);
   if (!has(manifest.agents, manifest.primary)) throw new Error(`No agent named ${manifest.primary} in this run`);
   ready(spec, workspace); // a scorer that lacks what it needs stops before a row is written
   const [rows, failed] = readRuns(out, spec, workspace, planned(manifest), options.reparse ?? false);
   const smokeFolder = join(out, "raw", "smoke");
   const smoke = (existsSync(smokeFolder) ? readdirSync(smokeFolder) : []).filter((n) => n.endsWith(".meta.json")).sort()
-    .map((name) => loadJson(join(smokeFolder, name))).filter((m) => m.status !== "ok");
+    .filter((n) => !n.startsWith("antigravity-") || !existsSync(join(smokeFolder, n.replace(/^antigravity-/, "agy-"))))
+    .map((name) => readMeta(join(smokeFolder, name))).filter((m) => m.status !== "ok");
   const regression = spec.cases.filter((c: Data) => c.regression).map((c: Data) => c.id);
   const comparisons: Data[] = [];
   const checks = new Map<string, Gate[]>();
@@ -721,7 +719,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   const markdown = lines.join("\n");
   writeText(join(out, "report.md"), markdown);
   if (options.extraReport) writeFileSync(options.extraReport, markdown, { flag: "wx" }); // never an existing file, even one made meanwhile
-  writeJson(join(out, "manifest.json"), { ...loadJson(join(out, "manifest.json")), ...fields });
+  writeJson(join(out, "manifest.json"), { ...readManifest(join(out, "manifest.json")), ...fields });
   return markdown;
 }
 

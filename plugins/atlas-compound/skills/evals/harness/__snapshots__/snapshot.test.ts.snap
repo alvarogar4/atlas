@@ -737,8 +737,10 @@ exports[`claude-main-c01 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -772,8 +774,10 @@ exports[`claude-main-c02 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -807,8 +811,10 @@ exports[`claude-main-c03 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -842,8 +848,10 @@ exports[`claude-main-c04 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -897,8 +905,10 @@ exports[`claude-pr-c01 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -936,8 +946,10 @@ exports[`claude-pr-c02 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -971,8 +983,10 @@ exports[`claude-pr-c03 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -1010,8 +1024,10 @@ exports[`claude-pr-c04 parseLines 1`] = `
     },
   ],
   "cost_usd": 0.31,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 110,
@@ -1046,8 +1062,10 @@ exports[`codex-main-c01 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "cached_input_tokens": 65,
@@ -1085,8 +1103,10 @@ exports[`codex-main-c02 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "cached_input_tokens": 65,
@@ -1124,8 +1144,10 @@ exports[`codex-main-c03 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "cached_input_tokens": 65,
@@ -1167,8 +1189,10 @@ exports[`codex-main-c04 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "cached_input_tokens": 65,
@@ -1228,8 +1252,10 @@ exports[`codex-pr-c01 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "cached_input_tokens": 65,
@@ -1283,8 +1309,10 @@ exports[`codex-pr-c02 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "cached_input_tokens": 65,
@@ -1312,8 +1340,10 @@ exports[`codex-pr-c03 parseLines 1`] = `
   "answer": "",
   "calls": [],
   "cost_usd": null,
+  "error": "HTTP 402: insufficient quota",
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": false,
   "usage": {},
 }
@@ -1342,8 +1372,10 @@ exports[`codex-pr-c04 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "cached_input_tokens": 65,
@@ -1380,8 +1412,10 @@ exports[`grok-main-c01 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1420,8 +1454,10 @@ exports[`grok-main-c02 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1460,8 +1496,10 @@ exports[`grok-main-c03 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1504,8 +1542,10 @@ exports[`grok-main-c04 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1554,8 +1594,10 @@ exports[`grok-pr-c01 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1596,8 +1638,10 @@ exports[`grok-pr-c02 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1636,8 +1680,10 @@ exports[`grok-pr-c03 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1680,8 +1726,10 @@ exports[`grok-pr-c04 parseLines 1`] = `
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {
     "input_tokens": 103,
@@ -1705,12 +1753,14 @@ exports[`grok-pr-c04 streamWriter 1`] = `
 
 exports[`antigravity result only parseLines 1`] = `
 {
-  "agent": "antigravity",
+  "agent": "agy",
   "answer": "51",
   "calls": [],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": true,
   "usage": {},
 }
@@ -1723,12 +1773,14 @@ exports[`antigravity result only streamWriter 1`] = `
 
 exports[`antigravity step only parseLines 1`] = `
 {
-  "agent": "antigravity",
+  "agent": "agy",
   "answer": "51",
   "calls": [],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": false,
   "usage": {},
 }
@@ -1741,12 +1793,14 @@ exports[`antigravity step only streamWriter 1`] = `
 
 exports[`antigravity error result parseLines 1`] = `
 {
-  "agent": "antigravity",
+  "agent": "agy",
   "answer": "",
   "calls": [],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": null,
   "session_ok": false,
   "usage": {},
 }
@@ -1759,7 +1813,7 @@ exports[`antigravity error result streamWriter 1`] = `
 
 exports[`antigravity unfinished session parseLines 1`] = `
 {
-  "agent": "antigravity",
+  "agent": "agy",
   "answer": "Both screens run v2.1.4.",
   "calls": [
     {
@@ -1833,8 +1887,10 @@ no rule
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": "gemini-4-hydrogen-low",
   "plugins": null,
+  "session_id": "conv-main",
   "session_ok": false,
   "usage": {
     "cache_read_tokens": 30,
@@ -1868,7 +1924,7 @@ exports[`antigravity unfinished session streamWriter 1`] = `
 
 exports[`antigravity completed session parseLines 1`] = `
 {
-  "agent": "antigravity",
+  "agent": "agy",
   "answer": "Both screens run v2.1.4.",
   "calls": [
     {
@@ -1942,8 +1998,10 @@ no rule
     },
   ],
   "cost_usd": null,
+  "error": null,
   "model": "gemini-4-hydrogen-low",
   "plugins": null,
+  "session_id": "conv-main",
   "session_ok": true,
   "usage": {
     "input_tokens": 320,
@@ -1975,12 +2033,14 @@ exports[`antigravity completed session streamWriter 1`] = `
 
 exports[`antigravity split credential parseLines 1`] = `
 {
-  "agent": "antigravity",
+  "agent": "agy",
   "answer": "key [redacted]",
   "calls": [],
   "cost_usd": null,
+  "error": null,
   "model": null,
   "plugins": null,
+  "session_id": "c",
   "session_ok": true,
   "usage": {},
 }

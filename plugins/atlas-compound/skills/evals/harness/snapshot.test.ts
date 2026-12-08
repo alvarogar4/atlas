@@ -1,18 +1,21 @@
 // Pin the eval commands, parsed records and saved streams using the harness's invented trials.
 import { describe, expect, test } from "bun:test";
-import { AGENTS, command, type Data, parseLines } from "./agents.ts";
+import { canonical, DEFAULT_MODEL, type Data, parseLines } from "./agents.ts";
+import { adapters, BIN } from "./atlas-agents.ts";
 import { trials } from "./fixtures/selftest-trials.json";
 import { streamWriter } from "./run.ts";
 
 describe("command", () => {
   const settings = '{"disableAllHooks":true}';
-  for (const agent of [...AGENTS, "opus", "agy"]) {
+  for (const agent of ["claude", "codex", "grok", "antigravity", "opus", "agy"]) {
     for (const pluginDir of [null, "/fixture/plugin"]) {
       for (const workspace of [null, "/fixture/vault"]) {
         for (const model of [null, "fixture-model"]) {
           const options = [pluginDir && "pluginDir", workspace && "workspace", model && "model"].filter(Boolean);
           test(`${agent} ${options.join("+") || "defaults"}`, () => {
-            expect(command(agent, "Count the pier lamps.", "/fixture/work", pluginDir, workspace, model, settings)).toMatchSnapshot();
+            const name = canonical(agent);
+            const request = { mode: "full", prompt: "Count the pier lamps.", cwd: "/fixture/work", pluginDir, addDir: workspace, model: model || DEFAULT_MODEL[name], settings };
+            expect([BIN[name], ...adapters[name].command(request).args]).toMatchSnapshot();
           });
         }
       }

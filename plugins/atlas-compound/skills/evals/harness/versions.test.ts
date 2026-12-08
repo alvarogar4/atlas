@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeSettings, isolation } from "./agents.ts";
+import { loadRuntime } from "./atlas-agents.ts";
 import { world } from "./fixtures/world.ts";
-import { antigravityRoots, checkout, disabledIds, grokRoots, parseSpecs, recorded, resolve, skills, stage, treeDigest, userCopies } from "./versions.ts";
+import { agyRoots, checkout, disabledIds, grokRoots, parseSpecs, recorded, resolve, skills, stage, treeDigest, userCopies } from "./versions.ts";
 
 const dir = world("evals-versions");
 let tmp = "";
@@ -70,6 +71,27 @@ test("skills: in name order, from the default folder and the ones plugin.json ad
 });
 
 describe("installed copies", () => {
+  test("evals find the runtime in the checkout or by installPath and explain a missing or old API", async () => {
+    const harness = join(tmp, "source/plugins/atlas-compound/skills/evals/harness");
+    const config = join(tmp, "registry");
+    const old = join(tmp, "cache/old"), live = join(tmp, "cache/installed");
+    const tools = "skills/agents/tools/";
+    const load = () => loadRuntime(harness, config);
+    const message = "claude plugin install atlas-agents@atlas-marketplace";
+    await expect(load()).rejects.toThrow(message);
+    file(config, "plugins/installed_plugins.json", JSON.stringify({ plugins: { "atlas-agents@dock-market": [{ installPath: old }, { installPath: live }] } }));
+    file(old, tools + "agents.mjs", "export const API = 0;");
+    file(old, tools + "backends.mjs", "export const AGENTS = {};");
+    await expect(load()).rejects.toThrow(message);
+    file(live, tools + "agents.mjs", "export const API = 1;");
+    file(live, tools + "backends.mjs", 'export const source = "installed";');
+    expect((await load()).backends.source).toBe("installed");
+    const sibling = join(tmp, "source/plugins/atlas-agents");
+    file(sibling, tools + "agents.mjs", "export const API = 1;");
+    file(sibling, tools + "backends.mjs", 'export const source = "checkout";');
+    expect((await load()).backends.source).toBe("checkout");
+  });
+
   test("every id of the plugin in Claude Code's list and the Codex config is switched off", () => {
     const listing = join(tmp, "home/.claude/plugins/installed_plugins.json");
     file(join(tmp, "home"), ".claude/plugins/installed_plugins.json", JSON.stringify({ version: 2, plugins: {
@@ -108,7 +130,7 @@ describe("installed copies", () => {
     for (const rel of [".cursor/skills/tally", "team/group/knot", ".gemini/config/plugins/pier-notes/skills/berth-log"]) file(home, `${rel}/SKILL.md`, "# a copy\n");
     expect(userCopies(["tally", "knot"], grokRoots('[skills]\npaths = ["~/team", "~/none"]\n'))).toEqual([{ folder: "~/.cursor/skills", skills: ["tally"] },
       { folder: "~/team", skills: ["knot"] }]);
-    expect(userCopies(["berth-log"], antigravityRoots())).toEqual([{ folder: "~/.gemini/config/plugins", skills: ["berth-log"] }]);
+    expect(userCopies(["berth-log"], agyRoots())).toEqual([{ folder: "~/.gemini/config/plugins", skills: ["berth-log"] }]);
   });
 });
 

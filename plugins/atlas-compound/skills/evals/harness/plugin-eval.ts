@@ -258,7 +258,7 @@ function unused(out: string, importOnly: boolean): void {
 export async function main(argv: string[]): Promise<number> {
   const args = argumentsOf(argv);
   process.umask(0o077);
-  sweep();
+  await sweep();
   let out: string;
   if (args.out) {
     out = realpathLoose(expandUser(args.out));

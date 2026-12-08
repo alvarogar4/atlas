@@ -5,11 +5,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AGENTS } from "./backends.mjs";
+import { AGENTS, BIN, canonical, checkOptions } from "./backends.mjs";
 import { SCHEMA_FILE, describe, reviewContext, reviewPrompt, reviewTarget, validReview } from "./review.mjs";
 
+export const API = 1;
 const SELF = import.meta.path;
-const BIN = { codex: "codex", claude: "claude", grok: "grok", agy: "agy" };
 const LAUNCH = ["review", "adversarial-review", "task"];
 const CAP = { agy: 100 * 1024 }; // agy takes its prompt as one argument; Linux caps one argument at 128 KiB
 const RUN = ["agent", "model", "effort", "cwd", "timeout"];
@@ -65,7 +65,7 @@ function storeDir(cwd) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
-const file = (dir, id, ext) => path.join(dir, `${id}.${ext}`);
+export const file = (dir, id, ext) => path.join(dir, `${id}.${ext}`);
 function writeJob(dir, job) {
   fs.writeFileSync(file(dir, job.id, "tmp"), JSON.stringify(job, null, 2));
   fs.renameSync(file(dir, job.id, "tmp"), file(dir, job.id, "json"));
@@ -138,6 +138,12 @@ function readJob(dir, id) {
   if (job.status === "queued" && Date.now() - Date.parse(job.created) > 60000) return { ...job, status: "failed", error: { kind: "not-started", message: "the worker never started" } };
   return job;
 }
+
+export function job(dir, id) {
+  const current = readJob(dir, id);
+  // A fast eval worker may finish between readJob's two liveness checks.
+  return current?.error?.kind === "worker-died" ? readJob(dir, id) : current;
+}
 const finished = (job) => !["queued", "running", "cancelling"].includes(job.status);
 function listJobs(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJob(dir, f.slice(0, -5))).filter(Boolean)
@@ -157,10 +163,35 @@ function prune(dir) {
   }
 }
 
-const agentsOf = (value) => (value ?? "codex").split(",").map((a) => a.trim()).filter(Boolean)
+const agentsOf = (value) => (value ?? "codex").split(",").map((a) => canonical(a.trim())).filter(Boolean)
   .map((a) => (AGENTS[a] ? a : fail(`unknown agent ${a}: use codex, claude, grok or agy`)));
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const took = (job) => (job.ended ? `${Math.round((Date.parse(job.ended) - Date.parse(job.started ?? job.created)) / 1000)}s` : "");
+
+// The launcher writes the request once. Only the worker inherits its environment.
+function enqueue(dir, prompt, { agent, batch, kind, cwd, timeout, label, request }, env, n = 0) {
+  const id = `${agent}-${Date.now().toString(36)}${n}${crypto.randomBytes(2).toString("hex")}`;
+  if (prompt != null) fs.writeFileSync(file(dir, id, "prompt"), prompt);
+  const job = { id, batch, agent, kind, status: "queued", created: new Date().toISOString(), cwd, timeout, label, request };
+  writeJob(dir, job);
+  const worker = spawn(process.execPath, [...BUN, SELF, "_worker", dir, id], { cwd, env, detached: true, stdio: "ignore" });
+  worker.unref();
+  return { job, worker };
+}
+
+export function start({ agent, mode, prompt, cwd, env, jobs, model, effort, pluginDir, settings, addDir, timeout = mode === "bare" ? undefined : 90 }) {
+  agent = canonical(agent);
+  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`unknown agent ${agent}`);
+  if (mode !== "full" && mode !== "bare") throw new Error("start requires full or bare mode");
+  if (timeout !== undefined && !(Number.isFinite(timeout) && timeout > 0)) throw new Error("timeout must be a positive number of minutes");
+  const request = { mode, model, effort, pluginDir, settings, addDir };
+  checkOptions(agent, request); // reject unsupported options before creating a job
+  const folder = path.resolve(jobs);
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const { job, worker } = enqueue(folder, prompt, { agent, kind: mode, cwd: path.resolve(cwd), timeout, request }, env);
+  worker.on("error", (error) => crashed(folder, job.id, error));
+  return { id: job.id, folder };
+}
 
 async function launch(cmd, opts, rest) {
   const cwd = path.resolve(opts.cwd ?? process.cwd());
@@ -199,17 +230,9 @@ async function launch(cmd, opts, rest) {
     }
   }
 
-  const jobs = requests.map((r, n) => {
-    const id = `${r.agent}-${Date.now().toString(36)}${n}${crypto.randomBytes(2).toString("hex")}`;
-    if (r.prompt) fs.writeFileSync(file(dir, id, "prompt"), r.prompt);
-    const job = { id, batch, agent: r.agent, kind: cmd, status: "queued", created: new Date().toISOString(), cwd, timeout,
-      label: r.focus || (cmd === "task" ? r.prompt.slice(0, 80) : describe(r.target)),
-      request: { model: opts.model, effort: opts.effort,
-        write: r.write, resume: r.resume, native: r.native, target: r.target, schema: r.schema } };
-    writeJob(dir, job);
-    spawn(process.execPath, [...BUN, SELF, "_worker", dir, id], { cwd, detached: true, stdio: "ignore" }).unref();
-    return job;
-  });
+  const jobs = requests.map((r, n) => enqueue(dir, r.prompt, { agent: r.agent, batch, kind: cmd, cwd, timeout,
+    label: r.focus || (cmd === "task" ? r.prompt.slice(0, 80) : describe(r.target)),
+    request: { model: opts.model, effort: opts.effort, write: r.write, resume: r.resume, native: r.native, target: r.target, schema: r.schema } }, process.env, n).job);
 
   const ids = jobs.map((j) => j.id).join(" ");
   if (opts.background) {
@@ -246,11 +269,14 @@ async function worker(dir, id) {
   let child = null, timedOut = false, signalled = false, spawnError = null;
   process.on("SIGTERM", () => { signalled = true; if (child) reap(child.pid); });
   if (ended(dir, id)) return;
-  const box = !job.request.write && job.agent !== "codex" ? readOnlyBox(job.cwd, a.state(), a.shut?.()) : null;
+  const full = r.mode === "full";
+  const evalJob = full || r.mode === "bare";
+  const readOnly = !evalJob && !r.write;
+  const box = readOnly && job.agent !== "codex" ? readOnlyBox(job.cwd, a.state(), a.shut?.()) : null;
   const boxed = (args) => [...(box ?? []), bin, ...args];
   const [probe, ...probeArgs] = boxed(["--version"]);
-  const version = spawnSync(probe, probeArgs, { encoding: "utf8", timeout: 20000 });
-  const cmd = a.command({ ...r, boxed: Boolean(box), repo: job.request.write ? [] : repoPaths(job.cwd) });
+  const version = evalJob ? {} : spawnSync(probe, probeArgs, { encoding: "utf8", timeout: 20000 });
+  const cmd = a.command({ ...r, boxed: Boolean(box), repo: readOnly ? repoPaths(job.cwd) : [] });
   const argv = boxed(cmd.args);
   Object.assign(job, { status: "running", pid: process.pid, started: new Date().toISOString(), version: (version.stdout || "").trim().split("\n")[0],
     argv: argv.map((x) => (r.prompt && x.endsWith(r.prompt) ? "<prompt>" : x)) });
@@ -258,21 +284,39 @@ async function worker(dir, id) {
   if (ended(dir, id) || signalled) return;
 
   const log = fs.openSync(file(dir, id, "log"), "a");
+  const raw = full ? fs.openSync(file(dir, id, "jsonl"), "w") : null;
+  const times = full ? fs.openSync(file(dir, id, "times"), "w") : null;
+  const started = performance.now();
+  let partial = false, lastTime;
   child = spawn(argv[0], argv.slice(1), { cwd: job.cwd, detached: true, stdio: [cmd.stdin == null ? "ignore" : "pipe", "pipe", "pipe"] });
   let out = "", err = "", unsandboxed = false;
   // Grok warns and carries on when its own sandbox cannot be applied: the job stops there.
-  const ownBox = job.agent === "grok" && !job.request.write && !box;
+  const ownBox = job.agent === "grok" && readOnly && !box;
   child.on("error", (e) => { spawnError = e; });
-  child.stdout.on("data", (d) => { out += d; fs.writeSync(log, d); });
+  if (r.mode === "bare") child.stdout.setEncoding("utf8"); // a vote can span chunks in the middle of a character
+  child.stdout.on("data", (d) => {
+    if (!full) { out += d; fs.writeSync(log, d); return; }
+    fs.writeSync(raw, d); // preserve even a split UTF-8 character or a missing final newline
+    lastTime = ((performance.now() - started) / 1000).toFixed(2) + "\n";
+    let count = 0;
+    for (const byte of d) if (byte === 10) count++;
+    if (count) fs.writeSync(times, lastTime.repeat(count));
+    partial = d.at(-1) !== 10;
+  });
   child.stderr.on("data", (d) => {
     err += d; fs.writeSync(log, d);
     if (ownBox && !unsandboxed && /sandbox could not be applied/i.test(err)) { unsandboxed = true; reap(child.pid); }
   });
   if (cmd.stdin != null) { child.stdin.on("error", () => {}); child.stdin.end(cmd.stdin); }
-  const timer = setTimeout(() => { timedOut = true; reap(child.pid); }, job.timeout * 60000);
+  const timer = job.timeout && setTimeout(() => { timedOut = true; reap(child.pid); }, job.timeout * 60000);
   const poll = setInterval(() => { if (ended(dir, id)) reap(child.pid); }, 1000);
   try {
-    if (child.pid) { Object.assign(job, { childPid: child.pid, childStart: ps(child.pid, "lstart") }); writeJob(dir, job); }
+    if (child.pid) {
+      // A trial can have a PATH containing only its agent.
+      const childStart = evalJob ? spawnSync("/bin/ps", ["-o", "lstart=", "-p", String(child.pid)], { encoding: "utf8" }).stdout.trim() : ps(child.pid, "lstart");
+      Object.assign(job, { childPid: child.pid, childStart });
+      writeJob(dir, job);
+    }
   } catch (e) { await reap(child.pid); throw e; } // never leave an agent nobody tracks
   // Done when the agent exits: what it left in its group goes too, and its output gets 5 seconds to drain.
   const closed = new Promise((res) => child.on("close", res));
@@ -284,7 +328,20 @@ async function worker(dir, id) {
   child.stdout.destroy();
   child.stderr.destroy();
 
-  const parsed = spawnError ? {} : a.parse(out, r);
+  let record;
+  if (full) {
+    fs.closeSync(log);
+    if (partial) fs.writeSync(times, lastTime);
+    fs.closeSync(raw);
+    fs.closeSync(times);
+    const lines = (ext) => {
+      const rows = fs.readFileSync(file(dir, id, ext), "utf8").split("\n");
+      if (rows.at(-1) === "") rows.pop();
+      return rows;
+    };
+    record = a.record(lines("jsonl"), lines("times"));
+  }
+  const parsed = full ? { text: record.answer, sessionId: record.session_id, model: record.model, error: record.error } : spawnError ? {} : a.parse(out, r);
   const text = (parsed.text ?? "").trim();
   const reason = [parsed.error, parsed.detail, err.slice(-2000)].filter(Boolean).join("\n");
   let error = null, review = null;
@@ -293,11 +350,14 @@ async function worker(dir, id) {
   else if (signalled) error = { kind: "stopped", message: "the worker was stopped by a signal" };
   else if (unsandboxed) error = { kind: "sandbox", message: "the agent could not apply its read-only sandbox" };
   else if (parsed.error || code !== 0) error = { kind: QUOTA.test(reason) ? "quota" : AUTH.test(reason) ? "auth" : "failed", message: (parsed.error || `exit ${code}`) + `: ${parsed.detail || err.trim().split("\n").at(-1) || "no detail"}` };
-  else if (!text) error = { kind: "empty", message: "the agent returned no output" };
+  else if (!full && !text) error = { kind: "empty", message: "the agent returned no output" };
   else if (job.request.schema && !(review = parseReview(text))) error = { kind: "unreadable", message: "the review did not match the findings format" };
-  if (!claim(dir, id, "finished")) return; // cancelled first
+  if (!claim(dir, id, "finished")) {
+    if (!evalJob) return; // cancelled first
+    error = { kind: "stopped", message: "stopped on request" };
+  }
   writeJob(dir, { ...job, status: error ? "failed" : "done", ended: new Date().toISOString(), error,
-    result: { text, review, sessionId: parsed.sessionId ?? null, model: parsed.model ?? null, configModel: parsed.configModel ?? null, configEffort: parsed.configEffort ?? null } });
+    result: { ...(full ? { exitCode: spawnError ? 127 : typeof code === "string" ? -os.constants.signals[code] : code, record } : {}), text, review, sessionId: parsed.sessionId ?? null, model: parsed.model ?? null, configModel: parsed.configModel ?? null, configEffort: parsed.configEffort ?? null } });
 }
 
 // A worker that throws still ends its job with the reason, unless the job was cancelled.
@@ -356,25 +416,29 @@ function result(opts, ids) {
   for (const j of jobs) console.log(render(dir, j));
 }
 
+export async function stop(dir, id) {
+  const job = readJob(dir, id);
+  if (!job) fail(`no job ${id} in this workspace`);
+  if (!claim(dir, id, "cancelled") && ended(dir, id) !== "cancelled") return `${id} already ${job.status}`;
+  // Run again, it finishes what an earlier cancel left: the worker stops its agent, or cancel stops an orphan.
+  // A queued job's worker can start meanwhile, so the record is read again while cancel waits.
+  let fresh = job, told = false;
+  for (let i = 0; i < 100; i++) {
+    fresh = readJob(dir, job.id) ?? fresh;
+    if (!workerAlive(fresh)) break;
+    if (!told) { try { process.kill(fresh.pid, "SIGTERM"); } catch {} told = true; }
+    await sleep(100);
+  }
+  fresh = readJob(dir, job.id) ?? fresh;
+  // With its worker gone, the agent's group is stopped even when its leader already exited.
+  if (agentAlive(fresh) || (!workerAlive(fresh) && fresh.childPid && !fresh.ended)) await reap(fresh.childPid);
+  return agentAlive(fresh) || workerAlive(fresh) ? `${id} is still stopping: run cancel again` : `cancelled ${id}`;
+}
+
 async function cancel(opts, ids) {
   if (!ids.length) fail("cancel needs job ids (see status)");
   const dir = here(opts);
-  for (const job of pick(dir, ids)) {
-    if (!claim(dir, job.id, "cancelled") && ended(dir, job.id) !== "cancelled") { console.log(`${job.id} already ${job.status}`); continue; }
-    // Run again, it finishes what an earlier cancel left: the worker stops its agent, or cancel stops an orphan.
-    // A queued job's worker can start meanwhile, so the record is read again while cancel waits.
-    let fresh = job, told = false;
-    for (let i = 0; i < 100; i++) {
-      fresh = readJob(dir, job.id) ?? fresh;
-      if (!workerAlive(fresh)) break;
-      if (!told) { try { process.kill(fresh.pid, "SIGTERM"); } catch {} told = true; }
-      await sleep(100);
-    }
-    fresh = readJob(dir, job.id) ?? fresh;
-    // With its worker gone, the agent's group is stopped even when its leader already exited.
-    if (agentAlive(fresh) || (!workerAlive(fresh) && fresh.childPid && !fresh.ended)) await reap(fresh.childPid);
-    console.log(agentAlive(fresh) || workerAlive(fresh) ? `${job.id} is still stopping: run cancel again` : `cancelled ${job.id}`);
-  }
+  for (const job of pick(dir, ids)) console.log(await stop(dir, job.id));
 }
 
 function setup(opts) {

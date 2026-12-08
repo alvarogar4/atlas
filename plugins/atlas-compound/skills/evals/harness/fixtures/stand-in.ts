@@ -4,8 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-const [, binary, ...args] = process.argv.slice(2);
-const agent = binary === "agy" ? "antigravity" : binary;
+const [, agent, ...args] = process.argv.slice(2);
 const gate = process.env.STAND_IN_GATE ?? "/nonexistent";
 const on = (name: string) => existsSync(join(gate, name));
 const fail = (why: string) => {
@@ -22,7 +21,7 @@ if (args[0] === "--version") {
   console.log("fixture");
   process.exit(0);
 }
-appendFileSync(join(gate, "argv.jsonl"), `${JSON.stringify([binary, ...args])}\n`);
+appendFileSync(join(gate, "argv.jsonl"), `${JSON.stringify([agent, ...args])}\n`);
 
 const cwd = process.cwd();
 const work = dirname(dirname(cwd));
@@ -75,7 +74,7 @@ if (agent === "codex") {
   check(!existsSync(join(codex, "sessions")), "a fresh home: no session of another trial");
   mkdirSync(join(codex, "sessions"));
 }
-if (agent === "antigravity") {
+if (agent === "agy") {
   check(!("CODEX_HOME" in process.env) && !("GROK_HOME" in process.env), "no home of its own");
   const listed = readdirSync(".agents/plugins");
   check(JSON.stringify(listed) === JSON.stringify(pluginDir ? [plugin] : []), "the version under test, and only it, as a workspace plugin");
@@ -83,12 +82,17 @@ if (agent === "antigravity") {
   check(JSON.stringify(skills) === JSON.stringify(pluginDir ? readdirSync(join(pluginDir, "skills")).sort() : []), "each skill of the version");
   process.stderr.write("Warning: a stderr line agy prints on every run\n");
 }
-const here = () => readdirSync(".").filter((n) => !(agent === "antigravity" && n === ".agents"));
+const here = () => readdirSync(".").filter((n) => !(agent === "agy" && n === ".agents"));
 if (on("alter") && version === "new" && !prompt.startsWith("Load the skill") && !prompt.startsWith("Reply with")) {
-  const handed = agent === "antigravity" ? join(".agents/plugins", plugin) : (pluginDir as string);
+  const handed = agent === "agy" ? join(".agents/plugins", plugin) : (pluginDir as string);
   writeFileSync(join(handed, "skills/tally/SKILL.md"), "# tally: changed by a trial\n");
 }
 if (on("hang")) {
+  if (on("hold-term") && agent === "codex") process.once("SIGTERM", async () => {
+    writeFileSync(join(gate, "term-ready"), "");
+    while (!on("term-go")) await Bun.sleep(20);
+    process.exit(0);
+  });
   writeFileSync("ready", String(process.pid));
   await Bun.sleep(60_000);
 }
@@ -118,7 +122,7 @@ if (prompt.startsWith("Load the skill")) {
   const skill = prompt.split('"')[1];
   if (on("alter-smoke") && pluginDir) writeFileSync(join(pluginDir, "skills", skill, "notes.md"), "added by a smoke check\n");
   const path =
-    agent === "claude" ? join(pluginDir ?? "", "skills", skill, "SKILL.md") : join(agent === "antigravity" ? cwd : dirname(cwd), ".agents/skills", skill, "SKILL.md");
+    agent === "claude" ? join(pluginDir ?? "", "skills", skill, "SKILL.md") : join(agent === "agy" ? cwd : dirname(cwd), ".agents/skills", skill, "SKILL.md");
   answer = pluginDir ? path : "NONE";
   if (pluginDir && !on("unread")) {
     // The marker, from the file the agent loaded. Codex reads with its shell; Grok and Antigravity with their read tool.
@@ -176,7 +180,7 @@ if (agent === "claude") {
     events.push({ type: "item.completed", item: { id: `i${i}`, type: "command_execution", command: input, aggregated_output: output, exit_code: 0 } }),
   );
   events.push({ type: "item.completed", item: { id: "m", type: "agent_message", text: answer } }, { type: "turn.completed", usage: {} });
-} else if (agent === "antigravity") {
+} else if (agent === "agy") {
   events.push({ event: "init", conversation_id: "c", init: { model: "gemini-fixture", cwd, tools: [], permission_mode: "request-review" } });
   calls.forEach(([tool, input, output], i) => {
     const [name, parameters] = typeof input === "string" ? ["run_command", { CommandLine: input }] : [tool, input];

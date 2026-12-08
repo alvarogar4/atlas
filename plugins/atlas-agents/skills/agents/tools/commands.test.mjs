@@ -63,3 +63,16 @@ test("agy task prompt over 120 KiB", () => {
   const prompt = "é".repeat(60 * 1024) + "x"; // 120 KiB plus one byte in UTF-8.
   expect(() => AGENTS.agy.command({ ...request, prompt })).toThrowErrorMatchingSnapshot();
 });
+
+for (const [agent, adapter] of Object.entries(AGENTS)) {
+  for (const [suffix, flags] of overrides) {
+    for (const pluginDir of [undefined, "/fixture/plugin"]) for (const addDir of [undefined, "/fixture/work"]) {
+      test(`${agent} full${suffix}${pluginDir ? " pluginDir" : ""}${addDir ? " addDir" : ""}`, () => {
+        expect(adapter.command({ ...request, mode: "full", ...flags, pluginDir, addDir, settings: "{}" })).toMatchSnapshot();
+      });
+    }
+  }
+  if (["codex", "claude"].includes(agent)) test(`${agent} bare`, () => {
+    expect(adapter.command({ ...request, mode: "bare", model: "fixture-model", settings: "{}" })).toMatchSnapshot();
+  });
+}

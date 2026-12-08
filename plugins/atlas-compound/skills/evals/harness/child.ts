@@ -1,11 +1,8 @@
-// The children of a run, each in a process group of its own, their output redacted before it reaches a file.
+// Supervise version probes and the native plugin eval command in their own process groups.
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { closeSync, openSync, readFileSync, writeSync } from "node:fs";
 import { constants as os } from "node:os";
-import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 
 const GONE = 5_000; // milliseconds a group gets to end after SIGTERM, before SIGKILL
-const QUOTA = /\b(?:http\S*\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b/i;
 
 const live = new Set<ChildProcess>();
 const ends = new WeakMap<ChildProcess, Promise<number>>();
@@ -30,7 +27,7 @@ export class Stop {
 }
 
 // Start `argv` in a process group of its own (a new session: its group id is its pid).
-export function startGroup(argv: string[], options: SpawnOptions): ChildProcess {
+function startGroup(argv: string[], options: SpawnOptions): ChildProcess {
   const proc = spawn(argv[0], argv.slice(1), { ...options, detached: true });
   live.add(proc);
   ends.set(proc, new Promise((resolve) => {
@@ -56,7 +53,7 @@ function signal(proc: ChildProcess, sig: NodeJS.Signals | 0): boolean {
 }
 
 // End a process group: SIGTERM, up to GONE for it to go, then SIGKILL; the leader is reaped.
-export async function stopGroup(proc: ChildProcess): Promise<void> {
+async function stopGroup(proc: ChildProcess): Promise<void> {
   if (signal(proc, "SIGTERM")) {
     const until = Date.now() + GONE;
     while (Date.now() < until && signal(proc, 0)) await Bun.sleep(50);
@@ -74,117 +71,4 @@ export async function supervised<T>(argv: string[], options: SpawnOptions, body:
   } finally {
     await stopGroup(proc);
   }
-}
-
-// Turns a child's output into its file's text: `push` takes the next line (with its "\n") and returns
-// what is final now, `end` the rest. With a `.times` file, as many line breaks come back as went in.
-export type Writer = { push(line: string): string; end(): string };
-
-// A child's output written to a file line by line through `writer`; with `times`, each line's arrival time too.
-export class LineSink {
-  readonly #fd: number;
-  readonly #times?: number;
-  readonly #writer: Writer;
-  #held: Buffer[] = [];
-  #last = 0;
-  #waiting: string[] = []; // arrival times of the lines the writer still holds
-  readonly lines: string[] = []; // the lines as they came, for the stream parser
-  readonly offsets: string[] = [];
-
-  constructor(path: string, writer: Writer, times?: string) {
-    this.#fd = openSync(path, "w");
-    this.#times = times ? openSync(times, "w") : undefined;
-    this.#writer = writer;
-  }
-
-  push(chunk: Buffer, offset: number): void {
-    let from = 0;
-    for (let at = chunk.indexOf(10); at >= 0; at = chunk.indexOf(10, from)) {
-      this.#held.push(chunk.subarray(from, at));
-      this.#line(Buffer.concat(this.#held).toString("utf8"), "\n", offset);
-      [this.#held, from] = [[], at + 1];
-    }
-    if (from < chunk.length) this.#held.push(Buffer.from(chunk.subarray(from)));
-    this.#last = offset;
-  }
-
-  // Note something that is no output of the child (a CLI that is not installed).
-  note(text: string): void {
-    this.#emit(this.#writer.push(text));
-  }
-
-  end(): void {
-    if (this.#held.length) this.#line(Buffer.concat(this.#held).toString("utf8"), "", this.#last);
-    this.#emit(this.#writer.end());
-    if (this.#times !== undefined) for (const at of this.#waiting.splice(0)) writeSync(this.#times, `${at}\n`);
-    closeSync(this.#fd);
-    if (this.#times !== undefined) closeSync(this.#times);
-  }
-
-  #line(text: string, end: string, offset: number): void {
-    if (this.#times !== undefined) {
-      const at = offset.toFixed(2);
-      this.lines.push(text);
-      this.offsets.push(at);
-      this.#waiting.push(at);
-    }
-    this.#emit(this.#writer.push(text + end));
-  }
-
-  // Write what the writer gave back, and the arrival time of each line it completes.
-  #emit(out: string): void {
-    if (!out) return;
-    writeSync(this.#fd, out);
-    const breaks = out.split("\n").length - 1;
-    if (this.#times !== undefined) for (const at of this.#waiting.splice(0, breaks)) writeSync(this.#times, `${at}\n`);
-  }
-}
-
-export type Captured = { rc: number; secs: number; status: string; lines: string[]; offsets: string[] };
-
-// Run one child to its end, its time limit or the run's stop, in a group of its own. Its stdout goes
-// to `<base>.jsonl` through `stdout`, arrival times to `<base>.times`, its stderr redacted to
-// `<base>.stderr`. A CLI that is not installed is an error with exit code 127.
-export async function capture(argv: string[], cwd: string, env: Record<string, string>, base: string, timeout: number, stop: Stop, stdout: Writer): Promise<Captured> {
-  const start = performance.now();
-  const seconds = () => (performance.now() - start) / 1000;
-  const out = new LineSink(`${base}.jsonl`, stdout, `${base}.times`);
-  const err = new LineSink(`${base}.stderr`, streamRedactor(false));
-  let rc = -1;
-  let expired = false;
-  const program = Bun.which(argv[0], { PATH: env.PATH ?? process.env.PATH ?? "/bin:/usr/bin" });
-  try {
-    if (!program) {
-      err.note(`${argv[0]}: command not found\n`);
-      rc = 127;
-    } else if (stop.isSet) {
-      expired = true;
-    } else {
-      const proc = startGroup([program, ...argv.slice(1)], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-      const closed = (stream: NodeJS.ReadableStream | null) =>
-        new Promise<void>((resolve) => (stream ? stream.once("close", resolve).once("end", resolve) : resolve()));
-      proc.stdout?.on("data", (chunk: Buffer) => out.push(chunk, seconds()));
-      proc.stderr?.on("data", (chunk: Buffer) => err.push(chunk, seconds()));
-      const [stdoutDone, stderrDone] = [closed(proc.stdout), closed(proc.stderr)];
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const limit = new Promise<"limit">((resolve) => (timer = setTimeout(() => resolve("limit"), timeout * 1000)));
-      const how = await Promise.race([Promise.all([stdoutDone, exited(proc)]).then(() => "done" as const), limit, stop.signal.then(() => "stop" as const)]);
-      clearTimeout(timer);
-      expired = how !== "done";
-      await stopGroup(proc);
-      rc = await exited(proc);
-      // The group is gone; what is still in the pipes is read, for a short while at most.
-      await Promise.race([Promise.all([stdoutDone, stderrDone]), Bun.sleep(2_000)]);
-      proc.stdout?.destroy();
-      proc.stderr?.destroy();
-    }
-  } finally {
-    out.end();
-    err.end();
-  }
-  const secs = Math.round(seconds() * 100) / 100;
-  // Only a failed run can be a quota failure: files and answers may mention rate limits.
-  const quota = !expired && rc !== 0 && [`${base}.stderr`, `${base}.jsonl`].some((path) => QUOTA.test(readFileSync(path, "utf8")));
-  const status = expired ? "timeout" : rc === 0 ? "ok" : quota ? "quota" : "error";
-  return { rc, secs, status, lines: out.lines, offsets: out.offsets };
 }
