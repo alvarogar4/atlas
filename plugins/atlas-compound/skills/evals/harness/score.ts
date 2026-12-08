@@ -13,7 +13,7 @@ import {
   artifact, canonical, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, readManifest, readMeta, trialBase, now, parse, publicId, TERMINAL, writeJson,
   writeJsonl, writeText,
 } from "./agents.ts";
-import { start, waitFor, stopJobs } from "./atlas-agents.ts";
+import { removeJob, start, waitFor, stopJobs } from "./atlas-agents.ts";
 import { Stop } from "./child.ts";
 import { cell, general, med, pct, percent, type Scorer } from "./scorers/common.ts";
 import { get, rank } from "./scorers/index.ts";
@@ -372,10 +372,12 @@ async function judgeVote(judge: string, prompt: string, env: Record<string, stri
     const jobs = join(work, "jobs");
     const { id } = start({ agent: codex ? "codex" : "claude", mode: "bare", prompt, cwd: scratch, jobs,
       env: codex ? { ...env, CODEX_HOME: join(work, "codexhome-judge") } : env, model: codex ? undefined : "sonnet", settings });
-    const job = await waitFor(jobs, id, STOP);
-    if (STOP.isSet) throw new Error("interrupted");
-    if (job.status !== "done") throw new Error(`Judge ${judge} failed`);
-    return JSON.parse(job.result.text);
+    try {
+      const job = await waitFor(jobs, id, STOP);
+      if (STOP.isSet) throw new Error("interrupted");
+      if (job.status !== "done") throw new Error(`Judge ${judge} failed`);
+      return JSON.parse(job.result.text);
+    } finally { await removeJob(jobs, id); }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

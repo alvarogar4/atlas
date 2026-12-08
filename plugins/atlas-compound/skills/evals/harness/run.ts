@@ -15,7 +15,7 @@ import {
   AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, cleanRecord, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
   isObject, isolation, loadJson, loadsSkill, now, readManifest, readMeta, trialBase, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
-import { adapters, BIN, file, start, stopJobs, waitFor } from "./atlas-agents.ts";
+import { adapters, BIN, file, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
@@ -516,16 +516,18 @@ export async function trial(run: Dict, base: string, agent: string, name: string
     const jobs = join(run.work, "jobs");
     const { id } = start({ agent, mode: "full", prompt, cwd, env, jobs, model: run.models[agent] || DEFAULT_MODEL[agent],
       effort: run.efforts?.[agent], pluginDir: version.folder, addDir: run.workspace, settings: run.settings, timeout: run.timeout / 60 });
-    const job = await waitFor(jobs, id, stop);
-    Object.assign(meta, saveTrial(jobs, job, base, agent));
-    record = cleanRecord(job.result?.record ?? adapters[agent].record([], []));
-    meta.model = record.model || run.effective[agent];
-    if (job.status === "cancelled" || job.error?.kind === "stopped") {
-      // Cut by the run's own stop, not by its time limit: this trial has no result.
-      LOG.info(`STOPPED ${basename(base)}`);
-      return [{ ...meta, status: "stopped" }, record];
-    }
-    writeJson(artifact(base, ".record.json"), record);
+    try {
+      const job = await waitFor(jobs, id, stop);
+      Object.assign(meta, saveTrial(jobs, job, base, agent));
+      record = cleanRecord(job.result?.record ?? adapters[agent].record([], []));
+      meta.model = record.model || run.effective[agent];
+      if (job.status === "cancelled" || job.error?.kind === "stopped") {
+        // Cut by the run's own stop, not by its time limit: this trial has no result.
+        LOG.info(`STOPPED ${basename(base)}`);
+        return [{ ...meta, status: "stopped" }, record];
+      }
+      writeJson(artifact(base, ".record.json"), record);
+    } finally { await removeJob(jobs, id); }
     writeJson(artifact(base, ".files.json"), clean(snapshot(cwd, 5000, copied)));
     meta.isolated = isolation(agent, record, run.plugin, version.folder, run.off);
     // Checked before the marker is written: a result stands only with the version it was run on.

@@ -198,11 +198,15 @@ describe("hidden paths", () => {
 test("trial markers preserve exit codes, timeouts and quota evidence from either stream", async () => {
   const work = join(tmp, "job-status");
   const bin = join(work, "bin");
+  const jobs = join(work, "jobs");
   mkdirSync(bin, { recursive: true });
+  mkdirSync(jobs);
+  writeFileSync(join(jobs, "other-job.prompt"), "still running");
   mkdirSync(join(work, "home-none"));
   const fake = join(bin, "claude");
   const setup = { work, versions: new Map([["none", { folder: null }]]), env: { PATH: bin }, models: {}, effective: { claude: "fixture" }, off: [] };
   for (const [status, rc, script] of [
+    ["ok", 0, `echo '{"type":"result","result":"done"}'`],
     ["quota", 3, "echo 'HTTP 402: insufficient credits'; exit 3"], ["quota", 4, "echo 'quota exceeded' >&2; exit 4"],
     ["error", 7, "exit 7"], ["timeout", -15, "exec /bin/sleep 30"], ["error", 127, ""],
   ] as const) {
@@ -211,8 +215,14 @@ test("trial markers preserve exit codes, timeouts and quota evidence from either
     const base = join(work, "case" + rc);
     const [meta] = await run.trial({ ...setup, timeout: 0.3 }, base, "claude", "none", "c1", 1, "/count lamps", new run.Stop());
     expect([meta.status, meta.rc]).toEqual([status, rc]);
+    expect(readdirSync(jobs)).toEqual(["other-job.prompt"]);
     if (rc === 127) expect(readFileSync(base + ".stderr", "utf8")).toBe("claude: command not found\n");
   }
+  const base = join(work, "cannot-save");
+  mkdirSync(base + ".record.json");
+  await expect(run.trial({ ...setup, timeout: 0.3 }, base, "claude", "none", "c1", 1, "fixture", new run.Stop())).rejects.toThrow();
+  expect(existsSync(base + ".stderr")).toBe(true);
+  expect(readdirSync(jobs)).toEqual(["other-job.prompt"]);
 });
 
 // --- a stream as it is kept -------------------------------------------------------------------
@@ -362,7 +372,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/2"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/3"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
@@ -586,12 +596,13 @@ describe("the CLI", () => {
     expect(done.stderr.includes("the copy of the version the trial was handed changed during the trial")).toBe(true);
   }, LONG);
 
-  test("a legacy Antigravity run scores and resumes under agy without repeating a completed trial", async () => {
+  test("a legacy Antigravity run scores under agy and a different harness cannot resume it", async () => {
     const cmd = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--versions", "none", "--reps", "1", "--skip-smoke"];
     const first = cli([...cmd, "--agents", "antigravity"]);
     expect(first.status).toBe(0);
     const out = dirname(first.stderr.match(/^Report: (.+)$/m)![1]);
     const manifest = manifestOf(out);
+    manifest.harness = "atlas-compound-evals/2"; // the version that wrote the old agent name
     manifest.agents = { antigravity: manifest.agents.agy };
     manifest.plan[0][0] = manifest.primary = "antigravity";
     writeJson(join(out, "manifest.json"), manifest);
@@ -610,7 +621,7 @@ describe("the CLI", () => {
     await finish(out, { primary: "antigravity" });
     expect(manifestOf(out)).toMatchObject({ primary: "agy", counts: { ok: 1 }, complete: true });
     const resumed = cli([...cmd, "--resume", manifest.run_id]);
-    expect([resumed.status, starts(resumed.stderr), manifestOf(out).plan]).toEqual([0, 0, [["agy", "none", "n01", 1]]]);
+    expect([resumed.status, starts(resumed.stderr), resumed.stderr.includes("the harness version changed")]).toEqual([1, 0, true]);
     const rows = readFileSync(join(out, "derived/trials.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(rows.map((r) => r.agent)).toEqual(["agy"]);
   }, LONG);

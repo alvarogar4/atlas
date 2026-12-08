@@ -327,7 +327,7 @@ describe("scrub", () => {
 
   test("ordinary text, an issue and an eval summary pass", () => {
     for (const text of [...PASSES, readFileSync(issueMd, "utf8")]) expect({ text, rules: rules(text) }).toEqual({ text, rules: [] });
-    const summary = { run_id: "2030-03-14-090000-private-ab12", harness: "atlas-compound-evals/2", agents: { claude: { cli: "2.1.0", model: "claude-opus-5-5" } },
+    const summary = { run_id: "2030-03-14-090000-private-ab12", harness: "atlas-compound-evals/3", agents: { claude: { cli: "2.1.0", model: "claude-opus-5-5" } },
       totals: { claude: { old: { trials: 2, passed: 2, cost_usd: 0.02, input_tokens: 20, output_tokens: 4 } } }, verdicts: [{ label: "same", flips: ["#1"] }] };
     expect(rules(JSON.stringify(summary, null, 2))).toEqual([]);
   });

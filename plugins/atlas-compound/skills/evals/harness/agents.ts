@@ -21,7 +21,7 @@ export const AGENTS = ["claude", "codex", "grok", "agy"];
 export const SKILLS_ONLY = ["codex", "grok", "agy"];
 export const READ_TOOLS = ["read", "read_file", "view_file"];
 export const DEFAULT_MODEL: Record<string, string> = { claude: "opus" };
-export const HARNESS = "atlas-compound-evals/2";
+export const HARNESS = "atlas-compound-evals/3";
 // The statuses a trial's marker may end with: a marker with any other status is pending, never a result.
 export const TERMINAL = ["ok", "error", "timeout", "quota", "skipped"];
 // No agent gets a telemetry switch: these and every OTEL_* variable are dropped, and Claude's exporters are `none`.

@@ -71,6 +71,19 @@ test("skills: in name order, from the default folder and the ones plugin.json ad
 });
 
 describe("installed copies", () => {
+  test("a plugin cache supplies the newest compatible atlas-agents in the same marketplace", async () => {
+    const market = join(tmp, "cache/dock-market");
+    const harness = join(market, "atlas-compound/1.0.0/skills/evals/harness");
+    const config = join(tmp, "cache-registry");
+    file(config, "plugins/installed_plugins.json", '{"plugins":{}}');
+    for (const [version, api] of [["1.9.0", 1], ["1.10.0", 1], ["2.0.0", 2]] as const) {
+      const tools = join(market, "atlas-agents", version, "skills/agents/tools");
+      file(tools, "agents.mjs", `export const API = ${api};`);
+      file(tools, "backends.mjs", `export const version = "${version}";`);
+    }
+    expect((await loadRuntime(harness, config)).backends.version).toBe("1.10.0");
+  });
+
   test("evals find the runtime in the checkout or by installPath and explain a missing or old API", async () => {
     const harness = join(tmp, "source/plugins/atlas-compound/skills/evals/harness");
     const config = join(tmp, "registry");
