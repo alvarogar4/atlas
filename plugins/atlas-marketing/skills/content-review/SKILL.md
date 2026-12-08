@@ -5,7 +5,7 @@ description: Gates a marketing content draft before it is published, and only ma
 
 # Content review
 
-The check a content draft passes before it is published. The humanizer lints and scans the draft first. An independent reviewer then reads it for facts, legal and trademark risks, channel rules and structure.
+The check a content draft passes before it is published: the humanizer's lint and pattern scan first, then an independent reviewer for facts, legal and trademark risks, channel rules and structure.
 
 **Brain level: project.**
 
@@ -27,21 +27,21 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md` and `{PROJECT_PATH}/marketing/visual-identity.md`. Load them before any work: they win over every default in this plugin (channel templates, CTA patterns, formatting rules). In this skill's files, `{PROJECT_PATH}` is the resolved project root and `{PROJECT}` its name: values you write in, not shell variables.
 
 ## Rules
 
-- The review is mandatory before a draft is published. It is never skipped.
-- A review ends in one of three statuses. BLOCKED must be fixed before publishing. NEEDS REVISION should be fixed, and the user can override it. PASS is ready to publish.
-- A check that could not run is never a PASS. The review names the unchecked part first and its status is NEEDS REVISION at best. If the humanizer's lint could not run at all, the review is BLOCKED, and that BLOCKED is saved to the review file before the review stops, so an older PASS never stays there.
-- The status describes the draft as it is saved after the last fix. A lint report or a reviewer verdict taken before a later edit does not count: a draft edited after the reviewer read it goes back to the reviewer, and so does one edited while the reviewer was reading it. The reviewer and the final lint read a copy of the draft that nobody edits, and PASS needs the copy the last reviewer run read, the copy the last lint read and the saved draft to have the same hash. The review file records the draft's path and SHA-256 next to the status, so a PASS covers that one file as saved and nothing else.
-- A blocking lint hit always blocks, including an em dash the humanizer's locale file allows and the user kept: the review file names that em dash as kept by the user, so the user can publish knowingly.
+- **The review is mandatory before a draft is published.** Never skip it.
+- A review ends in one of three statuses: BLOCKED must be fixed before publishing; NEEDS REVISION should be fixed, and the user can override it; PASS is ready to publish.
+- A check that could not run is never a PASS: the review names the unchecked part first and is NEEDS REVISION at best. If the humanizer's lint could not run at all, the review is BLOCKED, and that status is saved to the review file before the review stops, so an older PASS never stays there.
+- The status describes the draft as saved after the last fix. A lint report or a reviewer verdict from before a later edit does not count: a draft edited after the reviewer read it, or while it was reading, goes back to the reviewer. The reviewer and the final lint read copies nobody edits, and PASS needs the copy the last reviewer run read, the copy the last lint read and the saved draft to have the same hash. The review file records the draft's path and SHA-256 next to the status, so a PASS covers that one file as saved and nothing else.
+- A blocking lint hit always blocks, also an em dash the humanizer's locale file allows and the user kept: the review file names it as kept by the user, so the user can publish knowingly.
 - Only an independent reviewer can give PASS: the `content_reviewer` agent, or a fresh subagent given its file.
-- The humanizer runs twice: while the draft is written, and again here. The reviewer agent alone does not check AI patterns. The linter finds the mechanical ones, and the reviewer needs the humanizer's reference folder to see the rest.
+- The humanizer runs twice: while the draft is written, and again here. The reviewer alone does not check AI patterns: the linter finds the mechanical ones, and the reviewer needs the humanizer's reference folder to see the rest.
 
 ## Agents
 
-`atlas-marketing:content_reviewer` is the independent reviewer that step 5 of `workflows/review.md` starts. Its definition is `agents/content_reviewer.md`; where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed, and returns the review as text. It never writes a file: this skill applies the fixes and saves the review.
+`atlas-marketing:content_reviewer` (`agents/content_reviewer.md`) is the independent reviewer that step 5 of `workflows/review.md` starts. Where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed, returns the review as text and never writes a file: this skill applies the fixes and saves the review.
 
 ## Works with
 

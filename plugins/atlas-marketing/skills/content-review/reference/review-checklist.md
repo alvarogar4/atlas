@@ -1,6 +1,6 @@
 # Content review checklist
 
-The reviewer's checks, their severities and the report it returns. The `atlas-marketing:content_reviewer` agent works through this file on the inputs its caller passes. Work through every section in order, on the whole draft. Each finding carries its line number and the exact text.
+The checks of the `atlas-marketing:content_reviewer` agent, their severities and the report it returns. Work through every check in order, on the whole draft, with the inputs your caller passed. Each finding carries its line number and the exact text.
 
 ## Checks
 
@@ -30,19 +30,11 @@ Verify the draft respects every constraint, angle, terminology choice and framin
 
 **Process:**
 
-1. Extract every factual claim (statistics, dates, quotes, company info) with its line number.
+1. Extract every factual claim with its line number: statistics and percentages ("40% faster", "10x improvement"), historical facts and dates, technical specifications, company information (founding date, employee count) and quotes attributed to people.
 2. Source cited: fetch the source and verify that the claim matches it exactly. Note any discrepancy.
 3. No source: check the Research file first, then search the web for the exact claim. If you verify it, note the source you found.
 4. Unverifiable: WARNING (needs a source), or BLOCKER when the claim is critical to the piece.
 5. Log every claim in the Factual verification log of the report. Every factual challenge cites its evidence: the source, what it says, and where the claim differs.
-
-**Common claims to verify:**
-
-- Statistics and percentages ("40% faster", "10x improvement")
-- Historical facts and dates
-- Technical specifications
-- Company information (founding date, employee count)
-- Quotes attributed to people
 
 ### 3. Legal risks and trademarks
 
