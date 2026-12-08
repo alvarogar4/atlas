@@ -9,7 +9,7 @@
 
 1. **Get the month.** A month the user names wins ("last month", "November"). Only when they name none is it the current one: `date '+%Y-%m'`. Work out its last day and the day before its first day (the last day of the previous month); every step below uses that calendar month.
 
-2. **Gather the month with the `digest` agent** (named step, always, before the questions). It keeps the month's weekly reviews, the dailies it opens for a missing or thin week and the list of changed files out of this conversation. The month, its first day and its last day are the ones from step 1. List the project roots and check each one's `AGENTS.md` or `STRUCTURE.md` for an external knowledge source, as `workflows/periods.md` → Project roots says (no results find: the weekly reviews hold the content numbers). List the weeks that have a day in the month (the week of its first day and of each Monday in it, worked out as `workflows/periods.md` → The week does) and, for each, its weekly review or "missing". Then:
+2. **Gather the month with the `digest` agent** (named step, always, before the questions). It keeps the month's weekly reviews, the dailies it opens for a missing or thin week and the list of changed files out of this conversation. List the project roots and check each one's `AGENTS.md` or `STRUCTURE.md` for an external knowledge source, as `workflows/periods.md` → Project roots says (no results find: the weekly reviews hold the content numbers). List the weeks that have a day in the month (the week of its first day and of each Monday in it, worked out as `workflows/periods.md` → The week does) and, for each, its weekly review or "missing". Then:
 
 ```
 subagent_type: atlas-core:digest

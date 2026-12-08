@@ -1,5 +1,5 @@
 # Workflow: Plan the day
-**Purpose**: Start the day with a plan the user agreed, built from everything that is open, so nothing stays as "I'll remember". The plan fits the hours the user has that day. Deep work gets protected blocks, light work goes into pomodoros, and every open item leaves the session with a time, a new date or an explicit drop.
+**Purpose**: Start the day with an agreed plan built from everything open, so nothing stays as "I'll remember". Deep work gets protected blocks, light work goes into pomodoros, and every open item leaves the session with a time, a new date or an explicit drop.
 
 **Setup**: run **Brain** from SKILL.md.
 
@@ -7,11 +7,11 @@
 
 ## Rules for the whole session
 
-- **The user's rules win.** Read their planning rules before you plan: wherever their setup keeps them (a rules or operating-system note in the brain, agent memory, the adopted recommendations and the Next Week Focus of the last weekly review). Every default below gives way to them.
-- **Don't ask what you can check.** Before you put a question to the user, look for the answer in the sources of step 2 and in the brain (results files, call notes, review files, git log). Ask only what none of them answers.
-- **Read before every write.** The user moves things around during the day. Before any change to their calendar, time-block or to-do tool (a new entry, a move, a tick, a new to-do), read the affected day again in the same turn, calendar events included, and build the change on that read, never on an earlier one. If the read shows something new in the slot you are about to fill (a meeting, a block the user placed), do not write that change: show the conflict and ask.
-- **Their edits are literal.** When the user changes the plan, apply their order and their times to the block or item they named, and to nothing else. Don't re-slot, merge or improve what they placed. If an edit leaves a block without a slot, ask; never move it on your own. "Drop X" removes X from the plan; it cancels the underlying to-do only when the user says so.
-- **Planning is not doing.** The session plans the work and never does it: work the user asks for during the day goes to a subagent or to another session, as **The driver stays free** in SKILL.md says. No background job starts unless the user asks.
+- **The user's rules win.** Read their planning rules before you plan, wherever their setup keeps them (a rules or operating-system note in the brain, agent memory, the adopted recommendations and the Next Week Focus of the last weekly review). Every default below gives way to them.
+- **Don't ask what you can check.** Before asking, look for the answer in the sources of step 2 and in the brain (results files, call notes, review files, git log). Ask only what none of them answers.
+- **Read before every write.** Before any change to their calendar, time-block or to-do tool (a new entry, a move, a tick, a new to-do), read the affected day again in the same turn, calendar events included, and build the change on that read, never an earlier one. If it shows something new in the slot you are about to fill (a meeting, a block the user placed), don't write that change: show the conflict and ask.
+- **Their edits are literal.** Apply the user's order and times to the block or item they named, and to nothing else: don't re-slot, merge or improve what they placed. If an edit leaves a block without a slot, ask; never move it on your own. "Drop X" removes X from the plan; it cancels the underlying to-do only when the user says so.
+- **Planning is not doing.** The session plans the work and never does it: work the user asks for goes to a subagent or another session (SKILL.md → **The driver stays free**). No background job starts unless the user asks.
 - **Every task has a goal**, agreed with the user (SKILL.md → **Every task has a goal**).
 
 ## Process
@@ -24,11 +24,11 @@ Run `date` for the local time and time zone. The **planned day** is today, or to
 ### 2. Gather what is open
 Read on your own, read-only, every source you can reach:
 
-- **Calendar and time blocks**: every calendar of the user's for the planned day, including the ones that hold meals or personal routines, and the blocks already in their time-block system for that day, so nothing new lands on them.
+- **Calendar and time blocks**: every calendar of the user's for the planned day, those holding meals or personal routines included, and the blocks already in their time-block system for that day, so nothing new lands on them.
 - **To-dos**, where rule 8 of **Brain** keeps them: every open item due on the planned day or earlier, one by one, then the ones due in the next 7 days, and any open item with no date.
-- **The day before**: its review file (Open, Tomorrow and "Read on the day") and its blocks in the user's time-block system. List the unfinished ones. Check each against the to-dos before you carry it forward: an item already done or already dated there is not open again.
+- **The day before**: its review file (Open, Tomorrow and "Read on the day") and its blocks in the user's time-block system. List the unfinished ones and check each against the to-dos before carrying it forward: an item already done or dated there is not open again.
 - **The planned day's file**, if it exists: a plan made earlier, blocks already closed, notes. A replan keeps them.
-- **Mail and chat** (whatever the user has connected): messages since the last check (the day before's plan, or the last 24 hours when there is none) that ask the user something, threads waiting on their answer, deadlines or meetings mentioned. Read only, and only with operations that leave a message unread: never send, reply, archive or mark anything as read. If no tool reaches them, or reading would mark messages as read, say so at the top of the brief and ask the user to paste anything that came in, or to say "nothing".
+- **Mail and chat** (whatever the user has connected): messages since the last check (the day before's plan, or the last 24 hours when there is none) that ask the user something, threads waiting on their answer, deadlines or meetings mentioned. Read only, with operations that leave messages unread: never send, reply, archive or mark anything as read. If no tool reaches them, or reading would mark messages as read, say so at the top of the brief and ask the user to paste anything that came in, or to say "nothing".
 - **Alerts and monitoring**: whatever alert or monitoring sources the user has (a server's alert feed, a scheduled job's failure alerts, an uptime monitor), with the alerts still firing, whenever they started, and the entries since the last check (the day before's plan, or the last 24 hours when there is none). Merge entries about the same incident into one, group them by source or tag, skip test entries, and flag the urgent ones (still firing, or something down that work depends on). Read only: never acknowledge, resolve, mute or mark an alert as seen unless the user asks.
 - **Open work**: what an open item depends on (a pull request waiting for the user's review or with failing checks, an issue assigned to them, results of background jobs or agent runs that came in overnight).
 - **Accounts.** If the `atlas-customers:customer-success` skill is available and the user owns client accounts, load it and run its Account review → Daily for its read only: the to-dos it would create are proposals for the brief, created in step 5 once agreed. Promises made to a client (in call notes, account docs or threads) count as open items with their date. A client call on the planned day gets a prep slot before it (the `atlas-customers:calls` skill, Prep) and a slot for notes and follow-up after it.
@@ -36,9 +36,9 @@ Read on your own, read-only, every source you can reach:
 Keep a short list of the sources you checked and the ones you could not reach. The brief names both.
 
 ### 3. Brief the user and ask
-Merge everything into one list of open items, without duplicates across sources. For each: what it is, its goal (the one it already has, or your proposal), where it came from, its deadline, who waits on it, an estimate, and whether it is **deep work** (needs focus and judgment: design, writing, hard code, analysis) or **light work** (replies, small fixes, admin, reviews). Flag what is overdue, a promise to a client due on the planned day, an item that has already moved twice or more, and an item whose outside dependency (data, an OK, access) is not in hand yet.
+Merge everything into one list of open items, deduplicated across sources. For each: what it is, its goal (the one it already has, or your proposal), where it came from, its deadline, who waits on it, an estimate, and whether it is **deep work** (needs focus and judgment: design, writing, hard code, analysis) or **light work** (replies, small fixes, admin, reviews). Flag what is overdue, a promise to a client due on the planned day, an item that has already moved twice or more, and an item whose outside dependency (data, an OK, access) is not in hand yet.
 
-Then send one message. Its questions come together, numbered, even where the skill otherwise asks one question at a time:
+Then send one message, its questions together and numbered, even where the skill otherwise asks one at a time:
 
 - **The brief**: fixed points of the day (meetings, meals, blocks already placed), each item due on the planned day or earlier with your proposal for it (a block, a new date, or drop), what came in by mail and chat, the alerts by source with the unresolved urgent ones first, the flags, and the sources you checked or could not reach.
 - **Questions**, short and numbered, only what the sources can't answer: first the active hours if the request did not give them (no schedule before the answer), then commitments that are not in the calendar, the top priority if it is not obvious, estimates for unclear items, and what came in through any source you could not reach.
@@ -49,15 +49,15 @@ Then send one message. Its questions come together, numbered, even where the ski
 ### 4. Build the schedule
 Without rules from the user, these defaults:
 
-- **Fill the active hours.** Plan the whole span instead of leaving idle buffer, and mark the one block that moves first if something urgent comes in: if it comes, that block moves; if it doesn't, the day runs as planned. Leave a gap open only when the user asks for one. Time outside the active hours is free, and a slot the user clears stays free.
+- **Fill the active hours.** Plan the whole span, no idle buffer, and mark the one block that moves first if something urgent comes in; otherwise the day runs as planned. Leave a gap open only when the user asks for one. Time outside the active hours is free, and a slot the user clears stays free.
 - **Deep work**: one or two blocks of 60 to 120 minutes for the most important, judgment-heavy items, in the user's best focus hours (the morning, unless they say otherwise). No meetings, mail or chat inside a block. If background work (agent runs, long jobs) helps, plan its start right before the block, so it runs while the user thinks.
 - **Light work in pomodoros**: 25 minutes of work and a 5-minute break count as one pomodoro, a 30-minute unit, with a longer break after four. Batch light work by context: one round for replies, one for small fixes, one for admin. Use the user's own unit if they have one.
 - **Fixed points stay fixed.** Meetings, meals and personal routines are calendar events, not tasks, and nothing is planned over them. Blocks the user placed, or keeps as fixed every day, stay where they are: when the day is too full, trim or move the blocks with no deadline first.
 - **Estimates.** Size each block by how the work is done today (with agents running in parallel, where the user works that way), not by old manual estimates. When the user names a fallback ("30, but it may need 60"), plan the fallback.
 - **Dependencies first.** A block that depends on someone else (data, a sign-off, access) is planned only once that is in hand; otherwise plan a short block to get it first.
-- **Quarter-hour starts.** Every block starts and ends on :00, :15, :30 or :45. Round to the nearest quarter rather than fitting blocks to the minute; a few minutes of overlap with the next block is fine.
+- **Quarter-hour starts.** Every block starts and ends on :00, :15, :30 or :45. Round to the nearest quarter, not to the minute; a few minutes of overlap with the next block is fine.
 - **Every block** has a type (deep or light), a target in pomodoros (one per 30 planned minutes), and a goal: the outcome that marks it done (what gets sent, decided or merged). The block's goal and its to-do's goal are the same one.
-- **Every item due on the planned day or earlier** ends with a block, a new date, or the user's explicit drop. Nothing stays undated.
+- **Every item due on the planned day or earlier** ends with a block, a new date, or the user's explicit drop.
 
 Show, in one message:
 
@@ -66,7 +66,7 @@ Show, in one message:
 - the calendar or time-block entries you will create, move or remove;
 - the planning session's own block: its day (the day the session runs, which is today when you plan tomorrow), its span (from the user's first planning message to the time of this message, rounded to the quarter hour) and where it goes (the user's tools and that day's file).
 
-**Stop and wait**: the user agrees or edits it. Edits the user gives as explicit changes ("move X to 16:00") can be written right away, after a fresh read; the rest waits for their OK.
+**Stop and wait**: the user agrees or edits it. Explicit edits ("move X to 16:00") can be written right away, after a fresh read; the rest waits for their OK.
 
 ### 5. Write the agreed plan
 1. **Their calendar or time-block system**, when a tool can reach it: read the planned day again, then create one entry per new block with its time (with the UTC offset), type, target and goal, and apply the moves and removals you listed. Before creating an entry, check the read for one this session already created for the same block (same title and time, after a retry or a partial failure): update it rather than adding a second. Change only what the agreed plan created or moved. If a write fails partway, say which changes went through and which did not before you try again.
@@ -78,7 +78,7 @@ Show, in one message:
 After writing, the user's tools and the day's file show the same day. With no calendar or time-block tool, the day's file is the schedule: say so once and keep going.
 
 ### 6. During the day
-Keep the user's tools and the day's file in sync after every change. Before each update to the day's blocks (a new block, a move, a block done, a clash you are about to raise), read the day's calendar events again in the same turn, when a tool can reach them: their start and end times are the truth. The day's file is your own copy, and a query to a task or time-block tool can lag behind edits the user makes in the calendar. Copy the calendar's times into the day's file, place new blocks around them, and raise a clash only when that read still shows it.
+Keep the user's tools and the day's file in sync after every change. Before each update to the day's blocks (a new block, a move, a block done, a clash you are about to raise), read the day's calendar events again in the same turn, when a tool can reach them: their start and end times are the truth, not the day's file (your own copy) or a task or time-block tool query (it can lag behind the user's calendar edits). Copy the calendar's times into the day's file, place new blocks around them, and raise a clash only when that read still shows it.
 
 - **"Starting X"**: reply with that block's goal, the context it needs, and when it ends. If the block has no agreed goal, propose one first.
 - **A new task or to-do comes in**: propose its goal and date with it, and save it once the user agrees. If the user wants it done now, hand it off as **The driver stays free** in SKILL.md says.

@@ -5,9 +5,9 @@ description: Plans the user's day and runs their periodic reviews. Reads the cal
 
 # Driver
 
-The user's day and periods: the morning plan, the daily wrap-up, the weekly review and the monthly review. The plan opens the day's file and the wrap-up closes it, together with the user; the weekly and monthly reviews are built from the reviews below them.
+The morning plan, the daily wrap-up, and the weekly and monthly reviews. The plan opens the day's file and the wrap-up closes it, with the user; the weekly and monthly reviews build on the reviews below them.
 
-**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there. The text of the feedback, the agent mistakes and the learnings is personal too: it goes only into the user's own brain (with no brain configured, it stays in chat), never into project notes, and a learning links to its source, never a shared note to a learning.
+**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there. Feedback, agent mistakes and learnings are personal too: they go only into the user's own brain (with no brain configured, they stay in chat), never into project notes, and a learning links to its source, never a shared note to a learning.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
 ## Brain
@@ -28,13 +28,13 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Every task has a goal
 
-Every block and every to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Align it with the user when the task is planned (the day plan) or when it is created (during the day, in a review, from a call): propose the goal with the task, and save the task once the user confirms or changes it. The goal goes into the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only into the day's file. A task or to-do that arrives without a goal gets one proposed before it is saved.
+Every block and every to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Agree it with the user when the task is planned (the day plan) or created (during the day, in a review, from a call): propose the goal with the task, also when the task arrives without one, and save the task once the user confirms or changes it. The goal goes into the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only into the day's file.
 
 ## The driver stays free
 
-A session running this skill is the user's driver for the day: it plans, keeps the day's file and the user's tools in sync, and runs the reviews. It stays ready to answer, so it never does a task's work itself (code, writing, research, analysis, a message to send). When a request for that kind of work comes in:
+A session running this skill is the user's driver for the day: it plans, keeps the day's file and the user's tools in sync, runs the reviews, and stays ready to answer. It never does a task's work itself (code, writing, research, analysis, a message to send). When such a request comes in:
 
-- **The user expects the driver to get it done**: hand it to a subagent that runs in the background, and stay free for the user. The subagent's brief holds the task, its agreed goal, the context and files it needs, what it may change, and what to return. Nothing outward-facing (a message, a merge, a publish) goes out from a subagent without the user's OK. When it reports back, give the user the result and update the block or the to-do.
+- **The user expects the driver to get it done**: hand it to a background subagent and stay free for the user. The subagent's brief holds the task, its agreed goal, the context and files it needs, what it may change, and what to return. Nothing outward-facing (a message, a merge, a publish) goes out from a subagent without the user's OK. When it reports back, give the user the result and update the block or the to-do.
 - **The user works on it in another session they opened**: find that session (with your harness's tool for listing and messaging sessions, matched by its name, folder or task) and send it a brief: the task, its goal, the context, and where it is tracked. End the brief with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." If you can't find or reach the session, ask the user which one it is, or give them the brief to paste.
 - **Not clear which**: ask in one line.
 
