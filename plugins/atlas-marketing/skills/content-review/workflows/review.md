@@ -9,7 +9,7 @@ Run **Setup** from SKILL.md. When the user names or attaches the draft, collect 
 
 - the draft's frontmatter `project` field;
 - the project folder that holds the draft (`{BRAIN_PATH}/projects/<name>/` or an `ATLAS_PATH_<NAME>` folder);
-- the content folder it belongs to, found as the first bullet of step 2 says (the folder that holds a `3_draft-{channel}.md`, or the folder of a `0_context.md` or `1_research.md` that its `related` lists): the project folder that holds it, and the `project` field of its `0_context.md` or `2_plan.md`.
+- its content folder, found by the first two lookups of step 2 (the folder that holds it, or the one its `related` leads to): the project folder that holds it, and the `project` field of its `0_context.md` or `2_plan.md`.
 
 Then:
 
@@ -21,18 +21,18 @@ Then:
 
 ### 1. Determine channel and topic
 
-Take the topic and the channel from the request. The Topic determination pattern is in the `content` skill's SKILL.md (`../content/SKILL.md`).
+Take the topic and the channel from the request (`../content/SKILL.md` → Topic determination).
 
 ### 2. Resolve the draft, once
 
 Every later step uses this one absolute `{DRAFT_PATH}`: the read, the lint, the reviewer's input, the edits and the report.
 
 - **The user named or attached a file.** It is `{DRAFT_PATH}`: do not look for another draft of the same topic. Its content folder, `{CONTENT_FOLDER}` for the rest of this review, is the folder that holds it, when it is a `3_draft-{channel}.md` inside a content folder; otherwise the folder of a `0_context.md` or `1_research.md` that its frontmatter `related` lists (wikilink paths start at the brain root, or at the current folder when there is no brain), or, when the review has a project, the content folder whose `2_plan.md` records this file under `drafts:` (`grep -rlF --include=2_plan.md -e "{DRAFT_PATH}" "{CONTENT_DIR}"`). Take the channel from that record, from the draft's `channel` field or from the request. Only when none of these finds a folder, follow **Standalone draft** below.
-- **Otherwise** resolve `{CONTENT_DIR}`, `{CONTENT_FOLDER}` and `{DRAFT_PATH}` as Content folder discovery says in the `content` skill's SKILL.md (`../content/SKILL.md`): the draft is the path `2_plan.md` records for the channel under `drafts:`, otherwise `{CONTENT_FOLDER}/3_draft-{channel}.md`. When several folders match the topic, ask which one.
+- **Otherwise** read `../content/SKILL.md` → Content folder discovery and resolve `{CONTENT_DIR}`, `{CONTENT_FOLDER}` and `{DRAFT_PATH}` as it says: the plan's `drafts:` record for the channel comes before `3_draft-{channel}.md`.
 
 If `test -f "{DRAFT_PATH}"` fails: "I don't see a draft for this channel yet. Want to write it?"
 
-`{REVIEW_PATH}` is `{CONTENT_FOLDER}/4_review-{channel}.md` whenever the draft has a content folder, wherever the draft itself sits, or `{name}-review.md` next to a standalone draft.
+`{REVIEW_PATH}` is `{CONTENT_FOLDER}/4_review-{channel}.md` whenever the draft has a content folder, wherever the draft itself sits, or `{name}-review.md` next to a standalone draft, where `{name}` is the draft's file name without its extension.
 
 ### 3. Read context, draft and research into context
 
@@ -121,64 +121,21 @@ Use the Review output format below, with the corrections log at its end. A revie
 
 ### 9. Present the results
 
-**Checkpoint: stop and wait.** Present the review results.
+**Checkpoint: stop and wait.** Open with the status line, `Review: {PASS | NEEDS REVISION | BLOCKED}`, then:
 
-**If BLOCKED:**
+- **BLOCKED**: how many issues were found and fixed, and each blocker that remains as `[Line X]: {issue} → Fix: {recommendation}`. Next: the user edits the draft manually, then the review runs again.
+- **NEEDS REVISION**: each warning that remains as `[Line X]: {issue}`, and the two options: fix and re-review, or override and proceed. **Stop and wait.**
+- **PASS**: the content is ready for publication, with the number of suggestions left for consideration (optional). Then what the user can do now: copy the content from `{DRAFT_PATH}` to the publishing platform; create the images (SKILL.md → Works with); after publishing, you can help track the performance results.
 
-```
-Review: BLOCKED
-
-{n} issues found and fixed, but {n} blockers remain:
-1. [Line X]: {issue} → Fix: {recommendation}
-
-Next: Edit draft manually, then re-run review.
-```
-
-**If NEEDS REVISION:**
-
-```
-Review: NEEDS REVISION
-
-{n} warnings remain:
-1. [Line X]: {issue}
-
-Options:
-1. Fix and re-review
-2. Override and proceed
-```
-
-**Stop and wait.**
-
-**If PASS:**
-
-```
-Review: PASS
-
-Content is ready for publication!
-{n} suggestions for consideration (optional).
-```
-
-After a PASS, also show:
-
-```
-Content is ready! You can now:
-- Copy the content from `{DRAFT_PATH}` to your publishing platform
-- Create the images with `atlas-media` if it is installed; otherwise write an image brief (`../content/reference/writing.md` → Visual assets).
-
-When the channel needs an image and `resources/` holds only a prompt or a brief, the image is **pending**, never "fixed": the report says "Image: pending ({path})" and the output above lists it as the step left before publishing.
-
-After publishing, I can help track performance results.
-```
+When the channel needs an image and `resources/` holds only a prompt or a brief, the image is **pending**, never "fixed": the report says "Image: pending ({path})", and what the user can do now lists it as the step left before publishing.
 
 ## Standalone draft
 
 A draft is standalone when step 2 finds no content folder for it: a file the user wrote somewhere else, an export with no link back to its content folder, a page in another repository. The process above applies, with these differences:
 
-- Take the channel from the user or from the draft's frontmatter. If neither says, ask once.
-- Review the file you were given. Never look for a pipeline draft of the same topic to use in its place.
-- Context and research are optional. With no content folder, skip their two `cat` lines in step 3 and pass `Context:` and `Research:` as 'none' in step 5.
-- `{REVIEW_PATH}` is `{name}-review.md` next to the draft, where `{name}` is the draft's file name without its extension.
-- When that folder is outside the project, say where the review will be saved and ask once before writing it: this is the write check of **Project**. The draft itself is the path the user gave, so the fixes go into it without another question.
+- If neither the user nor the draft's frontmatter gives the channel, ask once.
+- Context and research are optional: with no content folder, skip their two `cat` lines in step 3 and pass `Context:` and `Research:` as 'none' in step 5.
+- When the draft's folder is outside the project, say where the review will be saved and ask once before writing it: this is the write check of **Project**. The draft itself is the path the user gave, so the fixes go into it without another question.
 - The corrections log goes into that review file, as for any draft.
 
 ## Review output format

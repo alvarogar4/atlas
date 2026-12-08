@@ -10,15 +10,7 @@ Verify the draft respects every constraint, angle, terminology choice and framin
 
 ### 1. Typos and grammar
 
-**Check for:**
-
-- Spelling errors
-- Grammar mistakes
-- Inconsistent capitalization (headers, proper nouns)
-- Broken markdown formatting (unclosed tags, bad links). Obsidian callouts (`> [!type]`) are intentional: check that the callout type fits its content, never flag the syntax itself
-- Placeholder text ({TODO}, [REPLACE], TBD, etc.)
-- Repeated words/phrases ("the the", "and and")
-- Missing punctuation at end of sentences
+Check for spelling errors, grammar mistakes, inconsistent capitalization (headers, proper nouns), repeated words or phrases ("the the", "and and"), missing punctuation at the end of sentences, placeholder text ({TODO}, [REPLACE], TBD, etc.) and broken Markdown formatting (unclosed tags, bad links). Obsidian callouts (`> [!type]`) are intentional: check that the callout type fits its content, never flag the syntax itself.
 
 **Severity:**
 
@@ -77,19 +69,12 @@ Assess how the piece closes against the channel guidelines and the brand voice: 
 
 ### 7. SEO (blog only)
 
-**Checklist:**
+Verify the draft on these points against the **Blog quality checklist** of the Channel guidelines file and the rule the guidelines give for each: the target keyword's placement, the meta description, the heading levels, the internal links, the external links, links to competitors (Never link to competitors) and image alt text. For this review:
 
-- [ ] Target keyword (from the frontmatter) in title
-- [ ] Target keyword in first 100 words
-- [ ] Target keyword in at least one H2
-- [ ] Meta description present (150-160 chars)
-- [ ] Meta description includes keyword
-- [ ] Headers properly structured (H1 > H2 > H3, no skipping)
-- [ ] Internal links to related content, all public on the release day (give the count)
-- [ ] External links to authoritative sources (give the count)
-- [ ] No links to competitor domains or their subdomains, `nofollow` or not (the channel guidelines → Never link to competitors). The domains are in each profile's `domains` field in the `competitors/` folder under the Project root
-- [ ] Images have alt text (if applicable)
-- [ ] The image the channel requires exists as a file; a prompt or brief alone is reported as pending, not as fixed
+- The target keyword is the one in the draft's frontmatter.
+- Give the counts of internal and external links.
+- The competitor domains are in each profile's `domains` field in the `competitors/` folder under the Project root.
+- The image the channel requires exists as a file; a prompt or brief alone is reported as pending, not as fixed.
 
 **Severity:**
 
@@ -97,26 +82,7 @@ Assess how the piece closes against the channel guidelines and the brand voice: 
 
 ### 8. GEO compliance (blog only, blocking)
 
-Read the GEO section of the Channel guidelines file and verify against its checklist, item by item. This is a systematic pass, not a spot check.
-
-**Checklist:**
-
-- [ ] Answer capsule present, 40-80 words, positioned before the table of contents (if any)
-- [ ] No hand-written table of contents when the site already generates one
-- [ ] Capsule is self-contained and survives extraction (names its subject, no unresolved "it" or "this")
-- [ ] Capsule answers the core question rather than teasing it
-- [ ] Capsule contains at least one concrete number, date, version, or named entity
-- [ ] Every H2 section opens by answering that section's question
-- [ ] Lead forms vary (no two consecutive sections use the same form or length)
-- [ ] No `TL;DR:` labels on individual sections
-- [ ] No section opener depends on a pronoun from the previous section
-- [ ] FAQ present with 4-8 questions, each answered in 40-60 self-contained words
-- [ ] FAQ questions are real, not invented to fill the section
-- [ ] FAQ does not repeat answers already given verbatim in the body
-- [ ] `Article`/`BlogPosting` and `FAQPage` JSON-LD specified with `dateModified`
-- [ ] `FAQPage` markup mirrors only questions visible on the page
-- [ ] Statistics and quotes carry inline sources
-- [ ] Comparison content: table has no empty cells, competitor strengths section present
+Read the GEO section of the Channel guidelines file and verify the draft against the **GEO** list of its Blog quality checklist, item by item, each with the rule that section gives for it. This is a systematic pass, not a spot check.
 
 **Severity:**
 
@@ -126,22 +92,13 @@ Read the GEO section of the Channel guidelines file and verify against its check
 
 ### 9. Flow and structure
 
-**Check for:**
+List every concept, problem or promise each section introduces, and verify that each is resolved, addressed or intentionally left open by the end: a question posed gets an answer, a claim set up gets its evidence, a problem listed gets its solution in a corresponding section. Flag any structural gap where the reader would be left wondering "what happened to X?". Also check for:
 
-- Ideas introduced in one section that are never resolved or addressed in a later section (orphaned concepts)
-- Problems listed in one section that aren't matched by solutions in a corresponding section
+- Sections that do not build on each other logically (setup → development → resolution)
 - Non-linear jumps between unrelated ideas without transitions
-- Sections that don't build on each other logically
 - Repetitive back-and-forth between the same ideas
 - Examples stacked with no stated idea, so the reader has nothing to take away. Opinion, lessons-learned and founder-journey pieces state their 2 or 3 ideas plainly, and each example follows its idea as one short line of proof
 - Technical terms replaced by simplified analogies an expert would object to, or terms left unexplained by their sentence. A technical piece uses the correct terms, makes each one clear from the sentence it is in, and gets its readability from short sentences and concrete numbers
-
-**Process:**
-
-1. List all concepts, problems, or promises introduced in each section
-2. Verify each is resolved, addressed, or intentionally left open by the end (a question posed gets an answer, a claim set up gets its evidence)
-3. Check that sections follow a logical progression (setup → development → resolution)
-4. Flag any structural gaps where the reader would be left wondering "what happened to X?"
 
 **Severity:**
 
@@ -155,25 +112,9 @@ Read the files in the Humanizer reference folder: `phrases.md`, `structures.md` 
 
 ## Severity definitions
 
-**BLOCKER**: the content cannot be published.
-
-- Legal liability risk
-- Factual errors that damage credibility
-- Critical typos (wrong numbers, names, dates, company names)
-- A violation of a blocking check (context, trademarks, channel, GEO)
-
-**WARNING**: the content should be fixed.
-
-- Minor inaccuracies that don't affect core message
-- Style inconsistencies
-- Non-critical typos in body text
-
-**SUGGESTION**: optional improvements.
-
-- Better word choices
-- Structural improvements
-- Enhanced clarity
-- SEO optimizations
+- **BLOCKER**: the content cannot be published. Legal liability risk, factual errors that damage credibility, critical typos (wrong numbers, names, dates, company names), a violation of a blocking check (context, trademarks, channel, GEO).
+- **WARNING**: the content should be fixed. Minor inaccuracies that don't affect the core message, style inconsistencies, non-critical typos in body text.
+- **SUGGESTION**: optional improvements. Better word choices, structural improvements, enhanced clarity, SEO optimizations.
 
 ## Status
 

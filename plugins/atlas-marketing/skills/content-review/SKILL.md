@@ -5,7 +5,7 @@ description: Gates a marketing content draft before it is published, and only ma
 
 # Content review
 
-The check a content draft passes before it is published: the humanizer's lint and pattern scan first, then an independent reviewer for facts, legal and trademark risks, channel rules and structure.
+The check a content draft passes before it is published.
 
 **Brain level: project.**
 
