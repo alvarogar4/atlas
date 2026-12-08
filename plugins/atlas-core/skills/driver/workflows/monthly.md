@@ -1,5 +1,5 @@
 # Workflow: Monthly review
-**Purpose**: Reflect on month, assess progress, set direction.
+**Purpose**: Reflect on the month, assess progress, set direction.
 
 **Setup**: run **Brain** from SKILL.md.
 
@@ -7,9 +7,13 @@
 
 ## Process
 
-1. **Get the month.** A month the user names wins ("last month", "November"). Only when they name none is it the current one: `date '+%Y-%m'`. Work out its last day and the day before its first day (the last day of the previous month); every step below uses that calendar month.
+1. **Get the month.** A month the user names wins ("last month", "November"); otherwise the current one: `date '+%Y-%m'`. Work out its last day and the day before its first; every step uses that calendar month.
 
-2. **Gather the month with the `digest` agent** (named step, always, before the questions). It keeps the month's weekly reviews, the dailies it opens for a missing or thin week and the list of changed files out of this conversation. The month, its first day and its last day are the ones from step 1. List the project roots and check each one's `AGENTS.md` or `STRUCTURE.md` for an external knowledge source, as `workflows/periods.md` → Project roots says (no results find: the weekly reviews hold the content numbers). List the weeks that have a day in the month (the week of its first day and of each Monday in it, worked out as `workflows/periods.md` → The week does) and, for each, its weekly review or "missing". Then:
+2. **Gather the month with the `digest` agent** (named step, always, before the questions): it keeps the weekly reviews, any dailies it opens for a missing or thin week and the changed-files list out of this conversation. First:
+   - List the project roots and check each for an external knowledge source (`workflows/periods.md` → Project roots). No results find: the weekly reviews hold the content numbers.
+   - List the weeks with a day in the month (the week of its first day and of each Monday in it, as `workflows/periods.md` → The week works them out), each with its weekly review or "missing".
+
+   Then:
 
 ```
 subagent_type: atlas-core:digest
@@ -25,14 +29,14 @@ Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAI
 Return the Digest block defined in your instructions. Do NOT create or change any file."
 ```
 
-Wait for it: the questions are built on its block, the "Recorded conclusions" and "Wins, learnings, goals and projects" tables and the decision files it names under Files changed included, so do not read the weekly reviews yourself. If the agent type is not available, start a fresh subagent whose prompt is the body of `agents/digest.md` followed by the filled prompt above.
+Wait for it: the questions build on its block (the "Recorded conclusions" and "Wins, learnings, goals and projects" tables, and the decision files under Files changed), so don't read the weekly reviews yourself. If the agent type is not available, start a fresh subagent with the body of `agents/digest.md` followed by the filled prompt.
 
-3. Walk through monthly questions:
+3. **Walk through the questions:**
 
-- **Accomplishments**: What did you complete? Goal progress?
-- **Learnings**: New knowledge or skills? Insights?
-- **Metrics**: How did key metrics perform?
-- **Projects**: Status updates? Completions or starts?
-- **Next Month**: Goals? Adjustments needed?
+- **Accomplishments**: what got done, goal progress?
+- **Learnings**: new knowledge, skills, insights?
+- **Metrics**: how did key metrics perform?
+- **Projects**: status updates, completions, starts?
+- **Next Month**: goals, adjustments?
 
-4. Save it with `templates/monthly.md`, at the path above.
+4. **Save** it with `templates/monthly.md`, at the path above.
