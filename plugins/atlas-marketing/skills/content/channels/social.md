@@ -4,18 +4,14 @@ Use this guide for social platforms the specific channel files (blog, linkedin, 
 
 ## Copywriting frameworks
 
-| Framework | Steps |
-| --- | --- |
-| PAS | Problem (state the pain), Agitation (make it feel urgent), Solution (present your answer) |
-| AIDA | Attention (hook), Interest (why care), Desire (paint success), Action (clear CTA) |
-| BAB | Before (current state), After (desired state), Bridge (how you get there) |
-| 4Ps | Promise (what you'll deliver), Picture (visualize the result), Proof (evidence it works), Push (CTA with urgency) |
+- **PAS**: Problem (state the pain), Agitation (make it feel urgent), Solution (present your answer).
+- **AIDA**: Attention (hook), Interest (why care), Desire (paint success), Action (clear CTA).
+- **BAB**: Before (current state), After (desired state), Bridge (how you get there).
+- **4Ps**: Promise (what you'll deliver), Picture (visualize the result), Proof (evidence it works), Push (CTA with urgency).
 
 ## General social
 
-- Platform-appropriate length (shorter is usually better)
 - Engagement-focused: ask questions, invite discussion, respond to comments quickly
-- Clear single CTA
 - Visual content outperforms text-only
 - Post when your audience is active
 
@@ -35,8 +31,7 @@ Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email ge
 
 - [ ] Clear, benefit-focused headline/hook
 - [ ] One main message/CTA
-- [ ] Appropriate length for platform
-- [ ] Proofread for errors
+- [ ] Appropriate length for the platform (shorter is usually better)
 - [ ] Mobile-friendly
 - [ ] On brand voice and tone
 - [ ] Links work

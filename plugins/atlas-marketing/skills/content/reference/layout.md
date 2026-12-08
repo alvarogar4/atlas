@@ -58,20 +58,7 @@ related:
 ---
 ```
 
-Content pipeline files add `topic`, which groups the files of one piece. The workflow that writes a file adds its own fields on top (`channel`, `status`, `approved`).
-
-```yaml
----
-created: 2026-01-12
-modified: 2026-01-12
-tags: [marketing, content]
-project: acme-app
-topic: pricing-page-teardown
-related:
-  - "[[projects/acme-app/marketing/content/2026-01-12_pricing-page-teardown/0_context.md]]"
-  - "[[projects/acme-app/marketing/calendars/2026-W03-W06.md]]"
----
-```
+Content pipeline files carry `tags: [marketing, content]` and add `topic` (`topic: pricing-page-teardown`), which groups the files of one piece. The workflow that writes a file adds its own fields on top (`channel`, `status`, `approved`).
 
 ## The `related` property
 
@@ -105,6 +92,6 @@ The line goes only in `5_results.md` or `5_results-{channel}.md`. The first entr
 
 With no brain configured, the same tree sits under the current folder, and wikilink paths start there.
 
-A project's `STRUCTURE.md` can place the content folders somewhere else, for example in `posts/`. The workflows then use that folder as `{CONTENT_DIR}`, in place of `marketing/content`.
+A project's `STRUCTURE.md` can place the content folders somewhere else, for example in `posts/`: that folder is then `{CONTENT_DIR}`, in place of `marketing/content`.
 
 The map of the whole brain is `atlas-core:second-brain` → `reference/folder-structure.md`; this file is the part `atlas-marketing` owns.

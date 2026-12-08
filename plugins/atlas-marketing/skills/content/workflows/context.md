@@ -1,6 +1,6 @@
 # Workflow: Context
 
-Run **Setup** from SKILL.md first. **Stop and wait at every checkpoint.** This step is a conversation, not a form: you and the user agree on the angle, constraints, tone, narrative structure and framing before any research or planning, and every later step reads the result, `0_context.md`.
+Run **Setup** from SKILL.md first, and stop and wait at every checkpoint. This step is a conversation, not a form: you and the user agree on the angle, constraints, tone, narrative structure and framing before any research or planning, and every later step reads the result, `0_context.md`.
 
 ## Process
 
@@ -24,7 +24,7 @@ The printed path is `{CONTENT_FOLDER}` from here on. If a `mkdir` fails, stop an
 
 Then find this piece's calendar entry (`../editorial/entities/calendar.md`). A piece started early carries today's date, not the entry's, so read the calendar that covers the current week and every later one in `marketing/calendars/`, and match the entry by topic or title. One match: read its angle and data verdict. Several, or none: show what you found and ask the user which entry it is, or whether the piece has none. **Stop and wait.**
 
-5. **Start the conversation.** When the calendar entry has an angle, show it with its data verdict and build from it. First ask for a bulk dump of the context. Then, if necessary, ask one question at a time, never a form or a checklist, to uncover:
+5. **Start the conversation.** When the calendar entry has an angle, show it with its data verdict and build from it. Ask for a bulk dump of the context, then, only where something is missing, one question at a time (not a form or a checklist) to uncover:
 
 - **Core angle**: the opinion this piece shares or the question it answers. Data alone is not an angle: when the user brings only a number or a result, ask what opinion or question it serves.
 - **Constraints**: what must not be said, and what must be said exactly.
@@ -36,13 +36,11 @@ Then find this piece's calendar entry (`../editorial/entities/calendar.md`). A p
 
 Not every piece needs all of these, and the user may give several upfront. **Checkpoint: stop and wait after each exchange.**
 
-6. **When the user signals alignment** (or you have covered enough ground), present a summary of the context under the headings of the Output format below and ask: "Does this capture everything? Anything to add or change?" **Checkpoint: stop and wait.**
+6. **When the user signals alignment** (or you have covered enough ground), present a summary of the context under the headings of the Output format below and ask whether it captures everything or needs a change. **Checkpoint: stop and wait.** If the user has adjustments, iterate.
 
-7. If the user has adjustments, iterate. Remove the sections that do not apply to this piece.
+7. **Save `{CONTENT_FOLDER}/0_context.md`** with `status: approved` only after the user confirms the summary of step 6, given after they saw it. Until then, **Stop and wait.**
 
-8. **Only after the user confirms the summary of step 6**, given after they saw it, save `{CONTENT_FOLDER}/0_context.md` with `status: approved`. Until then, **Stop and wait.**
-
-9. **Populate `related` in frontmatter** (see `reference/layout.md`): the calendar entry for this topic, if one exists, and any referenced theme or audience files.
+8. **Populate `related` in frontmatter** (see `reference/layout.md`): the calendar entry for this topic, if one exists, and any referenced theme or audience files.
 
 Then say "Context saved: {CONTENT_FOLDER}/0_context.md" and ask: "Ready to start researching this topic?" **Stop and wait.**
 
@@ -83,4 +81,4 @@ approved: {ISO timestamp}
 {reader takeaway}
 ```
 
-Include only the sections that are relevant: no empty ones.
+Include only the sections that apply to this piece: no empty ones.

@@ -6,12 +6,12 @@ A tweet has 280 characters, image alt text 1,000. A thread can have unlimited tw
 
 ## The first tweet rule
 
-The first tweet must stand alone: it hooks the reader immediately, makes sense without the thread, works as a standalone viral tweet and creates curiosity for the thread. Two formulas, each closing line after a blank line:
+The first tweet stands alone: it hooks the reader, makes sense without the thread and creates curiosity for it. Two formulas, each closing line after a blank line:
 
 - A bold or contrarian statement or question, then "A thread:"
 - A numbered promise, then "Here's what I learned:"
 
-Hook techniques: contrarian, numbered list, question, story setup, bold claim, promise ("I'll explain compound interest in 60 seconds:"), achievement. Examples: `reference/writing.md` → Hook techniques.
+Hook techniques: those in `reference/writing.md` → Hook techniques, plus numbered list and promise ("I'll explain compound interest in 60 seconds:").
 
 ## Thread structure (7-12 tweets)
 
@@ -25,17 +25,15 @@ Tweet N: CLOSE - strong closing thought, or a CTA adapted to brand voice
 
 Each tweet reads on its own, flows into the next and earns it. Number the points of a list: `[NUMBER]. [POINT]`, a blank line, then a brief explanation or example.
 
-Cut any tweet that adds no value, never pad a thread to hit a number, and end before the reader is bored. A thread longer than 15 tweets needs exceptional value.
+Cut any tweet that adds no value instead of padding the thread to hit a number, and end before the reader is bored. A thread longer than 15 tweets needs exceptional value.
 
 ## Single tweet formulas
 
 Each part goes on its own line, with a blank line between parts.
 
-| Formula | Parts |
-| --- | --- |
-| The observation | "I noticed something interesting about [topic]:", the observation with a specific detail, what it means |
-| The tip | "[Topic] tip that changed my life:", the tip, why it works |
-| The contrarian | "Unpopular opinion:", the contrarian take, "Here's why:" |
+- **The observation**: "I noticed something interesting about [topic]:", the observation with a specific detail, what it means.
+- **The tip**: "[Topic] tip that changed my life:", the tip, why it works.
+- **The contrarian**: "Unpopular opinion:", the contrarian take, "Here's why:".
 
 ## Formatting tips
 
@@ -60,10 +58,10 @@ Use 16:9 or 1:1 aspect ratios, keep text on images minimal, and add alt text for
 
 ## CTA strategies
 
-End the thread in the brand's voice: always check `brand-voice.md` for the project's preferred CTA style.
+End the thread in the brand's voice (`brand-voice.md` gives the project's preferred CTA style):
 
 - **Action-oriented** (product): "Try it free at [link]"
-- **Engagement** (community): a genuine question about the content, never a generic one that does not serve it
+- **Engagement** (community): a genuine question about the content, not a generic one
 - **Strong close**: a takeaway that stands on its own, no CTA needed
 
 ## Twitter post frontmatter
@@ -91,4 +89,3 @@ first_tweet_preview: "{first tweet content}"
 - [ ] Clear CTA at the end
 - [ ] Thread is 7-12 tweets (or justified if longer)
 - [ ] No filler tweets
-- [ ] Would you retweet this?

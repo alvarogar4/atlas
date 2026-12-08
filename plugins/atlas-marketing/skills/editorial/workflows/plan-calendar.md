@@ -1,6 +1,6 @@
 # Workflow: Plan the content calendar
 
-Plan the next content calendar under one phase objective. **Stop and wait at every checkpoint.** Run **Setup** from SKILL.md first. Naming, rules, columns and template: `entities/calendar.md`.
+Plan the next content calendar under one phase objective. Stop and wait at each checkpoint: the user decides there. Run **Setup** from SKILL.md first. Naming, rules, columns and template: `entities/calendar.md`.
 
 ### 1. Agree the weeks
 
@@ -10,13 +10,13 @@ Plan the next content calendar under one phase objective. **Stop and wait at eve
 
 ### 2. Load project knowledge
 
-Read `{PROJECT_PATH}/strategy/strategy.md` (vision, goals, priorities, success metrics: the calendar's objectives follow them), the active themes in `{PROJECT_PATH}/marketing/themes/*.md` (topics, keywords, frequency targets) and the personas in `{PROJECT_PATH}/marketing/audiences/*.md` (goals, pain points, preferred channels). Skip any that is missing, but name it to the user as a gap and propose creating it first.
+Read `{PROJECT_PATH}/strategy/strategy.md` (the calendar's objectives follow its goals, priorities and success metrics), the active themes in `{PROJECT_PATH}/marketing/themes/*.md` and the personas in `{PROJECT_PATH}/marketing/audiences/*.md`. Skip any that is missing, but name it to the user as a gap and propose creating it first.
 
 ### 3. Start from the angles
 
 Every entry starts from an angle: an opinion the author wants to share, or a question they want to answer. Data never starts an entry: a number, a result or an open idea with nothing to say about it gets no date just because it exists or a week is empty.
 
-- Read the latest calendar first (the last command of step 4): entries that slipped or carry over are candidates too, each with its angle, or with the question of what it is when it has none. One left without an angle goes back to the bench.
+- Read the latest calendar first (step 4): entries that slipped or carry over are candidates too, each with its angle, or with the question of what it is when it has none. One left without an angle goes back to the bench.
 - Ask the user what they want to say in this period: the opinions they hold and the questions they want answered.
 - Propose candidates only from what the user has said or written (strategy, themes, earlier posts, notes), each with where it comes from. An opinion the user hasn't stated is a question for them, never an angle.
 - An angle is a sentence or two: enough to judge whether there is a post behind it. The piece's context step (`../content/workflows/context.md`) develops the full context.
@@ -25,25 +25,17 @@ Every entry starts from an angle: an opinion the author wants to share, or a que
 
 ### 4. Survey existing content and data
 
-The angles are checked against these (`{CONTENT_DIR}`: `entities/calendar.md` → Rules):
+The angles are checked against these:
 
-```bash
-# Content folders and their pipeline state
-ls "{CONTENT_DIR}"/*/1_research.md 2>/dev/null
-ls "{CONTENT_DIR}"/*/2_plan.md 2>/dev/null
-ls "{CONTENT_DIR}"/*/3_draft-*.md 2>/dev/null
-ls "{CONTENT_DIR}"/*/5_results*.md 2>/dev/null
-# Open post ideas: the bench (entities/ideas.md)
-grep -l "| Open |" "{PROJECT_PATH}/marketing/ideas/"*.md 2>/dev/null
-# The latest calendar: slipped entries, bench and extras carry over
-ls "{PROJECT_PATH}/marketing/calendars/"*-W*.md 2>/dev/null | sort | tail -1 | xargs cat 2>/dev/null
-```
+- **The content folders and their pipeline state**: in each folder of `{CONTENT_DIR}` (`entities/calendar.md` → Rules), its `1_research.md`, `2_plan.md`, `3_draft-*.md` and `5_results*.md`.
+- **The open post ideas**, the bench: the files in `{PROJECT_PATH}/marketing/ideas/` with a `| Open |` row (`entities/ideas.md`).
+- **The latest calendar**, the last `*-W*.md` file of `{PROJECT_PATH}/marketing/calendars/` in name order: its slipped entries, bench and extras carry over.
 
 File names are not evidence. Before a data verdict in step 5, open what it would rest on: the results files of the pieces an angle draws on, and the Evidence column of each idea row with the source it points to.
 
 ### 5. Analyze the content state
 
-Build, from the knowledge and the survey:
+From the knowledge and the survey:
 
 - **A data verdict for each angle**: whether the data at hand answers it. Enough; partly, with what is missing named (a benchmark, a query, a source) and its effort; or it doesn't fit. A verdict names the evidence it rests on (a results file, an idea row, a source).
 - **Data with no angle**: for open ideas, results and data that no angle uses, ask the user which question they answer. A question written down is an angle like the others, with its own data verdict. Without one, the data stays on the bench (step 10).
@@ -56,7 +48,7 @@ Show, under "Calendar Planning: {Project} - {G}-W{ww} to W{ww}":
 
 - **Phase context**: the period (start and end date). Ask the user for the phase objective (the high-level goal) and the measurable success criteria.
 - **Current state**: how many campaigns are planned and blog posts scheduled, and the theme coverage.
-- **Entries**, never a bare title: `{date}: {opinion or question} → Data: {enough / partly: what is missing and its effort / doesn't fit}, from {evidence}`. Only an entry with an angle gets a date.
+- **Entries**, each as `{date}: {opinion or question} → Data: {enough / partly: what is missing and its effort / doesn't fit}, from {evidence}`, not as a bare title. Only an entry with an angle gets a date.
 - **Gaps**: a week with no entry with an angle stays open, or takes an angle from the bench; an underrepresented theme gets an angle proposed for it, or is left.
 - **Conflicts**: the date, what clashes and the action you recommend.
 
@@ -66,7 +58,7 @@ Ask "Save calendar? (y/n)" and name the file it will create: `marketing/calendar
 
 ### 8. Assign per-entry references
 
-For each scheduled entry, ask: "Which competitor or audience files should be loaded when working on this piece?" List the files there are (`ls {PROJECT_PATH}/competitors/*.md`, `ls {PROJECT_PATH}/marketing/audiences/*.md`) and fill the References column (`entities/calendar.md` → Columns).
+For each scheduled entry, ask: "Which competitor or audience files should be loaded when working on this piece?" List the `.md` files in `{PROJECT_PATH}/competitors/` and `{PROJECT_PATH}/marketing/audiences/`, and fill the References column (`entities/calendar.md` → Columns).
 
 An entry that comes from a post idea cites its ID and, next to it, the idea file's path from the project root (`2026-11-29#2 marketing/ideas/2026-11-29-pricing.md`): the ID alone can point at two rows (`entities/ideas.md` → IDs).
 

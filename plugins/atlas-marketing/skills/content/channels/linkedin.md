@@ -1,35 +1,35 @@
 # LinkedIn writing guidelines
 
-## The golden rule: Hook in 140 characters
+## Hook in 140 characters
 
-The first 140 characters appear before "see more": they are your only chance to stop the scroll.
+The first 140 characters appear before "see more", so the hook has to stop the scroll there.
 
 - **Formula**: a contrarian or surprising statement plus a promise of value. "I turned down a $500K salary. Best decision I ever made."
-- **Techniques**: contrarian, confession, achievement, question, bold claim, number or stat, story opener, direct address. Examples: `reference/writing.md` → Hook techniques.
+- **Techniques**: those in `reference/writing.md` → Hook techniques, plus confession.
 
 ## Post structures
 
-- **Standard post** (short-form): hook (140 characters max), blank line, body (3-5 short paragraphs, one idea each, short sentences, generous line breaks), blank line, closing thought or CTA (see brand voice).
+- **Standard post** (short-form): hook, blank line, body (3-5 short paragraphs, one idea each, short sentences, generous line breaks), blank line, closing thought or CTA (see brand voice).
 - **Story post**: hook that sets up the story, context (1-2 sentences), conflict (what went wrong), turning point (the realization), resolution (what changed), lesson (the takeaway), closing thought or CTA (see brand voice).
 - **List post**: hook ("X things I learned about Y"), numbered points with a brief explanation each, closing thought.
 
 ## Character limits
 
-Post text: 3,000 characters. Ideal length: 800-1,200 characters. Article title: 100 characters. Hook: the ~140 characters visible before "more".
+Post text: 3,000 characters. Ideal length: 800-1,200 characters. Article title: 100 characters.
 
 ## Formatting rules
 
-- LinkedIn compresses text, so use line breaks for white space: one short sentence or idea per line with a blank line between, never a wall of text.
-- Emojis: 0-3 per post, at the start or to emphasize a key point, never as bullet points (it looks spammy).
-- Hashtags follow the brand voice (check `brand-voice.md` for the project's preference): 3-5 relevant ones at the end, mixing broad and niche, or none. Never more than 5.
-- Tag only people you genuinely mention, never at random for attention.
+- LinkedIn compresses text, so use line breaks for white space: one short sentence or idea per line, with a blank line between.
+- Emojis: 0-3 per post, at the start or to emphasize a key point, not as bullet points (it looks spammy).
+- Hashtags follow the brand voice (`brand-voice.md`): 3-5 relevant ones at the end, mixing broad and niche, or none. 5 is the cap.
+- Tag only people the post genuinely mentions.
 
 ## Engagement and closing
 
 Adapt the close to the brand voice:
 
 - **Strong close**: a takeaway that stands on its own.
-- **Genuine question**: only if it serves the content, not engagement farming.
+- **Genuine question**: only if it serves the content.
 - **Minimal CTA**: "Follow for more of this" or similar.
 - **Action CTA** (product): a direct link or signup prompt.
 
@@ -70,12 +70,11 @@ Every LinkedIn post requires exactly 1 image, typically an AI-generated image wi
 
 ## LinkedIn quality checklist
 
-- [ ] Hook is under 140 characters and stops the scroll
-- [ ] First line creates curiosity or emotion
+- [ ] Hook is under 140 characters and stops the scroll with curiosity or emotion
 - [ ] Line breaks create visual rhythm
 - [ ] One idea per paragraph
 - [ ] Personal element or story included
 - [ ] Closing matches brand voice (strong thought, question, or CTA)
-- [ ] No excessive emojis
+- [ ] At most 3 emojis
 - [ ] Reads well on mobile
 - [ ] Authentic to your voice (not generic)

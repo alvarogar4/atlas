@@ -42,13 +42,11 @@ cat "{DRAFT_PATH}"
 cat "{CONTENT_FOLDER}/1_research.md"
 ```
 
-The review verifies that the draft respects the angle, constraints and framing decisions of `0_context.md`.
-
 ### 4. Run the humanizer pass, in two stages
 
-The draft was humanized while it was written. This pass is a mandatory, systematic scan for what slipped through, run before the reviewer so that the reviewer reads what will be published. Fix any pattern you find, also with deep edits and for the less relevant patterns, and track every change.
+The draft was humanized while it was written. This pass catches what slipped through, and it runs before the reviewer so that the reviewer reads what will be published. Fix any pattern you find, also with deep edits and for the less relevant patterns, and track every change.
 
-Load the `atlas-writing:humanizer` skill. It is in another plugin: never work out a path to its linter yourself, and never look for it in this plugin. Note the humanizer's folder as `{HUMANIZER_DIR}`: the folder its SKILL.md was loaded from, which that skill states in its own `{SKILL_DIR}` note (in Claude Code, also the humanizer's "Base directory for this skill" line). If you cannot tell the folder, pass "none" in step 5.
+Load the `atlas-writing:humanizer` skill. It is in another plugin: do not work out a path to its linter yourself or look for it in this plugin. Note the humanizer's folder as `{HUMANIZER_DIR}`: the folder its SKILL.md was loaded from, which that skill states in its own `{SKILL_DIR}` note (in Claude Code, also the humanizer's "Base directory for this skill" line). If you cannot tell the folder, pass "none" in step 5.
 
 **First, the linter.** Follow the humanizer's **Lint for a caller** section on `{DRAFT_PATH}`, keep the report for step 5 and carry on here: the report is a step of this review, not its end.
 
@@ -58,7 +56,7 @@ Load the `atlas-writing:humanizer` skill. It is in another plugin: never work ou
 - Before you stop, save that BLOCKED status and its reason as `{REVIEW_PATH}` (step 8, with the final lint as `NOT RUN` or `BLOCKED` and the checks that did not run marked `NOT RUN` or `NOT CHECKED`), so an earlier PASS in that file does not outlive this run. For a review file outside the project, the question of **Standalone draft** comes first.
 - An em dash (U+2014) that the humanizer's locale file for the draft's language lists as an intentional use (in Spanish, dialogue and a transcriber's interruption inside a quotation, never a parenthetical aside) is still a blocking `p13 em dash` hit, and the lint does not pass. Show the user each such line and ask whether to keep it, unless they already said so in this conversation. **Stop and wait.** Rewrite each line they do not keep. A kept line stays as it is, here and in step 7, and does not stop the review: carry on through the reviewer, and at step 8 the status is BLOCKED, with each kept em dash named as "allowed by the locale file, kept by the user", so the user can publish knowingly.
 
-**Second, the 43 patterns.** Go through the humanizer's zero-tolerance checklist row by row: read the pattern's description, then scan the whole draft for that pattern and its **variant forms**, not only the examples listed. Never read once and fix what jumps out: that misses subtle variants, the linter sees only about a third of the patterns, and the structural ones (25 to 29) and the agency ones (38 to 43) are invisible to it.
+**Second, the 43 patterns.** This stage is done when every pattern of the humanizer's zero-tolerance checklist has been checked against the whole draft, in its variant forms and not only the examples listed, and each hit is fixed. The linter sees only about a third of the patterns, and the structural ones (25 to 29) and the agency ones (38 to 43) are invisible to it.
 
 ### 5. Start the `content_reviewer` agent on the humanized draft
 
@@ -96,7 +94,7 @@ If the agent type is not available, start a fresh general-purpose subagent inste
 
 Before the first edit, take the draft's SHA-256 (the command of step 8). If it is not the hash of the copy the last reviewer run read, the draft was edited while the reviewer read it and its fixes were written for another version: apply none of them, and go to step 7, which lints a new copy and hands that copy and its report to the next run. That run counts toward the three of step 7.
 
-Otherwise, for each issue, read the line, apply the fix, and note the original and the new text for the review file. Only content goes into the draft: the corrections log is part of the review file (step 8), because a log that quotes the removed text would put that text back into the file the user publishes. Apply optional suggestions only when the user asks; an applied suggestion is an edit like any other.
+Otherwise apply each fix, and note the original and the new text for the review file. Only content goes into the draft: the corrections log is part of the review file (step 8), because a log that quotes the removed text would put that text back into the file the user publishes. Apply optional suggestions only when the user asks; an applied suggestion is an edit like any other.
 
 ### 7. Lint the final draft, and send a changed draft back to the reviewer
 

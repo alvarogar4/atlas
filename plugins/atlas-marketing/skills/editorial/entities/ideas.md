@@ -7,7 +7,7 @@ Post ideas are the pool content calendars pick from, saved with the context they
 
 ## Status
 
-Status lives only in the idea's own row, never copied elsewhere:
+Status lives only in the idea's own row:
 
 | Status | Set by | Written as |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Status lives only in the idea's own row, never copied elsewhere:
 ## Operations
 
 - **Add**: when a session produces post ideas for a known project, write them to a new dated file with the template below (capture them to `inbox/` only when the project is unknown).
-- **Find open ideas**: read every file in `marketing/ideas/` and collect the rows whose status is `Open`, for example `grep -l "| Open |" "{PROJECT_PATH}/marketing/ideas/"*.md`. Calendar planning uses them as the bench.
+- **Find open ideas**: read every file in `marketing/ideas/` and collect the rows whose status is `Open` (a `| Open |` cell). Calendar planning uses them as the bench.
 - **Update**: change the Status cell in the idea's own file. A content folder that came from an idea links that file in `related`.
 - **Older idea lists**: a single list kept somewhere else (for example inside `calendars/`) moves into `marketing/ideas/` as one dated file named after the day it was created; its existing numbers become `{date}#{n}`.
 

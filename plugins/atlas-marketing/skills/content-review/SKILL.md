@@ -31,17 +31,17 @@ Run **Brain** and **Project** above. Then read the project's foundations when th
 
 ## Rules
 
-- **The review is mandatory before a draft is published.** Never skip it.
+- The review runs before a draft is published. Do not skip it: it is the draft's only independent check.
 - A review ends in one of three statuses: BLOCKED must be fixed before publishing; NEEDS REVISION should be fixed, and the user can override it; PASS is ready to publish.
-- A check that could not run is never a PASS: the review names the unchecked part first and is NEEDS REVISION at best. If the humanizer's lint could not run at all, the review is BLOCKED, and that status is saved to the review file before the review stops, so an older PASS never stays there.
+- A check that could not run is not a PASS: the review names the unchecked part first and is NEEDS REVISION at best. If the humanizer's lint could not run at all, the review is BLOCKED, and that status is saved to the review file before the review stops, so an older PASS does not stay there.
 - The status describes the draft as saved after the last fix. A lint report or a reviewer verdict from before a later edit does not count: a draft edited after the reviewer read it, or while it was reading, goes back to the reviewer. The reviewer and the final lint read copies nobody edits, and PASS needs the copy the last reviewer run read, the copy the last lint read and the saved draft to have the same hash. The review file records the draft's path and SHA-256 next to the status, so a PASS covers that one file as saved and nothing else.
-- A blocking lint hit always blocks, also an em dash the humanizer's locale file allows and the user kept: the review file names it as kept by the user, so the user can publish knowingly.
+- A blocking lint hit blocks the review, even an em dash the humanizer's locale file allows and the user kept: the review file names it as kept by the user, so the user can publish knowingly.
 - Only an independent reviewer can give PASS: the `content_reviewer` agent, or a fresh subagent given its file.
 - The humanizer runs twice: while the draft is written, and again here. The reviewer alone does not check AI patterns: the linter finds the mechanical ones, and the reviewer needs the humanizer's reference folder to see the rest.
 
 ## Agents
 
-`atlas-marketing:content_reviewer` (`agents/content_reviewer.md`) is the independent reviewer that step 5 of `workflows/review.md` starts. Where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed, returns the review as text and never writes a file: this skill applies the fixes and saves the review.
+`atlas-marketing:content_reviewer` (`agents/content_reviewer.md`) is the independent reviewer that step 5 of `workflows/review.md` starts. It reads the draft and the files it is handed and returns the review as text, writing no file: this skill applies the fixes and saves the review.
 
 ## Works with
 

@@ -16,7 +16,7 @@
 8. Sources
 ```
 
-Before you write a table of contents, check a published post on the project's site, its blog template or its context and brand docs: if the page already renders one (many templates build it from the H2s), leave it out of the draft, or readers see it twice.
+Leave the table of contents out of the draft when the page already renders one (many templates build it from the H2s), or readers see it twice: a published post on the project's site, its blog template or its context and brand docs show which.
 
 The capsule, the section leads and the FAQ follow the GEO section below.
 
@@ -28,17 +28,14 @@ Short post 800-1,200 words (3-5 min read), standard post 1,500-2,000 (6-8 min), 
 
 - **Title**: under 60 characters (Google truncates after 60), with the primary keyword front-loaded when possible. Power words help: "Ultimate", "Complete", "Essential", numbers. If the H1 needs more room, give the page a separate SEO title (the `<title>` and the social title) under 60 characters and let the H1 run longer.
 - **Meta description**: 150-160 characters, with the primary keyword used naturally and a call-to-action or benefit worth the click.
-- **Headings**: one H1 (the title), then H2 for main sections, H3 for subsections and, rarely, H4. Never skip a level (H2 → H4 is wrong). Use descriptive headings, not "Part 1" or "Section A".
+- **Headings**: one H1 (the title), then H2 for main sections, H3 for subsections and, rarely, H4. Use descriptive headings, not "Part 1" or "Section A".
 - **Primary keyword**: required in the title (H1), the first 100 words, the URL slug and the meta description, and in at least one H2. Use it in image alt text where relevant and naturally through the body, with no stuffing.
 
 ## GEO (Generative engine optimization)
 
-SEO targets ranked pages. GEO targets cited passages in ChatGPT, Claude, Perplexity, Google AI Mode and AI Overviews, and Copilot. It does not replace the SEO rules above: it mostly changes **structure and information order**, not keywords.
+SEO targets ranked pages. GEO targets cited passages in ChatGPT, Claude, Perplexity, Google AI Mode and AI Overviews, and Copilot. It does not replace the SEO rules above: it mostly changes structure and information order, not keywords.
 
-Answer engines split a page into chunks, score each chunk alone against the query and cite the strongest passages, so every section has to survive being read alone, lifted out of the page. Two tests while writing:
-
-- **Extraction test**: if this section is quoted alone, does it still answer something?
-- **Antecedent test**: does this section resolve its own pronouns, or does it lean on the one above?
+Answer engines split a page into chunks, score each chunk alone against the query and cite the strongest passages, so every section has to survive being lifted out of the page: quoted alone, it still answers something (the extraction test) and resolves its own pronouns instead of leaning on the section above (the antecedent test).
 
 ### Answer capsule
 
@@ -58,11 +55,9 @@ A capsule is not a hook, which opens a loop instead of closing one. An article c
 Every H2 opens by resolving that section's question, then expands into detail: the inverted pyramid, applied per section.
 
 > [!warning] This is information order, not a template
-> A literal "every section starts with a summary paragraph" collides with humanizer patterns **6** (formulaic sections), **25** (uniform paragraph lengths), and **27** (parallel section structures). Answer-first governs *what information comes first*. It says nothing about the shape, length, or rhetorical device of the lead, and those must vary.
+> A literal "every section starts with a summary paragraph" collides with humanizer patterns 6 (formulaic sections), 25 (uniform paragraph lengths) and 27 (parallel section structures). Answer-first governs what information comes first, not the shape, length or rhetorical device of the lead: those vary.
 
-Vary the lead form across sections: direct claim, number first ("340ms. That is the same query on a 12-node cluster."), definition, verdict ("Skip this one unless you are already running Kafka."), contrast, concession.
-
-Never use a literal `TL;DR:` label on a section, the same lead form in consecutive sections, leads of near-identical length throughout, or one summary sentence template with the nouns swapped.
+Vary the lead form across sections: direct claim, number first ("340ms. That is the same query on a 12-node cluster."), definition, verdict ("Skip this one unless you are already running Kafka."), contrast, concession. The same form in consecutive sections, leads of near-identical length throughout, one summary sentence template with the nouns swapped or a literal `TL;DR:` label on a section all break this.
 
 ### Self-containment
 
@@ -73,30 +68,28 @@ Each section names its own subject. A pronoun that reaches back across an H2 bou
 
 ### FAQ
 
-Placed after the article body, before the sources.
-
 - **Count**: 4-8 questions, one H3 each, phrased as a full spoken question.
 - **Answer**: 40-60 words, self-contained, with the answer in the first sentence.
 - **Source**: real questions from search suggestions, sales calls, support tickets or forums: adjacent questions the body does not already answer verbatim.
 
-Never invent questions to fill it: with no real question list, the FAQ waits for the first refresh pass.
+With no real question list, the FAQ waits for the first refresh pass: invented questions read as filler.
 
 ### Structured data
 
 Two blocks in the page head:
 
 - **`Article` or `BlogPosting`** with `headline`, `description`, `datePublished`, `dateModified`, `author` and `publisher`.
-- **`FAQPage`**, which mirrors the visible FAQ exactly. Never mark up a question that is not on the page.
+- **`FAQPage`**, which mirrors the visible FAQ exactly.
 
 Add the markup because it cleanly bounds each Q&A pair for extraction, not for a citation lift: Ahrefs (2026) tracked 1,885 pages that added JSON-LD and found no measurable gain on Google AI Mode or ChatGPT, and -4.6% on AI Overviews. Google retired FAQ rich results on 7 May 2026 (the schema.org type remains valid).
 
-`dateModified` carries the freshness signal: keep it in sync with the visible "Last updated" date. A `dateModified` newer than the visible date is a mismatch.
+`dateModified` carries the freshness signal: keep it in sync with the visible "Last updated" date.
 
-**Skip `llms.txt`.** A 300,000-domain study found no correlation with citation frequency, and Google documented in June 2026 that it ignores the file.
+Skip `llms.txt`: a 300,000-domain study found no correlation with citation frequency, and Google documented in June 2026 that it ignores the file.
 
 ### GEO-native formats
 
-Two numbers matter, and they point in different directions:
+Two numbers point in different directions:
 
 - **Share of all citations**: listicles 21.9%, articles 16.7%, comparison and alternative pages under 3% (Peec AI / Wix AI Search Lab, March 2026, 1,056,727 citations). Listicles win on volume because they match how people prompt ("best X for Y", "top tools for Z").
 - **Per-page citation rate**: original-data study 71%, comparison page 64%, ranked listicle 61% (MaxAEO, 2026; vendor research, directional, not independently replicated). Comparison pages win on rate: far fewer exist, and they get pulled in when someone is already choosing.
@@ -121,7 +114,7 @@ The table is the extractable unit, because engines lift tables whole:
 
 Sections 4 and 5 are not humility exercises: balanced sources get cited over one-sided ones.
 
-**Before writing one**, check `{PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats an unsourced competitor claim as a BLOCKER, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
+Before writing one, check `{PROJECT_PATH}/context.md` for trademark and naming rules on the competitor. The pre-publish review (the `content-review` skill) treats an unsourced competitor claim as a BLOCKER, so every comparative claim needs a dated source or a link to a reproducible benchmark you own.
 
 #### Pain-led pages
 
@@ -129,7 +122,7 @@ Start from the pain the reader types ("Queries keep OOM-ing on large joins"), no
 
 #### Proprietary data
 
-The strongest asset, because an engine cannot find it on another site: benchmarks you ran, usage statistics, survey results, cost breakdowns, migration timings. Cite inline: adding statistics, quotations and cited sources gave a 30-40% relative improvement in visibility (Aggarwal et al., KDD 2024), and the same claim with a source outperforms the claim without one.
+The strongest asset, because an engine cannot find it on another site: benchmarks you ran, usage statistics, survey results, cost breakdowns, migration timings. Cite inline: adding statistics, quotations and cited sources gave a 30-40% relative improvement in visibility (Aggarwal et al., KDD 2024).
 
 ### Publishing and refresh cadence
 
@@ -145,7 +138,7 @@ Plan three substantive refresh passes at publish time and put them on the calend
 | Pass 3 | +8-12 weeks | Add proprietary data, or a section covering a query the page started surfacing for |
 
 - A pass that changes substance updates `dateModified` and the visible "Last updated" date, and records what changed in `5_results-blog.md`.
-- A pass that finds nothing worth changing touches neither date. Record it as a `reviewed` date in frontmatter, so the post leaves the refresh queue without faking freshness. A pass that only touches the date is detectable and worthless: each one adds substance.
+- A pass that finds nothing worth changing touches neither date, because a date-only pass is detectable and worthless. Record it as a `reviewed` date in frontmatter, so the post leaves the refresh queue without faking freshness.
 - A fact with a known expiry (a law entering into force, an annual price review, a "beta until" date) gets a `recheck` entry in frontmatter: the day and what to check. On that day the post goes back into the refresh queue, whatever its age.
 
 > [!warning] Publish complete, then improve
@@ -180,8 +173,8 @@ A post in a second language is a separate page in a separate search market:
 
 ## Hooks, open loops and bucket brigades
 
-- **Hooks**: speak directly, shocking stat, yes-trigger question, personal story, analogy, contrarian, newsjack ("After Google's latest update..."), paint a picture. More: `reference/writing.md` → Hook techniques.
-- **Open loops** create a gap that keeps the reader going ("In a moment, I'll show you the exact formula..."). **Close every loop**: an unresolved one is clickbait that destroys trust.
+- **Hooks**: the techniques in `reference/writing.md` → Hook techniques, plus yes-trigger question, analogy, newsjack ("After Google's latest update...") and paint a picture.
+- **Open loops** create a gap that keeps the reader going ("In a moment, I'll show you the exact formula..."). Close every loop: an unresolved one is clickbait that destroys trust.
 - **Bucket brigades** are short phrases that keep readers scrolling ("Here's the thing:", "But wait...", "You might be wondering:"). Use 1-2 per 500 words.
 
 ## Internal linking
@@ -215,13 +208,13 @@ The domains come from the `domains` field of each profile in `{PROJECT_PATH}/com
 
 ### Image requirements
 
-A blog draft includes its visual assets. Prefer schemas and technical diagrams over AI-generated images, most of all in technical articles.
+A blog draft includes its visual assets. Schemas and technical diagrams come before AI-generated images, most of all in technical articles.
 
 - **Social card**: always 1, a schema or diagram that captures the article's core concept.
 - **In-content images**: schemas and diagrams as needed. If the plan names none, evaluate where an architecture diagram, flowchart, comparison chart or process flow would strengthen the piece.
-- **AI-generated images**: sparingly, only when no schema or diagram fits (non-tech articles, abstract concepts, mood pieces).
+- **AI-generated images**: only when no schema or diagram fits (non-tech articles, abstract concepts, mood pieces).
 
-Make architecture diagrams, flowcharts, process flows and comparison charts with `atlas-media:diagrams`, and conceptual or artistic illustrations, photo cropping and background removal with `atlas-media:images`. Without `atlas-media`, write an image brief instead (`reference/writing.md` → Visual assets).
+Diagrams, flowcharts, process flows and comparison charts come from `atlas-media:diagrams`; illustrations, photo cropping and background removal from `atlas-media:images`. Without `atlas-media`, write an image brief (`reference/writing.md` → Visual assets).
 
 All image prompts and assets go in `{CONTENT_FOLDER}/resources/`, referenced as `./resources/{image}.png`.
 
@@ -264,7 +257,6 @@ refresh_passes: { scheduled dates for passes 1-3, or "unscheduled" }
 - [ ] The social card exists as a file (a prompt or brief alone is pending)
 - [ ] No orphan headings (single H3 under H2)
 - [ ] Conclusion has clear CTA
-- [ ] Read out loud - flows naturally
 
 ### GEO
 
@@ -273,7 +265,7 @@ refresh_passes: { scheduled dates for passes 1-3, or "unscheduled" }
 - [ ] Capsule has at least one concrete number, date, version or named entity
 - [ ] Table of contents after the capsule, unless the site generates one (then none in the draft)
 - [ ] Every H2 leads with that section's answer
-- [ ] Lead forms vary: no two consecutive sections share a form or length (humanizer 6, 25, 27 verified)
+- [ ] Lead forms vary: no two consecutive sections share a form or length (humanizer 6, 25, 27)
 - [ ] No `TL;DR:` label on a section
 - [ ] No section opener depends on a pronoun from the previous section
 - [ ] FAQ with 4-8 real questions, 40-60 word self-contained answers

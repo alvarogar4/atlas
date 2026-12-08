@@ -16,7 +16,7 @@ Reference statistics for content planning. Cite the source when you use a figure
 - **Quick answer**, 500-800 words: simple queries, news updates
 - **Pillar pages**, 3,000-4,000+ words: cornerstone content
 
-**Cover the topic completely without padding.** A 1,500-word post that answers everything is better than a 3,000-word post with fluff.
+Cover the topic completely without padding: a 1,500-word post that answers everything is better than a 3,000-word post with fluff.
 
 ## Publishing frequency
 
@@ -32,25 +32,18 @@ Reference statistics for content planning. Cite the source when you use a figure
 - Negative headlines: 60% higher CTR (Outbrain)
 - List-based headlines: 36% prefer them (Buffer)
 
-### The 4 u's checklist (rate 1-4 each)
+### The 4 u's of a headline
 
 - **Useful**: does it promise a clear benefit?
 - **Urgent**: is there a reason to read now?
 - **Unique**: what makes this different?
 - **Ultra-specific**: numbers, details, concrete promises?
 
-### Top 10 headline templates
+### Headline templates
 
-1. "How to [Task] (Even If [Obstacle])"
-2. "[Number] [Adjective] Ways to [Desired Result]"
-3. "The [Adjective] Guide to [Topic]"
-4. "Why [Common Belief] Is Wrong (And What to Do Instead)"
-5. "[Number] [Topic] Mistakes (And How to Fix Them)"
-6. "What [Expert/Competitor] Won't Tell You About [Topic]"
-7. "How I [Achieved Result] in [Timeframe]"
-8. "The [Unexpected] Secret to [Desired Outcome]"
-9. "[Do This], Not [That]: The [Topic] Guide"
-10. "[Topic] for [Audience]: A Complete Guide"
+- "How to [Task] (Even If [Obstacle])"
+- "[Number] [Topic] Mistakes (And How to Fix Them)"
+- "Why [Common Belief] Is Wrong (And What to Do Instead)"
 
 ## Engagement benchmarks
 

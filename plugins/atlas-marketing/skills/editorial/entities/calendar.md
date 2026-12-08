@@ -4,7 +4,7 @@ A calendar is the publishing plan for a few weeks: a phase objective, success cr
 
 ## Rules
 
-- **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, one file per calendar, always named by the ISO weeks it covers, whatever its length. `{G}` is the ISO week-numbering year and weeks have two digits (`date '+%G-W%V'`): `2026-W50-W53.md`. A calendar that crosses the year names both years: `2026-W52-2027-W03.md`.
+- **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, one file per calendar, named by the ISO weeks it covers, whatever its length. `{G}` is the ISO week-numbering year and weeks have two digits (`date '+%G-W%V'`): `2026-W50-W53.md`. A calendar that crosses the year names both years: `2026-W52-2027-W03.md`.
 - **Length**: agreed with the user for each calendar. A few weeks (around 4) usually works best: much shorter means planning all the time, and long ranges (12 weeks, a quarter) drift as priorities change.
 - **No overlaps**: every week belongs to at most one calendar, even when one of them is finished. The next calendar starts the week after the current one ends. To change a week a calendar already covers, edit that calendar's own file: never create a second file for it.
 - **Moving entries to a later calendar**: when a calendar ends early, or its last weeks' entries move to a new calendar, rename the old one to the weeks it really covered (`2026-W45-W49.md` → `2026-W45-W48.md`) and update every link to it in the brain.
@@ -26,10 +26,7 @@ A calendar is the publishing plan for a few weeks: a phase objective, success cr
 
 Show the calendar that covers the current week, with its theme balance. Run **Brain** and **Project** from SKILL.md first.
 
-1. Get the current ISO week, `WEEK=$(date '+%G-W%V')`, and find the calendar whose week range contains it: `ls "{PROJECT_PATH}/marketing/calendars/"*-W*.md 2>/dev/null`. Create `{PROJECT_PATH}/marketing/calendars/` if it is missing.
-2. List the content folders and match their dates against the calendar's weeks: `ls -d "{CONTENT_DIR}"/* 2>/dev/null`.
-3. Read the themes: `ls "{PROJECT_PATH}/marketing/themes/"*.md 2>/dev/null | head -20`.
-4. Show this summary:
+Find the `*-W*.md` file in `{PROJECT_PATH}/marketing/calendars/` whose week range contains the current ISO week (`date '+%G-W%V'`); create that folder if it is missing. Match the dates of the content folders in `{CONTENT_DIR}` against the calendar's weeks, read the themes (the first 20 `.md` files of `{PROJECT_PATH}/marketing/themes/`) and show this summary:
 
 ```
 Marketing Calendar: {Project} - {G}-W{ww} to W{ww}

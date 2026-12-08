@@ -2,16 +2,11 @@
 
 The HN audience strongly favors open-source, privacy-first projects presented by creators who "talk to HN as fellow builders and engineers."
 
-## The golden rule: No marketing language
+## No marketing language
 
-Marketing language is an instant turnoff for HN: modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer, in the first person ("I built", "I noticed"), with your backstory and technical honesty about challenges, trade-offs and limitations. A corporate voice, hype, a hidden affiliation or fake enthusiasm from friends or employees fails.
+Marketing or sales language gets a post ignored on HN: modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer, in the first person ("I built", "I noticed"), with your backstory and technical honesty about challenges, trade-offs and limitations. A corporate voice, hype or fake enthusiasm from friends or employees fails, and a hidden affiliation gets you flamed and loses the community's trust.
 
-| Mistake | Consequence |
-| --- | --- |
-| Vote manipulation | Votes don't count; post penalized |
-| Hidden affiliation | Community flames you; lost trust |
-| Marketing/sales language | Ignored by audience |
-| Reposting same link | Flagged as duplicate |
+Vote manipulation gets the post penalized (the votes do not count), and reposting the same link gets it flagged as a duplicate.
 
 ## Title format
 
@@ -26,7 +21,7 @@ Show HN: [Product Name] - [clear use-case description]
 
 Example: `Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse`
 
-Title mistakes: vague descriptions ("A new database tool"), superlatives ("fastest", "best", "revolutionary"), passive voice ("app that offers"), clickbait patterns, marketing speak.
+Title mistakes: vague descriptions ("A new database tool"), superlatives ("fastest", "best", "revolutionary"), passive voice ("app that offers"), clickbait patterns.
 
 ## First comment structure
 
@@ -40,7 +35,7 @@ The founding author's first comment seeds the discussion. It has seven parts, in
 6. What's different: honest differentiation
 7. Invitation for feedback: ask for specific input
 
-Keep it to 100-200 words, in factual, direct language, with technical details. Do not use it for additional promotion. The **First Comment** part of the draft format below is its template.
+Keep it to 100-200 words, and do not use it for additional promotion. The **First Comment** part of the draft format below is its template.
 
 ## Link strategy
 
@@ -91,15 +86,9 @@ I'd love feedback on {specific aspect}. What would make this useful for you?
 
 ## Engagement strategy
 
-Comments are a stronger ranking signal than upvotes. Respond to every comment, go deep into technical details, and share benchmarks and architecture diagrams. When criticized, find something to agree with first and stay factual: never get defensive or argue with critics. Never solicit upvotes or add promotional top-level comments.
+Comments are a stronger ranking signal than upvotes. Respond to every comment, go deep into technical details, and share benchmarks and architecture diagrams. When criticized, find something to agree with first and stay factual instead of getting defensive or arguing. Do not solicit upvotes or add promotional top-level comments.
 
-Before posting, prepare:
-
-- [ ] Answers for likely technical questions
-- [ ] Benchmarks or examples ready to share
-- [ ] Architecture diagrams to paste
-- [ ] Responses to common criticisms
-- [ ] 2-3 hours blocked to respond immediately
+Before posting, prepare answers for likely technical questions, responses to common criticisms, benchmarks or examples ready to share and architecture diagrams to paste, and block 2-3 hours to respond immediately.
 
 ## Timing
 
@@ -129,8 +118,7 @@ None. Hacker News is text-only.
 - [ ] Title starts with "Show HN: " exactly
 - [ ] Title tagline is under 50 characters
 - [ ] No superlatives or marketing language in title
-- [ ] First comment follows the 7-part structure
-- [ ] First comment is 100-200 words
+- [ ] First comment follows the 7-part structure in 100-200 words
 - [ ] Technical details included
 - [ ] Limitations/trade-offs honestly stated
 - [ ] Specific feedback question included

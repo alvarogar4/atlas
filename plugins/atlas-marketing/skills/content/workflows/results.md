@@ -1,6 +1,6 @@
 # Workflow: Results
 
-Run **Setup** from SKILL.md first. **Stop and wait at every checkpoint.** Record a published piece's metrics and learnings, which closes the feedback loop.
+Run **Setup** from SKILL.md first, and stop and wait at every checkpoint. Record a published piece's metrics and learnings, which closes the feedback loop.
 
 ## Process
 

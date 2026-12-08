@@ -1,16 +1,11 @@
 # Foundation: Brand voice
 
-A wizard that defines the project's brand voice and tone.
+Define the project's brand voice and tone with the user and save them as `{PROJECT_PATH}/marketing/brand-voice.md`.
 
-1. **Set up.** Run **Brain** and **Project** from SKILL.md. Read `{PROJECT_PATH}/context.md` to inform the questions; if it is missing, follow **Works with** in SKILL.md. If `{PROJECT_PATH}/marketing/brand-voice.md` exists, ask before you overwrite it. Create `{PROJECT_PATH}/marketing/` if needed.
-2. **Ask**, one question at a time, with a structured question tool such as AskUserQuestion if your harness has one:
-   1. "What 3-5 adjectives describe your brand personality?"
-   2. "What tone should content have?" (formal, casual, technical, friendly)
-   3. "Any words/phrases to always use?"
-   4. "Any words/phrases to never use?"
-   5. "Example brand you admire?" (style reference)
-3. **Save** `{PROJECT_PATH}/marketing/brand-voice.md` with the template below. Derive the key messages from the context and the personality, and fill `related` in the frontmatter with the theme and audience files that exist.
-4. **Report**: "Brand voice defined: {PROJECT_PATH}/marketing/brand-voice.md", the personality, the tone, and "Next: Want to define the visual identity?"
+- **Before you ask.** Run **Brain** and **Project** from SKILL.md. Read `{PROJECT_PATH}/context.md` to inform the questions; if it is missing, follow **Works with** in SKILL.md. If `brand-voice.md` already exists, ask before you overwrite it.
+- **Ask the user** for 3-5 adjectives that describe the brand personality, the tone content should have (formal, casual, technical, friendly), words or phrases to always use, words or phrases to never use, and a brand they admire as a style reference.
+- **Save** with the template below, creating `{PROJECT_PATH}/marketing/` if needed. Derive the key messages from the context and the personality, and fill `related` in the frontmatter with the theme and audience files that exist.
+- **Report** the file's path, the personality and the tone, and offer to define the visual identity next.
 
 ## Template
 

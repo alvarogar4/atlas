@@ -35,10 +35,9 @@ The caller's prompt carries these inputs. All paths are absolute. Read each file
 
 1. **Read-only.** Do not create, change or delete any file or folder, even when a fix looks obvious. Return the review as text: the caller applies the fixes and saves the report.
 2. **Independent.** Judge the draft as it is saved, against the inputs and the checklist only.
-3. **Evidence.** Every factual challenge cites the source you checked and what it says.
 
 ## Process
 
-1. Read the Draft completely, then the Context, the Research, the Channel guidelines and the Review checklist you were given. Note the channel from the input or the draft's frontmatter. If you cannot read the Review checklist, run no check: return `**Status**: BLOCKED`, `**Not checked**: every check, the review checklist could not be read`, and nothing else.
-2. Work through every check of the Review checklist, in order, with its severities. It is the only list of checks: do not skip one or add your own.
+1. Read the Draft, the Context, the Research, the Channel guidelines and the Review checklist you were given. Note the channel from the input or the draft's frontmatter. If you cannot read the Review checklist, run no check: return `**Status**: BLOCKED`, `**Not checked**: every check, the review checklist could not be read`, and nothing else.
+2. Run every check of the Review checklist, with its severities. It is the only list of checks: do not skip one or add your own.
 3. Set the status as the checklist's **Status** section says, and return the report in the checklist's **Report** format, as text, and nothing else.

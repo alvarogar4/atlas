@@ -1,6 +1,6 @@
 # Content review checklist
 
-The checks of the `atlas-marketing:content_reviewer` agent, their severities and the report it returns. Work through every check in order, on the whole draft, with the inputs your caller passed. Each finding carries its line number and the exact text.
+The checks of the `atlas-marketing:content_reviewer` agent, their severities and the report it returns. Each check covers the whole draft, with the inputs your caller passed, and each finding carries its line number and the exact text.
 
 ## Checks
 
@@ -10,7 +10,7 @@ Verify the draft respects every constraint, angle, terminology choice and framin
 
 ### 1. Typos and grammar
 
-Check for spelling errors, grammar mistakes, inconsistent capitalization (headers, proper nouns), repeated words or phrases ("the the", "and and"), missing punctuation at the end of sentences, placeholder text ({TODO}, [REPLACE], TBD, etc.) and broken Markdown formatting (unclosed tags, bad links). Obsidian callouts (`> [!type]`) are intentional: check that the callout type fits its content, never flag the syntax itself.
+Check for spelling errors, grammar mistakes, inconsistent capitalization (headers, proper nouns), repeated words or phrases ("the the", "and and"), missing punctuation at the end of sentences, placeholder text ({TODO}, [REPLACE], TBD, etc.) and broken Markdown formatting (unclosed tags, bad links). Obsidian callouts (`> [!type]`) are intentional: check that the callout type fits its content, not the syntax.
 
 **Severity:**
 
@@ -20,13 +20,13 @@ Check for spelling errors, grammar mistakes, inconsistent capitalization (header
 
 ### 2. Factual accuracy
 
-**Process:**
+Every factual claim goes into the Factual verification log of the report with its line number: statistics and percentages ("40% faster", "10x improvement"), historical facts and dates, technical specifications, company information (founding date, employee count) and quotes attributed to people.
 
-1. Extract every factual claim with its line number: statistics and percentages ("40% faster", "10x improvement"), historical facts and dates, technical specifications, company information (founding date, employee count) and quotes attributed to people.
-2. Source cited: fetch the source and verify that the claim matches it exactly. Note any discrepancy.
-3. No source: check the Research file first, then search the web for the exact claim. If you verify it, note the source you found.
-4. Unverifiable: WARNING (needs a source), or BLOCKER when the claim is critical to the piece.
-5. Log every claim in the Factual verification log of the report. Every factual challenge cites its evidence: the source, what it says, and where the claim differs.
+- **Source cited**: fetch the source and verify that the claim matches it exactly. Note any discrepancy.
+- **No source**: check the Research file first, then search the web for the exact claim. If you verify it, note the source you found.
+- **Unverifiable**: WARNING (needs a source), or BLOCKER when the claim is critical to the piece.
+
+Every factual challenge cites its evidence: the source, what it says, and where the claim differs.
 
 ### 3. Legal risks and trademarks
 
@@ -43,7 +43,7 @@ Check for spelling errors, grammar mistakes, inconsistent capitalization (header
 | Identifiable person without consent | A name, or a role plus a date or event that points to one person | Get consent, or describe it as a pattern |
 | Missing or wrong trademark symbol  | A third-party product name without the ® or ™ its owner requires | Apply the symbol the brand's guidelines require |
 
-**Trademarks (blocking).** List every third-party product, technology or brand name in the draft. For each one, check the project's `context.md` under the Project root for trademark rules (skip this with Project root 'none'); when it does not cover the name, check the product's official website for its trademark usage guidelines. The draft must use the right symbol (®, ™) with the frequency and placement that brand requires. A missing or wrong symbol is a BLOCKER.
+**Trademarks (blocking).** For every third-party product, technology or brand name in the draft, check the project's `context.md` under the Project root for trademark rules (skip this with Project root 'none'); when it does not cover the name, check the product's official website for its trademark usage guidelines. The draft uses the right symbol (®, ™) with the frequency and placement that brand requires: a missing or wrong symbol is a BLOCKER.
 
 **Statistics (every channel).** Every statistic carries a source cited in the draft itself. A statistic with no cited source is a WARNING (needs a source), even when you verified it elsewhere in §2.
 
@@ -61,7 +61,7 @@ Compare the draft with `marketing/brand-voice.md` under the Project root when it
 
 ### 5. Channel compliance (blocking)
 
-Read the Channel guidelines file and verify every measurable constraint in it: character limits, keyword placement, word counts, structure rules, image requirements and every item of its quality checklist. This is a systematic pass, not a spot check. Any violation is a BLOCKER.
+Read the Channel guidelines file and verify every measurable constraint in it: character limits, keyword placement, word counts, structure rules, image requirements and every item of its quality checklist. Any violation is a BLOCKER.
 
 ### 6. CTA
 
@@ -82,7 +82,7 @@ Verify the draft on these points against the **Blog quality checklist** of the C
 
 ### 8. GEO compliance (blog only, blocking)
 
-Read the GEO section of the Channel guidelines file and verify the draft against the **GEO** list of its Blog quality checklist, item by item, each with the rule that section gives for it. This is a systematic pass, not a spot check.
+Read the GEO section of the Channel guidelines file and verify the draft against every item of the **GEO** list of its Blog quality checklist, each with the rule that section gives for it.
 
 **Severity:**
 
@@ -92,7 +92,7 @@ Read the GEO section of the Channel guidelines file and verify the draft against
 
 ### 9. Flow and structure
 
-List every concept, problem or promise each section introduces, and verify that each is resolved, addressed or intentionally left open by the end: a question posed gets an answer, a claim set up gets its evidence, a problem listed gets its solution in a corresponding section. Flag any structural gap where the reader would be left wondering "what happened to X?". Also check for:
+Every concept, problem or promise a section introduces is resolved, addressed or intentionally left open by the end: a question posed gets an answer, a claim set up gets its evidence, a problem listed gets its solution in a corresponding section. Flag any structural gap where the reader would be left wondering "what happened to X?". Also check for:
 
 - Sections that do not build on each other logically (setup → development → resolution)
 - Non-linear jumps between unrelated ideas without transitions
@@ -118,11 +118,11 @@ Read the files in the Humanizer reference folder: `phrases.md`, `structures.md` 
 
 ## Status
 
-- **BLOCKED**: any blocker exists. Never approve content with a blocker.
+- **BLOCKED**: any blocker exists.
 - **NEEDS REVISION**: no blockers, but warnings exist.
 - **PASS**: no blockers, no warnings (suggestions are fine).
 
-A check you could not run is NOT CHECKED, never a pass: no humanizer reference folder, a Channel guidelines file that could not be read, or a linked local file that exists but that you could not read. Name it at the top of the report. The status is then NEEDS REVISION at best. A linked file marked missing is not a check you could not run: report it as the check that needs it says.
+A check you could not run is NOT CHECKED, not a pass: no humanizer reference folder, a Channel guidelines file that could not be read, or a linked local file that exists but that you could not read. Name it at the top of the report. The status is then NEEDS REVISION at best. A linked file marked missing is not a check you could not run: report it as the check that needs it says.
 
 ## Report
 

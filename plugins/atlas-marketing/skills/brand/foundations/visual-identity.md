@@ -1,22 +1,17 @@
 # Foundation: Visual identity
 
-A wizard that defines the project's visual style and color palette.
+Define the project's visual style and color palette with the user and save them as `{PROJECT_PATH}/marketing/visual-identity.md`.
 
-1. **Set up.** Run **Brain** and **Project** from SKILL.md. If `{PROJECT_PATH}/marketing/visual-identity.md` exists, ask before you overwrite it. Create `{PROJECT_PATH}/marketing/` if needed.
-2. **Ask**, one question at a time, with a structured question tool such as AskUserQuestion if your harness has one:
-   1. "What is your primary brand color?" (hex or name)
-   2. "What is your secondary brand color?"
-   3. "What visual style?" (modern, classic, playful, minimal, bold)
-   4. "What mood/feeling?" (energetic, calm, professional, creative)
-   5. "For AI-generated images: what perspective?" (front-facing, bird's-eye, isometric, dramatic angle)
-   6. "For AI-generated images: what rendering style?" (flat vector, 3D with soft shadows, painterly, photorealistic)
-   7. "For AI-generated images: any restrictions?" (e.g., no human faces, no text overlays)
-   8. "For schema diagrams: what visual patterns?" (e.g., rounded cards, sharp edges, glassmorphism)
-   9. "For schema diagrams: what should they convey?" (e.g., technical precision, approachable simplicity, data flow)
-   10. "Any design references or inspirations?"
-3. **Derive the extended palette** from the primary and secondary colors: accent (a high-contrast variant for interactive states), surface (a light neutral, `#FFFFFF` or near-white), muted (a desaturated variant of the primary for subtle elements), border (a light gray derived from the surface), and error, warning, info and success colors that match the palette's look.
-4. **Save** `{PROJECT_PATH}/marketing/visual-identity.md` with the template below.
-5. **Report**: "Visual identity defined: {PROJECT_PATH}/marketing/visual-identity.md", the primary and secondary hex, the style and the mood.
+- **Before you ask.** Run **Brain** and **Project** from SKILL.md. If `visual-identity.md` already exists, ask before you overwrite it.
+- **Ask the user** for:
+  - the primary brand color (hex or name) and the secondary one;
+  - the visual style (modern, classic, playful, minimal, bold) and the mood (energetic, calm, professional, creative);
+  - for AI-generated images, the perspective (front-facing, bird's-eye, isometric, dramatic angle), the rendering style (flat vector, 3D with soft shadows, painterly, photorealistic) and any restrictions (such as no human faces or no text overlays);
+  - for schema diagrams, the visual patterns (such as rounded cards, sharp edges, glassmorphism) and what they should convey (such as technical precision, approachable simplicity, data flow);
+  - any design references or inspirations.
+- **Derive the extended palette** from the primary and secondary colors: accent (a high-contrast variant for interactive states), surface (a light neutral, `#FFFFFF` or near-white), muted (a desaturated variant of the primary for subtle elements), border (a light gray derived from the surface), and error, warning, info and success colors that match the palette's look.
+- **Save** with the template below, creating `{PROJECT_PATH}/marketing/` if needed.
+- **Report** the file's path, the primary and secondary hex, the style and the mood.
 
 ## Template
 

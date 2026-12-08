@@ -24,7 +24,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Plan the content structure | `workflows/plan.md` |
 | Write content for a channel | `workflows/write.md` |
 | Edit or rewrite content, in or outside the pipeline | `reference/writing.md` |
-| Review a draft before publishing (mandatory) | Load the `content-review` skill and follow it |
+| Review a draft, which every draft needs before it is published | Load the `content-review` skill and follow it |
 | Record how a published piece performed | `workflows/results.md` |
 | Content status, pipeline overview | `workflows/status.md` |
 | The calendar (upcoming content, the schedule, planning), content themes and their balance, post ideas | the `editorial` skill: `../editorial/entities/calendar.md` (the entity and its View), `../editorial/workflows/plan-calendar.md` (planning), `../editorial/entities/theme.md`, `../editorial/entities/ideas.md` |
@@ -32,11 +32,11 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Competitors, positioning, differentiation | `{PROJECT_PATH}/competitors/*.md` are plain files: read them. To create or edit a profile, use `atlas-core:second-brain` if it is available; otherwise edit the file and keep its fields |
 | The project itself | `{PROJECT_PATH}/context.md`: read it. To create a project, use `atlas-core:second-brain` if it is available; otherwise work in the current folder |
 
-**Read the workflow file this table names before you do that step**, every time, also when one session runs several steps. For a skill, that is the workflow file the skill's own table names. Its checkpoints, checklists and channel rules are there and nowhere else: knowing the pipeline from this file is not enough.
+Read the workflow file this table names before you do that step, also when one session runs several steps (for a skill, the workflow file its own table names): the step's checkpoints, checklists and channel rules are in that file and nowhere else.
 
-When a task touches the data of the last four rows, read the file named there first and follow the process it documents. Do not improvise with glob or ls patterns, and do not search manually.
+When a task touches the data of the last four rows, read the file named there first and follow the process it documents, instead of improvising glob or ls patterns or searching by hand.
 
-**A reply answers one checkpoint.** Wherever a workflow file says to stop and wait, show what the step produced and end your turn. A reply, even a broad one ("go ahead", "sounds good, do it"), answers only the checkpoint it follows and approves only what the user has already seen. An approval inside a step lets you finish that step: save its file (and commit it when **Brain** says to), ask the question that ends the step, and stop. A go-ahead to that question starts the next step and nothing after it. No reply approves context, plan and drafts at once, and a deadline does not remove a checkpoint.
+A reply answers one checkpoint. Where a workflow file says to stop and wait, show what the step produced and end your turn. A reply, even a broad one ("go ahead", "sounds good, do it"), answers only the checkpoint it follows and approves only what the user has already seen. An approval inside a step lets you finish that step: save its file (and commit it when **Brain** says to), ask the question that ends the step, and stop. A go-ahead to that question starts the next step and nothing after it. No reply approves context, plan and drafts at once, and a deadline does not remove a checkpoint.
 
 If a checkpoint times out, save the progress so the work can resume.
 
@@ -44,7 +44,7 @@ If a checkpoint times out, save the progress so the work can resume.
 
 Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md` and `{PROJECT_PATH}/marketing/visual-identity.md`. Load them before any work: they win over every default in this plugin (channel templates, CTA patterns, formatting rules). In this skill's files, `{PROJECT_PATH}` is the resolved project root and `{PROJECT}` its name: values you write in, not shell variables.
 
-When a reply names a file or folder inside the brain, write its path relative to the brain root, with no leading `/` (`projects/acme-app/marketing/brand-voice.md`). Files outside the brain keep their absolute paths, and shell commands always use the full path.
+When a reply names a file or folder inside the brain, write its path relative to the brain root, with no leading `/` (`projects/acme-app/marketing/brand-voice.md`). Files outside the brain keep their absolute paths, and shell commands use the full path.
 
 ## Pipeline
 
@@ -59,12 +59,12 @@ Each step writes one numbered file into the piece's folder, `{CONTENT_FOLDER}` (
 | review (the `content-review` skill) | `4_review-{channel}.md` | Reviewed for that channel, see State detection |
 | results, after publishing | `5_results-{channel}.md` | Results tracked for that channel |
 
-`resources/` in the same folder holds image prompts and generated assets. Folders, file names, frontmatter and the `related` rule are in `reference/layout.md`. A project's `STRUCTURE.md` can place its content folders elsewhere: the workflows use `{CONTENT_DIR}` (Content folder discovery below) and never assume the default path.
+`resources/` in the same folder holds image prompts and generated assets. Folders, file names, frontmatter and the `related` rule are in `reference/layout.md`. A project's `STRUCTURE.md` can place its content folders elsewhere: the workflows use `{CONTENT_DIR}` (Content folder discovery below), not the default path.
 
-- **Order.** Always enforce context before research, research before plan, plan before write, write before review: a request to write or plan a topic that has no context starts at context. When a prerequisite is missing, tell the user which step comes first and offer to start it.
-- **Context is compulsory.** `0_context.md` is the single source of truth for angle, constraints, tone, narrative structure and framing decisions. A conversational intake with the user creates it before any research begins, and every later workflow reads it and validates against it.
-- **Themes, calendars, brand voice.** Themes say what to write about, calendars when and why, the brand voice how. Read all three for every piece and never copy them.
-- **State detection.** Before any content workflow, look for existing work with Content folder discovery: the files in the folder give the state. A review file alone is not a pass: its status counts only while the path and hash it records match the current draft, otherwise the draft is changed since review, and only a PASS that matches is ready to publish (`workflows/status.md`, step 3). Report the state: "I found existing work on this topic: [research done, blog draft in progress]. Where would you like to continue?" With no folder: "I don't see any work on this topic yet. Want to start with context?"
+- **Order.** Context comes before research, research before plan, plan before write, write before review, because each step builds on the file the one before it saved: a request to write or plan a topic that has no context starts at context. When a prerequisite is missing, tell the user which step comes first and offer to start it.
+- **Context.** `0_context.md` is the single source of truth for angle, constraints, tone, narrative structure and framing decisions. A conversation with the user creates it before any research begins, and every later workflow reads it and keeps to it.
+- **Themes, calendars, brand voice.** Themes say what to write about, calendars when and why, the brand voice how. Read all three for every piece and do not copy them.
+- **State detection.** Before any content workflow, look for existing work with Content folder discovery: the files in the folder give the state. A review file alone is not a pass: its status counts only while the path and hash it records match the current draft, otherwise the draft is changed since review, and only a PASS that matches is ready to publish (`workflows/status.md`, step 3). Report the state you found ("research done, blog draft in progress") and ask where to continue; with no folder, say so and offer to start with context.
 
 ## Shared patterns
 
@@ -95,7 +95,7 @@ If invalid channel provided → "Invalid channel '{channel}'. Valid: blog, linke
 
 ### Channel guidelines
 
-When planning, writing or reviewing, read the channel's own guidelines: `channels/{channel}.md`. The GEO section of `channels/blog.md` is a required read whenever you plan, write or review a blog post: the structure that gets a post cited by answer engines, and how answer-first section leads fit humanizer patterns 6, 25 and 27.
+When planning, writing or reviewing, read the channel's own guidelines: `channels/{channel}.md`. For a blog post that includes the GEO section of `channels/blog.md`: the structure that gets a post cited by answer engines, and how answer-first section leads fit humanizer patterns 6, 25 and 27.
 
 ### Writing rules
 
