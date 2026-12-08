@@ -3,7 +3,7 @@
 A theme is one topic area of the project's content, with its target audience, channels, objective and guidelines. Calendar planning and the content workflows read the themes.
 
 - **Path**: `{PROJECT_PATH}/marketing/themes/{slug}.md`, one file per theme; archived ones in `{PROJECT_PATH}/marketing/themes/_archived/{slug}.md`.
-- **Slug**: lower case, spaces to hyphens, and no character other than letters, digits and hyphens.
+- **Slug**: lower case, spaces to hyphens, only letters, digits and hyphens.
 - **Required to create**: an overview (1-2 sentences), the target audience, the channels (mark the primary one), the objective (awareness, leads, conversions or retention), and the content guidelines: tone, 3 key messages and a frequency target.
 
 ## Operations

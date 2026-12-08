@@ -10,16 +10,7 @@ A wizard that defines the project's brand voice and tone.
    4. "Any words/phrases to never use?"
    5. "Example brand you admire?" (style reference)
 3. **Save** `{PROJECT_PATH}/marketing/brand-voice.md` with the template below. Derive the key messages from the context and the personality, and fill `related` in the frontmatter with the theme and audience files that exist.
-4. **Report:**
-
-```
-Brand voice defined: {PROJECT_PATH}/marketing/brand-voice.md
-
-Personality: [adjectives]
-Tone: [description]
-
-Next: Want to define the visual identity?
-```
+4. **Report**: "Brand voice defined: {PROJECT_PATH}/marketing/brand-voice.md", the personality, the tone, and "Next: Want to define the visual identity?"
 
 ## Template
 

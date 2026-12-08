@@ -5,7 +5,7 @@ description: Decides what to publish and when. Manages content themes, the conte
 
 # Editorial
 
-A project's publishing plan. Themes say what to write about. Calendars say when and why: a few weeks of scheduled entries under one phase objective, each with its own angle (an opinion or a question) and objective. Post ideas are the bench a calendar picks from. The `content` skill reads the themes and the calendar for every piece and never copies them, so a change here reaches the next piece.
+A project's publishing plan. Themes say what to write about. Calendars say when and why: a few weeks of entries under one phase objective, each with its own angle (an opinion or a question) and objective. Post ideas are the bench a calendar picks from. The `content` skill reads the themes and the calendar for every piece and never copies them, so a change here reaches the next piece.
 
 **Brain level: project.**
 
@@ -19,10 +19,10 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 | What the user wants | Read | Its files |
 | --- | --- | --- |
-| View the content calendar, what is scheduled | `entities/calendar.md` → View | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, named by the ISO weeks they cover |
+| View the content calendar, what is scheduled | `entities/calendar.md` → View | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md` |
 | Plan the next content calendar | `workflows/plan-calendar.md` and `entities/calendar.md` | The same |
-| Create, list, edit, archive or restore a theme | `entities/theme.md` | `{PROJECT_PATH}/marketing/themes/{slug}.md`, archived ones in `themes/_archived/` |
-| Save, find or update post ideas | `entities/ideas.md` | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, one file per session that produced ideas |
+| Create, list, edit, archive or restore a theme | `entities/theme.md` | `{PROJECT_PATH}/marketing/themes/{slug}.md` |
+| Save, find or update post ideas | `entities/ideas.md` | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md` |
 | Audiences, brand voice | the `brand` skill | |
 | Work on one piece of content | the `content` skill | |
 

@@ -21,7 +21,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | --- | --- | --- |
 | Define or edit the brand voice | `foundations/brand-voice.md` | `{PROJECT_PATH}/marketing/brand-voice.md` |
 | Define or edit the visual identity | `foundations/visual-identity.md` | `{PROJECT_PATH}/marketing/visual-identity.md` |
-| Create, list, edit or delete an audience persona | `entities/audience.md` | `{PROJECT_PATH}/marketing/audiences/{slug}.md`, one file per persona |
+| Create, list, edit or delete an audience persona | `entities/audience.md` | `{PROJECT_PATH}/marketing/audiences/{slug}.md` |
 | Themes, the calendar, post ideas | the `editorial` skill | |
 | Write or review a piece of content | the `content` and `content-review` skills | |
 

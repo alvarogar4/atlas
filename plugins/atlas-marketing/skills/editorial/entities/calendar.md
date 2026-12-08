@@ -5,7 +5,7 @@ A calendar is the publishing plan for a few weeks: a phase objective, success cr
 ## Rules
 
 - **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, one file per calendar, always named by the ISO weeks it covers, whatever its length. `{G}` is the ISO week-numbering year and weeks have two digits (`date '+%G-W%V'`): `2026-W50-W53.md`. A calendar that crosses the year names both years: `2026-W52-2027-W03.md`.
-- **Length**: agreed with the user for each calendar. A few weeks (around 4) usually works best: much shorter means planning all the time, and long ranges (12 weeks, a quarter) drift because priorities change quickly in many projects.
+- **Length**: agreed with the user for each calendar. A few weeks (around 4) usually works best: much shorter means planning all the time, and long ranges (12 weeks, a quarter) drift as priorities change.
 - **No overlaps**: every week belongs to at most one calendar, even when one of them is finished. The next calendar starts the week after the current one ends. To change a week a calendar already covers, edit that calendar's own file: never create a second file for it.
 - **Moving entries to a later calendar**: when a calendar ends early, or its last weeks' entries move to a new calendar, rename the old one to the weeks it really covered (`2026-W45-W49.md` → `2026-W45-W48.md`) and update every link to it in the brain.
 - **Required to create**: the period (the weeks agreed with the user), a phase objective, 2-3 measurable success criteria, and the scheduled entries (week, date, title, type, theme, angle, data verdict, objective, references).
@@ -15,7 +15,7 @@ A calendar is the publishing plan for a few weeks: a phase objective, success cr
 
 - **Angle**: the opinion the entry shares or the question it answers, in a sentence or two. An idea or a piece of data with no angle stays on the bench, never on a date.
 - **Data verdict**: whether the data at hand answers the angle (enough; partly, with what is missing; or it doesn't fit), naming the evidence it rests on.
-- **References**: the project files to load when working on that entry, as paths from the project root, separated by commas: `competitors/{name}.md` when the post involves differentiation or competitive positioning, `marketing/audiences/{name}.md` for the piece's ideal reader. Leave it empty when the defaults are enough. `strategy/strategy.md` is read during calendar planning, not per entry.
+- **References**: the project files to load when working on that entry, as paths from the project root, separated by commas: `competitors/{name}.md` when the post involves differentiation or competitive positioning, `marketing/audiences/{name}.md` for the piece's ideal reader. Leave it empty when the entry needs no specific context. `strategy/strategy.md` is read during calendar planning, not per entry.
 
 ## Operations
 
@@ -39,14 +39,12 @@ Marketing Calendar: {Project} - {G}-W{ww} to W{ww}
 | Week | Posts | Primary Theme |
 |------|-------|---------------|
 | W{ww} | {n} posts | {theme} |
-| W{ww} | {n} posts | {theme} |
 
 ## Theme Balance
 {Theme 1}: ████████░░ 80% (target: 70%) ✓
 {Theme 2}: ██░░░░░░░░ 20% (target: 30%) ⚠
 
 ## Upcoming (Next 30 Days)
-- {date}: {type} - {title}
 - {date}: {type} - {title}
 
 ## Gaps

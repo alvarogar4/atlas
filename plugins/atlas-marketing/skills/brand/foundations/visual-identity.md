@@ -16,15 +16,7 @@ A wizard that defines the project's visual style and color palette.
    10. "Any design references or inspirations?"
 3. **Derive the extended palette** from the primary and secondary colors: accent (a high-contrast variant for interactive states), surface (a light neutral, `#FFFFFF` or near-white), muted (a desaturated variant of the primary for subtle elements), border (a light gray derived from the surface), and error, warning, info and success colors that match the palette's look.
 4. **Save** `{PROJECT_PATH}/marketing/visual-identity.md` with the template below.
-5. **Report:**
-
-```
-Visual identity defined: {PROJECT_PATH}/marketing/visual-identity.md
-
-Primary: {hex}
-Secondary: {hex}
-Style: {aesthetic} | Mood: {mood}
-```
+5. **Report**: "Visual identity defined: {PROJECT_PATH}/marketing/visual-identity.md", the primary and secondary hex, the style and the mood.
 
 ## Template
 
