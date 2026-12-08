@@ -44,7 +44,7 @@ Wait for it: the next steps build on its block, "Recorded conclusions" included,
 
    Also draft **Atlas's read and recommendations**: 3-6 concrete recommendations, ordered by expected impact, each tied to this week's evidence (a number, a pattern across dailies, a repeated slip), benchmarked against the user's own constraints and rules, not an ideal week.
    - First read the "Atlas's Read and Recommendations" tables of the last few weekly reviews: don't re-propose what the user rejected or deferred unless their reason no longer holds.
-   - Read the dailies' Feedback, as "Recorded conclusions" quotes it: the same improvement on 3 or more days, or a change to try that a later day records as not held, is a candidate, with those days as evidence. A repeated agent mistake is a candidate change to the skill or the user's rules for agents, never more checking for the user.
+   - Read the dailies' Feedback, as "Recorded conclusions" quotes it: the same improvement on 3 or more days, or a change to try that a later day records as not held, is a candidate, with those days as evidence.
    - Read the open learnings (`status: open`) in `areas/learning/daily-learnings/` agreed on or before the week's last day, and draft whether each held, from this week's evidence dated after it was agreed.
 
 4. **Walk through the questions** with the user, starting from the prep version:
@@ -57,7 +57,7 @@ Wait for it: the next steps build on its block, "Recorded conclusions" included,
 - **Open Loops**: what's unfinished or needs follow-up?
 - **Next Week Focus**: top 3 priorities, important dates.
 - **Atlas's read**: present the recommendations after the user's own answers. Record each agreed, changed or rejected answer in the table. Write adopted ones into the user's planning rules (or wherever they keep standing rules); keep rejected or deferred ones in the table so later reviews don't propose them again.
-- **Learnings**: the drafted result for each open learning, with evidence, and new learnings worth keeping, numbered, each with its change to try. The user agrees each result and picks the numbers; step 7 writes only those.
+- **Learnings**: the drafted result for each open learning, with evidence, and new learnings worth keeping, numbered, each with its change to try. The user agrees each result and picks the numbers; step 8 writes only those.
 
 5. **File what belongs elsewhere.** The weekly file is a summary with pointers. Anything worth saving about a specific project or area goes into its folder (never the feedback, agent mistakes or learnings behind it), and the weekly file links to it:
    - Clarifications and decisions (a new plan, a changed approach, a scope call): a new or updated note.
@@ -66,7 +66,14 @@ Wait for it: the next steps build on its block, "Recorded conclusions" included,
 
    In the weekly file, keep one line per item: what was decided, plus the path to where it lives.
 
-6. **Clean up agent memory.** Agent memory holds only corrections not yet approved as rules. If your harness keeps memory files the user can review, go entry by entry: show its exact text, the outcome you propose, where it would go and what would be removed, then **Stop and wait.** Each entry ends one of four ways, by the user's call:
+6. **Agent mistakes.** Find the corrections the user had to make to agents this week, the wrong assumptions and the rework, and what each cost. A prep version (step 3) drafts them before the session.
+   - Read the week's agent sessions as SKILL.md → Works with says (Agent sessions): the user's prompts that correct an agent or have it redo work, the calls the user stopped, and failures that repeat in a session. The log keeps only the start of what the user typed and never the replies, so each hit is a candidate the user confirms. Add the items a daily still records under an Agent mistakes section, as "Recorded conclusions" quotes them.
+   - For each confirmed mistake, write what happened, its cost as the sessions or the user show it (turns, time, work redone), never a guess, and one change. The change goes into the agent's instructions (the skill, the plugin or the user's rules for agents), never more checking for the user.
+   - The same mistake twice or more in the week is a pattern: propose its change, with the sessions or days as evidence. A single mistake is recorded, not proposed.
+
+   Show the mistakes and the proposed changes. **Stop and wait.** Record each answer in the Agent Mistakes table. Write an agreed change to the user's rules for agents where they keep them, and file an agreed change to a skill or a plugin as SKILL.md → Works with says (Feedback).
+
+7. **Clean up agent memory.** Agent memory holds only corrections not yet approved as rules. If your harness keeps memory files the user can review, go entry by entry: show its exact text, the outcome you propose, where it would go and what would be removed, then **Stop and wait.** Each entry ends one of four ways, by the user's call:
    - **Keep unchanged**: open to any entry, of any age.
    - **Becomes a rule**: write it into the user's rules, wherever their setup keeps them.
    - **Moves to the brain**: project or account state (a status, an owner, a client's preference) goes into that project's or area's notes, as step 5 does. Offer it only once you found that note in a configured brain (rule 2 of **Brain**) or the user names the destination; never into the rule 5 fallback.
@@ -74,7 +81,7 @@ Wait for it: the next steps build on its block, "Recorded conclusions" included,
 
    Before removing an approved entry, check with a fresh read that its rule or note write landed; if not, keep it. Read the memory file again and remove only that entry. Delete a file only when left empty and the user approved, and keep any memory index in step. No memory files: skip.
 
-7. **Save** the finished version into the same file, and the step 5 notes where they belong.
+8. **Save** the finished version into the same file, and the step 5 notes where they belong.
    - Update the learnings as `templates/learning.md` says: write each open learning's agreed result and status (`held`, `dropped`, or `open` while the user keeps trying it), and create a file for each number picked, linked from the weekly file (none picked, no file).
    - Commit and push only when a brain is configured (rule 2 of **Brain**) and it is a git repository. With no brain (rule 5), the file sits in the current folder, feedback and learnings stay in chat, and no git runs.
    - If the user keeps a recurring review slot, make sure next week's exists.

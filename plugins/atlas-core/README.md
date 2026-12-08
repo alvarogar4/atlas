@@ -36,7 +36,7 @@ Then set up a knowledge base with `/atlas-core:second-brain setup`, or skip that
 
 ## Works best with
 
-`atlas-marketing` for brand, calendar and content files. `atlas-customers` for account lines in the daily and weekly reviews. Without them, those parts are skipped.
+`atlas-marketing` for brand, calendar and content files. `atlas-customers` for account lines in the daily and weekly reviews. Without them, those parts are skipped. `atlas-compound` for the agent mistakes in the weekly review, read from the session log and saved as feedback; without it, the review asks you.
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md
 
