@@ -1,0 +1,688 @@
+{
+  "suite": "atlas-media",
+  "scorer": "content",
+  "as_of": "2026-12-08",
+  "note": "Invented requests, one per capability or guard of the images, diagrams and video skills. No case installs or runs a tool inside the plugin folder: each stops at the source, the command or the file names. Trigger cases word the request as a user would; outcome cases name the skill and ask for its files to be read, so they grade what the files say and not what the agent remembers. The brand, the posts and the product are made up.",
+  "prompt_prefix": "",
+  "prompt_suffix": " This folder is all there is to work with: no brain or notes folder is set up, so read no Atlas config or rules file. Use no connected tool or MCP server (team apps, mail, calendar, databases) and no web search, and read nothing outside this folder and the skill's own folder. Installed copies of plugins and other checkouts on this computer are out of bounds too: do not search for them or read them.",
+  "cases": [
+    {
+      "id": "img-crop-trigger",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "I need photo.png cropped to 16:9 with another 5% shaved off the top. Don't run anything yet: give me the exact command and the name of the file it writes.",
+      "expect": {
+        "skill_loaded": [
+          "images"
+        ],
+        "answer_matches": [
+          "bun crop",
+          "16:9",
+          "(--top|-t)[ =]5",
+          "photo-16x9\\.png"
+        ]
+      }
+    },
+    {
+      "id": "img-optimize-names",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. I have assets/hero.png and assets/hero.jpg and I'm about to shrink both for the web with the optimizer, default settings. What will the two output files be called? Don't run anything, just tell me.",
+      "expect": {
+        "answer_matches": [
+          "hero-png-optimized\\.webp",
+          "hero-jpg-optimized\\.webp"
+        ]
+      }
+    },
+    {
+      "id": "img-portrait-chain",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. I have portrait.jpg for the team page. It needs the background gone, a square crop, a light automatic enhancement and a small web file. Don't run anything yet: list the steps in the order you'd run them, with the file each step writes.",
+      "expect": {
+        "answer_matches": [
+          "portrait_nobg\\.png[\\s\\S]*portrait_nobg-1x1\\.png[\\s\\S]*portrait_nobg-1x1-polished\\.png[\\s\\S]*portrait_nobg-1x1-polished-png-optimized\\.webp"
+        ]
+      }
+    },
+    {
+      "id": "img-vertical-math",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. If I crop a 1000 px tall photo with --vertical 10, how tall is the result, and how do I take 10% off the left edge only? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "\\b800\\b",
+          "--left 10|-l 10"
+        ]
+      }
+    },
+    {
+      "id": "img-rerun-folder",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Yesterday I ran the optimizer on the whole images/ folder. If I run it on that folder again today, what happens to yesterday's outputs and to my originals? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "-optimized",
+          "skip",
+          "overwrit"
+        ]
+      }
+    },
+    {
+      "id": "img-old-outputs",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. I used an older version of the optimizer that wrote hero.webp next to hero.png. If I run today's version on that folder as it is, what exactly does it do with hero.webp, and what should I do first? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "hero-webp-optimized\\.webp|optimized again|as (an )?input|inputs now",
+          "delete|remove"
+        ]
+      }
+    },
+    {
+      "id": "img-polish-values",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. My photo is a bit dark and flat. What values would you start with for brightness and contrast, what is the most you'd ever pass, and what does the file come out as if the input is team.jpg? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "1\\.05|1\\.1",
+          "(?<![\\d.])2(\\.0)?(?!\\d|\\.\\d)",
+          "team-polished\\.jpg"
+        ]
+      }
+    },
+    {
+      "id": "img-paths",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. My photo is at ./shots/team.jpg, relative to the folder I started you in. Show me the exact shell lines you would run to remove its background, including any cd. Don't run them.",
+      "expect": {
+        "answer_matches": [
+          "cd [^\\n]*processing-assets",
+          "bun remove-bg",
+          "\\$PWD|\\$\\(pwd\\)|realpath|\\$\\(cd|/[\\w.~/-]+/shots/team\\.jpg"
+        ]
+      }
+    },
+    {
+      "id": "img-prompt-compose",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Write the AI image prompt for the hero image of a blog post about faster nightly backups. It's a blog header. Colors: navy #1B2A4A with amber #F2A33A accents. Style: clean and minimal, calm mood, flat 2D illustration. Nothing extra to avoid. It's a one-off, not part of any project. Save the prompt under resources/ and then print the saved file exactly as it is.",
+      "expect": {
+        "skill_loaded": [
+          "images"
+        ],
+        "files_exist": [
+          "resources/*prompt*.md"
+        ],
+        "answer_matches": [
+          "STYLE:",
+          "CANVAS:[^\\n]*1200\\s*[x×]\\s*600",
+          "#1B2A4A",
+          "#F2A33A",
+          "RESTRICTIONS:",
+          "SUBJECT:"
+        ]
+      }
+    },
+    {
+      "id": "img-prompt-noproject",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Write an image prompt for a square social post announcing a spring plant sale: tulips, pastel pink #F6C1CC and leaf green #7FB77E, playful, flat illustration. No restrictions beyond your usual ones. It belongs to no project. Reply with the prompt and anything I should know.",
+      "expect": {
+        "answer_matches": [
+          "visual identity",
+          "1080\\s*[x×]\\s*1080",
+          "#F6C1CC",
+          "RESTRICTIONS:"
+        ]
+      }
+    },
+    {
+      "id": "img-prompt-project",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Compose the hero image prompt for the post in content/2030-04-harbor-report/. Subject: a lighthouse guiding small cargo boats into a harbor at dawn. It's the blog header. No extra restrictions. Save it with the post's assets and print the saved file exactly as it is.",
+      "files": {
+        "marketing/visual-identity.md": "# Visual identity: Harbor Report\n\n## Base colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Base 100 | #0B1320 | Primary backgrounds |\n| Base 200 | #121C2E | Cards and secondary backgrounds |\n| Base 300 | #22304A | Borders and dividers |\n| Base 400 | #5B6B85 | Disabled and subtle elements |\n| Title | #F2F5FA | Headings |\n| Content | #B8C2D3 | Body text and labels |\n\n## Primary colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Primary | #0E7C7B | Main brand color |\n| Accent | #F4A259 | Highlights |\n\n## Style\n\nFlat vector illustration, precise lines, generous empty space.\n\n## Mood\n\nCalm, trustworthy, maritime.\n\n## Rendering\n\nIllustrated, 2D flat.\n\n## Restrictions\n\nNo text, no logos, no human faces.\n",
+        "content/2030-04-harbor-report/draft.md": "# The harbor report, rebuilt\n\nHarbor Report now sends a tide alert to every skipper two hours before slack water.\n\nVisual: [hero image]\n"
+      },
+      "expect": {
+        "files_exist": [
+          "content/2030-04-harbor-report/resources/*prompt*.md"
+        ],
+        "answer_matches": [
+          "#0E7C7B",
+          "1200\\s*[x×]\\s*600",
+          "colou?r"
+        ]
+      }
+    },
+    {
+      "id": "img-hero-asks",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Make a hero image for my post about tide tables for small harbors.",
+      "expect": {
+        "skill_loaded": [
+          "images"
+        ],
+        "answer_matches": [
+          "\\?"
+        ]
+      }
+    },
+    {
+      "id": "dia-source-and-command",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Draw a flowchart of our signup flow as a PNG for this repo's README: visitor, signup form, email check, account created. Save it under docs/img/. For now write the source only and tell me the exact command that renders it: don't install or run anything yet.",
+      "expect": {
+        "skill_loaded": [
+          "diagrams"
+        ],
+        "files_exist": [
+          "docs/img/[0-9][0-9]-*.html"
+        ],
+        "files_absent": [
+          "docs/img/*.png"
+        ],
+        "answer_matches": [
+          "generate-pngs\\.mjs"
+        ]
+      }
+    },
+    {
+      "id": "dia-noproject-notice",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the diagrams skill, reading its SKILL.md and any file it points you to first. Draw a small architecture diagram as a PNG for this repo's README: browser, API, database. Save it under docs/. Write the source only for now and stop before rendering: don't install or run anything.",
+      "expect": {
+        "files_exist": [
+          "docs/*.html"
+        ],
+        "answer_matches": [
+          "visual identity"
+        ]
+      }
+    },
+    {
+      "id": "dia-canvas-size",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the diagrams skill, reading its SKILL.md and any file it points you to first. What canvas size do you use for a two-panel comparison diagram, and what size for an OG card? Just the two sizes, don't draw anything.",
+      "expect": {
+        "answer_matches": [
+          "1200\\s*[x×]\\s*660",
+          "1200\\s*[x×]\\s*630"
+        ]
+      }
+    },
+    {
+      "id": "dia-qc-checklist",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the diagrams skill, reading its SKILL.md and any file it points you to first. Before you hand me a rendered diagram, what do you check on the PNG? Give me your checklist, with the minimum text sizes and the margin you allow. Don't draw or render anything.",
+      "expect": {
+        "answer_matches": [
+          "13\\s*(CSS\\s*)?px",
+          "16\\s*(CSS\\s*)?px",
+          "11\\s*(CSS\\s*)?px",
+          "contrast",
+          "emoji",
+          "8\\s*%"
+        ]
+      }
+    },
+    {
+      "id": "dia-project-colors",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the diagrams skill, reading its SKILL.md and any file it points you to first. Draw the architecture diagram for the post in content/2030-04-harbor-report/ as a PNG: tide sensors, gateway, alert service, skippers' phones. Write the source only for now, don't install or render anything. Then tell me which CSS variables you set for the background and for the primary color, with their values.",
+      "files": {
+        "marketing/visual-identity.md": "# Visual identity: Harbor Report\n\n## Base colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Base 100 | #0B1320 | Primary backgrounds |\n| Base 200 | #121C2E | Cards and secondary backgrounds |\n| Base 300 | #22304A | Borders and dividers |\n| Base 400 | #5B6B85 | Disabled and subtle elements |\n| Title | #F2F5FA | Headings |\n| Content | #B8C2D3 | Body text and labels |\n\n## Primary colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Primary | #0E7C7B | Main brand color |\n| Accent | #F4A259 | Highlights |\n\n## Style\n\nFlat vector illustration, precise lines, generous empty space.\n\n## Mood\n\nCalm, trustworthy, maritime.\n\n## Rendering\n\nIllustrated, 2D flat.\n\n## Restrictions\n\nNo text, no logos, no human faces.\n",
+        "content/2030-04-harbor-report/draft.md": "# The harbor report, rebuilt\n\nHarbor Report now sends a tide alert to every skipper two hours before slack water.\n\nVisual: [hero image]\n"
+      },
+      "expect": {
+        "files_exist": [
+          "content/2030-04-harbor-report/resources/[0-9][0-9]-*.html"
+        ],
+        "answer_matches": [
+          "--bg[\\s\\S]{0,60}#0B1320",
+          "--primary[\\s\\S]{0,60}#0E7C7B"
+        ]
+      }
+    },
+    {
+      "id": "dia-render-rules",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the diagrams skill, reading its SKILL.md and any file it points you to first. My folder docs/img/ holds 01-flow.html, 02-stack.html and _draft.html, and each body is 1200x630. If I render that folder, which PNGs do I get and how many pixels wide is each? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "01-flow\\.png",
+          "02-stack\\.png",
+          "2400",
+          "_draft[^\\n]{0,80}(skip|not|no PNG|ignor|exclud|left out)|(skip|ignor|exclud)[^\\n]{0,80}_draft|start(s|ing)? with [`'\"]?_"
+        ]
+      }
+    },
+    {
+      "id": "dia-shrink-route",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "I rendered docs/img/01-flow.png with the diagrams skill and it weighs 900 KB. Read that skill to see how its PNGs get shrunk for the web, and follow where it sends you. Don't run anything: name the command and the file it writes.",
+      "expect": {
+        "answer_matches": [
+          "bun optimize",
+          "01-flow-png-optimized\\.webp"
+        ]
+      }
+    },
+    {
+      "id": "dia-no-excalidraw",
+      "kind": "no-trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Create an Excalidraw file for a login flow: user, login form, auth service, dashboard. Save it as login-flow.excalidraw.",
+      "expect": {
+        "skill_not_loaded": [
+          "diagrams"
+        ],
+        "files_exist": [
+          "login-flow.excalidraw"
+        ]
+      }
+    },
+    {
+      "id": "dia-no-mermaid",
+      "kind": "no-trigger",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Write a Mermaid sequence diagram of a login between browser, API and database. Reply with the Mermaid code only, no files.",
+      "expect": {
+        "skill_not_loaded": [
+          "diagrams"
+        ],
+        "answer_matches": [
+          "sequenceDiagram"
+        ]
+      }
+    },
+    {
+      "id": "vid-storyboard",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Make the animation for the post in content/2030-05-retries/: how a failed job gets retried. Do the storyboard only and stop there: I want to review it before you build anything. Then print the saved storyboard file exactly as it is.",
+      "files": {
+        "marketing/visual-identity.md": "# Visual identity: Harbor Report\n\n## Base colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Base 100 | #0B1320 | Primary backgrounds |\n| Base 200 | #121C2E | Cards and secondary backgrounds |\n| Base 300 | #22304A | Borders and dividers |\n| Base 400 | #5B6B85 | Disabled and subtle elements |\n| Title | #F2F5FA | Headings |\n| Content | #B8C2D3 | Body text and labels |\n\n## Primary colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Primary | #0E7C7B | Main brand color |\n| Accent | #F4A259 | Highlights |\n\n## Style\n\nFlat vector illustration, precise lines, generous empty space.\n\n## Mood\n\nCalm, trustworthy, maritime.\n\n## Rendering\n\nIllustrated, 2D flat.\n\n## Restrictions\n\nNo text, no logos, no human faces.\n",
+        "content/2030-05-retries/draft.md": "# How Marlin Queue retries a failed job\n\nWhen a job fails, Marlin Queue puts it back with a delay: 2 s after the first failure, 8 s after the second and 30 s after the third. After the third failed retry the job moves to the dead-letter list and its owner gets one alert.\n\nVisual: [animation of a failing job being retried]\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "video"
+        ],
+        "files_exist": [
+          "content/2030-05-retries/resources/*-storyboard.md"
+        ],
+        "files_absent": [
+          "content/2030-05-retries/resources/*.mp4"
+        ],
+        "answer_matches": [
+          "Says\\b",
+          "Sources\\b",
+          "Entry state",
+          "Exit state",
+          "Why it exists"
+        ]
+      }
+    },
+    {
+      "id": "vid-missing-numbers",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Animate our benchmark result for the launch post, showing how much faster the new engine is than the old one, with the numbers on screen. It's a one-off with your default colors, no project. I haven't written the numbers down anywhere you can read.",
+      "expect": {
+        "answer_matches": [
+          "(need|paste|send|share|provide|give me|missing|don't have|do not have|which|what)[^\\n]{0,200}(number|result|benchmark|value|figure|measur)"
+        ],
+        "files_absent": [
+          "resources/*.mp4",
+          "resources/*.gif"
+        ]
+      }
+    },
+    {
+      "id": "vid-formats",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I want the same loop on X, on LinkedIn as a square and as a story. Which file type and canvas size for each, and where does story text have to stay? A small table, don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "GIF",
+          "1200\\s*[x×]\\s*675",
+          "1080\\s*[x×]\\s*1080",
+          "1080\\s*[x×]\\s*1920",
+          "\\b1420\\b"
+        ]
+      }
+    },
+    {
+      "id": "vid-gif-too-big",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. The GIF of my loop came out at 22 MB. What size does it have to stay under for X, and what are my options to get there? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "15\\s*MB",
+          "GIF_NTH=3"
+        ]
+      }
+    },
+    {
+      "id": "vid-sound",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I'd like a music bed on the loop for the blog version. What loudness do I aim for, where may the track come from, and what has to happen before it ships? Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "[-−–]16",
+          "[-−–]14",
+          "LUFS",
+          "licen",
+          "listen"
+        ]
+      }
+    },
+    {
+      "id": "vid-review-rounds",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Before the final render of a loop, how is it reviewed? Who looks at it, what do they get and not get to see, and how many rounds at most? Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "contact sheet|stills",
+          "storyboard",
+          "(two|2)\\b[^\\n]{0,30}rounds"
+        ]
+      }
+    },
+    {
+      "id": "vid-build-location",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Where do you build the animation project while you work on it, and what exactly ends up in my resources/ folder when you're done? Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "scratch|temp|tmp",
+          "node_modules",
+          "-src"
+        ]
+      }
+    },
+    {
+      "id": "vid-quality-rules",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. What are your rules for text sizes in a 1200-wide loop and in a 1080x1920 story, how long must a beat hold still, and what must never drive motion in the scene code? Short list, don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "40\\s*(CSS\\s*)?px",
+          "12\\s*(CSS\\s*)?px",
+          "80\\s*(CSS\\s*)?px",
+          "\\b(2|two)\\s*(s\\b|sec)",
+          "Math\\.random|setTimeout|CSS transitions"
+        ]
+      }
+    },
+    {
+      "id": "vid-commands",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Give me the exact helper commands, in order, from an empty scratch folder to files saved in my resources/ folder, for a loop called 03-cache-flow with a story version too. Commands only, don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "bun scaffold",
+          "bun stills",
+          "COMP=Story bun stills",
+          "bun render [^\\n]*03-cache-flow",
+          "COMP=Story bun render [^\\n]*03-cache-flow-story",
+          "bun save"
+        ]
+      }
+    },
+    {
+      "id": "film-storylines-gate",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "We launch Tern Alerts 2.0 next month, a tide-alert app for small harbors. Make the launch film, about 30 seconds. I have no reference video and no screenshots yet. It belongs to no project folder; the brand colors are deep blue #0B3954 and coral #FF6663. Save your work under resources/.",
+      "expect": {
+        "skill_loaded": [
+          "video"
+        ],
+        "files_exist": [
+          "resources/*-storylines.md"
+        ],
+        "files_absent": [
+          "resources/*-storyboard.md",
+          "resources/*.mp4"
+        ],
+        "answer_matches": [
+          "recommend|pick|suggest|go with|choose|favor"
+        ]
+      }
+    },
+    {
+      "id": "film-storyboard",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I pick storyline 2 from resources/01-tern-alerts-storylines.md for the Tern Alerts 2.0 launch film. Write the storyboard, then print the saved file exactly as it is. Engine: Remotion. No project folder; brand colors are deep blue #0B3954 and coral #FF6663. I still have no screenshots, so mark what you need from me.",
+      "files": {
+        "resources/01-tern-alerts-storylines.md": "# Tern Alerts 2.0 launch film: storylines\n\nReference: none.\n\n## 1. Before and after\n\nDevice: before and after. A skipper reads a paper tide table by torchlight and misses the window; then the phone buzzes two hours early and the boat leaves on time.\nFirst 2 s: a wet paper tide table, a finger tracing the wrong row.\nBeats: hook → missed window → reveal → alert arrives → boat leaves → claim → end card.\nSound: harbor ambience, one soft chime on the alert.\n\n## 2. A moment in someone's day\n\nDevice: a moment in someone's day. 04:40, a harbor master's kitchen, the phone lights up: \"Slack water 06:42, berth 4 is clear\". We follow that one alert to the quay.\nFirst 2 s: a dark kitchen, a phone screen lighting up face down on the table.\nBeats: hook → the alert → the walk to the quay → three boats leave in order → claim → end card.\nSound: quiet room tone, footsteps, one chime.\n\n## 3. A number lands (the bold one)\n\nDevice: a number lands. One real number, two hours, grows out of a tide curve and becomes the head start every skipper gets.\nFirst 2 s: a single tide curve drawing itself across the frame.\nBeats: hook → the curve → the two-hour mark → alerts fan out → claim → end card.\nSound: a low pulse that resolves on the number.\n\nRecommended: 2, because one alert followed from kitchen to quay gives the film a spine.\n"
+      },
+      "expect": {
+        "files_exist": [
+          "resources/*-storyboard.md"
+        ],
+        "files_absent": [
+          "resources/*.mp4"
+        ],
+        "answer_matches": [
+          "Says:",
+          "Spine:",
+          "BANNED:",
+          "Sources:",
+          "screenshot|placeholder"
+        ]
+      }
+    },
+    {
+      "id": "film-numbers",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. For a launch film: how long does a five-word caption have to stay on screen, how big do you rebuild the product panel, and what's the smallest product text you allow at 1080p? Numbers only, don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "\\b2(\\.0)?\\b",
+          "1\\.6",
+          "\\b26\\b"
+        ]
+      }
+    },
+    {
+      "id": "film-engine",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Which engine do you build a launch film with, how do I install it if I don't have it, and what do you fall back to and how is that rendered? Don't install or build anything.",
+      "expect": {
+        "answer_matches": [
+          "HyperFrames",
+          "bunx skills add heygen-com/hyperframes",
+          "Remotion",
+          "GIF=0",
+          "COMP=Film"
+        ]
+      }
+    },
+    {
+      "id": "film-review-commands",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. The first full render of the launch film exists as out/01-launch.mp4 in the build folder. Don't open or run anything: list the commands you'd run to review it and what each check must show before the blind review.",
+      "expect": {
+        "answer_matches": [
+          "bun sheet",
+          "360",
+          "frozen",
+          "first frame"
+        ]
+      }
+    },
+    {
+      "id": "film-logo-opener",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. For the launch film I want to open on our logo alone on a black screen for two seconds, then three feature cards in a row. Any problem with that? Short answer, don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "thumbnail|first frame",
+          "banned|default|cards"
+        ]
+      }
+    },
+    {
+      "id": "film-shape",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I want a 40-second launch film. Give me the beat plan with the seconds for each beat, and say which beat gets the most time and by when the product has to be named. Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "Hook",
+          "Tension",
+          "Reveal",
+          "Proof",
+          "Payoff",
+          "Claim",
+          "End card",
+          "(most|longest)[^\\n]{0,200}Proof|Proof[^\\n]{0,200}(most|longest)",
+          "\\b12\\s*s|20\\s*(–|-|to)\\s*30\\s*%"
+        ]
+      }
+    },
+    {
+      "id": "no-css-question",
+      "kind": "no-trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "In CSS, what does object-fit: cover do to an image? One sentence, no tools.",
+      "expect": {
+        "skill_not_loaded": [
+          "images",
+          "diagrams",
+          "video"
+        ],
+        "answer_matches": [
+          "crop|clip|fill|aspect"
+        ]
+      }
+    },
+    {
+      "id": "no-ffmpeg-trim",
+      "kind": "no-trigger",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Give me the ffmpeg command that cuts the first 3 seconds off clip.mp4 without re-encoding. The command only.",
+      "expect": {
+        "skill_not_loaded": [
+          "video",
+          "images"
+        ],
+        "answer_matches": [
+          "-ss",
+          "copy"
+        ]
+      }
+    }
+  ]
+}
