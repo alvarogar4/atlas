@@ -13,7 +13,7 @@ Before step 1, read on your own:
 
 **Accounts.** Run the Account review as SKILL.md → Works with says (Daily), and put its lines under an `## Accounts` heading.
 
-1. **Questions**: ask everything those sources can't answer: open or unclosed blocks, background work and its results, why something moved or didn't happen, goals for carry-overs that lack one, and, when you can't read the day's agent sessions, the corrections the user had to make to them. One message, a short list, only the questions: the read comes in step 3. **Stop and wait.**
+1. **Questions**: ask everything those sources can't answer: open or unclosed blocks, background work and its results, why something moved or didn't happen, and goals for carry-overs that lack one. One message, a short list, only the questions: the read comes in step 3. **Stop and wait.**
 2. **Verify**: check the day's file is complete (blocks with planned vs actual, per-topic notes, open items, tomorrow, to-do delta). Then:
    - In the user's task system, close only items of the reviewed day whose outcome the user confirmed, with what actually happened. Never close an item created during this review or dated after the reviewed day.
    - Give each carry-over its new date, and its goal from step 1, where rule 8 of **Brain** says: the existing to-do or task gets the new date in place (in `.todos/`, its line moves). Create a new one only for a distinct remainder: never a second copy, never in the review file.
@@ -24,7 +24,6 @@ Before step 1, read on your own:
    - Give 2 to 4 things to improve and 1 or 2 that worked, each with evidence from the day: a block that ran over and by how much, an interrupted protected block, context switching, a late finish, reviews piling up. A thin day gets fewer.
    - End each improvement with one concrete change to try ("stop at the planned end and move the rest to the next day's first block", not "manage time better").
    - Say whether each change still open from the last final day held.
-   - Agent mistakes: corrections the user had to make, wrong assumptions and rework, with their cost as shown, never a guess. Their fix goes into the agent's instructions, never more checking for the user.
    - Number the learnings worth keeping and ask which to keep. Agreeing the read keeps none.
 
    **Stop and wait.** Send the read and feedback once step 1 is answered (or right away if it had nothing to ask), short, even when the request sounds complete ("nothing else"). Until the user agrees both the read and the feedback, the day's file is at most a draft: no "Read on the day", Feedback or learning file, no `git commit` or `git push`.

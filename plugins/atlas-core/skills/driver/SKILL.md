@@ -53,6 +53,10 @@ One agent, `digest` (`agents/digest.md`), started by step 2 of the weekly and mo
 
 **Accounts.** If `atlas-customers:customer-success` is available and the user owns client accounts, load it, run its Account review (Daily for the plan and wrap-up, Weekly for the weekly review) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
 
+**Agent sessions.** If `atlas-compound:analytics` is available, load it and query the session log for the days of the reviewed week. Not available, or the log holds nothing for those days: ask the user which corrections they had to make to agents that week, and what each cost.
+
+**Feedback.** If `atlas-compound:feedback` is available, load it and save each agreed change to a skill or a plugin as a feedback issue, one run per change. Not available: keep the change in the weekly file, for the user to apply.
+
 ## Outside Claude Code
 
 Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the name after the colon and find sibling skills at `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

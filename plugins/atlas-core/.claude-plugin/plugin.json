@@ -1,7 +1,7 @@
 {
   "name": "atlas-core",
   "description": "Second brain (capture, recall, PARA, projects, competitors), daily, weekly and monthly reviews, and business strategy (frameworks, decisions, OKRs).",
-  "version": "4.0.11",
+  "version": "4.0.12",
   "author": {
     "name": "Alvaro"
   },

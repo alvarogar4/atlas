@@ -55,6 +55,12 @@ status: prep | final
 |---|---|---|
 | {recommendation and the evidence behind it} | {the user's answer, in their words} | {adopted / adopted with changes / not now, revisit when X / dropped} |
 
+## Agent Mistakes
+
+| Mistake | Times | Cost | Change | Outcome |
+|---|---|---|---|---|
+| {correction the user had to make, wrong assumption or rework, with the sessions or days it happened in} | {n} | {what it cost, as shown} | {to the agent's instructions} | {adopted / filed as feedback: {issue} / not now / dropped / recorded} |
+
 ## Filed Elsewhere
 {One line per thing worth saving from this review (clarification, decision, recommendation, new fact) that was saved in its project or area folder.}
 - {what was decided or clarified}: `{path to the project or area note}`
