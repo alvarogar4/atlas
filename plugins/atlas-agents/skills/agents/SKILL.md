@@ -5,11 +5,9 @@ description: Runs a code review, an adversarial review or a task on another codi
 
 # Agents
 
-**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it.
+**Brain level: none.** Do not load `second-brain` for it.
 
-Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs" <command> [options]`, flags included, so the repository's Bun settings never load. If `${CLAUDE_SKILL_DIR}` is still a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. It needs network access and writes its jobs outside the repository: in a sandbox, run it with the sandbox off.
-
-The runtime also runs eval trials and judge votes for `atlas-compound`.
+Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs" <command> [options]`, flags included, so the repository's Bun settings never load. Where `${CLAUDE_SKILL_DIR}` is not filled in, use the folder this SKILL.md was loaded from. It needs network access and writes its jobs outside the repository: in a sandbox, run it with the sandbox off.
 
 ## Commands
 
@@ -18,7 +16,7 @@ The runtime also runs eval trials and judge votes for `atlas-compound`.
 | `review` | The working tree when it has changes, otherwise the branch against its base. For a branch or a PR, pass `--scope branch`. Codex without focus text uses its own reviewer |
 | `adversarial-review` | Tries to break the change: assumptions, failure paths, concurrency, the design |
 | `task <prompt>` | Any other work |
-| `status [job...] [--wait]`, `result [job...]` | `status --wait` and `result` take the ids you pass, else the repository's last batch, which can be another session's: pass ids |
+| `status [job...] [--wait]`, `result [job...]` | Without ids, `status --wait` and `result` take the repository's last batch, which can be another session's: pass ids |
 | `cancel <job...>` | Stops a job and its agent |
 | `setup`, `models` | Each agent's CLI version, login and quota where shown; the models each offers |
 
@@ -34,8 +32,8 @@ Options:
 
 ## How to run it
 
-1. **Anything slower than a quick question** starts with `--background`. Then repeat `status --wait --timeout 8 <ids>` while it exits 1, so your shell's time limit never cuts the wait, and read them with `result <ids>`.
-2. **A review that matters** gets one focus per risk, on two agents: `adversarial-review --scope branch --agent codex,claude --focus "data loss on retry" --focus "permission checks"`.
+- **Anything slower than a quick question** starts with `--background`. Then repeat `status --wait --timeout 8 <ids>` while it exits 1, so your shell's time limit never cuts the wait, and read them with `result <ids>`.
+- **A review that matters** gets one focus per risk, on two agents: `adversarial-review --scope branch --agent codex,claude --focus "data loss on retry" --focus "permission checks"`.
 
 ## Reading a result
 
