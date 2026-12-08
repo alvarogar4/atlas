@@ -11,7 +11,7 @@ Write a proposal for a new deal only after qualification (`workflows/qualify.md`
 
 2. **Load the context.** For a prospect: the qualification note, and the PoC plan with its outcome when there was a PoC. For a signed client: the per-account doc, their business goals, their results so far and the latest call outcomes. In both cases: the thread, and what the team has agreed on scope, price and dates.
 
-3. **Draft it** in this shape:
+3. **Draft it** in this shape, with one row for each PoC criterion:
 
    ```markdown
    # Proposal for {Prospect or client} ({date})

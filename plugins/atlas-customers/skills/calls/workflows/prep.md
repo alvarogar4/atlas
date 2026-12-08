@@ -3,12 +3,12 @@
 
 Run **Brain** from SKILL.md.
 
-1. **Load the account.** The last call's outcome and recent threads. For a client, also the per-account doc and the open to-dos for this client. For a prospect, the qualification note and the PoC plan if they exist. Note what changed since the last call and its impact for them.
+1. **Load the account.** The last call's outcome and recent threads. For a client, also the per-account doc and the open to-dos for this client. For a prospect, the qualification note and the PoC plan if they exist (`../sales/workflows/poc.md` has the plan's shape). Note what changed since the last call and its impact for them.
 
 2. **Propose the goals, then confirm them with the user.** Show them and wait for agreement: everything after is built on them.
    - **Client**: their business goals in their terms (money, cost, what their users feel), and the roadmap to production (steps left, dates and owners on both sides). With no clear roadmap, getting one is a goal of this call.
    - **Prospect**: their problem in their words, and the open qualification questions (`../sales/workflows/qualify.md`).
-   - **Both**: the lifecycle stage and what moves them to the next one, and the one or two outcomes this call must move (SKILL.md → Call types).
+   - **Both**: the lifecycle stage and what moves them to the next one, and the one or two outcomes this call must move (SKILL.md → Call types): for a client a start date, a decision or a go-live date; for a prospect a next step with a date, a decision or a clear no.
 
 3. **Build the points.**
    - 3 or 4 at most, ordered by importance. Drop any point that serves none of the goals, or move it to a message.

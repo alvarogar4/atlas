@@ -33,9 +33,13 @@ Read `../customer-success/reference/accounts.md` (what to gather first, where th
 
 ## Stages
 
-Lead, Pre-sale and PoC are this skill's stages; `../customer-success/reference/lifecycle.md` has the whole lifecycle. Qualify a lead. In pre-sale, scope a PoC, or write the proposal for a sale without one. When a PoC's criteria are met, write the proposal.
+| Stage | Moves on when | Work it with |
+| --- | --- | --- |
+| Lead | Qualified interest, a named problem | `workflows/qualify.md` |
+| Pre-sale | A PoC is scoped with written success criteria, or the contract is signed without a PoC (straight to Onboarding) | `workflows/poc.md`, or `workflows/proposal.md` for a sale without a PoC |
+| PoC | Criteria met, contract signed | `workflows/poc.md`, then `workflows/proposal.md` |
 
-Signing is the handoff: the account goes to the `customer-success` skill, starting with a kickoff call (the `calls` skill). A renewal or an expansion proposal still runs here, with the account's context.
+The stages after signing are in `../customer-success/reference/lifecycle.md`. Signing is the handoff: the account goes to the `customer-success` skill, starting with a kickoff call (the `calls` skill). A renewal or an expansion proposal still runs here, with the account's context.
 
 ## Rules
 

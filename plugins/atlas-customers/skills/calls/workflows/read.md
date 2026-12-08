@@ -3,7 +3,7 @@
 
 Run **Brain** from SKILL.md.
 
-1. **Load the notes or transcript and the call's file** (SKILL.md → The call's file). With no notes or transcript, ask the user for what was decided, the dates and the open questions, and work from those. With no brief for this call, create an outcome-only note under the call's file name: the title line `# {Account or prospect} {call type}: brief ({day date}, {time and time zone})` and the Outcome section of step 7. It has no points: step 2 goes through the topics the call raised, with no "Leave with" to check.
+1. **Load the notes or transcript and the call's file** (SKILL.md → The call's file). With no brief for this call, create an outcome-only note under the call's file name: the title line `# {Account or prospect} {call type}: brief ({day date}, {time and time zone})` and the Outcome section of step 7. It has no points: step 2 goes through the topics the call raised, with no "Leave with" to check.
 
 2. **Answer each point**: what they said, and whether we got the "Leave with". Flag the missing ones.
 
@@ -58,5 +58,3 @@ Run **Brain** from SKILL.md.
    Signals: {engagement, buyer, risks, one line each}
    Stage: {unchanged | moved to X}
    ```
-
-After Read, run `workflows/follow-up.md`.

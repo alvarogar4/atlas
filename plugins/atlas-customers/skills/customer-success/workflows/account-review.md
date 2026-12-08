@@ -5,7 +5,7 @@ Run **Brain** from SKILL.md.
 
 Only signed accounts are reviewed here. A prospect, an unsigned PoC included, is in the `sales` skill's pipeline review (`../sales/workflows/pipeline-review.md`).
 
-## Daily
+## Daily (5 min)
 
 1. **For each account the user owns**, read the per-account doc and the latest thread, and check:
    - Stage (onboarding / live / growth)

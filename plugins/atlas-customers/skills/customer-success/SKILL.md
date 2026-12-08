@@ -27,7 +27,7 @@ Read `reference/accounts.md` (what to gather first, where the account's material
 | Check accounts ("how are my accounts", the account lines of a daily or weekly review) | `workflows/account-review.md` |
 | Where is this account, what moves it on | `reference/lifecycle.md` |
 | Prepare, read or follow up a call | the `calls` skill |
-| A prospect before a contract, or a proposal for a client (a renewal or an expansion too) | the `sales` skill |
+| Qualify a lead, scope a PoC, write a proposal (a renewal or an expansion too), or anything for a prospect before a contract | the `sales` skill |
 
 ## Rules
 

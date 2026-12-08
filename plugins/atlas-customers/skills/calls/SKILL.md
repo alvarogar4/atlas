@@ -31,10 +31,11 @@ Then settle which side the call is on, because it decides the principles you rea
 | Prepare a call | Load `atlas-writing:humanizer` (if installed), then `workflows/prep.md` |
 | Read a call from its notes or transcript | `workflows/read.md` |
 | Follow up after a call | Load `atlas-writing:humanizer` (if installed), then `workflows/follow-up.md` |
+| The brief's format | `workflows/prep.md` step 4, and `workflows/read.md` step 7 for its Outcome section |
 | Draft any other message to a client | the `customer-success` skill |
 | Qualify, scope a PoC, write a proposal | the `sales` skill |
 
-After a call, run Read, then Follow-up.
+After a call, run Read, then Follow-up. With no notes or transcript, ask the user for what was decided, the dates and the open questions, and work from those.
 
 ## Call types
 
@@ -50,7 +51,7 @@ After a call, run Read, then Follow-up.
 
 ## The call's file
 
-Each call has one file in the account's `calls/` folder: its internal brief, then its outcome. Name it `calls/{YYYY-MM-DD}-{type}.md`. If another call holds that name, add the start time (`calls/{YYYY-MM-DD}-{HHMM}-{type}.md`), then `-2`, `-3` and so on. An existing file is this call's only when its attendees and start time match: reuse it then, and never overwrite or append to another call's file. If the start time or the attendees are not known well enough to tell, ask the user first.
+Each call has one file in the account's `calls/` folder: its internal brief, then its outcome. Look first at every file there for that date and type: one is this call's only when its attendees and start time match, and then you reuse it. Otherwise take the first free name: `calls/{YYYY-MM-DD}-{type}.md`, then `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with the start time, then that name with `-2`, `-3` and so on. Never overwrite or append to another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, or the notes or transcript give neither, ask the user for that detail before picking a file or a new name.
 
 ## Rules
 

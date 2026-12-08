@@ -4,7 +4,7 @@ Shared by the `calls`, `customer-success` and `sales` skills.
 
 ## What to gather first
 
-Get from the conversation, the instruction files and the user's notes: the account or prospect and who owns it (whose voice the drafts are in, and whether the user owns it), where its material lives, its per-account doc or qualification note, and the thread or call notes in question. Look for what is missing first. Ask the user only for what cannot be found, in one question.
+Get from the conversation, the instruction files and the user's notes: the account or prospect and who owns it (whose voice the drafts are in, and whether the user owns it), where its material lives, its per-account doc, or its qualification note if one exists, the thread or call notes in question, and the user's task system (rule 8 of **Brain**). Look for what is missing first. Ask the user only for what cannot be found, in one question.
 
 ## Where things are saved
 
