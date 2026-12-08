@@ -5,7 +5,7 @@ description: Runs a sales method that points a prospect in the right direction w
 
 # Sales
 
-Guidelines for an agent doing sales work for the person who owns the deal (the user): qualifying a lead, scoping a proof of concept, drafting proposals and follow-ups, and reviewing the pipeline. The agent qualifies, prepares and drafts. The user talks to the prospect.
+You qualify, prepare and draft for the person who owns the deal (the user). The user talks to the prospect.
 
 **Brain level: lookup.**
 
@@ -15,58 +15,36 @@ Guidelines for an agent doing sales work for the person who owns the deal (the u
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-## Context
+## Before any workflow
 
-Before running a workflow, get from the calling context (conversation, CLAUDE.md, the user's knowledge base):
-
-| Needed | Used for |
-| --- | --- |
-| The prospect and who owns the deal | Whose voice the drafts are in; whether the user owns it |
-| Where their material lives (folder, doc, CRM) | Reading history, saving notes and plans |
-| The qualification note, if one exists | What is known, what is still open, the last verdict |
-| The thread or call notes in question | The facts to work from |
-| The user's task system (rule 8 of **Brain**) | Where action items go |
-
-Look for what is missing first (search the knowledge base, read the prospect's folder). Ask the user only for what cannot be found, in one question.
+Read `../customer-success/reference/accounts.md` (what to gather first, where the prospect's material lives, its history, how to write for a prospect) and `reference/principles.md`. Apply the principles as tests to every draft and every call.
 
 ## What to read
 
 | What the user wants | Read |
 | --- | --- |
 | "Is this lead worth it", qualify a prospect | `workflows/qualify.md` |
-| Scope a proof of concept, write its success criteria | Load `atlas-writing:humanizer` (if installed), then `workflows/poc.md` (template: `templates/poc-plan.md`) |
-| Write or review a proposal: a new deal, a renewal or an expansion, signed or not | Load `atlas-writing:humanizer` (if installed), then `workflows/proposal.md` (template: `templates/proposal.md`) |
+| Scope a proof of concept, write its success criteria | Load `atlas-writing:humanizer` (if installed), then `workflows/poc.md` |
+| Write or review a proposal: a new deal, a renewal or an expansion, signed or not | Load `atlas-writing:humanizer` (if installed), then `workflows/proposal.md` |
 | Follow up with a prospect, reply to one | Load `atlas-writing:humanizer` (if installed), then `workflows/follow-up.md` |
 | Review the pipeline, "which deals need attention" | `workflows/pipeline-review.md` |
 | Prepare, read or follow up a call | the `calls` skill |
 | A signed customer, except a proposal | the `customer-success` skill |
 
-## Principles
+## Stages
 
-Before any workflow, read `reference/principles.md`: the nine sales principles. Apply them as tests to every draft and every call.
+Lead, Pre-sale and PoC are this skill's stages; `../customer-success/reference/lifecycle.md` has the whole lifecycle. Qualify a lead. In pre-sale, scope a PoC, or write the proposal for a sale without one. When a PoC's criteria are met, write the proposal.
+
+Signing is the handoff: the account goes to the `customer-success` skill, starting with a kickoff call (the `calls` skill). A renewal or an expansion proposal still runs here, with the account's context.
 
 ## Rules
 
 - Never send anything to a client, a prospect or a teammate. Draft it; the user sends.
 - Never promise a date, a price or a result the team has not agreed. Write "we'll confirm by X" instead.
-- Never invent a fact about an account. A missing fact is marked `[to confirm]` in the draft.
+- Never invent a fact about an account. Mark a missing fact `[to confirm]` in the draft.
 - Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**), never a loose note.
-- This skill is method only. It holds no accounts, names or client data, and none may be written into it.
-
-## Stages
-
-| Stage | Moves on when | Work it with |
-| --- | --- | --- |
-| Lead | Qualified interest, a named problem | `workflows/qualify.md` |
-| Pre-sale | A PoC is scoped with written success criteria, or the contract is signed without a PoC (straight to Onboarding) | `workflows/poc.md`, or `workflows/proposal.md` for a sale without a PoC |
-| PoC | Criteria met, contract signed | `workflows/poc.md`, then `workflows/proposal.md` |
-
-The whole lifecycle, with the stages after signing, is in `../customer-success/reference/lifecycle.md`. Signing is the handoff: once the contract is signed, the account goes to the `customer-success` skill, starting with a kickoff call (the `calls` skill). A commercial proposal stays here after signing too: a renewal or an expansion runs through `workflows/proposal.md`, with the account's context.
-
-## Accounts and writing
-
-Before any workflow, read `../customer-success/reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history and settle conflicting facts, and how to write and time a message for a client or a prospect.
+- This skill is method only: write no account, name or client data into it.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+A name such as `atlas-writing:humanizer` means the skill after the colon, and a sibling skill of this plugin sits next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
