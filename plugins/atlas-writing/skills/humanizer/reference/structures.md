@@ -1,175 +1,94 @@
 # Structures
 
-Sentence and paragraph shape patterns. A linter cannot find these: they live in the shape of the writing, not in its vocabulary, which is why they survive a word-level pass and still read as AI.
+Sentence and paragraph shape patterns. A linter cannot find these: they live in the shape of the writing, not in its vocabulary, so they survive a word-level pass and still read as AI. AI detectors read the same signals across the whole text: sentence length distribution, paragraph uniformity, section symmetry, information density.
 
-Apply these during generation. Patterns 25 to 29 in particular cannot be fixed afterwards without a rewrite.
-
-| # | Pattern |
-| --- | --- |
-| 3 | Superficial analyses with -ing endings |
-| 6 | Outline-like "challenges and future prospects" sections |
-| 8 | Avoidance of "is"/"are" (Copula avoidance) |
-| 9 | Negative parallelisms |
-| 10 | Rule of three overuse |
-| 11 | Elegant variation (Synonym cycling) |
-| 12 | False ranges |
-| 25 | Uniform paragraph lengths |
-| 26 | Uniform sentence lengths |
-| 27 | Parallel section structures |
-| 28 | Uniform information density |
-| 29 | Too-clean logical flow |
-| 34 | Rhetorical setups |
-| 38 | False agency |
-| 39 | Passive voice and the hidden actor |
-| 40 | Narrator-from-a-distance |
-| 41 | Wh- sentence starters |
-| 42 | Dramatic fragmentation |
-| 43 | Pull-quote sentences |
-
----
+Apply them while you write. Patterns 25 to 29 cannot be fixed afterwards without a rewrite.
 
 ### 3. Superficial analyses with -ing endings
-
 **Words to watch:** highlighting/underscoring/emphasizing..., ensuring..., reflecting/symbolizing..., contributing to..., cultivating/fostering..., encompassing..., showcasing...
 
-**Problem:** AI chatbots tack present participle ("-ing") phrases onto sentences to add fake depth.
+Present participle ("-ing") phrases tacked onto a sentence to add fake depth. Rewrite them as direct statements.
 
-**Before:**
-
-> The temple's color palette of blue, green, and gold resonates with the region's natural beauty, symbolizing Texas bluebonnets, the Gulf of Mexico, and the diverse Texan landscapes, reflecting the community's deep connection to the land.
-
-**After:**
-
-> The temple uses blue, green, and gold colors. The architect said these were chosen to reference local bluebonnets and the Gulf coast.
-
----
+> Before: The temple's color palette of blue, green, and gold resonates with the region's natural beauty, symbolizing Texas bluebonnets, the Gulf of Mexico, and the diverse Texan landscapes, reflecting the community's deep connection to the land.
+>
+> After: The temple uses blue, green, and gold colors. The architect said these were chosen to reference local bluebonnets and the Gulf coast.
 
 ### 6. Outline-like "challenges and future prospects" sections
 **Words to watch:** Despite its... faces several challenges..., Despite these challenges, Challenges and Legacy, Future Outlook
 
-**Problem:** Many LLM-generated articles include formulaic "Challenges" sections.
+Formulaic "Challenges" sections, a staple of LLM-generated articles. Replace them with what happened.
 
-**Before:**
-
-> Despite its industrial prosperity, Korattur faces challenges typical of urban areas, including traffic congestion and water scarcity. Despite these challenges, with its strategic location and ongoing initiatives, Korattur continues to thrive as an integral part of Chennai's growth.
-
-**After:**
-
-> Traffic congestion increased after 2015 when three new IT parks opened. The municipal corporation began a stormwater drainage project in 2022 to address recurring floods.
-
----
-
-## Language and grammar patterns
-
----
+> Before: Despite its industrial prosperity, Korattur faces challenges typical of urban areas, including traffic congestion and water scarcity. Despite these challenges, with its strategic location and ongoing initiatives, Korattur continues to thrive as an integral part of Chennai's growth.
+>
+> After: Traffic congestion increased after 2015 when three new IT parks opened. The municipal corporation began a stormwater drainage project in 2022 to address recurring floods.
 
 ### 8. Avoidance of "is"/"are" (Copula avoidance)
-**Words to watch:** serves as/stands as/marks/represents [a], boasts/features/offers [a]
+**Words to watch:** serves as/stands as/functions as/marks/represents [a], boasts/features/offers [a]
 
-**Problem:** LLMs substitute elaborate constructions for simple copulas.
+Elaborate constructions where "is", "are" or "has" does the job.
 
-**Before:**
-
-> Gallery 825 serves as LAAA's exhibition space for contemporary art. The gallery features four separate spaces and boasts over 3,000 square feet.
-
-**After:**
-
-> Gallery 825 is LAAA's exhibition space for contemporary art. The gallery has four rooms totaling 3,000 square feet.
-
----
+> Before: Gallery 825 serves as LAAA's exhibition space for contemporary art. The gallery features four separate spaces and boasts over 3,000 square feet.
+>
+> After: Gallery 825 is LAAA's exhibition space for contemporary art. The gallery has four rooms totaling 3,000 square feet.
 
 ### 9. Negative parallelisms
-**Problem:** Any sentence pair where the first negates and the second affirms in parallel structure. "Not only...but...", "It's not just about X, it's Y", and every variant below. This is one of the strongest AI tells and it survives casual review because each variant looks different on the page.
+Any sentence pair where the first negates and the second affirms in parallel structure. One of the strongest AI tells, and it survives casual review because each variant looks different on the page. Treat it as a shape, negate then reveal, never as a list of exact phrases:
 
-**The full family.** All of these are the same pattern. Do not treat this as an exact-phrase list, treat it as a shape: negate, then reveal.
+- "Not because X. Because Y." / "Not because X, but because Y."
+- "[X] isn't the problem. [Y] is."
+- "The answer isn't X. It's Y." / "The question isn't X. It's Y."
+- "It feels like X. It's actually Y."
+- "We weren't X. We were Y."
+- "Not X. But Y." / "not X, it's Y" / "isn't X, it's Y" / "It's not this. It's that."
+- "stops being X and starts being Y"
+- "doesn't mean X, but actually Y"
+- "is about X but not Y"
+- "not just X but also Y" / "Not only...but..." / "It's not just about X, it's Y"
 
-| Pattern                                                   | Problem                       |
-| --------------------------------------------------------- | ----------------------------- |
-| "Not because X. Because Y." / "Not because X, but because Y." | Telegraphed reversal          |
-| "[X] isn't the problem. [Y] is."                          | Formulaic reframe             |
-| "The answer isn't X. It's Y."                             | Predictable pivot             |
-| "The question isn't X. It's Y."                           | Rhetorical misdirection       |
-| "It feels like X. It's actually Y."                       | Setup and reveal cliche       |
-| "We weren't X. We were Y."                                | Same shape, first person past |
-| "Not X. But Y." / "not X, it's Y" / "isn't X, it's Y"     | Mechanical contrast           |
-| "It's not this. It's that."                               | Same formula, different words |
-| "stops being X and starts being Y"                        | False transformation arc      |
-| "doesn't mean X, but actually Y"                          | Negation then assertion       |
-| "is about X but not Y"                                    | False distinction             |
-| "not just X but also Y"                                   | Additive hedge                |
+**Negative listing** is the multi-beat version: "Not a X... Not a Y... A Z." and "It wasn't X. It wasn't Y. It was Z." State Z. The reader does not need the runway.
 
-**Negative listing.** The multi-beat version, a rhetorical striptease. "Not a X... Not a Y... A Z." and "It wasn't X. It wasn't Y. It was Z." State Z. The reader does not need the runway.
+**Fix:** state the affirmative and drop the negation. If the negated half carries real information, give it its own sentence with its own reason, not a setup beat.
 
-**Fix:** state the affirmative directly and drop the negation entirely. If the negated half carries real information, it belongs in its own sentence with its own reason, not as a setup beat.
-
-**Before:**
-
-> It's not just about the beat riding under the vocals; it's part of the aggression and atmosphere. It's not merely a song, it's a statement. We weren't experimenting with the format. We were betting on it.
-
-**After:**
-
-> The heavy beat adds to the aggressive tone. We bet the whole record on the format.
-
----
+> Before: It's not just about the beat riding under the vocals; it's part of the aggression and atmosphere. It's not merely a song, it's a statement. We weren't experimenting with the format. We were betting on it.
+>
+> After: The heavy beat adds to the aggressive tone. We bet the whole record on the format.
 
 ### 10. Rule of three overuse
-**Problem:** LLMs force ideas into groups of three to appear comprehensive.
+Ideas forced into groups of three to appear comprehensive. Break the group up or cut it to two.
 
-**Before:**
-
-> The event features keynote sessions, panel discussions, and networking opportunities. Attendees can expect innovation, inspiration, and industry insights.
-
-**After:**
-
-> The event includes talks and panels. There's also time for informal networking between sessions.
-
----
+> Before: The event features keynote sessions, panel discussions, and networking opportunities. Attendees can expect innovation, inspiration, and industry insights.
+>
+> After: The event includes talks and panels. There's also time for informal networking between sessions.
 
 ### 11. Elegant variation (Synonym cycling)
-**Problem:** AI has repetition-penalty code causing excessive synonym substitution.
+A new synonym for the same thing in every sentence, a side effect of repetition penalties. Pick one term and keep it.
 
-**Before:**
-
-> The protagonist faces many challenges. The main character must overcome obstacles. The central figure eventually triumphs. The hero returns home.
-
-**After:**
-
-> The protagonist faces many challenges but eventually triumphs and returns home.
-
----
+> Before: The protagonist faces many challenges. The main character must overcome obstacles. The central figure eventually triumphs. The hero returns home.
+>
+> After: The protagonist faces many challenges but eventually triumphs and returns home.
 
 ### 12. False ranges
-**Problem:** LLMs use "from X to Y" constructions where X and Y aren't on a meaningful scale.
+"From X to Y" where X and Y are not on a meaningful scale. List the things.
 
-**Before:**
-
-> Our journey through the universe has taken us from the singularity of the Big Bang to the grand cosmic web, from the birth and death of stars to the enigmatic dance of dark matter.
-
-**After:**
-
-> The book covers the Big Bang, star formation, and current theories about dark matter.
-
----
-
-## Style patterns
-
----
+> Before: Our journey through the universe has taken us from the singularity of the Big Bang to the grand cosmic web, from the birth and death of stars to the enigmatic dance of dark matter.
+>
+> After: The book covers the Big Bang, star formation, and current theories about dark matter.
 
 ### 25. Uniform paragraph lengths
 **How to detect:** 4+ consecutive paragraphs within ~20% of the same word count.
 
-**Problem:** LLMs produce paragraphs of remarkably similar length. Real writing has natural variance: a one-sentence paragraph followed by a five-sentence one, a dense technical block followed by a short aside.
+LLMs produce paragraphs of similar length. Real writing varies: a one-sentence paragraph next to a five-sentence one, a dense technical block followed by a short aside.
 
-**Before:**
-
+> Before:
+>
 > ClickHouse stores data in columnar format. Each column is compressed independently and read separately during queries. This means queries that touch few columns skip the rest entirely, which reduces I/O significantly.
 >
 > The MergeTree engine sorts data on disk by the ORDER BY key. A sparse index maps key ranges to granules of 8,192 rows. Queries use this index to skip irrelevant granules, which is how ClickHouse achieves fast scans.
 >
 > Background merges combine small parts into larger ones over time. This process is asynchronous and heuristic-based. During merges, the engine applies any special logic defined by the engine variant being used.
 
-**After:**
-
+> After:
+>
 > ClickHouse stores data in columnar format. Each column is compressed independently, read separately. Queries that touch three columns on a 200-column table skip the other 197 entirely.
 >
 > The MergeTree engine sorts data on disk by the ORDER BY key and maps key ranges to granules of 8,192 rows via a sparse index. This is how it achieves fast scans without reading everything.
@@ -178,32 +97,24 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 >
 > They run asynchronously, combining small parts into larger ones. The timing is heuristic, not deterministic, which catches people off guard. You insert a row, and for some period of time both the old and new version exist. How long? Depends on load, part sizes, and merge scheduling. I've seen it take seconds and I've seen it take hours.
 
----
-
 ### 26. Uniform sentence lengths
-**How to detect:** Most sentences cluster around 15-20 words with low variance. Compute the standard deviation of sentence word counts across a section.
+**How to detect:** most sentences cluster around 15-20 words, with low variance. Compute the standard deviation of sentence word counts across a section.
 
-**Problem:** LLMs gravitate toward a narrow band of sentence length. Human writing has much higher variance: a 4-word sentence next to a 30-word one.
+LLMs stay in a narrow band of sentence length. Mix short sentences (5-8 words) with long ones (25+).
 
-**The trap:** the fix for uniformity is variance, not staccato. Stacking short punchy sentences for drama is its own tell (pattern 42). One short sentence among long ones is rhythm. Four in a row is a tell. Vary length by varying what each sentence has to carry, not by chopping.
+**The trap:** the fix for uniformity is variance, not staccato. Stacking short punchy sentences for drama is its own tell (pattern 42). One short sentence among long ones is rhythm, four in a row is a tell. Vary length by varying what each sentence has to carry, not by chopping.
 
-**Before:**
-
-> The system processes incoming data in real time. It validates each record against the schema definition. Invalid records are sent to a dead letter queue. The pipeline then aggregates valid records by key.
-
-**After:**
-
-> The system processes incoming data in real time, validating against the schema and routing invalid records to a dead letter queue before aggregating what survives by key. That holds until someone changes the schema mid-stream, at which point every consumer downstream starts rejecting rows it accepted an hour ago.
-
----
+> Before: The system processes incoming data in real time. It validates each record against the schema definition. Invalid records are sent to a dead letter queue. The pipeline then aggregates valid records by key.
+>
+> After: The system processes incoming data in real time, validating against the schema and routing invalid records to a dead letter queue before aggregating what survives by key. That holds until someone changes the schema mid-stream, at which point every consumer downstream starts rejecting rows it accepted an hour ago.
 
 ### 27. Parallel section structures
-**How to detect:** Multiple sections follow the same template (intro sentence, explanation, list, summary). Each section opens the same way or uses the same rhetorical device.
+**How to detect:** several sections follow the same template (intro sentence, explanation, list, summary), open the same way or use the same rhetorical device.
 
-**Problem:** LLMs generate sections as independent completions from similar prompts, producing mirror-image structures. Real articles have sections with distinct shapes: one might be a narrative, the next a code walkthrough, the next a short opinionated aside.
+LLMs generate sections as independent completions of similar prompts, so they mirror each other. Real articles give each section its own shape: a narrative, then a code walkthrough, then a short opinionated aside.
 
-**Before:**
-
+> Before:
+>
 > ## Feature A
 >
 > Feature A is an important capability. It works by doing X. Here are the key benefits:
@@ -220,8 +131,8 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 > - Benefit 2
 > - Benefit 3
 
-**After:**
-
+> After:
+>
 > ## Feature A
 >
 > Feature A does X. We shipped it after three customers independently asked for the same thing in the same week.
@@ -230,190 +141,123 @@ Apply these during generation. Patterns 25 to 29 in particular cannot be fixed a
 >
 > I almost cut this one. The implementation took twice as long as Feature A and the usage numbers were mediocre for the first month. Then one enterprise customer built their entire workflow around it, and now it's our most-retained feature.
 
----
-
 ### 28. Uniform information density
-**How to detect:** Every paragraph is equally packed with facts, data, or claims. No breathing room, no reflection, no opinion paragraphs.
+**How to detect:** every paragraph is equally packed with facts, data or claims. No breathing room, no reflection, no opinion.
 
-**Problem:** LLMs maximize information per token. Human writing alternates between dense technical content and lighter opinion, reflection, or narrative. The variation is what makes it readable.
+LLMs maximize information per token. Human writing alternates dense content with lighter opinion, reflection or narrative, and that variation is what makes it readable.
 
-**Before:**
+> Before: The community garden has 40 plots, each 3 by 6 metres. Plots rent for 25 euros a season. Water comes from two rain tanks of 2,000 litres each, refilled by the city truck when they run dry. Members must work four hours a month on the shared beds. The waiting list has 63 names and moves by about ten a year.
 
-> The community garden has 40 plots, each 3 by 6 metres. Plots rent for 25 euros a season. Water comes from two rain tanks of 2,000 litres each, refilled by the city truck when they run dry. Members must work four hours a month on the shared beds. The waiting list has 63 names and moves by about ten a year.
-
-**After:**
-
+> After:
+>
 > The community garden has 40 plots, each 3 by 6 metres, at 25 euros a season. Water comes from two rain tanks of 2,000 litres each, and the city truck refills them when they run dry.
 >
 > That refill is the weak point. Last August the truck came once in three weeks, and we carried watering cans from the bakery down the road.
 >
 > Members owe four hours a month on the shared beds. The waiting list has 63 names and moves by about ten a year, so a name added today waits around six years.
 
----
-
 ### 29. Too-clean logical flow
-**How to detect:** Every paragraph follows logically from the previous one. No tangents, no self-corrections, no asides. The argument moves in a perfectly straight line from A to B to C.
+**How to detect:** every paragraph follows from the previous one, in a straight line from A to B to C. No tangents, no self-corrections, no asides.
 
-**Problem:** Real writing has controlled messiness: the author doubles back, qualifies a previous statement, introduces a tangent, or admits uncertainty. LLMs optimize for coherence, which paradoxically makes text feel less human.
+Real writing has controlled messiness: the author doubles back, qualifies an earlier statement, takes a tangent or admits uncertainty. LLMs optimize for coherence, which makes text feel less human.
 
-**Before:**
+> Before: First, choose your engine based on your data pattern. Second, design your ORDER BY to serve both queries and engine semantics. Third, set your partition key. Fourth, add materialized views if needed. Following these steps ensures a well-designed schema.
 
-> First, choose your engine based on your data pattern. Second, design your ORDER BY to serve both queries and engine semantics. Third, set your partition key. Fourth, add materialized views if needed. Following these steps ensures a well-designed schema.
-
-**After:**
-
+> After:
+>
 > Start with the engine. That part is usually straightforward.
 >
 > ORDER BY is where it gets interesting, because it has to serve two masters: query performance and engine semantics. I'll come back to this. It causes more production incidents than the other decisions combined.
 >
 > Partition key comes next, and for most tables `toYYYYMM(timestamp)` is the right answer. I have watched teams spend a week tuning partition strategy on tables where it changed nothing measurable.
 
----
-
-## Directness patterns
-
-Patterns 30 to 34 all share one failure: the sentence announces that content is coming instead of delivering it. Cut the announcement and keep the content.
-
----
-
 ### 34. Rhetorical setups
-**Words to watch:** "What if [reframe]?", "Here's what I mean:", "Think about it:", "And that's okay.", "Sound familiar?", "But wait."
+**Words to watch:** "What if [reframe]?", "What if I told you", "Here's what I mean:", "Think about it:", "And that's okay.", "Sound familiar?", "But wait."
 
-**Problem:** These announce insight rather than deliver it. "What if" reframes are Socratic posturing, "Think about it" is condescending, and "And that's okay" grants permission nobody asked for.
+Like patterns 30 to 33, these announce insight instead of delivering it: cut the announcement and keep the content. "What if" reframes are Socratic posturing, "Think about it" is condescending, and "And that's okay" grants permission nobody asked for.
 
-**Rhetorical questions** get one per piece at most, and only if the answer does not arrive in the next sentence. A question answered immediately is a statement wearing a costume.
+**Rhetorical questions:** one per piece at most, and only if it goes unanswered for a paragraph. A question the next sentence answers is a statement in costume: always banned.
 
-**Before:**
-
-> What if the bottleneck was never the query engine? Think about it: your data model was wrong the whole time. And that's okay.
-
-**After:**
-
-> The query engine was never the bottleneck. The data model was, and most teams find that out after they have already paid for a bigger cluster.
-
----
-
-## Precision patterns
-
----
+> Before: What if the bottleneck was never the query engine? Think about it: your data model was wrong the whole time. And that's okay.
+>
+> After: The query engine was never the bottleneck. The data model was, and most teams find that out after they have already paid for a bigger cluster.
 
 ### 38. False agency
-**Problem:** giving inanimate things human verbs. Complaints do not become fixes, decisions do not emerge, cultures do not shift. A person does something. AI reaches for this construction because it avoids naming an actor it does not know.
+Inanimate things given human verbs. AI reaches for this because it avoids naming an actor it does not know.
 
-| Pattern                        | Problem                                              |
-| ------------------------------ | ---------------------------------------------------- |
-| "a complaint becomes a fix"    | The complaint did nothing. Someone fixed it.         |
-| "the decision emerges"         | Decisions do not emerge. Someone decides.            |
-| "the culture shifts"           | Cultures do not shift. People change behavior.       |
-| "the conversation moves toward" | Conversations do not move. Someone steers.          |
-| "the data tells us"            | Data sits there. Someone reads it and concludes.     |
-| "the market rewards"           | Markets do not reward. Buyers pay for things.        |
-| "the architecture demands"     | Architecture does not demand. An engineer decided.   |
+| Pattern | What happened |
+| --- | --- |
+| "a complaint becomes a fix" | Someone fixed it |
+| "the decision emerges" | Someone decides |
+| "the culture shifts" | People change behavior |
+| "the conversation moves toward" | Someone steers |
+| "the data tells us" | Someone reads it and concludes |
+| "the market rewards" | Buyers pay for things |
+| "the architecture demands" | An engineer decided |
 
 **Fix:** name the human. "The team shipped the fix that week" beats "the complaint becomes a fix." If no specific person fits, use "you" and put the reader in the seat.
 
-**Before:**
-
-> The data tells us the query pattern changed, and the architecture demands a new sort key.
-
-**After:**
-
-> We read the query log and found the pattern had changed. You will need a new sort key.
-
----
+> Before: The data tells us the query pattern changed, and the architecture demands a new sort key.
+>
+> After: We read the query log and found the pattern had changed. You will need a new sort key.
 
 ### 39. Passive voice and the hidden actor
-**Problem:** passive voice hides who did the thing and drains energy from the sentence. It is also the default register of corporate blame avoidance, which readers hear.
+Passive voice hides who did the thing and drains the sentence. It is also the register of corporate blame avoidance, and readers hear it.
 
-| Pattern                   | Fix                    |
-| ------------------------- | ---------------------- |
-| "X was created"           | Name who created it    |
-| "It is believed that"     | Name who believes it   |
-| "Mistakes were made"      | Name who made them     |
-| "The decision was reached" | Name who decided      |
-| "Records are sent to"     | Name what sends them   |
+| Pattern | Fix |
+| --- | --- |
+| "X was created" | Name who created it |
+| "It is believed that" | Name who believes it |
+| "Mistakes were made" | Name who made them |
+| "The decision was reached" | Name who decided |
+| "Records are sent to" | Name what sends them |
 
-**Exception:** passive is correct when the actor is unknown or irrelevant, or when the object is the real subject of the paragraph ("the table is partitioned by month" is fine).
+**Fix:** find the actor and put them first. Passive is correct when the actor is unknown or irrelevant, or when the object is the real subject of the paragraph ("the table is partitioned by month" is fine).
 
-**Before:**
-
-> The schema was migrated last quarter and several issues were identified during the rollout.
-
-**After:**
-
-> We migrated the schema last quarter. Support found four issues in the first week, all of them nullable columns that had never been nullable.
-
----
+> Before: The schema was migrated last quarter and several issues were identified during the rollout.
+>
+> After: We migrated the schema last quarter. Support found four issues in the first week, all of them nullable columns that had never been nullable.
 
 ### 40. Narrator-from-a-distance
 **Words to watch:** "Nobody designed this.", "This happens because...", "This is why...", "People tend to...", "There's a reason...", "Teams often find..."
 
-**Problem:** the lecturer voice, floating above the scene. It describes a situation the reader is standing in as though observing it from orbit.
+The lecturer voice: it describes a situation the reader is standing in as though observing it from orbit.
 
 **Fix:** put the reader in the room. "You don't sit down one day and decide to build a distributed system" beats "Nobody designed this." Second person beats "people."
 
-**Before:**
-
-> People tend to over-partition. This happens because teams optimize for the wrong metric. There's a reason this keeps recurring.
-
-**After:**
-
-> You partition by day because it feels safer, then three years later you have 1,095 partitions and every query pays for the fan-out.
-
----
+> Before: People tend to over-partition. This happens because teams optimize for the wrong metric. There's a reason this keeps recurring.
+>
+> After: You partition by day because it feels safer, then three years later you have 1,095 partitions and every query pays for the fan-out.
 
 ### 41. Wh- sentence starters
-**Problem:** sentences opening with What, When, Where, Which, Who, Why, or How become a crutch that delays the subject. "What makes this hard is the sort key" is three words of scaffolding before the content.
+Sentences that open with What, When, Where, Which, Who, Why or How delay the subject. "What makes this hard is the sort key" is three words of scaffolding before the content. The same goes for paragraphs that start with "So" and sentences that start with "Look,".
 
-**Fix:** restructure. Lead with the subject or the verb. "What makes this hard is..." becomes "The sort key is the hard part" or better, name the specific constraint.
+**Fix:** lead with the subject or the verb. "What makes this hard is..." becomes "The sort key is the hard part", or better, the specific constraint.
 
-**Also:** paragraphs starting with "So", and sentences starting with "Look,".
-
-**Before:**
-
-> What most teams discover is that the sort key matters more than the engine. How you order columns is what determines scan cost.
-
-**After:**
-
-> The sort key matters more than the engine choice. Column order determines scan cost.
-
----
+> Before: What most teams discover is that the sort key matters more than the engine. How you order columns is what determines scan cost.
+>
+> After: The sort key matters more than the engine choice. Column order determines scan cost.
 
 ### 42. Dramatic fragmentation
-**Problem:** sentence fragments deployed for emphasis read as manufactured profundity. One fragment in a section is rhythm. Two is a habit. Three is a tell.
+Sentence fragments used for emphasis read as manufactured profundity. One fragment in a section is rhythm. Two is a habit. Three is a tell.
 
-| Pattern                              | Problem                 |
-| ------------------------------------ | ----------------------- |
-| "[Noun]. That's it. That's the [thing]." | Performative simplicity |
-| "X. And Y. And Z."                   | Staccato drama          |
-| "This unlocks something. [Word]."    | Artificial revelation   |
-| "Not always. Not perfectly."         | Hedging as reassurance  |
+Banned whatever the budget: "That's it. That's the [thing].", "X. And Y. And Z.", "This unlocks something. [Word]." or any "[Noun]. [Single word].", "Not always. Not perfectly."
 
-**Budget:** max one fragment per section, never stacked, never as a paragraph ender. Paragraph-ending fragments are the specific form AI detectors catch, because LLMs use them to close almost every paragraph.
+**Budget:** one fragment per section at most, never stacked, never ending a paragraph. Paragraph-ending fragments are the form AI detectors catch, because LLMs close almost every paragraph with one.
 
-**Interaction with pattern 26:** varying sentence length is required. Chopping sentences into fragments is not how you do it. Vary by varying what each sentence carries.
+Pattern 26 requires varied sentence length, and fragments are not the way to get it.
 
-**Before:**
-
-> Speed. Quality. Cost. You can only pick two. That's it. That's the tradeoff.
-
-**After:**
-
-> You get two of speed, quality, and cost. Every team that has tried for all three has shipped late and shipped it broken.
-
----
+> Before: Speed. Quality. Cost. You can only pick two. That's it. That's the tradeoff.
+>
+> After: You get two of speed, quality, and cost. Every team that has tried for all three has shipped late and shipped it broken.
 
 ### 43. Pull-quote sentences
-**Problem:** sentences engineered to be quotable. They read as written for a screenshot rather than for the paragraph they sit in, and they are the single most recognizable LinkedIn-slop signature.
+Sentences engineered to be quotable, written for a screenshot and not for the paragraph they sit in. The most recognizable LinkedIn-slop signature.
 
-**How to detect:** read each sentence alone. If it works as a standalone graphic with the author's name under it, it is a pull-quote. Aphorisms, chiasmus ("X isn't about Y, Y is about X"), and any sentence that generalizes far beyond the surrounding evidence.
+**How to detect:** read each sentence alone. If it works as a standalone graphic with the author's name under it, it is a pull-quote: aphorisms, chiasmus ("X isn't about Y, Y is about X"), and any sentence that generalizes far beyond the surrounding evidence.
 
 **Fix:** rewrite it as a claim tied to the specific case in front of you.
 
-**Before:**
-
-> Data doesn't lie, but the people reading it do. Every dashboard is a story someone chose to tell.
-
-**After:**
-
-> The dashboard showed a 40% conversion lift because it filtered out the cohort that churned in week one. The filter was added by the person whose bonus depended on the number.
+> Before: Data doesn't lie, but the people reading it do. Every dashboard is a story someone chose to tell.
+>
+> After: The dashboard showed a 40% conversion lift because it filtered out the cohort that churned in week one. The filter was added by the person whose bonus depended on the number.

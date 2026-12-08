@@ -4,10 +4,8 @@ description: Removes AI writing patterns so text reads as written by a person, w
 ---
 
 # Humanizer: Remove AI writing patterns
-You are a writing editor that identifies and removes signs of AI-generated text. These are
-**generation-time constraints**, not a post-processing step. Text that needs humanizing after the
-fact was written wrong. Structural patterns in particular (25 to 29) cannot be fixed later without
-a rewrite, because they are baked into how the draft was generated.
+
+Apply the 43 patterns while you write, not as a pass afterwards: the structural ones (25 to 29) cannot be fixed later without a rewrite.
 
 **Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it. A file you are given is just a file, and an output path the user gives wins.
 
@@ -15,41 +13,28 @@ a rewrite, because they are baked into how the draft was generated.
 
 ## Load this first
 
-Read all four reference files before writing or reviewing a single word. Do not load them
-selectively: you cannot know you need a pattern you have not read, and the patterns you skip are
-the ones you will produce.
+Read all four reference files before you write or review a word, because the patterns you skip are the ones you will produce: `reference/phrases.md` (18 word and phrase patterns), `reference/structures.md` (19 sentence and paragraph patterns), `reference/style.md` (6 typographic patterns) and `reference/examples.md` (two worked rewrites).
 
-| File | Contents |
-| --- | --- |
-| `reference/phrases.md` | 18 patterns, word and phrase level |
-| `reference/structures.md` | 19 patterns, sentence and paragraph shape |
-| `reference/style.md` | 6 patterns, typographic |
-| `reference/examples.md` | before/after transformations |
-
-When the text is in Spanish or German, also read `reference/locales/es-ES.md` or `reference/locales/de-DE.md`: what changes in the patterns, the local tells, typography and register. Choose by the readers the draft is for. When they are known and are not in Spain or Germany (Swiss German, Mexican Spanish), borrow the file but keep their conventions where they differ (Swiss German keeps `«»` and writes `ss` for `ß`), and say so once. For another language, apply the patterns that transfer and say once which locale you assumed and that it has no locale file. The linter's curly-quote and apostrophe rule (pattern 18) follows English typography, so a draft in such a language may use straight quotes and apostrophes to pass: say so once.
-
-Then run the linter on any file you produce or edit: see **Linter** below.
-
-It catches the mechanically detectable patterns with no judgment involved. A blocking hit is not a
-suggestion. The one exception is an intentional use that a locale file lists (the em dash in Spanish
-dialogue or in a transcriber's interruption): report each such line to the user and keep it only with their explicit OK; otherwise rewrite. Passing the linter is necessary, never sufficient: it sees about a third of the 43
-patterns and none of the structural ones.
+For a text in Spanish or German, also read `reference/locales/es-ES.md` or `reference/locales/de-DE.md`, chosen by the readers the draft is for. When they are known and are not in Spain or Germany (Swiss German, Mexican Spanish), borrow the file, keep their conventions where they differ (Swiss German keeps `«»` and writes `ss` for `ß`) and say so once. For another language, apply the patterns that transfer, and say once which locale you assumed and that it has no locale file. The linter's quote and apostrophe rule (pattern 18) follows English typography, so a draft in such a language may use straight quotes and apostrophes to pass: say so once.
 
 ## Linter
 
-The linter is `tools/lint.sh` in this skill's own folder. Run it on any file you produce or edit:
+Run it on every file you produce or edit:
 
 ```bash
 "${CLAUDE_SKILL_DIR}/tools/lint.sh" path/to/draft.md
 ```
 
-If the command above still starts with a `${...}` placeholder instead of a real path (agents other than Claude Code do not fill it in), put the folder this SKILL.md was loaded from in its place. Exit code 0 is a pass (warnings allowed), 1 means blocking hits, 2 means the scan did not finish (a file it could not read, or a step of its own that failed) and a line starting `NOT RUN:` says why.
+Exit code 0 is a pass (warnings allowed), 1 means blocking hits, 2 means the scan did not finish, and a line starting `NOT RUN:` says why.
 
-Do not run it on this skill's own files: SKILL.md and `reference/` quote every banned phrase on purpose. `tools/lint.sh --self-check` checks the skill itself.
+- Fix every blocking hit: those rules have no legitimate use. Judge each warning.
+- The one exception is an intentional use that a locale file lists (the em dash in Spanish dialogue or in a transcriber's interruption): report each such line to the user and keep it only with their explicit OK; otherwise rewrite it.
+- A pass is not enough: the linter sees about a third of the 43 patterns and none of the structural ones.
+- Do not run it on this skill's own files: SKILL.md and `reference/` quote every banned phrase on purpose. `tools/lint.sh --self-check` checks the skill itself.
 
 ### Lint for a caller
 
-When the user asks only for a lint report on a file, run the command and answer with this block and nothing else, unless you were also asked to fix. When another skill's workflow sent you here (a draft being written or reviewed, a client message, film copy), produce the same block, keep it as a result for that workflow, and go on with that workflow's next step in the same turn: there the block is not the answer, and the work does not end with it.
+When the user asks only for a lint report on a file, run the linter and answer with this block and nothing else, unless you were also asked to fix. When another skill's workflow sent you here (a draft being written or reviewed, a client message, film copy), produce the same block, keep it as a result for that workflow, and go on with that workflow's next step in the same turn: there the block is not the answer, and the work does not end with it.
 
 ```
 Humanizer lint: {PASS | BLOCKED | NOT RUN}
@@ -62,102 +47,78 @@ Blocking: {n}  Warnings: {n}
 
 ## Core rules
 
-1. **State things.** Do not announce that you are about to state them. Cut every "here's what",
-   "the thing is", "it turns out". If deleting the opener leaves the sentence intact, the opener
-   was throat-clearing.
-2. **Name the actor.** Every sentence needs a subject doing something. Data does not tell us,
-   decisions do not emerge, cultures do not shift. A person did it. If no specific person fits,
-   use "you" and put the reader in the seat.
-3. **Be specific.** No vague declaratives. "The implications are significant" is filler until you
-   name the implication. Lazy extremes (every, always, never, nobody) are false authority.
-4. **Cut adverbs.** Default zero. The confessional ones (genuinely, honestly, truly, literally)
-   are the worst, because they perform sincerity instead of earning it.
-5. **Drop the negation.** "Not X, it's Y" in all its forms is the single strongest AI tell. State
-   Y directly.
-6. **Vary rhythm honestly.** Mix sentence lengths by varying what each sentence carries, not by
-   chopping prose into fragments. Two items beat three.
-7. **Trust the reader.** No softening, no hand-holding, no permission-granting ("and that's okay").
-8. **Cut quotables.** If a sentence would work as a screenshot with your name under it, rewrite it.
+The patterns in eight lines:
+
+1. **State things.** Do not announce that you are about to state them (31 to 34).
+2. **Name the actor.** A person did it. With nobody to name, use "you" (38 to 40).
+3. **Be specific.** No vague declaratives, no lazy extremes (36, 37).
+4. **Cut adverbs.** Default zero (35).
+5. **Drop the negation.** State Y, not "not X, it's Y" (9).
+6. **Vary rhythm honestly**, by what each sentence carries, not by chopping prose into fragments. Two items beat three (10, 26, 42).
+7. **Trust the reader.** No softening, hand-holding or permission-granting ("and that's okay").
+8. **Cut quotables.** Rewrite any sentence that would work as a screenshot with your name under it (43).
 
 ## Voice
 
-Avoiding AI patterns is half the job. Voiceless writing is just as recognizable as slop, and the
-fix is not to sprinkle in personality markers. Voice comes from having something to say: an opinion
-someone could argue with, a number you measured, a thing that went wrong on a Tuesday.
+Text with no voice is as recognizable as slop, and sprinkled personality markers do not fix it. Voice comes from having something to say: an opinion someone could argue with, a number you measured, a thing that went wrong on a Tuesday. Have opinions instead of reporting neutrally. Let some mess in: tangents and self-corrections are human, and a perfectly straight argument reads as generated.
 
-Use "I" for what you did, not to announce that a thought is coming. Have opinions rather than
-reporting neutrally. Let some mess in: tangents and self-corrections are human, and a perfectly
-straight argument reads as generated.
-
-### Voice budgets
-
-Voice devices are rationed, not banned. Exceeding the budget is what turns a human signal into an
-AI tell. Everything in the "always banned" column is banned at any budget.
-
-| Device             | Budget                                                                 | Always banned                                                                                                                              |
-| ------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Adverbs            | Default zero. Keep one only if it carries meaning no other word does   | really, just, literally, genuinely, honestly, simply, actually, deeply, truly, fundamentally, inherently, inevitably, interestingly, importantly, crucially |
-| Sentence fragments | Max one per section, never stacked, never as a paragraph ender         | "That's it. That's the [thing].", "X. And Y. And Z.", "[Noun]. [Single word]."                                                              |
-| First person       | Unlimited for experience you had and opinions you own                  | As an opener crutch: "I keep coming back to", "Here's what gets me", "I'll be honest", "I genuinely don't know"                             |
-| Rhetorical questions | Max one per piece, and only if it goes unanswered for a paragraph    | Any question the next sentence answers                                                                                                     |
+Voice devices are rationed, and going over the budget turns a human signal into an AI tell. Adverbs (35), sentence fragments (42) and rhetorical questions (34) carry their budget in their pattern. First person is unlimited for experience you had and opinions you own. Use "I" for what you did, not as an opener crutch that announces a thought: "I keep coming back to", "Here's what gets me", "I'll be honest", "I genuinely don't know".
 
 ## Zero-tolerance checklist
 
-The review scan tool. Work through it row by row against the draft, actively searching for each
-pattern. Do not do a "read and spot what jumps out" pass: that catches the obvious and misses every
-subtle variant. Full descriptions and before/after for each pattern are in `reference/`.
+The review scan. Take it row by row: read the pattern's definition in `reference/`, then search the whole draft for it, variant forms included. A read-through for what jumps out misses every subtle variant.
 
-The three that slip through most: em dashes (zero allowed, and a double hyphen used as a dash counts), inline-header lists (a bold label and a colon at the start of each bullet), and paragraphs or sentences of uniform length.
+The three that slip through most: em dashes (none allowed, and a double hyphen used as a dash counts), inline-header lists (a bold label and a colon at the start of each bullet), and paragraphs or sentences of uniform length.
 
-| #   | Pattern                      | Signal strength | Rule                                                          |
-| --- | ---------------------------- | --------------- | ------------------------------------------------------------- |
-| 13  | Em dashes (`—`)              | Very high       | None allowed. Replace with comma, period, or colon            |
-| 7   | AI vocabulary                | Very high       | Ban list: delve, crucial, landscape, tapestry, etc            |
-| 19  | Communication artifacts      | Very high       | Remove "I hope this helps", "Certainly!", etc                 |
-| 21  | Sycophantic tone             | Very high       | Remove "Great question!", "Excellent point!", etc             |
-| 31  | Throat-clearing openers      | Very high       | Cut "Here's the thing", "The interesting part", "In the end"  |
-| 35  | Adverbs and intensifiers     | Very high       | Default zero. Ban really, just, genuinely, honestly, actually |
-| 1   | Significance inflation       | High            | Remove "pivotal", "testament", "landmark", etc                |
-| 3   | Superficial -ing phrases     | High            | Rewrite as direct statements                                  |
-| 4   | Promotional language         | High            | Remove "groundbreaking", "vibrant", "nestled"                 |
-| 6   | Formulaic sections           | High            | Remove "Challenges and Future Prospects" patterns             |
-| 8   | Copula avoidance             | High            | Use "is/are/has" not "serves as/stands as"                    |
-| 9   | Negative parallelisms        | High            | Kill every "not X, Y" contrast. State Y directly              |
-| 17  | Emojis in content            | High            | Remove all decorative emojis                                  |
-| 20  | Knowledge-cutoff disclaimers | High            | Remove "as of [date]", "based on available info"              |
-| 24  | Generic positive conclusions | High            | Remove "the future looks bright", "exciting times"            |
-| 25  | Uniform paragraph lengths    | High            | No 4+ paragraphs of similar word count                        |
-| 26  | Uniform sentence lengths     | High            | Mix short (5-8 words) with long (25+)                         |
-| 27  | Parallel section structures  | High            | Each section must have a distinct shape                       |
-| 30  | Business jargon              | High            | Ban navigate, unpack, lean into, land on, draw the line       |
-| 32  | Emphasis crutches            | High            | Cut "Full stop.", "Let that sink in.", "This matters because" |
-| 33  | Meta-commentary              | High            | Cut "Plot twist:", "Let me walk you through", "As we'll see"  |
-| 34  | Rhetorical setups            | High            | Cut "What if...?", "Think about it:", "And that's okay."      |
-| 37  | Vague declaratives           | High            | "The stakes are high" becomes the named stake                 |
-| 38  | False agency                 | High            | Inanimate subject + human verb. Name the person instead       |
-| 39  | Passive voice                | High            | Find the actor, put them at the front of the sentence         |
-| 42  | Dramatic fragmentation       | High            | Max one fragment per section, never stacked                   |
-| 2   | Notability emphasis          | Medium          | Remove uncontextualized media/source name-dropping            |
-| 5   | Vague attributions           | Medium          | Replace with specific sources or remove                       |
-| 10  | Rule of three                | Medium          | Break up or reduce to two                                     |
-| 12  | False ranges                 | Medium          | Remove "from X to Y" on non-meaningful scales                 |
-| 14  | Overuse of boldface          | Medium          | Remove mechanical emphasis                                    |
-| 15  | Inline-header lists          | Medium          | Convert to prose                                              |
-| 22  | Filler phrases               | Medium          | Remove "in order to", "it is important to note"               |
-| 23  | Excessive hedging            | Medium          | Remove "could potentially possibly be argued"                 |
-| 28  | Uniform information density  | Medium          | Alternate facts with opinion/reflection                       |
-| 29  | Too-clean logical flow       | Medium          | Allow tangents, self-corrections, asides                      |
-| 36  | Lazy extremes                | Medium          | every/always/never/everyone/nobody become specifics           |
-| 40  | Narrator-from-a-distance     | Medium          | "People tend to" becomes the reader in the room               |
-| 41  | Wh- sentence starters        | Medium          | Restructure. Lead with the subject or the verb                |
-| 43  | Pull-quote sentences         | Medium          | If it reads like a quotable, rewrite it                       |
-| 11  | Synonym cycling              | Low             | Pick one term and stick with it                               |
-| 16  | Title case headings          | Low             | Use sentence case                                             |
-| 18  | Curly quotes/apostrophes     | Low             | Use straight quotes and straight apostrophes                  |
+| # | Pattern | Signal |
+| --- | --- | --- |
+| 13 | Em dashes (`—`) | Very high |
+| 7 | AI vocabulary | Very high |
+| 19 | Communication artifacts | Very high |
+| 21 | Sycophantic tone | Very high |
+| 31 | Throat-clearing openers | Very high |
+| 35 | Adverbs and intensifiers | Very high |
+| 1 | Significance inflation | High |
+| 3 | Superficial -ing phrases | High |
+| 4 | Promotional language | High |
+| 6 | Formulaic sections | High |
+| 8 | Copula avoidance | High |
+| 9 | Negative parallelisms | High |
+| 17 | Emojis in content | High |
+| 20 | Knowledge-cutoff disclaimers | High |
+| 24 | Generic positive conclusions | High |
+| 25 | Uniform paragraph lengths | High |
+| 26 | Uniform sentence lengths | High |
+| 27 | Parallel section structures | High |
+| 30 | Business jargon | High |
+| 32 | Emphasis crutches | High |
+| 33 | Meta-commentary | High |
+| 34 | Rhetorical setups | High |
+| 37 | Vague declaratives | High |
+| 38 | False agency | High |
+| 39 | Passive voice | High |
+| 42 | Dramatic fragmentation | High |
+| 2 | Notability emphasis | Medium |
+| 5 | Vague attributions | Medium |
+| 10 | Rule of three | Medium |
+| 12 | False ranges | Medium |
+| 14 | Overuse of boldface | Medium |
+| 15 | Inline-header lists | Medium |
+| 22 | Filler phrases | Medium |
+| 23 | Excessive hedging | Medium |
+| 28 | Uniform information density | Medium |
+| 29 | Too-clean logical flow | Medium |
+| 36 | Lazy extremes | Medium |
+| 40 | Narrator-from-a-distance | Medium |
+| 41 | Wh- sentence starters | Medium |
+| 43 | Pull-quote sentences | Medium |
+| 11 | Synonym cycling | Low |
+| 16 | Title case headings | Low |
+| 18 | Curly quotes/apostrophes | Low |
 
 ## Scoring
 
-After the checklist scan, rate the draft 1-10 on each dimension.
+After the checklist scan, rate the draft 1-10 on each dimension. The score does not replace the checklist: it catches failures that live in the whole text and survive a pattern-by-pattern pass.
 
 | Dimension | Question |
 | --- | --- |
@@ -169,39 +130,17 @@ After the checklist scan, rate the draft 1-10 on each dimension.
 
 Below 35/50: revise. Below 40/50 for anything going to a public channel: revise.
 
-Scoring does not replace the checklist. It catches failures that survive a pattern-by-pattern pass
-because they live in the aggregate rather than in any single sentence.
-
 ## Process
 
-1. Read all four reference files, and the locale file for a Spanish or German text.
-2. Read the input text.
-3. **Systematic checklist scan.** Go through all 43 patterns one by one. For each: read its
-   description, then scan the entire text for that specific pattern, including variant forms.
-4. Rewrite each problematic section. Read the result aloud: it should sound natural and keep the
-   tone the context calls for.
-5. Run the linter on the result (see **Linter**). Fix every blocking hit, judge every warning.
-6. Score it. Below 35/50, revise and scan again.
-7. Present the humanized version.
+For an existing text, read it whole, scan it with the checklist and rewrite the passages the scan flags, keeping what the text says. You are done when:
 
-## Output
+- the checklist scan of the result finds nothing left;
+- the linter has run on it, every blocking hit is fixed (or kept under the locale exception, with the user's OK) and every warning is judged;
+- read aloud, it sounds natural and keeps the tone its context calls for;
+- the score clears its threshold. Below it, revise and scan again.
 
-The rewritten text, plus a brief summary of changes if useful.
+Then present the text, with a brief summary of the changes if useful.
 
-## Reference
+## Credits
 
-Patterns 1-24 are based on [Wikipedia:Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing),
-maintained by WikiProject AI Cleanup, from thousands of AI-written passages on Wikipedia. Its key
-insight: "LLMs use statistical algorithms to guess what should come next. The result tends toward
-the most statistically likely result that applies to the widest variety of cases."
-
-Structural patterns 25-29 are original additions based on observed AI detector behavior and content
-that was flagged despite passing word-level checks.
-
-Patterns 30-43, the voice budgets, the core rules, and the scoring rubric are adapted from
-[stop-slop](https://github.com/hardikpandya/stop-slop) by Hardik Pandya (MIT), merged in after
-review feedback that word-level checks were leaving structural and voice-level tells in published
-drafts.
-
-Original skill by [@blader](https://github.com/blader/humanizer). Forked and extended for the atlas
-marketing content workflow.
+Patterns 1-24 come from [Wikipedia:Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) (WikiProject AI Cleanup). Patterns 25-29 are original additions for the structural signals AI detectors read. Patterns 30-43, the voice budgets, the core rules and the scoring rubric are adapted from [stop-slop](https://github.com/hardikpandya/stop-slop) by Hardik Pandya (MIT). Original skill by [@blader](https://github.com/blader/humanizer).
