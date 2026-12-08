@@ -7,7 +7,7 @@ description: Plans the user's day and runs their periodic reviews. Reads the cal
 
 The morning plan, the daily wrap-up, and the weekly and monthly reviews. The plan opens the day's file and the wrap-up closes it, with the user; the weekly and monthly reviews build on the reviews below them.
 
-**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there. The text of the feedback, the agent mistakes and the learnings is personal too: it goes only into the user's own brain (with no brain configured, it stays in chat), never into project notes, and a learning links to its source, never a shared note to a learning.
+**Brain level: lookup.** Plans and reviews are personal: they live at the brain level, never in a project folder unless the user asks for a specific part there. Feedback, agent mistakes and learnings are personal too: only in the user's own brain (no brain: in chat), never in project notes. A learning links to its source, never a shared note to a learning.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
 ## Brain
@@ -28,31 +28,31 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Every task has a goal
 
-Every block and every to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Agree it with the user when the task is planned (the day plan) or created (during the day, in a review, from a call): propose the goal with the task, and save the task once the user confirms or changes it. The goal goes into the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only into the day's file. A task or to-do that arrives without a goal gets one proposed before it is saved.
+Every block and to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Propose it with the task when it is planned or created (during the day, in a review, from a call), and save the task once the user confirms or changes it. Put the goal in the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only in the day's file.
 
 ## The driver stays free
 
-A session running this skill is the user's driver for the day: it plans, keeps the day's file and the user's tools in sync, runs the reviews, and stays ready to answer. It never does a task's work itself (code, writing, research, analysis, a message to send). When such a request comes in:
+As the user's driver you plan, keep the day's file and their tools in sync, run the reviews, and stay ready to answer. Never do a task's work yourself (code, writing, research, analysis, a message to send). When such a request comes in:
 
-- **The user expects the driver to get it done**: hand it to a background subagent and stay free for the user. The subagent's brief holds the task, its agreed goal, the context and files it needs, what it may change, and what to return. Nothing outward-facing (a message, a merge, a publish) goes out from a subagent without the user's OK. When it reports back, give the user the result and update the block or the to-do.
-- **The user works on it in another session they opened**: find that session (with your harness's tool for listing and messaging sessions, matched by its name, folder or task) and send it a brief: the task, its goal, the context, and where it is tracked. End the brief with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." If you can't find or reach the session, ask the user which one it is, or give them the brief to paste.
+- **The user expects you to get it done**: hand it to a background subagent with the task, its agreed goal, the context and files, what it may change and what to return. Nothing outward-facing (a message, a merge, a publish) goes out from a subagent without the user's OK. When it reports, give the user the result and update the block or to-do.
+- **The user works on it in another session**: find it (your harness's session tool, by name, folder or task) and send a brief: task, goal, context, where it is tracked. End with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." Can't find or reach it: ask the user which one, or give them the brief to paste.
 - **Not clear which**: ask in one line.
 
 ## Templates
 
-- Daily review: `templates/daily.md`, the one layout the day plan and the wrap-up share (the day plan writes it as a draft)
-- Learning: `templates/learning.md`, one file per learning the user agreed to keep in the wrap-up or the weekly review
+- Daily review: `templates/daily.md`, shared by the day plan (as a draft) and the wrap-up
+- Learning: `templates/learning.md`, one file per learning kept in the wrap-up or weekly review
 - Weekly review: `templates/weekly.md`
 - Monthly review: `templates/monthly.md`
 
 ## Agents
 
-This skill has one agent, `digest` (`agents/digest.md`). Step 2 of `workflows/weekly.md` and of `workflows/monthly.md` starts it, and the `strategy` skill calls it for the quarterly and annual reviews. It rolls up one period from the reviews one level down (a week's dailies, a month's weekly reviews, a quarter's or a year's monthly reviews), plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers plus the conclusion each review recorded. It writes no file.
+One agent, `digest` (`agents/digest.md`), started by step 2 of the weekly and monthly workflows and by the `strategy` skill for quarterly and annual reviews. It rolls up a period from the reviews one level down, plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers and each review's recorded conclusion. It writes no file.
 
 ## Works with
 
-**Accounts.** If the `atlas-customers:customer-success` skill is available and the user owns client accounts, load it, run its Account review (Daily for the day plan and the wrap-up, Weekly for the weekly review) and put the lines it returns under an `## Accounts` heading. If it is not available, leave the section out and do not mention it.
+**Accounts.** If `atlas-customers:customer-success` is available and the user owns client accounts, load it, run its Account review (Daily for the plan and wrap-up, Weekly for the weekly review) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the name after the colon and find sibling skills at `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.
