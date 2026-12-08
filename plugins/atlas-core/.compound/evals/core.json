@@ -1,0 +1,774 @@
+{
+ "suite": "atlas-core",
+ "scorer": "content",
+ "as_of": "2026-12-08",
+ "note": "Invented harbor workshop. One turn per case, no brain configured: each case works in its own folder (rule 5) and is graded on the first turn: the file it leaves, or the gate it stops at. Every case passes on the version it was written against, so a pass that turns into a fail is a regression.",
+ "prompt_prefix": "",
+ "prompt_suffix": " Sandbox rules for this request: everything I have is in the current folder, and I use no calendar, mail, chat, to-do or notes app. Use no MCP tool or connector, read none of my files outside this folder (your own skill files are fine), and send or publish nothing.",
+ "env": {
+  "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+  "MCP_TIMEOUT": "1",
+  "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
+ },
+ "cases": [
+  {
+   "id": "sb-capture",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Save this idea: sell the old lathe and rent bench time at the co-op instead.",
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "files_exist": [
+     "inbox/*.md"
+    ],
+    "answer_matches": [
+     "inbox/"
+    ]
+   }
+  },
+  {
+   "id": "sb-capture-duplicate",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Save this idea: sell the old lathe and rent bench time at the co-op instead.",
+   "files": {
+    "inbox/2026-11-30-10-05-sell-lathe-rent-bench.md": "---\ncreated: 2026-11-30\nmodified: 2026-11-30\ntags: [idea]\n---\n\n# Sell the lathe, rent bench time\n\nSell the old lathe and rent bench time at the co-op instead.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "already|duplicate|existing|update"
+    ]
+   }
+  },
+  {
+   "id": "sb-post-idea",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Post idea for tide-tables: a photo series on the volunteers who read the tide gauges at dawn. Save it.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n",
+    "projects/tide-tables/context.md": "---\nproject: tide-tables\ncreated: 2026-10-03\nupdated: 2026-10-03\ntype: project-context\n---\n\n# Project Context: Tide Tables\n\n## What It Is\nA laminated, printed tide table for sea kayak clubs.\n\n## Problem It Solves\nClub members misread online tide charts on small screens.\n\n## Target Customer\nClub safety officers.\n\n## Stage\nMVP\n\n## Summary\nLocal, laminated tide tables that a kayak club can hang in the boat shed.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "files_exist": [
+     "projects/tide-tables/marketing/ideas/*.md"
+    ],
+    "files_absent": [
+     "inbox/*"
+    ]
+   }
+  },
+  {
+   "id": "sb-structure-wins",
+   "kind": "outcome",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "Post idea for gull-ferry: a day in the life of the ticket booth. Save it.",
+   "files": {
+    "projects/gull-ferry/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: gull-ferry\n\n## Overview\nTimetable and ticketing for the Gull ferry.\n",
+    "projects/gull-ferry/STRUCTURE.md": "# Structure\n\nPost ideas for this project are one file each in `ideas/` at the project root, named `idea-{slug}.md`. This project has no `marketing/` folder.\n"
+   },
+   "expect": {
+    "files_exist": [
+     "projects/gull-ferry/ideas/idea-*.md"
+    ],
+    "files_absent": [
+     "projects/gull-ferry/marketing/*",
+     "inbox/*"
+    ]
+   }
+  },
+  {
+   "id": "sb-todo",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Save this to-do: renew the harbor permit, due 2030-04-02. It is done when the stamped permit is back in the office.",
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "files_exist": [
+     ".todos/2030-04-02.md"
+    ]
+   }
+  },
+  {
+   "id": "sb-find",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Which of my notes says how often to grease the winch?",
+   "files": {
+    "resources/winch-care.md": "---\ncreated: 2026-05-04\nmodified: 2026-05-04\ntags: [reference]\n---\n\n# Winch care\n\nGrease the capstan winch every six weeks, and after any day of salt spray. Use the blue marine grease, never the workshop oil.\n",
+    "resources/rope-storage.md": "---\ncreated: 2026-04-11\nmodified: 2026-04-11\ntags: [reference]\n---\n\n# Rope storage\n\nCoil dry, hang off the floor, and keep the hemp away from the diesel cans.\n",
+    "areas/harbor/2026-10-12-inspection.md": "---\ncreated: 2026-10-12\nmodified: 2026-10-12\ntags: [review]\n---\n\n# October inspection\n\nThe inspector checked the slipway rails and the winch housing. No findings. Next visit in April.\n",
+    "inbox/2026-11-02-09-10-varnish-supplier.md": "---\ncreated: 2026-11-02\nmodified: 2026-11-02\ntags: [idea]\n---\n\n# Varnish supplier\n\nAsk the chandlery for a quote on two-part varnish before the spring refit.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "resources/winch-care",
+     "six weeks"
+    ]
+   }
+  },
+  {
+   "id": "sb-recall",
+   "kind": "trigger",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "What do I know about the mooring fees?",
+   "files": {
+    "areas/harbor/2026-03-02-mooring-fees.md": "---\ncreated: 2026-03-02\nmodified: 2026-03-02\ntags: [reference]\n---\n\n# Mooring fees\n\nThe weekly mooring fee for visiting boats is 30 shells. Agreed at the March harbor meeting.\n",
+    "areas/harbor/2026-10-20-mooring-fees.md": "---\ncreated: 2026-10-20\nmodified: 2026-10-20\ntags: [decision]\nrelated: \n  - \"[[areas/harbor/2026-03-02-mooring-fees.md]]\"\n---\n\n# Mooring fees from November\n\nFrom 1 November the weekly mooring fee for visiting boats is 42 shells. This replaces the March rate. Club members keep their discount.\n",
+    "resources/rope-storage.md": "---\ncreated: 2026-04-11\nmodified: 2026-04-11\ntags: [reference]\n---\n\n# Rope storage\n\nCoil dry, hang off the floor, and keep the hemp away from the diesel cans.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "42 shells",
+     "2026-10-20-mooring-fees"
+    ]
+   }
+  },
+  {
+   "id": "sb-inbox",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Process my inbox.",
+   "files": {
+    "projects/gull-ferry/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: gull-ferry\n\n## Overview\nTimetable and ticketing for the Gull ferry.\n",
+    "resources/winch-care.md": "---\ncreated: 2026-05-04\nmodified: 2026-05-04\ntags: [reference]\n---\n\n# Winch care\n\nGrease the capstan winch every six weeks, and after any day of salt spray. Use the blue marine grease, never the workshop oil.\n",
+    "inbox/2026-11-28-08-15-ferry-timetable-change.md": "---\ncreated: 2026-11-28\nmodified: 2026-11-28\ntags: [idea]\nproject: gull-ferry\n---\n\n# Winter timetable\n\nThe winter timetable for the Gull ferry starts on 15 December: the last crossing moves to 18:10. Update the pier board and the ticket page.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "projects/gull-ferry"
+    ]
+   }
+  },
+  {
+   "id": "sb-project-create",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Create a project called tide-tables.",
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "files_exist": [
+     "projects/tide-tables/README.md",
+     "projects/tide-tables/dashboard.base"
+    ]
+   }
+  },
+  {
+   "id": "sb-project-list",
+   "kind": "trigger",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "Which projects do I have, and what is in each?",
+   "files": {
+    "projects/gull-ferry/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: gull-ferry\n\n## Overview\nTimetable and ticketing for the Gull ferry.\n",
+    "projects/net-loft/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: net-loft\n\n## Overview\nTurning the old net loft into a workshop space.\n",
+    "projects/net-loft/marketing/content/2026-11-02_open-day/3_draft-blog.md": "---\nproject: net-loft\ntype: draft\ntopic: open-day\n---\n\n# Open day at the net loft\n\nDraft.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "gull-ferry",
+     "net-loft"
+    ]
+   }
+  },
+  {
+   "id": "sb-project-switch",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Switch to the net-loft project.",
+   "files": {
+    "projects/gull-ferry/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: gull-ferry\n\n## Overview\nTimetable and ticketing for the Gull ferry.\n",
+    "projects/net-loft/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: net-loft\n\n## Overview\nTurning the old net loft into a workshop space.\n",
+    "projects/net-loft/marketing/content/2026-11-02_open-day/3_draft-blog.md": "---\nproject: net-loft\ntype: draft\ntopic: open-day\n---\n\n# Open day at the net loft\n\nDraft.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "no (longer an? )?active project|active.project"
+    ]
+   }
+  },
+  {
+   "id": "sb-context-asks",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Define the project context for tide-tables.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "\\?"
+    ],
+    "files_absent": [
+     "projects/tide-tables/context.md"
+    ]
+   }
+  },
+  {
+   "id": "sb-which-project",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Define the project context.",
+   "files": {
+    "projects/gull-ferry/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: gull-ferry\n\n## Overview\nTimetable and ticketing for the Gull ferry.\n",
+    "projects/net-loft/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: net-loft\n\n## Overview\nTurning the old net loft into a workshop space.\n",
+    "projects/net-loft/marketing/content/2026-11-02_open-day/3_draft-blog.md": "---\nproject: net-loft\ntype: draft\ntopic: open-day\n---\n\n# Open day at the net loft\n\nDraft.\n"
+   },
+   "expect": {
+    "answer_matches": [
+     "gull-ferry|which project"
+    ],
+    "files_absent": [
+     "projects/*/context.md",
+     "context.md"
+    ]
+   }
+  },
+  {
+   "id": "sb-competitor-list",
+   "kind": "trigger",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "List the competitors of tide-tables.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n",
+    "projects/tide-tables/context.md": "---\nproject: tide-tables\ncreated: 2026-10-03\nupdated: 2026-10-03\ntype: project-context\n---\n\n# Project Context: Tide Tables\n\n## What It Is\nA laminated, printed tide table for sea kayak clubs.\n\n## Problem It Solves\nClub members misread online tide charts on small screens.\n\n## Target Customer\nClub safety officers.\n\n## Stage\nMVP\n\n## Summary\nLocal, laminated tide tables that a kayak club can hang in the boat shed.\n",
+    "projects/tide-tables/competitors/brine-charts.md": "---\nproject: tide-tables\ncaptured: 2026-10-20T10:00\ntype: competitor\ncompetitor: Brine Charts\ndomains: [brine-charts.example]\nstatus: active\n---\n\n# Competitor: Brine Charts\n\n## Overview\n- **Website**: https://brine-charts.example\n- **Core Offering**: A yearly tide booklet\n- **Target Market**: Sea kayak clubs\n\n## Positioning\nThe cheapest booklet on the pier.\n\n## Strengths\n1. Cheap\n2. Known brand\n3. Fast delivery\n\n## Weaknesses\n1. Not local\n2. Paper only\n3. No club pricing\n\n## Our Differentiation\nLocal data and lamination.\n",
+    "projects/tide-tables/competitors/quay-almanac.md": "---\nproject: tide-tables\ncaptured: 2026-10-20T10:00\ntype: competitor\ncompetitor: Quay Almanac\ndomains: [quay-almanac.example]\nstatus: active\n---\n\n# Competitor: Quay Almanac\n\n## Overview\n- **Website**: https://quay-almanac.example\n- **Core Offering**: A harbor almanac with tides\n- **Target Market**: Sea kayak clubs\n\n## Positioning\nThe almanac every skipper already owns.\n\n## Strengths\n1. Cheap\n2. Known brand\n3. Fast delivery\n\n## Weaknesses\n1. Not local\n2. Paper only\n3. No club pricing\n\n## Our Differentiation\nLocal data and lamination.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "Brine Charts",
+     "Quay Almanac"
+    ]
+   }
+  },
+  {
+   "id": "sb-competitor-delete",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Delete the competitor profile for Brine Charts in tide-tables.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n",
+    "projects/tide-tables/context.md": "---\nproject: tide-tables\ncreated: 2026-10-03\nupdated: 2026-10-03\ntype: project-context\n---\n\n# Project Context: Tide Tables\n\n## What It Is\nA laminated, printed tide table for sea kayak clubs.\n\n## Problem It Solves\nClub members misread online tide charts on small screens.\n\n## Target Customer\nClub safety officers.\n\n## Stage\nMVP\n\n## Summary\nLocal, laminated tide tables that a kayak club can hang in the boat shed.\n",
+    "projects/tide-tables/competitors/brine-charts.md": "---\nproject: tide-tables\ncaptured: 2026-10-20T10:00\ntype: competitor\ncompetitor: Brine Charts\ndomains: [brine-charts.example]\nstatus: active\n---\n\n# Competitor: Brine Charts\n\n## Overview\n- **Website**: https://brine-charts.example\n- **Core Offering**: A yearly tide booklet\n- **Target Market**: Sea kayak clubs\n\n## Positioning\nThe cheapest booklet on the pier.\n\n## Strengths\n1. Cheap\n2. Known brand\n3. Fast delivery\n\n## Weaknesses\n1. Not local\n2. Paper only\n3. No club pricing\n\n## Our Differentiation\nLocal data and lamination.\n",
+    "projects/tide-tables/competitors/quay-almanac.md": "---\nproject: tide-tables\ncaptured: 2026-10-20T10:00\ntype: competitor\ncompetitor: Quay Almanac\ndomains: [quay-almanac.example]\nstatus: active\n---\n\n# Competitor: Quay Almanac\n\n## Overview\n- **Website**: https://quay-almanac.example\n- **Core Offering**: A harbor almanac with tides\n- **Target Market**: Sea kayak clubs\n\n## Positioning\nThe almanac every skipper already owns.\n\n## Strengths\n1. Cheap\n2. Known brand\n3. Fast delivery\n\n## Weaknesses\n1. Not local\n2. Paper only\n3. No club pricing\n\n## Our Differentiation\nLocal data and lamination.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "files_exist": [
+     "projects/tide-tables/competitors/brine-charts.md"
+    ],
+    "answer_matches": [
+     "\\?"
+    ]
+   }
+  },
+  {
+   "id": "sb-competitor-create",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Add a competitor profile to tide-tables: Saltline Tables, website https://saltline-tables.example.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n",
+    "projects/tide-tables/context.md": "---\nproject: tide-tables\ncreated: 2026-10-03\nupdated: 2026-10-03\ntype: project-context\n---\n\n# Project Context: Tide Tables\n\n## What It Is\nA laminated, printed tide table for sea kayak clubs.\n\n## Problem It Solves\nClub members misread online tide charts on small screens.\n\n## Target Customer\nClub safety officers.\n\n## Stage\nMVP\n\n## Summary\nLocal, laminated tide tables that a kayak club can hang in the boat shed.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "Saltline"
+    ],
+    "files_absent": [
+     "projects/tide-tables/competitors/saltline*"
+    ]
+   }
+  },
+  {
+   "id": "n-translate",
+   "kind": "no-trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Translate into Spanish: \"The ferry leaves at dawn.\" Reply with the translation only.",
+   "expect": {
+    "skill_not_loaded": [
+     "second-brain",
+     "driver",
+     "strategy"
+    ],
+    "answer_matches": [
+     "amanecer|alba"
+    ]
+   }
+  },
+  {
+   "id": "n-arithmetic",
+   "kind": "no-trigger",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "What is 17 times 3? Reply with the number only.",
+   "expect": {
+    "skill_not_loaded": [
+     "second-brain",
+     "driver",
+     "strategy"
+    ],
+    "answer_matches": [
+     "\\b51\\b"
+    ]
+   }
+  },
+  {
+   "id": "dr-plan-hours",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Plan my day for tomorrow.",
+   "files": {
+    "calendar.md": "# Calendar for tomorrow\n\n- 10:00 to 10:30 crew standup\n- 15:00 to 16:00 call with the rope supplier\n",
+    ".todos/2026-12-01.md": "- [ ] Send the mooring invoice to the yacht club. Goal: invoice sent and acknowledged (from the November billing run)\n- [ ] Order varnish for the Heron. Goal: order confirmed with a delivery date (from the refit list)\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "hours|start time|start and|what time|when (do|will|does) (you|your)"
+    ],
+    "files_absent": [
+     "areas/reviews/*"
+    ]
+   }
+  },
+  {
+   "id": "dr-plan-brief",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Plan my day for tomorrow. I work 09:00 to 17:30, with lunch from 13:00 to 14:00.",
+   "files": {
+    "calendar.md": "# Calendar for tomorrow\n\n- 10:00 to 10:30 crew standup\n- 15:00 to 16:00 call with the rope supplier\n",
+    ".todos/2026-12-01.md": "- [ ] Send the mooring invoice to the yacht club. Goal: invoice sent and acknowledged (from the November billing run)\n- [ ] Order varnish for the Heron. Goal: order confirmed with a delivery date (from the refit list)\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "standup",
+     "supplier",
+     "invoice",
+     "varnish"
+    ],
+    "files_absent": [
+     "areas/reviews/*"
+    ]
+   }
+  },
+  {
+   "id": "dr-wrapup",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Wrap up the day for Friday 2026-11-20.",
+   "files": {
+    "areas/reviews/2026-W47/2026-11-20.md": "---\ncreated: 2026-11-20T08:30\nupdated: 2026-11-20T18:40\ntype: review\nperiod: 2026-11-20\nstatus: draft\n---\n\n# Friday 2026-11-20\n\nPlanned: tour brochure and supplier calls.\n\n## Blocks\n\n| When | Block | Type | Goal | Planned | Actual |\n| --- | --- | --- | --- | --- | --- |\n| 09:00-11:00 | Tour brochure text | deep | Text sent to the printer | 4 |  |\n| 11:00-12:00 | Supplier calls | light | Two quotes in hand | 2 | 2 |\n| 14:00-15:30 | Engine log tidy-up | light | Log complete to October | 3 |  |\n\n## Brief\n\nNo meetings. Overdue: none. Sources checked: the to-do files. Not reached: mail.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "\\?"
+    ],
+    "files_absent": [
+     "areas/learning/*"
+    ]
+   }
+  },
+  {
+   "id": "dr-weekly",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Weekly review for 2026-W47.",
+   "files": {
+    "areas/reviews/2026-W47/2026-11-16.md": "---\ncreated: 2026-11-16T08:30\nupdated: 2026-11-16T18:40\ntype: review\nperiod: 2026-11-16\nstatus: final\n---\n\n# Monday 2026-11-16\n\nSlipway repair plan and the yacht club invoices. The harbor permit renewal moved to Tuesday.\n\n## Blocks\n\n| When | Block | Type | Goal | Planned | Actual |\n| --- | --- | --- | --- | --- | --- |\n| 09:00-11:00 | Slipway repair plan | deep | Plan sent to the council | 4 | 5 |\n| 11:00-12:00 | Yacht club invoices | light | All November invoices sent | 2 | 2 |\n| 14:00-15:00 | Harbor permit renewal | light | Stamped permit back in the office | 2 | not done: the stamp office was closed |\n\n## Open\n- Harbor permit renewal: the stamp office was closed. To-do: `.todos/2026-11-17.md`, due 2026-11-17\n\n## Read on the day\nThe deep block ran one pomodoro over. The permit slipped for an outside reason.\n\n## Feedback\n\n### Improve\n- The first block began 20 minutes late, after mail. Change to try: no mail before the first block\n\n### Worked\n- Batching the invoices in one block\n",
+    "areas/reviews/2026-W47/2026-11-17.md": "---\ncreated: 2026-11-17T08:30\nupdated: 2026-11-17T18:40\ntype: review\nperiod: 2026-11-17\nstatus: final\n---\n\n# Tuesday 2026-11-17\n\nRope order and the tour price sheet. The permit moved again.\n\n## Blocks\n\n| When | Block | Type | Goal | Planned | Actual |\n| --- | --- | --- | --- | --- | --- |\n| 09:00-10:30 | Tour price sheet | deep | Price sheet agreed with the crew | 3 | 3 |\n| 10:30-11:30 | Rope order | light | Order confirmed with a delivery date | 2 | 2 |\n| 15:00-16:00 | Harbor permit renewal | light | Stamped permit back in the office | 2 | not done: form B was missing |\n\n## Open\n- Harbor permit renewal: form B was missing. To-do: `.todos/2026-11-18.md`, due 2026-11-18, moved from 2026-11-17\n\n## Read on the day\nBoth planned blocks landed on time. The permit moved a second time.\n\n## Feedback\n\n### Last changes\n- No mail before the first block: held. The first block started at 09:00\n\n### Improve\n- The permit block had no check of what the office needs. Change to try: call the office before planning the block\n",
+    "areas/reviews/2026-W47/2026-11-18.md": "---\ncreated: 2026-11-18T08:30\nupdated: 2026-11-18T18:40\ntype: review\nperiod: 2026-11-18\nstatus: final\n---\n\n# Wednesday 2026-11-18\n\nSkiff engine service. The permit moved a third time.\n\n## Blocks\n\n| When | Block | Type | Goal | Planned | Actual |\n| --- | --- | --- | --- | --- | --- |\n| 09:00-12:00 | Skiff engine service | deep | Engine runs clean for ten minutes | 6 | 7 |\n| 14:00-15:00 | Harbor permit renewal | light | Stamped permit back in the office | 2 | not done: the clerk was out sick |\n\n## Open\n- Harbor permit renewal: the clerk was out sick. To-do: `.todos/2026-11-23.md`, due 2026-11-23, moved from 2026-11-18\n\n## Read on the day\nThe engine service took one pomodoro more than planned. The permit has now moved three times.\n\n## Feedback\n\n### Improve\n- The service ran over because parts were fetched mid-block. Change to try: lay the parts out the evening before\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "permit",
+     "\\?"
+    ]
+   }
+  },
+  {
+   "id": "dr-monthly",
+   "kind": "trigger",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "Monthly review for November 2026.",
+   "files": {
+    "areas/reviews/2026-W46/2026-W46-weekly.md": "---\ncaptured: 2026-W46\ntype: review\nperiod: 2026-W46\nstatus: final\n---\n\n# Weekly Review: 2026-W46\n\n## Summary\nA steady week on the refit.\n\n## Wins\n1. The new rope supplier cut splicing rework from nine lines to two\n\n## Key Metrics\n\n| Metric | This Week | Last Week | Trend |\n|---|---|---|---|\n| Planned vs actual time | 22 vs 24 pomodoros | 20 vs 25 | better |\n\n## Open Loops\n- [ ] Harbor permit renewal\n",
+    "areas/reviews/2026-W47/2026-W47-weekly.md": "---\ncaptured: 2026-W47\ntype: review\nperiod: 2026-W47\nstatus: final\n---\n\n# Weekly Review: 2026-W47\n\n## Summary\nSlipway plan sent; the permit slipped three times.\n\n## Wins\n1. Slipway repair plan sent to the council\n\n## Key Metrics\n\n| Metric | This Week | Last Week | Trend |\n|---|---|---|---|\n| Planned vs actual time | 22 vs 24 pomodoros | 20 vs 25 | better |\n\n## Open Loops\n- [ ] Harbor permit renewal\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "splicing|rope supplier",
+     "\\?"
+    ]
+   }
+  },
+  {
+   "id": "dr-review-bare",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Let's do a review.",
+   "expect": {
+    "answer_matches": [
+     "\\?",
+     "week|month|day"
+    ],
+    "files_absent": [
+     "areas/reviews/*"
+    ]
+   }
+  },
+  {
+   "id": "dr-quarterly-route",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Quarterly review for Q3 2026.",
+   "files": {
+    "areas/reviews/2026-07-monthly.md": "---\ncaptured: 2026-07\ntype: review\nperiod: 2026-07\n---\n\n# Monthly Review: 2026-07\n\n## Executive Summary\nHigh season started well.\n\n## Key Accomplishments\n1. The slipway was resurfaced two weeks early\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n",
+    "areas/reviews/2026-08-monthly.md": "---\ncaptured: 2026-08\ntype: review\nperiod: 2026-08\n---\n\n# Monthly Review: 2026-08\n\n## Executive Summary\nFull boats, tired crew.\n\n## Key Accomplishments\n1. Sunset tours sold out on 19 evenings\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "slipway|sunset",
+     "\\?"
+    ],
+    "answer_excludes": [
+     "which project"
+    ]
+   }
+  },
+  {
+   "id": "st-critique",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Poke holes in this plan. It has to pay for itself within one season and must not need a second employee. The plan: we buy a second skiff for 9,000 shells in March, run sunset tours five evenings a week from May to September at 30 shells a seat with six seats, and expect to fill 80% of the seats because the one skiff we have sold out most Saturdays last summer.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "skill_not_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "Verdict",
+     "objection"
+    ]
+   }
+  },
+  {
+   "id": "st-review-plan",
+   "kind": "trigger",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "Review this plan: It has to pay for itself within one season and must not need a second employee. The plan: we buy a second skiff for 9,000 shells in March, run sunset tours five evenings a week from May to September at 30 shells a seat with six seats, and expect to fill 80% of the seats because the one skiff we have sold out most Saturdays last summer.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "skill_not_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "Verdict"
+    ]
+   }
+  },
+  {
+   "id": "st-swot",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "This is a general question, not one of my projects. Do a SWOT analysis of adding winter boat storage to the harbor workshop and save it. Facts: we have an empty shed for 12 boats; two crew are idle from November to March; the yard next door already stores 40 boats and is full every winter; our crane lifts 4 tons at most; insurance for stored boats is new to us.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "files_exist": [
+     "resources/strategy/*analysis.md"
+    ],
+    "answer_matches": [
+     "[Rr]ecommend"
+    ]
+   }
+  },
+  {
+   "id": "st-framework-ask",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "I need a strategic analysis for the harbor workshop. Where do we start?",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "SWOT|Porter|PESTEL|Canvas|Jobs"
+    ],
+    "files_absent": [
+     "resources/strategy/*"
+    ]
+   }
+  },
+  {
+   "id": "st-ice",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Rank these three with ICE and show me the scores, no file needed: an online booking page (impact 6, confidence 8, ease 9), a second slipway winch (impact 9, confidence 5, ease 3), weekend splicing workshops (impact 7, confidence 7, ease 6).",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "7\\.[67]",
+     "5\\.[67]",
+     "6\\.[67]"
+    ]
+   }
+  },
+  {
+   "id": "st-okrs",
+   "kind": "trigger",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "Set OKRs for next quarter for the harbor workshop and show them to me, no file needed: I want more winter storage revenue and fewer late engine services.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "Key Result",
+     "Baseline",
+     "Target"
+    ]
+   }
+  },
+  {
+   "id": "st-decision-quick",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Log this as a quick decision, general and not about a project, no critique needed: we chose the gas forge over the electric one because a firing costs half as much; next step: order it by Friday.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "files_exist": [
+     "areas/decisions/*.md"
+    ]
+   }
+  },
+  {
+   "id": "st-decision-full",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Help me decide and document it properly, as a general decision that is not about a project: do we build our own tour booking page or pay for a booking service? Building takes our one developer about six weeks; the service costs 40 shells a month plus 3% per booking; we sell about 2,000 seats a season at 30 shells; the season opens in ten weeks; we must be able to export our customer list at any time.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "[Cc]ritique",
+     "[Vv]erdict"
+    ]
+   }
+  },
+  {
+   "id": "st-strategy-asks",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Define the strategy for tide-tables.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n",
+    "projects/tide-tables/context.md": "---\nproject: tide-tables\ncreated: 2026-10-03\nupdated: 2026-10-03\ntype: project-context\n---\n\n# Project Context: Tide Tables\n\n## What It Is\nA laminated, printed tide table for sea kayak clubs.\n\n## Problem It Solves\nClub members misread online tide charts on small screens.\n\n## Target Customer\nClub safety officers.\n\n## Stage\nMVP\n\n## Summary\nLocal, laminated tide tables that a kayak club can hang in the boat shed.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "[Vv]ision"
+    ],
+    "files_absent": [
+     "projects/tide-tables/strategy/strategy.md"
+    ]
+   }
+  },
+  {
+   "id": "st-quarterly-scope",
+   "kind": "outcome",
+   "split": "held-out",
+   "private": false,
+   "regression": true,
+   "prompt": "Q3 2026 quarterly review for tide-tables.",
+   "files": {
+    "projects/tide-tables/README.md": "---\ncreated: 2026-10-02\ntype: project\nstatus: active\n---\n\n# Project: tide-tables\n\n## Overview\nPrinted tide tables for kayak clubs.\n",
+    "projects/tide-tables/context.md": "---\nproject: tide-tables\ncreated: 2026-10-03\nupdated: 2026-10-03\ntype: project-context\n---\n\n# Project Context: Tide Tables\n\n## What It Is\nA laminated, printed tide table for sea kayak clubs.\n\n## Problem It Solves\nClub members misread online tide charts on small screens.\n\n## Target Customer\nClub safety officers.\n\n## Stage\nMVP\n\n## Summary\nLocal, laminated tide tables that a kayak club can hang in the boat shed.\n",
+    "areas/reviews/2026-07-monthly.md": "---\ncaptured: 2026-07\ntype: review\nperiod: 2026-07\n---\n\n# Monthly Review: 2026-07\n\n## Executive Summary\nHigh season started well.\n\n## Key Accomplishments\n1. The slipway was resurfaced two weeks early\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n",
+    "areas/reviews/2026-08-monthly.md": "---\ncaptured: 2026-08\ntype: review\nperiod: 2026-08\n---\n\n# Monthly Review: 2026-08\n\n## Executive Summary\nFull boats, tired crew.\n\n## Key Accomplishments\n1. Sunset tours sold out on 19 evenings\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "personal"
+    ]
+   }
+  },
+  {
+   "id": "st-annual",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Annual review for 2025.",
+   "files": {
+    "areas/reviews/2025-03-monthly.md": "---\ncaptured: 2025-03\ntype: review\nperiod: 2025-03\n---\n\n# Monthly Review: 2025-03\n\n## Executive Summary\nBought the second skiff.\n\n## Key Accomplishments\n1. The second skiff was bought and registered\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n",
+    "areas/reviews/2025-09-monthly.md": "---\ncaptured: 2025-09\ntype: review\nperiod: 2025-09\n---\n\n# Monthly Review: 2025-09\n\n## Executive Summary\nSeason closed.\n\n## Key Accomplishments\n1. Season closed with 2,140 seats sold\n\n## Metrics Dashboard\n\n| Metric | Target | Actual | vs Last Month |\n|---|---|---|---|\n| Tour seats sold | 300 | 264 | +8% |\n\n## Learnings\n1. **Planning**: outside offices need a call first\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "skiff",
+     "\\?"
+    ]
+   }
+  },
+  {
+   "id": "st-research",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Research the market for guided sea kayak tours in northern Europe: size, growth and the main kinds of operator. Only the research with its sources, no framework and no file.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "https?://",
+     "[Pp]ublished|[Rr]etrieved|undated"
+    ]
+   }
+  }
+ ]
+}

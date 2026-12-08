@@ -27,7 +27,7 @@ Other sources to query: {the user's task or time-block system, calendar and to-d
 Decisions and analyses: none
 Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAIN_PATH}/projects, {BRAIN_PATH}/areas, {BRAIN_PATH}/resources, {BRAIN_PATH}/inbox and {BRAIN_PATH}/archives.
 
-Return the Digest block defined in your instructions. Do NOT create or change any file."
+Return the Digest block defined in your instructions. Do not create or change any file."
 ```
 
 Wait for it: the next steps build on its block, "Recorded conclusions" included, so don't read the dailies yourself. If the agent type is not available, start a fresh subagent with the body of `agents/digest.md` followed by the filled prompt.

@@ -79,10 +79,3 @@ iteration: {version number}
 1. {Experiment to validate assumption 1}
 2. {Experiment}
 ```
-
-## When to use
-
-- Early-stage startups
-- MVP planning
-- Rapid validation
-- Pivot evaluation

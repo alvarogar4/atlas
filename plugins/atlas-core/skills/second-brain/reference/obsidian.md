@@ -1,45 +1,26 @@
 # Obsidian features reference
 
-**This is the reference** for Obsidian-specific features available in brain notes. All notes remain standard markdown-compatible; these features enhance the experience when viewing in Obsidian.
+Obsidian-specific features for brain notes. Every note stays standard Markdown: these only improve how it reads in Obsidian.
 
 ## Link format
 
-Atlas uses **standard relative markdown links** exclusively:
-
-```markdown
-[Display Text](../relative/path/to/file.md)
-```
-
-Obsidian also supports wikilinks (`[[Note]]`) but we only use them in one place: the frontmatter `related` property (`- "[[path/to/file.md]]"`). Obsidian's graph engine only creates edges from wikilinks, so plain paths in YAML are invisible to the graph. Everywhere else (body text, series navigation), standard markdown links are used for portability.
+Atlas uses **standard relative Markdown links** (`[Display Text](../relative/path/to/file.md)`) everywhere, body text and series navigation included, for portability. Wikilinks appear in one place only: the frontmatter `related` property (`- "[[path/to/file.md]]"`), because Obsidian's graph draws edges only from wikilinks (`reference/cross-referencing.md`).
 
 ## Callouts
 
-Callouts render as styled blockquotes in Obsidian and as regular blockquotes elsewhere. Use them to highlight key information in notes.
+Styled blockquotes in Obsidian, regular blockquotes elsewhere. Use them to highlight key information.
 
 ```markdown
-> [!note]
-> Basic informational callout.
-
 > [!important] Key Deadline
 > The first milestone is due on January 30th.
 
-> [!warning]
-> This constraint cannot be violated.
-
-> [!tip]
-> Practical advice or shortcut.
-
-> [!example]
-> Concrete illustration of a concept.
-
-> [!question]
-> Open question to revisit later.
-
 > [!faq]- Collapsed by default
 > Foldable callout (- collapsed, + expanded).
-```
 
-### Callout types
+> [!question] Should we expand to enterprise?
+> > [!tip] Prior art
+> > Callouts nest.
+```
 
 | Type | Use in brain notes |
 |------|-------------------|
@@ -56,105 +37,35 @@ Callouts render as styled blockquotes in Obsidian and as regular blockquotes els
 | `abstract` | Executive summaries, TLDRs |
 | `bug` | Known issues, things to fix |
 
-### Nesting callouts
-
-```markdown
-> [!question] Should we expand to enterprise?
-> Analysis needed.
->
-> > [!tip] Prior art
-> > See the 2025 Q2 strategy review for market sizing.
-```
-
-## Embeds
-
-Embed content from other notes inline. Uses standard `![[]]` syntax:
+## Embeds, highlights and comments
 
 ```markdown
 ![[Note Name]]                         Embed full note
 ![[Note Name#Heading]]                 Embed specific section
-![[image.png]]                         Embed image
-![[image.png|300]]                     Embed image with width
+![[image.png|300]]                     Embed image (the `|300` width is optional)
 ![[document.pdf#page=3]]               Embed PDF page
+This is ==highlighted text==           Key findings, critical constraints, important metrics
+Visible %%but this is hidden%% text    Hidden in reading view; `%%` on lines of their own hide a block
 ```
 
-Useful for:
-- Embedding strategy summaries into project READMEs
-- Showing competitor overviews in content research
-- Inlining visual assets from `resources/` folders
+Embeds suit strategy summaries in a project README, competitor overviews in content research, and visual assets from a `resources/` folder. Comments suit internal reminders and temporary annotations.
 
-## Highlights
+## Properties
 
-Mark important text with highlight syntax:
-
-```markdown
-This is ==highlighted text== that stands out in Obsidian.
-```
-
-Use for key findings in research notes, critical constraints in context docs, or important metrics in strategy files.
-
-## Comments
-
-Hide internal notes that shouldn't appear in reading view:
-
-```markdown
-This is visible %%but this is hidden%% text.
-
-%%
-Internal note: revisit this after Q2 review.
-This entire block is hidden in reading view.
-%%
-```
-
-Use for: internal reminders, draft notes within published content, temporary annotations.
-
-## Properties (Frontmatter)
-
-Atlas already uses YAML frontmatter extensively. These Obsidian-specific properties enhance vault navigation:
-
-```yaml
----
-tags:
-  - project
-  - active
-aliases:
-  - Alternative Name
-  - Short Name
-cssclasses:
-  - custom-class
----
-```
-
-| Property | Purpose |
-|----------|---------|
-| `tags` | Searchable labels (Atlas already uses these) |
-| `aliases` | Alternative names for the note; Obsidian suggests these in link autocomplete |
-| `cssclasses` | Apply custom CSS styling to specific notes |
-
-### Tag syntax
-
-Tags support hierarchy via forward slashes:
-
-```markdown
-#project/acme-app             Nested tag
-#status/active                Status hierarchy
-#content/blog                 Content type hierarchy
-```
-
-Tags in frontmatter (array format) and inline (`#tag`) are both searchable.
+Atlas already uses YAML frontmatter. Obsidian adds two list properties: `aliases` (alternative names for the note, suggested in link autocomplete) and `cssclasses` (custom CSS for one note). Tags in frontmatter (a list) and inline (`#tag`) are both searchable, and a `/` nests them (`#project/acme-app`): the conventions are in `reference/cross-referencing.md`.
 
 ## Obsidian CLI
 
-Interact with Obsidian vaults through its command line when Obsidian is running. It resolves links, tags and properties the way the app does, which raw file access cannot. For choosing between it, grep and QMD when searching, see `reference/search-tools.md`.
+Works on a vault through Obsidian's command line while the app is running. It resolves links, tags and properties the way the app does, which raw file access cannot. For choosing between it, grep and QMD when searching, see `reference/search-tools.md`.
 
 ### Prerequisites
 
 - Obsidian must already be open on this machine, with the vault loaded. Check before every call, not once per session (`pgrep -x Obsidian` on macOS and Linux): the user may have quit it since your last call, and calling the CLI with the app closed opens the app, so never call it then
-- Name the vault on every call, reads and writes alike: `obsidian vault="<name>" <command> ...`. `obsidian vaults verbose` lists each vault with its path (once per session is enough): use the one whose path is `{BRAIN_PATH}`. If none has that path, or two vaults share that name, don't use the CLI. The examples below leave `vault=` out to stay short
+- Name the vault on every call, reads and writes alike: `obsidian vault="<name>" <command> ...`. Without `vault=`, the CLI answers for whichever vault was focused last. `obsidian vaults verbose` lists each vault with its path (once per session is enough): use the one whose path is `{BRAIN_PATH}`. If none has that path, or two vaults share that name, don't use the CLI. The examples below leave `vault=` out to stay short
 - The CLI must be switched on by the user: Settings → General → Advanced → Command line interface. While it is off, every command answers "Command line interface is not enabled"
 - The command is `ATLAS_OBSIDIAN_CMD` from the Atlas config when set (for example the app binary itself, `/Applications/Obsidian.app/Contents/MacOS/Obsidian` on macOS), otherwise `obsidian` on the PATH. The examples below write `obsidian`: put the configured command in its place. Where other Atlas files write `{OBSIDIAN}` and `{VAULT}`, they mean this command and the name of that vault
 - The CLI includes `eval` and developer commands that run code inside the app, so switching it on is the user's decision. Never do it for them
-- Falls back to standard file operations (grep, read) if unavailable
+- Use the CLI where it answers something files cannot (links, tags, properties) or where the user wants the change made through the app, and only when these prerequisites hold. Otherwise use file operations (grep, read, append, and for a daily note today's file), silently
 
 ### Key commands
 
@@ -191,55 +102,21 @@ obsidian properties
 ```
 
 - Search: words separated by spaces must all appear. `OR`, quoted phrases, `path:` and `tag:` work. Case and accents are ignored.
-- Search results are not ranked: it lists the notes that match, like `grep -l`. For search it does the same job as grep, with Obsidian's operators.
+- Search results are not ranked: it lists the notes that match, like `grep -l`. For search it does the same job as grep, with Obsidian's operators. For questions use QMD (`reference/qmd.md`).
 - `path=` is exact (`folder/note.md` from the vault root); `file=` resolves a name the way a wikilink does.
+- Backlinks are exact. Grepping for a note's name also returns mentions that are not links.
 
-### Vault targeting
+## Defuddle (web content extraction)
 
-```bash
-# Target a specific vault (defaults to most recently focused)
-obsidian vault="My Vault" search query="test"
-```
-
-Without `vault=`, the CLI answers for whichever vault was focused last. Always pass the name of the vault whose path is `{BRAIN_PATH}` (`obsidian vaults verbose`).
-
-### CLI vs file operations
-
-| Operation | Obsidian CLI | File Fallback |
-|-----------|-------------|---------------|
-| Search | `obsidian search query="X"` (same job as grep; for questions use QMD, see `reference/qmd.md`) | `grep -ri "X" {BRAIN_PATH}/ --include="*.md"` |
-| Read | `obsidian read file="X"` | `cat {BRAIN_PATH}/path/to/X.md` |
-| Append | `obsidian append file="X" content="Y"` | Append to file directly |
-| Tags | `obsidian tags sort=count` | `grep -r "tags:.*" {BRAIN_PATH}/` |
-| Backlinks | `obsidian backlinks file="X"` (exact) | `grep -r "X" {BRAIN_PATH}/ --include="*.md"` (also returns mentions that are not links) |
-| Daily | `obsidian daily:read` | Find today's daily note file |
-
-Use the CLI where it answers something files cannot (links, tags, properties) or where the user wants the change made through the app, and only when the prerequisites above hold. Otherwise use file operations, silently. For search, pick the tool by the request: `reference/search-tools.md`.
-
-## Defuddle (Web content extraction)
-
-Extract clean markdown from web pages, stripping navigation, ads, and clutter:
+Extracts clean Markdown from a web page, without navigation, ads and clutter:
 
 ```bash
-# Extract clean markdown from a URL
-defuddle parse <url> --md
-
-# Get JSON output with metadata
-defuddle parse <url> --json
-
-# Save to file
-defuddle parse <url> --md -o output.md
-
-# Extract specific metadata
-defuddle parse <url> -p title,description,domain
+defuddle parse <url> --md                         # clean Markdown
+defuddle parse <url> --json                       # JSON with metadata
+defuddle parse <url> --md -o output.md            # save to a file
+defuddle parse <url> -p title,description,domain  # specific metadata
 ```
 
-Preferred over WebFetch for standard web pages (articles, docs, blog posts). Falls back to WebFetch for SPAs, auth-gated content, or pages defuddle can't parse.
+Prefer it over WebFetch for standard web pages (articles, docs, blog posts). Fall back to WebFetch for SPAs, auth-gated content, or pages defuddle can't parse.
 
-## References
-
-- [Obsidian Flavored Markdown](https://help.obsidian.md/obsidian-flavored-markdown)
-- [Callouts](https://help.obsidian.md/callouts)
-- [Embed files](https://help.obsidian.md/embeds)
-- [Properties](https://help.obsidian.md/properties)
-- [Obsidian CLI](https://help.obsidian.md/cli)
+Docs: [Obsidian Flavored Markdown](https://help.obsidian.md/obsidian-flavored-markdown), [callouts](https://help.obsidian.md/callouts), [embeds](https://help.obsidian.md/embeds), [properties](https://help.obsidian.md/properties), [CLI](https://help.obsidian.md/cli).

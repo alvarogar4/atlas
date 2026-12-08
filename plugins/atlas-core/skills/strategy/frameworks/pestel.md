@@ -83,10 +83,3 @@ Laws, regulations, compliance requirements
 **Strategic Implications**:
 {What this means for strategy}
 ```
-
-## When to use
-
-- International expansion planning
-- Long-term strategic planning
-- Risk assessment
-- Market entry analysis

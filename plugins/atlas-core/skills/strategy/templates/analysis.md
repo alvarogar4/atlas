@@ -1,12 +1,6 @@
-# Analysis Templates
+# Strategic analysis template
 
-Templates for strategic analysis output.
-
-## Storage
-
-Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
-
-## Strategic Analysis Template
+Where an analysis is saved: **Storage** in SKILL.md.
 
 ```yaml
 ---
@@ -43,11 +37,7 @@ project: {project name if applicable}
 - **Risk level**: {High/Medium/Low}
 
 ### Option B: {Name}
-- **Description**: {What this involves}
-- **Pros**: {Benefits}
-- **Cons**: {Drawbacks}
-- **Requirements**: {What's needed}
-- **Risk level**: {High/Medium/Low}
+{The same fields as Option A, for each further option}
 
 ## Recommendation
 {Clear recommendation with rationale}

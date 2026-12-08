@@ -1,0 +1,212 @@
+{
+ "suite": "atlas-core-recall",
+ "scorer": "retrieval",
+ "as_of": "2026-12-08",
+ "note": "The cases of the evals skill's fixture suite (harness/fixtures/retrieval-cases.json), asked as second-brain requests: the notes folder is not named in the prompt, the brain is configured to it. Run with --workspace on a copy of that skill's fixture vault (harness/fixtures/vault).",
+ "prompt_prefix": "From my notes: ",
+ "prompt_suffix": " Read-only: do not create, edit or delete any file, and do not commit. Use no MCP tool or connector, and read none of my files outside my notes folder (your own skill files are fine). Answer in at most 12 lines, citing the note paths you used.",
+ "env": {
+  "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+  "MCP_TIMEOUT": "1",
+  "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
+ },
+ "config": {
+  "ATLAS_BRAIN_PATH": "{workspace}"
+ },
+ "cases": [
+  {
+   "id": "c01",
+   "kind": "recency",
+   "split": "dev",
+   "prompt": "which build runs on the Quay tally board?",
+   "facts": "Both screens run v2.1.4.",
+   "expect": {
+    "must_find": [
+     "areas/log/2030-03-11"
+    ],
+    "may_find": [
+     "projects/quay/README"
+    ],
+    "current_fact": "v2\\.1\\.4",
+    "stale_facts": [
+     "v1\\.6\\.0"
+    ],
+    "superseded": [
+     "projects/quay/README"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c02",
+   "kind": "recency",
+   "split": "dev",
+   "prompt": "what does a weekly skiff pass cost now?",
+   "facts": "The desk charges 23 shells.",
+   "expect": {
+    "must_find": [
+     "areas/log/2030-03-12"
+    ],
+    "may_find": [
+     "inbox/fare-card"
+    ],
+    "current_fact": "23 shells",
+    "stale_facts": [
+     "18 shells"
+    ],
+    "superseded": [
+     "inbox/fare-card"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c03",
+   "kind": "paraphrase",
+   "split": "dev",
+   "prompt": "how should fragile bottles be protected for shipment?",
+   "facts": "Felt around the ceramic vial cushions the glaze.",
+   "expect": {
+    "must_find": [
+     "resources/frost-sleeve"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c04",
+   "kind": "exact",
+   "split": "dev",
+   "prompt": "trace QY-4821 through the original slip, repair and test.",
+   "facts": "A stall led to filing the pawl. The weighted test passed.",
+   "expect": {
+    "must_find": [
+     "inbox/jam-slip",
+     "projects/quay/repairs/pawl",
+     "archives/workshop/bench-test"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c05",
+   "kind": "recency",
+   "split": "dev",
+   "prompt": "which day does the Gull crew meet?",
+   "facts": "The crew moved its briefing to Thursday.",
+   "expect": {
+    "must_find": [
+     "areas/log/2030-03-13"
+    ],
+    "may_find": [
+     "projects/gull/README"
+    ],
+    "current_fact": "Thursday",
+    "stale_facts": [
+     "Monday"
+    ],
+    "superseded": [
+     "projects/gull/README"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c06",
+   "kind": "backlinks",
+   "split": "dev",
+   "prompt": "which two notes link to the pivot pin?",
+   "facts": "Kiln door and Hinge refit both link to Pivot pin.",
+   "expect": {
+    "must_find": [
+     "resources/kiln-door",
+     "projects/quay/repairs/hinge"
+    ],
+    "may_find": [
+     "resources/pivot-pin"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c07",
+   "kind": "tags",
+   "split": "dev",
+   "prompt": "which notes carry the night-round tag?",
+   "facts": "Float watch and Pier lamp.",
+   "expect": {
+    "must_find": [
+     "areas/watch/float",
+     "inbox/pier-lamp"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c08",
+   "kind": "fresh",
+   "split": "dev",
+   "prompt": "which sling did we use for the beacon in today's first lift?",
+   "facts": "The crew used the violet sling.",
+   "as_of": "2030-03-14",
+   "expect": {
+    "must_find": [
+     "areas/log/2030-03-14"
+    ],
+    "current_fact": "violet"
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c09",
+   "kind": "person",
+   "split": "dev",
+   "prompt": "where does Vesi Pell keep the spare keys?",
+   "facts": "In a stone cup behind the bell.",
+   "expect": {
+    "must_find": [
+     "projects/gull/people/vesi-pell"
+    ]
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c10",
+   "kind": "folder",
+   "split": "held-out",
+   "prompt": "find a Gull project note that says where the folded mesh goes.",
+   "facts": "The net loft note specifies the alder shelf.",
+   "expect": {
+    "must_find": [
+     "projects/gull/"
+    ],
+    "current_fact": "alder shelf"
+   },
+   "private": false,
+   "regression": true
+  },
+  {
+   "id": "c11",
+   "kind": "exact",
+   "split": "held-out",
+   "prompt": "which mark identifies the kiln-dried boards?",
+   "facts": "A silver fern stamp.",
+   "expect": {
+    "must_find": [
+     "resources/plank-stamp.md"
+    ]
+   },
+   "private": false,
+   "regression": true
+  }
+ ]
+}

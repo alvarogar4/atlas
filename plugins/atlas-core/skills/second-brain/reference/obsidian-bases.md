@@ -1,19 +1,8 @@
 # Obsidian Bases reference
 
-**This is the reference** for creating Obsidian Bases (`.base` files) that provide database-like views of brain notes. Bases use YAML and sit alongside regular notes without modifying them.
+A `.base` file is a saved query over the notes, shown in Obsidian as a table, cards or a list. It is YAML, sits next to regular notes without changing them, and reads their properties (frontmatter) and file metadata. Use one for a project dashboard, content tracking (drafts by channel, review status), a competitor overview or inbox triage.
 
-## What Bases are
-
-A `.base` file creates filtered, sorted, computed views over your notes. Think of them as saved queries with a visual table/card/list UI in Obsidian. They read note properties (frontmatter) and file metadata to build dynamic views.
-
-## When to use
-
-| Scenario | Base provides |
-|----------|--------------|
-| Project dashboard | Content pipeline status, recent activity, task overview |
-| Content tracking | Drafts by channel, review status, publication dates |
-| Competitor overview | All competitors with positioning and status |
-| Inbox triage | Recent captures sorted by date, filterable by type |
+The worked example is `templates/dashboard.base`, the dashboard every new project gets (`entities/project.md`).
 
 ## Schema
 
@@ -45,57 +34,31 @@ views:                      # One or more visual layouts
       property: Average
 ```
 
-## Filter syntax
+## Filters
 
 ```yaml
-# Single condition
+# A single condition
 filters: 'status == "active"'
 
-# AND — all must be true
-filters:
-  and:
-    - file.hasTag("project")
-    - 'status != "archived"'
-
-# OR — any can be true
-filters:
-  or:
-    - file.hasTag("blog")
-    - file.hasTag("linkedin")
-
-# NOT — exclude
-filters:
-  not:
-    - file.hasTag("archived")
-
-# Nested
+# and (all must match) and or (any can match) take a list, and nest
 filters:
   and:
     - file.hasTag("content")
     - or:
         - 'type == "draft"'
         - 'type == "review"'
+
+# not excludes
+filters:
+  not:
+    - file.hasTag("archived")
 ```
 
-### Filter functions
-
-| Function | Example |
-|----------|---------|
-| `file.hasTag("x")` | Note has tag #x |
-| `file.hasLink("x")` | Note links to "x" |
-| `file.inFolder("x")` | Note is in folder x |
-
-### Operators
-
-`==`, `!=`, `>`, `<`, `>=`, `<=`, `&&`, `||`, `!`
+Functions: `file.hasTag("x")`, `file.hasLink("x")`, `file.inFolder("x")`. Operators: `==`, `!=`, `>`, `<`, `>=`, `<=`, `&&`, `||`, `!`.
 
 ## Properties
 
-### Note properties (from frontmatter)
-
-Reference directly by name: `status`, `type`, `tags`, `project`, `captured`
-
-### File properties
+Note properties come from frontmatter and are named directly: `status`, `type`, `tags`, `project`, `captured`. File properties:
 
 | Property | Type | Description |
 |----------|------|-------------|
@@ -114,185 +77,34 @@ Reference directly by name: `status`, `type`, `tags`, `project`, `captured`
 
 ```yaml
 formulas:
-  # Days since captured
-  age: '(now() - file.ctime).days'
-
-  # Status with icon
+  age: '(now() - file.ctime).days'                                   # days since created
   status_icon: 'if(status == "active", "🟢", if(status == "draft", "🟡", "⚪"))'
-
-  # Date formatting
   created: 'file.ctime.format("YYYY-MM-DD")'
-
-  # Days until deadline
-  days_left: 'if(deadline, (date(deadline) - today()).days, "")'
-
-  # Word estimate
+  days_left: 'if(deadline, (date(deadline) - today()).days, "")'     # guard a property that may be empty
   words: '(file.size / 5).round(0)'
-```
-
-### Key functions
-
-| Function | Description |
-|----------|-------------|
-| `date(string)` | Parse string to date |
-| `now()` | Current date and time |
-| `today()` | Current date (00:00) |
-| `if(cond, true, false?)` | Conditional |
-| `duration(string)` | Parse duration |
-
-### Duration handling
-
-Date subtraction returns a Duration, not a number. Access fields first:
-
-```yaml
-# CORRECT
-"(now() - file.ctime).days"
-"(date(due) - today()).days.round(0)"
-
-# WRONG — Duration doesn't support direct math
-"(now() - file.ctime).round(0)"
-```
-
-## Summary functions
-
-| Name | Input | Description |
-|------|-------|-------------|
-| `Average` | Number | Mean |
-| `Sum` | Number | Total |
-| `Min` / `Max` | Number | Extremes |
-| `Median` | Number | Middle value |
-| `Earliest` / `Latest` | Date | Date extremes |
-| `Filled` / `Empty` | Any | Count non-empty / empty |
-| `Unique` | Any | Count distinct values |
-
-## Default project dashboard template
-
-Auto-generated when creating a project. Placed at `{PROJECT_PATH}/dashboard.base`.
-
-```yaml
-filters:
-  and:
-    - 'file.ext == "md"'
-
-formulas:
-  age: '(now() - file.mtime).days'
-  status_label: 'if(status == "active", "🟢 Active", if(status == "draft", "🟡 Draft", if(status == "inbox", "📥 Inbox", if(status == "archived", "📦 Archived", "⚪ Other"))))'
-  words: '(file.size / 5).round(0)'
-
-properties:
-  formula.status_label:
-    displayName: "Status"
-  formula.age:
-    displayName: "Days Ago"
-  formula.words:
-    displayName: "~Words"
-
-views:
-  - type: table
-    name: "Recent Activity"
-    limit: 20
-    order:
-      - file.name
-      - type
-      - formula.status_label
-      - formula.age
-      - formula.words
-    filters:
-      not:
-        - file.inFolder("archives")
-
-  - type: table
-    name: "Content Pipeline"
-    filters:
-      and:
-        - file.inFolder("marketing/content")
-    order:
-      - file.folder
-      - file.name
-      - type
-      - file.mtime
-
-  - type: table
-    name: "Strategy & Competitors"
-    filters:
-      or:
-        - file.inFolder("strategy")
-        - file.inFolder("competitors")
-    order:
-      - file.name
-      - type
-      - formula.status_label
-      - file.mtime
-```
-
-## On-demand base examples
-
-### Inbox triage
-
-```yaml
-filters:
-  and:
-    - file.inFolder("inbox")
-
-formulas:
-  age: '(now() - file.ctime).days'
-
-views:
-  - type: table
-    name: "Inbox"
-    order:
-      - file.name
-      - type
-      - tags
-      - formula.age
-```
-
-### Content by channel
-
-```yaml
-filters:
-  and:
-    - file.inFolder("marketing/content")
-    - '/^3_draft/.matches(file.basename)'
-
-formulas:
   channel: 'file.basename.replace("3_draft-", "")'
-
-views:
-  - type: cards
-    name: "Drafts"
-    order:
-      - file.folder
-      - formula.channel
-      - file.mtime
 ```
 
-## Embedding Bases
+Functions: `date(string)`, `now()`, `today()` (the date at 00:00), `if(cond, true, false?)`, `duration(string)`. A filter can match a regular expression: `'/^3_draft/.matches(file.basename)'`.
 
-Embed a base view inside a regular note:
+Date subtraction returns a Duration, not a number. Take a field first (`.days`, `.hours`), then round: `(now() - file.ctime).days` and `(date(due) - today()).days.round(0)` are right, and `(now() - file.ctime).round(0)` fails.
+
+Summaries: `Average`, `Sum`, `Min`, `Max`, `Median` (numbers); `Earliest`, `Latest` (dates); `Filled`, `Empty`, `Unique` (any).
+
+## Embedding
 
 ```markdown
 ![[dashboard.base]]
-
-<!-- Specific view -->
 ![[dashboard.base#Content Pipeline]]
 ```
 
-## YAML quoting rules
+The second form embeds one view.
 
-- Single quotes for formulas containing double quotes: `'if(done, "Yes", "No")'`
-- Double quotes for simple strings: `"My View"`
-- Escape nested quotes properly
+## YAML quoting and errors
 
-## Troubleshooting
+- Single quotes for a formula that contains double quotes: `'if(done, "Yes", "No")'`. Double quotes for simple strings: `"My View"`.
+- **YAML syntax error**: check for unquoted special characters (`:`, `#`, `[`, `]`).
+- **Missing formula**: every `formula.X` in `order` needs a matching `formulas:` entry.
+- **Null property crash**: guard with `if()`, as `days_left` above does.
 
-- **YAML syntax error**: Check for unquoted special characters (`:`, `#`, `[`, `]`)
-- **Duration math error**: Access `.days`/`.hours` before calling `.round()`
-- **Missing formula**: Every `formula.X` in `order` needs a matching `formulas:` entry
-- **Null property crash**: Guard with `if()`: `'if(due, (date(due) - today()).days, "")'`
-
-## References
-
-- [Bases Syntax](https://help.obsidian.md/bases/syntax)
-- [Functions](https://help.obsidian.md/bases/functions)
-- [Views](https://help.obsidian.md/bases/views)
+Docs: [syntax](https://help.obsidian.md/bases/syntax), [functions](https://help.obsidian.md/bases/functions), [views](https://help.obsidian.md/bases/views).

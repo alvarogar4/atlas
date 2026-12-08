@@ -31,7 +31,7 @@ Existing notes to read first (absolute paths): {paths from step 2, or 'none'}
 Project root: {PROJECT_PATH, or 'none'}
 Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
 
-Return the Research block defined in your instructions, every finding with its URL and dates. Do NOT create or change any file."
+Return the Research block defined in your instructions, every finding with its URL and dates. Do not create or change any file."
 ```
 
 Skip this step for a framework that only uses what the notes already hold (a SWOT from known facts, Eisenhower, ICE or RICE, OKRs). If the agent type is not available, start a fresh subagent whose prompt is the body of `../second-brain/agents/researcher.md` followed by the filled prompt above.

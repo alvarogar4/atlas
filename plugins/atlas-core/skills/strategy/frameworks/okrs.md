@@ -86,10 +86,3 @@ status: {draft|active|complete}
 
 **Target average**: 0.6-0.7 across all OKRs
 ```
-
-## When to use
-
-- Quarterly planning
-- Team alignment
-- Performance tracking
-- Strategic focus

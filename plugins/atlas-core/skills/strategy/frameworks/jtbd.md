@@ -70,10 +70,3 @@ What does success look like?
 ## Implications for Product/Strategy
 {How to design solution based on JTBD insights}
 ```
-
-## When to use
-
-- Product development
-- Marketing messaging
-- Innovation strategy
-- Customer research

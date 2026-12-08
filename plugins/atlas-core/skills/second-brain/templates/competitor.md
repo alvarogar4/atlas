@@ -1,14 +1,4 @@
-# Competitor Template
-
-Template for competitor profile definitions.
-
-## Slugification
-
-```bash
-SLUG=$(echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
-```
-
-## Competitor Profile Template
+# Competitor profile template
 
 **Path**: `{PROJECT_PATH}/competitors/{competitor-slug}.md`
 

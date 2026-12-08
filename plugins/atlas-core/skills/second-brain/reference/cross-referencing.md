@@ -1,17 +1,10 @@
 # Cross-referencing rules
 
-**This is the single source of truth** for how brain files link to each other. All skills that create or update files must follow these rules.
-
-## Why cross-references matter
-
-1. **Agent discovery**: Search and recall follow the `related` property to find connected files
-2. **Graph navigation**: Obsidian renders `related` wikilinks as edges in the graph view, forming navigable clusters
+**This is the single source of truth** for how brain files link to each other. Every skill that creates or updates files follows it. Search and recall follow the `related` property to find connected files, and Obsidian draws its graph from it.
 
 ## The `related` property
 
-Every brain file should include a `related` property in frontmatter listing wikilinks to connected files. Wikilinks are required because Obsidian only creates graph edges from `[[...]]` syntax: plain YAML strings are invisible to the graph engine.
-
-Paths inside wikilinks are **relative to the vault root** (the brain root), without a leading `/`.
+Every brain file should carry a `related` list in its frontmatter: wikilinks to the files it connects to. Wikilinks are required because Obsidian only creates graph edges from `[[...]]` syntax: plain YAML strings are invisible to the graph. Paths inside them are **relative to the vault root** (the brain root), without a leading `/`.
 
 ```yaml
 ---
@@ -22,9 +15,7 @@ related:
 ---
 ```
 
-### What to link
-
-Add paths to files that are **directly related** to the current file:
+Link the files that are **directly related** to the current one:
 
 | File type                                         | Link to                                                    |
 | ------------------------------------------------- | ---------------------------------------------------------- |
@@ -35,39 +26,32 @@ Add paths to files that are **directly related** to the current file:
 | Inbox captures                                    | Project context or area files if clearly related           |
 | Results files                                     | Calendar, quarterly review, series siblings                |
 
-### Rules
-
-- Use wikilink syntax with vault-root paths, no leading `/` (e.g., `"[[projects/acme-app/context.md]]"`)
-- Always link to files, never to directories
-- Quote wikilinks in YAML (`- "[[path]]"`) so the YAML parser treats brackets as a string
-- No bidirectional maintenance needed: Obsidian shows incoming links in the backlinks panel automatically
-- When creating a new file, populate `related` with known connections. No need to update other files to link back.
-- When a file is renamed or moved, grep for its old path across the brain and update any `related` entries that reference it
+- Always link to files, never to directories.
+- Quote wikilinks in YAML (`- "[[path]]"`) so the parser reads the brackets as a string.
+- When creating a file, fill `related` with the connections you know. Other files need no link back: Obsidian shows incoming links in its backlinks panel.
+- When a file is renamed or moved, grep for its old path across the brain and update the `related` entries that name it.
 
 ## Tags
 
-Simple, broad categories in frontmatter. No namespaces, no detailed hierarchies.
+Simple, broad categories in frontmatter, for filtering and browsing: no namespaces, no detailed hierarchies. Relationships between files go in `related`, not in tags.
 
 ```yaml
 tags: [marketing, strategy, decision, content]
 ```
 
-Good tags: `marketing`, `strategy`, `decision`, `idea`, `learning`, `reference`, `content`, `competitor`, `audience`, `review`
-
-Tags are for filtering and browsing, not for expressing relationships between files. Use `related` for that.
+- Topics: `marketing`, `strategy`, `architecture`, `product`, `content`, `competitor`, `audience`
+- Types: `idea`, `decision`, `learning`, `reference`
+- Status: `urgent`, `blocked`, `review`
+- Obsidian nests a tag at a `/`, which is supported for a project or a content type: `project/acme-app`, `content/blog`.
 
 ## Series navigation (results files only)
 
-Content series need explicit prev/next ordering, which `related` and tags can't express.
-
-If content belongs to a named series, add a series line at the end of the results file:
+A content series needs explicit prev and next links, which `related` and tags can't express. If a piece belongs to a named series, add a series line at the end of its results file:
 
 ```markdown
 **Series**: {Series Name} | prev: [#N: Title](../YYYY-MM-DD_slug/5_results.md) | next: [#N: Title](../YYYY-MM-DD_slug/5_results.md)
 ```
 
-Rules:
-
-- Only in `5_results.md` (or `5_results-{channel}.md`)
-- First entry has `next` only; last entry has `prev` only
-- When adding a new series entry, update the previous entry's `next` link
+- Only in `5_results.md` (or `5_results-{channel}.md`).
+- The first entry has `next` only, the last has `prev` only.
+- When adding a new series entry, update the previous entry's `next` link.

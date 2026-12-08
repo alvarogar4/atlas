@@ -5,8 +5,6 @@ description: Plans the user's day and runs their periodic reviews. Reads the cal
 
 # Driver
 
-The morning plan, the daily wrap-up, and the weekly and monthly reviews. The plan opens the day's file and the wrap-up closes it, with the user; the weekly and monthly reviews build on the reviews below them.
-
 **Brain level: lookup.** Plans and reviews are personal: they live at the brain level, never in a project folder unless the user asks for a specific part there. Feedback, agent mistakes and learnings are personal too: only in the user's own brain (no brain: in chat), never in project notes. A learning links to its source, never a shared note to a learning.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
@@ -38,16 +36,10 @@ As the user's driver you plan, keep the day's file and their tools in sync, run 
 - **The user works on it in another session**: find it (your harness's session tool, by name, folder or task) and send a brief: task, goal, context, where it is tracked. End with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." Can't find or reach it: ask the user which one, or give them the brief to paste.
 - **Not clear which**: ask in one line.
 
-## Templates
+## Templates and agent
 
-- Daily review: `templates/daily.md`, shared by the day plan (as a draft) and the wrap-up
-- Learning: `templates/learning.md`, one file per learning kept in the wrap-up or weekly review
-- Weekly review: `templates/weekly.md`
-- Monthly review: `templates/monthly.md`
-
-## Agents
-
-One agent, `digest` (`agents/digest.md`), started by step 2 of the weekly and monthly workflows and by the `strategy` skill for quarterly and annual reviews. It rolls up a period from the reviews one level down, plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers and each review's recorded conclusion. It writes no file.
+- `templates/daily.md` is shared by the day plan (as a draft) and the wrap-up. `templates/learning.md` is one file per learning kept in the wrap-up or the weekly review. `templates/weekly.md` and `templates/monthly.md` are the other two.
+- One agent, `digest` (`agents/digest.md`), started by step 2 of the weekly and monthly workflows and by the `strategy` skill for quarterly and annual reviews. It rolls up a period from the reviews one level down, plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers and each review's recorded conclusion. It writes no file.
 
 ## Works with
 

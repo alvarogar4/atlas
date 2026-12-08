@@ -81,10 +81,3 @@ Purchasing inputs and resources
 **Linkage Opportunities**:
 {Activities that could be better integrated}
 ```
-
-## When to use
-
-- Cost reduction initiatives
-- Process improvement
-- Outsourcing decisions
-- Identifying competitive advantages

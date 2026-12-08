@@ -92,10 +92,3 @@ What are the major costs in this model?
 +-------------------------------------------------------+--------------------------------------+
 ```
 ```
-
-## When to use
-
-- Business model innovation
-- Pivots and strategic shifts
-- New venture planning
-- Communicating business model to stakeholders

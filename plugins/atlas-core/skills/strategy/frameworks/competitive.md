@@ -88,10 +88,3 @@ Low Price ------------------------------------
 **Recommended Response**:
 {How we should position/respond}
 ```
-
-## When to use
-
-- Market analysis
-- Positioning decisions
-- Competitive response planning
-- Investment evaluation

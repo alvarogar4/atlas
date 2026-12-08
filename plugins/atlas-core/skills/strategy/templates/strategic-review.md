@@ -1,12 +1,8 @@
 # Strategic Review Templates
 
-## Storage
-
-Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
+Where a review is saved: **Storage** in SKILL.md (project or personal scope).
 
 ## Quarterly Review Template
-
-**Path**: resolve the scope with Storage in SKILL.md (project or personal scope)
 
 ```yaml
 ---
@@ -78,8 +74,6 @@ scope: {personal, or the project name}
 ```
 
 ## Annual Review Template
-
-**Path**: resolve the scope with Storage in SKILL.md (project or personal scope)
 
 ```yaml
 ---

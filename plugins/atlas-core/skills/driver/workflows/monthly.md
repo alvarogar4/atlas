@@ -26,7 +26,7 @@ Other sources to query: none
 Decisions and analyses: none
 Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAIN_PATH}/projects, {BRAIN_PATH}/areas, {BRAIN_PATH}/resources, {BRAIN_PATH}/inbox and {BRAIN_PATH}/archives.
 
-Return the Digest block defined in your instructions. Do NOT create or change any file."
+Return the Digest block defined in your instructions. Do not create or change any file."
 ```
 
 Wait for it: the questions build on its block (the "Recorded conclusions" and "Wins, learnings, goals and projects" tables, and the decision files under Files changed), so don't read the weekly reviews yourself. If the agent type is not available, start a fresh subagent with the body of `agents/digest.md` followed by the filled prompt.

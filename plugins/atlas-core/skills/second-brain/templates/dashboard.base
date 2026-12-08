@@ -1,0 +1,53 @@
+filters:
+  and:
+    - 'file.ext == "md"'
+
+formulas:
+  age: '(now() - file.mtime).days'
+  status_label: 'if(status == "active", "🟢 Active", if(status == "draft", "🟡 Draft", if(status == "inbox", "📥 Inbox", if(status == "archived", "📦 Archived", "⚪ Other"))))'
+  words: '(file.size / 5).round(0)'
+
+properties:
+  formula.status_label:
+    displayName: "Status"
+  formula.age:
+    displayName: "Days Ago"
+  formula.words:
+    displayName: "~Words"
+
+views:
+  - type: table
+    name: "Recent Activity"
+    limit: 20
+    order:
+      - file.name
+      - type
+      - formula.status_label
+      - formula.age
+      - formula.words
+    filters:
+      not:
+        - file.inFolder("archives")
+
+  - type: table
+    name: "Content Pipeline"
+    filters:
+      and:
+        - file.inFolder("marketing/content")
+    order:
+      - file.folder
+      - file.name
+      - type
+      - file.mtime
+
+  - type: table
+    name: "Strategy & Competitors"
+    filters:
+      or:
+        - file.inFolder("strategy")
+        - file.inFolder("competitors")
+    order:
+      - file.name
+      - type
+      - formula.status_label
+      - file.mtime

@@ -33,11 +33,12 @@ Use the appropriate template from `templates/decision.md`:
 - For significant decisions: use the Full Decision Log template
 - For smaller decisions: use the Quick Decision template
 
-Consider using supplementary tools from the same file:
+Consider the supplementary tools in `templates/decision-tools.md`:
 
 - Pre-Mortem Analysis (for high-risk decisions)
 - Second-Order Thinking (for decisions with cascading effects)
 - Reversibility Assessment (when unsure about commitment level)
+- Decision Review (a quarterly look back at past decisions)
 
 5. **Independent critique** (named step). Always for a Full Decision Log. For a Quick Decision, only when the user asks. Start the `critic` agent with the material and the criteria. Do not send your recommendation, and do not say which option you lean to:
 
@@ -52,7 +53,7 @@ Material to read (absolute paths): {context.md; strategy/strategy.md; related an
 Project root: {PROJECT_PATH, or 'none'}
 Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
 
-Return the Critique block defined in your instructions. Do NOT create or change any file."
+Return the Critique block defined in your instructions. Do not create or change any file."
 ```
 
 The draft is pasted because nothing is saved before step 7: the critic cannot read a file that does not exist yet. Wait for it. If the `atlas-core:critic` agent type is not available, start a fresh generic subagent instead: its prompt is the body of `agents/critic.md` followed by the filled prompt above.

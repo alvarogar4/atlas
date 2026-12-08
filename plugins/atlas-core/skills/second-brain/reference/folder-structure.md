@@ -3,7 +3,7 @@
 This is the default Atlas layout: the one map of the whole brain. A plugin that works without `atlas-core` carries only the part it owns.
 
 > [!important] A project's `STRUCTURE.md` overrides this document.
-> If the task's project has a `STRUCTURE.md` at its root (`{PROJECT_PATH}/STRUCTURE.md`), that file is **authoritative** for that project's folder layout, file naming, frontmatter, and cross-link style. Use this document only as the fallback for whatever the project's `STRUCTURE.md` does not specify. See `SKILL.md` → [Project structure spec](../SKILL.md#project-structure-spec).
+> If the task's project has `{PROJECT_PATH}/STRUCTURE.md`, that file is authoritative for the project's folder layout, file naming, frontmatter and link style, and this document is only the fallback for what it leaves out. See `SKILL.md` → [Project structure spec](../SKILL.md#project-structure-spec).
 
 ## Brain root
 
@@ -44,6 +44,8 @@ This is the default Atlas layout: the one map of the whole brain. A plugin that 
 
 ## Who owns what
 
+The templates and the definitions of how each file is created and managed live in the owning skill. The brain holds only the files made from them.
+
 | Folder | Owner |
 | --- | --- |
 | `inbox/`, `areas/`, `resources/`, `archives/`, `projects/{name}/README.md`, `context.md`, `dashboard.base`, `competitors/` | `atlas-core:second-brain` |
@@ -64,17 +66,7 @@ It is personal: it never goes to a shared repository or a team brain (rule 10 of
 
 ## Git isolation
 
-Projects that need their own git history (e.g., client projects, open-source work) can have a separate git repo inside their `projects/{name}/` folder. Add the project folder to the brain's `.gitignore`:
-
-```gitignore
-# In {BRAIN_PATH}/.gitignore
-projects/acme-app/
-projects/client-project/
-```
-
-These projects are managed identically to any other project: the only difference is git tracking.
-
-**Brain-level PARA** (inbox, areas, resources, archives) always uses `ATLAS_BRAIN_PATH`, whatever project the task is about.
+A project that needs its own git history (a client project, open-source work) can be a separate repository inside its `projects/{name}/` folder. Add that folder to the brain's `.gitignore` (`projects/acme-app/`). It is managed like any other project: only the git tracking differs. Brain-level PARA (inbox, areas, resources, archives) always uses `ATLAS_BRAIN_PATH`, whatever project the task is about.
 
 ## Project structure
 
@@ -122,24 +114,7 @@ Each project under `projects/{project-name}/`:
 
 **Principle**: Business assets (context, strategy/, competitors/) at project root. Marketing assets inside `marketing/`.
 
-## Directory creation commands
-
-```bash
-# Brain-level directories
-mkdir -p {BRAIN_PATH}/{inbox,projects,areas,resources,archives,.rules}
-mkdir -p {BRAIN_PATH}/areas/{decisions,reviews,learning}
-mkdir -p {BRAIN_PATH}/resources/{market,strategy}
-
-# Project-level directories (on-demand)
-mkdir -p {PROJECT_PATH}/strategy
-mkdir -p {PROJECT_PATH}/competitors
-mkdir -p {PROJECT_PATH}/marketing
-mkdir -p {PROJECT_PATH}/marketing/audiences
-mkdir -p {PROJECT_PATH}/marketing/calendars
-mkdir -p {PROJECT_PATH}/marketing/themes
-mkdir -p {PROJECT_PATH}/marketing/themes/_archived
-mkdir -p {PROJECT_PATH}/marketing/content
-```
+Folders are created on demand (`mkdir -p`): the brain-level ones by `workflows/setup.md`, a project's as each aspect is defined.
 
 ## File naming convention
 
@@ -156,27 +131,11 @@ modified: 2024-12-16
 tags: [marketing, idea]
 project: project-name
 related:
-  - /projects/project-name/context.md
-  - /projects/project-name/marketing/brand-voice.md
+  - "[[projects/project-name/context.md]]"
 ---
 ```
 
-Content pipeline files add `topic` to group files for the same piece:
-
-```yaml
----
-created: 2024-12-16
-modified: 2024-12-16
-tags: [marketing, content]
-project: project-name
-topic: pricing-deep-dive
-related:
-  - /projects/project-name/marketing/content/2024-12-16_pricing-deep-dive/0_context.md
-  - /projects/project-name/marketing/calendars/2024-W49-W52.md
----
-```
-
-See `reference/cross-referencing.md` for what to link in `related` and tag guidelines.
+Content pipeline files add `topic` (for example `topic: pricing-deep-dive`) to group the files of one piece. What to link in `related`, and the tag conventions: `reference/cross-referencing.md`.
 
 ## Categorization guide
 
@@ -190,75 +149,17 @@ See `reference/cross-referencing.md` for what to link in `related` and tag guide
 
 ## Operations
 
-File operations always work. The Obsidian CLI adds links, tags and daily notes when the app is already running and the user has the CLI switched on (`reference/obsidian.md`). For search, pick the tool by the request: `reference/search-tools.md`.
-
-### Search notes
+File operations always work. The Obsidian CLI adds links, tags and daily notes when its check passes (`reference/obsidian.md`). For search, pick the tool by the request: `reference/search-tools.md`.
 
 ```bash
-# Files (always)
-grep -ri "{query}" {BRAIN_PATH}/ --include="*.md" -l
-grep -r "tags:.*{tag}" {BRAIN_PATH}/ --include="*.md" -l
-
-# Obsidian CLI, when available: tags and links resolved by the app
-obsidian tags sort=count counts
-obsidian backlinks file="{note}"
-
-# Questions and topics: QMD, when available (reference/qmd.md)
-```
-
-### Read & append notes
-
-```bash
-# Files (always)
-cat {BRAIN_PATH}/path/to/{note}.md
-
-# Obsidian CLI, when available
-obsidian read file="{note}"
-obsidian append file="{note}" content="{content}"
-```
-
-### Daily notes
-
-```bash
-obsidian daily:read
-obsidian daily:append content="- [ ] {task}"
-```
-
-### Recent activity
-
-```bash
-# Modified this week
+# Recent activity: modified this week
 find {BRAIN_PATH}/ -name "*.md" -mtime -7
-```
 
-### Move/Organize
-
-```bash
-# Move from inbox to project
+# Move from the inbox to a project
 mv {BRAIN_PATH}/inbox/{file}.md {BRAIN_PATH}/projects/{project}/{file}.md
 
-# Archive completed
+# Archive what is done
 mv {BRAIN_PATH}/projects/{project}/ {BRAIN_PATH}/archives/
 ```
 
-## Where the templates and definitions live
-
-The templates, and the definitions of how each file is created and managed, live in the skills. The brain holds only the files made from them.
-
-| What | Where |
-| --- | --- |
-| Project, context and competitor | This skill: `entities/project.md`, `foundations/context.md`, `entities/competitor.md`, and their templates in `templates/` |
-| Strategy | The `strategy` skill: `../strategy/foundations/strategy.md` and `../strategy/templates/strategy.md` |
-| Brand voice, visual identity and audience | `atlas-marketing:brand` |
-| Theme, calendar and ideas | `atlas-marketing:editorial` |
-
-## Tag conventions
-
-Broad categories. Hierarchical tags via `/` are supported for sub-categorization:
-
-- Topics: `#marketing`, `#strategy`, `#architecture`
-- Types: `#idea`, `#decision`, `#learning`, `#reference`
-- Status: `#urgent`, `#blocked`, `#review`
-- Projects: `#project/acme-app`, `#project/side-project`
-- Content: `#content/blog`, `#content/linkedin`
-- `architecture`, `product`
+After a move or a rename, update the `related` entries that name the old path (`reference/cross-referencing.md`).

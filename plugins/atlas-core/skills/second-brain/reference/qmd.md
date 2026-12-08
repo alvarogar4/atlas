@@ -4,16 +4,9 @@
 
 In the commands below `{QMD}` is the value of `ATLAS_QMD_CMD`.
 
-## Config
-
-Two optional lines in the Atlas config. `workflows/setup.md` (step 8) asks the user before adding either one.
-
-- `ATLAS_QMD_CMD`: switches QMD on for Atlas. See Prerequisites.
-- `ATLAS_QMD_REFRESH=1`: lets Atlas refresh QMD's index. See Freshness.
-
 ## Prerequisites
 
-QMD is used only when the Atlas config names it: `ATLAS_QMD_CMD`, the absolute path of one executable (never a command line with arguments, never a relative path). Not set means not available, even if a `qmd` is on the PATH: naming it in the config is the user's consent, and whatever that command does when it searches is their setup.
+QMD is used only when the Atlas config names it (`workflows/setup.md` asks the user before adding the line): `ATLAS_QMD_CMD`, the absolute path of one executable (never a command line with arguments, never a relative path). Not set means not available, even if a `qmd` is on the PATH: naming it in the config is the user's consent, and whatever that command does when it searches is their setup.
 
 Check once per session. A failed check is not an error to report: use grep.
 

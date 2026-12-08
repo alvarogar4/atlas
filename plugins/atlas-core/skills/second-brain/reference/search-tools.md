@@ -35,6 +35,9 @@ grep -rlF 'INV-2026-0417' --include='*.md' "{BRAIN_PATH}"
 # A file by its name
 find "{BRAIN_PATH}" -iname '*budget*' -not -path '*/.*'
 
+# A tag in frontmatter, when the Obsidian CLI is not available
+grep -rlE 'tags:.*{tag}' --include='*.md' "{BRAIN_PATH}"
+
 # Inside a known folder
 grep -rilE 'compaction|merge tree' --include='*.md' "{BRAIN_PATH}/projects/acme/work"
 
@@ -42,18 +45,15 @@ grep -rilE 'compaction|merge tree' --include='*.md' "{BRAIN_PATH}/projects/acme/
 grep -rciE 'pattern' --include='*.md' "{BRAIN_PATH}" | grep -v ':0$' | sort -t: -k2 -nr | head -10
 ```
 
-- Scope it to a folder whenever you know one. Across a whole brain a generic word matches hundreds of notes in no useful order.
-- It is the only one of the three that sees a file the moment it is written, reads files that are not Markdown, matches a string byte for byte, and takes regular expressions. It does not match file names: that is `find`.
+Scope it to a folder whenever you know one. Across a whole brain a generic word matches hundreds of notes in no useful order.
 
 ## What the choice is based on
 
-The routing comes from running the same requests through all three tools: first one search per tool for a request whose right note is known, then whole lookups where an agent may retry. The measured numbers stay with the notes they were measured on. What carries over to any brain is the pattern:
+The routing comes from running the same requests through all three tools. What carries over to any brain:
 
-- **The right note on the first try.** QMD with keyword lines plus one meaning line puts the right note in the first results much more often than grep at its best ordering or an Obsidian CLI search.
-- **Fewer searches per request.** With this routing an agent finds the note in fewer tries, and ends up finding slightly more notes.
-- grep and the Obsidian CLI usually do contain the note, but among many unranked matches. QMD's gain is the ranking.
-- A literal phrase is found by all three. The gap opens for a note recalled by name, a question in other words, and the same question in another language.
+- QMD with keyword lines plus one meaning line puts the right note in the first results much more often than grep at its best ordering or an Obsidian CLI search, so an agent needs fewer searches per request and ends up finding slightly more notes. grep and the Obsidian CLI usually do contain the note, but among many unranked matches: QMD's gain is the ranking.
 - The tool matters more than the model that writes the query.
+- A literal phrase is found by all three. The gap opens for a note recalled by name, a question in other words, and the same question in another language.
 - A search by meaning only misses many notes that contain the exact words asked for, so the meaning line goes next to the keyword lines and never replaces them.
 - A raw question that QMD's own model expands into a query finds fewer notes than keyword lines plus a meaning line, and is slow on a CPU. Reranking was not compared.
 - For backlinks, the Obsidian CLI returns the real links. Grepping for the note names returns several times as many hits, most of them not links.

@@ -66,10 +66,3 @@ What obstacles do we face? What are competitors doing?
 ### WT Strategies (Weaknesses + Threats)
 {How to minimize weaknesses and avoid threats}
 ```
-
-## When to use
-
-- Annual planning sessions
-- New initiative evaluation
-- Competitive assessment
-- Strategic pivots

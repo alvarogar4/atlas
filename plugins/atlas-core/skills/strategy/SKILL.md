@@ -5,8 +5,6 @@ description: Applies business strategy to a project or a question. Uses a framew
 
 # Strategy
 
-Frameworks and patterns for strategic planning, business analysis and decisions. This skill applies a framework to a question, researches a market, defines a project's strategy, documents a decision with an independent critique, and runs the quarterly and annual reviews.
-
 **Brain level: project.** A question that belongs to no project (a personal or area decision) works at level `lookup`.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
@@ -20,13 +18,13 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | What the user wants | Read |
 | --- | --- |
 | Analyze a strategic question, understand a position | `workflows/analyze.md` |
+| Research a market or a competitor | `workflows/analyze.md` (its step 4 starts the `researcher` agent) |
 | Document a decision, choose between options | `workflows/decision.md` |
 | Define the project's strategy (vision, mission, goals) | `foundations/strategy.md` |
-| Critique a plan, an internal proposal or a strategy document | `## Critique on request` below. A proposal written for a prospect or a client is not this row: the last paragraph of that section sends it to `atlas-customers:sales` when that skill is available |
-| Research a market or a competitor | `workflows/analyze.md` (its step 4 starts the `researcher` agent) |
+| Critique a plan, an internal proposal or a strategy document ("poke holes in this", "review this plan", "what am I missing") | `workflows/critique.md`. A proposal written for a prospect or a client is not this row: the last paragraph of that file sends it to `atlas-customers:sales` when that skill is available |
 | Quarterly or annual review ("Q1 review", "year in review", "yearly review"), "strategic review" | `workflows/strategic-review.md` |
-| Daily, weekly or monthly review | the `driver` skill |
-| Create or edit a competitor profile | the `second-brain` skill (`../second-brain/entities/competitor.md`) |
+| Daily, weekly or monthly review | The `driver` skill |
+| Create or edit a competitor profile | The `second-brain` skill (`../second-brain/entities/competitor.md`) |
 
 ## Framework selection guide
 
@@ -45,41 +43,13 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Prioritize tasks            | Eisenhower matrix     | `frameworks/eisenhower.md`  |
 | Score initiatives           | ICE/RICE scoring      | `frameworks/ice-rice.md`    |
 
-## Templates
-
-- Decision Log: `templates/decision.md`
-- Analysis: `templates/analysis.md`
-- Project Strategy: `templates/strategy.md`
-- Quarterly and Annual Review: `templates/strategic-review.md`
-
-## Critique on request
-
-When the user asks for a plan, an internal proposal or a strategy document to be challenged ("poke holes in this", "review this plan", "what am I missing"), start the `critic` agent. Give it the document and the criteria the user cares about, not your own opinion of it. The critic starts with an empty context and cannot see this conversation, so a document the user pasted, or one that is not saved anywhere, goes into the prompt whole:
-
-```
-subagent_type: atlas-core:critic
-prompt: "Document to critique: {what it is, in one sentence}
-Criteria and constraints: {what the user says it has to achieve; ask one question if they have not said}
-The document:
-{its full text, pasted, when the user pasted it or it is not saved as a file; otherwise 'see the first path below'}
-Material to read (absolute paths): {the document when it is a file, then what it depends on; or 'none'}
-Project root: {PROJECT_PATH, or 'none'}
-Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
-
-Return the Critique block defined in your instructions. Do NOT create or change any file."
-```
-
-Relay its block in full. Add your own view after it, marked as yours. If the `atlas-core:critic` agent type is not available, start a fresh generic subagent instead: its prompt is the body of `agents/critic.md` followed by the filled prompt above.
-
-A proposal written for a prospect or a client is a sales document. If the `atlas-customers:sales` skill is available, load it and review the proposal with it instead: it checks the proposal against the sales principles. If it is not, critique it here as any other document.
-
 ## Agents
 
 Three agents work for this skill. All three return text and write no file.
 
 - `researcher` (`../second-brain/agents/researcher.md`) finds outside facts with dated sources. Step 4 of `workflows/analyze.md` starts it, one per competitor or question.
-- `critic` (`agents/critic.md`) reads a decision, a plan or a strategy document without the author's conclusion and returns the strongest objections. Step 5 of `workflows/decision.md` starts it, and so does **Critique on request** above.
-- `digest` (`../driver/agents/digest.md`) rolls up a quarter or a year from its monthly reviews and the strategy files and decisions of the period, and returns the numbers and what each review recorded. Step 4 of both cadences in `workflows/strategic-review.md` starts it.
+- `critic` (`agents/critic.md`) reads a decision, a plan or a strategy document without the author's conclusion and returns the strongest objections. Step 5 of `workflows/decision.md` starts it, and so does `workflows/critique.md`.
+- `digest` (`../driver/agents/digest.md`) rolls up a quarter or a year from its monthly reviews and the strategy files and decisions of the period, and returns the numbers and what each review recorded. Step 4 of `workflows/strategic-review.md` starts it.
 
 ## Storage
 
@@ -92,11 +62,10 @@ All paths follow `../second-brain/reference/folder-structure.md`. This skill dec
 
 Analyses skip step 2: they are reference material and go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
 
-## Error handling
+## When something fails
 
-- **No brain configured**: follow rule 5 of **Brain**. Work in the current folder with the same layout
-- **Required file missing**: Explain what's needed and offer to create it
-- **External service failure**: Retry once, continue with available data. Never fabricate information
+- **A required file is missing**: explain what is needed and offer to create it.
+- **An external service fails**: retry once, then continue with the data you have. Never fabricate information.
 
 ## Outside Claude Code
 
