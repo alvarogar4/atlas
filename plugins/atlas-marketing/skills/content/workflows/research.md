@@ -1,73 +1,26 @@
 # Workflow: Research
-**Purpose**: Investigate topic, find sources, check calendar alignment. Research is shared across all channels.
 
-## Checkpoint enforcement
-
-**Stop and wait at every checkpoint.** This workflow is iterative, not a pipeline.
-
-## Setup
-
-Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
+Run **Setup** from SKILL.md first. **Stop and wait at every checkpoint.** Research is iterative, not a pipeline, and one research file serves every channel.
 
 ## Process
 
-1. **Determine topic**: Follow the Topic determination pattern from SKILL.md.
+1. **Determine the topic** (Topic determination in SKILL.md).
 
-2. **Verify context exists:**
+2. **Check that context exists**: `{CONTENT_FOLDER}/0_context.md`. If it is missing → "Context hasn't been defined yet for this topic. Let's start there to align on angle, constraints, and framing." Then run `workflows/context.md`. If it is there, read it: it is the source of truth for this piece (step 7).
 
-```bash
-test -f "${CONTENT_FOLDER}/0_context.md"
-```
+3. **Read the calendars**: `{PROJECT_PATH}/marketing/calendars/*.md`. From the active one take the phase objective, the success criteria and the per-post objectives relevant to this topic.
 
-If missing → "Context hasn't been defined yet for this topic. Let's start there to align on angle, constraints, and framing." Then run `workflows/context.md`.
+4. **Read the themes**: `{PROJECT_PATH}/marketing/themes/*.md`. Match the topic against them for keywords, target frequency and subtopics.
 
-If found, read it into context:
-
-```bash
-cat "${CONTENT_FOLDER}/0_context.md"
-```
-
-The context file is the source of truth for this piece. All research should serve the angle, respect the constraints, and align with the framing decisions defined there.
-
-3. **Read calendar files for phase objectives:**
-
-```bash
-cat ${PROJECT_PATH}/marketing/calendars/*.md 2>/dev/null
-```
-
-Extract from active calendar:
-
-- Phase Objective (what this period aims to achieve)
-- Success Criteria (how to measure success)
-- Per-post objectives relevant to this topic
-
-4. **Read themes for topic context:**
-
-```bash
-ls ${PROJECT_PATH}/marketing/themes/*.md 2>/dev/null && cat ${PROJECT_PATH}/marketing/themes/*.md
-```
-
-Match topic against themes to understand keywords, target frequency, subtopics.
-
-5. **Load calendar references for this topic:**
-
-Find the calendar entry matching the current topic. If the entry has a `References` column:
+5. **Load the calendar references for this topic.** Find the calendar entry that matches the topic. If the entry has a `References` column:
 
 - Read each referenced file from `{PROJECT_PATH}/` (e.g., `competitors/acme.md`, `marketing/audiences/technical-tim.md`). Older calendars write a persona as `audiences/{name}.md`: that file is `{PROJECT_PATH}/marketing/audiences/{name}.md`
 - Pass competitor data to the researcher (step 10) for differentiation context
-- Pass audience data to inform research angle and reader perspective
+- Pass audience data to inform the research angle and the reader's perspective
 
-6. **Find content folder** (follow Content folder discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content folder discovery in SKILL.md says. When several folders match, ask which one.
+6. **Find the content folder** (Content folder discovery in SKILL.md; when several folders match, ask which one). It should exist from the context step. If not found → "I don't see a content folder for this topic. Let's start with context to define the angle and constraints."
 
-The content folder should already exist from the context step. If not found → "I don't see a content folder for this topic. Let's start with context to define the angle and constraints."
-
-7. **Read context constraints into research scope:**
-
-The `0_context.md` defines what this piece is about, what angles to pursue, and what to avoid. Use these as filters during research:
-
-- Only pursue sources that serve the defined angle
-- Skip research directions that conflict with the constraints
-- Weight findings by relevance to the framing decisions
+7. **Scope the research with `0_context.md`**: pursue only sources that serve its angle, skip directions that conflict with its constraints, and weight findings by relevance to its framing decisions.
 
 8. **Find similar past content yourself.** List the other content folders that mention the topic, its theme or its tags. Give one `-e` per search term: each topic keyword, the name and keywords of the theme from step 4, and the tags this piece carries beyond the generic `marketing` and `content`. Drop the `-e` of any term you do not have: an empty `-e ""` matches every file. The command leaves out this piece's own folder and every `resources/` folder:
 
@@ -121,7 +74,7 @@ Return the Research block defined in your instructions, every finding with its U
 
 If the agent `atlas-core:researcher` is not available (it is not in your agents list, or the call fails), give this prompt to a fresh subagent, with this return format in place of "the Research block defined in your instructions": the sources, each with its URL, its publication date (or "undated") and today's date as the retrieval date; the sources that conflict and the gaps in the evidence; a recommended angle with its reason; the key data and examples; and the open questions for the user.
 
-11. **Checkpoint: stop and wait.** Present research findings:
+11. **Checkpoint: stop and wait.** Present the research findings:
 
 ```
 Research complete!
@@ -136,16 +89,16 @@ Open questions:
 Proceed with this angle? (y/n/adjust)
 ```
 
-12. If user has questions or adjustments, iterate.
+12. If the user has questions or adjustments, iterate.
 
-13. **Only after the user confirms the angle of step 11**, given after they saw the findings, save `${CONTENT_FOLDER}/1_research.md`. Until then, **Stop and wait.**
+13. **Only after the user confirms the angle of step 11**, given after they saw the findings, save `{CONTENT_FOLDER}/1_research.md`. Until then, **Stop and wait.**
 
-14. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
+14. **Populate `related` in frontmatter** (see `reference/layout.md`): the siblings in the content folder, the calendar entry and any referenced theme or audience files.
 
 ### Output
 
 ```
-Research saved: ${CONTENT_FOLDER}/1_research.md
+Research saved: {CONTENT_FOLDER}/1_research.md
 
 Review the research file. Ready to plan the content structure?
 ```

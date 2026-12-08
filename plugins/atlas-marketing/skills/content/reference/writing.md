@@ -1,34 +1,33 @@
 # Writing rules
 
-Read this before you write or edit any content: a full draft from `workflows/write.md`, a rewrite of a paragraph or a section in an existing draft, or any edit the user asks for, in the pipeline or outside it. They apply across all channels. The channel's own file in `channels/` adds its rules on top, and the project's brand voice wins over both.
+Read this before you write or edit any content, in the pipeline or outside it: a full draft from `workflows/write.md`, a rewrite of a paragraph or a section in an existing draft, any edit the user asks for. The rules apply to every channel. The channel's file in `channels/` adds its own on top, and the project's brand voice wins over both.
 
 ## Hook techniques
 
-| Technique      | Description                   | Example                                 |
-| -------------- | ----------------------------- | --------------------------------------- |
-| Contrarian     | Challenge conventional wisdom | "Everything you know about X is wrong." |
-| Question       | Create curiosity gap          | "Why do 90% of startups fail?"          |
-| Story          | Personal narrative opener     | "Last Tuesday, I almost quit."          |
-| Stat/Number    | Lead with data                | "67% of blog posts get zero shares."    |
-| Bold claim     | Make a strong assertion       | "Cold email is dead."                   |
-| Direct address | Speak to the reader           | "If you're struggling with X..."        |
-| Achievement    | Share a result                | "I went from $0 to $1M ARR."            |
+| Technique | Description | Example |
+| --- | --- | --- |
+| Contrarian | Challenge conventional wisdom | "Everything you know about X is wrong." |
+| Question | Create a curiosity gap | "Why do 90% of startups fail?" |
+| Story | Personal narrative opener | "Last Tuesday, I almost quit." |
+| Stat/Number | Lead with data | "67% of blog posts get zero shares." |
+| Bold claim | Make a strong assertion | "Cold email is dead." |
+| Direct address | Speak to the reader | "If you're struggling with X..." |
+| Achievement | Share a result | "I went from $0 to $1M ARR." |
 
 ## CTA best practices
 
-- **One primary CTA per piece**: Multiple CTAs dilute action
-- **Match the context**: Product content benefits from action CTAs ("Get", "Start", "Download"). Personal brand content often works best with a strong closing thought or a subtle follow prompt
-- **Authenticity over formula**: Forced engagement questions ("Agree?", "What's your take?") can feel performative depending on voice. Check brand voice for guidance
-- **Hashtags depend on channel and brand**: Some brands use them strategically, others avoid them entirely. Always defer to the project's brand voice
-- **Read brand-voice.md** before writing any CTA: the project defines its own communication style
+- **Read `brand-voice.md` before writing any CTA**: the project defines its own communication style.
+- **One primary CTA per piece**: several dilute the action.
+- **Match the context**: product content benefits from action CTAs ("Get", "Start", "Download"). Personal brand content often works best with a strong closing thought or a subtle follow prompt.
+- **Authenticity over formula**: forced engagement questions ("Agree?", "What's your take?") can feel performative, depending on the voice.
+- **Hashtags depend on channel and brand**: always defer to the project's brand voice.
 
 ## Formatting rules
 
-- Short paragraphs to increase readability
-- Line breaks: Create visual breathing room
-- One idea per section: Don't bundle multiple concepts
-- Scannable structure: Subheadings, bullets, numbered lists
-- Read aloud test: If it sounds unnatural, rewrite it
+- Short paragraphs, with line breaks for visual breathing room
+- One idea per section: do not bundle several concepts
+- Scannable structure: subheadings, bullets, numbered lists
+- Read-aloud test: if it sounds unnatural, rewrite it
 
 ## Ideas first
 
@@ -41,7 +40,7 @@ Opinion, lessons-learned and founder-journey pieces are built on ideas, not on a
 
 ## Technical depth
 
-Technical pieces should be easy to follow for an ordinary software engineer and still pass an expert's reading:
+A technical piece is easy to follow for an ordinary software engineer and still passes an expert's reading:
 
 - Use the correct terms (embedding, approximate nearest neighbor, recall, quantization, sort key) and make each one clear from the sentence it appears in. Never swap a term for a simplified analogy that an expert would mock ("a list of numbers" for an embedding, "a graph that hops around" for an index).
 - Readability comes from short sentences, one idea per paragraph and concrete numbers (rows, milliseconds, GB, recall), not from a smaller vocabulary.
@@ -49,11 +48,10 @@ Technical pieces should be easy to follow for an ordinary software engineer and 
 
 ## Trademark and attribution
 
-When referencing third-party products, technologies, or brands in any content:
+Every third-party product, technology or brand name is potentially trademarked:
 
-- Every third-party product name is potentially trademarked. Check the product's official website for their trademark usage guidelines (frequency, symbol type, placement)
-- Follow each brand's specific guidelines for how and when to use ® or ™ symbols
-- The project's `context.md` may have specific rules for known products; check there too, but don't rely on it as the only source
+- Check the product's official website for its trademark usage guidelines (frequency, symbol type, placement), and follow them for how and when to use ® or ™.
+- The project's `context.md` may have rules for known products; check there too, but do not rely on it as the only source.
 
 ## Pre-write quality checks
 
@@ -61,9 +59,9 @@ When referencing third-party products, technologies, or brands in any content:
 - [ ] Single primary CTA is clear
 - [ ] Tone matches the channel and brand voice
 - [ ] No filler or padding content
-- [ ] Reads naturally (read aloud test passed)
+- [ ] Reads naturally (read-aloud test passed)
 - [ ] Frontmatter is complete with all required fields
-- [ ] Third-party product names use correct trademark and symbols (if you are not sure, check the product's official website)
+- [ ] Third-party product names use the correct trademark symbols (if you are not sure, check the product's official website)
 
 ## Humanization (required)
 
@@ -77,4 +75,4 @@ Images, diagrams and videos belong to `atlas-media`. If its skills are in your s
 
 ## Link images, don't copy them
 
-When a piece reuses an image that already lives in another content folder (a social companion to a blog post, a post in another project of the same brain), link to the existing file instead of copying it into this folder's `resources/`. Copies drift from the original and bloat the repo. Only create `resources/` files for assets that exist nowhere else, such as a restyled version of an image.
+When a piece reuses an image that already lives in another content folder (a social companion to a blog post, a post in another project of the same brain), link to the existing file instead of copying it into this folder's `resources/`: copies drift from the original and bloat the repo. Create `resources/` files only for assets that exist nowhere else, such as a restyled version of an image.

@@ -3,115 +3,58 @@
 The HN audience strongly favors open-source, privacy-first projects presented by creators who "talk to HN as fellow builders and engineers."
 
 ## The golden rule: No marketing language
+
 Marketing language is an instant turnoff for HN. Modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer.
 
 ## Title format
-
-### Title formula
 
 ```
 Show HN: [Product Name] - [clear use-case description]
 ```
 
-### Title rules
-
-| Rule                 | Details                                                   |
-| -------------------- | --------------------------------------------------------- |
-| Start exactly with   | "Show HN: " (places you on the less-competitive Show tab) |
-| Follow with          | Product name, then dash or comma                          |
-| Describe             | Specific use-case in active voice                         |
-| Keep tagline         | 50 characters or less                                     |
-| State if open-source | "Show HN: [Name] - Open-source alternative to X"          |
-
-### Strong title examples
+| Rule | Details |
+| --- | --- |
+| Start exactly with | "Show HN: " (places you on the less-competitive Show tab) |
+| Follow with | Product name, then dash or comma |
+| Describe | Specific use-case in active voice |
+| Keep tagline | 50 characters or less |
+| State if open-source | "Show HN: [Name] - Open-source alternative to X" |
 
 ```
-Show HN: Layerform - Open-source development environments using Terraform files
 Show HN: PromptTools - open-source tools for evaluating LLMs and vector DBs
 Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse
 ```
 
-### Title mistakes
+Title mistakes: vague descriptions ("A new database tool"), superlatives ("fastest", "best", "revolutionary"), passive voice ("app that offers"), clickbait patterns, marketing speak.
 
-- Vague descriptions ("A new database tool")
-- Superlatives ("fastest," "best," "revolutionary")
-- Passive voice ("app that offers")
-- Clickbait patterns
-- Marketing speak
+## First comment structure
 
-## First comment structure (Critical)
+The founding author's first comment seeds the discussion. It has seven parts, in this order:
 
-The founding author's first comment seeds the discussion.
+1. Personal introduction: briefly who you are
+2. One-sentence definition: what the tool does
+3. Problem statement: the pain point you felt
+4. Your backstory: why you built this
+5. Technical approach: how it works, the key decisions and why
+6. What's different: honest differentiation
+7. Invitation for feedback: ask for specific input
 
-### Required 7-part structure
-
-1. Personal introduction - Briefly who you are
-2. One-sentence definition - What the tool does
-3. Problem statement - The pain point you felt
-4. Your backstory - Why YOU built this
-5. Technical approach - How it works, key decisions
-6. What's different - Honest differentiation
-7. Invitation for feedback - Ask for specific input
-
-### First comment template
-
-```
-Hey HN, I'm [name]. I've been working on [project] for [time period].
-
-[One sentence: what it does]
-
-The problem: [Specific pain point you experienced]
-
-I built this because [personal motivation/backstory].
-
-Technically, it [brief architecture/approach]. Key decisions:
-- [Decision 1 and why]
-- [Decision 2 and why]
-
-What's different from [alternatives]: [honest differentiation]
-
-I'd love feedback on [specific aspect]. What would make this useful for you?
-
-GitHub: [link]
-```
-
-### Rules
-
-- Keep it 100-200 words
-- Factual, direct language
-- Share technical details
-- Don't use it for additional promotion
+Keep it to 100-200 words, in factual, direct language, with technical details. Do not use it for additional promotion. The **First Comment** part of the draft format below is its template.
 
 ## Link strategy
 
-Link to GitHub - not a marketing page.
-
-- Signals actual working product
-- README becomes your landing page
-- HN audience expects to see code
-
-### Access rules
-
-- Make it trivially easy to try
-- No signup required if possible
-- Free tier or demo available
+Link to GitHub, not a marketing page: it signals a working product, the README becomes your landing page, and the HN audience expects to see code. Make it trivially easy to try: no signup if possible, and a free tier or demo.
 
 ## Voice and tone
 
-### What works
+Write in the first person ("I built", "I noticed"), with your backstory and technical honesty about challenges, trade-offs and limitations, in modest, direct, factual language. A corporate voice, hype, a hidden affiliation or fake enthusiasm from friends or employees fails.
 
-- First person ("I built", "I noticed")
-- Personal backstory
-- Technical honesty (challenges, trade-offs, limitations)
-- Modest language
-- Direct, factual
-
-### What fails
-
-- Corporate voice or marketing tone
-- Superlatives or hype
-- Hiding affiliation
-- Fake enthusiasm from friends/employees
+| Mistake | Consequence |
+| --- | --- |
+| Vote manipulation | Votes don't count; post penalized |
+| Hidden affiliation | Community flames you; lost trust |
+| Marketing/sales language | Ignored by audience |
+| Reposting same link | Flagged as duplicate |
 
 ## Complete draft format
 
@@ -156,41 +99,27 @@ I'd love feedback on {specific aspect}. What would make this useful for you?
 - Q: {anticipated question 3}
 ```
 
-## Common mistakes that get flagged
-
-| Mistake                  | Consequence                       |
-| ------------------------ | --------------------------------- |
-| Vote manipulation        | Votes don't count; post penalized |
-| Hidden affiliation       | Community flames you; lost trust  |
-| Marketing/sales language | Ignored by audience               |
-| Reposting same link      | Flagged as duplicate              |
-
 ## Engagement strategy
 
 Comments are a stronger ranking signal than upvotes.
 
-### Do
+Respond to every comment, go deep into technical details, and share benchmarks and architecture diagrams. When criticized, find something to agree with first and stay factual: never get defensive or argue with critics. Never solicit upvotes or add promotional top-level comments.
 
-- Respond to every comment
-- Go deep into technical details
-- Share benchmarks, architecture diagrams
-- When criticized, find something to agree with first
-- Stay factual and non-defensive
+Before posting, prepare:
 
-### Don't
-
-- Solicit upvotes
-- Get defensive about criticism
-- Add promotional top-level comments
-- Argue with critics
+- [ ] Answers for likely technical questions
+- [ ] Benchmarks or examples ready to share
+- [ ] Architecture diagrams to paste
+- [ ] Responses to common criticisms
+- [ ] 2-3 hours blocked to respond immediately
 
 ## Timing
 
-| Time                 | Rationale                            |
-| -------------------- | ------------------------------------ |
-| Sunday 11am-12pm     | Highest average points               |
-| 12:00 UTC            | Catches EU midday + early NA readers |
-| 9 AM - 12 PM Pacific | Peak user activity                   |
+| Time | Rationale |
+| --- | --- |
+| Sunday 11am-12pm | Highest average points |
+| 12:00 UTC | Catches EU midday + early NA readers |
+| 9 AM - 12 PM Pacific | Peak user activity |
 
 ## HN post frontmatter
 
@@ -225,13 +154,3 @@ None. Hacker News is text-only.
 - [ ] No signup/email gate to try it
 - [ ] Voice is personal ("I built") not corporate
 - [ ] No asks for upvotes anywhere
-
-## Engagement preparation
-
-Before posting, prepare:
-
-- [ ] Answers for likely technical questions
-- [ ] Benchmarks or examples ready to share
-- [ ] Architecture diagrams to paste
-- [ ] Responses to common criticisms
-- [ ] 2-3 hours blocked to respond immediately

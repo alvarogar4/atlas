@@ -2,23 +2,16 @@
 
 ## Character limits
 
-| Element        | Limit            |
-| -------------- | ---------------- |
-| Tweet          | 280 characters   |
-| Thread         | Unlimited tweets |
-| Optimal thread | 5-15 tweets      |
+| Element | Limit |
+| --- | --- |
+| Tweet | 280 characters |
+| Thread | Unlimited tweets |
+| Optimal thread | 5-15 tweets |
 | Image alt text | 1,000 characters |
 
 ## The first tweet rule
 
-The first tweet must stand alone. It should:
-
-- Hook the reader immediately
-- Make sense without the thread
-- Work as a standalone viral tweet
-- Create curiosity for the thread
-
-### First tweet formulas
+The first tweet must stand alone: it hooks the reader immediately, makes sense without the thread, works as a standalone viral tweet and creates curiosity for the thread.
 
 ```
 [Bold/Contrarian statement or question]
@@ -34,17 +27,7 @@ or
 Here's what I learned:
 ```
 
-### Hook techniques
-
-| Technique     | Example                                             |
-| ------------- | --------------------------------------------------- |
-| Contrarian    | "Hustle culture is killing your startup."           |
-| Numbered list | "10 lessons from building a $10M company:"          |
-| Question      | "Why do 90% of startups fail?"                      |
-| Story setup   | "In 2019, I lost everything. Here's how I rebuilt:" |
-| Bold claim    | "Email marketing is dead. Here's what's next:"      |
-| Promise       | "I'll explain compound interest in 60 seconds:"     |
-| Achievement   | "I went from $0 to $1M ARR. Here's the playbook:"   |
+Hook techniques: contrarian, numbered list, question, story setup, bold claim, promise ("I'll explain compound interest in 60 seconds:"), achievement. Examples: `reference/writing.md` → Hook techniques.
 
 ## Thread structure (7-12 tweets)
 
@@ -71,16 +54,7 @@ Tweet N: CLOSE
 - CTA adapted to brand voice
 ```
 
-### Tweet formatting
-
-**Each tweet should:**
-
-- Have one main idea
-- Be readable independently
-- Flow to the next tweet
-- Use numbers when listing points
-
-**Good tweet structure:**
+Each tweet reads on its own, flows into the next and earns it. Number the points of a list:
 
 ```
 [NUMBER]. [POINT]
@@ -88,104 +62,51 @@ Tweet N: CLOSE
 [Brief explanation or example]
 ```
 
+Cut any tweet that adds no value and end before the reader is bored. A thread longer than 15 tweets needs exceptional value.
+
 ## Single tweet formulas
 
-**The Observation:**
+Each part goes on its own line, with a blank line between parts.
 
-```
-I noticed something interesting about [topic]:
-
-[Observation with specific detail]
-
-[What it means]
-```
-
-**The Tip:**
-
-```
-[Topic] tip that changed my life:
-
-[The tip]
-
-[Why it works]
-```
-
-**The Contrarian:**
-
-```
-Unpopular opinion:
-
-[Contrarian take]
-
-Here's why:
-```
+| Formula | Parts |
+| --- | --- |
+| The observation | "I noticed something interesting about [topic]:", the observation with a specific detail, what it means |
+| The tip | "[Topic] tip that changed my life:", the tip, why it works |
+| The contrarian | "Unpopular opinion:", the contrarian take, "Here's why:" |
 
 ## Formatting tips
 
-### Line breaks
+Use line breaks for rhythm: one short statement per line, not a paragraph of chained sentences.
 
-Use line breaks to create rhythm:
+| Symbol | Use for |
+| --- | --- |
+| → | Transitions, results |
+| • | Bullet lists |
+| ↓ | Continue reading |
+| 1/ | Thread numbering |
 
-**Bad:**
-
-```
-Here's what I learned about writing online. First, be consistent. Second, be specific. Third, be yourself.
-```
-
-**Good:**
-
-```
-Here's what I learned about writing online:
-
-Be consistent.
-Be specific.
-Be yourself.
-
-These 3 things > everything else.
-```
-
-### Symbols and formatting
-
-| Symbol | Use For              |
-| ------ | -------------------- |
-| →      | Transitions, results |
-| •      | Bullet lists         |
-| ↓      | Continue reading     |
-| 1/     | Thread numbering     |
+Avoid hashtags in threads (they look spammy on most personal brands), "Thread time!" as a hook, a tweet that only says "Let me explain:", and too many emojis.
 
 ## Image requirements
 
-At least 1 image per post for the first tweet in a thread. The typical approach is an AI-generated image with a schema overlay: combining visual appeal with content value. Generate the image prompt and schema as part of the draft and save to `${CONTENT_FOLDER}/resources/`.
+At least 1 image per post for the first tweet in a thread. The typical approach is an AI-generated image with a schema overlay, which combines visual appeal with content value. Generate the image prompt and the schema as part of the draft and save them to `{CONTENT_FOLDER}/resources/`.
 
-| Content Type    | Image?      | Why                       |
-| --------------- | ----------- | ------------------------- |
-| Thread hook     | Optional    | Can increase engagement   |
-| Tutorial thread | Recommended | Screenshots help explain  |
-| Data/stats      | Recommended | Charts are more shareable |
-| Quote tweet     | No          | Focus on text             |
+| Content type | Image? | Why |
+| --- | --- | --- |
+| Thread hook | Optional | Can increase engagement |
+| Tutorial thread | Recommended | Screenshots help explain |
+| Data or stats | Recommended | Charts are more shareable |
+| Quote tweet | No | Focus on text |
 
-- Use 16:9 or 1:1 aspect ratios
-- Keep text on images minimal
-- Add alt text for accessibility
+Use 16:9 or 1:1 aspect ratios, keep text on images minimal, and add alt text for accessibility.
 
 ## CTA strategies
 
-### End of thread cTAs
-
-Adapt to brand voice. Common patterns:
+End the thread in the brand's voice. Always check `brand-voice.md` for the project's preferred CTA style.
 
 - **Action-oriented** (product): "Try it free at [link]"
-- **Engagement** (community): Ask a genuine question related to the content
-- **Strong close**: End with a takeaway that stands on its own, no CTA needed
-
-Always check `brand-voice.md` for the project's preferred CTA style.
-
-## Thread pacing
-
-- Each tweet should earn the next
-- Cut tweets that don't add value
-- 7-12 tweets is the sweet spot
-- End before they're bored
+- **Engagement** (community): a genuine question about the content, never a generic one that does not serve it
+- **Strong close**: a takeaway that stands on its own, no CTA needed
 
 ## Twitter post frontmatter
 
@@ -213,15 +134,3 @@ first_tweet_preview: "{first tweet content}"
 - [ ] Thread is 7-12 tweets (or justified if longer)
 - [ ] No filler tweets
 - [ ] Would you retweet this?
-
-## What to avoid
-
-- First tweet that needs context from thread
-- Tweets that just say "Let me explain:"
-- Too many emojis
-- Padding threads to hit a number
-- Vague, generic advice
-- Threads longer than 15 tweets without exceptional value
-- "Thread time!" as a hook
-- Hashtags in threads (they look spammy on most personal brands)
-- Generic engagement questions that don't serve the content

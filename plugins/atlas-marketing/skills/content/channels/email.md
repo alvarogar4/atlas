@@ -3,73 +3,37 @@
 ## Email anatomy
 
 ```
-┌─────────────────────────────────────┐
-│ FROM: Name <email@domain.com>       │
-│ SUBJECT: 30-50 characters           │
-│ PREHEADER: 40-90 characters         │
-├─────────────────────────────────────┤
-│ OPENING: Hook in first line         │
-│                                     │
-│ BODY: One main message              │
-│                                     │
-│ CTA: Clear, single action           │
-│                                     │
-│ P.S.: Optional reinforcement        │
-└─────────────────────────────────────┘
+FROM: Name <email@domain.com>
+SUBJECT: 30-50 characters
+PREHEADER: 40-90 characters
+OPENING: Hook in first line
+BODY: One main message
+CTA: Clear, single action
+P.S.: Optional reinforcement
 ```
 
 ## Subject line formulas
 
-### Character limits
+Visible characters: 60 on desktop, 30-40 on mobile. Optimal: 30-50 characters.
 
-| Device  | Visible Characters |
-| ------- | ------------------ |
-| Desktop | 60 characters      |
-| Mobile  | 30-40 characters   |
-| Optimal | 30-50 characters   |
+Formulas that work: question ("What's holding your business back?"), number + benefit ("3 ways to double your conversion rate"), how-to ("How I grew to 10K subscribers in 90 days"), curiosity gap ("The mistake everyone makes (and how to fix it)"), urgency ("Last chance: Offer ends tonight"), personalization ("[Name], your weekly growth tips"), story tease ("I almost quit yesterday..."), direct benefit ("Get more done in less time").
 
-### What works
-
-| Formula          | Example                                          |
-| ---------------- | ------------------------------------------------ |
-| Question         | "What's holding your business back?"             |
-| Number + benefit | "3 ways to double your conversion rate"          |
-| How-to           | "How I grew to 10K subscribers in 90 days"       |
-| Curiosity gap    | "The mistake everyone makes (and how to fix it)" |
-| Urgency          | "Last chance: Offer ends tonight"                |
-| Personalization  | "[Name], your weekly growth tips"                |
-| Story tease      | "I almost quit yesterday..."                     |
-| Direct benefit   | "Get more done in less time"                     |
-
-### Power words
-
-**Increase opens:** "Free" (+10%), Numbers (+57%), Personalized names (+29%), "You/Your"
-
-**Decrease opens:** "Newsletter" (-18.7%), All caps, Excessive punctuation, Spam triggers
+- **Increase opens**: "Free" (+10%), numbers (+57%), personalized names (+29%), "You/Your".
+- **Decrease opens**: "Newsletter" (-18.7%), all caps, excessive punctuation, spam triggers.
 
 ## Preheader text
 
-- 40-90 characters
-- never repeat the subject line
-- Complement the subject with curiosity or benefit
-- Add blank spaces after to prevent body text bleeding in
-
-**Example:**
-
-```
-Subject: You're leaving money on the table
-Preheader: The 3-minute fix that recovered $47k for Sarah...
-```
+40-90 characters. Never repeat the subject line: complement it with curiosity or a benefit. Add blank spaces after it so body text does not bleed in.
 
 ## Email types
 
-| Type            | Format                                       | Length        |
-| --------------- | -------------------------------------------- | ------------- |
-| Newsletter      | Consistent format, 1-3 sections, value-first | 200-500 words |
-| Promotional     | Clear offer, benefit-focused, single CTA     | 50-150 words  |
-| Nurture/Welcome | Personal intro, set expectations, soft CTA   | 150-250 words |
-| Transactional   | Clear purpose, essential info only           | Brief         |
-| Sales           | Benefit-focused, social proof                | 150-300 words |
+| Type | Format | Length |
+| --- | --- | --- |
+| Newsletter | Consistent format, 1-3 sections, value-first | 200-500 words |
+| Promotional | Clear offer, benefit-focused, single CTA | 50-150 words |
+| Nurture/Welcome | Personal intro, set expectations, soft CTA | 150-250 words |
+| Transactional | Clear purpose, essential info only | Brief |
+| Sales | Benefit-focused, social proof | 150-300 words |
 
 ## Email structure (AIDA)
 
@@ -80,66 +44,29 @@ DESIRE: Paint the benefit/outcome
 ACTION: Clear CTA
 ```
 
-### Opening lines that work
-
-| Technique    | Example                                  |
-| ------------ | ---------------------------------------- |
-| Direct       | "I have something important to share..." |
-| Question     | "Quick question for you..."              |
-| Story        | "Last week, something happened that..."  |
-| Personalized | "I noticed you downloaded our guide..."  |
-| Benefit      | "Want to double your email open rates?"  |
-
-### What not to start with
-
-- "I hope this email finds you well"
-- "Just checking in"
-- "It's been a while since..."
-- Generic greetings
+Open with a direct statement ("I have something important to share..."), a question, a story, a personalized line ("I noticed you downloaded our guide...") or a benefit. Never start with "I hope this email finds you well", "Just checking in", "It's been a while since..." or a generic greeting.
 
 ## CTA best practices
 
-### Placement
-
-- Above the fold (primary CTA)
-- End of email (repeat CTA)
-- ONE primary action per email
-
-### Button copy
-
-| Weak         | Strong                  |
-| ------------ | ----------------------- |
-| "Click here" | "Get my free checklist" |
-| "Submit"     | "Start my trial"        |
-| "Learn more" | "See how it works"      |
-| "Download"   | "Download the playbook" |
-
-### Data-backed tips
-
-- Single CTA: 371% more clicks
-- Personalized CTAs: 202% better conversion
-- "Get Started" beats "Book a Demo" by 111%
+- One primary action per email: the primary CTA above the fold, repeated at the end.
+- Button copy names the action and its benefit: "Get my free checklist" not "Click here", "Start my trial" not "Submit", "See how it works" not "Learn more", "Download the playbook" not "Download".
+- Data: a single CTA gets 371% more clicks, personalized CTAs convert 202% better, and "Get Started" beats "Book a Demo" by 111%.
 
 ## The P.S. line
 
-One of the most-read parts of an email. Use for:
-
-- Reinforcing the main offer
-- Adding urgency
-- Secondary CTA
-- Personal touch
+One of the most-read parts of an email. Use it to reinforce the main offer, add urgency, carry a secondary CTA or add a personal touch.
 
 ## 5-day launch sequence
 
-| Day | Purpose             | Hook                                    |
-| --- | ------------------- | --------------------------------------- |
-| 1   | Agitate the Problem | Make them feel the pain                 |
-| 2   | Tease Solution      | Paint the "after" picture               |
-| 3   | Show Proof          | Case studies, testimonials              |
-| 4   | Details             | Pricing, what's included, risk reversal |
-| 5   | Close               | Deadline, recap benefits, final CTA     |
+| Day | Purpose | Hook |
+| --- | --- | --- |
+| 1 | Agitate the problem | Make them feel the pain |
+| 2 | Tease the solution | Paint the "after" picture |
+| 3 | Show proof | Case studies, testimonials |
+| 4 | Details | Pricing, what's included, risk reversal |
+| 5 | Close | Deadline, recap benefits, final CTA |
 
-Each email: 150-200 words, ONE idea, curiosity-driven subject lines.
+Each email: 150-200 words, one idea, a curiosity-driven subject line.
 
 ## Email frontmatter
 
@@ -177,9 +104,7 @@ No images required unless the content brief explicitly specifies visual assets.
 
 ## What to avoid
 
-- Multiple CTAs competing for attention
-- Walls of text without line breaks
-- Corporate/formal tone
+- No unsubscribe link (required by law)
 - Images without alt text
 - Subject lines that don't match content
-- No unsubscribe link (required by law)
+- A corporate or formal tone, and walls of text without line breaks

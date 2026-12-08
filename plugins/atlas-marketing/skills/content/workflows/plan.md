@@ -1,52 +1,27 @@
 # Workflow: Plan
-**Purpose**: Create a shared content brief covering all target channels from research.
 
-## Checkpoint enforcement
-
-**Stop and wait at every checkpoint.**
-
-## Setup
-
-Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
+Run **Setup** from SKILL.md first. **Stop and wait at every checkpoint.** The plan is one content brief, built from the research, that covers every target channel.
 
 ## Process
 
-1. **Determine topic**: Follow the Topic determination pattern from SKILL.md.
+1. **Determine the topic** (Topic determination in SKILL.md).
 
-2. **Find content folder** (follow Content folder discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content folder discovery in SKILL.md says. When several folders match, ask which one.
+2. **Find the content folder** (Content folder discovery in SKILL.md; when several folders match, ask which one). If not found → "I don't see a content folder for this topic. Want to start with context?"
 
-If not found → "I don't see a content folder for this topic. Want to start with context?"
-
-3. **Verify context and research exist:**
-
-```bash
-test -f "${CONTENT_FOLDER}/0_context.md"
-test -f "${CONTENT_FOLDER}/1_research.md"
-```
+3. **Check that `0_context.md` and `1_research.md` exist** in `{CONTENT_FOLDER}`.
 
 If context missing → "Context hasn't been defined yet for this topic. Let's start there to align on angle and constraints."
 If research missing → "Research hasn't been done yet for this topic. Want to start there?"
 
-4. **Read context into planning scope:**
+4. **Read `{CONTENT_FOLDER}/0_context.md`.** The content brief must serve its angle, constraints, tone and framing decisions: do not propose outlines that conflict with it.
 
-```bash
-cat "${CONTENT_FOLDER}/0_context.md"
-```
+5. **Load the calendar references for this topic.** Read the calendar that covers the current week and every later one, and find the entry that matches this topic. If the entry references audience files:
 
-The context file defines the angle, constraints, tone, and framing decisions for this piece. The content brief must serve these: don't propose outlines that conflict with the context.
+- Read the referenced personas from `{PROJECT_PATH}/marketing/audiences/{name}.md`
+- Use them for channel selection (where they hang out) and messaging alignment (tone, pain points, goals)
+- Present the channel recommendations they lead to: {Persona} hangs out on {platforms} → recommend {channels}
 
-5. **Load calendar references for this topic:**
-
-Read the calendar that covers the current week and every later one. Find the entry matching this topic. If the entry references audience files:
-
-- Read referenced audience personas from `{PROJECT_PATH}/marketing/audiences/{name}.md`
-- Use persona data to inform channel selection (where they hang out) and messaging alignment (tone, pain points, goals)
-
-Present audience-informed channel recommendations:
-
-- {Persona} hangs out on {platforms} → recommend {channels}
-
-6. **Determine target channels**: ask user:
+6. **Determine the target channels.** Ask the user:
 
 ```
 Which channels do you want to target?
@@ -55,15 +30,11 @@ Options: blog, linkedin, twitter, email, hackernews, social
 
 **Checkpoint: stop and wait.**
 
-Read the corresponding writing guidelines from the channel files listed in SKILL.md. **Channel guidelines are hard constraints, not suggestions.** Every measurable requirement (character limits, keyword placement, word count targets, structure rules) must be satisfied in the outline. Do not propose options that violate the channel's own rules.
+Then read the guidelines of each chosen channel (the channel table in SKILL.md). **Channel guidelines are hard constraints, not suggestions.** Every measurable requirement (character limits, keyword placement, word count targets, structure rules) must be satisfied in the outline. Do not propose options that violate the channel's own rules.
 
-7. **Read research into context:**
+7. **Read `{CONTENT_FOLDER}/1_research.md`.**
 
-```bash
-cat "${CONTENT_FOLDER}/1_research.md"
-```
-
-8. **Create unified content brief** with per-channel outlines:
+8. **Create one content brief** with an outline per channel:
 
 ### Blog outline structure
 
@@ -121,7 +92,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - P.S. line (optional)
 ```
 
-9. **Checkpoint: stop and wait.** Present content brief:
+9. **Checkpoint: stop and wait.** Present the content brief:
 
 ```
 Based on research, I propose this content brief:
@@ -135,16 +106,16 @@ Based on research, I propose this content brief:
 Does this structure work? Any sections to add/remove/adjust?
 ```
 
-10. If user requests changes, adjust and re-present.
+10. If the user requests changes, adjust and present it again.
 
-11. **Only after the user approves the brief of step 9**, given after they saw it, save `${CONTENT_FOLDER}/2_plan.md` with `status: approved`. Until then, **Stop and wait.**
+11. **Only after the user approves the brief of step 9**, given after they saw it, save `{CONTENT_FOLDER}/2_plan.md` with `status: approved`. Until then, **Stop and wait.**
 
-12. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
+12. **Populate `related` in frontmatter** (see `reference/layout.md`): the siblings in the content folder, the calendar entry and any referenced theme or audience files.
 
 ### Confirmation
 
 ```
-Content brief approved and saved: ${CONTENT_FOLDER}/2_plan.md
+Content brief approved and saved: {CONTENT_FOLDER}/2_plan.md
 
 Ready to write? Which channel should we start with?
 ```

@@ -1,85 +1,40 @@
-# Channel: Social media (Generic)
-Use this guide for social media platforms not covered by the specific channel files (blog, linkedin, twitter, email, hackernews). Applies to Facebook, Instagram, Reddit, Product Hunt, and other platforms.
+# Channel: Social media (generic)
+
+Use this guide for social platforms the specific channel files (blog, linkedin, twitter, email, hackernews) do not cover: Facebook, Instagram, Reddit, Product Hunt and others.
 
 ## Copywriting frameworks
 
-### PAS (Problem-Agitation-Solution)
+| Framework | Steps |
+| --- | --- |
+| PAS | Problem (state the pain), Agitation (make it feel urgent), Solution (present your answer) |
+| AIDA | Attention (hook), Interest (why care), Desire (paint success), Action (clear CTA) |
+| BAB | Before (current state), After (desired state), Bridge (how you get there) |
+| 4Ps | Promise (what you'll deliver), Picture (visualize the result), Proof (evidence it works), Push (CTA with urgency) |
 
-```
-Problem: {State the pain}
-Agitation: {Make it feel urgent}
-Solution: {Present your answer}
-```
-
-### AIDA (Attention-Interest-Desire-Action)
-
-```
-Attention: {Hook}
-Interest: {Why care}
-Desire: {Paint success}
-Action: {Clear CTA}
-```
-
-### BAB (Before-After-Bridge)
-
-```
-Before: {Current state}
-After: {Desired state}
-Bridge: {How you get there}
-```
-
-### 4Ps (Promise-Picture-Proof-Push)
-
-```
-Promise: {What you'll deliver}
-Picture: {Visualize the result}
-Proof: {Evidence it works}
-Push: {CTA with urgency}
-```
-
-## Channel best practices
-
-### General social
+## General social
 
 - Platform-appropriate length (shorter is usually better)
-- Engagement-focused (ask questions, invite discussion)
+- Engagement-focused: ask questions, invite discussion, respond to comments quickly
 - Clear single CTA
 - Visual content outperforms text-only
 - Post when your audience is active
-- Respond to comments quickly
 
-### Content repurposing matrix
+## Content repurposing
 
-One piece of pillar content can become:
-
-| Source    | Derivative          | Effort |
-| --------- | ------------------- | ------ |
-| Blog post | 5-10 LinkedIn posts | Low    |
-| Blog post | Twitter thread      | Low    |
-| Blog post | Email newsletter    | Low    |
-| Blog post | Infographic         | Medium |
-| Blog post | Video script        | Medium |
-| Blog post | Podcast episode     | Medium |
-| Blog post | Slide deck          | Medium |
+One piece of pillar content, such as a blog post, becomes at low effort 5-10 LinkedIn posts, a Twitter thread or an email newsletter, and at medium effort an infographic, a video script, a podcast episode or a slide deck.
 
 ## CTA best practices
 
-| Element         | Best Practice                                               |
-| --------------- | ----------------------------------------------------------- |
-| Copy            | Action verb + benefit: "Get my free checklist"              |
-| Placement       | Above fold + end of page (don't make them scroll both ways) |
-| Quantity        | ONE primary CTA per post                                    |
-| Personalization | "Start your trial" > "Start a trial"                        |
+| Element | Best practice |
+| --- | --- |
+| Copy | Action verb + benefit: "Get my free checklist" |
+| Placement | Above fold + end of page (don't make them scroll both ways) |
+| Quantity | One primary CTA per post |
+| Personalization | "Start your trial" > "Start a trial" |
 
-**Data:**
-
-- Personalized CTAs convert **202% better** (HubSpot)
-- Single CTA per email: **371% more clicks**
-- "Get Started" beats "Book a Demo" by **111.55%**
+Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email gets 371% more clicks, and "Get Started" beats "Book a Demo" by 111.55%.
 
 ## Quality checklist
-
-### Before publishing
 
 - [ ] Clear, benefit-focused headline/hook
 - [ ] One main message/CTA
@@ -93,7 +48,7 @@ One piece of pillar content can become:
 
 ## Image requirements
 
-It really depends on the channel. Evaluate individually if not specific folder exists.
+It depends on the channel. Evaluate individually if not specific folder exists.
 
 ## Social post frontmatter
 

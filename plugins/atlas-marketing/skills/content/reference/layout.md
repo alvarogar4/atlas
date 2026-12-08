@@ -1,6 +1,6 @@
 # Marketing layout
 
-The four `atlas-marketing` skills save a project's marketing files into this layout. It says where each file lives, what it is called and what it links to. A project's `STRUCTURE.md` wins over it: where that file names another folder, file name, frontmatter field or link style, follow it and use this page for the rest.
+Where the four `atlas-marketing` skills save a project's marketing files, what each file is called and what it links to. A project's `STRUCTURE.md` wins over this page: where it names another folder, file name, frontmatter field or link style, follow it and use this page for the rest.
 
 ## Folders
 
@@ -30,7 +30,7 @@ Everything sits in `marketing/` under the project root. Create a folder when its
         └── resources/             # Image prompts, briefs and assets
 ```
 
-The business files of the project (its context, strategy and competitor profiles) sit at the project root, next to `marketing/`.
+The project's business files (its context, strategy and competitor profiles) sit at the project root, next to `marketing/`.
 
 ## File names
 
@@ -75,12 +75,12 @@ related:
 
 ## The `related` property
 
-`related` lists the files a file is directly connected to, as wikilinks. Obsidian draws graph edges only from `[[...]]`, and a search can follow the same links to the connected files.
+`related` lists the files a file is directly connected to, as wikilinks: Obsidian draws graph edges only from `[[...]]`.
 
 - The path inside a wikilink starts at the vault root, which is the brain root, with no leading `/`: `"[[projects/acme-app/context.md]]"`.
-- Quote each wikilink in YAML (`- "[[path]]"`), so the parser reads the brackets as a string.
+- Quote each wikilink in YAML (`- "[[path]]"`).
 - Link to files, never to folders.
-- Fill `related` when you create a file. The other file needs no link back: Obsidian lists incoming links in its backlinks panel.
+- Fill `related` when you create a file. The other file needs no link back.
 - When a file is renamed or moved, grep the brain for its old path and update the `related` entries that name it.
 
 | File | Links to |
@@ -93,7 +93,7 @@ related:
 
 ## Series navigation (results files only)
 
-A series needs an explicit order, which `related` cannot express. If a piece belongs to a named series, add this line at the end of its results file:
+`related` cannot express an order. If a piece belongs to a named series, add this line at the end of its results file:
 
 ```markdown
 **Series**: {Series Name} | prev: [#N: Title](../YYYY-MM-DD_slug/5_results.md) | next: [#N: Title](../YYYY-MM-DD_slug/5_results.md)
@@ -107,4 +107,4 @@ With no brain configured, the same tree sits under the current folder, and wikil
 
 A project's `STRUCTURE.md` can place the content folders somewhere else, for example in `posts/`. The workflows then use that folder as `{CONTENT_DIR}`, in place of `marketing/content`.
 
-The map of the whole brain is `atlas-core:second-brain` → `reference/folder-structure.md`. This file is the part `atlas-marketing` owns.
+The map of the whole brain is `atlas-core:second-brain` → `reference/folder-structure.md`; this file is the part `atlas-marketing` owns.

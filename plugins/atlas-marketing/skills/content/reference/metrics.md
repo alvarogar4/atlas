@@ -1,55 +1,51 @@
 # Content metrics
 
-Reference statistics for content planning. Cite sources when using these figures.
+Reference statistics for content planning. Cite the source when you use a figure. These are guidelines, not rules: test with your audience and iterate on your own data.
 
 ## Blog post length
 
-| Length            | Recommendation      | Source    |
-| ----------------- | ------------------- | --------- |
-| 2,000-2,500 words | Sweet spot for SEO  | Semrush   |
-| 3,000+ words      | 56% less traffic    | HubSpot   |
-| 1,500+ words      | Minimum for ranking | Backlinko |
+| Length | Recommendation | Source |
+| --- | --- | --- |
+| 2,000-2,500 words | Sweet spot for SEO | Semrush |
+| 3,000+ words | 56% less traffic | HubSpot |
+| 1,500+ words | Minimum for ranking | Backlinko |
 
 ### Word count by content intent
 
-| Content Type             | Target Length      | When to use                      |
-| ------------------------ | ------------------ | -------------------------------- |
-| **Awareness** (TOFU)     | 1,200-1,800 words  | Educational, "what is X" content |
-| **Consideration** (MOFU) | 1,500-2,000 words  | Comparisons, "how to choose"     |
-| **Decision** (BOFU)      | 2,000-3,000 words  | Deep guides, "ultimate" content  |
-| **Quick Answer**         | 500-800 words      | Simple queries, news updates     |
-| **Pillar Pages**         | 3,000-4,000+ words | Cornerstone content              |
-
-### The real rule
+| Content type | Target length | When to use |
+| --- | --- | --- |
+| **Awareness** (TOFU) | 1,200-1,800 words | Educational, "what is X" content |
+| **Consideration** (MOFU) | 1,500-2,000 words | Comparisons, "how to choose" |
+| **Decision** (BOFU) | 2,000-3,000 words | Deep guides, "ultimate" content |
+| **Quick answer** | 500-800 words | Simple queries, news updates |
+| **Pillar pages** | 3,000-4,000+ words | Cornerstone content |
 
 **Cover the topic completely without padding.** A 1,500-word post that answers everything is better than a 3,000-word post with fluff.
 
 ## Publishing frequency
 
-| Frequency           | Impact                     | Source           |
-| ------------------- | -------------------------- | ---------------- |
-| 16+ posts/month     | 3.5x more traffic          | HubSpot          |
-| 4+ posts/week       | Optimal for engagement     | CoSchedule       |
+| Frequency | Impact | Source |
+| --- | --- | --- |
+| 16+ posts/month | 3.5x more traffic | HubSpot |
+| 4+ posts/week | Optimal for engagement | CoSchedule |
 | Consistent schedule | More important than volume | Multiple studies |
 
 ## Headlines
 
-### Headline effectiveness data
+| Element | Guideline | Source |
+| --- | --- | --- |
+| Length | 6-8 words optimal | CoSchedule |
+| Numbers | Increase CTR by 36% | Content Marketing Institute |
+| Questions | 23% higher engagement | Backlinko |
+| Negative headlines | 60% higher CTR | Outbrain |
+| List-based headlines | 36% prefer them | Buffer |
 
-| Element              | Guideline             | Source                      |
-| -------------------- | --------------------- | --------------------------- |
-| Length               | 6-8 words optimal     | CoSchedule                  |
-| Numbers              | Increase CTR by 36%   | Content Marketing Institute |
-| Questions            | 23% higher engagement | Backlinko                   |
-| Negative headlines   | 60% higher CTR        | Outbrain                    |
-| List-based headlines | 36% prefer them       | Buffer                      |
+### The 4 u's checklist (rate 1-4 each)
 
-### The 4 u's checklist (Rate 1-4 each)
-
-- **Useful**: Does it promise a clear benefit?
-- **Urgent**: Is there a reason to read NOW?
-- **Unique**: What makes this different?
-- **Ultra-Specific**: Numbers, details, concrete promises?
+- **Useful**: does it promise a clear benefit?
+- **Urgent**: is there a reason to read now?
+- **Unique**: what makes this different?
+- **Ultra-specific**: numbers, details, concrete promises?
 
 ### Top 10 headline templates
 
@@ -66,49 +62,36 @@ Reference statistics for content planning. Cite sources when using these figures
 
 ## Engagement benchmarks
 
-| Metric               | Benchmark      | Source    |
-| -------------------- | -------------- | --------- |
-| Average time on page | 52 seconds     | HubSpot   |
-| Bounce rate          | 41-55% average | Semrush   |
-| Scroll depth         | 50%+ is good   | Crazy Egg |
+| Metric | Benchmark | Source |
+| --- | --- | --- |
+| Average time on page | 52 seconds | HubSpot |
+| Bounce rate | 41-55% average | Semrush |
+| Scroll depth | 50%+ is good | Crazy Egg |
 
 ## SEO guidelines
 
-| Element            | Best Practice                   | Impact     |
-| ------------------ | ------------------------------- | ---------- |
-| Primary keyword    | Title, H1, URL, first 100 words | High       |
-| Secondary keywords | H2s, body naturally             | Medium     |
-| Meta description   | 150-160 chars, include keyword  | Medium     |
-| Internal links     | 3-5 per 1000 words              | Medium     |
-| External links     | 2-3 authoritative sources       | Low-Medium |
+| Element | Best practice | Impact |
+| --- | --- | --- |
+| Primary keyword | Title, H1, URL, first 100 words | High |
+| Secondary keywords | H2s, body naturally | Medium |
+| Meta description | 150-160 chars, include keyword | Medium |
+| Internal links | 3-5 per 1000 words | Medium |
+| External links | 2-3 authoritative sources | Low-Medium |
 
 ## Social sharing
 
-| Platform  | Optimal Image Size | Character Limit                    |
-| --------- | ------------------ | ---------------------------------- |
-| LinkedIn  | 1200x627 px        | 3,000 (post)                       |
-| Twitter/X | 1200x675 px        | 280                                |
-| Facebook  | 1200x630 px        | 63,206 (but short performs better) |
+| Platform | Optimal image size | Character limit |
+| --- | --- | --- |
+| LinkedIn | 1200x627 px | 3,000 (post) |
+| Twitter/X | 1200x675 px | 280 |
+| Facebook | 1200x630 px | 63,206 (but short performs better) |
 
 ## Email newsletter
 
-| Element             | Benchmark          | Source           |
-| ------------------- | ------------------ | ---------------- |
-| Open rate           | 15-25% average     | Mailchimp        |
-| Click rate          | 2-5% average       | Mailchimp        |
-| Best send day       | Tuesday, Wednesday | Multiple studies |
-| Best send time      | 10am, 2pm          | Multiple studies |
-| Subject line length | 41-50 characters   | Marketo          |
-
-## Sources
-
-All statistics sourced from:
-
-- Semrush Content Marketing Studies
-- HubSpot State of Marketing Reports
-- Backlinko SEO Studies
-- Content Marketing Institute Research
-- CoSchedule Headline Analyzer Research
-- Buffer Social Media Studies
-
-**Note**: These are guidelines, not rules. Test with your audience and iterate based on your own data.
+| Element | Benchmark | Source |
+| --- | --- | --- |
+| Open rate | 15-25% average | Mailchimp |
+| Click rate | 2-5% average | Mailchimp |
+| Best send day | Tuesday, Wednesday | Multiple studies |
+| Best send time | 10am, 2pm | Multiple studies |
+| Subject line length | 41-50 characters | Marketo |
