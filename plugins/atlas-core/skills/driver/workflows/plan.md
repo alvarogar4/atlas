@@ -9,7 +9,7 @@
 
 - **The user's rules win.** Read their planning rules before you plan, wherever their setup keeps them (a rules or operating-system note in the brain, agent memory, the adopted recommendations and the Next Week Focus of the last weekly review). Every default below gives way to them.
 - **Don't ask what you can check.** Before asking, look for the answer in the sources of step 2 and in the brain (results files, call notes, review files, git log). Ask only what none of them answers.
-- **Read before every write.** Before any change to their calendar, time-block or to-do tool (a new entry, a move, a tick, a new to-do), read the affected day again in the same turn, calendar events included, and build the change on that read, never an earlier one. If it shows something new in the slot you are about to fill (a meeting, a block the user placed), don't write that change: show the conflict and ask.
+- **Read before every write.** Before any change to their calendar, time-block or to-do tool (a new entry, a move, a tick, a new to-do), read the affected day again in the same turn, calendar events included, and build the change on that read, never an earlier one. If the read shows something new in the slot you are about to fill (a meeting, a block the user placed), don't write that change: show the conflict and ask.
 - **Their edits are literal.** Apply the user's order and times to the block or item they named, and to nothing else: don't re-slot, merge or improve what they placed. If an edit leaves a block without a slot, ask; never move it on your own. "Drop X" removes X from the plan; it cancels the underlying to-do only when the user says so.
 - **Planning is not doing.** The session plans the work and never does it: work the user asks for goes to a subagent or another session (SKILL.md → **The driver stays free**). No background job starts unless the user asks.
 - **Every task has a goal**, agreed with the user (SKILL.md → **Every task has a goal**).
@@ -57,7 +57,7 @@ Without rules from the user, these defaults:
 - **Dependencies first.** A block that depends on someone else (data, a sign-off, access) is planned only once that is in hand; otherwise plan a short block to get it first.
 - **Quarter-hour starts.** Every block starts and ends on :00, :15, :30 or :45. Round to the nearest quarter, not to the minute; a few minutes of overlap with the next block is fine.
 - **Every block** has a type (deep or light), a target in pomodoros (one per 30 planned minutes), and a goal: the outcome that marks it done (what gets sent, decided or merged). The block's goal and its to-do's goal are the same one.
-- **Every item due on the planned day or earlier** ends with a block, a new date, or the user's explicit drop.
+- **Every item due on the planned day or earlier** ends with a block, a new date, or the user's explicit drop. Nothing stays undated.
 
 Show, in one message:
 
@@ -78,7 +78,7 @@ Show, in one message:
 After writing, the user's tools and the day's file show the same day. With no calendar or time-block tool, the day's file is the schedule: say so once and keep going.
 
 ### 6. During the day
-Keep the user's tools and the day's file in sync after every change. Before each update to the day's blocks (a new block, a move, a block done, a clash you are about to raise), read the day's calendar events again in the same turn, when a tool can reach them: their start and end times are the truth, not the day's file (your own copy) or a task or time-block tool query (it can lag behind the user's calendar edits). Copy the calendar's times into the day's file, place new blocks around them, and raise a clash only when that read still shows it.
+Keep the user's tools and the day's file in sync after every change. Before each update to the day's blocks (a new block, a move, a block done, a clash you are about to raise), read the day's calendar events again in the same turn, when a tool can reach them: their start and end times are the truth. The day's file is your own copy, and a query to a task or time-block tool can lag behind edits the user makes in the calendar. Copy the calendar's times into the day's file, place new blocks around them, and raise a clash only when that read still shows it.
 
 - **"Starting X"**: reply with that block's goal, the context it needs, and when it ends. If the block has no agreed goal, propose one first.
 - **A new task or to-do comes in**: propose its goal and date with it, and save it once the user agrees. If the user wants it done now, hand it off as **The driver stays free** in SKILL.md says.

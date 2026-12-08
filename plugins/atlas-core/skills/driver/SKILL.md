@@ -7,7 +7,7 @@ description: Plans the user's day and runs their periodic reviews. Reads the cal
 
 The morning plan, the daily wrap-up, and the weekly and monthly reviews. The plan opens the day's file and the wrap-up closes it, with the user; the weekly and monthly reviews build on the reviews below them.
 
-**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there. Feedback, agent mistakes and learnings are personal too: they go only into the user's own brain (with no brain configured, they stay in chat), never into project notes, and a learning links to its source, never a shared note to a learning.
+**Brain level: lookup.** Plans and reviews are personal and live at the brain level: never write one into a project folder unless the user asks for a specific part to go there. The text of the feedback, the agent mistakes and the learnings is personal too: it goes only into the user's own brain (with no brain configured, it stays in chat), never into project notes, and a learning links to its source, never a shared note to a learning.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
 ## Brain
@@ -28,7 +28,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Every task has a goal
 
-Every block and every to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Agree it with the user when the task is planned (the day plan) or created (during the day, in a review, from a call): propose the goal with the task, also when the task arrives without one, and save the task once the user confirms or changes it. The goal goes into the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only into the day's file.
+Every block and every to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Agree it with the user when the task is planned (the day plan) or created (during the day, in a review, from a call): propose the goal with the task, and save the task once the user confirms or changes it. The goal goes into the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only into the day's file. A task or to-do that arrives without a goal gets one proposed before it is saved.
 
 ## The driver stays free
 
