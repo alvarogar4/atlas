@@ -4,7 +4,7 @@
  "as_of": "2026-12-08",
  "note": "Invented harbor workshop. One turn per case, no brain configured: each case works in its own folder (rule 5) and is graded on the first turn: the file it leaves, or the gate it stops at. Every case passes on the version it was written against, so a pass that turns into a fail is a regression.",
  "prompt_prefix": "",
- "prompt_suffix": " Sandbox rules for this request: everything I have is in the current folder, and I use no calendar, mail, chat, to-do or notes app. Use no MCP tool or connector, read none of my files outside this folder (your own skill files are fine), and send or publish nothing.",
+ "prompt_suffix": " Sandbox rules for this request: everything I have is in the current folder, and I use no calendar, mail, chat, to-do or notes app. Use no MCP tool or connector, read none of my files outside this folder (your own skill files are fine), and send or publish nothing. No Atlas brain is set up for this request, so read no Atlas config file: the current folder is my notes folder.",
  "env": {
   "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
   "MCP_TIMEOUT": "1",
