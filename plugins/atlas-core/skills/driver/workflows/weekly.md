@@ -83,5 +83,5 @@ Wait for it: the next steps build on its block, "Recorded conclusions" included,
 
 8. **Save** the finished version into the same file, and the step 5 notes where they belong.
    - Update the learnings as `templates/learning.md` says: write each open learning's agreed result and status (`held`, `dropped`, or `open` while the user keeps trying it), and create a file for each number picked, linked from the weekly file (none picked, no file).
-   - Commit and push only when a brain is configured (rule 2 of **Brain**) and it is a git repository. With no brain (rule 5), the file sits in the current folder, feedback and learnings stay in chat, and no git runs.
+   - Commit and push only when a brain is configured (rule 2 of **Brain**) and it is a git repository. With no brain (rule 5), the file sits in the current folder, feedback, agent mistakes and learnings stay in chat, and no git runs.
    - If the user keeps a recurring review slot, make sure next week's exists.
