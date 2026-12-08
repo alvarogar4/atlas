@@ -12,17 +12,17 @@ import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
-  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, cleanRecord, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
-  isObject, isolation, loadJson, loadsSkill, now, readManifest, readMeta, trialBase, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
+  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
+  isObject, isolation, loadJson, loadsSkill, now, parseLines, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
-import { adapters, BIN, file, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
-import { exited, Stop, supervised } from "./child.ts";
+import { cli, file, piece, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
+import { Stop } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
 import { assemble, fill, findCases, loadSuite, ready } from "./suite.ts";
 import * as vs from "./versions.ts";
 
-export { Stop, exited, supervised };
+export { exited, Stop, supervised } from "./child.ts";
 
 // The agent repeats the marker written into the version's copy of the skill (markSmoke).
 export const SMOKE =
@@ -52,7 +52,7 @@ const { isFile, isDir, inside } = vs;
 const lexists = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const skillsOf = (folder: string | null | undefined): [string, string][] => (folder ? [...vs.skills(folder)] : []);
-const metaPath = (out: string, [agent, name, c, rep]: unknown[]) => trialBase(join(out, "raw", "runs"), `${agent}-${name}-${c}-r${rep}`) + ".meta.json";
+const metaPath = (out: string, [agent, name, c, rep]: unknown[]) => join(out, "raw", "runs", `${agent}-${name}-${c}-r${rep}.meta.json`);
 
 export function erase(path: string): void {
   rmSync(path, { recursive: true, force: true });
@@ -448,7 +448,7 @@ export function streamWriter(agent: string) {
     push(line: string): string {
       if (!held.length) before = { id: root.id };
       const e = event(line);
-      const found = e ? adapters[name].piece(e, root) : null;
+      const found = e ? piece(cli(name), e, root) : null;
       if (found?.tool) open.delete(found.message);
       else if (found) open.add(found.message);
       if (!held.length && !open.size) return write(line);
@@ -459,13 +459,10 @@ export function streamWriter(agent: string) {
   };
 }
 
-// Only redacted output leaves the private job folder. Keep the line endings paired with the original times.
-function saveTrial(jobs: string, job: Dict, base: string, agent: string) {
-  const read = (ext: string) => {
-    const path = file(jobs, job.id, ext);
-    return existsSync(path) ? readFileSync(path, "utf8") : "";
-  };
-
+// A finished job's record. Its stream, times and stderr go redacted into the results folder, its outcome into meta.
+function saveTrial(jobs: string, job: Dict, base: string, agent: string, meta: Dict): Dict {
+  const read = (ext: string) => existsSync(file(jobs, job.id, ext)) ? readFileSync(file(jobs, job.id, ext), "utf8") : "";
+  const rows = (text: string) => text.split("\n").filter((line, n, all) => line || n < all.length - 1);
   const writer = streamWriter(agent);
   const fd = openSync(base + ".jsonl", "w");
   try {
@@ -473,7 +470,7 @@ function saveTrial(jobs: string, job: Dict, base: string, agent: string) {
     writeSync(fd, writer.end());
   } finally { closeSync(fd); }
   const redactor = streamRedactor(false);
-  const log = read("log") || (job.error?.kind === "missing" ? `${BIN[agent]}: command not found\n` : "");
+  const log = read("log") || (job.error?.kind === "missing" ? `${cli(agent)}: command not found\n` : "");
   const stderr = redactor.push(log) + redactor.end();
   writeFileSync(base + ".times", read("times"));
   writeFileSync(base + ".stderr", stderr);
@@ -482,7 +479,8 @@ function saveTrial(jobs: string, job: Dict, base: string, agent: string) {
   const quota = /\b(?:http\S*\s*(?:error\s*|:\s*)?402|402\s+payment|insufficient|usage limit|rate limit|quota exceeded)\b/i;
   const secs = ((job.ended ? Date.parse(job.ended) : Date.now()) - Date.parse(job.started ?? job.created)) / 1000;
   const status = expired ? "timeout" : rc === 0 ? "ok" : quota.test(stderr) || quota.test(readFileSync(base + ".jsonl", "utf8")) ? "quota" : "error";
-  return { rc, secs: Math.round(secs * 100) / 100, status };
+  Object.assign(meta, { rc, secs: Math.round(secs * 100) / 100, status });
+  return parseLines(agent, rows(read("jsonl")), rows(read("times")));
 }
 
 // One agent run in a fresh working folder of its own, below the version's test folder.
@@ -505,21 +503,20 @@ export async function trial(run: Dict, base: string, agent: string, name: string
       fresh = freshHome(join(run.work, `${agent}home-${name}`));
       env[agent === "codex" ? "CODEX_HOME" : "GROK_HOME"] = fresh;
     }
-    const copied = agent === "agy" ? workspaceCopies(cwd, version.folder, run.plugin) : [];
+    const copied = agent === "antigravity" ? workspaceCopies(cwd, version.folder, run.plugin) : [];
     // What this trial is handed, and the hashes it must still have when it ends.
-    const used: [string, string][] = agent === "agy"
+    const used: [string, string][] = agent === "antigravity"
       ? copied.map((rel) => [join(cwd, rel), rel.startsWith(".agents/plugins/") ? run.digests[name] : run.skillDigests[name][basename(rel)]])
       : version.folder ? [[version.folder, run.digests[name]]] : [];
     LOG.info(`Starting ${basename(base)}`);
     meta = { agent, version: name, case: caseId, rep, started: now(), machine: run.machine };
-    if (stop.isSet) return [{ ...meta, rc: -1, secs: 0, status: "stopped" }, cleanRecord(adapters[agent].record([], []))];
+    if (stop.isSet) return [{ ...meta, rc: -1, secs: 0, status: "stopped" }, parseLines(agent, [], [])];
     const jobs = join(run.work, "jobs");
-    const { id } = start({ agent, mode: "full", prompt, cwd, env, jobs, model: run.models[agent] || DEFAULT_MODEL[agent],
-      effort: run.efforts?.[agent], pluginDir: version.folder, addDir: run.workspace, settings: run.settings, timeout: run.timeout / 60 });
+    const { id } = start({ agent: cli(agent), mode: "full", prompt, cwd, env, jobs, model: run.models[agent] || DEFAULT_MODEL[agent],
+      pluginDir: version.folder, addDir: run.workspace, settings: run.settings, timeout: run.timeout / 60 });
     try {
       const job = await waitFor(jobs, id, stop);
-      Object.assign(meta, saveTrial(jobs, job, base, agent));
-      record = cleanRecord(job.result?.record ?? adapters[agent].record([], []));
+      record = saveTrial(jobs, job, base, agent, meta);
       meta.model = record.model || run.effective[agent];
       if (job.status === "cancelled" || job.error?.kind === "stopped") {
         // Cut by the run's own stop, not by its time limit: this trial has no result.
@@ -615,7 +612,7 @@ async function jobs(run: Dict, stop: Stop): Promise<Set<string>> {
       if (vs.treeDigest(version.folder) !== run.digests[name]) throw new Error(`The copy of version ${name} changed during the smoke checks: start again`);
     }
   }
-  const earlier: Dict = readManifest(join(run.out, "manifest.json")).smoke ?? {};
+  const earlier: Dict = loadJson(join(run.out, "manifest.json")).smoke ?? {};
   if (run.skipSmoke) {
     // No check this time: the arms of this start keep no evidence from an earlier one.
     const arms = new Set(run.agents.flatMap((agent: string) => [...run.versions.keys()].map((name: string) => `${agent}/${name}`)));
@@ -627,19 +624,18 @@ async function jobs(run: Dict, stop: Stop): Promise<Set<string>> {
     for (const name of run.versions.keys()) {
       if (stop.isSet) continue;
       const base = join(run.out, "raw", "runs", `${agent}-${name}-${c.id}-r${rep}`);
-      const previousBase = trialBase(dirname(base), basename(base));
-      const path = artifact(previousBase, ".meta.json");
+      const path = artifact(base, ".meta.json");
       if (existsSync(path)) {
         const previous = marker(path);
         // A result stands when its evidence does: an `ok` marker without its stream record and its
         // file listing, or without the check that its version was unchanged, runs again.
-        const stands = previous === "ok" ? evidence(previousBase) != null && loadJson(path).tree_ok === true : previous !== null && previous !== "skipped" && !run.retryFailed;
+        const stands = previous === "ok" ? evidence(base) != null && loadJson(path).tree_ok === true : previous !== null && previous !== "skipped" && !run.retryFailed;
         if (stands) continue;
         unlinkSync(path);
       }
       if (failedSmoke.has(`${agent}/${name}`)) {
         // A planned trial always gets a result: this one says why it never ran.
-        writeJson(artifact(base, ".meta.json"), { agent, version: name, case: c.id, rep, started: now(), machine: run.machine, rc: null, secs: 0, status: "skipped", reason: "smoke" });
+        writeJson(path, { agent, version: name, case: c.id, rep, started: now(), machine: run.machine, rc: null, secs: 0, status: "skipped", reason: "smoke" });
         continue;
       }
       await trial(run, base, agent, name, c.id, rep, assemble(run.spec, c, run.workspace ?? null), stop, c.files);
@@ -682,7 +678,7 @@ const REASONS: Dict = {
 
 function summary(run: Dict, smoke: Set<string>): number {
   const runs = join(run.out, "raw", "runs");
-  const rows: [Dict, string][] = readdirSync(runs).filter((n) => n.endsWith(".meta.json")).sort().map((n) => [readMeta(join(runs, n)), join(runs, n)]);
+  const rows: [Dict, string][] = readdirSync(runs).filter((n) => n.endsWith(".meta.json")).sort().map((n) => [loadJson(join(runs, n)), join(runs, n)]);
   LOG.info("Agent / version | ok | timeout | error | quota | skipped | smoke failed");
   for (const agent of run.agents) {
     for (const name of run.versions.keys()) {
@@ -707,7 +703,7 @@ function summary(run: Dict, smoke: Set<string>): number {
 // Rewrite the manifest whole, renamed into place: a reader never sees half of it.
 export function update(out: string, fields: Dict): Dict {
   const path = join(out, "manifest.json");
-  const manifest = { ...(existsSync(path) ? readManifest(path) : {}), ...fields };
+  const manifest = { ...(existsSync(path) ? loadJson(path) : {}), ...fields };
   writeJson(path, manifest);
   return manifest;
 }
@@ -722,17 +718,8 @@ export function markStopped(out: string, status: string, fields: Dict = {}): voi
 export async function cliVersion(agent: string, scratch: string, stop: Stop): Promise<string | null> {
   const env = { ...(process.env as Record<string, string>), ...(agent === "codex" ? { CODEX_HOME: scratch } : {}) };
   if (stop.isSet) return null;
-  return supervised([BIN[agent], "--version"], { cwd: scratch, env, stdio: ["ignore", "pipe", "ignore"] }, async (proc) => {
-    let out = "";
-    proc.stdout?.setEncoding("utf8").on("data", (chunk) => { out += chunk; });
-    const closed = new Promise((resolve) => proc.once("close", resolve));
-    let timer: ReturnType<typeof setTimeout>;
-    const limit = new Promise((resolve) => { timer = setTimeout(resolve, 30_000); });
-    try {
-      const code = await Promise.race([Promise.all([exited(proc), closed]).then(([rc]) => rc), stop.signal, limit]);
-      return code === 0 ? out.split("\n").find((line) => line.trim())?.trim() ?? null : null;
-    } finally { clearTimeout(timer!); }
-  });
+  const got = spawnSync(cli(agent), ["--version"], { cwd: scratch, env, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] });
+  return got.status === 0 ? (got.stdout.split("\n").find((line) => line.trim())?.trim() ?? null) : null;
 }
 
 // The checkout a run measures: --repo, else the first configured one that lists the plugin, else null.
@@ -783,7 +770,6 @@ const FLAGS: Flag[] = [
   { names: ["--smoke-skill"], help: "the skill the smoke check loads (default: the first one of the plugin)" },
   { names: ["--hide"], many: "extend", metavar: "WORKSPACE_PATH" },
   { names: ["--also-disable"], many: "append", metavar: "ID[,ID]", help: "other installed plugins to switch off for the run (name@marketplace)" },
-  { names: ["--effort"], many: "append", metavar: "AGENT=LEVEL" },
   { names: ["--model"], many: "append", metavar: "AGENT=MODEL" },
   { names: ["--timeout"], kind: "float", default: 900 },
   { names: ["--retry-failed"], kind: "bool" },
@@ -801,18 +787,16 @@ export function argumentsOf(argv: string[]): Dict {
       p.agents = [...new Set(String(p.agents).split(",").map(canonical))];
       if ((p.agents as string[]).some((agent) => !AGENTS.includes(agent))) throw new Usage("unknown agent");
     }
-    for (const [key, value] of [["model", "MODEL"], ["effort", "LEVEL"]]) {
-      p[key + "s"] = Object.fromEntries((p[key] as string[]).map((pair) => {
-        const at = pair.indexOf("="), agent = canonical(pair.slice(0, at)), setting = pair.slice(at + 1);
-        if (at < 0 || !AGENTS.includes(agent) || !setting) throw new Usage(`--${key} takes AGENT=${value}`);
-        return [agent, setting];
-      }));
-    }
+    p.models = Object.fromEntries((p.model as string[]).map((pair) => {
+      const [agent, model] = [canonical(pair.split("=")[0]), pair.slice(pair.indexOf("=") + 1)];
+      if (!pair.includes("=") || !AGENTS.includes(agent) || !model) throw new Usage("--model takes AGENT=MODEL");
+      return [agent, model];
+    }));
   });
   return {
     plugin: a.plugin, versionSpecs: a.versions, casesArg: a.cases, workspace: a.workspace, repo: a.repo, agents: a.agents, reps: a.reps,
     parallel: a.parallel, out: a.out, resume: a.resume, onlyCases: a.only_cases, split: a.split, skipSmoke: a.skip_smoke, smokeSkill: a.smoke_skill,
-    hide: a.hide, alsoDisable: [...new Set((a.also_disable as string[]).flatMap((v) => v.split(",")).filter(Boolean))].sort(), models: a.models, efforts: a.efforts,
+    hide: a.hide, alsoDisable: [...new Set((a.also_disable as string[]).flatMap((v) => v.split(",")).filter(Boolean))].sort(), models: a.models,
     timeout: a.timeout, retryFailed: a.retry_failed, baseline: a.baseline, primary: a.primary ? canonical(a.primary as string) : null, cleanup: a.cleanup,
   };
 }
@@ -852,7 +836,7 @@ function planRun(run: Dict, out: string | null): void {
     // Each agent gets every case's prompt: the providers a private case goes to are named by the
     // user (--agents) or were named by an earlier start of this very run.
     const recorded = out ? join(out, "manifest.json") : null;
-    const earlier = recorded && isFile(recorded) ? Object.keys(readManifest(recorded).agents ?? {}) : [];
+    const earlier = recorded && isFile(recorded) ? Object.keys(loadJson(recorded).agents ?? {}) : [];
     const secret = cases.filter((c) => c.private !== false).length;
     if (earlier.length) run.agents = earlier;
     else if (secret)
@@ -903,7 +887,6 @@ function sameSetup(old: Dict, fixed: Dict, recorded: Dict, described: Dict): voi
   for (const [agent, now_] of Object.entries(described)) {
     const before = old.agents?.[agent];
     if (before && !same(before.model, now_.model)) refuse(`the model of ${agent}`);
-    if (before && !same(before.effort, now_.effort)) refuse(`the effort of ${agent}`);
     if (before && !same(before.cli, now_.cli)) refuse(`the CLI version of ${agent}`);
   }
 }
@@ -931,15 +914,15 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   // this run switches off.
   const copies: Dict[] = vs.userCopies(new Set([...found.values()].flat()), [
     ...(run.agents.includes("grok") ? vs.grokRoots(run.grokText) : []),
-    ...(run.agents.includes("agy") ? vs.agyRoots() : []),
+    ...(run.agents.includes("antigravity") ? vs.antigravityRoots() : []),
   ]);
   for (const copy of copies) LOG.warning(`${copy.folder} holds a copy of ${copy.skills.join(", ")}: it loads in every arm, so the isolation gate will fail. Move it away for the run.`);
 
   const path = join(run.out, "manifest.json");
-  const old: Dict = existsSync(path) ? readManifest(path) : {};
+  const old: Dict = existsSync(path) ? loadJson(path) : {};
   const scratch = mkdtempSync(join(work, "probe-"));
   const described: Dict = {};
-  for (const a of run.agents) described[a] = { cli: await cliVersion(a, scratch, stop), model: run.effective[a], ...(run.efforts[a] ? { effort: run.efforts[a] } : {}) };
+  for (const a of run.agents) described[a] = { cli: await cliVersion(a, scratch, stop), model: run.effective[a] };
   erase(scratch);
   checkInterrupt(); // a version line cut short by a stop is never recorded
   const fixed = {

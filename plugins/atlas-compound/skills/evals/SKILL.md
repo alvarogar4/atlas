@@ -22,7 +22,7 @@ An eval answers one question with evidence: is this version of a plugin better t
 | Graders | Code: the `retrieval` and `content` scorers | Code and LLM graders |
 | Use it when | A change is judged against the version before it, other agents matter, or the cases need real files or come from real sessions | A quick check of one version in Claude Code: did the skill load, use the right tool, write the file |
 
-Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself. The harness starts each trial and judge vote as an `atlas-agents` job. Select Antigravity with `--agents agy` (`antigravity` also works). Set reasoning effort per agent with `--effort AGENT=LEVEL`.
+Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself. The harness starts each trial and judge vote as an `atlas-agents` job.
 
 Both write `manifest.json` and `derived/trials.jsonl` into the same results folders, which the `analytics` skill reads.
 

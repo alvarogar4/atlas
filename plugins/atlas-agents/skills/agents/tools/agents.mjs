@@ -5,11 +5,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AGENTS, BIN, canonical, checkOptions } from "./backends.mjs";
+import { AGENTS, checkOptions } from "./backends.mjs";
 import { SCHEMA_FILE, describe, reviewContext, reviewPrompt, reviewTarget, validReview } from "./review.mjs";
 
 export const API = 1;
 const SELF = import.meta.path;
+const BIN = { codex: "codex", claude: "claude", grok: "grok", agy: "agy" };
 const LAUNCH = ["review", "adversarial-review", "task"];
 const CAP = { agy: 100 * 1024 }; // agy takes its prompt as one argument; Linux caps one argument at 128 KiB
 const RUN = ["agent", "model", "effort", "cwd", "timeout"];
@@ -163,7 +164,7 @@ function prune(dir) {
   }
 }
 
-const agentsOf = (value) => (value ?? "codex").split(",").map((a) => canonical(a.trim())).filter(Boolean)
+const agentsOf = (value) => (value ?? "codex").split(",").map((a) => a.trim()).filter(Boolean)
   .map((a) => (AGENTS[a] ? a : fail(`unknown agent ${a}: use codex, claude, grok or agy`)));
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const took = (job) => (job.ended ? `${Math.round((Date.parse(job.ended) - Date.parse(job.started ?? job.created)) / 1000)}s` : "");
@@ -171,7 +172,7 @@ const took = (job) => (job.ended ? `${Math.round((Date.parse(job.ended) - Date.p
 // The launcher writes the request once. Only the worker inherits its environment.
 function enqueue(dir, prompt, { agent, batch, kind, cwd, timeout, label, request }, env, n = 0) {
   const id = `${agent}-${Date.now().toString(36)}${n}${crypto.randomBytes(2).toString("hex")}`;
-  if (prompt != null) fs.writeFileSync(file(dir, id, "prompt"), prompt);
+  if (prompt) fs.writeFileSync(file(dir, id, "prompt"), prompt);
   const job = { id, batch, agent, kind, status: "queued", created: new Date().toISOString(), cwd, timeout, label, request };
   writeJob(dir, job);
   const worker = spawn(process.execPath, [...BUN, SELF, "_worker", dir, id], { cwd, env, detached: true, stdio: "ignore" });
@@ -179,12 +180,9 @@ function enqueue(dir, prompt, { agent, batch, kind, cwd, timeout, label, request
   return { job, worker };
 }
 
-export function start({ agent, mode, prompt, cwd, env, jobs, model, effort, pluginDir, settings, addDir, timeout = mode === "bare" ? undefined : 90 }) {
-  agent = canonical(agent);
+export function start({ agent, mode, prompt, cwd, env, jobs, model, pluginDir, settings, addDir, timeout = mode === "bare" ? undefined : 90 }) {
   if (!Object.hasOwn(AGENTS, agent)) throw new Error(`unknown agent ${agent}`);
-  if (mode !== "full" && mode !== "bare") throw new Error("start requires full or bare mode");
-  if (timeout !== undefined && !(Number.isFinite(timeout) && timeout > 0)) throw new Error("timeout must be a positive number of minutes");
-  const request = { mode, model, effort, pluginDir, settings, addDir };
+  const request = { mode, model, pluginDir, settings, addDir };
   checkOptions(agent, request); // reject unsupported options before creating a job
   const folder = path.resolve(jobs);
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -328,20 +326,12 @@ async function worker(dir, id) {
   child.stdout.destroy();
   child.stderr.destroy();
 
-  let record;
   if (full) {
-    fs.closeSync(log);
     if (partial) fs.writeSync(times, lastTime);
     fs.closeSync(raw);
     fs.closeSync(times);
-    const lines = (ext) => {
-      const rows = fs.readFileSync(file(dir, id, ext), "utf8").split("\n");
-      if (rows.at(-1) === "") rows.pop();
-      return rows;
-    };
-    record = a.record(lines("jsonl"), lines("times"));
   }
-  const parsed = full ? { text: record.answer, sessionId: record.session_id, model: record.model, error: record.error } : spawnError ? {} : a.parse(out, r);
+  const parsed = full || spawnError ? {} : a.parse(out, r); // the caller parses a full job's stream
   const text = (parsed.text ?? "").trim();
   const reason = [parsed.error, parsed.detail, err.slice(-2000)].filter(Boolean).join("\n");
   let error = null, review = null;
@@ -357,7 +347,7 @@ async function worker(dir, id) {
     error = { kind: "stopped", message: "stopped on request" };
   }
   writeJob(dir, { ...job, status: error ? "failed" : "done", ended: new Date().toISOString(), error,
-    result: { ...(full ? { exitCode: spawnError ? 127 : typeof code === "string" ? -os.constants.signals[code] : code, record } : {}), text, review, sessionId: parsed.sessionId ?? null, model: parsed.model ?? null, configModel: parsed.configModel ?? null, configEffort: parsed.configEffort ?? null } });
+    result: { ...(full ? { exitCode: spawnError ? 127 : typeof code === "string" ? -os.constants.signals[code] : code } : {}), text, review, sessionId: parsed.sessionId ?? null, model: parsed.model ?? null, configModel: parsed.configModel ?? null, configEffort: parsed.configEffort ?? null } });
 }
 
 // A worker that throws still ends its job with the reason, unless the job was cancelled.

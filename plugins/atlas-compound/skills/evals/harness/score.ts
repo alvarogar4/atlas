@@ -10,7 +10,7 @@ import { catalog, expandUser, home, realpathLoose, repos } from "../../setup/too
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { head, redact } from "../../setup/tools/redact.ts";
 import {
-  artifact, canonical, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, readManifest, readMeta, trialBase, now, parse, publicId, TERMINAL, writeJson,
+  artifact, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, now, parse, publicId, TERMINAL, writeJson,
   writeJsonl, writeText,
 } from "./agents.ts";
 import { removeJob, start, waitFor, stopJobs } from "./atlas-agents.ts";
@@ -52,10 +52,10 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
   const rows: Data[] = [];
   const failed: Data[] = [];
   for (const name of plan.map((key) => `${key[0]}-${key[1]}-${key[2]}-r${key[3]}`).sort()) {
-    const base = trialBase(join(out, "raw", "runs"), name);
+    const base = join(out, "raw", "runs", name);
     const path = artifact(base, ".meta.json");
     if (!existsSync(path)) continue;
-    const meta = readMeta(path);
+    const meta = loadJson(path);
     if (!TERMINAL.includes(meta.status)) continue; // pending: never a result
     const rec = artifact(base, ".record.json");
     if ((reparse || !existsSync(rec)) && existsSync(artifact(base, ".jsonl"))) {
@@ -441,12 +441,11 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
         for (const name of judgeNames) {
           const path = join(folder, `${name}.json`);
           try {
-            const old = l.agent === "agy" ? join(out, "judge", x, y, "antigravity", l.case, String(l.rep), name + ".json") : path;
-            if (!existsSync(path) && !existsSync(old)) {
+            if (!existsSync(path)) {
               const vote = await judgeVote(name, judgePrompt(pair, testCase, manifest, spec), envs[name], settings, work);
               writeJson(path, clean(unmasked(vote, marks)));
             }
-            const result = loadJson(existsSync(path) ? path : old);
+            const result = loadJson(path);
             for (const field of FIELDS) bump(`${name} ${field} ${result[`${field}_winner`]}`);
           } catch (error) {
             if (STOP.isSet) throw error;
@@ -648,7 +647,7 @@ export async function finish(out: string, options: FinishOptions = {}): Promise<
 }
 
 async function finishLocked(out: string, options: FinishOptions): Promise<string> {
-  const manifest = readManifest(join(out, "manifest.json"));
+  const manifest = loadJson(join(out, "manifest.json"));
   if (!options.cases && !manifest.cases_path) {
     throw new Error(`${out} records no cases file (a \`claude plugin eval\` run is scored by that command, and `
       + "its report is already there): nothing to score");
@@ -667,15 +666,14 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   }
   const workspace = options.workspace ? resolve(options.workspace) : manifest.workspace || null;
   manifest.baseline = options.baseline || manifest.baseline || versionNames(manifest)[0];
-  manifest.primary = canonical(options.primary || manifest.primary || names(manifest.agents)[0]);
+  manifest.primary = options.primary || manifest.primary || names(manifest.agents)[0];
   if (!has(manifest.versions, manifest.baseline)) throw new Error(`No version named ${manifest.baseline} in this run`);
   if (!has(manifest.agents, manifest.primary)) throw new Error(`No agent named ${manifest.primary} in this run`);
   ready(spec, workspace); // a scorer that lacks what it needs stops before a row is written
   const [rows, failed] = readRuns(out, spec, workspace, planned(manifest), options.reparse ?? false);
   const smokeFolder = join(out, "raw", "smoke");
   const smoke = (existsSync(smokeFolder) ? readdirSync(smokeFolder) : []).filter((n) => n.endsWith(".meta.json")).sort()
-    .filter((n) => !n.startsWith("antigravity-") || !existsSync(join(smokeFolder, n.replace(/^antigravity-/, "agy-"))))
-    .map((name) => readMeta(join(smokeFolder, name))).filter((m) => m.status !== "ok");
+    .map((name) => loadJson(join(smokeFolder, name))).filter((m) => m.status !== "ok");
   const regression = spec.cases.filter((c: Data) => c.regression).map((c: Data) => c.id);
   const comparisons: Data[] = [];
   const checks = new Map<string, Gate[]>();
@@ -721,7 +719,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   const markdown = lines.join("\n");
   writeText(join(out, "report.md"), markdown);
   if (options.extraReport) writeFileSync(options.extraReport, markdown, { flag: "wx" }); // never an existing file, even one made meanwhile
-  writeJson(join(out, "manifest.json"), { ...readManifest(join(out, "manifest.json")), ...fields });
+  writeJson(join(out, "manifest.json"), { ...loadJson(join(out, "manifest.json")), ...fields });
   return markdown;
 }
 

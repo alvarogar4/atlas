@@ -8,7 +8,7 @@ import {
   type Call, artifact, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
   writeJson,
 } from "./agents.ts";
-import { adapters, unwrap } from "./atlas-agents.ts";
+import { recordLines, unwrap } from "./atlas-agents.ts";
 import * as content from "./scorers/content.ts";
 import { openedNotes } from "./scorers/retrieval.ts";
 
@@ -29,7 +29,7 @@ describe("streams", () => {
   test("the adapter keeps whole outputs and the harness redacts a credential across its cut", () => {
     const output = "x ".repeat(9996) + token() + " after".repeat(5000);
     const lines = [JSON.stringify({ type: "item.completed", item: { id: "call", type: "command_execution", command: "cat log", aggregated_output: output, exit_code: 0 } })];
-    expect(adapters.codex.record(lines, ["0.01"]).calls[0].output).toBe(output);
+    expect(recordLines("codex", lines, ["0.01"]).calls[0].output).toBe(output);
     const kept = parseLines("codex", lines, ["0.01"]).calls[0].output;
     expect([...kept].length).toBeLessThanOrEqual(20000);
     expect(kept.includes(token().slice(0, 8))).toBe(false);
@@ -146,7 +146,7 @@ describe("streams", () => {
     expect(openedNotes(rec.calls[4], "/notes")).toEqual(["quay.md"]);
     const ended = record("agy", ...events, { event: "result", result: { conversation_id: "conv-main", status: "SUCCESS",
       response: "Both screens run v2.1.4.", num_turns: 1, usage: { input_tokens: 320, output_tokens: 16 } } });
-    expect([ended.agent, ended.answer, ended.session_ok, ended.usage]).toEqual(["agy", "Both screens run v2.1.4.", true, { input_tokens: 320, output_tokens: 16 }]);
+    expect([ended.agent, ended.answer, ended.session_ok, ended.usage]).toEqual(["antigravity", "Both screens run v2.1.4.", true, { input_tokens: 320, output_tokens: 16 }]);
   });
 
   test("the record and the file listing together are the evidence", () => {

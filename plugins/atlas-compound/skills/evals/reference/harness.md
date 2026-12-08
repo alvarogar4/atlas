@@ -35,9 +35,8 @@ The agents get the copy and its hash is taken there: a trial cannot write into y
 | `--cases FILE` or `--cases SUITE` | A cases file, or a suite in the `ATLAS_COMPOUND_CASES` folder. Required |
 | `--workspace FOLDER` | The folder the agents work on. Default: an empty folder per trial |
 | `--repo FOLDER` | The source checkout for `ref:` versions. Default: the configured one |
-| `--agents claude,codex,grok` | Every prompt goes to each agent's provider, so a run with a case not marked `"private": false` must name them (a resume runs the agents the run named). These three are the default only when every case is so marked. `agy` (alias `antigravity`) runs only when named. `opus` is an old name for `claude` |
-| `--model AGENT=MODEL` | Such as `claude=sonnet` or `agy=gemini-4-hydrogen-medium`. Default: `opus` for Claude Code, each CLI's own default for the others |
-| `--effort AGENT=LEVEL` | Reasoning effort for one agent, such as `codex=high`. Repeat for other agents. Omit to use the CLI default |
+| `--agents claude,codex,grok` | Every prompt goes to each agent's provider, so a run with a case not marked `"private": false` must name them (a resume runs the agents the run named). These three are the default only when every case is so marked. `antigravity` (or `agy`) runs only when named. `opus` is an old name for `claude` |
+| `--model AGENT=MODEL` | Such as `claude=sonnet` or `antigravity=gemini-4-hydrogen-medium`. Default: `opus` for Claude Code, each CLI's own default for the others |
 | `--reps N` | Repeats of each case. Default 2 |
 | `--parallel N` | Trials at once. Default 4 |
 | `--timeout SECONDS` | Per trial. Default 900 |
@@ -123,7 +122,7 @@ The default results folder:
 | `complete` | `true` only when every planned trial has a result, the end-of-run check was recorded and scoring ran |
 | `started`, `ended` | UTC |
 | `versions` | Name → kind, ref or source path, resolved commit, hash of the copy the agents got |
-| `agents` | Name → CLI version, the model asked for (`model`), the requested `effort` when set and, when the stream names it, the one that answered (`model_id`) |
+| `agents` | Name → CLI version, the model asked for (`model`) and, when the stream names it, the one that answered (`model_id`) |
 | `reps`, `cases`, `case_ids`, `split`, `plan`, `planned`, `counts` | The plan (`plan` lists the exact trials, fixed before the first starts) and the trials by status |
 | `cases_sha256`, `cases_sha256_end`, `versions_changed` | The end-of-run check: the cases file at start and end, and the versions whose copy changed. A run that never reached it is not complete |
 | `smoke`, `disabled`, `user_skill_copies` | The smoke results, the plugin ids switched off, and the user-scope folders holding a copy of one of the plugin's skills |
@@ -144,7 +143,7 @@ Before it is written, the text goes through `feedback.ts scrub`, as written and 
 
 ## Resume and recovery
 
-**A results folder holds one experiment.** The manifest fixes the exact trials before the first starts. A later start may add an agent. Any other difference is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, the workspace, the hidden paths, the plugins switched off, an agent's model, effort or CLI version, the machine, the harness version. Scoring reads only the planned trials, refuses a folder with a result outside the plan, and stops when the cases file's hash differs from the plan's.
+**A results folder holds one experiment.** The manifest fixes the exact trials before the first starts. A later start may add an agent. Any other difference is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, the workspace, the hidden paths, the plugins switched off, an agent's model or CLI version, the machine, the harness version. Scoring reads only the planned trials, refuses a folder with a result outside the plan, and stops when the cases file's hash differs from the plan's.
 
 A resume keeps finished trials, runs skipped ones again and, with `--retry-failed`, failed ones. It also reruns an `ok` trial whose record or file listing is missing or corrupt, whose marker does not record `tree_ok` (its copy kept its hash), or whose marker cannot be read or holds no final status, and every trial of a version whose copy changed in an earlier start. With `--skip-smoke` it keeps no earlier smoke result for the arms it runs. Smoke results and cached judge votes carry over.
 

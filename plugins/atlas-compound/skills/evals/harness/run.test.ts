@@ -5,10 +5,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as run from "./run.ts";
-import { finish } from "./score.ts";
 import { loadJson, parse, parseLines, writeJson } from "./agents.ts";
 import { cleanEnv, token, world } from "./fixtures/world.ts";
 import { loadSuite } from "./suite.ts";
@@ -486,7 +485,7 @@ describe("the CLI", () => {
     const t = token();
     for (const [agent, cli_, split, id] of [
       ["grok", "grok", "token", "grok-token"],
-      ["agy", "antigravity", "token", "agy-token"],
+      ["antigravity", "agy", "token", "agy-token"],
       ["grok", "grok", "key", "grok-key"],
     ] as const) {
       writeFileSync(join(gate, "split"), split);
@@ -584,7 +583,7 @@ describe("the CLI", () => {
     const small = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD", "--agents", "agy", "--smoke-skill", "tally", "--parallel", "1"];
     let done = cli([...small, "--out", join(tmp, "agy-out")]);
     const manifest = manifestOf(join(tmp, "agy-out"));
-    expect([done.status, manifest.counts, manifest.smoke, manifest.agents.agy.model_id]).toEqual([0, { ok: 2 }, { "agy/none": "ok", "agy/new": "ok" }, "gemini-fixture"]);
+    expect([done.status, manifest.counts, manifest.smoke, manifest.agents.antigravity.model_id]).toEqual([0, { ok: 2 }, { "antigravity/none": "ok", "antigravity/new": "ok" }, "gemini-fixture"]);
     const runs = join(tmp, "agy-out/raw/runs");
     expect(readdirSync(runs).filter((n) => n.endsWith(".files.json")).map((n) => loadJson(join(runs, n)))).toEqual([[], []]);
     touch("alter");
@@ -594,48 +593,6 @@ describe("the CLI", () => {
     const markers = readdirSync(altered).filter((n) => n.endsWith(".meta.json")).map((n) => loadJson(join(altered, n)));
     expect(markers.map((m) => [m.version, m.status, m.reason ?? null, m.tree_ok]).sort()).toEqual([["new", "error", "changed", false], ["none", "ok", null, true]]);
     expect(done.stderr.includes("the copy of the version the trial was handed changed during the trial")).toBe(true);
-  }, LONG);
-
-  test("a legacy Antigravity run scores under agy and a different harness cannot resume it", async () => {
-    const cmd = [...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--versions", "none", "--reps", "1", "--skip-smoke"];
-    const first = cli([...cmd, "--agents", "antigravity"]);
-    expect(first.status).toBe(0);
-    const out = dirname(first.stderr.match(/^Report: (.+)$/m)![1]);
-    const manifest = manifestOf(out);
-    manifest.harness = "atlas-compound-evals/2"; // the version that wrote the old agent name
-    manifest.agents = { antigravity: manifest.agents.agy };
-    manifest.plan[0][0] = manifest.primary = "antigravity";
-    writeJson(join(out, "manifest.json"), manifest);
-    const raw = join(out, "raw/runs");
-    for (const name of readdirSync(raw)) {
-      const path = join(raw, name);
-      if (/\.(record|meta)\.json$/.test(name)) {
-        const data = loadJson(path);
-        data.agent = "antigravity";
-        delete data.session_id;
-        delete data.error;
-        writeJson(path, data);
-      }
-      renameSync(path, join(raw, name.replace(/^agy-/, "antigravity-")));
-    }
-    await finish(out, { primary: "antigravity" });
-    expect(manifestOf(out)).toMatchObject({ primary: "agy", counts: { ok: 1 }, complete: true });
-    const resumed = cli([...cmd, "--resume", manifest.run_id]);
-    expect([resumed.status, starts(resumed.stderr), resumed.stderr.includes("the harness version changed")]).toEqual([1, 0, true]);
-    const rows = readFileSync(join(out, "derived/trials.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-    expect(rows.map((r) => r.agent)).toEqual(["agy"]);
-  }, LONG);
-
-  test("a requested effort is passed to the CLI, recorded and checked on resume", () => {
-    const out = join(tmp, "effort-out");
-    const cmd = [...base, "--out", out, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--versions", "none", "--reps", "1",
-      "--skip-smoke", "--agents", "antigravity", "--model", "antigravity=fixture-model", "--primary", "antigravity"];
-    expect(cli([...cmd, "--effort", "antigravity=high"]).status).toBe(0);
-    expect(manifestOf(out)).toMatchObject({ primary: "agy", agents: { agy: { model: "fixture-model", effort: "high" } } });
-    const argv = readFileSync(join(gate, "argv.jsonl"), "utf8").trimEnd().split("\n").map((line) => JSON.parse(line)).at(-1);
-    expect(argv.slice(-4)).toEqual(["--model", "fixture-model", "--effort", "high"]);
-    const changed = cli([...cmd, "--effort", "agy=low"]);
-    expect([changed.status, starts(changed.stderr), changed.stderr.includes("the effort of agy changed")]).toEqual([1, 0, true]);
   }, LONG);
 
   test("a stopped run ends every process it started, puts the hidden files back and says it was interrupted; a second start is refused", async () => {

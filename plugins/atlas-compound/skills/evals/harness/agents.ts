@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "nod
 import { basename, dirname, extname, join } from "node:path";
 import { expandUser, GIT_PLACE, realpathLoose } from "../../setup/tools/config.ts";
 import { head, MARK, redact, SCAN } from "../../setup/tools/redact.ts";
-import { adapters, canonicalAgent, shellWords, SHELL, unwrap } from "./atlas-agents.ts";
+import { cli, piece, recordLines, shellWords, SHELL, unwrap } from "./atlas-agents.ts";
 
 export type Data = Record<string, any>; // a JSON object read from a file or a stream
 export type Call = {
@@ -13,13 +13,15 @@ export type Call = {
 };
 export type TrialRecord = {
   agent: string; answer: string; calls: Call[]; usage: Record<string, any>; cost_usd: number | null;
-  session_ok: boolean; session_id: string | null; error: string | null; model: string | null; plugins: Data[] | null;
+  session_ok: boolean; model: string | null; plugins: Data[] | null;
 };
 
-export const AGENTS = ["claude", "codex", "grok", "agy"];
+export const AGENTS = ["claude", "codex", "grok", "antigravity"];
 // These load a plugin's skills and nothing else; for Antigravity a read of SKILL.md is the evidence.
-export const SKILLS_ONLY = ["codex", "grok", "agy"];
+export const SKILLS_ONLY = ["codex", "grok", "antigravity"];
 export const READ_TOOLS = ["read", "read_file", "view_file"];
+// The first harness named the Claude Code agent after its model; `agy` is Antigravity's CLI.
+const ALIASES: Record<string, string> = { opus: "claude", agy: "antigravity" };
 export const DEFAULT_MODEL: Record<string, string> = { claude: "opus" };
 export const HARNESS = "atlas-compound-evals/3";
 // The statuses a trial's marker may end with: a marker with any other status is pending, never a result.
@@ -32,7 +34,7 @@ const OUTPUT = 20000; // characters of a call's output a record keeps
 
 export const isObject = (value: unknown): value is Data => typeof value === "object" && value !== null && !Array.isArray(value);
 
-export const canonical = (agent: string): string => canonicalAgent(agent === "opus" ? "claude" : agent);
+export const canonical = (agent: string): string => (Object.hasOwn(ALIASES, agent) ? ALIASES[agent] : agent);
 
 export function now(): string {
   return new Date().toISOString().slice(0, 19) + "Z";
@@ -115,10 +117,8 @@ export function parse(agent: string, jsonlPath: string, timesPath: string): Tria
 // The record of one stream: answer, calls in start order with results, usage and cost. Every string of
 // it, keys included, is redacted once the stream is put together.
 export function parseLines(agent: string, lines: string[], offsets: string[]): TrialRecord {
-  return cleanRecord(adapters[canonical(agent)].record(lines, offsets));
-}
-
-export function cleanRecord(record: TrialRecord): TrialRecord {
+  const name = canonical(agent);
+  const record: TrialRecord = { ...recordLines(cli(name), lines, offsets), agent: name };
   for (const call of record.calls) call.output = head(call.output, OUTPUT + SCAN);
   const cleaned: TrialRecord = clean(record);
   for (const call of cleaned.calls) call.output = head(call.output, OUTPUT);
@@ -147,7 +147,7 @@ export function wholeMessages(agent: string, lines: string[], root: { id: unknow
     });
   };
   events.forEach((e, n) => {
-    const found = e ? adapters[name].piece(e, root) : null;
+    const found = e ? piece(cli(name), e, root) : null;
     if (found?.tool) close(found.message);
     else if (found) open.set(found.message, [...(open.get(found.message) ?? []), [n, found]]);
   });
@@ -161,9 +161,7 @@ export function evidence(base: string): [TrialRecord, string[]] | null {
     const record = loadJson(artifact(base, ".record.json"));
     const files = loadJson(artifact(base, ".files.json"));
     const sound = isObject(record) && typeof record.answer === "string" && Array.isArray(record.calls) && record.session_ok === true && Array.isArray(files);
-    if (!sound) return null;
-    if (record.agent) record.agent = canonical(record.agent);
-    return [record as TrialRecord, files];
+    return sound ? [record as TrialRecord, files] : null;
   } catch {
     return null;
   }
@@ -308,31 +306,6 @@ export function writeJsonl(path: string, rows: Iterable<unknown>): void {
 
 export function loadJson(path: string): any {
   return JSON.parse(readFileSync(path, "utf8"));
-}
-
-// Older runs used the long agent name in both the manifest and the filenames.
-export function readManifest(path: string): Data {
-  const m = loadJson(path);
-  if (m.agents) m.agents = Object.fromEntries(Object.entries(m.agents).map(([name, value]) => [canonical(name), value]));
-  if (m.primary) m.primary = canonical(m.primary);
-  if (Array.isArray(m.plan)) m.plan = m.plan.map(([agent, ...rest]: string[]) => [canonical(agent), ...rest]);
-  if (m.smoke) m.smoke = Object.fromEntries(Object.entries(m.smoke).map(([key, value]) => [key.replace(/^[^/]+/, canonical), value]));
-  return m;
-}
-
-export function trialBase(folder: string, name: string): string {
-  const base = join(folder, name);
-  if (name.startsWith("agy-") && !existsSync(base + ".meta.json")) {
-    const old = join(folder, "antigravity-" + name.slice(4));
-    if (existsSync(old + ".meta.json")) return old;
-  }
-  return base;
-}
-
-export function readMeta(path: string): Data {
-  const meta = loadJson(path);
-  meta.agent = canonical(meta.agent);
-  return meta;
 }
 
 export function artifact(base: string, suffix: string): string {

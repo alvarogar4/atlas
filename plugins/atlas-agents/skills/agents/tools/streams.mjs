@@ -67,8 +67,6 @@ export function unwrap(cmd) {
   return cmd;
 }
 
-const errorText = (error) => typeof error === "string" ? error : error?.message ?? null;
-
 function content(value) {
   if (Array.isArray(value)) return value.map(content).join("\n");
   if (isObject(value)) {
@@ -80,7 +78,7 @@ function content(value) {
 
 export function recordLines(name, lines, offsets = []) {
   const state = {};
-  const record = { agent: name, answer: "", calls: [], usage: {}, cost_usd: null, session_id: null, error: null, session_ok: false, model: null, plugins: null };
+  const record = { agent: name, answer: "", calls: [], usage: {}, cost_usd: null, session_ok: false, model: null, plugins: null };
   const byId = new Map();
   const results = new Map();
   const start = (key, tool, args, t) => {
@@ -129,8 +127,6 @@ export function piece(agent, event, root) {
 }
 
 function claudeEvent(event, t, record, start, finish) {
-  if (event.type === "error") record.error = errorText(event.error) || event.message || null;
-  if (event.session_id) record.session_id = event.session_id;
   if (event.type === "system" && event.subtype === "init" && Array.isArray(event.plugins)) {
     record.plugins = event.plugins.filter(isObject).map((p) => ({ name: p.name ?? null, path: p.path ?? null, source: p.source ?? null }));
   }
@@ -140,16 +136,12 @@ function claudeEvent(event, t, record, start, finish) {
     if (block.type === "tool_result") finish(block.tool_use_id, { output: content(block.content), error: Boolean(block.is_error), t_end: t, done: true });
   }
   if (event.type === "result") {
-    if (event.is_error) record.error = event.result || event.errors?.join("\n") || record.error;
     Object.assign(record, { answer: event.result ?? "", cost_usd: event.total_cost_usd ?? null, usage: event.usage ?? {}, session_ok: !event.is_error });
   }
 }
 
 function codexEvent(event, t, record, start, finish) {
   const kind = event.type;
-  if (kind === "thread.started") record.session_id = event.thread_id ?? null;
-  if (kind === "error") record.error = event.message ?? null;
-  if (kind === "turn.failed") record.error = errorText(event.error) || record.error;
   const item = isObject(event.item) ? event.item : {};
   const what = item.type;
   const step = kind === "item.started" || kind === "item.completed";
@@ -175,11 +167,8 @@ function addUsage(record, usage) {
   if (isObject(usage)) for (const [key, value] of Object.entries(usage)) if (typeof value === "number") record.usage[key] = (record.usage[key] ?? 0) + value;
 }
 
-function grokEvent(event, t, record, start, call,
-  result, finish) {
+function grokEvent(event, t, record, start, call, result, finish) {
   const kind = event.type;
-  if (event.sessionId) record.session_id = event.sessionId;
-  if (kind === "error") record.error = event.message || errorText(event.error);
   const key = event.toolCallId;
   if (kind === "text" && typeof event.data === "string") record.answer += event.data;
   if (kind === "usage") addUsage(record, event.usage);
@@ -206,10 +195,9 @@ function grokEvent(event, t, record, start, call,
 
 // One line of `agy --output-format stream-json`: `init`, a `step_update` per step (keyed by conversation
 // and index) and `result`. Only the main conversation's text is the answer.
-function antigravityEvent(event, t, state, record, start,
-  result, finish) {
+function antigravityEvent(event, t, state, record, start, result, finish) {
   if (event.event === "init") {
-    record.session_id = state.root = event.conversation_id ?? null;
+    state.root = event.conversation_id ?? null;
     if (typeof event.init?.model === "string") record.model = event.init.model;
     return;
   }
@@ -217,8 +205,6 @@ function antigravityEvent(event, t, state, record, start,
     const outcome = isObject(event.result) ? event.result : {};
     if (typeof outcome.response === "string") record.answer = outcome.response;
     if (isObject(outcome.usage)) record.usage = outcome.usage; // the session's total
-    record.session_id ??= outcome.conversation_id ?? null;
-    record.error = errorText(outcome.error) || record.error;
     record.session_ok = outcome.status === "SUCCESS";
     return;
   }

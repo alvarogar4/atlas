@@ -20,7 +20,7 @@ smoke checks = agents × versions
 
 A planning figure per trial, from short lookups in a small folder: about $0.25 to $0.45 on Claude Code with its largest model, and 15 to 90 seconds on any agent. Codex, Grok and Antigravity draw on their own plans. Long tasks cost more: use the pilot's numbers (`workflows/design.md`).
 
-Tell the user, in one message, the number of trials, the expected cost and time, the ceiling you stop at, and the model each agent runs on. **Stop and wait.** Nothing that calls a model runs before their yes. To cut a run: `--agents claude`, a cheaper model for a first pass (`--model claude=sonnet`), `--split dev`, `--only-cases`, one repeat. Use `--effort AGENT=LEVEL` to fix reasoning effort for a run and its resumes. Say in the result which model ran.
+Tell the user, in one message, the number of trials, the expected cost and time, the ceiling you stop at, and the model each agent runs on. **Stop and wait.** Nothing that calls a model runs before their yes. To cut a run: `--agents claude`, a cheaper model for a first pass (`--model claude=sonnet`), `--split dev`, `--only-cases`, one repeat. Say in the result which model ran.
 
 ### 2. Check the inputs
 
@@ -29,7 +29,7 @@ Tell the user, in one message, the number of trials, the expected cost and time,
 - **The workspace** (`--workspace`): every version reads the same folder and the agents can write there, so use a copy when the folder matters. Where it, the results and the cases may sit: `reference/harness.md`, "What gets hidden".
 - **Other plugins** that would change the result, log the session or send data out: `--also-disable name@marketplace`.
 - **User-level copies** of the plugin's skills load in every arm and fail the isolation gate (the folders are in `reference/harness.md`). Move them away first.
-- **The agents.** A plugin with no skill runs with `--agents claude`. Antigravity runs only when named (`--agents claude,agy`, with `antigravity` accepted as an alias) and works on your real home (`reference/harness.md`): tell the user before it runs, and suggest moving an installed copy out of `~/.gemini/config/plugins/` for the run.
+- **The agents.** A plugin with no skill runs with `--agents claude`. Antigravity runs only when named (`--agents claude,antigravity`) and works on your real home (`reference/harness.md`): tell the user before it runs, and suggest moving an installed copy out of `~/.gemini/config/plugins/` for the run.
 - **What stays visible.** Name earlier results or an answer key in the workspace with `--hide`.
 
 ### 3. Launch
