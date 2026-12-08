@@ -1,9 +1,9 @@
 # Entity: Content theme
 
-A theme is one topic area of the project's content, with its target audience, channels, objective and guidelines. Calendar planning and the content workflows read the themes.
+A theme is one topic area of the project's content, with its target audience, channels, objective and guidelines. Calendar planning and the content workflows read the themes, and content writing uses a theme's tone and key messages.
 
 - **Path**: `{PROJECT_PATH}/marketing/themes/{slug}.md`, one file per theme; archived ones in `{PROJECT_PATH}/marketing/themes/_archived/{slug}.md`.
-- **Slug**: lower case, spaces to hyphens, only letters, digits and hyphens.
+- **Slug**: the name in lower case, spaces to hyphens, then only `a-z`, `0-9` and `-` kept.
 - **Required to create**: an overview (1-2 sentences), the target audience, the channels (mark the primary one), the objective (awareness, leads, conversions or retention), and the content guidelines: tone, 3 key messages and a frequency target.
 
 ## Operations

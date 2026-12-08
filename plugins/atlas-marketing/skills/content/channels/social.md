@@ -23,7 +23,7 @@ One piece of pillar content, such as a blog post, becomes at low effort 5-10 Lin
 
 - **Copy**: action verb + benefit ("Get my free checklist"), personalized ("Start your trial" > "Start a trial").
 - **Placement**: above the fold and at the end of the page (don't make them scroll both ways).
-- **Quantity**: one primary CTA per post.
+- **Quantity**: one clear CTA per post, not several.
 
 Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email gets 371% more clicks, and "Get Started" beats "Book a Demo" by 111.55%.
 
@@ -32,6 +32,7 @@ Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email ge
 - [ ] Clear, benefit-focused headline/hook
 - [ ] One main message/CTA
 - [ ] Appropriate length for the platform (shorter is usually better)
+- [ ] No typos or errors
 - [ ] Mobile-friendly
 - [ ] On brand voice and tone
 - [ ] Links work

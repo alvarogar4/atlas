@@ -3,7 +3,7 @@
 Define the project's visual style and color palette with the user and save them as `{PROJECT_PATH}/marketing/visual-identity.md`.
 
 - **Before you ask.** Run **Brain** and **Project** from SKILL.md. If `visual-identity.md` already exists, ask before you overwrite it.
-- **Ask the user** for:
+- **Ask the user**, one question at a time, for:
   - the primary brand color (hex or name) and the secondary one;
   - the visual style (modern, classic, playful, minimal, bold) and the mood (energetic, calm, professional, creative);
   - for AI-generated images, the perspective (front-facing, bird's-eye, isometric, dramatic angle), the rendering style (flat vector, 3D with soft shadows, painterly, photorealistic) and any restrictions (such as no human faces or no text overlays);

@@ -19,14 +19,15 @@ A calendar is the publishing plan for a few weeks: a phase objective, success cr
 
 ## Operations
 
-- **Create or update**: follow `workflows/plan-calendar.md`. An entry added, moved or changed in an existing calendar goes through its angle checkpoint (step 3) and gets a data verdict; a refresh pass takes the angle of the post it refreshes.
+- **Create**: follow `workflows/plan-calendar.md`.
+- **Update**: edit the calendar's own file. An entry added, moved or changed there goes through the angle checkpoint (step 3 of `workflows/plan-calendar.md`) and gets a data verdict; a refresh pass takes the angle of the post it refreshes.
 - **List**: show every calendar file in week order with one line each: weeks, content count, phase objective.
 
 ## View
 
 Show the calendar that covers the current week, with its theme balance. Run **Brain** and **Project** from SKILL.md first.
 
-Find the `*-W*.md` file in `{PROJECT_PATH}/marketing/calendars/` whose week range contains the current ISO week (`date '+%G-W%V'`); create that folder if it is missing. Match the dates of the content folders in `{CONTENT_DIR}` against the calendar's weeks, read the themes (the first 20 `.md` files of `{PROJECT_PATH}/marketing/themes/`) and show this summary:
+Find the `*-W*.md` file in `{PROJECT_PATH}/marketing/calendars/` whose week range contains the current ISO week (`date '+%G-W%V'`); create that folder if it is missing. Match the dates of the content folders in `{CONTENT_DIR}` against the calendar's weeks, read the themes (the first 20 `.md` files of `{PROJECT_PATH}/marketing/themes/`, in name order) and show this summary:
 
 ```
 Marketing Calendar: {Project} - {G}-W{ww} to W{ww}

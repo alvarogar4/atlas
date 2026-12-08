@@ -27,14 +27,16 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Review a draft, which every draft needs before it is published | Load the `content-review` skill and follow it |
 | Record how a published piece performed | `workflows/results.md` |
 | Content status, pipeline overview | `workflows/status.md` |
-| The calendar (upcoming content, the schedule, planning), content themes and their balance, post ideas | the `editorial` skill: `../editorial/entities/calendar.md` (the entity and its View), `../editorial/workflows/plan-calendar.md` (planning), `../editorial/entities/theme.md`, `../editorial/entities/ideas.md` |
+| Upcoming content, the schedule, calendar planning | the `editorial` skill: `../editorial/entities/calendar.md` (the entity and its View), `../editorial/workflows/plan-calendar.md` (planning) |
+| Content themes, theme balance | `../editorial/entities/theme.md` |
+| Post ideas | `../editorial/entities/ideas.md` |
 | Target audience and personas, brand voice, visual identity | the `brand` skill: `../brand/entities/audience.md`, `../brand/foundations/brand-voice.md`, `../brand/foundations/visual-identity.md` |
 | Competitors, positioning, differentiation | `{PROJECT_PATH}/competitors/*.md` are plain files: read them. To create or edit a profile, use `atlas-core:second-brain` if it is available; otherwise edit the file and keep its fields |
 | The project itself | `{PROJECT_PATH}/context.md`: read it. To create a project, use `atlas-core:second-brain` if it is available; otherwise work in the current folder |
 
 Read the workflow file this table names before you do that step, also when one session runs several steps (for a skill, the workflow file its own table names): the step's checkpoints, checklists and channel rules are in that file and nowhere else.
 
-When a task touches the data of the last four rows, read the file named there first and follow the process it documents, instead of improvising glob or ls patterns or searching by hand.
+When a task touches the data of the last six rows, read the file named there first and follow the process it documents, instead of improvising glob or ls patterns or searching by hand.
 
 A reply answers one checkpoint. Where a workflow file says to stop and wait, show what the step produced and end your turn. A reply, even a broad one ("go ahead", "sounds good, do it"), answers only the checkpoint it follows and approves only what the user has already seen. An approval inside a step lets you finish that step: save its file (and commit it when **Brain** says to), ask the question that ends the step, and stop. A go-ahead to that question starts the next step and nothing after it. No reply approves context, plan and drafts at once, and a deadline does not remove a checkpoint.
 

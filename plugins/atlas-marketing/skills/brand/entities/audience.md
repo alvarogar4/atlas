@@ -3,7 +3,7 @@
 A persona describes one target segment: its demographics, goals, pain points and behavior. Personas inform channel selection, messaging and tone.
 
 - **Path**: `{PROJECT_PATH}/marketing/audiences/{slug}.md`, one file per persona, several per project.
-- **Slug**: lower case, spaces to hyphens, only letters, digits and hyphens.
+- **Slug**: the name in lower case, spaces to hyphens, then only `a-z`, `0-9` and `-` kept.
 - **Required to create**: a persona name (such as "Technical Tim"), demographics (role, company size or industry), 3 or more goals, 3 or more pain points, where they hang out online, buying triggers, and the messaging that works (topics, tone).
 
 ## Operations

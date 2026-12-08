@@ -40,7 +40,7 @@ Then read the guidelines of each chosen channel (Channel guidelines in SKILL.md)
 
 **LinkedIn.** The hook (the part shown before "see more"), the main message (3-5 key points), a story or example, the closing thought or CTA (per brand voice), and carousel slides if applicable.
 
-**Twitter.** The thread hook (the first tweet, which stands alone), the thread structure, the key points per tweet, the media requirements (images, videos) and the final tweet's CTA.
+**Twitter.** The thread hook (the first tweet, which stands alone), the thread structure (5-15 tweets), the key points per tweet, the media requirements (images, videos) and the final tweet's CTA.
 
 **Email.** Subject line options (3), the preheader text, the email type (newsletter, nurture, promotional, transactional), the opening hook, the body sections, the CTA placement and copy, and an optional P.S. line.
 

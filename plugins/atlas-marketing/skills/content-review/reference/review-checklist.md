@@ -69,10 +69,11 @@ Assess how the piece closes against the channel guidelines and the brand voice: 
 
 ### 7. SEO (blog only)
 
-Verify the draft on these points against the **Blog quality checklist** of the Channel guidelines file and the rule the guidelines give for each: the target keyword's placement, the meta description, the heading levels, the internal links, the external links, links to competitors (Never link to competitors) and image alt text. For this review:
+Verify the draft on these points against the **Blog quality checklist** of the Channel guidelines file and the rule the guidelines give for each: the target keyword's placement, the meta description, the internal links, links to competitors (Never link to competitors) and image alt text. For this review:
 
 - The target keyword is the one in the draft's frontmatter.
-- Give the counts of internal and external links.
+- Headers are properly structured (H1 > H2 > H3, no skipping).
+- External links go to authoritative sources. Give the counts of internal and external links.
 - The competitor domains are in each profile's `domains` field in the `competitors/` folder under the Project root.
 - The image the channel requires exists as a file; a prompt or brief alone is reported as pending, not as fixed.
 
@@ -82,7 +83,13 @@ Verify the draft on these points against the **Blog quality checklist** of the C
 
 ### 8. GEO compliance (blog only, blocking)
 
-Read the GEO section of the Channel guidelines file and verify the draft against every item of the **GEO** list of its Blog quality checklist, each with the rule that section gives for it.
+Read the GEO section of the Channel guidelines file and verify the draft against every item of the **GEO** list of its Blog quality checklist, each with the rule that section gives for it. Also verify, from that section:
+
+- The capsule contains at least one concrete number, date, version or named entity.
+- No two consecutive sections use the same lead form or length.
+- No `TL;DR:` labels on individual sections.
+- The FAQ does not repeat answers already given verbatim in the body.
+- `FAQPage` markup mirrors only questions visible on the page.
 
 **Severity:**
 

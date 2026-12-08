@@ -4,7 +4,7 @@ Plan the next content calendar under one phase objective. Stop and wait at each 
 
 ### 1. Agree the weeks
 
-- Ask the user how many weeks this calendar covers, and recommend a few, around 4 (`entities/calendar.md` → Length).
+- Ask the user how many weeks this calendar covers, and recommend a few, around 4 (Length in `entities/calendar.md` → Rules).
 - Find the latest calendar in `marketing/calendars/` and its last ISO week. The new one starts the week after, or the current week when there is none (`date '+%G-W%V'`). Never cover a week another calendar already has.
 - If the new calendar takes over weeks the previous one still names, rename the previous file to the weeks it really covered and update every link and idea status that names it before you save the new one.
 
@@ -27,7 +27,7 @@ Every entry starts from an angle: an opinion the author wants to share, or a que
 
 The angles are checked against these:
 
-- **The content folders and their pipeline state**: in each folder of `{CONTENT_DIR}` (`entities/calendar.md` → Rules), its `1_research.md`, `2_plan.md`, `3_draft-*.md` and `5_results*.md`.
+- **The content folders and their pipeline state**: in each folder of `{CONTENT_DIR}` (`entities/calendar.md` → Rules), its `1_research.md`, `2_plan.md`, `3_draft-*.md`, `4_review-*.md` and `5_results*.md`.
 - **The open post ideas**, the bench: the files in `{PROJECT_PATH}/marketing/ideas/` with a `| Open |` row (`entities/ideas.md`).
 - **The latest calendar**, the last `*-W*.md` file of `{PROJECT_PATH}/marketing/calendars/` in name order: its slipped entries, bench and extras carry over.
 
@@ -60,7 +60,7 @@ Ask "Save calendar? (y/n)" and name the file it will create: `marketing/calendar
 
 For each scheduled entry, ask: "Which competitor or audience files should be loaded when working on this piece?" List the `.md` files in `{PROJECT_PATH}/competitors/` and `{PROJECT_PATH}/marketing/audiences/`, and fill the References column (`entities/calendar.md` → Columns).
 
-An entry that comes from a post idea cites its ID and, next to it, the idea file's path from the project root (`2026-11-29#2 marketing/ideas/2026-11-29-pricing.md`): the ID alone can point at two rows (`entities/ideas.md` → IDs).
+An entry that comes from a post idea cites its ID and, next to it, the idea file's path from the project root (`2026-11-29#2 marketing/ideas/2026-11-29-pricing.md`): the ID alone can point at two rows (IDs in `entities/ideas.md`).
 
 ### 9. Save
 
@@ -68,7 +68,7 @@ If the user confirmed, save the calendar with the template in `entities/calendar
 
 ### 10. Mark the ideas
 
-In each scheduled idea's own file, set its status to `Scheduled: {calendar file}`. Save data left on the bench as an open idea (`entities/ideas.md` → Add) unless it has a row in any status. Set a carried-over idea that got no date and is still `Scheduled: {previous calendar}` back to `Open`.
+In each scheduled idea's own file, set its status to `Scheduled: {calendar file}`. Save data left on the bench as an open idea (Add in `entities/ideas.md` → Operations) unless it has a row in any status. Set a carried-over idea that got no date and is still `Scheduled: {previous calendar}` back to `Open`.
 
 ### 11. Fill `related`
 

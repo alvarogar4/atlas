@@ -40,7 +40,7 @@ Avoid generic engagement bait ("Comment YES if...", "Tag someone who...") unless
 Carousels get 3x+ the engagement of text posts. Use 8-12 slides, with consistent brand colors and fonts:
 
 - **Hook slide** (slide 1, your thumbnail): bold headline, visual hook, "Swipe to learn...".
-- **Content slides**: one idea per slide, large text readable on mobile.
+- **Content slides**: one idea per slide, consistent design, large text readable on mobile.
 - **CTA slide** (last): summary, follow CTA, save/share prompt.
 
 ## Content types by engagement
@@ -70,7 +70,8 @@ Every LinkedIn post requires exactly 1 image, typically an AI-generated image wi
 
 ## LinkedIn quality checklist
 
-- [ ] Hook is under 140 characters and stops the scroll with curiosity or emotion
+- [ ] Hook is under 140 characters
+- [ ] First line creates curiosity or emotion
 - [ ] Line breaks create visual rhythm
 - [ ] One idea per paragraph
 - [ ] Personal element or story included

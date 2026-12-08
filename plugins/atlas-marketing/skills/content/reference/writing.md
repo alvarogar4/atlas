@@ -29,7 +29,7 @@ The hook grabs attention in the first line:
 - Scannable structure: subheadings, bullets, numbered lists
 - Read-aloud test: if it sounds unnatural, rewrite it
 - Tone that matches the channel and the brand voice
-- Frontmatter with every field the channel's guidelines and `layout.md` name
+- Frontmatter with every field the channel's guidelines and `reference/layout.md` name
 
 ## Ideas first
 

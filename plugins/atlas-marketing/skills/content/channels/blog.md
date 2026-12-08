@@ -16,7 +16,7 @@
 8. Sources
 ```
 
-Leave the table of contents out of the draft when the page already renders one (many templates build it from the H2s), or readers see it twice: a published post on the project's site, its blog template or its context and brand docs show which.
+Many templates build the table of contents from the H2s. Before you write one, check a published post on the project's site, its blog template or its context and brand docs: when the page already renders one, leave it out of the draft, or readers see it twice.
 
 The capsule, the section leads and the FAQ follow the GEO section below.
 
@@ -26,9 +26,9 @@ Short post 800-1,200 words (3-5 min read), standard post 1,500-2,000 (6-8 min), 
 
 ## SEO requirements
 
-- **Title**: under 60 characters (Google truncates after 60), with the primary keyword front-loaded when possible. Power words help: "Ultimate", "Complete", "Essential", numbers. If the H1 needs more room, give the page a separate SEO title (the `<title>` and the social title) under 60 characters and let the H1 run longer.
+- **Title**: under 60 characters (Google truncates after 60), with the primary keyword front-loaded when possible. Use power words: "Ultimate", "Complete", "Essential", numbers. If the H1 needs more room, give the page a separate SEO title (the `<title>` and the social title) under 60 characters and let the H1 run longer.
 - **Meta description**: 150-160 characters, with the primary keyword used naturally and a call-to-action or benefit worth the click.
-- **Headings**: one H1 (the title), then H2 for main sections, H3 for subsections and, rarely, H4. Use descriptive headings, not "Part 1" or "Section A".
+- **Headings**: one H1 (the title), then H2 for main sections, H3 for subsections and, rarely, H4. Never skip a level (H2 → H4 is wrong). Use descriptive headings, not "Part 1" or "Section A".
 - **Primary keyword**: required in the title (H1), the first 100 words, the URL slug and the meta description, and in at least one H2. Use it in image alt text where relevant and naturally through the body, with no stuffing.
 
 ## GEO (Generative engine optimization)
@@ -79,7 +79,7 @@ With no real question list, the FAQ waits for the first refresh pass: invented q
 Two blocks in the page head:
 
 - **`Article` or `BlogPosting`** with `headline`, `description`, `datePublished`, `dateModified`, `author` and `publisher`.
-- **`FAQPage`**, which mirrors the visible FAQ exactly.
+- **`FAQPage`**, which mirrors the visible FAQ exactly. Never mark up a question that is not on the page.
 
 Add the markup because it cleanly bounds each Q&A pair for extraction, not for a citation lift: Ahrefs (2026) tracked 1,885 pages that added JSON-LD and found no measurable gain on Google AI Mode or ChatGPT, and -4.6% on AI Overviews. Google retired FAQ rich results on 7 May 2026 (the schema.org type remains valid).
 
@@ -246,15 +246,12 @@ refresh_passes: { scheduled dates for passes 1-3, or "unscheduled" }
 - [ ] Hook grabs attention in first 2 sentences
 - [ ] Primary keyword in title, first 100 words, and at least one H2
 - [ ] Meta description is 150-160 chars with keyword
-- [ ] Heading levels in order (H1 > H2 > H3), none skipped
 - [ ] Word count hits target (within 10%)
 - [ ] All sections from outline are included
 - [ ] Sources are cited with inline links
 - [ ] Internal links to 2-5 related posts, all public on the release day
-- [ ] External links to authoritative sources
 - [ ] No links to competitor domains or their subdomains, `nofollow` or not
 - [ ] Images have alt text
-- [ ] The social card exists as a file (a prompt or brief alone is pending)
 - [ ] No orphan headings (single H3 under H2)
 - [ ] Conclusion has clear CTA
 
@@ -262,16 +259,12 @@ refresh_passes: { scheduled dates for passes 1-3, or "unscheduled" }
 
 - [ ] Answer capsule present, 40-80 words, self-contained, unlabeled
 - [ ] Capsule answers the core question rather than teasing it
-- [ ] Capsule has at least one concrete number, date, version or named entity
 - [ ] Table of contents after the capsule, unless the site generates one (then none in the draft)
 - [ ] Every H2 leads with that section's answer
-- [ ] Lead forms vary: no two consecutive sections share a form or length (humanizer 6, 25, 27)
-- [ ] No `TL;DR:` label on a section
+- [ ] Lead forms vary across sections (humanizer 6, 25, 27)
 - [ ] No section opener depends on a pronoun from the previous section
 - [ ] FAQ with 4-8 real questions, 40-60 word self-contained answers
-- [ ] FAQ does not repeat answers the body already gives verbatim
 - [ ] `Article` or `BlogPosting`, and `FAQPage`, JSON-LD specified, `dateModified` set
-- [ ] `FAQPage` markup mirrors only questions visible on the page
 - [ ] Visible "Last updated" date matches `dateModified`, and both move only with a substantive change
 - [ ] Statistics and quotes carry inline sources
 - [ ] Comparison content: table has no empty cells, competitor strengths section present

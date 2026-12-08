@@ -95,6 +95,7 @@ No images required unless the content brief explicitly specifies visual assets.
 
 ## What to avoid
 
+- Several CTAs competing for attention
 - No unsubscribe link (required by law)
 - Images without alt text
 - Subject lines that don't match content

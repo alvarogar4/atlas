@@ -33,7 +33,7 @@ The founding author's first comment seeds the discussion. It has seven parts, in
 4. Your backstory: why you built this
 5. Technical approach: how it works, the key decisions and why
 6. What's different: honest differentiation
-7. Invitation for feedback: ask for specific input
+7. Invitation for feedback: ask for specific input, then end with the GitHub link (`GitHub: [link]`)
 
 Keep it to 100-200 words, and do not use it for additional promotion. The **First Comment** part of the draft format below is its template.
 

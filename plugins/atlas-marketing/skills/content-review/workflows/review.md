@@ -94,7 +94,7 @@ If the agent type is not available, start a fresh general-purpose subagent inste
 
 Before the first edit, take the draft's SHA-256 (the command of step 8). If it is not the hash of the copy the last reviewer run read, the draft was edited while the reviewer read it and its fixes were written for another version: apply none of them, and go to step 7, which lints a new copy and hands that copy and its report to the next run. That run counts toward the three of step 7.
 
-Otherwise apply each fix, and note the original and the new text for the review file. Only content goes into the draft: the corrections log is part of the review file (step 8), because a log that quotes the removed text would put that text back into the file the user publishes. Apply optional suggestions only when the user asks; an applied suggestion is an edit like any other.
+Otherwise, for each issue, read the line, apply the fix, and note the original and the new text for the review file. Only content goes into the draft: the corrections log is part of the review file (step 8), because a log that quotes the removed text would put that text back into the file the user publishes. Apply optional suggestions only when the user asks; an applied suggestion is an edit like any other.
 
 ### 7. Lint the final draft, and send a changed draft back to the reviewer
 
@@ -121,8 +121,8 @@ Use the Review output format below, with the corrections log at its end. A revie
 
 **Checkpoint: stop and wait.** Open with the status line, `Review: {PASS | NEEDS REVISION | BLOCKED}`, then:
 
-- **BLOCKED**: how many issues were found and fixed, and each blocker that remains as `[Line X]: {issue} → Fix: {recommendation}`. Next: the user edits the draft manually, then the review runs again.
-- **NEEDS REVISION**: each warning that remains as `[Line X]: {issue}`, and the two options: fix and re-review, or override and proceed. **Stop and wait.**
+- **BLOCKED**: how many issues were found and fixed, how many blockers remain, and each of them as `[Line X]: {issue} → Fix: {recommendation}`. Next: the user edits the draft manually, then the review runs again.
+- **NEEDS REVISION**: how many warnings remain, each as `[Line X]: {issue}`, and the two options: fix and re-review, or override and proceed. **Stop and wait.**
 - **PASS**: the content is ready for publication, with the number of suggestions left for consideration (optional). Then what the user can do now: copy the content from `{DRAFT_PATH}` to the publishing platform; create the images (SKILL.md → Works with); after publishing, you can help track the performance results.
 
 When the channel needs an image and `resources/` holds only a prompt or a brief, the image is **pending**, never "fixed": the report says "Image: pending ({path})", and what the user can do now lists it as the step left before publishing.
