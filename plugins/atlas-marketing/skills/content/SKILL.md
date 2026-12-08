@@ -17,7 +17,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## What to read
 
-| What the user wants | Read |
+| What the user wants, or what the task touches | Read |
 | --- | --- |
 | Define the context, angle and constraints of a piece | `workflows/context.md` |
 | Research a content topic | `workflows/research.md` |
@@ -27,12 +27,18 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Review a draft before publishing (mandatory) | Load the `content-review` skill and follow it |
 | Record how a published piece performed | `workflows/results.md` |
 | Content status, pipeline overview | `workflows/status.md` |
-| The calendar, themes, post ideas | the `editorial` skill |
-| Audiences, brand voice, visual identity | the `brand` skill |
+| The calendar (upcoming content, the schedule, planning), content themes and their balance, post ideas | the `editorial` skill: `../editorial/entities/calendar.md` (the entity and its View), `../editorial/workflows/plan-calendar.md` (planning), `../editorial/entities/theme.md`, `../editorial/entities/ideas.md` |
+| Target audience and personas, brand voice, visual identity | the `brand` skill: `../brand/entities/audience.md`, `../brand/foundations/brand-voice.md`, `../brand/foundations/visual-identity.md` |
+| Competitors, positioning, differentiation | `{PROJECT_PATH}/competitors/*.md` are plain files: read them. To create or edit a profile, use `atlas-core:second-brain` if it is available; otherwise edit the file and keep its fields |
+| The project itself | `{PROJECT_PATH}/context.md`: read it. To create a project, use `atlas-core:second-brain` if it is available; otherwise work in the current folder |
 
 **Read the workflow file this table names before you do that step**, every time, also when one session runs several steps. For a skill, that is the workflow file the skill's own table names. Its checkpoints, checklists and channel rules are there and nowhere else: knowing the pipeline from this file is not enough.
 
+When a task touches the data of the last four rows, read the file named there first and follow the process it documents. Do not improvise with glob or ls patterns, and do not search manually.
+
 **A reply answers one checkpoint.** Wherever a workflow file says to stop and wait, show what the step produced and end your turn. A reply, even a broad one ("go ahead", "sounds good, do it"), answers only the checkpoint it follows and approves only what the user has already seen. An approval inside a step lets you finish that step: save its file (and commit it when **Brain** says to), ask the question that ends the step, and stop. A go-ahead to that question starts the next step and nothing after it. No reply approves context, plan and drafts at once, and a deadline does not remove a checkpoint.
+
+If a checkpoint times out, save the progress so the work can resume.
 
 ## Setup
 
@@ -55,25 +61,10 @@ Each step writes one numbered file into the piece's folder, `{CONTENT_FOLDER}` (
 
 `resources/` in the same folder holds image prompts and generated assets. Folders, file names, frontmatter and the `related` rule are in `reference/layout.md`. A project's `STRUCTURE.md` can place its content folders elsewhere: the workflows use `{CONTENT_DIR}` (Content folder discovery below) and never assume the default path.
 
-- **Order.** Always enforce context before research, research before plan, plan before write, write before review.
+- **Order.** Always enforce context before research, research before plan, plan before write, write before review: a request to write or plan a topic that has no context starts at context. When a prerequisite is missing, tell the user which step comes first and offer to start it.
 - **Context is compulsory.** `0_context.md` is the single source of truth for angle, constraints, tone, narrative structure and framing decisions. A conversational intake with the user creates it before any research begins, and every later workflow reads it and validates against it.
 - **Themes, calendars, brand voice.** Themes say what to write about, calendars when and why, the brand voice how. Read all three for every piece and never copy them.
-- **Where to start.** "I want to write about X" or "Let's plan content for X" → check whether context exists; if not, start at context. "Review my blog post about X" → hand over to the `content-review` skill; if no draft exists, say so and offer to write it.
-- **State detection.** Before any content workflow, look for existing work with Content folder discovery: the files in the folder give the state. A `4_review-{channel}.md` counts with the status of its `## Review Status:` line only while the draft path and SHA-256 recorded under that line still match the current draft; otherwise the draft is changed since review (`workflows/status.md`). Only a PASS that matches is ready to publish. Report the state: "I found existing work on this topic: [research done, blog draft in progress]. Where would you like to continue?"
-
-## Where the data lives
-
-When a task touches one of these, read the file named here first and follow the process it documents. Do not improvise with glob or ls patterns, and do not search manually.
-
-| The task touches... | Read first |
-| --- | --- |
-| Upcoming content, the schedule, calendar planning | the `editorial` skill: `../editorial/entities/calendar.md` (the entity and its View), `../editorial/workflows/plan-calendar.md` (planning) |
-| Content themes, theme balance | `../editorial/entities/theme.md` |
-| Post ideas | `../editorial/entities/ideas.md` |
-| Target audience, personas | the `brand` skill: `../brand/entities/audience.md` |
-| Brand voice, visual identity | `../brand/foundations/brand-voice.md`, `../brand/foundations/visual-identity.md` |
-| Competitors, positioning, differentiation | `{PROJECT_PATH}/competitors/*.md` are plain files: read them. To create or edit a profile, use `atlas-core:second-brain` if it is available; otherwise edit the file and keep its fields |
-| The project itself | `{PROJECT_PATH}/context.md`: read it. To create a project, use `atlas-core:second-brain` if it is available; otherwise work in the current folder |
+- **State detection.** Before any content workflow, look for existing work with Content folder discovery: the files in the folder give the state. A review file alone is not a pass: its status counts only while the path and hash it records match the current draft, otherwise the draft is changed since review, and only a PASS that matches is ready to publish (`workflows/status.md`, step 3). Report the state: "I found existing work on this topic: [research done, blog draft in progress]. Where would you like to continue?" With no folder: "I don't see any work on this topic yet. Want to start with context?"
 
 ## Shared patterns
 
@@ -104,16 +95,7 @@ If invalid channel provided → "Invalid channel '{channel}'. Valid: blog, linke
 
 ### Channel guidelines
 
-When planning, writing or reviewing, read the channel's own guidelines:
-
-| Channel | File |
-| --- | --- |
-| blog | `channels/blog.md`. Its GEO section is a required read whenever you plan, write or review a blog post: the structure that gets a post cited by answer engines, and how answer-first section leads fit humanizer patterns 6, 25 and 27 |
-| linkedin | `channels/linkedin.md` |
-| twitter | `channels/twitter.md` |
-| email | `channels/email.md` |
-| hackernews | `channels/hackernews.md` |
-| social | `channels/social.md` |
+When planning, writing or reviewing, read the channel's own guidelines: `channels/{channel}.md`. The GEO section of `channels/blog.md` is a required read whenever you plan, write or review a blog post: the structure that gets a post cited by answer engines, and how answer-first section leads fit humanizer patterns 6, 25 and 27.
 
 ### Writing rules
 
@@ -121,14 +103,7 @@ Before you write or edit any content, read `reference/writing.md` and follow it:
 
 ## Agents
 
-Content research uses the `atlas-core:researcher` agent when it is available (see `workflows/research.md`). The review agent belongs to the `content-review` skill.
-
-## Error handling
-
-- **Missing prerequisite**: tell the user which step comes first and offer to start it. "This topic needs context before we can research. Want me to start there?"
-- **Content folder not found**: "I don't see any work on this topic yet. Want to start with context?"
-- **Agent failure**: log the error, present partial results, offer to retry.
-- **Checkpoint timeout**: save progress and allow a resume.
+Content research uses the `atlas-core:researcher` agent when it is available (see `workflows/research.md`). The review agent belongs to the `content-review` skill. When an agent fails, log the error, present partial results and offer to retry.
 
 ## Works with
 

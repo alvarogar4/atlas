@@ -2,67 +2,30 @@
 
 ## Character limits
 
-| Element | Limit |
-| --- | --- |
-| Tweet | 280 characters |
-| Thread | Unlimited tweets |
-| Optimal thread | 5-15 tweets |
-| Image alt text | 1,000 characters |
+A tweet has 280 characters, image alt text 1,000. A thread can have unlimited tweets; the optimal thread has 5-15.
 
 ## The first tweet rule
 
-The first tweet must stand alone: it hooks the reader immediately, makes sense without the thread, works as a standalone viral tweet and creates curiosity for the thread.
+The first tweet must stand alone: it hooks the reader immediately, makes sense without the thread, works as a standalone viral tweet and creates curiosity for the thread. Two formulas, each closing line after a blank line:
 
-```
-[Bold/Contrarian statement or question]
-
-A thread:
-```
-
-or
-
-```
-[Numbered promise]
-
-Here's what I learned:
-```
+- A bold or contrarian statement or question, then "A thread:"
+- A numbered promise, then "Here's what I learned:"
 
 Hook techniques: contrarian, numbered list, question, story setup, bold claim, promise ("I'll explain compound interest in 60 seconds:"), achievement. Examples: `reference/writing.md` → Hook techniques.
 
 ## Thread structure (7-12 tweets)
 
 ```
-Tweet 1: HOOK
-- Bold statement or promise
-- Must work standalone
-- "A thread:" or "Here's what I learned:"
-
-Tweet 2-3: CONTEXT
-- Set up the story/problem
-- Why should they care?
-
-Tweet 4-N: VALUE
-- One point per tweet
-- Numbered for scanability
-- Examples and specifics
-
-Tweet N-1: SUMMARY
-- Key takeaway, tie it together
-
-Tweet N: CLOSE
-- Strong closing thought, or
-- CTA adapted to brand voice
+Tweet 1: HOOK - the first tweet rule above
+Tweets 2-3: CONTEXT - set up the story or problem: why should they care?
+Tweets 4-N: VALUE - one point per tweet, numbered for scanability, with examples and specifics
+Tweet N-1: SUMMARY - key takeaway, tie it together
+Tweet N: CLOSE - strong closing thought, or a CTA adapted to brand voice
 ```
 
-Each tweet reads on its own, flows into the next and earns it. Number the points of a list:
+Each tweet reads on its own, flows into the next and earns it. Number the points of a list: `[NUMBER]. [POINT]`, a blank line, then a brief explanation or example.
 
-```
-[NUMBER]. [POINT]
-
-[Brief explanation or example]
-```
-
-Cut any tweet that adds no value and end before the reader is bored. A thread longer than 15 tweets needs exceptional value.
+Cut any tweet that adds no value, never pad a thread to hit a number, and end before the reader is bored. A thread longer than 15 tweets needs exceptional value.
 
 ## Single tweet formulas
 
@@ -78,18 +41,13 @@ Each part goes on its own line, with a blank line between parts.
 
 Use line breaks for rhythm: one short statement per line, not a paragraph of chained sentences.
 
-| Symbol | Use for |
-| --- | --- |
-| → | Transitions, results |
-| • | Bullet lists |
-| ↓ | Continue reading |
-| 1/ | Thread numbering |
+Symbols: → for transitions and results, • for bullet lists, ↓ for "continue reading", 1/ for thread numbering.
 
 Avoid hashtags in threads (they look spammy on most personal brands), "Thread time!" as a hook, a tweet that only says "Let me explain:", and too many emojis.
 
 ## Image requirements
 
-At least 1 image per post for the first tweet in a thread. The typical approach is an AI-generated image with a schema overlay, which combines visual appeal with content value. Generate the image prompt and the schema as part of the draft and save them to `{CONTENT_FOLDER}/resources/`.
+At least 1 image per post for the first tweet in a thread. The typical approach is an AI-generated image with a schema overlay. Generate the image prompt and the schema as part of the draft and save them to `{CONTENT_FOLDER}/resources/`.
 
 | Content type | Image? | Why |
 | --- | --- | --- |
@@ -102,7 +60,7 @@ Use 16:9 or 1:1 aspect ratios, keep text on images minimal, and add alt text for
 
 ## CTA strategies
 
-End the thread in the brand's voice. Always check `brand-voice.md` for the project's preferred CTA style.
+End the thread in the brand's voice: always check `brand-voice.md` for the project's preferred CTA style.
 
 - **Action-oriented** (product): "Try it free at [link]"
 - **Engagement** (community): a genuine question about the content, never a generic one that does not serve it

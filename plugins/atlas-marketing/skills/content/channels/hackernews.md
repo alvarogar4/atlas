@@ -4,7 +4,14 @@ The HN audience strongly favors open-source, privacy-first projects presented by
 
 ## The golden rule: No marketing language
 
-Marketing language is an instant turnoff for HN. Modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer.
+Marketing language is an instant turnoff for HN: modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer, in the first person ("I built", "I noticed"), with your backstory and technical honesty about challenges, trade-offs and limitations. A corporate voice, hype, a hidden affiliation or fake enthusiasm from friends or employees fails.
+
+| Mistake | Consequence |
+| --- | --- |
+| Vote manipulation | Votes don't count; post penalized |
+| Hidden affiliation | Community flames you; lost trust |
+| Marketing/sales language | Ignored by audience |
+| Reposting same link | Flagged as duplicate |
 
 ## Title format
 
@@ -12,18 +19,12 @@ Marketing language is an instant turnoff for HN. Modest, factual descriptions ou
 Show HN: [Product Name] - [clear use-case description]
 ```
 
-| Rule | Details |
-| --- | --- |
-| Start exactly with | "Show HN: " (places you on the less-competitive Show tab) |
-| Follow with | Product name, then dash or comma |
-| Describe | Specific use-case in active voice |
-| Keep tagline | 50 characters or less |
-| State if open-source | "Show HN: [Name] - Open-source alternative to X" |
+- Start exactly with "Show HN: " (it places you on the less-competitive Show tab).
+- Follow with the product name, then a dash or comma.
+- Describe a specific use-case in active voice, in a tagline of 50 characters or less.
+- State if open-source: "Show HN: [Name] - Open-source alternative to X".
 
-```
-Show HN: PromptTools - open-source tools for evaluating LLMs and vector DBs
-Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse
-```
+Example: `Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse`
 
 Title mistakes: vague descriptions ("A new database tool"), superlatives ("fastest", "best", "revolutionary"), passive voice ("app that offers"), clickbait patterns, marketing speak.
 
@@ -43,18 +44,7 @@ Keep it to 100-200 words, in factual, direct language, with technical details. D
 
 ## Link strategy
 
-Link to GitHub, not a marketing page: it signals a working product, the README becomes your landing page, and the HN audience expects to see code. Make it trivially easy to try: no signup if possible, and a free tier or demo.
-
-## Voice and tone
-
-Write in the first person ("I built", "I noticed"), with your backstory and technical honesty about challenges, trade-offs and limitations, in modest, direct, factual language. A corporate voice, hype, a hidden affiliation or fake enthusiasm from friends or employees fails.
-
-| Mistake | Consequence |
-| --- | --- |
-| Vote manipulation | Votes don't count; post penalized |
-| Hidden affiliation | Community flames you; lost trust |
-| Marketing/sales language | Ignored by audience |
-| Reposting same link | Flagged as duplicate |
+Link to GitHub, not a marketing page: it signals a working product, the README becomes your landing page, and HN expects to see code. Make it trivially easy to try: no signup if possible, and a free tier or demo.
 
 ## Complete draft format
 
@@ -101,9 +91,7 @@ I'd love feedback on {specific aspect}. What would make this useful for you?
 
 ## Engagement strategy
 
-Comments are a stronger ranking signal than upvotes.
-
-Respond to every comment, go deep into technical details, and share benchmarks and architecture diagrams. When criticized, find something to agree with first and stay factual: never get defensive or argue with critics. Never solicit upvotes or add promotional top-level comments.
+Comments are a stronger ranking signal than upvotes. Respond to every comment, go deep into technical details, and share benchmarks and architecture diagrams. When criticized, find something to agree with first and stay factual: never get defensive or argue with critics. Never solicit upvotes or add promotional top-level comments.
 
 Before posting, prepare:
 
@@ -115,11 +103,7 @@ Before posting, prepare:
 
 ## Timing
 
-| Time | Rationale |
-| --- | --- |
-| Sunday 11am-12pm | Highest average points |
-| 12:00 UTC | Catches EU midday + early NA readers |
-| 9 AM - 12 PM Pacific | Peak user activity |
+Post on Sunday 11am-12pm (highest average points), at 12:00 UTC (catches EU midday and early NA readers) or 9 AM - 12 PM Pacific (peak user activity).
 
 ## HN post frontmatter
 

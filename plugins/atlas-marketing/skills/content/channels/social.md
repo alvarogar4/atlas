@@ -25,12 +25,9 @@ One piece of pillar content, such as a blog post, becomes at low effort 5-10 Lin
 
 ## CTA best practices
 
-| Element | Best practice |
-| --- | --- |
-| Copy | Action verb + benefit: "Get my free checklist" |
-| Placement | Above fold + end of page (don't make them scroll both ways) |
-| Quantity | One primary CTA per post |
-| Personalization | "Start your trial" > "Start a trial" |
+- **Copy**: action verb + benefit ("Get my free checklist"), personalized ("Start your trial" > "Start a trial").
+- **Placement**: above the fold and at the end of the page (don't make them scroll both ways).
+- **Quantity**: one primary CTA per post.
 
 Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email gets 371% more clicks, and "Get Started" beats "Book a Demo" by 111.55%.
 

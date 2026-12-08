@@ -16,7 +16,7 @@ P.S.: Optional reinforcement
 
 Visible characters: 60 on desktop, 30-40 on mobile. Optimal: 30-50 characters.
 
-Formulas that work: question ("What's holding your business back?"), number + benefit ("3 ways to double your conversion rate"), how-to ("How I grew to 10K subscribers in 90 days"), curiosity gap ("The mistake everyone makes (and how to fix it)"), urgency ("Last chance: Offer ends tonight"), personalization ("[Name], your weekly growth tips"), story tease ("I almost quit yesterday..."), direct benefit ("Get more done in less time").
+Formulas that work: question, number + benefit ("3 ways to double your conversion rate"), how-to, curiosity gap ("The mistake everyone makes (and how to fix it)"), urgency, personalization ("[Name], your weekly growth tips"), story tease ("I almost quit yesterday..."), direct benefit.
 
 - **Increase opens**: "Free" (+10%), numbers (+57%), personalized names (+29%), "You/Your".
 - **Decrease opens**: "Newsletter" (-18.7%), all caps, excessive punctuation, spam triggers.
@@ -37,19 +37,14 @@ Formulas that work: question ("What's holding your business back?"), number + be
 
 ## Email structure (AIDA)
 
-```
-ATTENTION: Subject + First line hooks
-INTEREST: Why should they care?
-DESIRE: Paint the benefit/outcome
-ACTION: Clear CTA
-```
+Attention (the subject and the first line hook), interest (why should they care?), desire (paint the benefit or outcome), action (a clear CTA).
 
-Open with a direct statement ("I have something important to share..."), a question, a story, a personalized line ("I noticed you downloaded our guide...") or a benefit. Never start with "I hope this email finds you well", "Just checking in", "It's been a while since..." or a generic greeting.
+Open with a direct statement, a question, a story, a personalized line ("I noticed you downloaded our guide...") or a benefit. Never start with "I hope this email finds you well", "Just checking in", "It's been a while since..." or a generic greeting.
 
 ## CTA best practices
 
 - One primary action per email: the primary CTA above the fold, repeated at the end.
-- Button copy names the action and its benefit: "Get my free checklist" not "Click here", "Start my trial" not "Submit", "See how it works" not "Learn more", "Download the playbook" not "Download".
+- Button copy names the action and its benefit: "Get my free checklist" not "Click here", "Start my trial" not "Submit".
 - Data: a single CTA gets 371% more clicks, personalized CTAs convert 202% better, and "Get Started" beats "Book a Demo" by 111%.
 
 ## The P.S. line

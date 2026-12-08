@@ -1,6 +1,6 @@
 # Writing rules
 
-Read this before you write or edit any content, in the pipeline or outside it: a full draft from `workflows/write.md`, a rewrite of a paragraph or a section in an existing draft, any edit the user asks for. The rules apply to every channel. The channel's file in `channels/` adds its own on top, and the project's brand voice wins over both.
+Read this before you write or edit any content, in the pipeline or outside it: a full draft from `workflows/write.md`, a rewrite of a paragraph or a section, any edit the user asks for. The rules apply to every channel. The channel's file in `channels/` adds its own on top, and the project's brand voice wins over both.
 
 ## Hook techniques
 
@@ -48,26 +48,23 @@ A technical piece is easy to follow for an ordinary software engineer and still 
 
 ## Trademark and attribution
 
-Every third-party product, technology or brand name is potentially trademarked:
-
-- Check the product's official website for its trademark usage guidelines (frequency, symbol type, placement), and follow them for how and when to use ® or ™.
-- The project's `context.md` may have rules for known products; check there too, but do not rely on it as the only source.
+Every third-party product, technology or brand name is potentially trademarked. Check the product's official website for its trademark usage guidelines (frequency, symbol type, placement), and follow them for how and when to use ® or ™. The project's `context.md` may have rules for known products: check there too, but do not rely on it as the only source.
 
 ## Pre-write quality checks
 
 - [ ] Hook grabs attention in the first line
-- [ ] Single primary CTA is clear
+- [ ] One clear primary CTA
 - [ ] Tone matches the channel and brand voice
-- [ ] No filler or padding content
-- [ ] Reads naturally (read-aloud test passed)
-- [ ] Frontmatter is complete with all required fields
-- [ ] Third-party product names use the correct trademark symbols (if you are not sure, check the product's official website)
+- [ ] No filler or padding
+- [ ] Passes the read-aloud test
+- [ ] Frontmatter has every required field
+- [ ] Third-party product names carry the correct trademark symbols (not sure → check the product's official website)
 
 ## Humanization (required)
 
-Whenever you write or edit marketing content, load the `atlas-writing:humanizer` skill before writing or presenting any text to the user. This includes full drafts, rewrites of paragraphs or sections in existing drafts, and any content edit the user requests.
+Whenever you write or edit marketing content, load the `atlas-writing:humanizer` skill before writing or presenting any text to the user.
 
-Read all four of its reference files (`reference/phrases.md`, `reference/structures.md`, `reference/style.md`, `reference/examples.md`) before the first word. For content in Spanish or German, also read its locale file (`reference/locales/es-ES.md` or `reference/locales/de-DE.md`) when the humanizer has one. Do not load them selectively: you cannot know you need a pattern you have not read. Apply the 43 patterns as generation-time constraints, not post-processing, including their variant forms: if a sentence would trigger a pattern, rewrite it before moving on. Ask the humanizer for its **Lint for a caller** report on the saved text before showing it. Never show the user AI-patterned text and ask them to humanize it separately. The humanizer pass is automatic and non-negotiable. If the humanizer skill is not available, stop and tell the user to install `atlas-writing`: content written without it is not ready to show.
+Read all four of its reference files (`reference/phrases.md`, `reference/structures.md`, `reference/style.md`, `reference/examples.md`) before the first word. For content in Spanish or German, also read its locale file (`reference/locales/es-ES.md` or `reference/locales/de-DE.md`) when the humanizer has one. Do not load them selectively: you cannot know you need a pattern you have not read. Apply the 43 patterns as generation-time constraints, not post-processing, including their variant forms: every sentence satisfies them as it is written, and one that would trigger a pattern is rewritten before you move on, never "fixed later". Ask the humanizer for its **Lint for a caller** report on the saved text before showing it. Never show the user AI-patterned text and ask them to humanize it separately: the humanizer pass is automatic and non-negotiable. If the humanizer skill is not available, stop and tell the user to install `atlas-writing`: content written without it is not ready to show.
 
 ## Visual assets
 
