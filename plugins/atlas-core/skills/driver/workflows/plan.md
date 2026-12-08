@@ -19,7 +19,7 @@
 ### 1. Get the day, the time and the hours
 Run `date` for the local time and time zone. The **planned day** is today, or tomorrow when the user plans it the evening before; every step below uses that day (its due items, the day before it, its calendar, its ISO week), and the current time, rounded up to the next quarter hour, only as the earliest start for a block. Every time you show or write is local, with its UTC offset when a tool stores it.
 
-Find the user's **active hours** for the planned day: when they start, when they stop, and anything fixed in between. Their rules may already give them. The plan fits those hours, not a full waking day. If neither the request nor the rules give them, they are the first question of step 3, and no schedule is proposed before they are answered.
+Find the user's **active hours** for the planned day: when they start, when they stop, and the fixed breaks in between. They are given only when the user states them in this request, or when their rules state a fixed start and end for every day. A cutoff, such as the latest time a block may end, is a limit on the plan, not the active hours. Never work the hours out from a cutoff, the calendar or an earlier day. When they are not given, ask for them in every planning session: they are the first question of step 3, and no schedule is proposed before they are answered. The plan fits those hours, not a full waking day.
 
 ### 2. Gather what is open
 Read on your own, read-only, every source you can reach:
@@ -41,15 +41,15 @@ Merge everything into one list of open items, without duplicates across sources.
 Then send one message. Its questions come together, numbered, even where the skill otherwise asks one question at a time:
 
 - **The brief**: fixed points of the day (meetings, meals, blocks already placed), each item due on the planned day or earlier with your proposal for it (a block, a new date, or drop), what came in by mail and chat, the alerts by source with the unresolved urgent ones first, the flags, and the sources you checked or could not reach.
-- **Questions**, short and numbered, only what the sources can't answer: the active hours if you don't have them, commitments that are not in the calendar, the top priority if it is not obvious, estimates for unclear items, and what came in through any source you could not reach.
-- **A proposed shape of the day**, only once the active hours are known: which items get the deep work blocks and roughly when.
+- **Questions**, short and numbered, only what the sources can't answer. When step 1 found the active hours not given, question 1 asks for them: start, end and fixed breaks. Then commitments that are not in the calendar, the top priority if it is not obvious, estimates for unclear items, and what came in through any source you could not reach.
+- **A proposed shape of the day**, only when step 1 found the active hours given: which items get the deep work blocks and roughly when.
 
 **Stop and wait** for the answer. Write nothing yet.
 
 ### 4. Build the schedule
 Without rules from the user, these defaults:
 
-- **Fill the active hours.** Plan the whole span instead of leaving idle buffer, and mark the one block that moves first if something urgent comes in: if it comes, that block moves; if it doesn't, the day runs as planned. Leave a gap open only when the user asks for one.
+- **Fill the active hours.** Plan the whole span instead of leaving idle buffer, and mark the one block that moves first if something urgent comes in: if it comes, that block moves; if it doesn't, the day runs as planned. Leave a gap open only when the user asks for one. Time outside the active hours is free time: plan nothing there. A slot the user clears when replanning stays free unless they ask to fill it.
 - **Deep work**: one or two blocks of 60 to 120 minutes for the most important, judgment-heavy items, in the user's best focus hours (the morning, unless they say otherwise). No meetings, mail or chat inside a block. If background work (agent runs, long jobs) helps, plan its start right before the block, so it runs while the user thinks.
 - **Light work in pomodoros**: 25 minutes of work and a 5-minute break count as one pomodoro, a 30-minute unit, with a longer break after four. Batch light work by context: one round for replies, one for small fixes, one for admin. Use the user's own unit if they have one.
 - **Fixed points stay fixed.** Meetings, meals and personal routines are calendar events, not tasks, and nothing is planned over them. Blocks the user placed, or keeps as fixed every day, stay where they are: when the day is too full, trim or move the blocks with no deadline first.
