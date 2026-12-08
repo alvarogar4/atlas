@@ -17,35 +17,23 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## What to read
 
-| What the user wants | Read |
-| --- | --- |
-| Define or edit the brand voice | `foundations/brand-voice.md` (template: `templates/brand-voice.md`) |
-| Define or edit the visual identity | `foundations/visual-identity.md` (template: `templates/visual-identity.md`) |
-| Create, list, edit or delete an audience persona | `entities/audience.md` (template: `templates/audience.md`) |
-| Themes, the calendar, post ideas | the `editorial` skill |
-| Write or review a piece of content | the `content` and `content-review` skills |
-
-## Setup
-
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
-
-## Where files go
-
-| File | Path |
-| --- | --- |
-| Brand voice | `{PROJECT_PATH}/marketing/brand-voice.md` |
-| Visual identity | `{PROJECT_PATH}/marketing/visual-identity.md` |
-| Audience personas | `{PROJECT_PATH}/marketing/audiences/{slug}.md`, one file per persona |
+| What the user wants | Read | Its file |
+| --- | --- | --- |
+| Define or edit the brand voice | `foundations/brand-voice.md` | `{PROJECT_PATH}/marketing/brand-voice.md` |
+| Define or edit the visual identity | `foundations/visual-identity.md` | `{PROJECT_PATH}/marketing/visual-identity.md` |
+| Create, list, edit or delete an audience persona | `entities/audience.md` | `{PROJECT_PATH}/marketing/audiences/{slug}.md`, one file per persona |
+| Themes, the calendar, post ideas | the `editorial` skill | |
+| Write or review a piece of content | the `content` and `content-review` skills | |
 
 To view one, read its file. The layout of the marketing folder, the frontmatter and the `related` rules are in `../content/reference/layout.md`.
 
-## The project wins
+## Setup
 
-A project's `brand-voice.md`, `visual-identity.md`, `context.md` and `strategy/strategy.md` define the real voice, rules and constraints. They win over any default in this plugin, such as a channel template, a CTA pattern or a formatting rule. Load them before any work. If a default here contradicts one of them, follow the project's file.
+Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md` and `{PROJECT_PATH}/marketing/visual-identity.md`. Load them before any work: they win over every default in this plugin (channel templates, CTA patterns, formatting rules). In this skill's files, `{PROJECT_PATH}` is the resolved project root and `{PROJECT}` its name: values you write in, not shell variables.
 
 ## Works with
 
-**Project and brain.** `atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md`, or to search the notes. If it is not, there is no brain (see **Brain** above): work in the current folder with the layout in `../content/reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+`atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md` or to search the notes. If it is not, there is no brain (**Brain** above): work in the current folder with the layout in `../content/reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
 ## Outside Claude Code
 
