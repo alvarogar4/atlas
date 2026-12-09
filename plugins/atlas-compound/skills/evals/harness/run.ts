@@ -917,7 +917,7 @@ function planRun(run: Dict, out: string | null): void {
   run.codexText = isFile(join(run.codexSource, "config.toml")) ? readFileSync(join(run.codexSource, "config.toml"), "utf8") : "";
   const deps: string[] = run.spec.dependencies;
   if (deps.includes(run.plugin)) throw new Error(`\`dependencies\` names the plugin under test, ${run.plugin}`);
-  if (deps.length && run.agents.includes("claude") && !pluginDirs) throw new Error("Claude Code gets the dependencies from atlas-agents 1.2.0 or later: update atlas-agents");
+  if (deps.length && run.agents.includes("claude") && !pluginDirs) throw new Error("Claude Code gets the dependencies from atlas-agents 1.1.2 or later: update atlas-agents");
   if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: add their repository to ATLAS_COMPOUND_REPO or pass --repo`);
   // The installed copies of a dependency are off too: every arm gets the run's own copy and no other.
   run.off = vs.disabledIds(run.plugin, run.codexText, [...run.alsoDisable, ...deps.flatMap((dep) => vs.disabledIds(dep, run.codexText))]);

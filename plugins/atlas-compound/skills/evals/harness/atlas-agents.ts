@@ -28,7 +28,7 @@ export async function loadRuntime(harness: string) {
 }
 
 const { runner, streams, backends } = await loadRuntime(import.meta.dir);
-// atlas-agents before 1.2.0 takes one plugin folder: a run with dependencies needs a later one for Claude Code.
+// atlas-agents before 1.1.2 takes one plugin folder: a run with dependencies needs a later one for Claude Code.
 export const pluginDirs = backends.AGENTS.claude.command({ mode: "full", prompt: "", pluginDir: ["/a", "/b"] }).args.includes("/b");
 export const { piece, recordLines, SHELL, shellWords, unwrap } = streams;
 export const { start, job, file, stop } = runner;
