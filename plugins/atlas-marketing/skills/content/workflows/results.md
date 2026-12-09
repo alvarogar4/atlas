@@ -4,7 +4,7 @@ Records how a published piece performed and what it taught, so the next piece st
 
 ### 1. Read what was published
 
-Take the topic and the channel from the conversation and find the folder (SKILL.md → Content folder discovery; several match → ask which one; none → "Content folder not found."). Read `{DRAFT_PATH}`, the channel's draft as Content folder discovery gives it.
+Take the topic and the channel from the conversation and find the folder (SKILL.md → Content folder discovery; none → "Content folder not found."). Read `{DRAFT_PATH}`, the channel's draft as Content folder discovery gives it.
 
 ### 2. Gather metrics and learnings
 
@@ -105,7 +105,7 @@ Should this content be:
 
 ### 3. Save
 
-Save `${CONTENT_FOLDER}/5_results-${channel}.md` in the format below, comparing the metrics that `reference/metrics.md` has benchmarks for. In `related` (`reference/layout.md`), list its siblings in the folder, the calendar entry, the post idea's file and the theme and audience files it references.
+Save `${CONTENT_FOLDER}/5_results-${channel}.md` in the format below, comparing the metrics that `reference/metrics.md` has benchmarks for. Fill `related` as `reference/layout.md` says.
 
 - **Post idea**: when the piece came from a post idea (`{date}#{n}` and its file, cited in the calendar or `0_context.md`), set that row's status in the cited file in `marketing/ideas/` to `Published: {content folder}` (`../editorial/entities/ideas.md`). When the citation names no file and more than one idea file of that date has row `#{n}`, ask which one.
 - **Series**: when the piece belongs to a named series, add the series line at the end of the results file and update the previous entry's `next` link (`reference/layout.md` → Series navigation).

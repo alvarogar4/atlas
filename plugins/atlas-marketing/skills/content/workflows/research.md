@@ -4,7 +4,7 @@ Researches the topic once for every channel, inside the angle and constraints of
 
 ### 1. Check the context
 
-Find the topic's folder (SKILL.md → Content folder discovery; several match → ask which one). With no folder or no `0_context.md`: "Context hasn't been defined yet for this topic. Let's start there to align on angle, constraints, and framing." Then run `workflows/context.md`.
+Find the topic's folder (SKILL.md → Content folder discovery). With no folder or no `0_context.md`: "Context hasn't been defined yet for this topic. Let's start there to align on angle, constraints, and framing." Then run `workflows/context.md`.
 
 Read `0_context.md`. Research serves its angle: pursue only sources that serve it, skip directions its constraints rule out, and weigh findings by its framing decisions.
 
@@ -93,7 +93,7 @@ Proceed with this angle? (y/n/adjust)
 
 ### 7. Save
 
-Only after the user confirms the angle, having seen the findings, save `${CONTENT_FOLDER}/1_research.md`. In `related` (`reference/layout.md`), list its siblings in the folder, the calendar entry and the theme and audience files it references. Then reply:
+Only after the user confirms the angle, having seen the findings, save `${CONTENT_FOLDER}/1_research.md`. Fill `related` as `reference/layout.md` says. Then reply:
 
 ```
 Research saved: ${CONTENT_FOLDER}/1_research.md

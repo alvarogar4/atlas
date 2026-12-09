@@ -13,8 +13,8 @@ A calendar plans a few weeks of publishing under one phase objective. Each entry
 
 The template is `templates/calendar.md`. A calendar needs its period, a phase objective, 2 or 3 measurable success criteria and its entries (week, date, title, type, theme, angle, data verdict, objective, references).
 
-- **Angle**: the opinion the entry shares or the question it answers, in a sentence or two. An idea or a piece of data with no angle stays on the bench, never on a date.
-- **Data verdict**: whether the data at hand answers the angle: enough; partly, naming what is missing; or it doesn't fit. It names the evidence it rests on.
+- **Angle**: the opinion the entry shares or the question it answers, in a sentence or two (`workflows/plan-calendar.md` step 3).
+- **Data verdict**: whether the data at hand answers the angle: enough; partly, naming what is missing (a benchmark, a query, a source) and its effort; or it doesn't fit. It names the evidence it rests on (a results file, an idea row, a source).
 - **References**: the files to load when working on the entry, as paths from the project root, comma-separated: `competitors/{name}.md` when the post positions against a competitor, `marketing/audiences/{name}.md` for the reader it targets. Empty when the defaults are enough. The strategy is read at planning time, never listed here.
 
 ## Operations

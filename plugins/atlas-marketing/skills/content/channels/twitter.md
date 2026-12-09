@@ -8,7 +8,7 @@ The rules for an X post or thread: the limits, the first tweet, the thread struc
 | --- | --- |
 | Tweet | 280 characters |
 | Thread | Unlimited tweets |
-| Optimal thread | 7-12 tweets |
+| Optimal thread | 5-15 tweets |
 | Image alt text | 1,000 characters |
 
 ## The first tweet rule
@@ -86,7 +86,7 @@ first_tweet_preview: "{first tweet content}"
 - [ ] Thread flows logically
 - [ ] Numbers/bullets for scanability
 - [ ] Specific examples, not generic advice
-- [ ] Closes on a CTA, a genuine question or a takeaway that stands alone, per brand voice
+- [ ] Clear CTA at the end
 - [ ] Thread is 7-12 tweets (or justified if longer)
 - [ ] No filler tweets
 

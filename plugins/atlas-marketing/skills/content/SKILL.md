@@ -60,7 +60,7 @@ context (0_context.md) → research (1_research.md) → plan (2_plan.md) → wri
 
 - `0_context.md`, `1_research.md`, `2_plan.md`: context, research, plan done.
 - `3_draft-{channel}.md`, or a draft path `2_plan.md` records for the channel under `drafts:`: a draft for that channel.
-- `4_review-{channel}.md`: reviewed, with the status of its `## Review Status:` line only while the draft path and SHA-256 recorded under that line still match the current draft; otherwise changed since review (`workflows/status.md`). Only a PASS that matches is ready to publish.
+- `4_review-{channel}.md`: reviewed, with its saved status only while the recorded draft path and SHA-256 match the current draft, otherwise changed since review (`workflows/status.md` step 3). Only a PASS that matches is ready to publish.
 - `5_results-{channel}.md`: results recorded.
 
 ## Content folder discovery

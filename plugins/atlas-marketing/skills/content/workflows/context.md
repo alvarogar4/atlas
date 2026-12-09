@@ -75,7 +75,7 @@ Does this capture everything? Anything to add or change?
 
 ### 6. Save
 
-Only after the user confirms the summary they saw, save `${CONTENT_FOLDER}/0_context.md` with `status: approved`, in the format below. In `related` (`reference/layout.md`), list the calendar entry, if there is one, and the theme and audience files it references. Then reply:
+Only after the user confirms the summary they saw, save `${CONTENT_FOLDER}/0_context.md` with `status: approved`, in the format below. Fill `related` as `reference/layout.md` says. Then reply:
 
 ```
 Context saved: ${CONTENT_FOLDER}/0_context.md

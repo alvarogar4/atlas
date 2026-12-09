@@ -4,7 +4,7 @@ Writes one channel's draft from the approved brief, with the channel's rules, th
 
 ### 1. Check the brief
 
-Take the topic and the channel from the conversation (SKILL.md for an invalid channel). Find the topic's folder as SKILL.md → Content folder discovery says: read `STRUCTURE.md` first, then run its `find` on `{CONTENT_DIR}`, never on the whole brain or other projects; several match → ask which one. No `2_plan.md`: "The content brief isn't ready yet. Want to create one?"
+Take the topic and the channel from the conversation (SKILL.md for an invalid channel). Find the topic's folder as SKILL.md → Content folder discovery says: read `STRUCTURE.md` first, then run its `find` on `{CONTENT_DIR}`, never on the whole brain or other projects. No `2_plan.md`: "The content brief isn't ready yet. Want to create one?"
 
 ### 2. Read the rules before the first word
 
@@ -33,7 +33,7 @@ Read the **Image requirements** of `channels/{channel}.md`: how many images, wha
 
 ### 6. Present
 
-In `related` (`reference/layout.md`), list the draft's siblings in the folder, the calendar entry and the theme and audience files it references. Show the article in the chat too, then:
+Fill `related` as `reference/layout.md` says. Show the article in the chat too, then:
 
 ```
 Draft saved: {DRAFT_PATH}

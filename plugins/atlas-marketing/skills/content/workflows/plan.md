@@ -4,7 +4,7 @@ Turns the research into one content brief, with an outline for each target chann
 
 ### 1. Check the earlier steps
 
-Find the topic's folder (SKILL.md → Content folder discovery; several match → ask which one). None: "I don't see a content folder for this topic. Want to start with context?" No `0_context.md`: "Context hasn't been defined yet for this topic. Let's start there to align on angle and constraints." No `1_research.md`: "Research hasn't been done yet for this topic. Want to start there?"
+Find the topic's folder (SKILL.md → Content folder discovery). None: "I don't see a content folder for this topic. Want to start with context?" No `0_context.md`: "Context hasn't been defined yet for this topic. Let's start there to align on angle and constraints." No `1_research.md`: "Research hasn't been done yet for this topic. Want to start there?"
 
 Read `0_context.md` and `1_research.md`. The brief serves the context's angle, constraints, tone and framing: propose no outline that conflicts with them.
 
@@ -56,7 +56,7 @@ For a head-to-head, an "alternatives to X" query or a tool choice, propose a com
 
 ```
 - Thread hook (first tweet - must stand alone)
-- Thread structure (7-12 tweets)
+- Thread structure (5-15 tweets)
 - Key points per tweet
 - Media requirements (images, videos)
 - Final tweet CTA
@@ -92,7 +92,7 @@ Does this structure work? Any sections to add/remove/adjust?
 
 ### 5. Save
 
-Only after the user approves the brief they saw, save `${CONTENT_FOLDER}/2_plan.md` with `status: approved`, in the format below. In `related` (`reference/layout.md`), list its siblings in the folder, the calendar entry and the theme and audience files it references. Then reply:
+Only after the user approves the brief they saw, save `${CONTENT_FOLDER}/2_plan.md` with `status: approved`, in the format below. Fill `related` as `reference/layout.md` says. Then reply:
 
 ```
 Content brief approved and saved: ${CONTENT_FOLDER}/2_plan.md

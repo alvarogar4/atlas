@@ -32,9 +32,7 @@ Run **Brain** and **Project** above (`workflows/review.md` adds one step between
 ## Rules
 
 - No draft is published without this review. It ends in one of three statuses: BLOCKED must be fixed before publishing, NEEDS REVISION should be fixed and the user can override it, PASS is ready to publish.
-- PASS covers one file as saved, by its SHA-256: the final lint and an independent reviewer (the `content_reviewer` agent, or a fresh subagent given its file) read that exact content, and nothing was left unchecked. A check that could not run makes the review NEEDS REVISION at best, and a lint that could not run makes it BLOCKED, saved to the review file so an older PASS never stays there.
-- A blocking lint hit always blocks, even an em dash the humanizer's locale file allows and the user kept: the review file names it, so the user can publish knowingly.
-- The humanizer runs twice, while the draft is written and again here. The linter finds the mechanical patterns, and the reviewer needs the humanizer's reference folder for the rest.
+- Only an independent reviewer, the `content_reviewer` agent or a fresh subagent given its file, can give PASS, and a PASS covers one file as saved, by its SHA-256. The conditions for each status are in `workflows/review.md` step 8.
 
 ## Agent
 

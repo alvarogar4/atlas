@@ -21,9 +21,9 @@ One project named counts as the request naming it (rule 1 of **Project**). Two t
 2. **Resolve the draft, once.** Every later step uses this one absolute `{DRAFT_PATH}`: the read, the lint, the reviewer's input, the edits and the report.
 
    - The user named or attached a file: that file is `{DRAFT_PATH}`; don't look for another draft of the topic. Its content folder, `{CONTENT_FOLDER}` for the rest of the review, is the folder that holds it when it is a `3_draft-{channel}.md` inside a content folder; otherwise the folder of a `0_context.md` or `1_research.md` that its frontmatter `related` lists (wikilink paths start at the brain root, or at the current folder when there is no brain); or, when the review has a project, the content folder whose `2_plan.md` records this file under `drafts:` (`grep -rlF --include=2_plan.md -e "{DRAFT_PATH}" "{CONTENT_DIR}"`). Take the channel from that record, the draft's `channel` field or the request. When none of these finds a folder, follow **Standalone draft** below.
-   - Otherwise resolve `{CONTENT_DIR}`, `{CONTENT_FOLDER}` and `{DRAFT_PATH}` as `../content/SKILL.md` → Content folder discovery says: the path `2_plan.md` records for the channel under `drafts:`, otherwise `{CONTENT_FOLDER}/3_draft-{channel}.md`. Several folders match → ask which one.
+   - Otherwise resolve `{CONTENT_DIR}`, `{CONTENT_FOLDER}` and `{DRAFT_PATH}` as `../content/SKILL.md` → Content folder discovery says: the path `2_plan.md` records for the channel under `drafts:`, otherwise `{CONTENT_FOLDER}/3_draft-{channel}.md`.
 
-   Check that it exists (`test -f "{DRAFT_PATH}"`); if not: "I don't see a draft for this channel yet. Want to write it?" `{REVIEW_PATH}` is `{CONTENT_FOLDER}/4_review-{channel}.md` whenever the draft has a content folder, wherever the draft sits, and `{name}-review.md` next to a standalone draft.
+   Check that it exists (`test -f "{DRAFT_PATH}"`); if not: "I don't see a draft for this channel yet. Want to write it?" `{REVIEW_PATH}` is `{CONTENT_FOLDER}/4_review-{channel}.md` whenever the draft has a content folder, wherever the draft sits, and `{name}-review.md` next to a standalone draft, `{name}` being the draft's file name without its extension.
 
 3. **Read** `0_context.md`, the draft and `1_research.md`. The review checks that the draft respects the context's angle, constraints and framing.
 
@@ -37,8 +37,8 @@ One project named counts as the request naming it (rule 1 of **Project**). Two t
 
 5. **Start the reviewer on a copy.** Each run reads a copy of the draft that nobody edits, so its verdict covers exactly the bytes it read.
 
-   - Before the first run, make a folder for the copies with `mktemp -d` and keep the path it prints as `{COPY_DIR}`. It is scratch space, not a project file: the write check of **Project** does not apply to it. If the command fails or prints no absolute path, the review is BLOCKED with the reason "the draft could not be copied" (step 8). If the folder is inside the brain, the project root or the draft's folder, delete it: the review is BLOCKED with the reason "no temporary folder outside the content" (step 8).
-   - Right before each run, copy the draft there under a new name, `cp "{DRAFT_PATH}" "{COPY_DIR}/{n}-{the draft's file name}"`, with `{n}` counting the copies from 1, and take the copy's SHA-256 (the command of step 8, on the copy). That copy is `{DRAFT_COPY}`, and its hash is the hash of the copy that run read. If the copy or its hash fails, the review is BLOCKED with the reason "the draft could not be copied" (step 8); never hand the reviewer `{DRAFT_PATH}` itself. A run that step 7 starts reads the copy step 7 hands it instead.
+   - Before the first run, make a folder for the copies with `mktemp -d` and keep the path it prints as `{COPY_DIR}`. It is scratch space, not a project file: the write check of **Project** does not apply to it. If the folder is inside the brain, the project root or the draft's folder, delete it: the review is BLOCKED with the reason "no temporary folder outside the content" (step 8).
+   - Right before each run, copy the draft there under a new name, `cp "{DRAFT_PATH}" "{COPY_DIR}/{n}-{the draft's file name}"`, with `{n}` counting the copies from 1, and take the copy's SHA-256 (the command of step 8, on the copy). That copy is `{DRAFT_COPY}`, and its hash is the hash of the copy that run read. If `mktemp -d` fails or prints no absolute path, or the copy or its hash fails, the review is BLOCKED with the reason "the draft could not be copied" (step 8); never hand the reviewer `{DRAFT_PATH}` itself. A run that step 7 starts reads the copy step 7 hands it instead.
    - List the local files `{DRAFT_COPY}` links to (Markdown or HTML links: images and other files), each resolved against the folder of `{DRAFT_PATH}` to an absolute path, marking the ones that don't exist as missing. The reviewer reads only what it is handed and what is under the project root.
 
 ```
@@ -136,9 +136,7 @@ After publishing, I can help track performance results.
 A draft is standalone when step 2 finds no content folder for it: a file the user wrote elsewhere, an export with no link back to its content folder, a page in another repository. The process above applies, with these differences:
 
 - Take the channel from the user or the draft's frontmatter; when neither says, ask once.
-- Review the file you were given, never a pipeline draft of the same topic in its place.
 - Context and research are optional: with no content folder, skip their reads in step 3 and pass `Context:` and `Research:` as 'none' in step 5.
-- `{REVIEW_PATH}` is `{name}-review.md` next to the draft, `{name}` being the draft's file name without its extension.
 - When that folder is outside the project, say where the review will be saved and ask once before writing it (the write check of **Project**). The draft itself is the path the user gave, so the fixes go into it without another question.
 - The corrections log goes into that review file, as for any draft.
 
