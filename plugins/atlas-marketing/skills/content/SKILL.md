@@ -51,7 +51,7 @@ context (0_context.md) → research (1_research.md) → plan (2_plan.md) → wri
 ```
 
 - Steps run in that order. A request to write, research or plan a piece with no `0_context.md` starts at context. A request to review hands over to `content-review`; with no draft, say so and offer to write it. A missing step: name it and offer to start it.
-- `0_context.md` is the single source of truth for the angle, constraints, tone, narrative structure and framing. Every later step reads it and checks against it.
+- `0_context.md` is the single source of truth for the angle, constraints, tone, narrative structure and framing. It is made with the user before any research, and every later step reads it and checks against it.
 - Themes say what to write about, calendars when and why, the brand voice how. Every piece reads all three and never copies them.
 
 **State.** Before any step, find the piece's folder (Content folder discovery below) and tell the user what exists, and ask where they want to continue:
