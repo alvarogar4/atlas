@@ -1,37 +1,14 @@
-# Channel: Social media (generic)
+# Social media writing guidelines
 
-Use this guide for social platforms the specific channel files (blog, linkedin, twitter, email, hackernews) do not cover: Facebook, Instagram, Reddit, Product Hunt and others.
+The rules for any social platform without its own channel file: Facebook, Instagram, Reddit, Product Hunt and others. Fit the length to the platform (shorter is usually better), invite discussion, and give one primary CTA, an action verb plus a benefit ("Get my free checklist").
 
-## Copywriting frameworks
-
-- **PAS**: Problem (state the pain), Agitation (make it feel urgent), Solution (present your answer).
-- **AIDA**: Attention (hook), Interest (why care), Desire (paint success), Action (clear CTA).
-- **BAB**: Before (current state), After (desired state), Bridge (how you get there).
-- **4Ps**: Promise (what you'll deliver), Picture (visualize the result), Proof (evidence it works), Push (CTA with urgency).
-
-## General social
-
-- Engagement-focused: ask questions, invite discussion, respond to comments quickly
-- Visual content outperforms text-only
-- Post when your audience is active
-
-## Content repurposing
-
-One piece of pillar content, such as a blog post, becomes at low effort 5-10 LinkedIn posts, a Twitter thread or an email newsletter, and at medium effort an infographic, a video script, a podcast episode or a slide deck.
-
-## CTA best practices
-
-- **Copy**: action verb + benefit ("Get my free checklist"), personalized ("Start your trial" > "Start a trial").
-- **Placement**: above the fold and at the end of the page (don't make them scroll both ways).
-- **Quantity**: one clear CTA per post, not several.
-
-Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email gets 371% more clicks, and "Get Started" beats "Book a Demo" by 111.55%.
+Copywriting frameworks: PAS (problem, agitation, solution), AIDA (attention, interest, desire, action), BAB (before, after, bridge) and 4Ps (promise, picture, proof, push).
 
 ## Quality checklist
 
 - [ ] Clear, benefit-focused headline/hook
 - [ ] One main message/CTA
-- [ ] Appropriate length for the platform (shorter is usually better)
+- [ ] Appropriate length for platform
 - [ ] Proofread for errors
 - [ ] Mobile-friendly
 - [ ] On brand voice and tone
@@ -41,7 +18,7 @@ Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email ge
 
 ## Image requirements
 
-It depends on the channel. Evaluate individually if not specific folder exists.
+Depends on the platform: judge each one.
 
 ## Social post frontmatter
 

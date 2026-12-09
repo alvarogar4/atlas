@@ -1,45 +1,54 @@
 # Hacker News Show HN writing guidelines
 
-The HN audience strongly favors open-source, privacy-first projects presented by creators who "talk to HN as fellow builders and engineers."
+The rules for a Show HN post: the title, the first comment, the link, the voice, the engagement and the quality checklist. HN favors open-source, privacy-first projects whose creators talk as fellow builders.
 
 ## No marketing language
 
-Marketing or sales language gets a post ignored on HN: modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer, in the first person ("I built", "I noticed"), with your backstory and technical honesty about challenges, trade-offs and limitations. A corporate voice, hype or fake enthusiasm from friends or employees fails, and a hidden affiliation gets you flamed and loses the community's trust.
+Marketing language loses HN at once. Write as a fellow developer: first person ("I built"), your backstory, modest and factual, honest about challenges, trade-offs and limitations. Never hide your affiliation or have friends or employees post fake enthusiasm.
 
-Vote manipulation gets the post penalized (the votes do not count), and reposting the same link gets it flagged as a duplicate.
-
-## Title format
+## Title
 
 ```
 Show HN: [Product Name] - [clear use-case description]
 ```
 
-- Start exactly with "Show HN: " (it places you on the less-competitive Show tab).
-- Follow with the product name, then a dash or comma.
-- Describe a specific use-case in active voice, in a tagline of 50 characters or less.
-- State if open-source: "Show HN: [Name] - Open-source alternative to X".
+| Rule | Details |
+| --- | --- |
+| Start exactly with | "Show HN: " (places you on the less-competitive Show tab) |
+| Follow with | Product name, then dash or comma |
+| Describe | Specific use-case in active voice |
+| Keep tagline | 50 characters or less |
+| State if open-source | "Show HN: [Name] - Open-source alternative to X" |
 
-Example: `Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse`
+No vague descriptions ("A new database tool"), superlatives ("fastest", "revolutionary"), passive voice or clickbait.
 
-Title mistakes: vague descriptions ("A new database tool"), superlatives ("fastest", "best", "revolutionary"), passive voice ("app that offers"), clickbait patterns.
+## First comment
 
-## First comment structure
+The author's first comment seeds the discussion. It has seven parts: who you are, what the tool does in one sentence, the pain you felt, why you built it, how it works and the key decisions, what is honestly different, and a request for feedback on something specific. It is 100-200 words, factual and technical, promotes nothing more, and ends with the GitHub line.
 
-The founding author's first comment seeds the discussion. It has seven parts, in this order:
+```
+Hey HN, I'm [name]. I've been working on [project] for [time period].
 
-1. Personal introduction: briefly who you are
-2. One-sentence definition: what the tool does
-3. Problem statement: the pain point you felt
-4. Your backstory: why you built this
-5. Technical approach: how it works, the key decisions and why
-6. What's different: honest differentiation
-7. Invitation for feedback: ask for specific input, then end with the GitHub link (`GitHub: [link]`)
+[One sentence: what it does]
 
-Keep it to 100-200 words, and do not use it for additional promotion. The **First Comment** part of the draft format below is its template.
+The problem: [Specific pain point you experienced]
 
-## Link strategy
+I built this because [personal motivation/backstory].
 
-Link to GitHub, not a marketing page: it signals a working product, the README becomes your landing page, and HN expects to see code. Make it trivially easy to try: no signup if possible, and a free tier or demo.
+Technically, it [brief architecture/approach]. Key decisions:
+- [Decision 1 and why]
+- [Decision 2 and why]
+
+What's different from [alternatives]: [honest differentiation]
+
+I'd love feedback on [specific aspect]. What would make this useful for you?
+
+GitHub: [link]
+```
+
+## Link
+
+Link to GitHub, not a marketing page: the README is the landing page, and HN expects code. Make it trivial to try: no signup if possible, a free tier or a demo.
 
 ## Complete draft format
 
@@ -75,8 +84,6 @@ I built this because {personal motivation}.
 
 I'd love feedback on {specific aspect}. What would make this useful for you?
 
-GitHub: {link}
-
 ---
 
 **Prepared responses for likely questions:**
@@ -86,15 +93,9 @@ GitHub: {link}
 - Q: {anticipated question 3}
 ```
 
-## Engagement strategy
+## Engagement
 
-Comments are a stronger ranking signal than upvotes. Respond to every comment, go deep into technical details, and share benchmarks and architecture diagrams. When criticized, find something to agree with first and stay factual instead of getting defensive or arguing. Do not solicit upvotes or add promotional top-level comments.
-
-Before posting, prepare answers for likely technical questions, responses to common criticisms, benchmarks or examples ready to share and architecture diagrams to paste, and block 2-3 hours to respond immediately.
-
-## Timing
-
-Post on Sunday 11am-12pm (highest average points), at 12:00 UTC (catches EU midday and early NA readers) or 9 AM - 12 PM Pacific (peak user activity).
+Comments rank a post more than upvotes. Before posting, prepare answers to likely technical questions and criticisms, benchmarks and architecture diagrams, and block 2-3 hours to answer. Answer every comment in technical depth; when criticized, agree with something first and stay factual. Never ask for upvotes (manipulated votes don't count and the post is penalized), argue with critics, add promotional top-level comments or repost the same link (flagged as a duplicate).
 
 ## HN post frontmatter
 
@@ -120,7 +121,8 @@ None. Hacker News is text-only.
 - [ ] Title starts with "Show HN: " exactly
 - [ ] Title tagline is under 50 characters
 - [ ] No superlatives or marketing language in title
-- [ ] First comment follows the 7-part structure in 100-200 words
+- [ ] First comment follows the 7-part structure
+- [ ] First comment is 100-200 words
 - [ ] Technical details included
 - [ ] Limitations/trade-offs honestly stated
 - [ ] Specific feedback question included

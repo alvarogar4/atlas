@@ -1,68 +1,68 @@
 # Twitter/X writing guidelines
 
+The rules for an X post or thread: the limits, the first tweet, the thread structure, the image, the close and the quality checklist.
+
 ## Character limits
 
-A tweet has 280 characters, image alt text 1,000. A thread can have unlimited tweets; the optimal thread has 5-15.
+| Element | Limit |
+| --- | --- |
+| Tweet | 280 characters |
+| Thread | Unlimited tweets |
+| Optimal thread | 7-12 tweets |
+| Image alt text | 1,000 characters |
 
 ## The first tweet rule
 
-The first tweet stands alone: it hooks the reader, makes sense without the thread and creates curiosity for it. Two formulas, each closing line after a blank line:
+The first tweet stands alone: it hooks at once and makes sense without the thread. Hook techniques are in `reference/writing.md` → Hooks.
 
-- A bold or contrarian statement or question, then "A thread:"
-- A numbered promise, then "Here's what I learned:"
+```
+[Bold/Contrarian statement or question]
 
-Hook techniques: those in `reference/writing.md` → Hook techniques, plus numbered list and promise ("I'll explain compound interest in 60 seconds:").
+A thread:
+```
+
+or
+
+```
+[Numbered promise]
+
+Here's what I learned:
+```
 
 ## Thread structure (7-12 tweets)
 
 ```
-Tweet 1: HOOK - the first tweet rule above
-Tweets 2-3: CONTEXT - set up the story or problem: why should they care?
-Tweets 4-N: VALUE - one point per tweet, numbered for scanability, with examples and specifics
-Tweet N-1: SUMMARY - key takeaway, tie it together
-Tweet N: CLOSE - strong closing thought, or a CTA adapted to brand voice
+Tweet 1: HOOK
+- Bold statement or promise
+- Must work standalone
+- "A thread:" or "Here's what I learned:"
+
+Tweet 2-3: CONTEXT
+- Set up the story/problem
+- Why should they care?
+
+Tweet 4-N: VALUE
+- One point per tweet
+- Numbered for scanability
+- Examples and specifics
+
+Tweet N-1: SUMMARY
+- Key takeaway, tie it together
+
+Tweet N: CLOSE
+- Strong closing thought, or
+- CTA adapted to brand voice
 ```
 
-Each tweet reads on its own, flows into the next and earns it. Number the points of a list: `[NUMBER]. [POINT]`, a blank line, then a brief explanation or example.
-
-Cut any tweet that adds no value instead of padding the thread to hit a number, and end before the reader is bored. A thread longer than 15 tweets needs exceptional value.
-
-## Single tweet formulas
-
-Each part goes on its own line, with a blank line between parts.
-
-- **The observation**: "I noticed something interesting about [topic]:", the observation with a specific detail, what it means.
-- **The tip**: "[Topic] tip that changed my life:", the tip, why it works.
-- **The contrarian**: "Unpopular opinion:", the contrarian take, "Here's why:".
-
-## Formatting tips
-
-Use line breaks for rhythm: one short statement per line, not a paragraph of chained sentences.
-
-Symbols: → for transitions and results, • for bullet lists, ↓ for "continue reading", 1/ for thread numbering.
-
-Avoid hashtags in threads (they look spammy on most personal brands), "Thread time!" as a hook, a tweet that only says "Let me explain:", and too many emojis.
+Each tweet has one main idea, reads on its own and earns the next. Cut every tweet that adds nothing.
 
 ## Image requirements
 
-At least 1 image per post for the first tweet in a thread. The typical approach is an AI-generated image with a schema overlay. Generate the image prompt and the schema as part of the draft and save them to `{CONTENT_FOLDER}/resources/`.
+A thread or a post gets 1 image, on the first tweet; a quote tweet gets none. The usual one is an AI-generated image with a schema overlaid on it: make the image prompt and the schema as part of the draft, in `${CONTENT_FOLDER}/resources/`. Use a 16:9 or 1:1 ratio, minimal text on the image, and alt text.
 
-| Content type | Image? | Why |
-| --- | --- | --- |
-| Thread hook | Optional | Can increase engagement |
-| Tutorial thread | Recommended | Screenshots help explain |
-| Data or stats | Recommended | Charts are more shareable |
-| Quote tweet | No | Focus on text |
+## How a thread ends
 
-Use 16:9 or 1:1 aspect ratios, keep text on images minimal, and add alt text for accessibility.
-
-## CTA strategies
-
-End the thread in the brand's voice (`brand-voice.md` gives the project's preferred CTA style):
-
-- **Action-oriented** (product): "Try it free at [link]"
-- **Engagement** (community): a genuine question about the content, not a generic one
-- **Strong close**: a takeaway that stands on its own, no CTA needed
+Follow `brand-voice.md`: an action CTA for a product ("Try it free at [link]"), a genuine question about the content for a community, or a takeaway that stands on its own with no CTA.
 
 ## Twitter post frontmatter
 
@@ -86,6 +86,10 @@ first_tweet_preview: "{first tweet content}"
 - [ ] Thread flows logically
 - [ ] Numbers/bullets for scanability
 - [ ] Specific examples, not generic advice
-- [ ] Clear CTA at the end
+- [ ] Closes on a CTA, a genuine question or a takeaway that stands alone, per brand voice
 - [ ] Thread is 7-12 tweets (or justified if longer)
 - [ ] No filler tweets
+
+## What to avoid
+
+A first tweet that needs the thread, tweets that only say "Let me explain:", too many emojis, padding to hit a number, vague advice, more than 15 tweets without exceptional value, "Thread time!" as a hook, hashtags in threads, and engagement questions that don't serve the content.

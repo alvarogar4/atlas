@@ -1,78 +1,63 @@
 # Content metrics
 
-Reference statistics for content planning. Cite the source when you use a figure. These are guidelines, not rules: test with your audience and iterate on your own data.
+Reference figures for planning a piece and judging its results. Cite the source when you use one, and trust the audience's own data over them. SEO rules for a blog post live in `channels/blog.md`.
 
 ## Blog post length
 
-- 2,000-2,500 words: sweet spot for SEO (Semrush)
-- 3,000+ words: 56% less traffic (HubSpot)
-- 1,500+ words: minimum for ranking (Backlinko)
+| Length | Recommendation | Source |
+| --- | --- | --- |
+| 2,000-2,500 words | Sweet spot for SEO | Semrush |
+| 3,000+ words | 56% less traffic | HubSpot |
+| 1,500+ words | Minimum for ranking | Backlinko |
 
-### Word count by content intent
+| Content Type | Target Length | When to use |
+| --- | --- | --- |
+| **Awareness** (TOFU) | 1,200-1,800 words | Educational, "what is X" content |
+| **Consideration** (MOFU) | 1,500-2,000 words | Comparisons, "how to choose" |
+| **Decision** (BOFU) | 2,000-3,000 words | Deep guides, "ultimate" content |
+| **Quick Answer** | 500-800 words | Simple queries, news updates |
+| **Pillar Pages** | 3,000-4,000+ words | Cornerstone content |
 
-- **Awareness** (TOFU), 1,200-1,800 words: educational, "what is X" content
-- **Consideration** (MOFU), 1,500-2,000 words: comparisons, "how to choose"
-- **Decision** (BOFU), 2,000-3,000 words: deep guides, "ultimate" content
-- **Quick answer**, 500-800 words: simple queries, news updates
-- **Pillar pages**, 3,000-4,000+ words: cornerstone content
-
-Cover the topic completely without padding: a 1,500-word post that answers everything is better than a 3,000-word post with fluff.
+Cover the topic completely without padding: a 1,500-word post that answers everything beats a 3,000-word post with fluff.
 
 ## Publishing frequency
 
-- 16+ posts/month: 3.5x more traffic (HubSpot)
-- 4+ posts/week: optimal for engagement (CoSchedule)
-- A consistent schedule: more important than volume (multiple studies)
+| Frequency | Impact | Source |
+| --- | --- | --- |
+| 16+ posts/month | 3.5x more traffic | HubSpot |
+| 4+ posts/week | Optimal for engagement | CoSchedule |
+| Consistent schedule | More important than volume | Multiple studies |
 
 ## Headlines
 
-- Length: 6-8 words optimal (CoSchedule)
-- Numbers: increase CTR by 36% (Content Marketing Institute)
-- Questions: 23% higher engagement (Backlinko)
-- Negative headlines: 60% higher CTR (Outbrain)
-- List-based headlines: 36% prefer them (Buffer)
-
-### The 4 u's of a headline
-
-- **Useful**: does it promise a clear benefit?
-- **Urgent**: is there a reason to read now?
-- **Unique**: what makes this different?
-- **Ultra-specific**: numbers, details, concrete promises?
-
-### Headline templates
-
-- "How to [Task] (Even If [Obstacle])"
-- "[Number] [Topic] Mistakes (And How to Fix Them)"
-- "Why [Common Belief] Is Wrong (And What to Do Instead)"
+| Element | Guideline | Source |
+| --- | --- | --- |
+| Length | 6-8 words optimal | CoSchedule |
+| Numbers | Increase CTR by 36% | Content Marketing Institute |
+| Questions | 23% higher engagement | Backlinko |
+| Negative headlines | 60% higher CTR | Outbrain |
+| List-based headlines | 36% prefer them | Buffer |
 
 ## Engagement benchmarks
 
-- Average time on page: 52 seconds (HubSpot)
-- Bounce rate: 41-55% average (Semrush)
-- Scroll depth: 50%+ is good (Crazy Egg)
-
-## SEO guidelines
-
-- Primary keyword: title, H1, URL, first 100 words (high impact)
-- Secondary keywords: H2s, body naturally (medium)
-- Meta description: 150-160 chars, include keyword (medium)
-- Internal links: 3-5 per 1000 words (medium)
-- External links: 2-3 authoritative sources (low to medium)
+| Metric | Benchmark | Source |
+| --- | --- | --- |
+| Average time on page | 52 seconds | HubSpot |
+| Bounce rate | 41-55% average | Semrush |
+| Scroll depth | 50%+ is good | Crazy Egg |
 
 ## Social sharing
 
-- LinkedIn: 1200x627 px image, 3,000 characters (post)
-- Twitter/X: 1200x675 px image, 280 characters
-- Facebook: 1200x630 px image, 63,206 characters (but short performs better)
+| Platform | Optimal Image Size | Character Limit |
+| --- | --- | --- |
+| LinkedIn | 1200x627 px | 3,000 (post) |
+| Twitter/X | 1200x675 px | 280 |
+| Facebook | 1200x630 px | 63,206 (but short performs better) |
 
 ## Email newsletter
 
-- Open rate: 15-25% average (Mailchimp)
-- Click rate: 2-5% average (Mailchimp)
-- Best send day: Tuesday, Wednesday (multiple studies)
-- Best send time: 10am, 2pm (multiple studies)
-- Subject line length: 41-50 characters (Marketo)
-
-## Sources
-
-Semrush Content Marketing Studies, HubSpot State of Marketing Reports, Backlinko SEO Studies, Content Marketing Institute Research, CoSchedule Headline Analyzer Research and Buffer Social Media Studies.
+| Element | Benchmark | Source |
+| --- | --- | --- |
+| Open rate | 15-25% average | Mailchimp |
+| Click rate | 2-5% average | Mailchimp |
+| Subject line length | 41-50 characters | Marketo |

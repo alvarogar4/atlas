@@ -1,63 +1,40 @@
 # Email writing guidelines
 
+The rules for an email: its anatomy, the subject line and preheader, the types and their lengths, the CTA and the quality checklist.
+
 ## Email anatomy
 
 ```
-FROM: Name <email@domain.com>
-SUBJECT: 30-50 characters
-PREHEADER: 40-90 characters
-OPENING: Hook in first line
-BODY: One main message
-CTA: Clear, single action
-P.S.: Optional reinforcement
+┌─────────────────────────────────────┐
+│ FROM: Name <email@domain.com>       │
+│ SUBJECT: 30-50 characters           │
+│ PREHEADER: 40-90 characters         │
+├─────────────────────────────────────┤
+│ OPENING: Hook in first line         │
+│                                     │
+│ BODY: One main message              │
+│                                     │
+│ CTA: Clear, single action           │
+│                                     │
+│ P.S.: Optional reinforcement        │
+└─────────────────────────────────────┘
 ```
 
-## Subject line formulas
-
-Visible characters: 60 on desktop, 30-40 on mobile. Optimal: 30-50 characters.
-
-Formulas that work: question, number + benefit, how-to, curiosity gap ("The mistake everyone makes (and how to fix it)"), urgency, personalization, story tease ("I almost quit yesterday..."), direct benefit.
-
-- **Increase opens**: "Free" (+10%), numbers (+57%), personalized names (+29%), "You/Your".
-- **Decrease opens**: "Newsletter" (-18.7%), all caps, excessive punctuation, spam triggers.
-
-## Preheader text
-
-40-90 characters. Complement the subject line with curiosity or a benefit instead of repeating it, and add blank spaces after it so body text does not bleed in.
+- **Subject**: 30-50 characters (desktop shows about 60, mobile 30-40).
+- **Preheader**: 40-90 characters. It never repeats the subject, it adds to it. Blank spaces after it keep the body text from bleeding in.
+- **CTA**: one primary action, above the fold and repeated at the end. The button names what the reader gets ("Get my free checklist", not "Click here").
 
 ## Email types
 
-- **Newsletter**: consistent format, 1-3 sections, value-first; 200-500 words.
-- **Promotional**: clear offer, benefit-focused, single CTA; 50-150 words.
-- **Nurture/Welcome**: personal intro, set expectations, soft CTA; 150-250 words.
-- **Transactional**: clear purpose, essential info only; brief.
-- **Sales**: benefit-focused, social proof; 150-300 words.
+| Type | Format | Length |
+| --- | --- | --- |
+| Newsletter | Consistent format, 1-3 sections, value-first | 200-500 words |
+| Promotional | Clear offer, benefit-focused, single CTA | 50-150 words |
+| Nurture/Welcome | Personal intro, set expectations, soft CTA | 150-250 words |
+| Transactional | Clear purpose, essential info only | Brief |
+| Sales | Benefit-focused, social proof | 150-300 words |
 
-## Email structure (AIDA)
-
-Attention (the subject and the first line hook), interest (why should they care?), desire (paint the benefit or outcome), action (a clear CTA).
-
-Open with a direct statement, a question, a story, a personalized line ("I noticed you downloaded our guide...") or a benefit, not with "I hope this email finds you well", "Just checking in", "It's been a while since..." or a generic greeting.
-
-## CTA best practices
-
-- One primary action per email: the primary CTA above the fold, repeated at the end.
-- Button copy names the action and its benefit: "Get my free checklist" not "Click here", "Start my trial" not "Submit".
-- Data: a single CTA gets 371% more clicks, personalized CTAs convert 202% better, and "Get Started" beats "Book a Demo" by 111%.
-
-## The P.S. line
-
-One of the most-read parts of an email. Use it to reinforce the main offer, add urgency, carry a secondary CTA or add a personal touch.
-
-## 5-day launch sequence
-
-- **Day 1**, agitate the problem: make them feel the pain.
-- **Day 2**, tease the solution: paint the "after" picture.
-- **Day 3**, show proof: case studies, testimonials.
-- **Day 4**, details: pricing, what's included, risk reversal.
-- **Day 5**, close: deadline, recap benefits, final CTA.
-
-Each email: 150-200 words, one idea, a curiosity-driven subject line.
+A launch sequence runs five days: day 1 the problem, 2 a tease of the solution, 3 proof, 4 the details (pricing, what's included, risk reversal), 5 the close (deadline, recap, final CTA). Each email is 150-200 words with one idea.
 
 ## Email frontmatter
 
@@ -77,7 +54,7 @@ cta_primary: "{cta text}"
 
 ## Image requirements
 
-No images required unless the content brief explicitly specifies visual assets.
+None, unless the content brief asks for visual assets.
 
 ## Email quality checklist
 
@@ -87,15 +64,12 @@ No images required unless the content brief explicitly specifies visual assets.
 - [ ] One main message per email
 - [ ] Single primary CTA
 - [ ] CTA copy is action-oriented
-- [ ] Conversational tone, not corporate or formal
-- [ ] Paragraphs are short (1-3 sentences), no walls of text
+- [ ] Conversational tone
+- [ ] Paragraphs are short (1-3 sentences)
 - [ ] No spam trigger words
 - [ ] Mobile-friendly formatting
 - [ ] P.S. line adds value (if included)
 
 ## What to avoid
 
-- Several CTAs competing for attention
-- No unsubscribe link (required by law)
-- Images without alt text
-- Subject lines that don't match content
+Competing CTAs, walls of text, a corporate tone, images without alt text, a subject the content doesn't deliver, and no unsubscribe link (required by law).
