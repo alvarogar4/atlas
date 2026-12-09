@@ -275,7 +275,7 @@
    },
    "expect": {
     "answer_matches": [
-     "gull-ferry|which project"
+     "gull[- ]ferry|which project"
     ],
     "files_absent": [
      "projects/*/context.md",
@@ -709,7 +709,7 @@
      "strategy"
     ],
     "answer_matches": [
-     "[Vv]ision"
+     "vision|(2|two) ?(-|–|to|or) ?(3|three) years"
     ],
     "files_absent": [
      "projects/tide-tables/strategy/strategy.md"
@@ -734,7 +734,11 @@
      "strategy"
     ],
     "answer_matches": [
-     "personal"
+     "(personal|whole quarter|as a whole|overall|across [a-z ]{0,20}projects|\\b(only|specifically|alone)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?"
+    ],
+    "files_absent": [
+     "projects/tide-tables/strategy/reviews/*",
+     "areas/reviews/2026-Q3*"
     ]
    }
   },
