@@ -1,14 +1,14 @@
-# Workflow: Context
+# Context
 
-Run **Setup** from SKILL.md first, and stop and wait at every checkpoint. This step is a conversation, not a form: you and the user agree on the angle, constraints, tone, narrative structure and framing before any research or planning, and every later step reads the result, `0_context.md`.
+Step 0 of a piece: agree with the user on its angle, constraints, tone, structure and framing before any research. Every later step reads `0_context.md` and checks against it. This step is a conversation, not a form.
 
-## Process
+### 1. Find the folder
 
-1. **Determine the topic** (Topic determination in SKILL.md).
+Look for the topic's folder (SKILL.md → Content folder discovery). When there is one or more, list each with its date and ask whether to use one of them or create a new folder for this topic. **Stop and wait.**
 
-2. **Look for an existing content folder** (Content folder discovery in SKILL.md). If it finds any, list each folder with its date and ask whether to use one of them or create a new folder for this topic. **Checkpoint: stop and wait.**
+### 2. Create the folder
 
-3. **Create the content folder**, only when no existing folder was chosen. It is always a new folder: when today's `{date}_{topic}` name is taken, the name gets `-2`, `-3` and so on, and the plain `mkdir` (not `mkdir -p`) fails on a taken name instead of reusing that folder:
+Only when no existing folder was chosen. The new folder is always new: when today's `{date}_{topic}` is taken, the name gets `-2`, `-3` and so on, and the topic folder is made with a plain `mkdir`, so a taken name fails instead of being reused:
 
 ```bash
 DATE=$(date +%Y-%m-%d)
@@ -20,31 +20,74 @@ mkdir -p "{CONTENT_DIR}" && mkdir "$CONTENT_FOLDER" && mkdir "$CONTENT_FOLDER/re
 
 The printed path is `{CONTENT_FOLDER}` from here on. If a `mkdir` fails, stop and show the error: nothing is saved into a folder that already existed.
 
-4. **Load the project's context**: `{PROJECT_PATH}/context.md` and `{PROJECT_PATH}/marketing/brand-voice.md`, when they exist. Ground the conversation in the identity, rules and voice they give, and do not repeat what they define.
+### 3. Ground it
 
-Then find this piece's calendar entry (`../editorial/entities/calendar.md`). A piece started early carries today's date, not the entry's, so read the calendar that covers the current week and every later one in `marketing/calendars/`, and match the entry by topic or title. One match: read its angle and data verdict. Several, or none: show what you found and ask the user which entry it is, or whether the piece has none. **Stop and wait.**
+Read the project's `context.md` and `marketing/brand-voice.md`, and don't ask the user for what they already define.
 
-5. **Start the conversation.** When the calendar entry has an angle, show it with its data verdict and build from it. Ask for a bulk dump of the context, then, only where something is missing, one question at a time (not a form or a checklist) to uncover:
+Then find this piece's calendar entry (`../editorial/entities/calendar.md`). A piece started early carries today's date, not the entry's, so read the calendar that covers the current week and every later one, and match the entry by topic or title. One match: read its angle and data verdict. Several, or none: show what you found and ask which entry it is, or whether the piece has none. **Stop and wait.**
 
-- **Core angle**: the opinion this piece shares or the question it answers. Data alone is not an angle: when the user brings only a number or a result, ask what opinion or question it serves.
+### 4. Talk it through
+
+When the calendar entry has an angle, show it with its data verdict and build from it. Ask first for a bulk dump of the context, then, where needed, one question at a time, as a back-and-forth rather than a checklist, to uncover:
+
+- **Core angle**: the opinion the piece shares or the question it answers. Data alone is not an angle: when the user brings only a number or a result, ask what opinion or question it serves.
 - **Constraints**: what must not be said, and what must be said exactly.
 - **Tone and register**, beyond the brand voice defaults.
 - **Narrative structure**: story arc, logical progression, comparison.
 - **Framing decisions**: terminology, positioning, emphasis.
-- **Source material**: existing docs, conversations or references.
+- **Source material**: docs, conversations or references to draw from.
 - **Target outcome**: what the reader should think, feel or do afterwards.
 
-Not every piece needs all of these, and the user may give several upfront. **Checkpoint: stop and wait after each exchange.**
+Not every piece needs all of them. **Stop and wait** after each exchange.
 
-6. **When the user signals alignment** (or you have covered enough ground), present a summary of the context under the headings of the Output format below and ask whether it captures everything or needs a change. **Checkpoint: stop and wait.** If the user has adjustments, iterate.
+### 5. Summarize
 
-7. **Save `{CONTENT_FOLDER}/0_context.md`** with `status: approved` only after the user confirms the summary of step 6, given after they saw it. Until then, **Stop and wait.**
+When the user signals alignment, or you have covered enough, present the summary, leaving out the sections that don't apply to this piece:
 
-8. **Populate `related` in frontmatter** (see `reference/layout.md`): the calendar entry for this topic, if one exists, and any referenced theme or audience files.
+```
+Here's what I've captured for this piece:
 
-Then say "Context saved: {CONTENT_FOLDER}/0_context.md" and ask: "Ready to start researching this topic?" **Stop and wait.**
+## Angle
+{core thesis}
+
+## Constraints
+{what must/must not be included}
+
+## Tone
+{specific tone notes beyond brand voice}
+
+## Narrative Structure
+{how the piece should flow}
+
+## Framing Decisions
+{terminology, positioning, emphasis choices}
+
+## Source Material
+{references to use}
+
+## Target Outcome
+{what the reader should take away}
+
+Does this capture everything? Anything to add or change?
+```
+
+**Stop and wait.** Iterate on the user's changes.
+
+### 6. Save
+
+Only after the user confirms the summary they saw, save `${CONTENT_FOLDER}/0_context.md` with `status: approved`, in the format below. In `related` (`reference/layout.md`), list the calendar entry, if there is one, and the theme and audience files it references. Then reply:
+
+```
+Context saved: ${CONTENT_FOLDER}/0_context.md
+
+Ready to start researching this topic?
+```
+
+**Stop and wait.**
 
 ## Output format
+
+Only the sections that apply, never empty ones:
 
 ```yaml
 ---
@@ -80,5 +123,3 @@ approved: {ISO timestamp}
 ## Target Outcome
 {reader takeaway}
 ```
-
-Include only the sections that apply to this piece: no empty ones.

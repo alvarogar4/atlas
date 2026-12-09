@@ -5,7 +5,7 @@ description: Runs the content pipeline for one piece (context, research, plan, w
 
 # Content
 
-One piece through the pipeline (context, research, plan, write, results) for six channels, plus the pipeline's status. The check before publishing is the `content-review` skill.
+The content pipeline for one piece on six channels (context, research, plan, write, review and results) and the status of everything in it. The review before publishing belongs to the `content-review` skill.
 
 **Brain level: project.**
 
@@ -17,100 +17,67 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## What to read
 
-| What the user wants, or what the task touches | Read |
+| What the user wants | Read |
 | --- | --- |
 | Define the context, angle and constraints of a piece | `workflows/context.md` |
 | Research a content topic | `workflows/research.md` |
 | Plan the content structure | `workflows/plan.md` |
 | Write content for a channel | `workflows/write.md` |
 | Edit or rewrite content, in or outside the pipeline | `reference/writing.md` |
-| Review a draft, which every draft needs before it is published | Load the `content-review` skill and follow it |
+| Review a draft before publishing (mandatory) | Load the `content-review` skill and follow it |
 | Record how a published piece performed | `workflows/results.md` |
 | Content status, pipeline overview | `workflows/status.md` |
-| Upcoming content, the schedule, calendar planning | the `editorial` skill: `../editorial/entities/calendar.md` (the entity and its View), `../editorial/workflows/plan-calendar.md` (planning) |
-| Content themes, theme balance | `../editorial/entities/theme.md` |
-| Post ideas | `../editorial/entities/ideas.md` |
-| Target audience and personas, brand voice, visual identity | the `brand` skill: `../brand/entities/audience.md`, `../brand/foundations/brand-voice.md`, `../brand/foundations/visual-identity.md` |
-| Competitors, positioning, differentiation | `{PROJECT_PATH}/competitors/*.md` are plain files: read them. To create or edit a profile, use `atlas-core:second-brain` if it is available; otherwise edit the file and keep its fields |
-| The project itself | `{PROJECT_PATH}/context.md`: read it. To create a project, use `atlas-core:second-brain` if it is available; otherwise work in the current folder |
+| A channel's rules: `blog`, `linkedin`, `twitter`, `email`, `hackernews`, `social` | `channels/{channel}.md` |
+| The calendar, themes, post ideas | the `editorial` skill: `../editorial/entities/calendar.md` (and its View), `../editorial/workflows/plan-calendar.md`, `../editorial/entities/theme.md`, `../editorial/entities/ideas.md` |
+| Audiences, brand voice, visual identity | the `brand` skill: `../brand/entities/audience.md`, `../brand/foundations/brand-voice.md`, `../brand/foundations/visual-identity.md` |
+| Competitors, positioning | `{PROJECT_PATH}/competitors/*.md`: read them. To create or edit a profile, use `atlas-core:second-brain` when it is available; otherwise edit the file and keep its fields |
 
-Read the workflow file this table names before you do that step, also when one session runs several steps (for a skill, the workflow file its own table names): the step's checkpoints, checklists and channel rules are in that file and nowhere else.
+Before you touch the calendar, themes, ideas or brand files, read the file this table names for them instead of searching with glob or ls: it says where the data lives and how to query it. Any other channel name gets: "Invalid channel '{channel}'. Valid: blog, linkedin, twitter, email, hackernews, social".
 
-When a task touches the data of the last six rows, read the file named there first and follow the process it documents, instead of improvising glob or ls patterns or searching by hand.
+**Read the workflow file of each step before you do it**, every time, also when one session runs several steps (for the review, the `content-review` skill's own). Its checkpoints, checklists and channel rules are there and nowhere else.
 
-A reply answers one checkpoint. Where a workflow file says to stop and wait, show what the step produced and end your turn. A reply, even a broad one ("go ahead", "sounds good, do it"), answers only the checkpoint it follows and approves only what the user has already seen. An approval inside a step lets you finish that step: save its file (and commit it when **Brain** says to), ask the question that ends the step, and stop. A go-ahead to that question starts the next step and nothing after it. No reply approves context, plan and drafts at once, and a deadline does not remove a checkpoint.
-
-If a checkpoint times out, save the progress so the work can resume.
+**A reply answers one checkpoint.** Where a workflow says to stop and wait, show what the step produced and end your turn. A reply, even a broad one ("go ahead", "sounds good, do it"), answers only the checkpoint it follows and approves only what the user has already seen. An approval inside a step lets you finish that step: save its file (and commit it when **Brain** says to), ask the question that ends the step, and stop. A go-ahead to that question starts the next step and nothing after it. No reply approves context, plan and drafts at once, and a deadline removes no checkpoint.
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md` and `{PROJECT_PATH}/marketing/visual-identity.md`. Load them before any work: they win over every default in this plugin (channel templates, CTA patterns, formatting rules). In this skill's files, `{PROJECT_PATH}` is the resolved project root and `{PROJECT}` its name: values you write in, not shell variables.
+Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. Without `atlas-core:second-brain`, work in the current folder with the layout in `reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
-When a reply names a file or folder inside the brain, write its path relative to the brain root, with no leading `/` (`projects/acme-app/marketing/brand-voice.md`). Files outside the brain keep their absolute paths, and shell commands use the full path.
+When a reply names a file inside the brain, write its path from the brain root with no leading `/` (`projects/acme-app/marketing/brand-voice.md`). Files outside the brain keep their absolute paths, and shell commands always use the full path.
 
-## Pipeline
+## The pipeline
 
-Each step writes one numbered file into the piece's folder, `{CONTENT_FOLDER}` (by default `{PROJECT_PATH}/marketing/content/{date}_{topic}/`). Research and plan are shared by every channel; drafts, reviews and results carry their channel.
+Each step writes one numbered file in the piece's folder, `{CONTENT_DIR}/{YYYY-MM-DD}_{topic}/`, next to a `resources/` folder for image prompts, briefs and assets (the tree is in `reference/layout.md`):
 
-| Step | File | State when it exists |
-| --- | --- | --- |
-| context | `0_context.md` | Context defined |
-| research | `1_research.md` | Research complete |
-| plan | `2_plan.md` | Planned |
-| write | `3_draft-{channel}.md`, or the draft path `2_plan.md` records for the channel under `drafts:` | Draft complete for that channel |
-| review (the `content-review` skill) | `4_review-{channel}.md` | Reviewed for that channel, see State detection |
-| results, after publishing | `5_results-{channel}.md` | Results tracked for that channel |
+```
+context (0_context.md) → research (1_research.md) → plan (2_plan.md) → write (3_draft-{channel}.md) → review (4_review-{channel}.md) → [publish] → results (5_results-{channel}.md)
+```
 
-`resources/` in the same folder holds image prompts and generated assets. Folders, file names, frontmatter and the `related` rule are in `reference/layout.md`. A project's `STRUCTURE.md` can place its content folders elsewhere: the workflows use `{CONTENT_DIR}` (Content folder discovery below), not the default path.
+- Steps run in that order: context before research, research before plan, plan before write, write before review. A request to write, research or plan a piece with no `0_context.md` starts at context. A request to review hands over to `content-review`; with no draft, say so and offer to write it. A missing step: name it and offer to start it.
+- `0_context.md` is the single source of truth for the angle, constraints, tone, narrative structure and framing. It is made with the user before any research, and every later step reads it and checks against it.
+- Themes say what to write about, calendars when and why, the brand voice how. Every piece reads all three and never copies them.
 
-- **Order.** Context comes before research, research before plan, plan before write, write before review, because each step builds on the file the one before it saved: a request to write or plan a topic that has no context starts at context. When a prerequisite is missing, tell the user which step comes first and offer to start it.
-- **Context.** `0_context.md` is the single source of truth for angle, constraints, tone, narrative structure and framing decisions. A conversation with the user creates it before any research begins, and every later workflow reads it and keeps to it.
-- **Themes, calendars, brand voice.** Themes say what to write about, calendars when and why, the brand voice how. Read all three for every piece and do not copy them.
-- **State detection.** Before any content workflow, look for existing work with Content folder discovery: the files in the folder give the state. A review file alone is not a pass: its status counts only while the path and hash it records match the current draft, otherwise the draft is changed since review, and only a PASS that matches is ready to publish (`workflows/status.md`, step 3). Report the state you found ("research done, blog draft in progress") and ask where to continue; with no folder, say so and offer to start with context.
+**State.** Before any step, find the piece's folder (Content folder discovery below) and tell the user what exists, and where they want to continue ("I found existing work on this topic: research done, blog draft in progress. Where would you like to continue?"):
 
-## Shared patterns
+- `0_context.md`, `1_research.md`, `2_plan.md`: context, research, plan done.
+- `3_draft-{channel}.md`, or a draft path `2_plan.md` records for the channel under `drafts:`: a draft for that channel.
+- `4_review-{channel}.md`: reviewed, with the status of its `## Review Status:` line only while the draft path and SHA-256 recorded under that line still match the current draft; otherwise changed since review (`workflows/status.md`). Only a PASS that matches is ready to publish.
+- `5_results-{channel}.md`: results recorded.
 
-### Content folder discovery
+## Content folder discovery
 
-Resolve these once, before a workflow's other steps, and use the same absolute paths to its end. Like `{PROJECT_PATH}`, they are values you write into the commands.
+Resolve these once, before the other steps of a workflow, and use the same absolute paths to its end. They are values you write into commands, not shell variables: `${CONTENT_FOLDER}` in a workflow means the same path.
 
-- `{CONTENT_DIR}` is the folder that holds the project's content folders: the one the project's `STRUCTURE.md` names when it places content somewhere else (for example `posts/`), otherwise `{PROJECT_PATH}/marketing/content`.
-- `{CONTENT_FOLDER}` is the topic's folder inside it. List the folders that match the topic:
+- `{CONTENT_DIR}` holds the project's content folders: `{PROJECT_PATH}/marketing/content`, unless the project's `STRUCTURE.md` places content elsewhere (for example `posts/`).
+- `{CONTENT_FOLDER}` is the topic's folder in it. The topic comes from the conversation or the calendar ("write about X", "review the blog post about X"); show the user's wording, and slug it for the folder name:
 
   ```bash
   TOPIC_SLUG=$(echo "{topic}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
   find "{CONTENT_DIR}" -mindepth 1 -maxdepth 1 -type d -name "*${TOPIC_SLUG}*" 2>/dev/null | sort
   ```
 
-  Run this `find` on `{CONTENT_DIR}` only, after reading `STRUCTURE.md`: never search the whole brain or other projects for the topic. One line: that is the folder. Several: show them and ask which one, never take the first. None: the workflow you are in says what happens next.
-- `{DRAFT_PATH}` is the draft a write or review step works on. A path the user gave for the draft is the draft, wherever it sits. Otherwise it is the path that `{CONTENT_FOLDER}/2_plan.md` records for the channel under `drafts:` (a draft saved outside the folder, see `workflows/write.md` step 8), and `{CONTENT_FOLDER}/3_draft-{channel}.md` when the plan records none. If the recorded file is missing, ask the user where the draft is; never fall back to `3_draft-{channel}.md`. Save, lint, review, fix and report on that one path.
-
-### Topic determination
-
-Take the topic from the conversation or from the existing calendar: "Write about X", "Research X" and "Review the blog post about X" all make X the topic. Display the original topic text, and name folders with the slug from Content folder discovery.
-
-### Channel validation
-
-Valid channels: `blog`, `linkedin`, `twitter`, `email`, `hackernews`, `social`.
-
-If invalid channel provided → "Invalid channel '{channel}'. Valid: blog, linkedin, twitter, email, hackernews, social"
-
-### Channel guidelines
-
-When planning, writing or reviewing, read the channel's own guidelines: `channels/{channel}.md`. For a blog post that includes the GEO section of `channels/blog.md`: the structure that gets a post cited by answer engines, and how answer-first section leads fit humanizer patterns 6, 25 and 27.
-
-### Writing rules
-
-Before you write or edit any content, read `reference/writing.md` and follow it: hooks, CTAs, ideas first (consent for identifiable people, the author's own approval of any opinion you attribute to them), technical depth, trademarks, the humanizer pass and visual assets. This holds for every draft and every edit, also an ad hoc rewrite outside the pipeline. `workflows/write.md` reads it at step 6.
-
-## Agents
-
-Content research uses the `atlas-core:researcher` agent when it is available (see `workflows/research.md`). The review agent belongs to the `content-review` skill. When an agent fails, log the error, present partial results and offer to retry.
-
-## Works with
-
-`atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md` or to search the notes. If it is not, there is no brain (**Brain** above): work in the current folder with the layout in `reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+  Run this `find` on `{CONTENT_DIR}` only, after reading `STRUCTURE.md`: never search the whole brain or other projects for the topic. One line: that is the folder. Several: show them and ask which one, never take the first. None: the workflow says what happens next.
+- `{DRAFT_PATH}` is the draft a write or review step works on. A path the user gave is the draft, wherever it sits. Otherwise it is the path `{CONTENT_FOLDER}/2_plan.md` records for the channel under `drafts:` (a draft saved outside the folder, `workflows/write.md` step 4), and `{CONTENT_FOLDER}/3_draft-{channel}.md` when the plan records none. If the recorded file is missing, ask the user where the draft is; never fall back to `3_draft-{channel}.md`. Save, lint, review, fix and report on that one path.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Elsewhere, call a skill or agent by the part of its name after the colon (`humanizer` for `atlas-writing:humanizer`); a sibling skill of this plugin sits at `../<skill>/`. Ask the user one question at a time, with your question tool if you have one.

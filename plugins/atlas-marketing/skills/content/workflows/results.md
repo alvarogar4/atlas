@@ -1,25 +1,41 @@
-# Workflow: Results
+# Results
 
-Run **Setup** from SKILL.md first, and stop and wait at every checkpoint. Record a published piece's metrics and learnings, which closes the feedback loop.
+Records how a published piece performed and what it taught, so the next piece starts from it.
 
-## Process
+### 1. Read what was published
 
-1. **Determine the channel and the topic**: the topic by Topic determination in SKILL.md, the channel from the conversation.
+Take the topic and the channel from the conversation and find the folder (SKILL.md → Content folder discovery; several match → ask which one; none → "Content folder not found."). Read `{DRAFT_PATH}`, the channel's draft as Content folder discovery gives it.
 
-2. **Find the content folder** (Content folder discovery in SKILL.md; when several folders match, ask which one). If not found → "Content folder not found."
+### 2. Gather metrics and learnings
 
-3. **Read the draft to know what was published**: `{DRAFT_PATH}`, as Content folder discovery in SKILL.md gives it for the channel.
+Ask for the channel's metrics and the learnings. **Stop and wait.**
 
-4. **Checkpoint: stop and wait.** Open with "Recording results for: {title}", then gather the channel's metrics and the learnings:
+**Blog metrics** (leave blank if not available):
 
-- **Blog** (leave blank if not available): page views, unique visitors, average time on page, bounce rate, social shares, comments, backlinks gained, search ranking for the target keyword, conversions (if applicable).
-- **Blog GEO** (from Peec, Profound, Scrunch or manual prompt checks): cited by (ChatGPT / Claude / Perplexity / AI Mode / AI Overviews), prompts where the page surfaced, share of voice vs. named competitors, referral traffic from AI assistants.
-- **LinkedIn**: impressions, reactions, comments, reposts, click-through rate, profile visits from the post, new followers, engagement rate.
-- **Twitter**: impressions, likes, retweets, replies, quote tweets, link clicks, profile visits, new followers.
-- **Email**: emails sent, delivered, open rate, click rate, unsubscribes, replies, conversions, revenue (if applicable).
-- **Learnings**: What worked well? What didn't work? What would you do differently? The key insight for future content. Should this content be repurposed to other formats, updated or refreshed later, used as a template for similar content, or promoted further?
+```
+Recording results for: {title}
 
-For a blog, also fill the refresh log (the refresh cadence in `channels/blog.md`). If a due pass is unrecorded, flag it.
+- Page views:
+- Unique visitors:
+- Avg. time on page:
+- Bounce rate:
+- Social shares:
+- Comments:
+- Backlinks gained:
+- Search ranking for target keyword:
+- Conversions (if applicable):
+```
+
+**Blog GEO metrics** (from Peec, Profound, Scrunch, or manual prompt checks):
+
+```
+- Cited by (ChatGPT / Claude / Perplexity / AI Mode / AI Overviews):
+- Prompts where the page surfaced:
+- Share of voice vs. named competitors:
+- Referral traffic from AI assistants:
+```
+
+**Refresh log** (from the refresh cadence in `channels/blog.md`):
 
 ```
 
@@ -31,15 +47,78 @@ For a blog, also fill the refresh log (the refresh cadence in `channels/blog.md`
 
 ```
 
-5. **Save** `{CONTENT_FOLDER}/5_results-{channel}.md` in the Output format below, comparing the results with the benchmarks in `reference/metrics.md`.
+Flag a due pass that is not recorded.
 
-6. **Populate `related` in frontmatter** (see `reference/layout.md`): the siblings in the content folder, the calendar entry, the post idea's file and any referenced theme or audience files.
+**LinkedIn metrics:**
 
-7. **Post idea**: if the content came from a post idea (`{date}#{n}` and its file, cited in the calendar or `0_context.md`), set that row's status in the cited file in `marketing/ideas/` (see `../editorial/entities/ideas.md`) to `Published: {content folder}`. When the citation names no file and more than one idea file of that date has row `#{n}`, ask which one.
+```
+- Impressions:
+- Reactions:
+- Comments:
+- Reposts:
+- Click-through rate:
+- Profile visits from post:
+- New followers:
+- Engagement rate:
+```
 
-8. **Series navigation** (if applicable): if this content belongs to a named series, add a series line at the end of the results file (see `reference/layout.md`), and update the previous entry's `next` link.
+**Twitter metrics:**
 
-Then say "Results documented: {CONTENT_FOLDER}/5_results-{channel}.md" and report the performance (above, meets or below the benchmark), the key learning in one sentence and a suggested next action.
+```
+- Impressions:
+- Likes:
+- Retweets:
+- Replies:
+- Quote tweets:
+- Link clicks:
+- Profile visits:
+- New followers:
+```
+
+**Email metrics:**
+
+```
+- Emails sent:
+- Delivered:
+- Open rate:
+- Click rate:
+- Unsubscribes:
+- Replies:
+- Conversions:
+- Revenue (if applicable):
+```
+
+**Learnings:**
+
+```
+What worked well?
+What didn't work?
+What would you do differently?
+Key insight for future content:
+
+Should this content be:
+[ ] Repurposed to other formats
+[ ] Updated/refreshed later
+[ ] Used as a template for similar content
+[ ] Promoted further
+```
+
+### 3. Save
+
+Save `${CONTENT_FOLDER}/5_results-${channel}.md` in the format below, comparing each metric with the benchmarks in `reference/metrics.md`. In `related` (`reference/layout.md`), list its siblings in the folder, the calendar entry, the post idea's file and the theme and audience files it references.
+
+- **Post idea**: when the piece came from a post idea (`{date}#{n}` and its file, cited in the calendar or `0_context.md`), set that row's status in the cited file in `marketing/ideas/` to `Published: {content folder}` (`../editorial/entities/ideas.md`). When the citation names no file and more than one idea file of that date has row `#{n}`, ask which one.
+- **Series**: when the piece belongs to a named series, add the series line at the end of the results file and update the previous entry's `next` link (`reference/layout.md` → Series navigation).
+
+Then reply:
+
+```
+Results documented: ${CONTENT_FOLDER}/5_results-${channel}.md
+
+Performance: {ABOVE_BENCHMARK / MEETS_BENCHMARK / BELOW_BENCHMARK}
+Key learning: {one-sentence summary}
+Suggested next action: {based on results}
+```
 
 ## Output format
 

@@ -1,56 +1,106 @@
-# Workflow: Plan
+# Plan
 
-Run **Setup** from SKILL.md first, and stop and wait at every checkpoint. The plan is one content brief, built from the research, that covers every target channel.
+Turns the research into one content brief, with an outline for each target channel, inside the angle and constraints of `0_context.md`.
 
-## Process
+### 1. Check the earlier steps
 
-1. **Determine the topic** (Topic determination in SKILL.md).
+Find the topic's folder (SKILL.md → Content folder discovery; several match → ask which one). None: "I don't see a content folder for this topic. Want to start with context?" No `0_context.md`: "Context hasn't been defined yet for this topic. Let's start there to align on angle and constraints." No `1_research.md`: "Research hasn't been done yet for this topic. Want to start there?"
 
-2. **Find the content folder** (Content folder discovery in SKILL.md; when several folders match, ask which one). If none is found, say so and offer to start with context.
+Read `0_context.md` and `1_research.md`. The brief serves the context's angle, constraints, tone and framing: propose no outline that conflicts with them.
 
-3. **Check that `0_context.md` and `1_research.md` exist** in `{CONTENT_FOLDER}`. If one is missing, say which and offer to start there, context first.
+### 2. Channels
 
-4. **Read `{CONTENT_FOLDER}/0_context.md`.** The content brief serves its angle, constraints, tone and framing decisions: propose no outline that conflicts with it.
+Find this topic's entry in the calendar that covers the current week or a later one. When it references audience files (`{PROJECT_PATH}/marketing/audiences/{name}.md`), use them for the channels ("{Persona} hangs out on {platforms} → recommend {channels}") and for the messaging (tone, pain points, goals).
 
-5. **Load the calendar references for this topic.** Read the calendar that covers the current week and every later one, and find the entry that matches this topic. If it references audience files, read those personas (`{PROJECT_PATH}/marketing/audiences/{name}.md`), use them for channel selection (where they hang out) and messaging alignment (tone, pain points, goals), and present the channel recommendations they lead to: {Persona} hangs out on {platforms} → recommend {channels}.
+Ask which channels to target: blog, linkedin, twitter, email, hackernews, social. **Stop and wait.**
 
-6. **Determine the target channels.** Ask the user: "Which channels do you want to target? Options: blog, linkedin, twitter, email, hackernews, social". **Checkpoint: stop and wait.**
+Then read each chosen channel's file, `channels/{channel}.md`. Its measurable rules (character limits, keyword placement, word counts, structure) hold in the outline: propose no option that breaks them.
 
-Then read the guidelines of each chosen channel (Channel guidelines in SKILL.md). The outline meets every measurable requirement in them (character limits, keyword placement, word count targets, structure rules), because the draft and the pre-publish review are held to the same file: propose no option that breaks a channel's own rules.
+### 3. Outline
 
-7. **Read `{CONTENT_FOLDER}/1_research.md`.**
+One brief, with these outlines for the chosen channels.
 
-8. **Create one content brief** with an outline per channel. Lengths and limits come from the channel's guidelines.
+**Blog.** Read the GEO section of `channels/blog.md` first: the format and the FAQ questions change the outline itself, so GEO is decided here, not in the draft.
 
-**Blog.** The GEO decisions (the GEO section of `channels/blog.md`) belong in the brief, not in the draft, because format and FAQ questions change the outline itself. The outline has:
-
+```
 - Title options (3)
-- GEO format (standard | comparison | listicle | original-data) with its rationale
-- SEO strategy: primary and secondary keywords, meta description
-- A draft of the answer capsule, and the question the article answers
-- Introduction, with its hook type
-- Main sections, each with a brief, the question it answers and its lead form (claim, number, definition, verdict, contrast or concession). Consecutive sections take different lead forms
-- Conclusion with its CTA
-- FAQ: real questions sourced from search suggestions, sales calls, support tickets or forums. Flag any that are invented
-- Internal and external links
+- GEO format (standard | comparison | listicle | original-data) with rationale
+- SEO Strategy (primary/secondary keywords, meta description)
+- Answer capsule draft (40-80 words, the question the article answers)
+- Introduction (~150-200 words) with hook type
+- 3-5 main sections with briefs (~300-500 words each)
+  - Per section: the question it answers, and the lead form (claim/number/
+    definition/verdict/contrast/concession). Lead forms must differ between
+    consecutive sections
+- Conclusion with CTA (~150-200 words)
+- FAQ: 4-8 real questions sourced from search suggestions, sales calls,
+  support tickets, or forums. Flag any that are invented
+- Internal/external links
 - Word count target
-- Refresh passes: proposed dates for +2 weeks, +4-6 weeks and +8-12 weeks
+- Refresh passes: proposed dates for +2 weeks, +4-6 weeks, +8-12 weeks
+```
 
-**Format selection**: if the topic is a head-to-head, an "alternatives to X" query, or a tool selection question, propose a comparison page or ranked listicle instead of a standard article. If the project holds proprietary data on the topic (benchmarks, usage stats, survey results), propose an original-data post. Format specs and the citation evidence are in the GEO section of `channels/blog.md`.
+For a head-to-head, an "alternatives to X" query or a tool choice, propose a comparison page or a ranked listicle instead of a standard article. When the project holds its own data on the topic (benchmarks, usage stats, survey results), propose an original-data post. The formats and the evidence for them are in the GEO section of `channels/blog.md`.
 
-**LinkedIn.** The hook (the part shown before "see more"), the main message (3-5 key points), a story or example, the closing thought or CTA (per brand voice), and carousel slides if applicable.
+**LinkedIn.**
 
-**Twitter.** The thread hook (the first tweet, which stands alone), the thread structure (5-15 tweets), the key points per tweet, the media requirements (images, videos) and the final tweet's CTA.
+```
+- Hook (first 140 characters - before "see more")
+- Main message (3-5 key points)
+- Story/example element
+- Closing thought or CTA (per brand voice)
+- Carousel slides (if applicable)
+```
 
-**Email.** Subject line options (3), the preheader text, the email type (newsletter, nurture, promotional, transactional), the opening hook, the body sections, the CTA placement and copy, and an optional P.S. line.
+**X/Twitter.**
 
-9. **Checkpoint: stop and wait.** Present the content brief: the core angle (the shared thesis) and the outline of each selected channel. Ask: "Does this structure work? Any sections to add/remove/adjust?" If the user requests changes, adjust and present it again.
+```
+- Thread hook (first tweet - must stand alone)
+- Thread structure (7-12 tweets)
+- Key points per tweet
+- Media requirements (images, videos)
+- Final tweet CTA
+```
 
-10. **Save `{CONTENT_FOLDER}/2_plan.md`** with `status: approved` only after the user approves the brief of step 9, given after they saw it. Until then, **Stop and wait.**
+**Email.**
 
-11. **Populate `related` in frontmatter** (see `reference/layout.md`): the siblings in the content folder, the calendar entry and any referenced theme or audience files.
+```
+- Subject line options (3)
+- Preheader text
+- Email type (newsletter, nurture, promotional, transactional)
+- Opening hook
+- Body sections
+- CTA placement and copy
+- P.S. line (optional)
+```
 
-Then say "Content brief approved and saved: {CONTENT_FOLDER}/2_plan.md" and ask: "Ready to write? Which channel should we start with?" **Stop and wait.**
+### 4. Present
+
+```
+Based on research, I propose this content brief:
+
+## Core Angle
+{shared thesis}
+
+## Per-Channel Outlines
+{Show structure for each selected channel}
+
+Does this structure work? Any sections to add/remove/adjust?
+```
+
+**Stop and wait.** Adjust and present again until the user approves.
+
+### 5. Save
+
+Only after the user approves the brief they saw, save `${CONTENT_FOLDER}/2_plan.md` with `status: approved`, in the format below. In `related` (`reference/layout.md`), list its siblings in the folder, the calendar entry and the theme and audience files it references. Then reply:
+
+```
+Content brief approved and saved: ${CONTENT_FOLDER}/2_plan.md
+
+Ready to write? Which channel should we start with?
+```
+
+**Stop and wait.**
 
 ## Output format
 
@@ -62,7 +112,7 @@ project: {project}
 status: approved
 created: {ISO timestamp}
 approved: {ISO timestamp}
-drafts:                               # only when a channel's draft is saved outside this folder (write step 8)
+drafts:                               # only when a channel's draft is saved outside this folder (write step 4)
   {channel}: "{absolute path of that draft}"
 ---
 
