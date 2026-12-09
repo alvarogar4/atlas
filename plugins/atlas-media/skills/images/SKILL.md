@@ -15,7 +15,7 @@ Still images for content: a prompt for an AI image generator, or work on an exis
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`. Where that is not filled in, use the folder this SKILL.md was loaded from.
+`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`. Where that is not filled in, use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
 ## What to read
 

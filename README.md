@@ -9,7 +9,7 @@ Atlas is seven focused plugins for Claude Code that also load as standard [Agent
 | `atlas-core` | 4.0.9 | `second-brain` (capture, recall, PARA, projects, competitors), `driver` (day plan; daily, weekly, monthly reviews), `strategy` (frameworks, decisions, OKRs) | `researcher`, `critic`, `digest` | `atlas-marketing`, `atlas-customers` |
 | `atlas-writing` | 4.0.7 | `humanizer` (43 patterns and a linter), `translator` (22 patterns, locale files) | | |
 | `atlas-marketing` | 4.0.10 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
-| `atlas-media` | 4.0.6 | `images`, `diagrams`, `video` | | `atlas-marketing` |
+| `atlas-media` | 4.0.7 | `images`, `diagrams`, `video` | | `atlas-marketing` |
 | `atlas-customers` | 2.0.5 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
 | `atlas-compound` | 1.1.0 | `feedback`, `improve`, `status`, `setup` (the feedback loop: an issue plus private context, then a pull request), `evals` (compare versions of any plugin across agents), `analytics` (an opt-in session and tool-call log, queried with DuckDB), `memory-review` (old memories and instruction files) | | Requires `atlas-agents` for evals. Any plugin, from Atlas or not |
 | `atlas-agents` | 1.1.0 | `agents` (reviews and tasks on Codex, Claude Code, Grok and agy) | | |

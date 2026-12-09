@@ -15,7 +15,7 @@ A video that says one thing a viewer gets with the sound off, built from real so
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`. Where that is not filled in, use the folder this SKILL.md was loaded from.
+`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`. Where that is not filled in, use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
 ## What to read
 
@@ -25,15 +25,6 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | A launch or feature film, 20 to 60 seconds | `tools/launch-film.md` |
 
 Screen recordings, talking heads, real footage and voice-over need a video editor.
-
-## Canvas sizes
-
-| Format | Size | Ratio |
-| --- | --- | --- |
-| Social video (X, LinkedIn, blog) | 1200x675 | 16:9 |
-| Square | 1080x1080 | 1:1 |
-| Story (vertical) | 1080x1920 | 9:16 |
-| Film | 1920x1080 | 16:9 |
 
 ## Output location
 

@@ -59,7 +59,7 @@ Run every command from `{SKILL_DIR}/tools/video-generation-assets`, with no `bun
    COMP=Story bun render ${SCRATCH}/{NN}-{name} {NN}-{name}-story   # other formats: -{format} suffix
    ```
 
-   It writes `out/{NN}-{name}.mp4` and `.gif`, prints their sizes, the luma of the first and last GIF frame and, with sound, the loudness, and builds `out/gif-sheet.png` from 6 encoded frames. `Read` the sheet right after each format's render, since the next one overwrites it: the GIF palette can band gradients and drop faint dots and thin shapes. A failure there, or a first or last frame that isn't black, goes back through the stills and a new render.
+   It writes `out/{NN}-{name}.mp4` and `.gif`, prints their sizes, the luma of the first and last GIF frame and, with sound, the loudness, and builds `out/gif-sheet.png` from 6 encoded frames. `Read` the sheet right after each format's render, since the next one overwrites it: the GIF palette can band gradients and drop faint dots and thin shapes. A failure there goes back through the stills and a new render.
 
 8. **Save**:
 
@@ -67,7 +67,7 @@ Run every command from `{SKILL_DIR}/tools/video-generation-assets`, with no `bun
    bun save "${SCRATCH}/{NN}-{name}" "${CONTENT_FOLDER}/resources" "{NN}-{name}"
    ```
 
-   It copies the MP4 and GIF of every format rendered under that name, plus `{NN}-{name}-src/` (source, `package.json`, audio, a re-render README), never `node_modules` or fonts.
+   It copies every format's MP4 and GIF and `{NN}-{name}-src/` (source, `package.json`, audio, a re-render README), never `node_modules` or fonts.
 
 9. **Alt text** in the draft next to the visual line: what each beat shows, in order.
 
@@ -80,7 +80,7 @@ The stills pass all of these before the full render, and each format's GIF sheet
 - **Text.** The headline (`Words`) states the idea and labels name the parts; nothing else is text. Headline at least 40px, sub-headline 24px, labels 12px at 1200 wide; a 1080x1920 story about 80px, 40px and 30px. Labels stay clear of the moving dots along their whole path.
 - **The before state** reads as a problem in the picture (a wall, a gap), not only in a label.
 - **Motion.** Everything derives from `useCurrentFrame()`: no `Math.random()`, CSS transitions or `setTimeout`, which render differently per frame or worker. Entrances are staggered (`appear(frame, start + i * 5)`). Figures travel between beats (`travel` + `lerpP`) instead of cutting. Each beat holds still at least 2 s after its last entrance. `Bubbles` stop before the fade-out.
-- **Loop.** It fades in from black and out to black (`master`): a GIF autoplays on loop, and a hard cut shows as a glitch.
+- **Loop.** It fades in from black and out to black (`master`), as the luma `render` prints confirms: a GIF autoplays on loop, and a hard cut shows as a glitch.
 - **Look.** One accent color, for the thing the post is about. Solid filled figures (`fill={T.surface}` plus a stroke), since outline icons vanish in GIF compression. No emoji, and no third-party logos unless the brand guide allows them.
 
 ## Formats and limits

@@ -79,8 +79,8 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
    - **Captions narrate**, so the film works on mute: one line at a time, at most 6 words, built word by word with one accent word, held 0.5 s plus 0.3 s a word (the last line at least 2 s).
    - **Grounds carry the plot:** a new ground, within the brand's palette, when the story turns, entered through something already on screen (the clicked icon opens into the next scene).
    - **Product on screen:** only the part the beat uses, rebuilt at 1.6 to 2× its real size, text at least 26 px at 1080p.
-   - **The first frame is the thumbnail** on X and LinkedIn: the hook, never black, never the logo alone.
-   - **Copy.** If the `atlas-writing:humanizer` skill is available, load it, write under its rules, run its **Lint for a caller** on the saved storyboard (absolute path), and fix every blocking hit in `Says:` and the captions before you ask for the OK; hits in other fields stay. Either way: no "unlock", "seamless", "supercharge" or "in seconds" unless measured, and real numbers only, from `Sources:`.
+   - **The first frame is the thumbnail** on X and LinkedIn, so it shows the hook.
+   - **Copy.** If the `atlas-writing:humanizer` skill is available, load it, write under its rules, run its **Lint for a caller** on the saved storyboard (absolute path), and fix every blocking hit in `Says:` and the captions before you ask for the OK; hits in other fields stay. Either way: no "unlock", "seamless", "supercharge" or "in seconds" unless measured.
 
 5. **Build.** Hand off to HyperFrames, or build in Remotion with stills per beat as in the loop's step 5. Something new every 2 to 4 s (a demo may hold one framing for 7 to 10 s while the UI acts); a landed title holds still until it leaves, and exits take about half as long as entrances; titles enter in varied ways (word by word, blur in, gray to ink); 3 to 5 kinds of transition, each caused by something on screen (a click, a zoom through a button, a color flood).
 
@@ -95,7 +95,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
    | --- | --- |
    | Dead stretches | `frozen 3 s+` is empty, or each stretch is a deliberate hold named in the storyboard |
    | First frame | no black warning, and frame 0 shows the hook |
-   | Read time | every caption is on screen for 0.5 s + 0.3 s a word (check against the beat table) |
+   | Read time | every caption holds its read time from step 4 (check against the beat table) |
    | Phone sheet | every caption reads at 360 px wide |
    | Words alone | the captions, read in order as plain text, make the pitch to a stranger |
    | `BANNED` | no default from the list below appears; any new one found goes into `BANNED:` |
