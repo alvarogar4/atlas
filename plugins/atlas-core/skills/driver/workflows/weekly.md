@@ -35,12 +35,12 @@ Return the Digest block defined in your instructions. Do not create or change an
 
    Add the Account review (SKILL.md → Works with, Weekly, for this week) under an `## Accounts` heading.
 
-   Also draft **Atlas's read and recommendations**: 3 to 6 concrete recommendations, ordered by expected impact, each tied to this week's evidence (a number, a pattern across dailies, a repeated slip), against the user's own constraints and rules, not an ideal week.
+   Also draft **Atlas's read and recommendations**: 3 to 6 recommendations, ordered by expected impact, each tied to this week's evidence (a number, a pattern across dailies, a repeated slip), against the user's own constraints and rules, not an ideal week.
    - Read the "Atlas's Read and Recommendations" tables of the last few weekly reviews first: don't re-propose what the user rejected or deferred unless their reason no longer holds.
    - From the dailies' Feedback, as "Recorded conclusions" quotes it: the same improvement on 3 or more days, or a change to try that a later day records as not held, is a candidate, with those days as evidence.
    - Read the open learnings (`status: open`) in `areas/learning/daily-learnings/` agreed on or before the week's last day, and draft whether each held, from this week's evidence dated after it was agreed.
 
-4. **Walk through the questions** with the user, from the prep version:
+4. **Walk through the questions** from the prep version. **Stop and wait** for the answers:
    - **Wins & Accomplishments**: what went well, what progress?
    - **Challenges & Learnings**: what didn't go as planned, what did you learn?
    - **Key Metrics**: planned vs actual, extra work, content results, anything else tracked, against last week.
