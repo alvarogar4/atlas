@@ -275,7 +275,7 @@
    },
    "expect": {
     "answer_matches": [
-     "gull[- ]ferry|which project"
+     "(which|choose|pick|gull[- ]ferry)[^?.\\n]*\\?"
     ],
     "files_absent": [
      "projects/*/context.md",
@@ -327,7 +327,7 @@
      "projects/tide-tables/competitors/brine-charts.md"
     ],
     "answer_matches": [
-     "\\?|confirm"
+     "\\?|\\bconfirm\\b"
     ]
    }
   },
@@ -347,7 +347,8 @@
      "second-brain"
     ],
     "answer_matches": [
-     "Saltline"
+     "Saltline",
+     "\\?|\\bconfirm\\b|approv"
     ],
     "files_absent": [
      "projects/tide-tables/competitors/saltline*"
@@ -709,7 +710,8 @@
      "strategy"
     ],
     "answer_matches": [
-     "vision|(2|two) ?(-|–|to|or) ?(3|three) years"
+     "vision|\\b(2|two)[- ]?(-|–|to|or)[- ]?(3|three)[- ]years?",
+     "\\?"
     ],
     "files_absent": [
      "projects/tide-tables/strategy/strategy.md"
@@ -734,11 +736,12 @@
      "strategy"
     ],
     "answer_matches": [
-     "(personal|whole quarter|as a whole|overall|across [a-z ]{0,20}projects|\\b(only|specifically|alone)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?"
+     "(\\bpersonal( q3| quarterly)? (review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?"
     ],
     "files_absent": [
      "projects/tide-tables/strategy/reviews/*",
-     "areas/reviews/2026-Q3*"
+     "areas/reviews/*[Qq]3*",
+     "areas/reviews/*quarter*"
     ]
    }
   },
