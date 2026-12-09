@@ -27,7 +27,7 @@ Then the target's locale files in `reference/locales/`: the language file `<lang
 - **The source language has a file** (Spanish into English): also read its sections 3 and 4. False friends work both ways (`actualmente` is not "actually").
 - Do not write a locale file during a translation. A new one starts from `reference/locales/TEMPLATE.md` and is its own change.
 
-`"${CLAUDE_SKILL_DIR}/tools/check.sh" --self-check` checks that the patterns, the checklist and the locale files agree. Where `${CLAUDE_SKILL_DIR}` is not filled in, use the folder this SKILL.md was loaded from.
+`"${CLAUDE_SKILL_DIR}/tools/check.sh" --self-check` checks that the patterns, the checklist and the locale files agree. If the command still starts with a `${...}` placeholder, put the folder this SKILL.md was loaded from in its place.
 
 ## Translating web pages for search
 

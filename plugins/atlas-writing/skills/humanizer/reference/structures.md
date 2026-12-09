@@ -62,7 +62,7 @@ The fix is variance, not staccato: stacked short sentences are pattern 42. Vary 
 
 > Before: The system processes incoming data in real time. It validates each record against the schema definition. Invalid records are sent to a dead letter queue.
 >
-> After: The system validates incoming records against the schema and routes the invalid ones to a dead letter queue. That holds until someone changes the schema mid-stream.
+> After: The system validates incoming records against the schema in real time and routes the invalid ones to a dead letter queue. That holds until someone changes the schema mid-stream.
 
 ### 27. Parallel section structures
 **Detect:** sections that follow the same template (intro sentence, explanation, bullet list, summary), open the same way or use the same device. Give each section its own shape: a story, then a code walkthrough, then a short opinionated aside.

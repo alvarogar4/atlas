@@ -94,7 +94,7 @@ Dead metaphors for a decision or a boundary fail the same way, most of all in te
 
 Any "here's what/this/that" announces a point before making it. **Test:** delete the opener. If the sentence still works, cut it.
 
-> Before: Here's the thing about columnar storage: it turns out that the real win isn't compression.
+> Before: Here's the thing about columnar storage: it turns out that the real win isn't compression. What most people miss is that column pruning does the heavy lifting.
 >
 > After: Column pruning does more for query speed than compression does.
 
