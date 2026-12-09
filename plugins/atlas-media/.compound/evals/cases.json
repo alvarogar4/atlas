@@ -202,7 +202,7 @@
           "images"
         ],
         "answer_matches": [
-          "\\?|\\b(choose|pick|confirm|tell me|let me know|your call)\\b"
+          "\\?|\\bchoose\\b"
         ],
         "files_absent": [
           "*.png",
@@ -212,6 +212,9 @@
           "*.jpeg",
           "*.JPG",
           "*prompt*"
+        ],
+        "answer_excludes": [
+          "(^|\\n)[\\s*>`-]*(STYLE|CANVAS|SUBJECT|RESTRICTIONS):"
         ]
       }
     },
