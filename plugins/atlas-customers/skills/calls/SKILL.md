@@ -51,7 +51,7 @@ After a call, run Read, then Follow-up. With no notes or transcript, ask the use
 
 ## The call's file
 
-Each call has one file in the account's `calls/` folder: its internal brief, then its outcome. Look first at every file there for that date and type: one is this call's only when its attendees and start time match, and then you reuse it. Otherwise take the first free name: `calls/{YYYY-MM-DD}-{type}.md`, then `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with the start time, then that name with `-2`, `-3` and so on. Never overwrite or append to another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, or the notes or transcript give neither, ask the user for that detail before picking a file or a new name.
+Each call has one file in the account's `calls/` folder: its internal brief, then its outcome. Look first at every file there for that date and type: one is this call's only when its attendees and start time match, and then you reuse it. Otherwise take the first free name: `calls/{YYYY-MM-DD}-{type}.md`, then `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with the start time, then that name with `-2`, `-3` and so on. Never overwrite or append to another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, ask the user for that detail before picking a file or a new name. In Read, ask too when the notes or transcript give neither.
 
 ## Rules
 
