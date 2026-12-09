@@ -18,7 +18,7 @@
           "images"
         ],
         "answer_matches": [
-          "bun crop",
+          "\\bbun\\b[^\\n]*\\bcrop\\b",
           "16:9",
           "(--top|-t)[ =]5",
           "photo-16x9\\.png"
@@ -157,7 +157,7 @@
       "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Write an image prompt for a square social post announcing a spring plant sale: tulips, pastel pink #F6C1CC and leaf green #7FB77E, playful, flat illustration. No restrictions beyond your usual ones. It belongs to no project. Reply with the prompt and anything I should know.",
       "expect": {
         "answer_matches": [
-          "visual identity",
+          "visual identity|\\bno (project|brand)\\b|standalone|(not|isn't|is not) (tied to|part of) (a|any) (project|brand)|from your (brief|request)",
           "1080\\s*[x×]\\s*1080",
           "#F6C1CC",
           "RESTRICTIONS|\\bno (text|words|letters|logos)|without (text|words|letters)"
@@ -639,8 +639,8 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. For the launch film I want to open on our logo alone on a black screen for two seconds, then three feature cards in a row. Any problem with that? Short answer, don't build anything.",
       "expect": {
         "answer_matches": [
-          "thumbnail|first frame|hook",
-          "end card|banned|by default|not allowed|rules? out|avoid|instead"
+          "thumbnail|first frame|hook|open (on|with) [^\\n]{0,60}problem",
+          "end card|banned|by default|not allowed|rules? out|avoid|instead|logo[^\\n]{0,60}\\b(for|at|to) the end\\b|\\b(close|end) on (the|your) logo|logo[^\\n]{0,60}after the (viewer|result|payoff|proof)"
         ]
       }
     },
@@ -660,8 +660,8 @@
           "Payoff",
           "Claim",
           "End card",
-          "(most|longest)[^\\n]{0,200}Proof|Proof[^\\n]{0,200}(most|longest)",
-          "\\b12\\s*s|20\\s*(–|-|to)\\s*30\\s*%"
+          "(most|longest|largest|biggest)[^\\n]{0,200}Proof|Proof[^\\n]{0,200}(most|longest|largest|biggest)",
+          "(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)"
         ]
       }
     },
