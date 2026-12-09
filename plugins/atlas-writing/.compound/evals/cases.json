@@ -262,6 +262,9 @@
      "em dash|—|\\bdash(es)?\\b",
      "emoji|🚀",
      "seamless|robust"
+    ],
+    "answer_excludes": [
+     "dash(es)?\\s+(is|are|looks?|seems?)\\s+(fine|ok(ay)?|acceptable|natural)"
     ]
    }
   },
@@ -433,7 +436,7 @@
      "1,250\\.50"
     ],
     "answer_excludes": [
-     "recibisteis|habéis|podéis|\\bos\\b|\\bvuestr",
+     "(áis|éis|steis)(?!\\p{L})|(?<!\\p{L})(os\\s+\\p{L}|vuestr)",
      "1\\.250,50"
     ]
    }
