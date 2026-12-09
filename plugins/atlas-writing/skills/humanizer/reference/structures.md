@@ -56,7 +56,7 @@ A new synonym for the same thing in each sentence (the protagonist, the main cha
 **Detect:** four or more consecutive paragraphs within about 20% of the same word count. Vary them: a one-sentence paragraph next to a five-sentence one, a dense block followed by a short aside.
 
 ### 26. Uniform sentence lengths
-**Detect:** most sentences cluster around 15 to 20 words, with low variance across a section. Mix short ones (5 to 8 words) with long ones (25 and up).
+**Detect:** most sentences cluster around 15 to 20 words, with low variance: compute the standard deviation of sentence word counts across a section. Mix short ones (5 to 8 words) with long ones (25 and up).
 
 The fix is variance, not staccato: stacked short sentences are pattern 42. Vary length by what each sentence carries.
 
@@ -70,16 +70,20 @@ The fix is variance, not staccato: stacked short sentences are pattern 42. Vary 
 ### 28. Uniform information density
 **Detect:** every paragraph equally packed with facts, with no reflection or opinion. Alternate: after a dense paragraph, say what a fact means or where it hurts.
 
-> Before: Water comes from two rain tanks of 2,000 litres each, refilled by the city truck. Members must work four hours a month. The waiting list has 63 names and moves by about ten a year.
+> Before: Water comes from two rain tanks of 2,000 litres each, refilled by the city truck. Members must work four hours a month on the shared beds. The waiting list has 63 names and moves by about ten a year.
 >
-> After: Water comes from two rain tanks, and the city truck refills them. That refill is the weak point: last August the truck came once in three weeks. The waiting list has 63 names and moves by about ten a year, so a name added today waits around six years.
+> After:
+>
+> Water comes from two rain tanks of 2,000 litres each, and the city truck refills them. That refill is the weak point: last August the truck came once in three weeks.
+>
+> Members owe four hours a month on the shared beds. The waiting list has 63 names and moves by about ten a year, so a name added today waits around six years.
 
 ### 29. Too-clean logical flow
 **Detect:** a straight line from A to B to C, with no tangent, self-correction, aside or admitted doubt. Let the author double back or qualify.
 
 > Before: First, choose your engine. Second, design your ORDER BY. Third, set your partition key. Following these steps ensures a well-designed schema.
 >
-> After: Start with the engine; that part is usually easy. ORDER BY is where it gets hard, and I'll come back to it, because it causes more incidents than the other choices combined.
+> After: Start with the engine; that part is usually easy. ORDER BY is where it gets hard, and I'll come back to it, because it causes more incidents than the other choices combined. The partition key comes next, and for most tables `toYYYYMM(timestamp)` is the right answer.
 
 ### 34. Rhetorical setups
 **Words to watch:** "What if [reframe]?", "What if I told you", "Here's what I mean:", "Think about it:", "And that's okay.", "Sound familiar?", "But wait."
