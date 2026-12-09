@@ -65,7 +65,7 @@ Where a promotion writes, by the placement table of `reference/verdicts.md`:
 - **A skill of the user's own**: ask where their agent loads personal skills if you do not know, and write the smallest skill that holds the procedure.
 - **A plugin's skill**: do not edit it. Save the item with the `feedback` skill, and keep the memory, the only live copy, until that change ships: list it as open.
 
-After the batch, run the inventory again with `--entries`. A finding your change caused, such as an index line whose file is gone, is a new item: show it with your proposal and **Stop and wait.** Do not repair it unasked.
+After the batch, run the inventory with the same options and `--entries` and compare: unchanged entries keep their ids (a numbered copy moves up when the copy before it goes), changed ones are gone or have new ids. A finding your change caused, such as an index line whose file is gone, is a new item: show it with your proposal and **Stop and wait.** Do not repair it unasked.
 
 ### 5. Report
 

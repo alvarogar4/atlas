@@ -37,7 +37,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `config_inherit` | Keys copied from your own config, only when it agrees with every `config` value |
 | `cases` | The list of cases |
 
-`{workspace}` becomes the `--workspace` folder, and a suite that uses it needs one. The workspace is read-only reference data for every trial: a case that makes the agent write does so in its own working folder (give it `files`) and is graded there.
+`{workspace}` becomes the `--workspace` folder, and a suite that uses it needs one. The workspace is reference data that every version and trial reads, and the agents can write there: a case that makes the agent write does so in its own working folder (give it `files`) and is graded there.
 
 | Case key | Meaning |
 | --- | --- |

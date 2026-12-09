@@ -83,7 +83,7 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 | `events` | Log record | Every field as a column, plus `filename`. `args` is JSON (`args->>'path'`) |
 | `events_rooted` | Log record | Plus `root`, the session it belongs to: it differs only for a Grok subagent |
 | `sessions` | Session (machine, agent, session) | Times, counts, tokens and cost (from the last end). `closed` is never set for Antigravity |
-| `tool_calls` | Tool call | The tool fields, and from `args`: `command`, `program` (the command's first word), `command_chars`, `path` |
+| `tool_calls` | Tool call | The tool fields, and from `args`: `command`, `program` (the first word, after `bash -c '`, `NAME=value` words and a folder), `command_chars`, `path` |
 | `skill_loads` | Skill load | `name` (group by it across agents), `plugin` when known, `how`: `tool`, `command` (typed) or `read` (a successful read of `.../skills/<name>/SKILL.md` by the other agents) |
 | `agent_runs` | Subagent | Its launch joined to its start, stop and own calls |
 | `prompts` | Prompt | |

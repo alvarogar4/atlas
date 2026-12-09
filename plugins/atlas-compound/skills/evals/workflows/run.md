@@ -49,7 +49,7 @@ To resume, run the same command with the same `--out` (or `--resume <run-id>`), 
 
 ### 5. Clean up after a crash
 
-After a run killed outright (a kill signal, a power cut), run `{RUN} --cleanup` (any new run does it first). It deletes the work area, puts hidden paths back and marks the run `interrupted`. When a file appeared where a hidden one belongs, it keeps both, prints the paths and exits non-zero: move the one you do not want and run it again. It is done when a second `--cleanup` prints nothing and exits 0.
+After a run killed outright (a kill signal, a power cut), run `{RUN} --cleanup` (any new run does it first). It deletes the work area, puts hidden paths back and marks the run `interrupted`. When a file appeared where a hidden one belongs, it keeps both, prints the paths and exits non-zero: move the one you do not want and run it again. It is done when the workspace has its files back, a second `--cleanup` prints nothing and exits 0, and the work area under the cache folder is gone.
 
 ### 6. Score
 

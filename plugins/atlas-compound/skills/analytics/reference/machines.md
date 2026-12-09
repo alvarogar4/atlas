@@ -24,7 +24,11 @@ Every folder below holds one folder per machine tag, so a copy overwrites nothin
 {PULL} --dry-run server:.local/state/atlas/compound/logs/server ~/.local/state/atlas/compound/logs
 ```
 
-The first argument is the other machine's tag folder (`host:path`, or a local path), the second the folder here that `--paths` lists. It copies with `rsync` into `<second>/<tag>/` only what is new or has grown, keeps a file that is newer here, and prints what arrived. `--dry-run` copies nothing. It refuses what would copy into the wrong place (this machine's own tag, two sides of different kinds). By hand: one `rsync -a --update --no-links --no-devices --no-specials` per folder, no `--delete`, the tag at the end of both sides.
+The first argument is the other machine's tag folder (`host:path`, or a local path), the second the folder here that `--paths` lists. It copies with `rsync` into `<second>/<tag>/` only what is new or has grown, keeps a file that is newer here, and prints what arrived. `--dry-run` copies nothing. It refuses what would copy into the wrong place (this machine's own tag, two sides of different kinds). By hand: one `rsync` per folder, regular files only, no `--delete`, the tag folder with a trailing `/` on both sides:
+
+```bash
+rsync -a --update --no-links --no-devices --no-specials server:.local/state/atlas/compound/logs/server/ ~/.local/state/atlas/compound/logs/server/
+```
 
 ## Rules
 

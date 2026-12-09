@@ -40,7 +40,7 @@ When `data_from` is not `ATLAS_COMPOUND_DATA`, propose pinning the folder `show`
 {CHECK} --prepare <absolute path>
 ```
 
-`set` refuses a folder git could commit; `--prepare` makes it and prints `ready`. On an error, report it and ask for another folder.
+`set` refuses a folder git could commit; `--prepare` makes it and prints `ready`. On an error, report it and ask for another folder. The hook asks git nothing, so after a manual change or a new ignore rule, run that `set` again.
 
 ### 5. Prepare the checkouts
 

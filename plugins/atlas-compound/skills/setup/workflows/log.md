@@ -26,6 +26,8 @@ The log is off until the user turns it on. Explain it in two lines before asking
 
 Before turning it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
 
+Confirm with `{CONFIG} show`.
+
 ### 3. Check it and say what each agent needs
 
 When the log went on, send one made-up event through the hook and look for it:
