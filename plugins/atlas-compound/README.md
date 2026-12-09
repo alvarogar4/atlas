@@ -1,12 +1,12 @@
 # atlas-compound
 
-The improvement loop for agent plugins. You save what a skill did wrong as feedback, an agent turns it into a pull request, and an eval tells you whether the plugin got better. It works on any plugin whose source you have cloned.
+The improvement loop for agent plugins. You save what a skill did wrong as feedback, an agent turns it into a pull request, and an eval tells you whether the plugin got better. It works on any plugin whose source you have cloned; `improve` needs push rights to that repository.
 
 ## Skills
 
 | Skill | What it does | Example request |
 | --- | --- | --- |
-| `setup` | Configures the loop: plugin checkouts, machine tag, data folder, log switch. Changes only what you confirm | "Set up atlas-compound" |
+| `setup` | Configures the loop: plugin checkouts, machine tag, data folder, log switch. Changes only what you confirm | "Set up atlas-compound", "Turn the session log on" |
 | `feedback` | Saves one observation as a GitHub issue in the plugin's repository plus a private entry with the session's context | "Save this as feedback: the skill skipped the review step" |
 | `improve` | Turns open feedback into a branch and a pull request that closes the issue. Never merges | "Apply the pending feedback" |
 | `status` | Lists open entries, unsaved drafts, and issues without an entry here | "What feedback is pending?" |
@@ -14,7 +14,14 @@ The improvement loop for agent plugins. You save what a skill did wrong as feedb
 | `analytics` | Answers questions over the log, eval runs and feedback with DuckDB | "Which skills did I never load this month?" |
 | `memory-review` | Inventories memory and instruction files and applies only the changes you approve | "Review my memories" |
 
-In Claude Code, call a skill as `/atlas-compound:<skill>`. Five commands go straight to one flow, and run only when you type them: `/atlas-compound:log-on` and `/atlas-compound:log-off` (the session log), `/atlas-compound:eval-cases` (write or review eval cases), `/atlas-compound:eval-run` (launch, watch or resume a run, or clean up after a stopped one) and `/atlas-compound:eval-decide` (decide whether a result is real).
+In Claude Code, call a skill as `/atlas-compound:<skill>`. Five commands go straight to one flow, and run only when you type them:
+
+| Command | Does |
+| --- | --- |
+| `/atlas-compound:log-on`, `/atlas-compound:log-off` | Turns the session log on or off |
+| `/atlas-compound:eval-cases` | Writes or reviews eval cases |
+| `/atlas-compound:eval-run` | Launches, watches or resumes an eval run, or cleans up after a stopped one |
+| `/atlas-compound:eval-decide` | Reads an eval report and decides whether the result is real |
 
 ## Install
 
@@ -22,7 +29,9 @@ In Claude Code, call a skill as `/atlas-compound:<skill>`. Five commands go stra
 claude plugin install atlas-compound --marketplace alvarogar4/atlas
 ```
 
-Then run `/atlas-compound:setup`. Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself.
+Evals require `atlas-agents`. Claude Code installs it with `atlas-compound`. In other agents, install it yourself.
+
+Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin install /path/to/atlas/plugins/atlas-compound`, then `agy plugin enable atlas-compound` (from its docs, checked 2026-12-05, not tried here). Antigravity reads `.antigravity-plugin/plugin.json` and `hooks.json`; Claude Code, Codex and Grok read `hooks/claude-code.json`.
 
 | Needs | For |
 | --- | --- |
@@ -31,16 +40,6 @@ Then run `/atlas-compound:setup`. Evals require `atlas-agents`. Claude Code inst
 | `gh`, logged in | `feedback`, `improve`, `status` |
 | The [DuckDB](https://duckdb.org) CLI | `analytics` |
 | Each agent's CLI, signed in | A live `evals` run |
-
-In Antigravity, from a clone: `agy plugin install /path/to/atlas/plugins/atlas-compound`, then `agy plugin enable atlas-compound` (from its docs, checked 2026-12-05, not tried here). Antigravity reads `.antigravity-plugin/plugin.json` and `hooks.json`; Claude Code, Codex and Grok read `hooks/claude-code.json`.
-
-Other agents load the skills as standard Agent Skills. Install all seven, since they use each other's tools, and check you have no `setup` or `status` skill of your own first:
-
-```bash
-bunx skills add alvarogar4/atlas --skill setup --skill feedback --skill improve --skill status --skill evals --skill analytics --skill memory-review -a codex
-```
-
-The log hook comes only with the plugin. Another feedback plugin can stay enabled beside this one: the command names do not clash.
 
 ## What leaves your computer
 
@@ -84,9 +83,14 @@ Feedback entries and eval transcripts keep text with credentials redacted. The m
 
 ## The session and tool-call log
 
-Off until `/atlas-compound:setup log on`, which refuses without Bun, then sends a test event through the hook and checks it arrived. On, a hook appends one JSON line per event to a file per session. The hook is a small Bun program (`scripts/log/`, no dependencies, no build step) started by `scripts/log-hook.sh`; with the log off, nothing but the shell starts.
+Off until `/atlas-compound:setup log on`. On, a hook appends one JSON line per event to a file per session. The hook is a small Bun program (`scripts/log/`, no dependencies, no build step) started by `scripts/log-hook.sh`; with the log off, nothing but the shell starts. `log on` refuses without Bun, then sends a test event through the hook and checks it arrived.
 
-It records each session's start and end (agent, model, working folder, repository, and the path, size and hash of each instruction file loaded), each prompt up to 500 characters, each tool call (name, outcome, exit status, duration, and arguments: a command up to 2,000 characters, a path, a pattern, a web query or address, a subagent's description, the start of an error), skill loads, subagent runs with their totals, and searches and reads in your notes folder. It never records tool output, file content, the text of an edit or patch or a subagent's prompt (their sizes at most), environment variables or the transcript.
+| Recorded | Never recorded |
+| --- | --- |
+| Session start and end, agent, model, working folder and repository, instruction files loaded (path, size, hash) | Tool output and file content (their size) |
+| Each prompt, up to 500 characters | The text of an edit or patch (its size) |
+| Each tool call: name, outcome, exit status, duration, and arguments (a command up to 2,000 characters, a path, a pattern, a web query or address, a subagent's description, the start of an error) | A subagent's prompt (its length) |
+| Skill loads and subagent runs with their totals; searches and reads in your notes folder | Environment variables and the transcript |
 
 Every credential in a kept text becomes `[redacted]`, by the rules in `skills/setup/tools/redact-rules.txt`. Treat the log like your shell history. `skills/analytics/reference/schema.md` lists every field.
 
@@ -105,7 +109,17 @@ bun --no-env-file --config=/dev/null skills/evals/harness/run.ts \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
 
-A version is a Git ref, a folder, the installed copy or `none`. Each agent runs the version under test in place of its installed copy; the plugin's repository is never changed. Results go to `.compound/.local/`, a complete run also leaves a summary in `.compound/evals/results/` for you to commit, and the report ends with Better, Worse or No evidence.
+A version is a Git ref, a folder, the installed copy or `none`. Each agent runs the version under test in place of its installed copy; the plugin's repository is never changed. Results go to `.compound/.local/`; a complete run also leaves a summary in `.compound/evals/results/` for you to commit. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has the flags.
+
+## In other agents
+
+The skills load as standard Agent Skills. Install all seven, since they use each other's tools, and check you have no `setup` or `status` skill of your own first:
+
+```bash
+bunx skills add alvarogar4/atlas --skill setup --skill feedback --skill improve --skill status --skill evals --skill analytics --skill memory-review -a codex
+```
+
+The log hook comes only with the plugin. Another feedback plugin can stay enabled beside this one: the command names do not clash.
 
 ## Tests
 

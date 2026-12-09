@@ -4,7 +4,7 @@
 
 ## The log record
 
-The hook (`scripts/log-hook.sh` at the plugin's root, which runs `scripts/log/hook.ts` on Bun) is off unless the Atlas config has `ATLAS_COMPOUND_LOG=1`. On, it appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl`, where the data folder is `ATLAS_COMPOUND_DATA`, else `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`. Files are private (600, folders 700); a line is at most 16,384 bytes, appended under an exclusive lock. A broken line is skipped by the query.
+The hook (`scripts/log-hook.sh` at the plugin's root, which runs `scripts/log/hook.ts` on Bun) is off unless the Atlas config has `ATLAS_COMPOUND_LOG=1`. On, it appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl`, where the data folder is `ATLAS_COMPOUND_DATA`, else `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`. `--paths` prints the folders in use. Files are private (600, folders 700); a line is at most 16,384 bytes, appended under an exclusive lock. A broken line is skipped by the query.
 
 ### Fields every record has
 
@@ -94,7 +94,7 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 
 ## Tables and views
 
-`query.ts` loads these for each query. `SHOW TABLES` lists them, `DESCRIBE <name>` gives the columns.
+`query.ts` loads these for each query. `SHOW TABLES` lists them, `DESCRIBE <name>` gives the columns. Times show in this computer's time zone.
 
 | Name | One row per | Notes |
 | --- | --- | --- |
@@ -126,14 +126,22 @@ A file that cannot be read or parsed is left out, with a count and an example on
 | `<plugin source>/.compound/views/*.sql` of every configured plugin (the first checkout that lists it wins) | The plugin's name, `-` as `_` | `atlas_core.<view>` |
 | `compound/views/*.sql` beside the Atlas config (`--paths` prints the folder) | `personal` | `personal.<view>` |
 
-Plugins load in name order and yours last, so a view can use the built-in relations and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements. Views are made after DuckDB is locked, so a view reads only the loaded tables. A file with a dot command is skipped; when a view file fails, the query runs again without view files and says why.
+Plugins load in name order and yours last, so a view can use the built-in relations and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements:
+
+```sql
+CREATE VIEW per_agent AS
+SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;
+```
+
+Views are made after DuckDB is locked, so a view reads only the loaded tables. A file with a dot command is skipped; when a view file fails, the query runs again without view files and says why. `--no-views` skips them. A query stops after `--timeout` seconds (300 by default) with status 124.
 
 ## What a query writes
 
-Nothing in the data folders: each query works in a private temp folder (`atlas-analytics-...`), removed with DuckDB when it ends, also on an error or a signal.
+Nothing in the data folders: each query works in a private temp folder (`atlas-analytics-...`), removed with DuckDB when it ends, also on an error or a signal. `pull.ts` copies another machine's files with `rsync` (over `ssh` for a host) only when the user asks.
 
 ## Notes
 
 - Two enabled copies of the plugin in Codex or Antigravity log each event twice.
 - Keep the data folder out of every Git checkout. The hook asks git nothing; setup's `set ATLAS_COMPOUND_DATA` checks the folder. After a manual change or a new ignore rule, run that `set` again.
+- A QMD search with no `-c`, or a collection not named like the brain folder, is no lookup.
 - Once `curl` is in a line, the word after a later `-E` or `-U` is replaced, a later program's too (`grep -E 'a:b'` loses its pattern).

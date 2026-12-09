@@ -1,6 +1,6 @@
 # Query cookbook
 
-`{SKILL_DIR}` is the `analytics` skill's folder. Every query here is tested: change the closest and run it with `bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/query.ts" "<the query>"`.
+`{SKILL_DIR}` is the `analytics` skill's folder. Every query here is tested: change the closest and run it with `bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/query.ts" "<the query>"`. `SHOW TABLES` and `DESCRIBE <table>` list what there is; `schema.md` says what it means.
 
 - A session is a machine, an agent and a session id together: join and count on all three.
 - Times show in this computer's time zone. Change `INTERVAL 14 DAY` to look back further.

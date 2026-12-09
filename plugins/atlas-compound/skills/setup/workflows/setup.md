@@ -1,6 +1,6 @@
 # Workflow: Set up atlas-compound
 
-`{SKILL_DIR}` is the `setup` skill's folder.
+`{SKILL_DIR}` in this file is the `setup` skill's folder.
 
 ```bash
 bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/config.ts"                     # {CONFIG}
@@ -11,15 +11,17 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/../feedback/tools/feedback.ts"
 
 ### 1. Show the state
 
-Run `{CONFIG} show` and `{CHECK}`: both only read. Say in a few lines what is set and what is missing.
+Run `{CONFIG} show` (the keys, with `machine_from` and `data_from`) and `{CHECK}` (`gh` login, each checkout's GitHub repository, visibility and private folder, plugins without `.compound/`, duplicates). Both only read.
 
 - `CONFIG NOT READABLE`: report it and stop.
-- `bun: command not found`: offer to install [Bun](https://bun.sh). **Stop and wait.** Then run this step again.
+- `bun: command not found`: the tools need [Bun](https://bun.sh). Offer to install it. **Stop and wait.** Then run this step again.
 - `NOT A CHECKOUT` or `MISSING` from `{CHECK}`: offer to fix or remove that line in step 2.
+
+Say in a few lines what is set and what is missing.
 
 ### 2. Plugin source checkouts
 
-Candidates come only from the local-folder marketplaces the agent knows and this session's repository (`{CHECK} --candidates`), or a path the user names (`{CHECK} <path>`). Never scan the home folder. Show each with its plugins, GitHub repository and visibility, and ask which to add. **Stop and wait.** For each one confirmed:
+Candidates come only from the local-folder marketplaces the agent knows and the repository of this session (`{CHECK} --candidates`), or a path the user names (`{CHECK} <path>`). Never scan the home folder. Show each with its plugins, GitHub repository and visibility, and ask which to add. **Stop and wait.** For each one confirmed:
 
 ```bash
 {CONFIG} set ATLAS_COMPOUND_REPO <absolute path> --add
@@ -35,7 +37,7 @@ When `ATLAS_MACHINE` is not set, propose a short name the user recognizes (`lapt
 
 ### 4. Data folder
 
-When `data_from` is not `ATLAS_COMPOUND_DATA`, propose pinning the folder `show` prints as `data` (by default `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`), or another absolute path the user names. A folder inside a checkout works only when git already ignores it. **Stop and wait.** Then:
+When `data_from` is not `ATLAS_COMPOUND_DATA`, propose pinning the folder `show` prints as `data` (by default `${XDG_STATE_HOME:-~/.local/state}/atlas/compound`, outside every checkout), or another absolute path the user names. A folder inside a checkout works only when git already ignores it. **Stop and wait.** Then:
 
 ```bash
 {CONFIG} set ATLAS_COMPOUND_DATA <absolute path>
@@ -62,7 +64,7 @@ Follow `workflows/log.md`.
 
 ### 7. DuckDB
 
-Analytics needs the `duckdb` command. When `duckdb --version` fails, say how to install it (`brew install duckdb` on macOS, [duckdb.org](https://duckdb.org) elsewhere).
+Analytics reads the log with the `duckdb` command. When `duckdb --version` fails, say how to install it (`brew install duckdb` on macOS, [duckdb.org](https://duckdb.org) elsewhere).
 
 ### 8. Optional keys
 

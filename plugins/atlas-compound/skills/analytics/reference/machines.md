@@ -31,7 +31,7 @@ Each folder holds one folder per machine tag: copy the other machine's into the 
 
 Here the other machine is `server` over `ssh`, and its tag too. The first argument is its tag folder (`host:path`, or a local path), the second the folder here that `--paths` lists. The tool runs `rsync -a --update --no-links --no-devices --no-specials` into `<second>/<tag>/` and prints what arrived: only what is new or has grown, keeping a file that is newer here. `--dry-run` copies nothing. It refuses any `rsync` option, a source whose last folder is this machine's tag or no tag, a local folder analytics does not read or that is one machine's folder, and two sides of different kinds (`logs/` into `evals/`).
 
-By hand, one `rsync` per folder with the same options, the tag at the end of both sides:
+By hand: one `rsync` per folder, regular files only, no `--delete`, the tag at the end of both sides.
 
 ```bash
 rsync -a --update --no-links --no-devices --no-specials server:.local/state/atlas/compound/logs/server/ ~/.local/state/atlas/compound/logs/server/

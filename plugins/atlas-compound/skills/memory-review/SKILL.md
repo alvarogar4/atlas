@@ -5,6 +5,8 @@ description: Reviews an agent's memory files and instruction files and proposes 
 
 # Memory review
 
+Inventories what an agent remembers and how it was told to work, reviews the items with the user a few at a time, and applies only what the user approves.
+
 **Brain level: lookup.** The brain is only a destination: a fact can be promoted into it, and a personal rule goes to its `.rules/` folder. With no brain, offer neither.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
@@ -13,12 +15,11 @@ description: Reviews an agent's memory files and instruction files and proposes 
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-`{SKILL_DIR}` in this skill's files, and an unfilled `${CLAUDE_SKILL_DIR}`, is the folder this SKILL.md was loaded from.
+**`{SKILL_DIR}`** in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
 
 | For | Read |
 | --- | --- |
 | A review of memories or instruction files | `workflows/review.md`, and `reference/verdicts.md` before the first verdict |
-| A deep pass over session transcripts, only when the user asks for it and names the folder | `workflows/deep-pass.md`, with `workflows/review.md` |
 | Only what exists: files, sizes, what loads in every session | Run the inventory and show its table. Change nothing |
 | Which files are read, what loads when | `reference/layout.md` |
 | An observation about a plugin or its skill | the `feedback` skill |
@@ -30,7 +31,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/inventory.ts"
 ```
 
-The inventory only reads: the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c` (`--entries`, or `--json` for everything). `tools/backup.ts` copies a file before a change, shows the change and prints the restore commands. Both need Bun; the workflow gives their options.
+The inventory only reads: the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c` (`--entries`, or `--json` for everything). `tools/backup.ts` copies a file before a change, shows the change and prints the restore commands. Both need Bun. The workflow gives their options.
 
 ## Rules
 
@@ -39,4 +40,4 @@ The inventory only reads: the files in scope, how much of each loads, and every 
 - **A file reached through a link is one file.** Review it once and say which real file a change touches.
 - **Save no memory about the review**: the report holds what was decided. This skill holds nobody's memories.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask one question at a time, with your question tool if you have one. The inventory's default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask with your question tool if you have one, otherwise in plain text, one question at a time. The inventory's default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.
