@@ -420,7 +420,7 @@ async function judges(out: string, manifest: Data, spec: Suite, rows: Data[]): P
   const held = harness.claim(work, out);
   try {
     const source = realpathLoose(expandUser(process.env.CODEX_HOME || join(home(), ".codex"))); // absent when you sign in with CODEX_API_KEY
-    harness.prepareCodex(source, join(work, "codexhome-judge"), [], true);
+    harness.prepareCodex(source, join(work, "codexhome-judge"), [], null);
     writeFileSync(join(work, "atlas.env"), "");
     const judgeNames = ["codex", "sonnet"];
     const envs = Object.fromEntries(judgeNames.map((name) => [name, judgeEnv(join(work, "atlas.env"), name)]));

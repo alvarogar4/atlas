@@ -143,9 +143,28 @@ describe("homes and configs", () => {
     mkdirSync(source);
     writeFileSync(join(source, "auth.json"), '{"sample":true}');
     writeFileSync(join(source, "AGENTS.md"), "Fixture instructions.");
-    run.prepareCodex(source, join(tmp, "codex-judge"), [], true);
+    run.prepareCodex(source, join(tmp, "codex-judge"), [], null);
     expect([readdirSync(join(tmp, "codex-judge")).sort(), readFileSync(join(tmp, "codex-judge/config.toml"), "utf8"), statSync(join(tmp, "codex-judge/auth.json")).mode & 0o777])
       .toEqual([["auth.json", "config.toml"], "", 0o600]);
+  });
+
+  test("the Codex home lets the run's config through to the commands Codex runs, whatever the user's policy; the user's config is untouched", () => {
+    const env = (text: string) => (Bun.TOML.parse(run.codexEnv(text, "/run/atlas.env")) as Record<string, any>).shell_environment_policy;
+    expect(env("")).toEqual({ set: { ATLAS_CONFIG: "/run/atlas.env" } });
+    expect(env('model = "m"\n[shell_environment_policy]\ninherit = "core"\n[tui]\nx = 1\n')).toEqual({ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env" } });
+    expect(env('[shell_environment_policy]\ninherit = "none"\nset = { PIER = "1" }\ninclude_only = ["PATH"]\n'))
+      .toEqual({ inherit: "none", set: { PIER: "1", ATLAS_CONFIG: "/run/atlas.env" }, include_only: ["PATH", "ATLAS_CONFIG"] });
+    expect(env('[shell_environment_policy]\ninherit = "core"\n[shell_environment_policy.set]\nATLAS_CONFIG = "/mine"\nPIER = "1"\n'))
+      .toEqual({ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env", PIER: "1" } });
+    expect(() => run.codexEnv('shell_environment_policy = { inherit = "core" }\n', "/run/atlas.env")).toThrow("would drop ATLAS_CONFIG");
+    const source = join(tmp, "codex-user");
+    mkdirSync(source);
+    const mine = '[shell_environment_policy]\ninherit = "core"\n[plugins."pier-notes@harbor-market"]\nenabled = true\n';
+    writeFileSync(join(source, "config.toml"), mine);
+    run.prepareCodex(source, join(tmp, "codex-trial"), ["pier-notes@harbor-market"], "/run/atlas.env");
+    const home = Bun.TOML.parse(readFileSync(join(tmp, "codex-trial/config.toml"), "utf8")) as Record<string, any>;
+    expect([home.shell_environment_policy, home.plugins["pier-notes@harbor-market"].enabled, readFileSync(join(source, "config.toml"), "utf8")])
+      .toEqual([{ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env" } }, false, mine]);
   });
 
   test("the agents' config: what the suite asks for; search tools only on the user's own workspace", () => {
@@ -538,6 +557,29 @@ describe("the CLI", () => {
     const unread = cli([...base, "--cases", join(FIX, "content-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "new=ref:HEAD", "--agents", "codex,grok", "--smoke-skill", "tally", "--out", join(tmp, "unread-out")]);
     untouch("unread");
     expect([unread.status, manifestOf(join(tmp, "unread-out")).smoke]).toEqual([1, { "codex/new": "error", "grok/new": "error" }]);
+  }, LONG);
+
+  test("the suite's dependencies: one copy from the checkout's HEAD for every version and agent, and a resume on another HEAD is refused", () => {
+    const source = join(tmp, "deps-repo");
+    seedRepo(source);
+    const suite = JSON.parse(readFileSync(join(FIX, "content-cases.json"), "utf8"));
+    writeFileSync(join(tmp, "deps-cases.json"), JSON.stringify({ ...suite, dependencies: ["other-kit"] }));
+    const out = join(tmp, "deps-out");
+    const cmd = ["--plugin", PLUGIN, "--repo", source, "--cases", join(tmp, "deps-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD",
+      "--agents", "claude,codex,grok,agy", "--smoke-skill", "tally", "--out", out];
+    touch("deps");
+    let done = cli(cmd);
+    untouch("deps");
+    const manifest = manifestOf(out);
+    const head = git(source, ["rev-parse", "HEAD"]);
+    expect([done.status, manifest.counts, manifest.dependencies["other-kit"].commit, existsSync(run.workDir(out))]).toEqual([0, { ok: 8 }, head, false]);
+    writeFileSync(join(source, "plugins/other-kit/skills/rope/SKILL.md"), "# rope, changed\n");
+    git(source, ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--no-verify", "-am", "Another rope"]);
+    done = cli(cmd);
+    expect([done.status !== 0, done.stderr.includes("(the dependencies changed): use a fresh results folder"), starts(done.stderr)]).toEqual([true, true, 0]);
+    writeFileSync(join(tmp, "deps-self.json"), JSON.stringify({ ...suite, dependencies: [PLUGIN] }));
+    done = cli([...cmd.slice(0, 4), "--cases", join(tmp, "deps-self.json"), "--versions", "new=ref:HEAD", "--agents", "codex", "--out", join(tmp, "deps-self")]);
+    expect([done.status !== 0, done.stderr.includes("names the plugin under test"), existsSync(join(tmp, "deps-self"))]).toEqual([true, true, false]);
   }, LONG);
 
   test("a smoke check that changes its copy of the version stops the run before any trial", () => {

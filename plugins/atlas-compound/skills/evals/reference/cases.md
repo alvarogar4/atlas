@@ -35,6 +35,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
 | `config_inherit` | Keys copied from your own config, only when it agrees with every `config` value: a search index belongs to one folder |
+| `dependencies` | Other plugins the cases need, by name, such as `["tide-kit"]`. Every version gets the same copy of each (`reference/harness.md`) |
 | `cases` | The list of cases |
 
 `{workspace}` becomes the `--workspace` folder, and a suite that uses it needs one. The workspace is reference data that every version and trial reads: a case that makes the agent write does so in its own working folder (give it `files`) and is graded there.

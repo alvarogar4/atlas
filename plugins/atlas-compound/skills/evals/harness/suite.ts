@@ -11,7 +11,7 @@ const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PLACEHOLDER = "{workspace}";
 const HARNESS_FOLDERS = [".git", ".agents", ".grok"];
 
-// The cases file with its defaults filled in (prompt_prefix, prompt_suffix, env, config, config_inherit), suite and sha256.
+// The cases file with its defaults filled in (prompt_prefix, prompt_suffix, env, config, config_inherit, dependencies), suite and sha256.
 export type Suite = Data;
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
@@ -44,11 +44,15 @@ export function loadSuite(path: string): Suite {
   if (!isObject(raw) || !Array.isArray(raw.cases)) throw new Error(`${path}: expected a JSON object with a \`cases\` list`);
   if (!("scorer" in raw)) throw new Error(`${path}: name the suite's \`scorer\`; this harness has ${NAMES.join(", ")}`);
   const module = get(raw.scorer);
-  const spec: Data = { prompt_prefix: "", prompt_suffix: "", config: {}, config_inherit: [], env: {}, ...raw, sha256: createHash("sha256").update(data).digest("hex") };
+  const spec: Data = { prompt_prefix: "", prompt_suffix: "", config: {}, config_inherit: [], env: {}, dependencies: [], ...raw, sha256: createHash("sha256").update(data).digest("hex") };
   spec.suite = safeName(String(raw.suite || basename(path, extname(path))));
   const env = spec.env;
   if (!isObject(env) || Object.entries(env).some(([k, v]) => !VARIABLE.test(k) || typeof v !== "string" || k.startsWith("ATLAS_") || GIT_PLACE.includes(k))) {
     throw new Error(`${path}: \`env\` maps variable names to strings (Atlas keys go in \`config\`)`);
+  }
+  const deps = spec.dependencies;
+  if (!Array.isArray(deps) || deps.some((d) => typeof d !== "string" || !NAME.test(d)) || new Set(deps).size !== deps.length) {
+    throw new Error(`${path}: \`dependencies\` lists the names of the other plugins the cases need, each once`);
   }
   const cases: Data[] = [];
   for (const item of raw.cases) {
