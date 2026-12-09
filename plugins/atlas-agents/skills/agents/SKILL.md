@@ -7,36 +7,26 @@ description: Runs a code review, an adversarial review or a task on another codi
 
 **Brain level: none.** Do not load `second-brain` for it.
 
-Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs" <command> [options]`, flags included, so the repository's Bun settings never load. If `${CLAUDE_SKILL_DIR}` is still a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. It needs network access and writes its jobs outside the repository: in a sandbox, run it with the sandbox off.
+Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs" <command> [options]`. Its flags keep the repository's Bun settings out; `--help` lists the options. If `${CLAUDE_SKILL_DIR}` is still a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Run it outside any sandbox: it needs the network and writes its jobs outside the repository.
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `review` | The working tree when it has changes, otherwise the branch against its base. For a branch or a PR, pass `--scope branch`. Codex without focus text uses its own reviewer |
-| `adversarial-review` | Tries to break the change: assumptions, failure paths, concurrency, the design |
-| `task <prompt>` | Any other work |
-| `status [job...] [--wait]`, `result [job...]` | Without ids, `status --wait` and `result` take the repository's last batch, which can be another session's: pass ids |
-| `cancel <job...>` | Stops a job and its agent |
-| `setup`, `models` | Each agent's CLI version, login and quota where shown; the models each offers |
+- `review`: the working tree when it has changes, otherwise the branch against its base (`--base`). `--scope branch` for a branch or a PR. Codex without `--focus` runs its own reviewer.
+- `adversarial-review`: tries to break the change.
+- `task <prompt>`, or `--prompt-file <file>`. `--resume <session>` or `--resume-last` continues a session.
+- `status [--wait]`, `result`, `cancel`: pass the job ids. Without them you get the repository's last batch, which can be another session's.
+- `setup`, `models`: each agent's CLI version, login and quota; the models it offers.
 
-Options:
+## Options
 
-- `--agent codex,claude,grok,agy`: one or several. Default `codex`; pick one other than yourself.
-- `--focus "<risk>"`, repeatable: one job per focus and agent, in parallel.
-- `--base <ref>`, `--scope auto|working-tree|branch`.
-- `--model`, `--effort`: passed as written, so use that agent's names (`models`). `--model` takes one agent. Unset, the agent's own config decides.
-- `--write`: full access, no permission prompts. Without it, and always for reviews, the agent gets its CLI's read-only settings and, on macOS, a sandbox that lets it write only temp folders and its own transcripts and logs, never the repository.
-- Tasks only: `--resume <session>`, `--resume-last`, `--prompt-file <file>`. Outside macOS, Grok resumes a session only with the same `--write` setting it started with.
-- `--background`, `--cwd <dir>`. `--timeout <minutes>`: the job's limit (default 90), or how long `status --wait` waits (default 120).
+- `--agent codex,claude,grok,agy`: default `codex`; pick one other than yourself. `--cwd <dir>` works on another repository.
+- `--focus "<risk>"`, repeatable: one job per focus and agent. A review that matters gets one focus per risk, on two agents.
+- `--model`, `--effort`: that agent's own names (`models`). `--model` takes one agent.
+- `--write`: full access, no permission prompts. Without it, and always for reviews, the agent is read-only, and agy works in plan mode, so a task can come back as a plan. Outside macOS, Grok resumes a session only with the `--write` setting it started with.
+- `--timeout <minutes>`: how long the job may run (default 90), or how long `status --wait` waits (default 120).
 
-## How to run it
-
-- **Anything slower than a quick question** starts with `--background`. Then repeat `status --wait --timeout 8 <ids>` while it exits 1, so your shell's time limit never cuts the wait, and read them with `result <ids>`.
-- **A review that matters** gets one focus per risk, on two agents: `adversarial-review --scope branch --agent codex,claude --focus "data loss on retry" --focus "permission checks"`.
+Start anything slower than a quick question with `--background`. Then repeat `status --wait --timeout 8 <ids>` while it exits 1, so your shell never cuts the wait short, and read them with `result <ids>`.
 
 ## Reading a result
 
-- `FAILED` and `CANCELLED` are never a pass: the line under the header says why. On `quota` or `auth`, run it on another agent.
-- Findings are another model's claims. Check each against the code and give the user your verdict on each.
-- Read-only agy runs in plan mode, so a task can come back as a plan.
+`FAILED` and `CANCELLED` are never a pass. On `quota` or `auth`, run it on another agent. Findings are another model's claims: check each against the code and give the user your verdict on each.
