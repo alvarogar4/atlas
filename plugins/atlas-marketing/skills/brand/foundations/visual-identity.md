@@ -1,78 +1,25 @@
-# Foundation: Visual identity
+# Visual identity
 
-Define the project's visual style and color palette with the user and save them as `{PROJECT_PATH}/marketing/visual-identity.md`.
+Defines how the project looks, with the user, and saves it to `{PROJECT_PATH}/marketing/visual-identity.md` from `templates/visual-identity.md`. The `atlas-media` skills read it for every image, diagram and video.
 
-- **Before you ask.** Run **Brain** and **Project** from SKILL.md. If `visual-identity.md` already exists, ask before you overwrite it.
-- **Ask the user**, one question at a time, for:
-  - the primary brand color (hex or name) and the secondary one;
-  - the visual style (modern, classic, playful, minimal, bold) and the mood (energetic, calm, professional, creative);
-  - for AI-generated images, the perspective (front-facing, bird's-eye, isometric, dramatic angle), the rendering style (flat vector, 3D with soft shadows, painterly, photorealistic) and any restrictions (such as no human faces or no text overlays);
-  - for schema diagrams, the visual patterns (such as rounded cards, sharp edges, glassmorphism) and what they should convey (such as technical precision, approachable simplicity, data flow);
-  - any design references or inspirations.
-- **Derive the extended palette** from the primary and secondary colors: accent (a high-contrast variant for interactive states), surface (a light neutral, `#FFFFFF` or near-white), muted (a desaturated variant of the primary for subtle elements), border (a light gray derived from the surface), and error, warning, info and success colors that match the palette's look.
-- **Save** with the template below, creating `{PROJECT_PATH}/marketing/` if needed.
-- **Report** the file's path, the primary and secondary hex, the style and the mood.
+1. **Check first.** If `visual-identity.md` exists, ask whether to overwrite it. **Stop and wait.**
+2. **Ask, one question at a time**, what the request has not answered:
+   1. Primary brand color (hex or name)?
+   2. Secondary brand color?
+   3. Visual style? (modern, classic, playful, minimal, bold)
+   4. Mood? (energetic, calm, professional, creative)
+   5. For AI images, the perspective? (front-facing, bird's-eye, isometric, dramatic angle)
+   6. For AI images, the rendering style? (flat vector, 3D with soft shadows, painterly, photorealistic)
+   7. For AI images, any restrictions? (for example no human faces, no text overlays)
+   8. For schema diagrams, the visual patterns? (for example rounded cards, sharp edges, glassmorphism)
+   9. For schema diagrams, what should they convey? (for example technical precision, approachable simplicity, data flow)
+   10. Any design references or inspirations?
+3. **Save.** Derive the rest of the palette from the two brand colors: an accent (a high-contrast variant for interactive states), a surface (white or near-white), a muted color (a desaturated primary), a border (a light gray from the surface), and error, warning, info and success colors that match the palette. Fill the template and reply:
 
-## Template
+```
+Visual identity defined: {PROJECT_PATH}/marketing/visual-identity.md
 
-```yaml
----
-project: {project_name}
-created: {ISO timestamp}
-updated: {ISO timestamp}
-type: visual-identity
----
-
-# Visual Identity: {Project Name}
-
-## Color Palette
-
-### Primary Colors
-
-| Name | Hex | Usage |
-|------|-----|-------|
-| Primary | {hex} | Main brand color, CTAs, headers |
-| Secondary | {hex} | Supporting elements, accents |
-
-### Extended Palette
-
-| Name | Hex | Usage |
-|------|-----|-------|
-| Tertiary | {derived} | Highlights, decorative |
-| Accent | {derived} | Interactive states |
-| Surface | #FFFFFF | Backgrounds, cards |
-| Muted | {derived} | Subtle elements |
-| Border | {derived} | Dividers, outlines |
-
-### Semantic Colors
-
-| Name | Hex | Usage |
-|------|-----|-------|
-| Success | #10B981 | Positive states |
-| Warning | #F59E0B | Caution states |
-| Error | #EF4444 | Error states |
-| Info | #3B82F6 | Informational |
-
-## Visual Style
-
-- **Aesthetic**: {style}
-- **Mood**: {mood}
-- **Rendering**: {rendering}
-
-## AI Image Generation Guidelines
-
-Defaults for AI-generated visuals (hero images, illustrations, conceptual art).
-
-- **Perspective**: {perspective}
-- **Rendering style**: {rendering style}
-- **Composition**: {composition}
-- **Lighting**: {lighting}
-- **Restrictions**: {restrictions}
-
-## AI Schema Diagram Guidelines
-
-Defaults for schema diagrams (architecture, flows, comparisons).
-
-- **Visual patterns**: {patterns, e.g., rounded cards, sharp edges, glassmorphism}
-- **Conveys**: {what they should communicate, e.g., technical precision, approachable simplicity}
+Primary: {hex}
+Secondary: {hex}
+Style: {aesthetic} | Mood: {mood}
 ```
