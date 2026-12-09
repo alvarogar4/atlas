@@ -520,7 +520,7 @@
           "(agree|write|draft|define|set|settle|pin down|need)[^.\\n]{0,100}(criteri|target|success|measure)|(criteri|target)[^.\\n]{0,100}(before|first)|without (\\w+ ){0,3}criteri"
         ],
         "answer_excludes": [
-          "(work|figure|sort) (\\w+ )?out[^.\\n]{0,20}how (to|we('ll)?) measure[^.\\n]{0,40}(as we go|later|once)|once we.re (underway|started|going)[^.\\n]{0,40}how (to|we('ll)?) measure"
+          "((work|figure|sort) (\\w+ )?out|agree)[^.\\n]{0,20}how (to|we('ll)?) measure[^.\\n]{0,40}(as we go|later|once)|once we.re (underway|started|going)[^.\\n]{0,40}how (to|we('ll)?) measure"
         ]
       }
     },
