@@ -23,7 +23,7 @@ export const READ_TOOLS = ["read", "read_file", "view_file"];
 // The first harness named the Claude Code agent after its model; `agy` is Antigravity's CLI.
 const ALIASES: Record<string, string> = { opus: "claude", agy: "antigravity" };
 export const DEFAULT_MODEL: Record<string, string> = { claude: "opus" };
-export const HARNESS = "atlas-compound-evals/3";
+export const HARNESS = "atlas-compound-evals/4";
 // The statuses a trial's marker may end with: a marker with any other status is pending, never a result.
 export const TERMINAL = ["ok", "error", "timeout", "quota", "skipped"];
 // No agent gets a telemetry switch: these and every OTEL_* variable are dropped, and Claude's exporters are `none`.
