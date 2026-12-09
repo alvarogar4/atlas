@@ -5,7 +5,7 @@ description: Decides what to publish and when. Manages content themes, the conte
 
 # Editorial
 
-A project's publishing plan. Themes say what to write about. Calendars say when and why: a few weeks of entries under one phase objective, each with its own angle (an opinion or a question) and objective. Post ideas are the bench a calendar picks from. The `content` skill reads the themes and the calendar for every piece and never copies them, so a change here reaches the next piece.
+A project's publishing plan: its content themes, its content calendar and the pool of post ideas the calendar picks from.
 
 **Brain level: project.**
 
@@ -17,25 +17,31 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## What to read
 
-| What the user wants | Read | Its files |
-| --- | --- | --- |
-| View the content calendar, what is scheduled | `entities/calendar.md` → View | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md` |
-| Plan the next content calendar | `workflows/plan-calendar.md` and `entities/calendar.md` | The same |
-| Create, list, edit, archive or restore a theme | `entities/theme.md` | `{PROJECT_PATH}/marketing/themes/{slug}.md` |
-| Save, find or update post ideas | `entities/ideas.md` | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md` |
-| Audiences, brand voice | the `brand` skill | |
-| Work on one piece of content | the `content` skill | |
+| What the user wants | Read |
+| --- | --- |
+| View the content calendar, what is scheduled | `entities/calendar.md` → View |
+| Plan the next content calendar, or change one | `workflows/plan-calendar.md` and `entities/calendar.md` |
+| Create, list, edit, archive or restore a theme | `entities/theme.md` |
+| Save, find or update post ideas | `entities/ideas.md` |
+| Audiences, brand voice | the `brand` skill |
+| Work on one piece of content | the `content` skill |
 
-File names, frontmatter and the `related` rules are in `../content/reference/layout.md`.
+Themes say what to write about, calendars say when and why, and post ideas are the bench a calendar picks from. The `content` skill reads the themes and the calendar for every piece and never copies them, so a change made here reaches the next piece.
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md`, `{PROJECT_PATH}/marketing/brand-voice.md` and `{PROJECT_PATH}/marketing/visual-identity.md`. Load them before any work: they win over every default in this plugin (channel templates, CTA patterns, formatting rules). In this skill's files, `{PROJECT_PATH}` is the resolved project root and `{PROJECT}` its name: values you write in, not shell variables.
+Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. Without `atlas-core:second-brain`, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
-## Works with
+## Where files go
 
-`atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md` or to search the notes. If it is not, there is no brain (**Brain** above): work in the current folder with the layout in `../content/reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+| What | Path |
+| --- | --- |
+| Themes | `{PROJECT_PATH}/marketing/themes/{slug}.md`, archived ones in `themes/_archived/` |
+| Calendars | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, named by the ISO weeks they cover |
+| Post ideas | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, one file per session that produced ideas |
+
+Folders, frontmatter and the `related` rules: `../content/reference/layout.md`.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Elsewhere, call a skill or agent by the part of its name after the colon (`humanizer` for `atlas-writing:humanizer`); a sibling skill of this plugin sits at `../<skill>/`. Ask the user one question at a time, with your question tool if you have one.

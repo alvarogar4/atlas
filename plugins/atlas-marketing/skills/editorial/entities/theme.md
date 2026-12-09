@@ -1,61 +1,11 @@
-# Entity: Content theme
+# Content themes
 
-A theme is one topic area of the project's content, with its target audience, channels, objective and guidelines. Calendar planning and the content workflows read the themes, and content writing uses a theme's tone and key messages.
+A theme is a topic area the project writes about, with its audience, channels, objective and guidelines. Calendar planning measures coverage against the themes, research matches a topic to their keywords, and writing takes their tone and key messages.
 
-- **Path**: `{PROJECT_PATH}/marketing/themes/{slug}.md`, one file per theme; archived ones in `{PROJECT_PATH}/marketing/themes/_archived/{slug}.md`.
-- **Slug**: the name in lower case, spaces to hyphens, then only `a-z`, `0-9` and `-` kept.
-- **Required to create**: an overview (1-2 sentences), the target audience, the channels (mark the primary one), the objective (awareness, leads, conversions or retention), and the content guidelines: tone, 3 key messages and a frequency target.
+One file per theme, `{PROJECT_PATH}/marketing/themes/{slug}.md`, from `templates/theme.md`; archived themes sit in `themes/_archived/`. The slug is the name in lower case, spaces as hyphens, keeping only `a-z`, `0-9` and `-`.
 
-## Operations
-
-- **Create**: gather the required fields with the user. If the slug exists, offer to overwrite or cancel. Create `marketing/themes/` if needed and write the file with the template below. Fill `related` in the frontmatter with the target audience files, `brand-voice.md` and the strategy docs. A price, a result or any other claim the project's files do not back is marked `[to confirm]`, never guessed. After saving, run the `atlas-writing:humanizer` lint on the theme file if that skill is available, and fix its blocking hits: posts copy a theme's wording.
-- **List**: read every `.md` file in the themes folder, leaving out `_archived/`, and show a table: name, objective, frequency, channels.
-- **Edit**: find the theme by name or slug (a fuzzy match), show its current values, ask which sections to update and leave the others as they are. Update the `modified` date, and `related` when the target audience or related entities changed.
-- **Archive**: confirm with the user first, then move the file to `_archived/`. It is kept, only hidden from the active lists.
-- **Restore**: move the file back from `_archived/` to the themes folder and restore its cross-references.
-
-## Template
-
-```yaml
----
-project: {project_name}
-created: {ISO timestamp}
-updated: {ISO timestamp}
-type: content-theme
-theme: {theme-name}
-status: active
----
-
-# Theme: {Theme Name}
-
-## Overview
-{1-2 sentence description}
-
-## Target Audience
-{Who is this content for}
-
-## Channels
-- {Primary channel} (primary)
-- {Secondary channel}
-
-## Objective
-{awareness | leads | conversions | retention}
-
-## Content Guidelines
-
-**Tone**: {Practical, authoritative, conversational, etc.}
-
-**Key Messages**:
-1. {Core message 1}
-2. {Core message 2}
-3. {Core message 3}
-
-## Metrics
-
-| Metric | Target |
-|--------|--------|
-| Frequency | {n}/month |
-| Avg impressions | {n}+ |
-| Engagement rate | {n}%+ |
-
-```
+- **Create**: ask for the fields the user has not given: an overview of a sentence or two, the target audience, the channels (mark the primary one), the objective (awareness, leads, conversions or retention), the tone, 3 key messages and the frequency target. If the slug exists, ask: overwrite or cancel. In `related`, list the target audience files, `brand-voice.md` and the strategy. A price, a result or any other claim the project's files do not back is marked `[to confirm]`, never guessed. After saving, run the `atlas-writing:humanizer` lint on the file when that skill is available and fix its blocking hits: posts copy a theme's wording.
+- **List**: a table of the active themes (not `_archived/`) with name, objective, frequency and channels.
+- **Edit**: find it by name or slug (a fuzzy match is fine), show the current values, ask which sections change and keep the rest. Update `modified`, and `related` when its audience or linked files changed.
+- **Archive**: ask first (**Stop and wait.**), then move the file to `_archived/`. It is kept, only hidden from lists.
+- **Restore**: move it back from `_archived/` and restore its links.

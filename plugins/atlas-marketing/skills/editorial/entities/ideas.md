@@ -1,13 +1,16 @@
-# Entity: Post ideas
+# Post ideas
 
-Post ideas are the pool content calendars pick from, saved with the context they came from.
+The pool that calendars pick from. Each session that produces post ideas (a conversation, a research pass, a call debrief) saves them in one dated file with the context they came from, so the reason behind each idea stays next to it.
 
-- **Path**: `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, one dated file per session that produced ideas (a conversation, a research pass, a call debrief). Several sessions on the same day get separate files with different topics.
-- **IDs**: every idea has a permanent ID, `{YYYY-MM-DD}#{n}`, the file's date plus its row number in that file (`2026-11-29#2`). Numbering restarts in each file, and two files from the same day both start at `#1`, so calendars, content folders and other notes cite an idea by its ID with the idea file's path next to it. Never renumber a row or reuse a number; a dropped idea keeps its row.
+One file per session, `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, from `templates/ideas.md`. Two sessions on the same day get two files with different topics.
+
+## IDs
+
+An idea's permanent ID is `{YYYY-MM-DD}#{n}`: the file's date and the row number in that file (`2026-11-29#2`). Numbering restarts in each file, so whoever cites an idea (a calendar, a content folder, a note) puts the idea file's path next to the ID. Never renumber a row or reuse a number; a dropped idea keeps its row.
 
 ## Status
 
-Status lives only in the idea's own row:
+Status lives only in the idea's own row, never copied elsewhere:
 
 | Status | Set by | Written as |
 | --- | --- | --- |
@@ -18,36 +21,7 @@ Status lives only in the idea's own row:
 
 ## Operations
 
-- **Add**: when a session produces post ideas for a known project, write them to a new dated file with the template below (capture them to `inbox/` only when the project is unknown).
-- **Find open ideas**: read every file in `marketing/ideas/` and collect the rows whose status is `Open` (a `| Open |` cell). Calendar planning uses them as the bench.
+- **Add**: ideas for a known project go to a new dated file here, never to `inbox/` (that is only for ideas whose project is unknown). Context says what was being discussed, why the ideas came up and which sources were checked.
+- **Find open ideas**: the rows with status `Open` across `marketing/ideas/` (`grep -l "| Open |" {PROJECT_PATH}/marketing/ideas/*.md`). Calendar planning uses them as its bench.
 - **Update**: change the Status cell in the idea's own file. A content folder that came from an idea links that file in `related`.
-- **Older idea lists**: a single list kept somewhere else (for example inside `calendars/`) moves into `marketing/ideas/` as one dated file named after the day it was created; its existing numbers become `{date}#{n}`.
-
-## Template
-
-```yaml
----
-project: {project_name}
-type: content-ideas
-created: {YYYY-MM-DD}
-updated: {YYYY-MM-DD}
-source: {conversation | research pass | call | inbox}
-related:
-  - "{note, call or research the ideas came from}"
----
-
-# Ideas: {topic}
-
-## Context
-
-{What was being discussed, why these ideas came up, which sources were checked.}
-
-## Ideas
-
-IDs are `{YYYY-MM-DD}#{n}`. Flags: green publishable · yellow needs someone's OK or anonymizing · red blocked until a condition clears.
-
-| # | Idea | Theme | Evidence | Flag | Status |
-| --- | --- | --- | --- | --- | --- |
-| 1 | {one-line pitch} | {theme} | {source path or link} | {flag and why} | Open |
-| 2 | {one-line pitch} | {theme} | {source} | {flag} | Scheduled: 2026-W50-W53 |
-```
+- **Older idea lists**: a single list kept somewhere else (inside `calendars/`, for example) moves into `marketing/ideas/` as one dated file named after the day it was created, and its numbers become `{date}#{n}`.
