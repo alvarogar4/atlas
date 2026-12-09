@@ -1,10 +1,10 @@
 # Examples
 
-Two worked rewrites, for when a pattern is clear and its fix is not. Each pattern has its own before/after in its file.
+Two worked rewrites: voice, and a full text.
 
 ## Voice: Clean but soulless, versus a pulse
 
-Removing AI patterns does not give a text a voice. Both versions are free of banned vocabulary. Only one sounds like a person who did the work.
+Both versions are free of banned words. Only one sounds like a person who did the work.
 
 > Before (clean but soulless): The experiment produced interesting results. The agents generated 3 million lines of code. Some developers were impressed while others were skeptical. The implications remain unclear.
 >
