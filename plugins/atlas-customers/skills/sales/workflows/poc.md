@@ -1,29 +1,22 @@
 # Workflow: PoC
 
-**Purpose**: a proof that ends in a decision.
-
-Run **Brain** from SKILL.md.
-
-Do not start a PoC without written success criteria. When the user asks for one without them, offer to draft the criteria instead.
+A proof that ends in a decision. Do not start one without written success criteria: when the user asks for a PoC without them, offer to draft the criteria instead.
 
 ## Process
 
-1. **Load the humanizer.** Before you write the plan, load the `atlas-writing:humanizer` skill (once per conversation); if it is not installed, write it plain.
+1. **Load the humanizer** before you write the plan (`atlas-writing:humanizer`, once per conversation) and write under its rules; if it is not installed, write plain.
 
-2. **Pick one use case.** It is theirs, and small enough to prove in 2 to 4 weeks.
+2. **Shape the proof**:
+   - One use case, theirs, small enough to prove in 2 to 4 weeks.
+   - Three to five success criteria, each measurable, in their terms, and saying how it will be measured.
+   - What each side provides (data, access, people), and by when.
+   - The check-ins during the PoC, and who attends them.
+   - The exit, agreed before the start: what happens when the criteria are met (the commercial next step), and when they are not.
 
-3. **Write three to five success criteria.** Each one is measurable, is written in their terms, and says how it will be measured.
+3. **Write the plan** with `templates/poc-plan.md`, as `poc-plan.md` in the prospect's folder. Then draft the message that proposes it, in the shape of `../customer-success/workflows/client-update.md`. The user sends it.
 
-4. **List what each side provides** (data, access, people), and by when.
-
-5. **Set the check-ins** during the PoC, and who attends them.
-
-6. **Agree the exit before the start.** What happens when the criteria are met (the commercial next step), and what happens when they are not.
-
-7. **Write the plan** with `templates/poc-plan.md`. Then draft the message that proposes it, in the shape of `../customer-success/workflows/client-update.md` and under the humanizer's rules (step 1). The user sends it.
-
-8. **Output**: `poc-plan.md` in the prospect's folder, and the draft message.
+4. **Output**: the plan's path and the draft message.
 
 ## When the PoC ends
 
-Fill the Outcome section of the plan: each criterion met or not, the decision, and the next step. The exit agreed in step 6 says what follows.
+Fill the plan's Outcome section: each criterion met or not, the decision and the next step. The agreed exit says what follows.

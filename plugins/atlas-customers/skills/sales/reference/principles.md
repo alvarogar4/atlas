@@ -1,6 +1,6 @@
 # Sales principles
 
-Apply these as tests: every draft and every call is checked against them.
+Every draft and every call with a prospect is checked against these.
 
 1. **Point, don't push.** Help the buyer decide well, including deciding no. No invented urgency, no pressure, no guilt.
 2. **Product-led where the product can sell.** If they can try it themselves (docs, a trial, self-serve), send them there and get out of the way.
