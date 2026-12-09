@@ -1,27 +1,21 @@
 # Launch film
 
-`{SKILL_DIR}` in this file is the `video` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+`{SKILL_DIR}` in this file is the `video` skill's folder, the parent of this `tools/` folder.
 
-A 20 to 60 second film for a product or feature launch, a release or a promo: anything over about 15 s that should make someone want the product. It is a story with one viewer doing one real task, not a list of features with a logo on it, and every step below exists to prevent good motion around no story. A single idea in 8 to 15 seconds (a flow, a before/after, a headline) is a loop: `tools/video-generation.md`.
+A 20 to 60 second film for a launch, a release or a promo, that makes someone want the product. It tells a story, one viewer doing one real task, not a list of features with a logo on it: every step below guards against good motion around no story. One idea in 8 to 15 seconds is a loop: `tools/video-generation.md`.
 
 ## Engine
 
-- **HyperFrames** (preferred when installed): HeyGen's open-source HTML-to-video framework (Apache 2.0, Node 22+), whose `hyperframes` skill covers motion craft, transitions, a render contract and a measured review (`bunx hyperframes check`, `snapshot --review`). Install it with `bunx skills add heygen-com/hyperframes`. Steps 1 to 4, 7 and 8 below stay yours. Hand HyperFrames the picked storyboard (with its `Says:`, spine, beats, `BANNED:` and `Sources:`) and the brand tokens, and tell it the story is decided, so it skips its own storyline step. Paid items (HeyGen voices, avatars, catalog music) only with the user's OK.
-- **Remotion** (fallback, no new toolchain): the template from `tools/video-generation.md`. Add a `Film` entry to `FORMATS` (1920x1080), set `FPS = 30`, and render the MP4 only with `GIF=0 COMP=Film bun render ...`. The kit's `Backdrop` (glow and dot grid) suits loops, not films: replace it with grounds taken from the brand (see `BANNED:` below).
+- **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion, the render and a measured review. Steps 1 to 4, 7 and 8 stay yours. Hand it the picked storyboard and the brand tokens, and tell it the story is decided so it skips its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
+- **Remotion**, the fallback: the loop template with a `Film` entry in `FORMATS` (1920x1080) and `FPS = 30`, rendered as MP4 only with `GIF=0 COMP=Film bun render ...`, and grounds taken from the brand in place of the kit's `Backdrop`.
 
-Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for loops.
+Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
 ## Workflow
 
-1. **Sources and brand.** Read the visual identity and collect the real material: the product's screens (screenshots or a recording, named per beat), the brand's logo and fonts, the copy the user approved. Everything that claims to be the product is the product. If a beat needs a screen you don't have, put a labeled placeholder ("Screenshot: Settings → Members") and ask for it. Never draw a plausible dashboard.
+1. **Sources and brand.** Collect the visual identity and the real material: the product's screens (screenshots or a recording, named per beat), the logo and fonts, the copy the user approved. Whatever claims to be the product is the product: a missing screen gets a labeled placeholder ("Screenshot: Settings → Members") and a request to the user, never a plausible dashboard.
 
-2. **Reference intake.** Most strong launch films start from a reference the user sends or picks from a gallery of launch videos. Download it to the scratchpad and look at it:
-
-   ```bash
-   bun sheet ${SCRATCH}/ref.mp4      # → ref-sheet-480.png, one frame a second, plus frozen stretches
-   ```
-
-   Read the sheet and write the reference's beat map: time, act, what is on screen, how it moves to the next beat. Then write one adherence line per dimension, so the user can say how much to borrow:
+2. **Reference.** When the user sends or picks a reference film, download it to the scratchpad, run `bun sheet ${SCRATCH}/ref.mp4` (one frame a second, plus frozen stretches), `Read` the sheet and write its beat map: time, act, what is on screen, how it moves on. Then the adherence lines, so the user can say how much to borrow:
 
    ```markdown
    Reference: {url}
@@ -36,13 +30,9 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
 
    ```
 
-   No reference: skip this step and say so in the storyboard.
+   No reference: say so in the storyboard.
 
-3. **Three storylines, in words.** Write three that are three different films, not three titles for one film. Each picks a device and gives:
-   - its device and, in two sentences, what the viewer sees and feels;
-   - the first 2 s, exactly;
-   - its beats in one line (`hook → … → end card`);
-   - its sound in one line.
+3. **Three storylines, in words**, three different films, not three titles for one. Each gives its device and, in two sentences, what the viewer sees and feels; the first 2 s exactly; its beats (`hook → … → end card`) and its sound, one line each.
 
    | Device | What the viewer sees |
    | --- | --- |
@@ -53,7 +43,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    | A number lands | one real number, earned by a scene, then made physical |
    | Type carries it | large kinetic type that cuts on the music, the product appearing in between |
 
-   Make one of the three the bold one. Recommend one with the reason in a clause, save all three as `resources/{NN}-{name}-storylines.md`, and stop until the user picks. With a reference at "Structure: follow", one storyline follows it and the other two don't.
+   Make one of them the bold one. With a reference at "Structure: follow", one follows it and the other two don't. Save all three as `resources/{NN}-{name}-storylines.md`, recommend one with the reason in a clause. **Stop and wait** for the user's pick.
 
 4. **Storyboard.** Write `resources/{NN}-{name}-storyboard.md` for the picked storyline and get the user's OK before building:
 
@@ -73,7 +63,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    Reference: {adherence table from step 2, or "none"}
    ```
 
-   **The shape.** A launch of about 35 s. Scale it to the story, never pad it:
+   The shape of a launch of about 35 s. Scale it to the story, never pad it:
 
    | Beat | Share | Job |
    | --- | --- | --- |
@@ -85,18 +75,14 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    | Claim | ~8% | the one thing, in one line |
    | End card | ~8% | the mark lands, then the call to action holds 2-3 s |
 
-   - **The spine** carries the film. A named person renewing her ID, a query that goes from failing to 1.4 s: the same data shows up in the hook, the proof and the payoff. A feature that matters to buyers (privacy, permissions, cost) gets its own proof beat that shows it working, not a card that claims it.
-   - **Captions narrate.** One line at a time, at most 6 words, built word by word with one accent word. They carry the story on mute, so product text can stay small. A line holds 0.5 s plus 0.3 s a word; the last line at least 2 s.
-   - **Grounds carry the plot.** Change the ground when the story turns (problem, product, turn), within the brand's palette, and enter each new ground through something already on screen (the clicked icon opens into the next scene).
-   - **Product on screen.** Rebuild only the part the beat uses (the panel, the row that changes) at 1.6-2× its real size, with text at least 26 px at 1080p. Never a small window in the middle of an empty canvas.
-   - **The first frame is the thumbnail** on X and LinkedIn: it shows the hook, never black and never the logo alone.
-   - **Copy**: if the `atlas-writing:humanizer` skill is available, load it and write the copy under its rules. Once the storyboard file is saved, get its **Lint for a caller** report on that file (give it the absolute path), fix every blocking hit in the `Says:` line and the captions before you ask for the user's OK, and go on with this workflow. A hit in another field (a quoted source, the `BANNED:` list) is not copy and stays. Either way: no "unlock", "seamless", "supercharge" or "in seconds" unless measured. Real numbers only, from `Sources:`.
+   - **The spine:** the same person or data runs through the hook, the proof and the payoff. A feature buyers care about (privacy, permissions, cost) gets a proof beat that shows it working, not a card that claims it.
+   - **Captions narrate**, so the film works on mute: one line at a time, at most 6 words, built word by word with one accent word, held 0.5 s plus 0.3 s a word (the last line at least 2 s).
+   - **Grounds carry the plot:** a new ground, within the brand's palette, when the story turns, entered through something already on screen (the clicked icon opens into the next scene).
+   - **Product on screen:** only the part the beat uses, rebuilt at 1.6 to 2× its real size, text at least 26 px at 1080p.
+   - **The first frame is the thumbnail** on X and LinkedIn: the hook, never black, never the logo alone.
+   - **Copy.** If the `atlas-writing:humanizer` skill is available, load it, write under its rules, run its **Lint for a caller** on the saved storyboard (absolute path), and fix every blocking hit in `Says:` and the captions before you ask for the OK; hits in other fields stay. Either way: no "unlock", "seamless", "supercharge" or "in seconds" unless measured, and real numbers only, from `Sources:`.
 
-5. **Build.** Hand off to HyperFrames, or build in Remotion with stills per beat as in `tools/video-generation.md` step 5. Motion rules for Remotion builds:
-   - something new every 2-4 s; a demo may hold one framing for 7-10 s while the UI acts;
-   - a landed title holds still until it leaves; exits are about half as long as entrances;
-   - vary how titles enter (word by word, blur in, gray to ink), never the same fade-and-slide on every line;
-   - 3-5 kinds of transition, each caused by something on screen (a click, a zoom through a button, a color flood).
+5. **Build.** Hand off to HyperFrames, or build in Remotion with stills per beat as in the loop's step 5. Something new every 2 to 4 s (a demo may hold one framing for 7 to 10 s while the UI acts); a landed title holds still until it leaves, and exits take about half as long as entrances; titles enter in varied ways (word by word, blur in, gray to ink); 3 to 5 kinds of transition, each caused by something on screen (a click, a zoom through a button, a color flood).
 
 6. **Review, measured then blind.** After the first full render:
 
@@ -114,36 +100,20 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`, as for
    | Words alone | the captions, read in order as plain text, make the pitch to a stranger |
    | `BANNED` | no default from the list below appears; any new one found goes into `BANNED:` |
 
-   Then follow **Blind review** in `tools/review-and-handoff.md`, with both sheets, the film sheet (`-sheet-480.png`) and the phone sheet (`-sheet-360.png`). Add to the prompt: "Say which beat is the weakest and whether you would watch to the end."
+   Then the **Blind review** (SKILL.md) with both sheets, adding to the prompt: "Say which beat is the weakest and whether you would watch to the end."
 
-7. **Save.** Remotion: `bun save` as for loops. HyperFrames: copy the MP4 into `resources/` and the project (without `node_modules` and `renders/`) into `resources/{NN}-{name}-src/`.
+7. **Save.** Remotion: `bun save`, as for loops. HyperFrames: the MP4 into `resources/`, the project without `node_modules` and `renders/` into `resources/{NN}-{name}-src/`.
 
-8. **Hand off**: follow **Handoff** in `tools/review-and-handoff.md`, and add the placeholders still waiting for a real screen.
+8. **Handoff** (SKILL.md), plus the placeholders still waiting for a real screen.
 
 ## Banned by default
 
-Generated films fall into these when nothing else is decided. Each is banned unless the brand's own visual identity or the reference uses it, and then only as they use it:
+Generated films fall into these when nothing else is decided. Each is banned unless the visual identity or the reference uses it, and then only as they do:
 
-- a small window or code panel floating in the middle of an empty canvas (the hero fills at least 40% of the frame);
+- a small window or code panel floating in an empty canvas (the hero fills at least 40% of the frame);
 - glow, orbs, particles or a dot grid as decoration;
 - the logo as the opener, or docked in a corner during the film;
 - a grid of feature cards, three cards in a row, a title over a dimmed screenshot;
 - every element fading and sliding up; text moving while it is read;
 - typing into a prompt box as the opener with nothing else on screen (a few seconds in, as a story step, it's fine);
 - an invented screen, button or number.
-
-## Worked example
-
-Reforma Digital's desktop launch (@disamdev, Oct 2026, 65 s), built with Opus, video-use and HyperFrames from a reference gallery of viral launch films:
-
-| Time   | Beat     | What happens                                                                                  |
-| ------ | -------- | --------------------------------------------------------------------------------------------- |
-| 0-5s   | Hook     | "AI assistants promised to do your paperwork", typed, with the assistants' icons (dark ground) |
-| 5-11s  | Tension  | "Instead, they give you" 45 step cards, then "I can't book it for you, fill in the form yourself" |
-| 11-15s | Turn     | "And to help, you give them your data"                                                        |
-| 15-19s | Reveal   | the app icon in the dock opens into the red brand card                                        |
-| 19-48s | Proof    | three pillars (official sites, your data, your permission), then one beat each: Lucía renews her ID card in Sevilla, the agent fills the form and asks before booking (light ground) |
-| 48-57s | Proof    | her name and ID number turn into `{{placeholders}}`: "The AI only sees placeholders"         |
-| 57-65s | Claim, end card | "Your paperwork, done with you" (dark ground), then the brand card with the URL         |
-
-It works because of the spine (one person, one task, her data in the demo and in the trust beat), captions that narrate every beat, and grounds that change with the story. Its weak spots by the rules above: the prompt-box opener, a three-pillar list before the proof, and product text too small to read in a feed.
