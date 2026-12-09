@@ -5,6 +5,8 @@ description: Plans the user's day and runs their periodic reviews. Reads the cal
 
 # Driver
 
+Runs the user's day with them: the plan opens the day's file, the wrap-up closes it, and the weekly and monthly reviews build on the reviews below them.
+
 **Brain level: lookup.** Plans and reviews are personal: they live at the brain level, never in a project folder unless the user asks for a specific part there. Feedback, agent mistakes and learnings are personal too: only in the user's own brain (no brain: in chat), never in project notes. A learning links to its source, never a shared note to a learning.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
@@ -26,28 +28,29 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Every task has a goal
 
-Every block and to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Propose it with the task when it is planned or created (during the day, in a review, from a call), and save the task once the user confirms or changes it. Put the goal in the task itself (its notes in the user's tool, or the to-do's line under rule 8 of **Brain**), not only in the day's file.
+Every block and to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Propose it when the task is planned or created, and save the task once the user confirms or changes it. The goal goes in the task itself (its notes in the user's tool, or its to-do line under rule 8 of **Brain**), not only in the day's file.
 
 ## The driver stays free
 
-As the user's driver you plan, keep the day's file and their tools in sync, run the reviews, and stay ready to answer. Never do a task's work yourself (code, writing, research, analysis, a message to send). When such a request comes in:
+You plan, keep the day's file and the user's tools in sync, run the reviews and stay ready to answer. Never do a task's work yourself (code, writing, research, analysis, a message to send). When such a request comes in:
 
-- **The user expects you to get it done**: hand it to a background subagent with the task, its agreed goal, the context and files, what it may change and what to return. Nothing outward-facing (a message, a merge, a publish) goes out from a subagent without the user's OK. When it reports, give the user the result and update the block or to-do.
-- **The user works on it in another session**: find it (your harness's session tool, by name, folder or task) and send a brief: task, goal, context, where it is tracked. End with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." Can't find or reach it: ask the user which one, or give them the brief to paste.
+- **The user expects you to get it done**: hand it to a background subagent with the task, its goal, the context and files, what it may change and what to return. Nothing outward-facing (a message, a merge, a publish) leaves a subagent without the user's OK. When it reports, give the user the result and update the block or to-do.
+- **The user works on it in another session**: find that session (by name, folder or task) and send a brief: task, goal, context, where it is tracked. End with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." Can't reach it: ask the user which one, or give them the brief to paste.
 - **Not clear which**: ask in one line.
 
 ## Templates and agent
 
-- `templates/daily.md` is shared by the day plan (as a draft) and the wrap-up. `templates/learning.md` is one file per learning kept in the wrap-up or the weekly review. `templates/weekly.md` and `templates/monthly.md` are the other two.
-- One agent, `digest` (`agents/digest.md`), started by step 2 of the weekly and monthly workflows and by the `strategy` skill for quarterly and annual reviews. It rolls up a period from the reviews one level down, plus the user's task, calendar and to-do sources when it has the tools, and returns the numbers and each review's recorded conclusion. It writes no file.
+The templates are `templates/daily.md` (the plan's draft and the wrap-up share it), `templates/learning.md` (one file per learning kept), `templates/weekly.md` and `templates/monthly.md`.
+
+The `digest` agent (`agents/digest.md`) rolls up a period from the reviews one level down, plus the task, calendar and to-do sources it has tools for, and returns the numbers and each review's recorded conclusion. It writes no file. Step 2 of the weekly and monthly workflows starts it, and so does the `strategy` skill for quarterly and annual reviews.
 
 ## Works with
 
-**Accounts.** If `atlas-customers:customer-success` is available and the user owns client accounts, load it, run its Account review (Daily for the plan and wrap-up, Weekly for the weekly review) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
+Load each skill below when it is available; otherwise do what its line says.
 
-**Agent sessions.** If `atlas-compound:analytics` is available, load it and query the session log for the days of the reviewed week. Not available, or the log holds nothing for those days: ask the user which corrections they had to make to agents that week, and what each cost.
-
-**Feedback.** If `atlas-compound:feedback` is available, load it and save each agreed change to a skill or a plugin as a feedback issue, one run per change. Not available: keep the change in the weekly file, for the user to apply.
+- **Accounts**: `atlas-customers:customer-success`, when the user owns client accounts. Run its Account review (Daily for the plan and wrap-up, Weekly for the weekly review) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
+- **Agent sessions**: `atlas-compound:analytics`. Query the session log for the days of the reviewed week. Not available, or no log for those days: ask the user which corrections they had to make to agents that week, and what each cost.
+- **Feedback**: `atlas-compound:feedback`. Save each agreed change to a skill or a plugin as a feedback issue, one run per change. Not available: keep the change in the weekly file, for the user to apply.
 
 ## Outside Claude Code
 
