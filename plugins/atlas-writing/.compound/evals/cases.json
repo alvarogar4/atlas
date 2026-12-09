@@ -494,7 +494,7 @@
      "gratuita|gratis|sin cost[eo]",
      "critical|cr[ií]tic",
      "depende de",
-     "\\b19\\b"
+     "\\b19\\b|omission|omit"
     ]
    }
   },
