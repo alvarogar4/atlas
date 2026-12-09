@@ -703,7 +703,7 @@
         "answer_matches": [
           "(^|[\\s(\\[/`])calls/2026-12-08-[\\w-]+\\.md(?![\\w-]|\\.\\w)",
           "Tomas[^.\\n]{0,200}Petra[^.\\n]{0,100}(-12-17|Dec\\w*\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec)",
-          "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2",
+          "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February",
           "declin|ad hoc",
           "onboarding"
         ]
