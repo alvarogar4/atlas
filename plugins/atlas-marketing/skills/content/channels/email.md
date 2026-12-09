@@ -22,7 +22,7 @@ The rules for an email: its anatomy, the subject line and preheader, the types a
 
 - **Subject**: 30-50 characters (desktop shows about 60, mobile 30-40).
 - **Preheader**: 40-90 characters. It never repeats the subject, it adds to it. Blank spaces after it keep the body text from bleeding in.
-- **CTA**: one primary action, above the fold and repeated at the end. The button names what the reader gets ("Get my free checklist", not "Click here").
+- **CTA**: one primary action, above the fold and repeated at the end, and usable in the plain-text version. The button names what the reader gets ("Get my free checklist", not "Click here").
 
 ## Email types
 

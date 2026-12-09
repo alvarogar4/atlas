@@ -219,7 +219,7 @@ Hook techniques are in `reference/writing.md` → Hooks. Close every open loop: 
 
 ## External linking
 
-Link to authoritative sources (research, statistics, expert quotes): 2-5 external links per 1000 words.
+Link to authoritative sources (research, statistics, expert quotes): 2-5 external links per 1000 words, each one checked to open before publishing.
 
 ### Never link to competitors
 

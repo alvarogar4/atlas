@@ -23,7 +23,7 @@ Every entry starts from an angle: an opinion the author wants to share or a ques
 
 ### 4. Survey content and data
 
-`{CONTENT_DIR}` is the project's content folder (`../content/SKILL.md` → Content folder discovery). List its content folders with the pipeline files each holds (`1_research.md`, `2_plan.md`, `3_draft-*.md`, `5_results*.md`), the open post ideas (`entities/ideas.md` → Find open ideas) and the latest calendar (the last `marketing/calendars/*-W*.md` in sort order, read in full: slipped entries, the bench and extras carry over).
+`{CONTENT_DIR}` is the project's content folder (`../content/SKILL.md` → Content folder discovery). List its content folders with the pipeline files each holds (`1_research.md`, `2_plan.md`, `3_draft-*.md`, `4_review-*.md`, `5_results*.md`; `../content/workflows/status.md` reads them per channel), the open post ideas (`entities/ideas.md` → Find open ideas) and the latest calendar (the last `marketing/calendars/*-W*.md` in sort order, read in full: slipped entries, the bench and extras carry over).
 
 File names are not evidence. Before a data verdict, open what it would rest on: the results files of the pieces an angle draws on, and the Evidence column of each idea row with the source it points to.
 

@@ -20,7 +20,8 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | What the user wants | Read |
 | --- | --- |
 | View the content calendar, what is scheduled | `entities/calendar.md` → View |
-| Plan the next content calendar, or change one | `workflows/plan-calendar.md` and `entities/calendar.md` |
+| Plan the next content calendar | `workflows/plan-calendar.md` and `entities/calendar.md` |
+| Change a calendar: add, move or drop an entry | `entities/calendar.md` → Update |
 | Create, list, edit, archive or restore a theme | `entities/theme.md` |
 | Save, find or update post ideas | `entities/ideas.md` |
 | Audiences, brand voice | the `brand` skill |
@@ -30,7 +31,7 @@ Themes say what to write about, calendars say when and why, and post ideas are t
 
 ## Setup
 
-Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. Without `atlas-core:second-brain`, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. To create a project or define its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
 ## Where files go
 

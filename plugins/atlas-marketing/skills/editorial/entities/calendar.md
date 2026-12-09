@@ -20,7 +20,7 @@ The template is `templates/calendar.md`. A calendar needs its period, a phase ob
 ## Operations
 
 - **Plan**: `workflows/plan-calendar.md`.
-- **Update**: the same flow, on the calendar's own file, never a second file for weeks it covers. An entry added, moved or changed goes through the angle checkpoint (step 3 of `workflows/plan-calendar.md`) and gets a data verdict, a refresh pass takes the angle of the post it refreshes, and nothing is saved before the user's OK (step 7).
+- **Update**: edit the calendar's own file, never a second file for weeks it covers. An entry added, moved or changed goes through the angle checkpoint (step 3 of `workflows/plan-calendar.md`) and gets a data verdict; a refresh pass takes the angle of the post it refreshes. Show the change and save it only on the user's OK. **Stop and wait.**
 - **List**: every calendar file in week order, one line each: weeks, number of entries, phase objective.
 - **View**: find the calendar whose weeks include the current one, match the content folders in `{CONTENT_DIR}` (`../content/SKILL.md` → Content folder discovery) to its weeks by date, read the first 20 themes in name order, and show:
 

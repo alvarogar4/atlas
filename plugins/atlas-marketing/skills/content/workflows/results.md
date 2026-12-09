@@ -105,7 +105,7 @@ Should this content be:
 
 ### 3. Save
 
-Save `${CONTENT_FOLDER}/5_results-${channel}.md` in the format below, comparing each metric with the benchmarks in `reference/metrics.md`. In `related` (`reference/layout.md`), list its siblings in the folder, the calendar entry, the post idea's file and the theme and audience files it references.
+Save `${CONTENT_FOLDER}/5_results-${channel}.md` in the format below, comparing the metrics that `reference/metrics.md` has benchmarks for. In `related` (`reference/layout.md`), list its siblings in the folder, the calendar entry, the post idea's file and the theme and audience files it references.
 
 - **Post idea**: when the piece came from a post idea (`{date}#{n}` and its file, cited in the calendar or `0_context.md`), set that row's status in the cited file in `marketing/ideas/` to `Published: {content folder}` (`../editorial/entities/ideas.md`). When the citation names no file and more than one idea file of that date has row `#{n}`, ask which one.
 - **Series**: when the piece belongs to a named series, add the series line at the end of the results file and update the previous entry's `next` link (`reference/layout.md` → Series navigation).

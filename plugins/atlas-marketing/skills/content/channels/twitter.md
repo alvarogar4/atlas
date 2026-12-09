@@ -58,7 +58,7 @@ Each tweet has one main idea, reads on its own and earns the next. Cut every twe
 
 ## Image requirements
 
-A thread or a post gets 1 image, on the first tweet; a quote tweet gets none. The usual one is an AI-generated image with a schema overlaid on it: make the image prompt and the schema as part of the draft, in `${CONTENT_FOLDER}/resources/`. Use a 16:9 or 1:1 ratio, minimal text on the image, and alt text.
+A thread gets at least 1 image, on its first tweet; screenshots help a tutorial thread and charts a data thread; a quote tweet gets none. The usual one is an AI-generated image with a schema overlaid on it: make the image prompt and the schema as part of the draft, in `${CONTENT_FOLDER}/resources/`. Use a 16:9 or 1:1 ratio, minimal text on the image, and alt text.
 
 ## How a thread ends
 

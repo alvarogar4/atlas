@@ -44,7 +44,7 @@ One project named counts as the request naming it (rule 1 of **Project**). Two t
 ```
    subagent_type: atlas-marketing:content_reviewer
    prompt: "Review {channel} content before it is published.
-   
+
    Draft: {DRAFT_COPY}
    Draft it copies: {DRAFT_PATH} (relative links resolve against its folder)
    Context: {CONTENT_FOLDER}/0_context.md (or 'none')
@@ -59,7 +59,7 @@ One project named counts as the request naming it (rule 1 of **Project**). Two t
    Humanizer reference folder: {HUMANIZER_DIR}/reference (or 'none')
    Linked local files:
    {one absolute path per line, with ' (missing)' after each that does not exist; or 'none'}
-   
+
    Work through the review checklist and return your report in its format. Create or change no file."
    ```
 

@@ -10,7 +10,7 @@ Read `0_context.md`. Research serves its angle: pursue only sources that serve i
 
 ### 2. Read the plan around the piece
 
-- The active calendar in `marketing/calendars/`: its phase objective, its success criteria and the objective of this topic's entry.
+- This topic's calendar entry, found as `workflows/context.md` step 3 finds it (the calendar of the current week and every later one), and that calendar's phase objective, success criteria and the entry's objective.
 - The themes in `marketing/themes/` that match the topic: keywords, target frequency, subtopics.
 - The files in the entry's References column, read from `{PROJECT_PATH}/` (`competitors/acme.md`, `marketing/audiences/technical-tim.md`). An older calendar writes a persona as `audiences/{name}.md`: that is `{PROJECT_PATH}/marketing/audiences/{name}.md`. Competitor data goes to the researcher for differentiation, and audience data sets the reader and the angle.
 
@@ -25,7 +25,7 @@ find "{CONTENT_DIR}" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | while 
 done
 ```
 
-For the 3 to 5 closest, read `2_plan.md`, each channel's draft (`3_draft-*.md`, or the path its `2_plan.md` records under `drafts:`) and the results (`5_results.md` or `5_results-*.md`). Note per piece its title, date, overlap (high, medium, low) and what worked (hook, structure, CTA, results). With more than about 10 candidate folders, hand the reading to one general-purpose subagent for that same list. Its prompt gives the absolute paths, says "do not create files", names the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source when the project declares one.
+For the 3 to 5 closest, read `2_plan.md`, each channel's draft (`3_draft-*.md`, or the path its `2_plan.md` records under `drafts:`) and the results (`5_results.md` or `5_results-*.md`). Note per piece its title, date, overlap (high, medium, low) and what worked (hook, structure, CTA, results). With more than about 10 candidate folders, hand the reading to one general-purpose subagent for that same list. Its prompt gives the absolute paths, says "do not create files", names the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source to query as well, when the project declares one.
 
 ### 4. Overlap checkpoint
 
