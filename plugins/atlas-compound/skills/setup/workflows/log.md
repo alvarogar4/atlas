@@ -1,9 +1,10 @@
 # Workflow: The session log switch
 
-`{SKILL_DIR}` in this file is the `setup` skill's folder. `{CONFIG}` is:
+`{SKILL_DIR}` is the `setup` skill's folder.
 
 ```bash
-bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/config.ts"
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/config.ts"                     # {CONFIG}
+bun --no-env-file --config=/dev/null "{SKILL_DIR}/../feedback/tools/feedback.ts" check   # {CHECK}
 ```
 
 The log is off until the user turns it on. Explain it in two lines before asking:
@@ -20,16 +21,21 @@ The log is off until the user turns it on. Explain it in two lines before asking
 
 ### 2. Write the switch
 
+Before turning the log on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`, with the folder it prints as `data`. The request is the yes; say which folder you pinned.
+
+```bash
+{CONFIG} set ATLAS_COMPOUND_DATA <absolute path>
+{CHECK} --prepare <absolute path>
+```
+
+If `set` refuses the folder (git could commit it), stop, report, and leave the log off. Then:
+
 ```bash
 {CONFIG} set ATLAS_COMPOUND_LOG 1     # on
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off
 ```
 
-`set` refuses without Bun: say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
-
-Before turning it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
-
-Confirm with `{CONFIG} show`.
+`set` refuses without Bun: say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes. For `log off`, `{CONFIG} show` printing `"log": false` is the check; for `log on`, step 3 is.
 
 ### 3. Check it and say what each agent needs
 

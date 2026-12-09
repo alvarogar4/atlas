@@ -30,20 +30,20 @@ The narrowest layer that still reaches every session that needs it.
 | True in one repository only | That repository's instruction file |
 | A fresh correction that has not settled | Memory, where it is, until it is confirmed again or shows up in a second project |
 
-In Claude Code, a file in `~/.claude/rules/` without a `paths` field loads in every session, like the global file. For a rule read on demand, use a folder nothing loads by itself, or a `paths` field.
+In Claude Code, a file in `~/.claude/rules/` without a `paths` field loads in every session, like the global file: for a rule read on demand, use that field or a folder nothing loads by itself.
 
 ## Findings about the files
 
-Flag these before the first batch. The codes are what the inventory prints.
+Flag these before the first batch. The inventory prints each with its code and what it found.
 
 | Codes | Finding | What to say |
 | --- | --- | --- |
 | `long` | An instruction or rules file over 200 lines | Its size, what loads in every session, and which sections could move to rules read on demand or to a skill |
 | `past-load` | `MEMORY.md` has lines past the part that loads, or one that crosses the byte limit | Which entries load in part or never, and that the index needs one line per memory, the detail in the memory's own file |
 | `secret` | A line holds what looks like a secret | The file and the line, that the value has to be rotated, and that the item should name where the secret lives. Never the value |
-| `dead-path` (a path in a Markdown link or in backticks that does not exist), `not-indexed` (a memory file `MEMORY.md` does not link), `not-reachable` (linked only from index lines that do not load whole), `no-index` (a memory folder without `MEMORY.md`), `dangling-link` | Pointers that lead nowhere | What points where, and whether the target moved, is gone, or is linked only from lines that do not load |
-| `duplicate` (the same words in the same order, whatever the case, list marker or punctuation), `similar` (entries in different files that share most of their words: a hint to read both) | The same thing in several places | The ids, and which copy stays |
-| `unreadable`, `not-a-file`, `too-large` (over 4 MiB), `refused` (a transcript, settings or `.env` file named with `--file`), `skipped-link` (a link to a file that is not `.md`), `stopped` (more files or entries than one run handles) | Files not read | Which file, and that it was left out of the review. For a skipped link, where it leads |
+| `dead-path`, `not-indexed`, `not-reachable`, `no-index`, `dangling-link` | Pointers that lead nowhere | What points where, and whether the target moved, is gone, or is linked only from lines that do not load |
+| `duplicate`, `similar` | The same thing in several places. `similar` is a hint to read both | The ids, and which copy stays |
+| `unreadable`, `not-a-file`, `too-large`, `refused`, `skipped-link`, `stopped` | Files not read | Which file, and that it was left out of the review: skip it and list it in the report. For a skipped link, where it leads |
 
 Found only by reading:
 

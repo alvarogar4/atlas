@@ -1,0 +1,252 @@
+{
+  "format": "atlas-compound-eval-summary/1",
+  "run_id": "2026-12-08-231805-private-87b0c4c8",
+  "date": "2026-12-08T23:18:05Z",
+  "plugin": "atlas-compound",
+  "suite": "private",
+  "harness": "atlas-compound-evals/3",
+  "status": "complete",
+  "complete": true,
+  "reps": 1,
+  "baseline": "base",
+  "primary": "claude",
+  "versions": {
+    "base": {
+      "kind": "ref",
+      "ref": "origin/main"
+    }
+  },
+  "agents": {
+    "claude": {
+      "cli": "2.1.340 (Claude Code)",
+      "model": "claude-opus-5-5"
+    }
+  },
+  "cases": {
+    "#19": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#20": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#21": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#7": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#6": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#5": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#9": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#8": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#17": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#16": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#14": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#12": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#13": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#15": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#2": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#3": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#4": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#1": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#10": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#11": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    }
+  },
+  "totals": {
+    "claude": {
+      "base": {
+        "trials": 20,
+        "passed": 20,
+        "pass_rate": 1,
+        "errors": 28,
+        "cost_usd": 6.3867,
+        "input_tokens": 148,
+        "output_tokens": 35060
+      }
+    }
+  },
+  "verdicts": [],
+  "gates": {
+    "base": {
+      "Smoke checks": true,
+      "Plugin loaded from the version under test": true,
+      "Infra failures": false,
+      "Cases file unchanged": true,
+      "Versions unchanged": true,
+      "One model and one machine": true,
+      "Every planned trial has a result": true
+    }
+  }
+}

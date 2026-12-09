@@ -5,20 +5,17 @@ description: Saves an observation about how an agent, a skill or a plugin behave
 
 # Feedback
 
-One observation becomes an issue anyone may read, in the repository of the plugin it is about, and a private entry on this computer with everything the issue leaves out.
+**Brain level: none.** Do not load `second-brain`. The entry goes where the tool puts it, never into a note.
 
-**Brain level: none.** Do not load `second-brain` for it. The entry goes where the tool puts it, never into a note.
-
-**`{SKILL_DIR}`** in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
+`{SKILL_DIR}` in this skill's files, and an unfilled `${CLAUDE_SKILL_DIR}`, is the folder this SKILL.md was loaded from.
 
 | For | Read |
 | --- | --- |
-| Save an observation, or finish a draft | `workflows/capture.md` |
+| Save an observation | `workflows/capture.md` |
+| Finish a draft, a save that failed, close or reword a filed issue | `workflows/recover.md` |
 | What may go into the issue and what stays in the entry | `reference/privacy.md` |
 
-## The tool
-
-Every step that writes goes through it. It needs Bun and `gh` logged in to github.com.
+Every step that writes goes through the tool, which needs Bun and `gh` logged in to github.com:
 
 ```bash
 bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/feedback.ts" save --plugin <name> --title "<title>" --body-file <issue.md> --entry-file <entry.md> --category <category>
@@ -33,4 +30,4 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/feedback.ts" sav
 - **No fix here.** Capture the problem and its cause: the `improve` skill makes the change.
 - **Never open the Atlas config yourself**: the tool reads what it needs.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask one question at a time, with your question tool if you have one.

@@ -19,7 +19,7 @@ Put on the word list what must never appear in an issue or a pull request: the u
 
 ## Your check
 
-Read the title and body once per row, asking: could a stranger learn who, where, when or for whom?
+Check the title and body against each row: could a stranger learn who, where, when or for whom?
 
 | Look for | Rewrite as |
 | --- | --- |

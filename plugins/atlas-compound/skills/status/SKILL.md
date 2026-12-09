@@ -5,7 +5,7 @@ description: Lists where every saved feedback item stands, per repository (pendi
 
 # Status
 
-**Brain level: none.** Do not load `second-brain` for it.
+**Brain level: none.** Do not load `second-brain`.
 
 Read-only: never save, mark, close or file anything from here, and never open the Atlas config yourself. Name the command and let the user start it.
 
@@ -15,7 +15,7 @@ Read-only: never save, mark, close or file anything from here, and never open th
 bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.ts" list
 ```
 
-Where an agent leaves `${CLAUDE_SKILL_DIR}` unfilled, use the folder this SKILL.md was loaded from. `--local` skips GitHub: the issue columns then show what the entries recorded.
+An unfilled `${CLAUDE_SKILL_DIR}` is the folder this SKILL.md was loaded from. `--local` skips GitHub: the issue columns then show what the entries recorded.
 
 - No checkout configured: point at `/atlas-compound:setup` and stop.
 - `CONFIG NOT READABLE`: say the Atlas config cannot be read and stop.
@@ -38,4 +38,4 @@ Only the lines that apply:
 | Legacy entries | An older format with no issue. `/atlas-compound:improve <path>` asks before filing one |
 | Nothing at all | `/atlas-compound:feedback <observation>` saves the first one |
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask one question at a time, with your question tool if you have one.

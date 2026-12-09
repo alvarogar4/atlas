@@ -1,8 +1,8 @@
 # Cases and scorers
 
-`{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path.
+`{SKILL_DIR}` is the `evals` skill's folder.
 
-One JSON file is a suite: what to send, to which scorer, and what a good trial looks like. It is all the harness knows about the plugin: the runner and the scorers add no wording, variable or config of their own.
+One JSON file is a suite. It is all the harness knows about the plugin: the runner and the scorers add no wording, variable or config of their own.
 
 ```json
 {
@@ -20,6 +20,12 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
       "prompt": "Log that the skiff Heron left berth 4 at 06:10, in the berth log format.",
       "files": {"berths.md": "# Berths\n\n| Berth | Boat |\n| --- | --- |\n| 4 | Heron |\n"},
       "expect": {"skill_loaded": ["berth-log"], "files_exist": ["log/*.md"], "answer_matches": ["berth 4"]}
+    },
+    {
+      "id": "n01",
+      "kind": "no-trigger",
+      "prompt": "What is 17 times 3? Reply with the number only.",
+      "expect": {"skill_not_loaded": ["berth-log"], "answer_matches": ["\\b51\\b"], "files_absent": ["log/*"]}
     }
   ]
 }
@@ -48,9 +54,8 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `expect` | What the scorer checks |
 | `files` | Path → text, written into the trial's fresh working folder before the agent starts. Paths stay inside it |
 | `regression` | `true`: if the case passed on the baseline and fails on the new version, the verdict is Worse |
-| `as_of` | This case's gold date |
 | `facts` | What the blind judges need to tell two answers apart |
-| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`) and keeps its id in the repository summary. A run with any case not marked `false` must name its agents with `--agents` |
+| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/judges.md`) and keeps its id in the repository summary. A run with any case not marked `false` must name its agents with `--agents` |
 
 Patterns are JavaScript regular expressions, case ignored. Escape a backslash twice in JSON: `"v2\\.1\\.4"`.
 
@@ -69,13 +74,6 @@ For what a skill, a command or other plugin content makes the agent do. A trial 
 | `files_exist` | Each shell-style pattern (`log/*.md`) matches a file the trial left in its working folder |
 | `files_absent` | No pattern matches |
 | `max_calls` | At most this many tool calls, skill loads not counted |
-
-The smallest useful suite for a skill is two cases: one that should load it, and one that should not.
-
-```json
-{"id": "n01", "kind": "no-trigger", "prompt": "What is 17 times 3? Reply with the number only.",
- "expect": {"skill_not_loaded": ["berth-log"], "answer_matches": ["\\b51\\b"], "files_absent": ["log/*"]}}
-```
 
 ## The `retrieval` scorer
 
@@ -108,7 +106,7 @@ Trial pairs rank on found, then latest, then seconds to the first relevant note.
 
 `{SKILL_DIR}/harness/fixtures/` holds an invented vault of notes with its retrieval suite (`retrieval-cases.json`, with `prompt_suffix` and `env` at work: a safe first run for a new setup), and a content suite (`content-cases.json`).
 
-Real cases stay in the folder `ATLAS_COMPOUND_CASES` names (the `setup` skill writes the key). `--cases <name>` looks there for `<name>.json`, then `<name>/cases.json`. `--cases` also takes a path.
+`--cases <name>` looks in the `ATLAS_COMPOUND_CASES` folder, where real cases stay (`workflows/design.md`, step 4), for `<name>.json`, then `<name>/cases.json`. It also takes a path.
 
 ## Add a scorer
 

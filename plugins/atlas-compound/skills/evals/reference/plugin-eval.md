@@ -1,6 +1,6 @@
 # Plugin eval in Claude Code
 
-`{SKILL_DIR}` is the `evals` skill's folder: its SKILL.md gives the path.
+`{SKILL_DIR}` is the `evals` skill's folder.
 
 `claude plugin eval` runs the cases a plugin keeps in its `.compound/evals/` folder, each in a temporary home that holds only that plugin, and by default again with no plugin. For two versions, other agents, a real folder or private cases, use the harness.
 
@@ -51,32 +51,25 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/harness/plugin-eval.ts" --plug
   --version new=path:/work/pier-notes --max-cost-usd 2
 ```
 
-It runs this on a copy of one version:
+It copies one version as the harness does (a `ref:` with `git archive`, a folder without `.git` and `.local/` but with `.compound/`) and runs this on the copy:
 
 ```text
 claude plugin eval <copy of the plugin folder> --no-publish --output-dir <work-area>/raw --json <work-area>/raw/result.json --max-cost-usd <usd>
 ```
 
-Then it copies what the command wrote to `<results>/raw/`, credentials redacted, and writes what the harness writes: `manifest.json` (with `machine`, `status` and `complete`), `derived/trials.jsonl` (a row per run of each arm), `derived/pairs.jsonl` (a row per case) and a short `report.md` that ends with the same three labels. The arm with the plugin is the version you named, the arm without it is the baseline `none`.
+Then it copies what the command wrote to `<results>/raw/`, credentials redacted, and writes what the harness writes: `manifest.json` (with `machine`, `status` and `complete`), `derived/trials.jsonl` (a row per run of each arm), `derived/pairs.jsonl` (a row per case) and a short `report.md` that ends with the same three labels. The arm with the plugin is the version you named, the arm without it is the baseline `none`. It writes no summary to `.compound/evals/results/`: only the harness does.
 
-| Flag | Meaning |
-| --- | --- |
-| `--plugin NAME` | The plugin under test. Required |
-| `--version NAME=SPEC` | `ref:<git ref>`, `path:<folder>` or `installed`. Default: `current`, the plugin's folder in the checkout `--repo` names, else in its configured checkout. The name `none` is refused |
-| `--repo FOLDER` | The source checkout for a `ref:` and for the default version, and where the results go. A bare repository works for a `ref:` |
-| `--out FOLDER` | The results folder. Default: where a harness run goes, with a run id `<date>-<time>-plugin-eval-<four random characters>`. A folder that already holds a native result is refused |
-| `--max-cost-usd USD` | The hard ceiling handed to the native command, a positive number. Default 5 |
-| `--trust-plugin` | Passes the native `--trust-plugin` |
-| `--import-only` | Files a native result already in `<out>/raw` without running anything. With no exit code to go by, it is never `complete`. A folder already filed with the native exit code is refused |
-| `-- ...` | The rest goes to the native command: `--case`, `--tag`, `--runs`, `--model`, `--concurrency`, `--threshold` |
+`plugin-eval.ts --help` lists the flags. What to know beyond it:
 
-The wrapper refuses `--publish-report`, `--output-dir`, `--json`, `--report` and `--max-cost-usd` after `--`, before it touches the results folder.
-
-**Trust.** The native command asks before its first run in a plugin folder it does not know, and stops without a terminal. Every version is a fresh copy, so a run without a terminal always needs `--trust-plugin`. Pass it only for a plugin whose code and suite you would run yourself, and ask the user first.
+- `--plugin` is required. `--version` takes `ref:<git ref>`, `path:<folder>` or `installed`. The default is `current`, the plugin's folder in the checkout `--repo` names, else in its configured checkout. The name `none` is refused.
+- `--repo` is the source checkout for a `ref:` and for the default version, and where the results go. A bare repository works for a `ref:`.
+- `--out` defaults to where a harness run goes (`reference/harness.md`, "Results"), with a run id `<date>-<time>-plugin-eval-<four random characters>`. A folder that already holds a native result is refused.
+- `--max-cost-usd` is the hard ceiling handed to the native command, a positive number, 5 by default.
+- `--import-only` files a native result already in `<out>/raw` without running anything. With no exit code to go by, it is never `complete`. A folder already filed with the native exit code is refused.
+- What follows `--` goes to the native command: `--case`, `--tag`, `--runs`, `--model`, `--concurrency`, `--threshold`. The wrapper refuses `--publish-report`, `--output-dir`, `--json`, `--report` and `--max-cost-usd` there, before it touches the results folder.
+- `--trust-plugin` passes the native flag. The native command asks before its first run in a plugin folder it does not know, and stops without a terminal. Every version is a fresh copy, so a run without a terminal always needs the flag. Pass it only for a plugin whose code and suite you would run yourself, and ask the user first.
 
 The wrapper exits with the native code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential). A run is `complete` only with a well-formed result that holds every arm run it declares (cases × arms × repeats), on native exit 0, or on exit 1 when no arm run broke and the result shows a case below the threshold; a native 0 that is not exits 1. Anything else is `failed`, with the reason in the manifest's `error`, the rows, report and native result kept, and the label No evidence. A result that names another plugin is refused. The manifest keeps the result's description under `native`.
-
-Versions are copied as in the harness (a `ref:` with `git archive`, a folder without `.git` and `.local/` but with `.compound/`), and the native command runs on the copy. With no `--version` and no `--out`, it tests the configured source and files the results in `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`. It writes no summary to `.compound/evals/results/`: only the harness does.
 
 ## The example
 

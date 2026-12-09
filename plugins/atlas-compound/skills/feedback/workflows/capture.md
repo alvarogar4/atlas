@@ -1,6 +1,6 @@
 # Workflow: Capture feedback
 
-`{SKILL_DIR}` is the `feedback` skill's folder: its SKILL.md gives the path. `{TOOL}` below is:
+`{SKILL_DIR}` is the `feedback` skill's folder. `{TOOL}` is:
 
 ```bash
 bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/feedback.ts"
@@ -16,7 +16,7 @@ Count the distinct problems in what the user said and the conversation it refers
 
 Work out the component that misbehaved (a skill, a command, an agent or a hook) and its plugin: `demo-notes:tidy-notes` is plugin `demo-notes`, skill `tidy-notes`. A plugin's component is `--plugin <name>`. A repository's own skills, instruction file or scripts are `--repo <path>`. When it is not clear, ask the user: never fall back to the current folder, and never pass an installed copy.
 
-Before you write anything, run `{TOOL} check`. It lists the configured checkouts with their plugins, their GitHub repository and whether it is private. A line with `NOT A CHECKOUT` or `MISSING` for the target, or no checkout that lists the plugin (name the missing `ATLAS_COMPOUND_REPO` line): point at `/atlas-compound:setup`, say nothing was saved, and stop.
+Before you write anything, run `{TOOL} check`: the configured checkouts with their plugins, GitHub repository and visibility. A line with `NOT A CHECKOUT` or `MISSING` for the target, or no checkout that lists the plugin (name the missing `ATLAS_COMPOUND_REPO` line): point at `/atlas-compound:setup`, say nothing was saved, and stop.
 
 ### 3. Gather the private context
 
@@ -71,21 +71,7 @@ Show the user the title, the body and the repository the dry run named. Then run
 - `NOT SAVED: waiting for the user's OK`: the repository is not private, or its visibility could not be read. The entry is on disk as a draft, and the tool printed the repository, the title and the body exactly as they would be sent, and a code. Show it and ask whether it may be posted. **Stop and wait.** On yes, run `{TOOL} save --resume <entry> --public-ok <code>`.
   - Another wording: write it to `<folder>/issue.md`, read it against `privacy.md`, then run `{TOOL} save --resume <entry> --title "<title>" --body-file <folder>/issue.md` with no code. On `blocked`, rewrite and run it again. Otherwise the draft takes the new text and the tool prints a new code: show the new title and body. **Stop and wait.** Only the code of the text the user approved posts.
   - No: leave the draft, or close it with `{TOOL} mark <entry> --dismissed --reason "<why>"`.
-- Any other `NOT SAVED:`: the first line of your answer says the feedback is not saved, with the tool's reason and what is left behind:
-
-| The tool says | Left behind | Finish with |
-| --- | --- | --- |
-| The text holds what must not leave | Nothing | Rewrite, then step 6 again |
-| The entry could not be written | Nothing | Fix the folder the message names, then save again |
-| No GitHub remote, `gh` missing or logged out, the issue not created, `gh` timed out or gave no new issue's address, GitHub did not say whether the issue exists, an interruption, a tool failure | A draft with the issue text (perhaps also an issue without its link), or what the message names | `{TOOL} save --resume <entry>` once the cause is fixed |
-| An entry with this title was already written today | The earlier entry | `--resume` it when it is a draft. Another problem needs another title |
-
-Never run `save` again with the same texts to get past a failure: `--resume` looks for the issue by the entry's id before it creates one.
-
-**Recovery is read-only.** Read issues freely (`gh issue view`, `gh issue list`), and never close or edit one on your own.
-
-- To close one, write any comment to a file and run `{TOOL} scrub <file>` until it passes. Show the exact command, such as `gh issue close <number> -R <owner/name> --reason "not planned" --comment "Duplicate of #<n>"`, and ask. **Stop and wait.**
-- To change its text, never run `gh issue edit`. Write the text to a file and run `{TOOL} edit-issue --entry <entry> --issue <number> --body-file <file> [--title "<title>"]`. It checks the text (rewrite on `blocked`), prints what would be sent, and ends with `NOT EDITED: waiting for the user's OK` and a code. Show it. **Stop and wait.** On yes, run it again with `--public-ok <code>`: a file changed since then gets a new code and sends nothing. To reword a draft's issue, link it first with `{TOOL} save --resume <entry>`.
+- Any other `NOT SAVED:`: the first line of your answer says the feedback is not saved, with the tool's reason and what is left behind. Read `workflows/recover.md` before you run anything else: recovery is read-only, and you never close or edit an issue on your own.
 
 When you leave a draft for later, remove the temporary folder: the draft holds both texts. Keep the folder while the user may still answer, and when nothing was written, since it then holds the only copy: give the user its path.
 
@@ -99,7 +85,3 @@ Remove the temporary folder (`rm -r <folder>`). Tell the user:
 4. Next: `/atlas-compound:improve` turns the issue into a pull request.
 
 With several problems, report each one, and say first if any is not saved.
-
-## Finish a draft
-
-A draft is an entry whose issue was never created. `{TOOL} list` shows drafts with their paths, and one shown as "issue exists, link missing" only needs its link. Run `{TOOL} save --resume <entry>` and handle the answer as in step 7. A draft of another machine is finished on that machine.
