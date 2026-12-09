@@ -9,14 +9,14 @@ Run **Brain**, and **Project** only when the request names a project or the work
 
 ### 1. Get the period
 
-- **Quarter.** A quarter the user names wins ("Q1 review", "last quarter", "Q3 2025"). Named without a year, it is the most recent quarter with that number that has begun: "Q1 review" in December is this year's Q1, "Q4 review" in January is last year's. Named none, it is the current one: `month=$(date '+%m'); year=$(date '+%Y'); quarter=$(( (10#$month - 1) / 3 + 1 )); echo "${year}-Q${quarter}"`. Q1 runs January 1 to March 31, Q2 April 1 to June 30, Q3 July 1 to September 30, Q4 October 1 to December 31.
-- **Year.** A year the user names wins ("2025 review", "last year"). Otherwise the current year (`date '+%Y'`), except in January, when "year in review" means the year that just ended: ask if unsure. January 1 to December 31.
+- **Quarter.** A quarter the user names wins ("Q1 review", "last quarter", "Q3 2025"). Named without a year, it is the most recent quarter with that number that has begun: "Q1 review" in December is this year's Q1, "Q4 review" in January is last year's. Named none, it is the current one: `month=$(date '+%m'); year=$(date '+%Y'); quarter=$(( (10#$month - 1) / 3 + 1 )); echo "${year}-Q${quarter}"`.
+- **Year.** A year the user names wins ("2025 review", "last year"). Otherwise the current year (`date '+%Y'`), except in January, when "year in review" means the year that just ended: ask if unsure.
 
 Every step, the file name and the template's `period` use this period, never today's date.
 
 ### 2. Pick the scope
 
-If the task resolves to a project, ask in these words: "Is this a review of {PROJECT} specifically, or a personal review?" If it resolves to none, it is personal: do not ask.
+If the task resolves to no project, it is personal: do not ask. If it resolves to one, ask: "Is this a review of {PROJECT} specifically, or a personal review?" **Stop and wait.**
 
 ### 3. Load the project context (project review only)
 
@@ -62,6 +62,8 @@ Ask the user, using the digest's numbers:
 - Quarterly: **Goals Achievement** (goals met, what was achieved, what wasn't and why); **Strategic Progress** (moving toward the vision against strategy.md's goals, pivots needed); **Major Wins** (and what made them possible); **Major Challenges** (and what you would do differently); **Next Quarter** (strategic priorities, changes to approach).
 - Annual: **Vision Progress** (where you wanted to be, where you are, the gap); **Biggest Wins** (the top 3-5 that moved the needle, and what made them possible); **Biggest Misses** (and their root causes); **Strategic Pivots** (did the strategy change, were the pivots right); **Competitive Evolution** (how the landscape shifted, better or worse positioned); **What Would You Do Differently**; **Next Year Vision** (where in 12 months, what needs to change).
 - Both: **Key Decisions**: for each decision the digest lists with no recorded outcome, how did it turn out?
+
+**Stop and wait.**
 
 ### 6. Save
 
