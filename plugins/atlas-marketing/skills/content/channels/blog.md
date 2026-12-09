@@ -231,7 +231,7 @@ Do not link to any competitor domain, not even with `nofollow`. That covers the 
 | A fact from their pricing page, docs, report | The fact, cited in Sources as text with the address unlinked: `Competitor pricing (competitor.com/pricing)`, so it stays checkable |
 | An example site hosted on their platform | Its name, unlinked |
 
-The domains come from each competitor's `domains` field (`atlas-core:second-brain` → `entities/competitor.md`, when that plugin is installed; otherwise the `domains` field of each profile in `{PROJECT_PATH}/competitors/`). When the site is built from code, enforce the rule with a build check that fails on any `<a>` pointing at one of those domains or their subdomains: a review misses links in old posts, translations and landing pages. A project that wants to allow some of these links says so in its `context.md`.
+The domains come from the `domains` field of each competitor profile (`atlas-core:second-brain` → `entities/competitor.md` when that plugin is installed, otherwise `{PROJECT_PATH}/competitors/`). When the site is built from code, enforce the rule with a build check that fails on any `<a>` pointing at one of those domains or their subdomains: a review misses links in old posts, translations and landing pages. Only the project's `context.md` can allow some of these links, not a chat request: keep the name unlinked and say why.
 
 ## Formatting for readability
 
@@ -243,7 +243,7 @@ Images are part of the draft. Prefer schemas and diagrams to AI images, above al
 
 - **Social card**: always 1, a schema or diagram of the article's core concept.
 - **In-content images**: where an architecture diagram, flowchart, comparison chart or process flow would strengthen the piece, even if the plan names none. Make them with `atlas-media:diagrams`.
-- **AI-generated images** (`atlas-media:images`, which also crops and removes backgrounds): only when no diagram fits (non-technical articles, abstract concepts, mood pieces).
+- **AI-generated images** (`atlas-media:images`): only when no diagram fits (non-technical articles, abstract concepts, mood pieces).
 
 Without `atlas-media`, write an image brief (`reference/writing.md` → Visual assets). Prompts and assets go in `${CONTENT_FOLDER}/resources/` and are referenced as `./resources/{image}.png`.
 
