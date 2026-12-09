@@ -1,21 +1,21 @@
 # What may leave the computer
 
-Issues and pull requests can be read by anyone in a public repository and by the whole team in a private one. The entry stays on this computer, out of Git and of every plugin folder (the checkout's `.compound/.local/`, or `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/` for a repository that is one plugin), with credentials as `[redacted]`. So the issue describes the pattern and the entry keeps the case.
+Issues and pull requests can be read by anyone in a public repository and by the whole team in a private one. The entry stays on this computer, out of Git and of every plugin folder, with credentials as `[redacted]`. So the issue describes the pattern and the entry keeps the case.
 
 ## The tool's check
 
-`feedback.ts scrub <file>` runs it on any text. `save` runs it on the issue's title and body, `push` on every commit of an improvement, and `pr` on the pull request's title and body, each on exactly the text sent. It blocks, and no flag lets an item through:
+`feedback.ts scrub <file>` runs it on any text; `save`, `push` and `pr` run it on exactly the text they send. It blocks, and no flag lets an item through:
 
 | Rule | Blocks |
 | --- | --- |
 | `home-path` | A path into a named user's home folder |
 | `email` | An email address |
 | `secret` | Credentials: service tokens, signed tokens, `Bearer` and `Authorization` values, private keys, a password in a link, a value under a credential-like name |
-| `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB`), as whole words: any case, with or without accents, its parts joined by spaces, `-`, `_` or nothing, across line breaks |
+| `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB`), as whole words in any case or spelling variant |
 | `closing` | In a pull request body, a closing keyword on anything other than the issues it fixes, and a `Closes #<n>` line that is missing or stands twice. `scrub --no-closing` blocks every closing keyword |
 | `unreadable` | In a commit, a file that is not UTF-8 or UTF-16 text |
 
-Put on the word list what must never appear in an issue or a pull request: the user's login, machine names, clients and private projects. A configured word list that cannot be read stops the check: fix its path in the config, do not work around it.
+The word list holds what must never appear in an issue or a pull request: the user's login, machine names, clients and private projects. A configured list that cannot be read stops the check: fix its path in the config, do not work around it.
 
 ## Your check
 
@@ -46,6 +46,6 @@ When the generic sentence needs the private detail, name the kind of detail: "th
 
 ## Pull requests, commits and branches
 
-The same two checks apply to everything `improve` sends. Commits leave only through `feedback.ts push`, which checks every commit (its message, author and committer, file names and added lines) and the branch name, and pushes to `origin` of that checkout: never to the default branch or by force, with no tag or submodule. The pull request opens only through `feedback.ts pr`, which checks its title, body (one `Closes #<n>` line per issue) and both branch names, and sends exactly that text. For a repository that is not private, each first shows what would go out (for `push`, each commit's full message and added lines) and waits for the user's OK to exactly that.
+The same two checks apply to everything `improve` sends. Commits leave only through `feedback.ts push`, which checks every commit (message, author and committer, file names and added lines) and the branch name, and pushes to `origin`: never to the default branch or by force, with no tag or submodule. The pull request opens only through `feedback.ts pr`, which checks its title, body (one `Closes #<n>` line per issue) and both branch names, and sends exactly that text. For a repository that is not private, each first shows what would go out and waits for the user's OK to exactly that.
 
 The entry's private context is for understanding the problem. It never becomes text in the change, an example, a test fixture or a comment.
