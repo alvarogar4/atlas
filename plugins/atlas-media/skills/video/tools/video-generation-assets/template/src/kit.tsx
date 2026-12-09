@@ -67,6 +67,7 @@ export const Backdrop: React.FC<{ opacity: number; children: React.ReactNode }> 
 // ---------- sound (optional, off by default) ----------
 // Files live in public/audio/. Each cue starts at a beat constant, so picture and sound share one
 // timeline: retiming a beat moves its cue with it. The track follows `master`, fading with the picture.
+// With no track and no cues it renders nothing.
 export type Cue = { at: number; file: string; volume?: number }
 export const Soundtrack: React.FC<{ track?: string; cues?: Cue[]; duration: number; volume?: number }> = ({ track, cues = [], duration, volume = 0.8 }) => (
   <>
@@ -95,7 +96,7 @@ export const Words: React.FC<{ words: string[]; frame: number; start: number; si
   </div>
 )
 
-// Small mono label inside the <svg>, positioned in absolute canvas coordinates.
+// Small uppercase mono label inside the <svg>, positioned in absolute canvas coordinates.
 export const Label: React.FC<{ at: P; text: string; show: number; color?: string; anchor?: 'middle' | 'end' | 'start'; size?: number }> = ({
   at, text, show, color = T.ink3, anchor = 'middle', size = 12,
 }) => (
@@ -105,7 +106,7 @@ export const Label: React.FC<{ at: P; text: string; show: number; color?: string
 )
 
 // ---------- figures ----------
-// Places an SVG figure drawn around (0,0). Skips rendering when invisible.
+// Places an SVG figure drawn around (0,0), with scale and opacity. Skips rendering when invisible.
 export const Fig: React.FC<{ at: P; scale?: number; opacity?: number; children: React.ReactNode }> = ({ at, scale = 1, opacity = 1, children }) =>
   scale <= 0.001 || opacity <= 0.001 ? null : <g transform={`translate(${at[0]}, ${at[1]}) scale(${scale})`} opacity={opacity}>{children}</g>
 

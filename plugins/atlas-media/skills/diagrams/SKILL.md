@@ -13,13 +13,13 @@ description: Renders diagrams to PNG from HTML and CSS for posts, docs and READM
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-`${CLAUDE_SKILL_DIR}`, where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
+`${CLAUDE_SKILL_DIR}` is this skill's own folder. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
 The output is a flat PNG. For a diagram someone will keep editing (an Excalidraw file, for example), use another tool.
 
 ## Workflow
 
-1. **Colors.** A project's diagram takes its colors and style from `{PROJECT_PATH}/marketing/visual-identity.md`: read it first. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only. A diagram that belongs to no project reads no visual identity and gets no offer and no question about one: use a plain, readable palette, or the colors the request gives, and tell the user in one line that no project visual identity was used.
+1. **Colors.** Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only. A diagram that belongs to no project reads no visual identity and gets no offer and no question about one: use a plain, readable palette, or the colors the request gives, and tell the user in one line that no project visual identity was used.
 2. **Write the HTML** as `{NN}-{name}.html` in the output folder, from a copy of `${CLAUDE_SKILL_DIR}/tools/schema-generation-assets/_template.html`. Fill its color variables (each names its visual-identity field), set the canvas size on `body`, and build with its patterns: cards, highlighted and muted boxes, labels, badges and connectors.
 3. **Render** with one command, so the output folder is an absolute path before the `cd`:
 
@@ -31,11 +31,11 @@ The output is a flat PNG. For a diagram someone will keep editing (an Excalidraw
    ```
 
    Every `.html` in that folder whose name does not start with `_` becomes a PNG next to it, at twice the `body` size.
-4. **Check the PNG.** Read the image. The diagram is done when all of these hold; until then, edit the HTML and render again:
+4. **Check the PNG.** `Read` it. The diagram is done when all of these hold; until then, edit the HTML and render again:
    - **Layout:** the content fills the canvas, with no more than 5 to 8% margin on any side, centered both ways, with no large empty gaps and no element floating unconnected.
    - **Connections:** every arrow or line starts at its source and reaches its target. Prefer CSS connections (gradient divs, borders, `::before` and `::after`) over SVG paths, whose coordinates drift from CSS-positioned elements. With SVG, check that each path's ends sit on the rendered elements.
-   - **Text:** body at least 13px, headings and titles 16px, labels on small elements 11px, all with enough contrast against their background (WCAG).
-   - **Consistency:** no emojis (use icons or shapes), the template's color variables throughout, and the same border radius, padding and shadow on similar elements.
+   - **Text:** body at least 13px, headings and titles 16px, labels on small elements 11px, and all of it passes a WCAG contrast test against its background.
+   - **Consistency:** no emojis in a professional or technical diagram (use icons or shapes), the template's color variables throughout, and the same border radius, padding and shadow on similar elements.
 
 To optimize or crop the PNG afterwards, load the `images` skill and follow it.
 

@@ -95,7 +95,7 @@ function generateOutputPath(inputPath: string, ratio?: string): string {
   return join(parsed.dir, `${parsed.name}-cropped${parsed.ext}`);
 }
 
-async function cropToAspectRatio(
+export async function cropToAspectRatio(
   inputPath: string,
   aspectRatio: string,
   outputPath?: string

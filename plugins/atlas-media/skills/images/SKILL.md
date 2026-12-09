@@ -13,7 +13,7 @@ description: Composes AI image-generation prompts (hero images, covers, social c
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-**`{SKILL_DIR}`** in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
+**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
 ## What to read
 
@@ -39,6 +39,8 @@ The two guides chain: a blog hero image is prompt → generate → crop to 1200x
 | Thumbnail | 400x300 | 4:3 |
 | Icon or avatar | 400x400 | 1:1 |
 
+Diagram and comparison canvases are in the `diagrams` skill.
+
 ## Output location
 
 An image made for a piece of content goes in that content folder's `resources/`: the composed prompt (`hero-prompt.md`), the generated or processed image (`hero.png`, `portrait_nobg.png`) and the one optimized for the web (`hero-png-optimized.webp`). Reference it in the content as `./resources/{filename}`.
@@ -47,7 +49,7 @@ With no content folder, save to the path the user gives, or to `./resources/` in
 
 ## Visual identity
 
-A project's image takes its colors and style from `{PROJECT_PATH}/marketing/visual-identity.md`: read it first. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
+Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
 
 An image that belongs to no project reads no visual identity and gets no offer to define one. Processing needs no colors. For a prompt, take the colors and style from the request, and ask the color, style, mood and rendering questions of `guides/ai-prompting.md` only for what it leaves open, as choices for this image alone. Tell the user in one line that no project visual identity was used.
 

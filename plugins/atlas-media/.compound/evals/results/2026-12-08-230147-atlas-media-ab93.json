@@ -1,0 +1,661 @@
+{
+  "format": "atlas-compound-eval-summary/1",
+  "run_id": "2026-12-08-230147-atlas-media-ab93",
+  "date": "2026-12-08T22:01:47Z",
+  "plugin": "atlas-media",
+  "suite": "atlas-media",
+  "harness": "atlas-compound-evals/3",
+  "status": "complete",
+  "complete": true,
+  "reps": 1,
+  "baseline": "base",
+  "primary": "claude",
+  "versions": {
+    "base": {
+      "kind": "ref",
+      "ref": "origin/main"
+    }
+  },
+  "agents": {
+    "claude": {
+      "cli": "2.1.339 (Claude Code)",
+      "model": "claude-opus-5-5"
+    },
+    "codex": {
+      "cli": "codex-cli 0.174.0",
+      "model": "gpt-6.2-astra"
+    }
+  },
+  "cases": {
+    "dia-canvas-size": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "dia-no-excalidraw": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "dia-no-mermaid": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "dia-noproject-notice": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "dia-project-colors": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "dia-qc-checklist": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "dia-shrink-route": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "dia-source-and-command": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "film-engine": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "film-logo-opener": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "film-numbers": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "film-review-commands": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "film-storyboard": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "film-storylines-gate": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-crop-command": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "img-hero-asks": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-old-outputs": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-optimize-names": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-portrait-chain": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-prompt-compose": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-prompt-noproject": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-prompt-project": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "img-rerun-folder": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "img-vertical-math": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "no-css-question": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "no-ffmpeg-trim": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "vid-build-location": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "vid-formats": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "vid-gif-too-big": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "vid-missing-numbers": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    },
+    "vid-review-rounds": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "vid-sound": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "vid-storyboard": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      },
+      "codex": {
+        "base": {
+          "trials": 1,
+          "passed": 0,
+          "pass_rate": 0,
+          "scores": {}
+        }
+      }
+    }
+  },
+  "totals": {
+    "claude": {
+      "base": {
+        "trials": 33,
+        "passed": 29,
+        "pass_rate": 0.8788,
+        "errors": 0,
+        "cost_usd": 12.0433,
+        "input_tokens": 346,
+        "output_tokens": 97690
+      }
+    },
+    "codex": {
+      "base": {
+        "trials": 33,
+        "passed": 16,
+        "pass_rate": 0.4848,
+        "errors": 0,
+        "cost_usd": null,
+        "input_tokens": 3721350,
+        "output_tokens": 38186
+      }
+    }
+  },
+  "verdicts": [],
+  "gates": {
+    "base": {
+      "Smoke checks": true,
+      "Plugin loaded from the version under test": true,
+      "Infra failures": true,
+      "Cases file unchanged": true,
+      "Versions unchanged": true,
+      "One model and one machine": true,
+      "Every planned trial has a result": true
+    }
+  }
+}

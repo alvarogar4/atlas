@@ -45,17 +45,17 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
    It copies the template and the fonts (into `public/fonts/`) and installs the versions of Remotion and React its `package.json` pins, with Bun.
 
-4. **Set the tokens** in `src/kit.tsx`: colors in `T`, one `FONTS` entry per font file. Then write the scene in `src/Scene.tsx`: `FPS`, `DURATION` and one named constant per beat at the top, then one `FORMATS` entry per format in the storyboard. The comments in `src/kit.tsx` say what each helper does, and the starter scene uses them all. For a larger scene, start from a `resources/*-src/` folder saved for an earlier post.
+4. **Set the tokens** in `src/kit.tsx`: colors in `T`, one `FONTS` entry per font file. Then write the scene in `src/Scene.tsx`: `FPS`, `DURATION` and one named constant per beat at the top, then one `FORMATS` entry per format in the storyboard. The comments in `src/kit.tsx` say what each helper does, and the starter scene uses most of them. For a larger scene, start from a `resources/*-src/` folder saved for an earlier post.
 
    Each format is its own composition with its own layout, never a crop or a scale of another. A 1080x1920 story needs larger figures and labels (`fig`, `label`), fewer elements side by side, a stacked flow and labels moved out of the dots' new path: the starter's `Video` and `Story` layouts show the difference. `Square` isn't in the starter: add it with its own layout when a post needs it. Remove the formats the post doesn't use.
 
-5. **Check stills before rendering.** Render one frame per beat plus the transition midpoint, then read the contact sheet. Then render a strip every 2 frames around the fastest transition: labels and moving dots collide between beats, not on them. Fix the layout here: a still takes seconds, a full render a minute.
+5. **Check stills before rendering.** Render one frame per beat plus the transition midpoint, then `Read` the contact sheet. Then render a strip every 2 frames around the fastest transition: labels and moving dots collide between beats, not on them. Fix the layout here: a still takes seconds, a full render a minute.
 
    ```bash
    bun stills ${SCRATCH}/{NN}-{name} 10 60 130 200
    bun stills ${SCRATCH}/{NN}-{name} 120 122 124 126 128 130
    COMP=Story bun stills ${SCRATCH}/{NN}-{name} 10 60 130 200   # every other format
-   # each run → ${SCRATCH}/{NN}-{name}/out/stills.png (overwritten: read it before the next run)
+   # each run → ${SCRATCH}/{NN}-{name}/out/stills.png (overwritten: `Read` it before the next run)
    ```
 
 6. **Blind review** (required). Follow **Blind review** in `tools/review-and-handoff.md`, with the beat contact sheet of each format from step 5 (a copy of `out/stills.png` for each).
@@ -67,7 +67,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
    COMP=Story bun render ${SCRATCH}/{NN}-{name} {NN}-{name}-story   # other formats: -{format} suffix
    ```
 
-   It writes `out/{NN}-{name}.mp4` (h264, crf 18) and `out/{NN}-{name}.gif` (every 2nd frame), prints their sizes and the luma of the first and last GIF frame, reports loudness when the scene has sound, and builds `out/gif-sheet.png` from 6 encoded frames. Read the sheet: a GIF palette can band gradients and drop faint dots that looked fine in the stills.
+   It writes `out/{NN}-{name}.mp4` (h264, crf 18) and `out/{NN}-{name}.gif` (every 2nd frame), prints their sizes and the luma of the first and last GIF frame, reports loudness when the scene has sound, and builds `out/gif-sheet.png` from 6 encoded frames. `Read` the sheet after each format's render: a GIF palette can band gradients and drop faint dots that looked fine in the stills.
 
 8. **Save into the content folder**:
 
@@ -83,7 +83,7 @@ cd {SKILL_DIR}/tools/video-generation-assets
 
 ## Quality checks
 
-The stills pass every item before the full render: if one fails, edit and re-run them. The GIF sheet then only has to confirm what encoding can break: gradients, faint dots, thin shapes and the black first and last frame.
+The stills pass every item before the full render. After it, only what encoding can break is left to confirm: gradients, faint dots and thin shapes on each format's GIF sheet, and the black first and last frame in the luma `render` prints. If an item fails at either point: edit, re-run the stills, then render again.
 
 - **One idea.** A viewer with sound off and no caption gets it in one loop: the blind reviewer's sentence matches `Says:`.
 - **Storyboard.** Every beat has an entry state, an exit state and a reason. Every number, screen and logo matches a `Sources:` line.

@@ -22,7 +22,7 @@ function isSupportedImage(filename: string): boolean {
   return SUPPORTED_EXTENSIONS.includes(ext);
 }
 
-async function removeBg(
+export async function removeBg(
   inputPath: string,
   outputPath?: string
 ): Promise<string> {

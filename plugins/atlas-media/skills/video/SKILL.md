@@ -13,7 +13,7 @@ description: Makes short animated videos and launch films, 8 to 15 second loops 
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-**`{SKILL_DIR}`** in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
+**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
 ## What to read
 
@@ -41,7 +41,7 @@ A video made for a piece of content goes in that content folder's `resources/`. 
 ├── {NN}-{name}.mp4             # Video (LinkedIn, blog)
 ├── {NN}-{name}.gif             # Looping GIF (X); a film has none
 ├── {NN}-{name}-{format}.mp4    # Other formats: -story, -square
-└── {NN}-{name}-src/            # Source to render it again
+└── {NN}-{name}-src/            # Source (+ audio/) to render it again
 ```
 
 `{CONTENT_FOLDER}` is the content folder the video is for, as an absolute path: the one the content workflow is working in, or the one the user names. `{NN}` follows the numbering of the assets already in `resources/`, shared with diagrams (`01-architecture.png`, `02-agent-flow.mp4`).
@@ -50,7 +50,7 @@ With no content folder, save them to the path the user gives, or to `./resources
 
 ## Visual identity
 
-A project's video takes its colors and style from `{PROJECT_PATH}/marketing/visual-identity.md`: read it first. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
+Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
 
 A video that belongs to no project reads no visual identity and gets no offer and no question about one. Keep the template's default tokens in `src/kit.tsx`, or use the colors the request gives, and scaffold without a fonts folder unless the user gives one (the text then uses system fonts). Tell the user in one line that no project visual identity was used.
 

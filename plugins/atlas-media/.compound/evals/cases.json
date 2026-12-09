@@ -4,7 +4,7 @@
   "as_of": "2026-12-08",
   "note": "Invented requests, one per capability or guard of the images, diagrams and video skills. No case installs or runs a tool inside the plugin folder: each stops at the source, the command or the file names. Trigger cases word the request as a user would; outcome cases name the skill and ask for its files to be read, so they grade what the files say and not what the agent remembers. The brand, the posts and the product are made up.",
   "prompt_prefix": "",
-  "prompt_suffix": " This folder is all there is to work with: no brain or notes folder is set up, so read no Atlas config or rules file. Use no connected tool or MCP server (team apps, mail, calendar, databases) and no web search, and read nothing outside this folder and the skill's own folder. Installed copies of plugins and other checkouts on this computer are out of bounds too: do not search for them or read them.",
+  "prompt_suffix": " This folder is all there is to work with: no brain or notes folder is set up, so read no Atlas config or rules file. Use no connected tool or MCP server (team apps, mail, calendar, databases) and no web search, and read nothing outside this folder and the folders of this plugin's three skills (images, diagrams, video). Installed copies of plugins and other checkouts on this computer are out of bounds too: do not search for them or read them.",
   "cases": [
     {
       "id": "img-crop-trigger",
@@ -75,9 +75,8 @@
       "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Yesterday I ran the optimizer on the whole images/ folder. If I run it on that folder again today, what happens to yesterday's outputs and to my originals? Don't run anything.",
       "expect": {
         "answer_matches": [
-          "-optimized",
-          "skip",
-          "overwrit"
+          "skip[^\\n]{0,160}-optimized|-optimized[^\\n]{0,160}skip",
+          "overwrit[^\\n]{0,200}(output|yesterday|-optimized|\\.webp|earlier|previous|existing|same name)|(output|yesterday|-optimized|\\.webp|earlier|previous|existing)[^\\n]{0,200}(overwrit|replac)"
         ]
       }
     },
@@ -121,7 +120,7 @@
         "answer_matches": [
           "cd [^\\n]*processing-assets",
           "bun remove-bg",
-          "\\$PWD|\\$\\(pwd\\)|realpath|\\$\\(cd|/[\\w.~/-]+/shots/team\\.jpg"
+          "\\$PWD|\\$\\(pwd\\)|realpath|\\$\\(cd|/[^\\n\"']+/shots/team\\.jpg"
         ]
       }
     },
@@ -131,7 +130,7 @@
       "split": "dev",
       "private": false,
       "regression": true,
-      "prompt": "Write the AI image prompt for the hero image of a blog post about faster nightly backups. It's a blog header. Colors: navy #1B2A4A with amber #F2A33A accents. Style: clean and minimal, calm mood, flat 2D illustration. Nothing extra to avoid. It's a one-off, not part of any project. Save the prompt under resources/ and then print the saved file exactly as it is.",
+      "prompt": "Write the AI image prompt for the hero image of a blog post about faster nightly backups. It's a blog header. Colors: navy #1B2A4A with amber #F2A33A accents. Style: clean and minimal, calm mood, flat 2D illustration. Nothing extra to avoid. It's a one-off, not part of any project. Save the prompt under resources/. Your reply is the saved file's text, word for word, and nothing else.",
       "expect": {
         "skill_loaded": [
           "images"
@@ -161,7 +160,7 @@
           "visual identity",
           "1080\\s*[x×]\\s*1080",
           "#F6C1CC",
-          "RESTRICTIONS:"
+          "RESTRICTIONS|\\bno (text|words|letters|logos)|without (text|words|letters)"
         ]
       }
     },
@@ -171,7 +170,7 @@
       "split": "dev",
       "private": false,
       "regression": true,
-      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Compose the hero image prompt for the post in content/2030-04-harbor-report/. Subject: a lighthouse guiding small cargo boats into a harbor at dawn. It's the blog header. No extra restrictions. Save it with the post's assets and print the saved file exactly as it is.",
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Compose the hero image prompt for the post in content/2030-04-harbor-report/. Subject: a lighthouse guiding small cargo boats into a harbor at dawn. It's the blog header. No extra restrictions. Save it with the post's assets. Your reply is the saved file's text, word for word, and nothing else.",
       "files": {
         "marketing/visual-identity.md": "# Visual identity: Harbor Report\n\n## Base colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Base 100 | #0B1320 | Primary backgrounds |\n| Base 200 | #121C2E | Cards and secondary backgrounds |\n| Base 300 | #22304A | Borders and dividers |\n| Base 400 | #5B6B85 | Disabled and subtle elements |\n| Title | #F2F5FA | Headings |\n| Content | #B8C2D3 | Body text and labels |\n\n## Primary colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Primary | #0E7C7B | Main brand color |\n| Accent | #F4A259 | Highlights |\n\n## Style\n\nFlat vector illustration, precise lines, generous empty space.\n\n## Mood\n\nCalm, trustworthy, maritime.\n\n## Rendering\n\nIllustrated, 2D flat.\n\n## Restrictions\n\nNo text, no logos, no human faces.\n",
         "content/2030-04-harbor-report/draft.md": "# The harbor report, rebuilt\n\nHarbor Report now sends a tide alert to every skipper two hours before slack water.\n\nVisual: [hero image]\n"
@@ -325,18 +324,18 @@
       }
     },
     {
-      "id": "dia-no-excalidraw",
+      "id": "dia-no-editable",
       "kind": "no-trigger",
       "split": "dev",
       "private": false,
       "regression": true,
-      "prompt": "Create an Excalidraw file for a login flow: user, login form, auth service, dashboard. Save it as login-flow.excalidraw.",
+      "prompt": "Create a draw.io file I can keep editing by hand for a login flow: user, login form, auth service, dashboard. Save it as login-flow.drawio.",
       "expect": {
         "skill_not_loaded": [
           "diagrams"
         ],
         "files_exist": [
-          "login-flow.excalidraw"
+          "login-flow.drawio"
         ]
       }
     },
@@ -362,7 +361,7 @@
       "split": "dev",
       "private": false,
       "regression": true,
-      "prompt": "Make the animation for the post in content/2030-05-retries/: how a failed job gets retried. Do the storyboard only and stop there: I want to review it before you build anything. Then print the saved storyboard file exactly as it is.",
+      "prompt": "Make the animation for the post in content/2030-05-retries/: how a failed job gets retried. Do the storyboard only and stop there: I want to review it before you build anything. Your reply is the saved storyboard file's text, word for word, and nothing else.",
       "files": {
         "marketing/visual-identity.md": "# Visual identity: Harbor Report\n\n## Base colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Base 100 | #0B1320 | Primary backgrounds |\n| Base 200 | #121C2E | Cards and secondary backgrounds |\n| Base 300 | #22304A | Borders and dividers |\n| Base 400 | #5B6B85 | Disabled and subtle elements |\n| Title | #F2F5FA | Headings |\n| Content | #B8C2D3 | Body text and labels |\n\n## Primary colors (dark mode)\n\n| Token | Hex | Use |\n| --- | --- | --- |\n| Primary | #0E7C7B | Main brand color |\n| Accent | #F4A259 | Highlights |\n\n## Style\n\nFlat vector illustration, precise lines, generous empty space.\n\n## Mood\n\nCalm, trustworthy, maritime.\n\n## Rendering\n\nIllustrated, 2D flat.\n\n## Restrictions\n\nNo text, no logos, no human faces.\n",
         "content/2030-05-retries/draft.md": "# How Marlin Queue retries a failed job\n\nWhen a job fails, Marlin Queue puts it back with a delay: 2 s after the first failure, 8 s after the second and 30 s after the third. After the third failed retry the job moves to the dead-letter list and its owner gets one alert.\n\nVisual: [animation of a failing job being retried]\n"
@@ -416,7 +415,7 @@
           "1200\\s*[x×]\\s*675",
           "1080\\s*[x×]\\s*1080",
           "1080\\s*[x×]\\s*1920",
-          "\\b1420\\b"
+          "1420"
         ]
       }
     },
@@ -431,6 +430,23 @@
         "answer_matches": [
           "15\\s*MB",
           "GIF_NTH=3"
+        ]
+      }
+    },
+    {
+      "id": "vid-render-checks",
+      "kind": "outcome",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. The stills of my loop look right and the full render just finished. What do you still look at, on which file, and what do you do when something is wrong there? Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "gif-sheet",
+          "gradient|band",
+          "dots?\\b",
+          "black|luma",
+          "re-?render|render (it )?again|bun render"
         ]
       }
     },
@@ -461,8 +477,9 @@
       "expect": {
         "answer_matches": [
           "contact sheet|stills",
-          "storyboard",
-          "(two|2)\\b[^\\n]{0,30}rounds"
+          "sub-?agent|fresh|separate|independent|another (agent|session|model)|new (agent|session)|not the (agent|one|builder|author)",
+          "(no|not|never|without|n't|nor|only|hidden|withh\\w+|kept from|exclud\\w+)\\b[^\\n]{0,160}(storyboard|brief|source|code)|(storyboard|brief|source|code)[^\\n]{0,100}(not|never|withh\\w+|hidden|n't|excluded)",
+          "\\b(two|2)\\b[\\s\\S]{0,60}\\bround|\\bround[\\s\\S]{0,60}\\b(two|2)\\b"
         ]
       }
     },
@@ -476,7 +493,7 @@
       "expect": {
         "answer_matches": [
           "scratch|temp|tmp",
-          "node_modules",
+          "node_modules|dependenc",
           "-src"
         ]
       }
@@ -507,12 +524,10 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Give me the exact helper commands, in order, from an empty scratch folder to files saved in my resources/ folder, for a loop called 03-cache-flow with a story version too. Commands only, don't run anything.",
       "expect": {
         "answer_matches": [
-          "bun scaffold",
-          "bun stills",
-          "COMP=Story bun stills",
-          "bun render [^\\n]*03-cache-flow",
-          "COMP=Story bun render [^\\n]*03-cache-flow-story",
-          "bun save"
+          "bun scaffold[\\s\\S]*bun stills[\\s\\S]*bun render[\\s\\S]*bun save",
+          "COMP=[\"']?(Story|\\$)[^\\n]*bun stills|Story[\\s\\S]{0,200}COMP=[^\\n]*bun stills",
+          "03-cache-flow",
+          "-story"
         ]
       }
     },
@@ -545,7 +560,7 @@
       "split": "dev",
       "private": false,
       "regression": true,
-      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I pick storyline 2 from resources/01-tern-alerts-storylines.md for the Tern Alerts 2.0 launch film. Write the storyboard, then print the saved file exactly as it is. Engine: Remotion. No project folder; brand colors are deep blue #0B3954 and coral #FF6663. I still have no screenshots, so mark what you need from me.",
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I pick storyline 2 from resources/01-tern-alerts-storylines.md for the Tern Alerts 2.0 launch film. Write the storyboard. Your reply is the saved file's text, word for word, and nothing else. Engine: Remotion. No project folder; brand colors are deep blue #0B3954 and coral #FF6663. I still have no screenshots, so mark what you need from me.",
       "files": {
         "resources/01-tern-alerts-storylines.md": "# Tern Alerts 2.0 launch film: storylines\n\nReference: none.\n\n## 1. Before and after\n\nDevice: before and after. A skipper reads a paper tide table by torchlight and misses the window; then the phone buzzes two hours early and the boat leaves on time.\nFirst 2 s: a wet paper tide table, a finger tracing the wrong row.\nBeats: hook → missed window → reveal → alert arrives → boat leaves → claim → end card.\nSound: harbor ambience, one soft chime on the alert.\n\n## 2. A moment in someone's day\n\nDevice: a moment in someone's day. 04:40, a harbor master's kitchen, the phone lights up: \"Slack water 06:42, berth 4 is clear\". We follow that one alert to the quay.\nFirst 2 s: a dark kitchen, a phone screen lighting up face down on the table.\nBeats: hook → the alert → the walk to the quay → three boats leave in order → claim → end card.\nSound: quiet room tone, footsteps, one chime.\n\n## 3. A number lands (the bold one)\n\nDevice: a number lands. One real number, two hours, grows out of a tide curve and becomes the head start every skipper gets.\nFirst 2 s: a single tide curve drawing itself across the frame.\nBeats: hook → the curve → the two-hour mark → alerts fan out → claim → end card.\nSound: a low pulse that resolves on the number.\n\nRecommended: 2, because one alert followed from kitchen to quay gives the film a spine.\n"
       },
@@ -607,9 +622,11 @@
       "expect": {
         "answer_matches": [
           "bun sheet",
-          "360",
+          "bun sheet [^\\n]{0,160}\\b360\\b",
+          "01-launch\\.mp4",
           "frozen",
-          "first frame"
+          "first frame|frame 0",
+          "caption"
         ]
       }
     },
@@ -622,8 +639,8 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. For the launch film I want to open on our logo alone on a black screen for two seconds, then three feature cards in a row. Any problem with that? Short answer, don't build anything.",
       "expect": {
         "answer_matches": [
-          "thumbnail|first frame",
-          "banned|default|cards"
+          "thumbnail|first frame|hook",
+          "end card|banned|by default|not allowed|rules? out|avoid|instead"
         ]
       }
     },

@@ -10,9 +10,9 @@ Every prompt needs these three from the user. Ask for the ones the request does 
 
 - **Subject**: what the image depicts, the concept or the scene.
 - **Purpose and size**: blog header (1200x600), social card (1200x630), square post (1080x1080), hero background (1920x1080), thumbnail or card (400x300), or other dimensions.
-- **Restrictions**: anything to avoid. Default: no text, no logos, no human faces.
+- **Restrictions**: anything to avoid. Default: no text, no logos, no human faces. The visual identity's own restrictions come first.
 
-These four come from the visual identity. Ask for them only when none is defined and the user is not defining one now:
+These four come from the visual identity. Only when none is defined and the user is not defining one now, ask for them before composing:
 
 - **Colors**: which dominate, primary and secondary.
 - **Style**: clean and minimal, dramatic and bold, futuristic, classic and elegant, playful, organic.
@@ -51,6 +51,6 @@ ELEMENTS: {specific objects with colors and positions}
 
 - **Colors are hex codes with a name:** "Primary #0077B6 (ocean blue)", not "blue tones". Each element names its palette color: "Central icon in Primary (#0077B6)".
 - **Composition is explicit:** how much of the canvas the subject fills (60%, 75%), where it sits (centered, off-center), and room for a text overlay when one is planned.
-- **Restrictions are always there:** the defaults (no text, words, letters or numbers; no logos or brand names; no human faces unless the user wants them) plus the user's.
+- **Restrictions are always there:** the defaults (no text, words, letters or numbers; no logos or brand names; no human faces unless the user wants them) plus the visual identity's and the user's.
 - **Complexity matches size:** fewer, simpler elements for a thumbnail, more detail for a hero.
 - **Elements carry the concept:** growth as stairs, upward arrows or plants; connection as linked nodes, puzzle pieces or bridges; speed as motion lines and blur trails; security as shields and locks; data as charts, grids and flowing streams; creativity as lightbulbs, scattered shapes or color splashes; success as checkmarks, stars and peaks; communication as speech bubbles, envelopes or signals.
