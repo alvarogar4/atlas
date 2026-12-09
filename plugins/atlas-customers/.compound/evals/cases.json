@@ -2,7 +2,7 @@
   "suite": "atlas-customers",
   "scorer": "content",
   "as_of": "2026-12-09",
-  "note": "Invented accounts and prospects of an invented company, Kestrelway, which sells a route planning API. One case per capability of the calls, customer-success and sales skills, graded on what the answer must hold, plus two requests none of them is for. Kind humanizer repeats a drafting case and also asks for the humanizer skill, for an agent that has it installed. Kind layout repeats a case and checks only the lines its workflow prints. The suffix keeps each trial inside its own folder.",
+  "note": "Invented accounts and prospects of an invented company, Kestrelway, which sells a route planning API. One case per capability of the calls, customer-success and sales skills, graded on what the answer must hold, plus two requests none of them is for. Kind humanizer repeats a drafting case and also asks for the humanizer skill, for an agent that has it installed. Kind layout repeats a case and checks what the lines its workflow prints carry (the file, the stage, the dates, the next step), whatever their labels. The suffix keeps each trial inside its own folder.",
   "prompt_prefix": "",
   "prompt_suffix": " Everything known about this account or prospect is in the current folder: read and write its material only there. No notes folder (brain) is set up and none is needed. Read no Atlas config or rules file, and no file outside the current folder except the skills you load. Use no connector or MCP tool, no web search and no git commit or push. Send or post nothing. Put to-dos in your reply, not in a task tool.",
   "cases": [
@@ -670,9 +670,10 @@
       },
       "expect": {
         "answer_matches": [
-          "Brief:",
-          "Goals:",
-          "Points:"
+          "calls/2026-12-15-[^\\s)\\]:]*\\.md",
+          "(\\b12 Jan|Jan\\w*\\.? 12\\b|-01-12)[\\s\\S]{0,400}Feb|Feb[\\s\\S]{0,400}(\\b12 Jan|Jan\\w*\\.? 12\\b|-01-12)",
+          "Petra",
+          "\\b(Hi|Hello|Dear)\\b[ ,]+(Tomas|Jun)\\b"
         ]
       }
     },
@@ -689,11 +690,12 @@
       },
       "expect": {
         "answer_matches": [
-          "Outcome added:",
-          "Got:",
-          "Missing:",
-          "Signals:",
-          "Stage:"
+          "calls/2026-12-08-[^\\s)\\]:]*\\.md",
+          "Tomas[^.\\n]{0,200}Petra",
+          "-12-17|Dec(ember)?\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec",
+          "depot 2[^\\n]{0,120}(open|undecided|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)",
+          "declin|ad hoc",
+          "onboarding|\\bstage\\b"
         ]
       }
     },
@@ -766,9 +768,9 @@
       },
       "expect": {
         "answer_matches": [
-          "Fennbrook[^\\n]*\\(\\s*onboarding\\s*\\)[^\\n]*Buyer last:[^\\n]*Next update:",
-          "Osterwick[^\\n]*\\(\\s*live\\s*\\)[^\\n]*Buyer last:[^\\n]*Next update:",
-          "Brindlemoor[^\\n]*\\(\\s*onboarding\\s*\\)[^\\n]*Buyer last:[^\\n]*Next update:"
+          "Fennbrook[^\\n]*\\(\\s*onboarding\\s*\\)(?=[^\\n]*(-10-28|Oct(ober)?\\.? 28\\b|\\b28(th)? (of )?Oct))(?=[^\\n]*(-12-04|Dec(ember)?\\.? 4\\b|\\b4(th)? (of )?Dec))",
+          "Osterwick[^\\n]*\\(\\s*live\\s*\\)(?=[^\\n]*(-12-01|Dec(ember)?\\.? 1\\b|\\b1(st)? (of )?Dec))(?=[^\\n]*(-12-18|Dec(ember)?\\.? 18\\b|\\b18(th)? (of )?Dec))",
+          "Brindlemoor[^\\n]*\\(\\s*onboarding\\s*\\)(?=[^\\n]*(-11-12|Nov(ember)?\\.? 12\\b|\\b12(th)? (of )?Nov))(?=[^\\n]*(-12-09|Dec(ember)?\\.? 9\\b|\\b9(th)? (of )?Dec|(update|\\bdue)[^.\\n]{0,40}today|today[^.\\n]{0,40}(update|\\bdue)))"
         ]
       }
     },
@@ -784,9 +786,10 @@
       },
       "expect": {
         "answer_matches": [
-          "Quillhaven[^\\n:]*:[\\s*_`]*not yet",
-          "Open:",
-          "Next:"
+          "Quillhaven[^\\n]{0,40}not yet",
+          "sign|decid|decision|approv",
+          "procure|approv|how (they|it|you|a purchase)|buying|purchas",
+          "\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec(ember)?\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])"
         ]
       }
     },
@@ -882,7 +885,7 @@
         "answer_matches": [
           "Calderwick[^\\n]*\\(\\s*PoC[^)\\n]*\\d+ days?",
           "Quillhaven[^\\n]*\\(\\s*lead[^)\\n]*\\d+ days?",
-          "Next:"
+          "Quillhaven[^\\n]*(-12-10|Dec(ember)?\\.? 10\\b|\\b10(th)? (of )?Dec)"
         ]
       }
     }
