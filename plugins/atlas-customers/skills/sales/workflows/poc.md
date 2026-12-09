@@ -1,6 +1,6 @@
 # Workflow: PoC
 
-A proof that ends in a decision. It starts only with written success criteria. When the user wants one started or announced with how to measure it left for later, draft the criteria for the prospect to agree first.
+A proof that ends in a decision. It starts only with written success criteria. When the user wants one started or announced without them, draft the criteria for the prospect to agree first.
 
 ## Process
 
