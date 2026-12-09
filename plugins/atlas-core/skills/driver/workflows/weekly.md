@@ -31,7 +31,7 @@ Return the Digest block defined in your instructions. Do not create or change an
 
    Wait for its block and don't read the dailies yourself: the next steps build on it, "Recorded conclusions" included. If the agent type is not available, start a fresh subagent with the body of `agents/digest.md` followed by the filled prompt.
 
-3. **Prepare before the session.** If the review is scheduled, write a prep version of the file first, from the Digest block only: Key Metrics and every data-backed section, "Recorded conclusions" included, with what only the user can write marked (wins they care about, learnings, how the week felt, top 3 priorities). The session finishes the same file.
+3. **Prepare before the session.** If the review is scheduled, write a prep version of the file first, from the Digest block only: Key Metrics and every data-backed section, "Recorded conclusions" included, with what only the user can write marked (wins they care about, learnings, how the week felt, top 3 priorities). From the user's task or time-block system, if tracked, add the blocks closed late or not done to Key Metrics. The session finishes the same file.
 
    Add the Account review (SKILL.md → Works with, Weekly, for this week) under an `## Accounts` heading.
 

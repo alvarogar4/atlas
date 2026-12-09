@@ -7,6 +7,7 @@ Builds an agreed plan for one day from everything open: deep work in protected b
 ## Rules for the whole session
 
 - **The user's rules win** over every default here: read their planning rules first (a rules note in the brain, agent memory, the adopted recommendations and Next Week Focus of the last weekly review).
+- **Don't ask what you can check**: look in the sources of step 2 and the brain (results files, call notes, review files, git log) first.
 - **Read before every write.** Before any change to their calendar, time-block or to-do tool, read the affected day again in the same turn, calendar events included, and build the change on that read. Something new in a slot you are about to fill (a meeting, a block the user placed): don't write that change; show the conflict and ask.
 - **Their edits are literal.** Apply the user's order and times to the block or item they named and nothing else; don't re-slot, merge or improve what they placed. An edit leaves a block without a slot: ask. "Drop X" removes X from the plan; it cancels the to-do only when the user says so.
 - **Planning is not doing**: work goes to a subagent or another session (SKILL.md → **The driver stays free**). Start no background job unless the user asks.
@@ -25,12 +26,12 @@ Read every source you can reach, read-only. "Since the last check" means since t
 
 - **Calendar and time blocks**: every calendar of the user's for the planned day (meals and routines included) and the blocks already in their time-block system.
 - **To-dos** (rule 8 of **Brain**): every open item due on the planned day or earlier, one by one; then those due in the next 7 days, and undated ones.
-- **The day before**: its review file (Open, Tomorrow, "Read on the day") and blocks. An unfinished item already done or re-dated in the to-dos is not open again.
+- **The day before**: its review file (Open, Tomorrow, "Read on the day") and blocks. Check each unfinished one against the to-dos before carrying it: one already done or re-dated there is not open again.
 - **The planned day's file**, if it exists: an earlier plan, closed blocks, notes. A replan keeps them.
 - **Mail and chat** since the last check: what asks the user something, threads waiting on them, deadlines or meetings mentioned. Never send, reply, archive or mark read. No tool, or reading would mark them read: say so at the top of the brief and ask the user to paste what came in, or say "nothing".
 - **Alerts and monitoring**: alerts still firing, whenever they started, and entries since the last check. One line per incident, grouped by source or tag, test entries skipped, urgent ones flagged (still firing, or something work depends on is down). Never acknowledge, resolve, mute or mark seen unless the user asks.
 - **Open work** the items depend on: a pull request waiting or failing, an assigned issue, overnight results of background jobs or agent runs.
-- **Accounts**: the Account review (SKILL.md → Works with, Daily), read only; its to-dos are proposals until step 5. Client promises are open items with their date. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a notes and follow-up slot after.
+- **Accounts**: the Account review (SKILL.md → Works with, Daily), read only; its to-dos are proposals until step 5. Client promises (call notes, account docs, threads) are open items with their date. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a notes and follow-up slot after.
 
 ### 3. Brief the user and ask
 
@@ -67,10 +68,10 @@ Show in one message:
 
 ### 5. Write the agreed plan
 
-1. **Calendar or time-block system**, when a tool reaches it: read the planned day again, create one entry per new block (time with UTC offset, type, target, goal) and apply the agreed moves and removals, nothing else. An entry this session already created for a block (same title and time, after a retry) is updated, not added again. A write fails partway: say which changes landed before you retry.
+1. **Calendar or time-block system**, when a tool reaches it: read the planned day again, create one entry per new block (time with UTC offset, type, target, goal) and apply the agreed moves and removals, nothing else. An entry this session already created for a block (same title and time, after a retry) is updated, not added again. A write fails partway: say which changes went through and which did not before you retry.
 2. **To-dos**, where rule 8 of **Brain** says: every item moved to another day and every new one is a to-do with its date and goal. An existing to-do gets its new date in place (in `.todos/`, its line moves), never a second copy. A mention in the day's file does not replace it.
 3. **The day's file**: create it from `templates/daily.md` with `status: draft`, or read it again and change only the blocks this plan added or moved (closed blocks keep their Actual and notes). Reopen a `status: final` file only when the user asks. Fill the Blocks table (empty Actual) and the Brief. No to-dos in it.
-4. **The planning session is a block** (light work, goal: the day planned and agreed) with the day and span from step 4, in the user's tools and that day's Blocks table. On another day than the planned one, read its calendar and file first, and ask before writing if the slot is taken or the file is `status: final`. On a retry, find any copy by day and start, reuse its span and write only the missing copy. A replan gets its own block, from its own first planning message.
+4. **The planning session is a block** (light work, goal: the day planned and agreed) with the day and span from step 4, in the user's tools and that day's Blocks table. On another day than the planned one, read its calendar and file first, and ask before writing if the slot is taken or the file is `status: final`. On a retry, look in both places by day and start, reuse the span of any copy found, and write only the missing copy. A replan gets its own block, from its own first planning message.
 5. Commit and push only when a brain is configured (rule 2 of **Brain**) and it is a git repository. No brain (rule 5): no git.
 
 With no calendar or time-block tool, the day's file is the schedule: say so once.

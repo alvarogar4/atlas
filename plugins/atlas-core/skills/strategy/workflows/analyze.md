@@ -10,7 +10,7 @@ What the user wants to understand or decide, its scope (company, product, market
 
 When the task has a project, read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` and the competitor profiles in `{PROJECT_PATH}/competitors/` the question touches (all of them for a competitive or positioning question). Then search the brain with the routing in `../second-brain/reference/search-tools.md` for past analyses in `resources/strategy/`, decisions in `areas/` and the other files in `{PROJECT_PATH}/strategy/`, and read the 3 to 5 most relevant.
 
-If more than about 10 files matter, hand the reading to one general-purpose subagent that creates no file and returns a briefing with file references. Its prompt gives the question, the absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of them is not opened, and names the project's external knowledge source when it declares one.
+If more than about 10 files matter, hand the reading to one general-purpose subagent that creates no file and returns a briefing with file references. Its prompt gives the question, the absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of them is not opened, and names the project's external knowledge source for it to query as well, when it declares one.
 
 ### 3. Pick the framework
 
@@ -57,7 +57,7 @@ Some questions need more than one framework, in this order:
 
 ### 6. Save
 
-Pick the scope with **Storage** in SKILL.md; the folder and the file name come from `../second-brain/reference/folder-structure.md`. Save with the Strategic Analysis template in `templates/analysis.md`.
+Pick the scope with **Storage** in SKILL.md; the folder and the file name come from `../second-brain/reference/folder-structure.md`. Save with the Strategic Analysis template in `templates/analysis.md`, creating the folder if needed.
 
 ### 7. Report
 

@@ -1,6 +1,6 @@
 # Entity: Competitor profile
 
-How to create, list, edit and delete a competitor profile: one file per competitor at `{PROJECT_PATH}/competitors/{slug}.md`, written from `templates/competitor.md`. The slug is the name in lowercase, spaces as hyphens, nothing but `a-z`, `0-9` and `-`: `echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-'`. Profiles feed strategic analysis (`../strategy/workflows/analyze.md` loads them, and `../strategy/frameworks/competitive.md` starts from them instead of asking from scratch) and, when `atlas-marketing:content` is installed, the differentiation angles of content research.
+How to create, list, edit and delete a competitor profile: one file per competitor at `{PROJECT_PATH}/competitors/{slug}.md`, written from `templates/competitor.md`. The slug is the name in lowercase, spaces as hyphens, nothing but `a-z`, `0-9` and `-`. Profiles feed strategic analysis (`../strategy/workflows/analyze.md` loads them, and `../strategy/frameworks/competitive.md` starts from them instead of asking from scratch) and, when `atlas-marketing:content` is installed, the differentiation angles of content research.
 
 **Required when creating**: name, website, domains, core offering, target market, positioning, 3 or more strengths, 3 or more weaknesses, and our differentiation. Domains are every domain they own, including old brands and the ones their customers' sites live on (`ghost.io`, `substack.com`): content never links to any of them (`atlas-marketing:content` → `channels/blog.md` → Never link to competitors).
 

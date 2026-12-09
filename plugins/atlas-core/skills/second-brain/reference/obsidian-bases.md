@@ -31,6 +31,7 @@ views:
 - Filter functions: `file.hasTag("x")`, `file.hasLink("x")`, `file.inFolder("x")`; a regular expression matches with `'/^3_draft/.matches(file.basename)'`.
 - Frontmatter properties are named directly (`status`, `type`, `tags`); file properties are `file.name`, `file.basename`, `file.path`, `file.folder`, `file.ext`, `file.size`, `file.ctime`, `file.mtime`, `file.tags`, `file.backlinks`.
 - Summaries: `Average`, `Sum`, `Min`, `Max`, `Median` for numbers; `Earliest`, `Latest` for dates; `Filled`, `Empty` and `Unique` count values of any type.
+- On request: inbox triage is a table of `inbox/` with its age from `file.ctime` (not `mtime`); content by channel is cards of the `marketing/content` drafts (`'/^3_draft/.matches(file.basename)'`) with the channel from the file name, `'file.basename.replace("3_draft-", "")'`.
 - Embed a base in a note with `![[dashboard.base]]`, or one view with `![[dashboard.base#Content Pipeline]]`.
 
 ## Mistakes that break a base

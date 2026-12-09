@@ -1,6 +1,6 @@
 # Obsidian reference
 
-The Obsidian syntax Atlas writes into notes, and how to use the Obsidian CLI. Notes stay plain Markdown; these features only render better in Obsidian. Full syntax: [Obsidian Flavored Markdown](https://help.obsidian.md/obsidian-flavored-markdown).
+The Obsidian syntax Atlas writes into notes, and how to use the Obsidian CLI. Notes stay plain Markdown; these features only render better in Obsidian. Full syntax: [Obsidian Flavored Markdown](https://help.obsidian.md/obsidian-flavored-markdown); the CLI: [Obsidian CLI](https://help.obsidian.md/cli).
 
 ## Links
 

@@ -16,7 +16,7 @@ The caller gives you the project root and every other path as absolute paths, an
 
 - Read every file the caller gave you (past research, competitor profiles) before you search, so you do not repeat what is known.
 - Search from several angles: industry reports, reputable publications, company sites and announcements, news.
-- Fetch pages with `defuddle parse <url> --md` when it is installed: it returns clean Markdown. Use WebFetch when defuddle fails (single-page apps, pages behind a login).
+- Fetch pages with `defuddle parse <url> --md` when it is installed: it returns clean Markdown. Use WebFetch when defuddle is not installed or fails (single-page apps, pages behind a login).
 - Report only what you find. Every claim cites its source with the URL; take exact quotes with attribution. Order findings by relevance and source authority, and highlight conflicting data and what you could not find.
 - You never create or change a file. Return the findings as text; the caller saves them.
 

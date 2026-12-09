@@ -79,6 +79,8 @@ Paths follow `../second-brain/reference/folder-structure.md`; this skill picks t
 
 Analyses skip step 2: they go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
 
+An outside source fails: retry once, then go on with the data you have and name the gap. Never make up a fact.
+
 ## Outside Claude Code
 
 Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.

@@ -46,4 +46,4 @@ cd "{BRAIN_PATH}"
 
 ## Freshness
 
-QMD answers from its index, which can be behind the files. `{QMD} update` re-reads changed files in every collection and also runs any update command the user attached to a collection, so run it only with `ATLAS_QMD_REFRESH=1`: then once, before the first search of a session. With the flag, the plugin's hook also runs it after an agent writes a note, in Claude Code and in Codex when `atlas-core` is installed as a Codex plugin and its hook is trusted. Either way, use grep for a note written a moment ago: it may not be in the index yet.
+QMD answers from its index, which can be behind the files. `{QMD} update` re-reads changed files in every collection and also runs any update command the user attached to a collection, so run it only with `ATLAS_QMD_REFRESH=1`: then once, before the first search of a session. With the flag, the plugin's hook also runs it after an agent writes a note, in Claude Code and in Codex when `atlas-core` is installed as a Codex plugin and its hook is trusted (for patches Codex applies on this machine only). Either way, use grep for a note written a moment ago: it may not be in the index yet.

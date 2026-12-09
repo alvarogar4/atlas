@@ -44,7 +44,7 @@ Paste the critic's block into the log under "Independent Critique". Where it dis
 
 ### 7. Save
 
-Pick the scope with **Storage** in SKILL.md; the folder and the file name come from `../second-brain/reference/folder-structure.md`.
+Pick the scope with **Storage** in SKILL.md; the folder and the file name come from `../second-brain/reference/folder-structure.md`. Write the log there, creating the folder if needed.
 
 ### 8. Report
 

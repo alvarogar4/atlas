@@ -9,7 +9,7 @@ Closes the day with the user in about 10 minutes, so nothing stays as "I'll reme
 Before step 1, read on your own:
 
 - The user's task or time-block system (planned vs actual), their to-dos (rule 8 of **Brain**), tomorrow's calendar, and the day's draft if there is one.
-- The alert sources the morning brief read (or the user's configured ones), since the brief or over the whole day: alerts still firing and new entries, one line per incident, grouped by source, test entries skipped, urgent ones flagged. Acknowledge nothing unless the user asks.
+- The alert sources the morning brief read (or the user's configured ones), since the brief or over the whole day: alerts still firing and new entries, one line per incident, grouped by source, test entries skipped, urgent ones flagged. Read only: acknowledge nothing unless the user asks.
 - The Account review (SKILL.md → Works with, Daily), its lines under an `## Accounts` heading.
 
 1. **Questions**: one short message with only what those sources can't answer: open or unclosed blocks, background work and its results, why something moved or didn't happen, goals for carry-overs that lack one. The read comes in step 3. **Stop and wait.**
