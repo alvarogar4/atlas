@@ -1,6 +1,23 @@
 /**
- * Removes the background of images with an AI model and writes PNGs with transparency.
- * Run it with no arguments for the usage and examples.
+ * Background Removal Utility
+ *
+ * Removes background from images using AI-powered detection.
+ * Outputs PNG format with transparency.
+ *
+ * NOTE: First run downloads AI models (~30MB) which may take time.
+ * Subsequent runs are faster but still computationally intensive.
+ *
+ * Usage:
+ *   bun image:remove-bg <input|directory> [output]
+ *
+ * Arguments:
+ *   input   Path to input image or directory of images
+ *   output  Optional output path (single file only, defaults to input_nobg.png)
+ *
+ * Examples:
+ *   bun image:remove-bg photo.png                    # Single file
+ *   bun image:remove-bg photo.png transparent.png    # Custom output
+ *   bun image:remove-bg ./portraits                  # Batch process directory
  */
 
 import { removeBackground, type Config } from "@imgly/background-removal-node";
@@ -22,6 +39,9 @@ function isSupportedImage(filename: string): boolean {
   return SUPPORTED_EXTENSIONS.includes(ext);
 }
 
+/**
+ * Remove background from a single image
+ */
 export async function removeBg(
   inputPath: string,
   outputPath?: string
@@ -41,6 +61,9 @@ export async function removeBg(
   return output;
 }
 
+/**
+ * Process all images in a directory
+ */
 async function processDirectory(dirPath: string): Promise<void> {
   const entries = await readdir(dirPath, { withFileTypes: true });
 
