@@ -4,7 +4,7 @@ Prepare a call with a prospect or a client, read it afterwards and close it out.
 
 ## The call's file
 
-A call's brief and its outcome share one file in the account's `calls/` folder. Candidate names, in order: `calls/{YYYY-MM-DD}-{type}.md`, `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with the start time, then that name with `-2`, `-3` and so on. An existing candidate is this call's file only when its attendees and start time match; otherwise use the first free name. Never overwrite or append to another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, ask the user first.
+A call's brief and its outcome share one file in the account's `calls/` folder. Candidate names, in order: `calls/{YYYY-MM-DD}-{type}.md`, `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with the start time, then that name with `-2`, `-3` and so on. Check every existing candidate first and reuse one only when its attendees and start time match this call; otherwise use the first free name. Never overwrite or append to another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, ask the user first.
 
 ## Prep
 
@@ -15,13 +15,13 @@ A call's brief and its outcome share one file in the account's `calls/` folder. 
    - Prospect: their problem in their words, and the open qualification questions (`../sales/workflows/qualify.md`).
    - Both: the stage and what moves it on (`../customer-success/reference/accounts.md` → Lifecycle), and the one or two outcomes this call must move (SKILL.md → Call types), such as a go-live date, a decision or a clear no.
 
-   Show them to the user: everything after is built on them. **Stop and wait.**
+   Show them to the user and build nothing until they agree: everything after is built on them. **Stop and wait.**
 
 3. **Build the points**: 3 or 4 at most, by importance. Drop a point that serves no goal, or move it to a message. Each point ends with **"Leave with:"**, the decision, date or answer needed from them, and names its risk (silence, low % of traffic live, economic buyer not engaged; for a prospect, no named problem, no owner, no path to a decision). An open question gets an options table and a recommendation. If the economic buyer is not in the call, note what has to reach them. Add one offer, so the call gives them something: a call cadence, a review, a short video, a doc.
 
 4. **Write the internal brief** with `templates/call-brief.md`, in the call's file.
 
-5. **Draft the brief to the client or prospect**, always, once the points are agreed: the purpose of the call in one line, the points as bullets with what we need from them, and anything they should bring. Load `atlas-writing:humanizer` if it is available and write under its rules, then run the checks of `../customer-success/workflows/client-update.md`. The user sends it, ideally a day before.
+5. **Draft the brief to the client or prospect**, always, once the points are agreed: the purpose of the call in one line, the points as bullets with what we need from them, and anything they should bring or prepare. Load `atlas-writing:humanizer` if it is available and write under its rules, then run the checks of `../customer-success/workflows/client-update.md`. The user sends it, ideally a day before.
 
 6. **Output**:
 
@@ -34,7 +34,7 @@ A call's brief and its outcome share one file in the account's `calls/` folder. 
 
 ## Read
 
-1. **Load the notes or transcript and the call's file.** With no notes or transcript, ask the user what was decided, the dates and the open questions, and work from those. With no brief for this call, write an outcome-only note in its file: only the template's title line and Outcome section. Without a brief there are no points: step 2 goes through the topics the call raised, with no "Leave with" to check.
+1. **Load the notes or transcript and the call's file.** With no notes or transcript, ask the user what was decided, the dates and the open questions, and work from those. If the notes give neither the start time nor the attendees, ask the user for them before you pick a file. With no brief for this call, write an outcome-only note in its file: only the template's title line and Outcome section. Without a brief there are no points: step 2 goes through the topics the call raised, with no "Leave with" to check.
 
 2. **Answer each point**: what they said, and whether we got the "Leave with". Flag the missing ones.
 

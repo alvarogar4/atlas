@@ -4,7 +4,7 @@ Decide where to spend time, and tell the prospect honestly.
 
 ## Process
 
-1. **Load what exists**: the thread, the call notes, their site, and any note the brain holds on them.
+1. **Load what exists**: the qualification note if there is one (the last verdict and what is still open), the thread, the call notes, their site, and any note the brain holds on them.
 
 2. **Answer five questions**, each from evidence. A missing answer is marked `[to confirm]`: a question for the next call, never a guess.
 

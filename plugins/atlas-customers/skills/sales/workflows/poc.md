@@ -6,7 +6,7 @@ A proof that ends in a decision. Do not start one without written success criter
 
 1. **Load the humanizer** before you write the plan (`atlas-writing:humanizer`, once per conversation) and write under its rules; if it is not installed, write plain.
 
-2. **Shape the proof**:
+2. **Shape the proof** from the qualification note and the thread:
    - One use case, theirs, small enough to prove in 2 to 4 weeks.
    - Three to five success criteria, each measurable, in their terms, and saying how it will be measured.
    - What each side provides (data, access, people), and by when.

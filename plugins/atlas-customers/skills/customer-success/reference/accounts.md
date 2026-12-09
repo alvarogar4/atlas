@@ -12,7 +12,7 @@ What the `calls`, `customer-success` and `sales` skills share: the rules, where 
 
 ## Context
 
-Search for the account's history first, as the **Brain** rules say; without a brain, grep the folder for its name. Drafts are in the voice of the account's owner, who may not be the user. Ask the user once, only for what you could not find. When notes, thread and doc disagree, show the conflict to the user and use the most recent source until they decide.
+Search for the account's history first, as the **Brain** rules say; without a brain, grep the folder for its name. Drafts are in the voice of the account's owner, who may not be the user. Ask the user once, only for what you could not find; with no history at all, work from what the user gives you and mark what you could not check `[to confirm]`. When notes, thread and doc disagree, show the conflict to the user and use the most recent source until they decide.
 
 ## Where things are saved
 
