@@ -9,8 +9,8 @@ How to create, list, edit and delete a competitor profile: one file per competit
 1. Read `{PROJECT_PATH}/context.md`: the differentiation section compares against it.
 2. Ask for the competitor's name and website.
 3. Research it (Research enrichment below).
-4. Present the profile for approval before saving, gaps included: the findings merged with what the user gave you, which they may correct. **Stop and wait.**
-5. If the slug already exists, offer to overwrite or cancel. Create `competitors/` if needed and write the file from the template.
+4. Present the profile, gaps included: the findings merged with what the user gave you, which they may correct. **Stop and wait.**
+5. Once the user approves it: if the slug already exists, offer to overwrite or cancel; create `competitors/` if needed and write the file from the template.
 
 ## Research enrichment
 

@@ -1,12 +1,12 @@
 # Monthly review
 
-Reflects on the month with the user, assesses progress and sets the next month's direction.
+Reflects on the month with the user and sets the next month's direction.
 
 **File**: `{BRAIN_PATH}/areas/reviews/{YYYY-MM}-monthly.md` (`templates/monthly.md`).
 
 ## Process
 
-1. **Get the month.** A month the user names wins ("last month", "November"); otherwise the current one, `date '+%Y-%m'`. Work out its last day and the day before its first; every step uses that calendar month.
+1. **Get the month.** A month the user names wins ("last month", "November"); otherwise the current one, `date '+%Y-%m'`. Every step uses that calendar month.
 
 2. **Gather the month with the `digest` agent**, always, before the questions: it keeps the weekly reviews, the dailies it opens for a missing or thin week, and the changed-files list out of this conversation. First:
    - List the project roots and their knowledge sources (`workflows/periods.md` → Project roots). No results find: the weekly reviews hold the content numbers.
@@ -30,7 +30,7 @@ Return the Digest block defined in your instructions. Do not create or change an
 
    Wait for its block and don't read the weekly reviews yourself: the questions build on it (the "Recorded conclusions" and "Wins, learnings, goals and projects" tables, and the decision files under Files changed). If the agent type is not available, start a fresh subagent with the body of `agents/digest.md` followed by the filled prompt.
 
-3. **Walk through the questions:**
+3. **Ask the questions.** **Stop and wait** for the answers:
    - **Accomplishments**: what got done, goal progress?
    - **Learnings**: new knowledge, skills, insights?
    - **Metrics**: how did key metrics perform?
