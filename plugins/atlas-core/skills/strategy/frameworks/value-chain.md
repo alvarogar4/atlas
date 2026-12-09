@@ -1,6 +1,6 @@
 # Value Chain analysis
 
-Best for: Understanding internal operations, competitive advantage
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---

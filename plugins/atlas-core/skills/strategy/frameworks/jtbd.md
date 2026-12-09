@@ -1,6 +1,6 @@
 # Jobs-to-be-Done framework
 
-Best for: Understanding customer needs, innovation
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---

@@ -1,6 +1,6 @@
 # Blue Ocean strategy (Four actions framework)
 
-Best for: Creating uncontested market space
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---

@@ -1,6 +1,6 @@
 # Business Model Canvas
 
-Best for: Understanding/designing business models
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---

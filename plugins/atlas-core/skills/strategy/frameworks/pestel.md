@@ -1,6 +1,6 @@
 # PESTEL analysis
 
-Best for: Macro-environment analysis, external factors
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---

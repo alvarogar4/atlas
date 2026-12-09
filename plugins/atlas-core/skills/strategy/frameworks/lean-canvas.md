@@ -1,6 +1,6 @@
 # Lean Canvas
 
-Best for: Startups, new ventures, early-stage validation
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---

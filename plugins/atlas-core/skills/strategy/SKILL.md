@@ -5,6 +5,8 @@ description: Applies business strategy to a project or a question. Uses a framew
 
 # Strategy
 
+Strategic thinking for a project or a question, saved where the brain keeps it.
+
 **Brain level: project.** A question that belongs to no project (a personal or area decision) works at level `lookup`.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
@@ -18,56 +20,64 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | What the user wants | Read |
 | --- | --- |
 | Analyze a strategic question, understand a position | `workflows/analyze.md` |
-| Research a market or a competitor | `workflows/analyze.md` (its step 4 starts the `researcher` agent) |
 | Document a decision, choose between options | `workflows/decision.md` |
 | Define the project's strategy (vision, mission, goals) | `foundations/strategy.md` |
-| Critique a plan, an internal proposal or a strategy document ("poke holes in this", "review this plan", "what am I missing") | `workflows/critique.md`. A proposal written for a prospect or a client is not this row: the last paragraph of that file sends it to `atlas-customers:sales` when that skill is available |
+| Critique a plan, an internal proposal or a strategy document | **Critique on request** below (a proposal for a client goes to `atlas-customers:sales`) |
+| Research a market or a competitor | `workflows/analyze.md` (its step 4 starts the `researcher` agent) |
 | Quarterly or annual review ("Q1 review", "year in review", "yearly review"), "strategic review" | `workflows/strategic-review.md` |
-| Daily, weekly or monthly review | The `driver` skill |
-| Create or edit a competitor profile | The `second-brain` skill (`../second-brain/entities/competitor.md`) |
+| Daily, weekly or monthly review | the `driver` skill |
+| Create or edit a competitor profile | the `second-brain` skill (`../second-brain/entities/competitor.md`) |
 
 ## Framework selection guide
 
-| Situation | Recommended Framework | File |
+| Situation | Framework | File |
 | --- | --- | --- |
-| Understand current position (annual planning, a new initiative, a pivot) | SWOT | `frameworks/swot.md` |
-| Analyze industry dynamics (market entry, investment evaluation) | Porter's Five Forces | `frameworks/porters.md` |
-| Assess macro environment (international expansion, long-term planning, risk) | PESTEL | `frameworks/pestel.md` |
-| Map internal operations (cost reduction, process improvement, outsourcing) | Value Chain | `frameworks/value-chain.md` |
-| Design business model (a pivot, a new venture, explaining the model to stakeholders) | Business Model Canvas | `frameworks/bmc.md` |
-| Early-stage startup (MVP planning, rapid validation, pivot evaluation) | Lean Canvas | `frameworks/lean-canvas.md` |
-| Create new market space (differentiation, innovation strategy) | Blue Ocean | `frameworks/blue-ocean.md` |
-| Understand customer needs (product development, marketing messaging) | Jobs-to-be-Done | `frameworks/jtbd.md` |
+| Current position (annual planning, a new initiative, a pivot) | SWOT | `frameworks/swot.md` |
+| Industry dynamics (market entry, investment evaluation, positioning) | Porter's Five Forces | `frameworks/porters.md` |
+| Macro environment (international expansion, long-term planning, risk) | PESTEL | `frameworks/pestel.md` |
+| Internal operations (cost reduction, process improvement, outsourcing) | Value Chain | `frameworks/value-chain.md` |
+| Business model (a pivot, a new venture, explaining it to stakeholders) | Business Model Canvas | `frameworks/bmc.md` |
+| Early-stage venture (MVP planning, rapid validation) | Lean Canvas | `frameworks/lean-canvas.md` |
+| New market space (differentiation, innovation) | Blue Ocean | `frameworks/blue-ocean.md` |
+| Customer needs (product development, messaging, customer research) | Jobs-to-be-Done | `frameworks/jtbd.md` |
 | Set and track goals (quarterly planning, team alignment) | OKRs | `frameworks/okrs.md` |
-| Understand competitors (positioning, competitive response, investment evaluation) | Competitive Analysis | `frameworks/competitive.md` |
+| Competitors (positioning, competitive response, investment evaluation) | Competitive Analysis | `frameworks/competitive.md` |
 | Prioritize tasks | Eisenhower matrix | `frameworks/eisenhower.md` |
-| Score initiatives | ICE/RICE scoring | `frameworks/ice-rice.md` |
+| Score initiatives (ICE for quick internal calls, RICE when reach matters) | ICE/RICE scoring | `frameworks/ice-rice.md` |
 
-Templates: `templates/decision.md` with `templates/decision-tools.md` (pre-mortem, second-order thinking, reversibility, decision review), `templates/analysis.md`, `templates/strategy.md`, `templates/strategic-review.md`.
+Templates: `templates/decision.md` (decision logs and the pre-mortem, second-order, reversibility and decision review tools), `templates/analysis.md`, `templates/strategy.md`, `templates/strategic-review.md`.
 
-## Agents
+## Critique on request
 
-Three agents work for this skill. All three return text and write no file.
+For "poke holes in this", "review this plan" or "what am I missing" on a plan, an internal proposal or a strategy document, start the `critic` agent with the document and the user's criteria, never your own opinion of it. It cannot see this conversation, so a pasted or unsaved document goes into the prompt whole:
 
-- `researcher` (`../second-brain/agents/researcher.md`) finds outside facts with dated sources. Step 4 of `workflows/analyze.md` starts it, one per competitor or question.
-- `critic` (`agents/critic.md`) reads a decision, a plan or a strategy document without the author's conclusion and returns the strongest objections. Step 5 of `workflows/decision.md` starts it, and so does `workflows/critique.md`.
-- `digest` (`../driver/agents/digest.md`) rolls up a quarter or a year from its monthly reviews and the strategy files and decisions of the period, and returns the numbers and what each review recorded. Step 4 of `workflows/strategic-review.md` starts it.
+```
+subagent_type: atlas-core:critic
+prompt: "Document to critique: {what it is, in one sentence}
+Criteria and constraints: {what the user says it has to achieve; ask one question if they have not said}
+The document:
+{its full text, pasted, when the user pasted it or it is not saved as a file; otherwise 'see the first path below'}
+Material to read (absolute paths): {the document when it is a file, then what it depends on; or 'none'}
+Project root: {PROJECT_PATH, or 'none'}
+Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
+
+Return the Critique block defined in your instructions. Do not create or change any file."
+```
+
+Relay its block in full, then add your own view, marked as yours. The critic, like the `researcher` and `digest` agents the workflows start, returns text and writes no file. Without the `atlas-core:critic` agent type, start a generic subagent whose prompt is the body of `agents/critic.md` followed by the filled prompt.
+
+A proposal for a prospect or a client is a sales document: if `atlas-customers:sales` is available, review it with that skill instead; otherwise critique it here.
 
 ## Storage
 
-All paths follow `../second-brain/reference/folder-structure.md`. This skill decides the scope:
+Paths follow `../second-brain/reference/folder-structure.md`; this skill picks the scope:
 
-1. **Project**: the task resolves to a project (Project section) and the topic is about it. Use the project's paths (`{PROJECT_PATH}/strategy/...`).
-2. **Area** (decisions only): the topic maps to an existing `{BRAIN_PATH}/areas/{area}/` folder. Use that area's `decisions/`.
-3. **General**: neither. Use the brain-level paths (`resources/strategy/`, `areas/decisions/`).
-4. **Unclear**: ask once whether this is about a named project, one of the user's areas, or a general question.
+1. **Project**: the task resolves to a project (**Project**) and the topic is about it: `{PROJECT_PATH}/strategy/...`.
+2. **Area** (decisions only): the topic maps to an existing `{BRAIN_PATH}/areas/{area}/` folder: that area's `decisions/`.
+3. **General**: neither: `resources/strategy/` or `areas/decisions/`.
+4. **Unclear**: ask once whether it is about a named project, one of the user's areas, or a general question.
 
-Analyses skip step 2: they are reference material and go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
-
-## When something fails
-
-- **A required file is missing**: explain what is needed and offer to create it.
-- **An external service fails**: retry once, then continue with the data you have. Never fabricate information.
+Analyses skip step 2: they go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
 
 ## Outside Claude Code
 

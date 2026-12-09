@@ -1,9 +1,9 @@
 # Foundation: Project strategy
 
-A short interview that defines the project's strategic direction. Run **Brain** and **Project** from SKILL.md first.
+A short interview that sets the project's direction in `{PROJECT_PATH}/strategy/strategy.md`, the file analyses, decisions and reviews compare against. Run **Brain** and **Project** first.
 
-1. If `{PROJECT_PATH}/strategy/strategy.md` exists, ask what to update or whether to overwrite it. Create `{PROJECT_PATH}/strategy/` if needed.
-2. Ask, one question at a time (with a structured question tool such as AskUserQuestion if your harness has one):
+1. If the file exists, ask what to update or whether to overwrite it.
+2. Ask, one question at a time:
    1. "Vision (where do you want to be in 2-3 years)?"
    2. "Mission (how do you create value)?"
    3. "Primary goal (the #1 thing you're trying to achieve)?"
@@ -12,7 +12,7 @@ A short interview that defines the project's strategic direction. Run **Brain** 
    6. "Key differentiation?"
    7. "This quarter's focus initiatives?"
    8. "Success metrics?"
-3. Write `{PROJECT_PATH}/strategy/strategy.md` from `templates/strategy.md`.
+3. Write the file from `templates/strategy.md`, creating `{PROJECT_PATH}/strategy/` if needed.
 4. Report:
 
 ```

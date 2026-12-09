@@ -1,41 +1,6 @@
 # Eisenhower matrix
 
-For prioritizing tasks and decisions based on urgency and importance.
-
-## How to use
-
-- **Urgent**: Has a deadline or requires immediate attention
-- **Important**: Contributes to long-term goals and values
-
-## The matrix
-
-```
-                    URGENT                     NOT URGENT
-            ┌─────────────────────────┬─────────────────────────┐
-            │                         │                         │
-            │      Q1: DO FIRST       │     Q2: SCHEDULE        │
-            │                         │                         │
-            │   Crises                │   Strategic planning    │
- IMPORTANT  │   Deadlines             │   Relationship building │
-            │   Emergencies           │   Learning/growth       │
-            │   Last-minute tasks     │   Exercise/health       │
-            │                         │   Deep work             │
-            │                         │                         │
-            ├─────────────────────────┼─────────────────────────┤
-            │                         │                         │
-            │      Q3: DELEGATE       │     Q4: ELIMINATE       │
-            │                         │                         │
-            │   Some meetings         │   Time wasters          │
-    NOT     │   Some emails           │   Busywork              │
- IMPORTANT  │   Some calls            │   Pleasant activities   │
-            │   Other people's        │   Escape activities     │
-            │   priorities            │   Excessive social      │
-            │                         │   media/news            │
-            │                         │                         │
-            └─────────────────────────┴─────────────────────────┘
-```
-
-## Template
+The sections to fill in step 5 of `workflows/analyze.md`. Urgent means a deadline or a need for immediate attention; important means it serves long-term goals.
 
 ```markdown
 ## Eisenhower Matrix: {Context/Period}

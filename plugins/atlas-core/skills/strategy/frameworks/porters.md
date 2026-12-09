@@ -1,6 +1,6 @@
 # Porter's Five Forces
 
-Best for: Industry analysis, competitive dynamics
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---

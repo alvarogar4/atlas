@@ -1,6 +1,6 @@
 # SWOT analysis
 
-Best for: Understanding current position, strategic planning
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
