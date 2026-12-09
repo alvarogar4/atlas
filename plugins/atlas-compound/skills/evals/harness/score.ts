@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { catalog, expandUser, home, realpathLoose, repos } from "../../setup/tools/config.ts";
+import { catalog, expandUser, home, privateDir, realpathLoose, repos } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { head, redact } from "../../setup/tools/redact.ts";
 import {
@@ -575,13 +575,12 @@ export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[
   };
 }
 
-// [plugin folder, checkout] the summary goes to: the checkout the run measured, when the config
-// names it, or why there is none when its catalog does not list the plugin. Null for any other run.
-function summarySource(manifest: Data): [string, string] | string | null {
+// The checkout the summary goes to: the one the run measured, when the config names it, or why
+// there is none when its catalog does not list the plugin. Null for any other run.
+function summarySource(manifest: Data): { checkout: string } | string | null {
   const checkout = String(manifest.checkout ?? "");
   if (!checkout || !repos().some((r) => real(r) === real(checkout))) return null;
-  const folder = catalog(checkout).get(manifest.plugin);
-  return folder ? [folder, checkout] : "not written: the main checkout does not list the plugin";
+  return catalog(checkout).has(manifest.plugin) ? { checkout } : "not written: the main checkout does not list the plugin";
 }
 
 type Hit = { rule: string; why: string; where: string };
@@ -589,9 +588,9 @@ type Hit = { rule: string; why: string; where: string };
 const hits = (found: Hit[]) => found.map((h) => `${h.rule} (${h.why}) at ${h.where}`).join("; ");
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-// Write the summary to <plugin folder>/.compound/evals/results/<run-id>.json in the checkout, after
-// the feedback scrub and the redaction rules pass every string and the file name; a hit, or a check
-// that cannot run, writes nothing. Returns [the report's line, the manifest's value], or null.
+// Write the summary to the checkout's private folder, <checkout>/.compound/.local/<plugin>/results/<run-id>.json
+// (privateDir: git ignores it), after the feedback scrub and the redaction rules pass every string and
+// the file name; a hit, or a check that cannot run, writes nothing. Returns [the report's line, the manifest's value], or null.
 // Nothing here stops the report: a failure is a NOT WRITTEN line that quotes no blocked text.
 async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Promise<[string, string] | null> {
   const both = (note: string): [string, string] => [note, note];
@@ -600,7 +599,7 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
     if (!source) return null;
     if (typeof source === "string") return both(source);
     if (!manifest.complete) return both("not written: the run is not complete");
-    const [folder, checkout] = source;
+    const { checkout } = source;
     const data = summary(manifest, spec, rows, failed, comparisons, checks);
     const { scrub } = await import("../../feedback/tools/feedback.ts");
     // The scrub reads the exact text that is written, and every string of it once more as it decodes
@@ -617,11 +616,10 @@ async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: D
       if (redact(value, false) !== value) blocked.push({ rule: "secret", why: "a credential the redaction rules find", where });
     }
     if (blocked.length) return both("NOT WRITTEN: the feedback scrub blocks it: " + hits(blocked));
-    const results = join(folder, ".compound", "evals", "results");
-    mkdirSync(results, { recursive: true });
-    const target = join(results, file);
+    const target = join(privateDir(checkout, manifest.plugin, ["results"]), file);
     writeFileSync(target, text);
-    const note = `${relative(real(checkout), real(target))} in the checkout (no transcript, case text or path: commit it with the change; nothing commits it for you)`;
+    const place = relative(real(checkout), real(target));
+    const note = `${place.startsWith("..") ? target : `${place} in the checkout`} (no transcript, case text or path; it stays on this machine)`;
     return [note + (found.review.length ? "; check these first: " + hits(found.review) : ""), target];
   } catch (error) { // a scrub list that cannot be read, a full disk: the report and the manifest come first
     return both(`NOT WRITTEN: ${message(error)}`);
@@ -712,7 +710,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   };
   const kept = await writeSummary({ ...manifest, ...fields }, spec, rows, failed, comparisons, checks);
   if (kept) {
-    lines.push(`Summary for the repository: ${kept[0]}`, "");
+    lines.push(`Summary: ${kept[0]}`, "");
     fields.summary = kept[1];
   }
   lines.push(...closing(manifest, comparisons, checks));

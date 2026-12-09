@@ -702,14 +702,14 @@ describe("the CLI", () => {
     expect(census()).toEqual([]);
   }, LONG);
 
-  test("a run with no --out leaves one summary file in the checkout, --resume continues it by its id, and --repo picks the checkout", () => {
+  test("a run with no --out leaves one summary in the checkout's private folder, out of git, --resume continues it by its id, and --repo picks the checkout", () => {
     const side = join(tmp, "repo-side");
     if (!existsSync(side)) git(repo, ["worktree", "add", "-q", "--detach", side]);
     mkdirSync(join(tmp, "private-cases/berth"), { recursive: true });
     cpSync(join(FIX, "content-cases.json"), join(tmp, "private-cases/berth/cases.json"));
     const config = (...repos: string[]) => writeFileSync(join(tmp, "atlas.env"), `${repos.map((r) => `ATLAS_COMPOUND_REPO=${r}\n`).join("")}ATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES=${tmp}/private-cases\n`);
     const root = join(repo, ".compound/.local/pier-notes/evals/box-a");
-    const results = join(repo, "plugins/pier-notes/.compound");
+    const results = join(repo, ".compound/.local/pier-notes/results");
     const listing = () => (readdirSync(results, { recursive: true }) as string[]).sort();
     const cmd = ["--plugin", PLUGIN, "--cases", "berth", "--versions", "none", "new=ref:HEAD", "--agents", "claude", "--only-cases", "n01", "--reps", "1", "--smoke-skill", "tally"];
     const fresh = (before: string[]) => readdirSync(root).filter((n) => !before.includes(n));
@@ -724,9 +724,9 @@ describe("the CLI", () => {
       expect([manifest.agents, manifest.planned, manifest.plan.length, manifest.derived_rows])
         .toEqual([{ claude: { cli: "fixture", model: "opus", model_id: "fixture-model" } }, 2, 2, { trials: 2, pairs: rows("pairs.jsonl") }]);
       // The suite's cases are private: the summary is filed under the run's public id.
-      const summary = join(results, "evals/results", `${manifest.public_id}.json`);
+      const summary = join(results, `${manifest.public_id}.json`);
       expect([/^\d{4}-\d\d-\d\d-\d{6}-private-[0-9a-f]{8}$/.test(manifest.public_id), readFileSync(summary, "utf8").includes(id), loadJson(summary).run_id]).toEqual([true, false, manifest.public_id]);
-      expect(git(repo, ["status", "--porcelain", "--untracked-files=all", "--", "plugins"])).toBe(`?? plugins/pier-notes/.compound/evals/results/${manifest.public_id}.json`);
+      expect(git(repo, ["status", "--porcelain", "--untracked-files=all"])).toBe("");
       rmSync(results, { recursive: true });
       done = cli([...cmd, "--resume", id]);
       expect([done.status, starts(done.stderr), manifestOf(join(root, id)).counts, existsSync(summary)]).toEqual([0, 2, { ok: 2 }, true]);
@@ -745,7 +745,7 @@ describe("the CLI", () => {
       const forked = join(fork, ".compound/.local/pier-notes/evals/box-a");
       const [fid] = readdirSync(forked);
       const theirs = manifestOf(join(forked, fid));
-      expect([done.status, theirs.checkout, theirs.complete, readdirSync(root), listing(), existsSync(join(fork, "plugins/pier-notes/.compound/evals/results", `${theirs.public_id}.json`))])
+      expect([done.status, theirs.checkout, theirs.complete, readdirSync(root), listing(), existsSync(join(fork, ".compound/.local/pier-notes/results", `${theirs.public_id}.json`))])
         .toEqual([0, fork, true, before, kept, true]);
       done = cli([...cmd, "--repo", fork, "--resume", fid]);
       expect([done.status, starts(done.stderr)]).toEqual([0, 2]);

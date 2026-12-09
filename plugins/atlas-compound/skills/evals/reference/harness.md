@@ -129,17 +129,17 @@ The default results folder:
 | `baseline`, `primary`, `verdicts`, `gates` | The decision, as in the report |
 | `checkout` | The checkout the run measured, where its results and summary go. A later start that measures another is refused. A run without it writes no summary |
 | `derived_rows` | The rows scoring wrote to `trials` and `pairs` |
-| `summary` | The path of the run's summary for the repository, or why there is none |
+| `summary` | The path of the run's summary, or why there is none |
 
 A trial's status: `ok`; `error` (the CLI failed, or the reason is `session`, `isolation`, `changed` when the version's copy lost its hash during the trial, or `evidence` when an `ok` trial's record or file listing is gone); `timeout`; `quota` (the provider refused for balance or rate); `skipped` (its smoke check failed). All but `ok` are infra failures: counted, shown, and left out of the pairs.
 
 Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `agent`, `model` (the one that answered), `version`, `case`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, then the scorer's metrics, cost and tokens as flat columns.
 
-### The summary for the repository
+### The run summary
 
-When a run of a configured plugin is complete, scoring also writes `<plugin folder>/.compound/evals/results/<run-id>.json` in the checkout the run measured (`checkout` in the manifest, while the config names it and it lists the plugin; otherwise the report says why there is none). Working in a linked worktree, copy the file there to commit it on that branch. It holds the run id, the start date, the plugin, the suite, the versions (name, kind, and the ref, installed id or plugin version), the agents with CLI version and model, the pass rates and scorer's scores per case, agent and version, the totals with errors, tokens and cost, the verdicts and the gates. A case keeps its id only when the cases file marks it `"private": false`, otherwise it is named by its place, `#1`, `#2`. The suite keeps its name only when every case is so marked, otherwise it is `private` and the file is named by the run's `public_id` (`<date>-<time>-private-<8 random hex digits>`). It never holds a transcript, an answer, a case's text or prompt, a path, a commit or the machine tag.
+When a run of a configured plugin is complete, scoring also writes a summary to the private folder of the checkout the run measured, `<checkout>/.compound/.local/<plugin>/results/<run-id>.json` (`checkout` in the manifest, while the config names it and it lists the plugin; otherwise the report says why there is none). Git ignores it, as all of `.compound/.local/`: it stays on your machine. It holds the run id, the start date, the plugin, the suite, the versions (name, kind, and the ref, installed id or plugin version), the agents with CLI version and model, the pass rates and scorer's scores per case, agent and version, the totals with errors, tokens and cost, the verdicts and the gates. A case keeps its id only when the cases file marks it `"private": false`, otherwise it is named by its place, `#1`, `#2`. The suite keeps its name only when every case is so marked, otherwise it is `private` and the file is named by the run's `public_id` (`<date>-<time>-private-<8 random hex digits>`). It never holds a transcript, an answer, a case's text or prompt, a path, a commit or the machine tag.
 
-Before it is written, the text goes through `feedback.ts scrub`, as written and with every string decoded. A blocked hit, or a scrub that cannot run (an unreadable `ATLAS_COMPOUND_SCRUB` list), writes nothing. The report's `Summary for the repository:` line says what happened, by rule and place, and lists the items to check when the scrub only flags some. A version's copy and the `path:` uncommitted-changes check leave `.compound/evals/results/` out, and `claude plugin eval` never takes a summary for a case.
+Before it is written, the text goes through `feedback.ts scrub`, as written and with every string decoded. A blocked hit, or a scrub that cannot run (an unreadable `ATLAS_COMPOUND_SCRUB` list), writes nothing. The report's `Summary:` line says what happened, by rule and place, and lists the items to check when the scrub only flags some.
 
 ## Resume and recovery
 

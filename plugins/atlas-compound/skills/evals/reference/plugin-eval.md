@@ -76,7 +76,7 @@ The wrapper refuses `--publish-report`, `--output-dir`, `--json`, `--report` and
 
 The wrapper exits with the native code: 0 when every case reached the threshold, 1 when one did not or the suite could not load, 2 when the run was cut short (the cost ceiling, a credential). A run is `complete` only with a well-formed result that holds every arm run it declares (cases × arms × repeats), on native exit 0, or on exit 1 when no arm run broke and the result shows a case below the threshold; a native 0 that is not exits 1. Anything else is `failed`, with the reason in the manifest's `error`, the rows, report and native result kept, and the label No evidence. A result that names another plugin is refused. The manifest keeps the result's description under `native`.
 
-Versions are copied as in the harness (a `ref:` with `git archive`, a folder without `.git` and `.local/` but with `.compound/`), and the native command runs on the copy. With no `--version` and no `--out`, it tests the configured source and files the results in `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`. It writes no summary to `.compound/evals/results/`: only the harness does.
+Versions are copied as in the harness (a `ref:` with `git archive`, a folder without `.git` and `.local/` but with `.compound/`), and the native command runs on the copy. With no `--version` and no `--out`, it tests the configured source and files the results in `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/`. It writes no run summary: only the harness does.
 
 ## The example
 

@@ -1,4 +1,4 @@
-// Scoring: the self-test trials, the decision, the gates, the repository summary and the judges
+// Scoring: the self-test trials, the decision, the gates, the run summary and the judges
 // (stand-ins, no model call), in a throwaway home, state, cache and config.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -323,9 +323,9 @@ test("a record parsed again from its stream is saved with credentials redacted",
   expect([report.includes(secret), text.includes(secret), text.includes("[redacted]"), manifestOf(out).counts]).toEqual([false, false, true, { ok: 2 }]);
 });
 
-describe("the summary for the repository", () => {
+describe("the run summary", () => {
   let repo = "";
-  const results = () => join(repo, "plugins", PLUGIN, ".compound/evals/results");
+  const results = () => join(repo, ".compound/.local", PLUGIN, "results");
   type Options = { shared?: string[]; statuses?: Data; scrub?: string; answer?: (v: string, c: string) => string; extra?: Data };
   const summaryRun = async (name: string, ids: string[], options: Options = {}) => {
     const out = contentRun(name, Object.fromEntries(ids.map((c) => [c, [T, T]])), {
@@ -333,7 +333,7 @@ describe("the summary for the repository", () => {
       extra: { checkout: repo, versions: { old: { kind: "ref", ref: "origin/main", commit: "a".repeat(40) }, new: { kind: "path", path: join(tmp, "secret-place"), commit: "b".repeat(40), dirty: true } }, ...options.extra },
     });
     const report = await inRepo(repo, () => score.finish(out, { final: true }), options.scrub ? `ATLAS_COMPOUND_SCRUB=${options.scrub}\n` : "");
-    return { report, manifest: manifestOf(out), line: report.split("\n").find((l) => l.startsWith("Summary for the repository")) ?? "" };
+    return { report, manifest: manifestOf(out), line: report.split("\n").find((l) => l.startsWith("Summary:")) ?? "" };
   };
 
   beforeAll(() => {
@@ -357,7 +357,8 @@ describe("the summary for the repository", () => {
     expect(data.versions).toEqual({ old: { kind: "ref", ref: "origin/main" }, new: { kind: "path", dirty: true } });
     expect(data.cases["#1"].claude.new).toEqual({ trials: 1, passed: 0, pass_rate: 0, scores: {} });
     expect(data.totals.claude.old).toEqual({ trials: 2, passed: 2, pass_rate: 1, errors: 0, cost_usd: 0.02, input_tokens: 20, output_tokens: 4 });
-    expect(line).toStartWith(`Summary for the repository: plugins/${PLUGIN}/.compound/evals/results/${manifest.public_id}.json in the checkout`);
+    expect(line).toStartWith(`Summary: .compound/.local/${PLUGIN}/results/${manifest.public_id}.json in the checkout`);
+    expect(spawnSync("git", ["-C", repo, "check-ignore", "-q", file]).status).toBe(0); // git ignores it: it stays out of every commit
     expect([line.includes(tmp), manifest.summary]).toEqual([false, file]);
     rmSync(file);
     await inRepo(repo, () => score.finish(join(tmp, "quay-run")));
@@ -393,7 +394,7 @@ describe("the summary for the repository", () => {
     ];
     for (const [i, [id, quoted, options]] of blocked.entries()) {
       const { line, manifest, report } = await summaryRun(`blocked-${i}`, [id], options);
-      expect([i, line.startsWith("Summary for the repository: NOT WRITTEN"), quoted !== null && line.includes(quoted), manifest.complete, report.trimEnd().split("\n").at(-1)?.slice(0, 2),
+      expect([i, line.startsWith("Summary: NOT WRITTEN"), quoted !== null && line.includes(quoted), manifest.complete, report.trimEnd().split("\n").at(-1)?.slice(0, 2),
         existsSync(join(results(), `${manifest.public_id}.json`)), existsSync(join(results(), `blocked-${i}.json`))]).toEqual([i, true, false, true, "**", false, false]);
     }
   });
