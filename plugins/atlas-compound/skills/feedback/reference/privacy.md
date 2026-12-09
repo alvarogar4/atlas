@@ -46,6 +46,4 @@ When the generic sentence needs the private detail, name the kind of detail: "th
 
 ## Pull requests, commits and branches
 
-The same two checks apply to everything `improve` sends. Commits leave only through `feedback.ts push`, which checks every commit (message, author and committer, file names and added lines) and the branch name, and pushes to `origin`: never to the default branch or by force, with no tag or submodule. The pull request opens only through `feedback.ts pr`, which checks its title, body (one `Closes #<n>` line per issue) and both branch names, and sends exactly that text. For a repository that is not private, each first shows what would go out and waits for the user's OK to exactly that.
-
-The entry's private context is for understanding the problem. It never becomes text in the change, an example, a test fixture or a comment.
+The same two checks apply to everything `improve` sends: `feedback.ts push` checks every commit (message, author and committer, file names, added lines) and the branch name, and `pr` the title, the body (one `Closes #<n>` line per issue) and both branch names. The entry's private context is for understanding the problem: it never becomes text in the change, an example, a test fixture or a comment.

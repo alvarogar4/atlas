@@ -43,7 +43,7 @@ Take the first that fits, most specific first: a fix in a general place loads in
 4. **A new component**, when nothing similar exists: a skill for a way of working, a command for a fixed sequence the user starts, an agent only when a workflow step would call it by name.
 5. **The instruction file**, last: only when no component was involved, the problem shows up in every kind of task in that repository, and nothing more specific could hold the fix. It holds facts about the repository, never a workflow step or tool guidance.
 
-Every copy of the same instruction elsewhere in the repository is part of the target. A fix that belongs in another repository (a plugin's feedback specific to one project that uses it, or a repository's feedback caused by a plugin it uses) is not made here: say where it belongs and offer to file feedback there.
+A fix that belongs in another repository (a plugin's feedback specific to one project that uses it, or a repository's feedback caused by a plugin it uses) is not made here: say where it belongs and offer to file feedback there.
 
 Show the user, for each item:
 
@@ -60,9 +60,19 @@ High: the issue or the entry names the component and its text shows the cause. M
 
 ### 5. Open a worktree
 
-Never switch branches in the user's checkout or touch its uncommitted work. Fetch `origin`, make `tmp=$(mktemp -d)`, and add a worktree at `work="$tmp/change"` on a new branch from `origin/<default branch>` (`base`, from `gh repo view --json defaultBranchRef`). `$tmp` also holds the pull request text, and is the only folder step 8 removes whole. Name the branch as the repository's history does, else `feedback/<issue number>-<a few words of the issue title>`, from the issue's public text, never from the entry.
+Never switch branches in the user's checkout or touch its uncommitted work. Start from the remote's default branch:
 
-To go on from a branch found in step 2: when a worktree has it checked out, work there (and never set `$tmp` to the folder above it); otherwise add a worktree for it at `$tmp/change`. Read what the branch already changed before you add to it.
+```bash
+git -C <checkout> fetch --no-recurse-submodules origin
+base=$(gh repo view <owner/name> --json defaultBranchRef -q .defaultBranchRef.name)
+tmp=$(mktemp -d)
+work="$tmp/change"
+git -C <checkout> worktree add -b <branch> "$work" "origin/$base"
+```
+
+`$tmp` also holds the pull request text, and is the only folder step 8 removes whole. Name the branch as the repository's history does, else `feedback/<issue number>-<a few words of the issue title>`, from the issue's public text, never from the entry.
+
+To go on from a branch found in step 2, still make `$tmp` with `mktemp -d`. When a worktree has the branch checked out, work there and never set `$tmp` to the folder above it; otherwise add a worktree for it at `"$tmp/change"`. Read what the branch already changed before you add to it.
 
 ### 6. Make the change
 
@@ -118,7 +128,7 @@ Under the table: the items skipped and why, the version bumps, the checks run wi
 
 ## A run that was interrupted
 
-It leaves a worktree in a temporary folder and a `feedback/*` branch. Clear only improve's own (step 2 says which), and only when the user asks: `git worktree remove`, `git branch -D`, then `git worktree prune` for a worktree whose folder is gone. A worktree with uncommitted changes is refused: show its status and ask. A branch with commits never pushed holds work: ask before you delete it. **Stop and wait.**
+It leaves a worktree in a temporary folder and a `feedback/*` branch. Clear only improve's own (step 2 says which), and only when the user asks: `git worktree remove`, `git branch -D`, then `git worktree prune` for a worktree whose folder is gone. A worktree with uncommitted changes is refused: show its status and ask. Leave the folder that held the worktree alone. A branch with commits never pushed holds work: ask before you delete it. **Stop and wait.**
 
 ## An item that needs no change
 

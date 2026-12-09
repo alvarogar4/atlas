@@ -5,8 +5,6 @@ description: Saves an observation about how an agent, a skill or a plugin behave
 
 # Feedback
 
-One observation becomes an issue anyone may read, in the repository of the plugin it is about, and a private entry on this computer with everything the issue leaves out.
-
 **Brain level: none.** Do not load `second-brain` for it. The entry goes where the tool puts it, never into a note.
 
 `{SKILL_DIR}` in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
@@ -32,4 +30,4 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/feedback.ts" sav
 - **One problem, one entry, one issue.** Capture the problem and its cause; the `improve` skill makes the change.
 - **Never open the Atlas config yourself**: the tool reads what it needs.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

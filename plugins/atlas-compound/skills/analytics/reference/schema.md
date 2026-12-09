@@ -4,7 +4,7 @@
 
 ## The log record
 
-The hook (`scripts/log-hook.sh` at the plugin's root, running `scripts/log/hook.ts` on Bun) writes only while the Atlas config has `ATLAS_COMPOUND_LOG=1`. It appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl` (`--paths` prints the folders). Files are private (600, folders 700), a line is at most 16,384 bytes, and the query skips a broken line.
+The hook (`scripts/log-hook.sh` at the plugin's root, running `scripts/log/hook.ts` on Bun) writes only while the Atlas config has `ATLAS_COMPOUND_LOG=1`. It appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl` (`--paths` prints the folders). Files are private, and the query skips a broken line.
 
 ### Fields every record has
 
@@ -29,7 +29,7 @@ The hook (`scripts/log-hook.sh` at the plugin's root, running `scripts/log/hook.
 | `tool` | The next table |
 | `subagent_start`, `subagent_stop` | `agent_id`, `agent_type`; at the stop, `model` when the subagent's transcript names it |
 
-An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_type`. A record too long loses `lookup`, then `args`, then `instructions`, then `cwd`, and gets `cut: true`. Every kept text has its credentials replaced with `[redacted]` (the rules in `skills/setup/tools/redact-rules.txt`), then is cut to its cap. A path in the home folder is written from `~`.
+An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_type`. A record too long drops fields and gets `cut: true`. Every kept text has its credentials replaced with `[redacted]` (the rules in `skills/setup/tools/redact-rules.txt`), then is cut to its cap. A path in the home folder is written from `~`.
 
 ### A tool call
 
@@ -111,11 +111,9 @@ CREATE VIEW per_agent AS
 SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;
 ```
 
-When a view file fails, the query runs again without view files and says why. `--no-views` skips them.
+`--no-views` skips them.
 
 ## Notes
 
-- A query writes nothing in the data folders: it works in a private temp folder, removed when it ends.
 - Two enabled copies of the plugin in Codex or Antigravity log each event twice.
-- Keep the data folder out of every Git checkout. Setup's `set ATLAS_COMPOUND_DATA` checks the folder; after a manual change or a new ignore rule, run that `set` again.
 - Once `curl` is in a line, the word after a later `-E` or `-U` is replaced, a later program's too (`grep -E 'a:b'` loses its pattern).

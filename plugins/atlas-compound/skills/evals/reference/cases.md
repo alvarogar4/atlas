@@ -30,6 +30,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `suite` | The name, in the run id and every row. Default: the file's name |
 | `scorer` | Required: `retrieval` or `content` |
 | `as_of` | The date you last checked the gold answers, `YYYY-MM-DD`. A case can carry its own |
+| `note` | Free text for maintainers |
 | `prompt_prefix`, `prompt_suffix` | Text put before and after every prompt: where the notes are (`" My notes are in {workspace}."`) or how the plugin is addressed |
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
@@ -92,9 +93,9 @@ Write paths relative to the workspace, with or without `.md`; end a folder with 
 
 The report's metrics: found (the share of `must_find` notes cited in the answer), surfaced (the share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list) and the first search tool. Trial pairs rank on found, then latest, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
 
-## Fixtures and private cases
+## Fixtures
 
-`{SKILL_DIR}/harness/fixtures/` holds an invented vault of notes with its retrieval suite (`retrieval-cases.json`: a safe first run for a new setup) and a content suite (`content-cases.json`). Real cases stay in the folder `ATLAS_COMPOUND_CASES` names, and `--cases <name>` finds them there.
+`{SKILL_DIR}/harness/fixtures/` holds an invented vault of notes with its retrieval suite (`retrieval-cases.json`: a safe first run for a new setup) and a content suite (`content-cases.json`).
 
 ## Add a scorer
 

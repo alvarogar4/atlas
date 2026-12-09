@@ -53,7 +53,7 @@ Show the user the title, the body and the repository the dry run named. Then run
 
 - `saved:` with the issue link and the entry path: go to step 8.
 - `NOT SAVED: waiting for the user's OK`: the repository is not private, or its visibility is unknown. The entry is a draft, and the tool printed exactly what would be sent, with a code. Show it and ask whether it may be posted. **Stop and wait.** On yes, run `{TOOL} save --resume <entry> --public-ok <code>`. For another wording, write it to `issue.md`, check it against `privacy.md`, and run `{TOOL} save --resume <entry> --title "<title>" --body-file <folder>/issue.md`: show the new text and code, and **Stop and wait.** Only the code of the text the user approved posts. On no, leave the draft or close it with `{TOOL} mark <entry> --dismissed --reason "<why>"`.
-- Any other `NOT SAVED:`: the first line of your answer says the feedback is not saved, with the tool's reason and what is left behind. Fix what the message names, then `{TOOL} save --resume <entry>` when a draft exists, otherwise save again. When an entry with this title was already written today, `--resume` it if it is a draft; another problem needs another title.
+- Any other `NOT SAVED:`: the first line of your answer says the feedback is not saved, with the tool's reason and what is left behind. Fix what the message names, then `{TOOL} save --resume <entry>` when a draft exists; save again only when nothing was written. When an entry with this title was already written today, `--resume` it if it is a draft; another problem needs another title.
 
 Never run `save` again with the same texts to get past a failure: `--resume` looks for the issue by the entry's id before it creates one.
 

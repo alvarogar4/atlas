@@ -8,17 +8,17 @@ Go on only if `complete` is `true` in the results folder's `manifest.json`. A ru
 
 ### 2. Read the gates
 
-What has to hold, for the primary agent, before any number is believed. A failed gate makes the label No evidence.
+The report's gate table says, for the primary agent, what held and why a gate failed. A failed gate makes the label No evidence, and nothing it measured is believed.
 
-| Gate | Fails when | Do |
-| --- | --- | --- |
-| Smoke checks | An agent did not load the version under test, or the checks were skipped | Fix the isolation and run again. Nothing below means anything |
-| Plugin loaded from the version under test | A trial loaded another copy, or a user-scope folder holds a copy of a skill (the gate names it) | Move the copy away for the run |
-| Infra failures | A trial timed out, hit a quota or errored | Resume with `--retry-failed`, or report how many are missing |
-| Cases file unchanged | Its hash moved, or the run never reached its end-of-run check | Score with the file the run used, resume, or run again |
-| Versions unchanged | A version's copy changed, or the end-of-run check is missing | Run again: you do not know what was tested |
-| One model and one machine | The trials ran on more than one | Run again in one place, one model per agent |
-| Every planned trial has a result | A trial never ran | Resume |
+| Gate | When it failed |
+| --- | --- |
+| Smoke checks | Fix the isolation and run again. Nothing below means anything |
+| Plugin loaded from the version under test | Move the copy it names away for the run |
+| Infra failures | Resume with `--retry-failed`, or report how many trials are missing |
+| Cases file unchanged | Score with the file the run used, resume, or run again |
+| Versions unchanged | Run again: you do not know what was tested |
+| One model and one machine | Run again in one place, one model per agent |
+| Every planned trial has a result | Resume |
 
 ### 3. Read the verdict
 
@@ -65,4 +65,4 @@ The line `Summary for the repository:` of `report.md` names the run's summary fi
 
 `score.ts --judge` asks OpenAI (through Codex) and Anthropic (through Claude Code) to compare each pair of trials blind. Their votes are advisory, paid, and never change a label. Use them when the code graders cannot see what matters, and say that you did.
 
-Each pair's task, expected answer, `facts`, both answers and both trials' tool calls (so whatever the agents read in the workspace) go to both providers. So only cases marked `"private": false` are sent; the rest are counted in the report, and `--judge` is refused when no case is marked. Mark a case only with the user's yes, for a case whose text and workspace may go to both providers, and before the run: a run is scored only with the cases file it ran on. **Stop and wait.** The judges get nothing else and keep no session, each with only its own provider's sign-in: the Claude judge has no tool, MCP server or plugin, and the Codex judge may only read.
+Each pair's task, expected answer, `facts`, both answers and both trials' tool calls (so whatever the agents read in the workspace) go to both providers. So only cases marked `"private": false` are sent; the rest are counted in the report, and `--judge` is refused when no case is marked. Mark a case only with the user's yes, for a case whose text and workspace may go to both providers, and before the run: a run is scored only with the cases file it ran on. **Stop and wait.** The judges get nothing else and keep no session, each with only its own provider's sign-in: the Claude judge has no tool, MCP server or plugin, and the Codex judge may only read, in a home of its own whose credential copy is deleted when scoring ends, or with `CODEX_API_KEY` and no copy.

@@ -1,6 +1,6 @@
 # Bring another machine's files over
 
-`{SKILL_DIR}` is the `analytics` skill's folder. **Copy only when the user asks**: it moves their data between two of their own machines, over their own `ssh`.
+`{SKILL_DIR}` is the `analytics` skill's folder. Copy only when the user asks (SKILL.md, "Nothing leaves this computer").
 
 ```bash
 bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/query.ts"   # {QUERY}

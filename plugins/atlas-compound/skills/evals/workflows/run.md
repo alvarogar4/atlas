@@ -42,7 +42,7 @@ Tell the user, in one message, the trials, the expected cost and time, the ceili
 | `ok` | Nothing |
 | `timeout` | Raise `--timeout` if the task needs the time, then resume with `--retry-failed` |
 | `quota` | Top up or wait, then resume with `--retry-failed`, once and not in a loop |
-| `error` | Read the trial's `.stderr`. An `isolation` error is a setup problem, not noise |
+| `error` | Read the trial's `.stderr`. The reason `isolation` (another copy of the plugin loaded) is a setup problem, not noise; `session` means the stream never reached the session's end |
 | `skipped` | Fix the isolation and resume |
 
 To resume, run the same command with the same `--out` (or `--resume <run-id>`), plus `--retry-failed` for the failed trials. You may add an agent; any other change needs a fresh results folder. One interrupt (Ctrl-C, closing the terminal) stops a run cleanly and marks it `interrupted`.

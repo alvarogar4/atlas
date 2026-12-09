@@ -57,4 +57,4 @@ They need Bun and Git. A live run also needs the CLI of each agent you name, sig
 - **Read transcripts before you believe a number**, the biggest wins and losses first.
 - **The machine tag stays local**: never in an issue, a pull request or anything else that leaves the computer.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. The harness runs from any agent with a shell; `claude plugin eval` needs Claude Code. Ask one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. The harness runs from any agent with a shell; `claude plugin eval` needs Claude Code. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

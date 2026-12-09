@@ -34,7 +34,7 @@ When the log went on, send one made-up event through the hook and look for it:
 bun --no-env-file --config=/dev/null "{SKILL_DIR}/../../scripts/check-hook.ts"
 ```
 
-`LOGGED` means it works. `NOT LOGGED: <why>` says what to do: do it when it is a step here, then check again. When the script is missing (skills installed without the plugin, so no hook), say the log needs the plugin.
+`NOT LOGGED: <why>` says what to do: do it when it is a step here, then check again. When the script is missing (skills installed without the plugin), say the log needs the plugin.
 
 | Agent | What it needs |
 | --- | --- |

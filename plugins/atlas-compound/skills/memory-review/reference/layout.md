@@ -25,7 +25,7 @@ The inventory reads these and nothing else. A path with no file is skipped.
 
 ## Limits
 
-- **`MEMORY.md`**: an entry is `yes` when all its lines load, `partly` when it crosses either limit, and `no` when it starts past it. The inventory counts whole lines and 25KB as 25,000 bytes, so it never calls a line loaded that is not.
+- **`MEMORY.md`**: an entry is `yes` when all its lines load, `partly` when it crosses either limit, and `no` when it starts past it.
 - **Instruction files**: the documentation advises under 200 lines per file. Claude Code skips a file over 4 MiB, and so does the inventory.
 - **Subagents** do not get the main conversation's memory (a fork does): a rule a subagent needs does not belong in memory.
 
@@ -52,4 +52,4 @@ Session transcripts (the inventory lists project names and enters nothing but `m
 
 ## Ids
 
-An id is a letter for the kind (`m` memory, `i` instructions, `r` rules) and six hex digits from the file, the headings above the entry and its text: `m-3f2a9c`. It stays the same across runs until the entry or its heading is edited. A second entry with the same id is numbered, `m-3f2a9c-2`, and moves up when the copy before it goes. Entries split on headings and top-level list items, and a credential shows as `[redacted]` in every field.
+An id such as `m-3f2a9c` (`m` memory, `i` instructions, `r` rules) stays the same across runs until the entry or its heading is edited. A repeated id is numbered (`m-3f2a9c-2`) and moves up when the copy before it goes. Entries split on headings and top-level list items, and a credential shows as `[redacted]`.

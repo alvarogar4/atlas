@@ -5,8 +5,6 @@ description: Answers questions about how agents work on this computer with DuckD
 
 # Analytics
 
-Answer a question about how agents work here with a figure and the count behind it, from SQL over what this computer logged.
-
 **Brain level: none.** Do not load `second-brain` for it.
 
 | For | Read |
@@ -40,4 +38,4 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/newer.ts"   # {N
 - **Never start the DuckDB UI** (`duckdb -ui`): it downloads its pages from a server.
 - **Never open the Atlas config yourself**: `--paths` shows what the tool resolved.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

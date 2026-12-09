@@ -5,8 +5,6 @@ description: Configures atlas-compound in the Atlas config file (plugin source c
 
 # Setup
 
-Configures where atlas-compound finds plugin sources and keeps its data, one confirmed change at a time.
-
 **Brain level: none.** Do not load `second-brain` for this skill.
 
 `{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`; where an agent leaves that unfilled, use the folder this SKILL.md was loaded from.

@@ -5,8 +5,6 @@ description: Reviews an agent's memory files and instruction files and proposes 
 
 # Memory review
 
-Inventories what an agent remembers and how it was told to work, reviews the items with the user a few at a time, and applies only what the user approves.
-
 **Brain level: lookup.** The brain is only a destination: a fact can be promoted into it, and a personal rule goes to its `.rules/` folder. With no brain, offer neither.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
@@ -40,4 +38,4 @@ The inventory only reads: the files in scope, how much of each loads, and every 
 - **A file reached through a link is one file.** Review it once and say which real file a change touches.
 - **Save no memory about the review**: the report holds what was decided.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask one question at a time. The default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask with your question tool if you have one, otherwise in plain text, one question at a time. The default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.
