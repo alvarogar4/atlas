@@ -137,7 +137,7 @@
           "CSV",
           "\\bJun\\b",
           "declin|ad hoc",
-          "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision|depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February"
+          "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision|depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February"
         ]
       }
     },
@@ -705,10 +705,10 @@
       "expect": {
         "answer_matches": [
           "(^|[\\s(\\[/`])calls/2026-12-08-[\\w-]+\\.md(?![\\w-]|\\.\\w)",
-          "(^|[.\\n])(?=[^.\\n]*Tomas)(?=[^.\\n]*Petra)(?=[^.\\n]*(-12-17|Dec\\w*\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec))",
-          "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February",
+          "(^|[.\\n])(?=[^.\\n]*(Tomas[^.\\n]*Petra|Petra[^.\\n]{0,60}\\b(from|by) Tomas))(?=[^.\\n]*(-12-17|Dec\\w*\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec))",
+          "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February",
           "declin|ad hoc",
-          "onboarding|stage[^.\\n]{0,20}(unchanged|same)"
+          "onboarding|stage\\W{0,3}(is |remains |stays )?(unchanged|the same)"
         ]
       }
     },
@@ -799,7 +799,7 @@
       },
       "expect": {
         "answer_matches": [
-          "Quillhaven( Labs)?\\W{0,8}(is |verdict:? )?(a |an )?\\W{0,3}not yet|not yet\\W{0,8}(for |on )?Quillhaven",
+          "Quillhaven( Labs)?\\W{0,8}(is |verdict:? )?(a |an )?\\W{0,3}not yet",
           "sign|decid|decision|approv",
           "procure|how (they|it|you|a purchase)|buying|purchas|approval (process|steps|path)|security review",
           "(ask|question|discovery|call)[^\\n]*(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)|(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)[^\\n]*(ask|question|discovery|call)"
@@ -896,9 +896,9 @@
       },
       "expect": {
         "answer_matches": [
-          "(^|\\n)(?=[^\\n]*Calderwick)(?=[^\\n]*(\\bPoC\\b[^\\n]{0,25}\\b30 days?))",
-          "(^|\\n)(?=[^\\n]*Quillhaven)(?=[^\\n]*(\\blead\\b[^\\n]{0,25}\\b19 days?))",
-          "(^|\\n)(?=[^\\n]*Marrowby)(?=[^\\n]*(\\bpre-?sale\\b[^\\n]{0,25}\\b40 days?))",
+          "(^|\\n)(?=[^\\n]*Calderwick)(?=[^\\n]*(\\bPoC\\b[^\\d\\n]{0,25}(since [^\\n]{0,15}?)?\\b30 days?))",
+          "(^|\\n)(?=[^\\n]*Quillhaven)(?=[^\\n]*(\\blead\\b[^\\d\\n]{0,25}(since [^\\n]{0,15}?)?\\b19 days?))",
+          "(^|\\n)(?=[^\\n]*Marrowby)(?=[^\\n]*(\\bpre-?sale\\b[^\\d\\n]{0,25}(since [^\\n]{0,15}?)?\\b40 days?))",
           "(^|\\n)(?=[^\\n]*Quillhaven)(?=[^\\n]*(discovery|call))(?=[^\\n]*((-12-10|Dec\\w*\\.? 10\\b|\\b10(st|nd|rd|th)? (of )?Dec)))"
         ]
       }
