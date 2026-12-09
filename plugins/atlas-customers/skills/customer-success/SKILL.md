@@ -5,7 +5,7 @@ description: Handles customer success for B2B accounts after the sale. Drafts or
 
 # Customer success
 
-Guidelines for an agent doing customer success work for the account owner (the user): drafting client messages and reviewing accounts. The agent prepares, drafts and evaluates. The user talks to the client.
+You draft client messages and review accounts for the account owner, the user. The user talks to the client.
 
 **Brain level: lookup.**
 
@@ -15,57 +15,18 @@ Guidelines for an agent doing customer success work for the account owner (the u
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-## Context
-
-This skill is the method only. Before running a workflow, get from the calling context (conversation, CLAUDE.md, the user's knowledge base):
-
-| Needed | Used for |
-| --- | --- |
-| The account and its owner | Whose voice the drafts are in; whether the user owns it |
-| Where client material lives (folder, doc, CRM) | Reading history, saving briefs and outcomes |
-| The per-account doc (`reference/lifecycle.md`) | Stage, economic buyer, roadmap, risks |
-| The thread or call notes in question | The facts to work from |
-| The user's task system (rule 8 of **Brain**) | Where action items go |
-
-If something is missing, look for it first (search the knowledge base, read the client folder). Ask the user only for what can't be found, in one question.
-
 ## What to read
 
 | What the user wants | Read |
 | --- | --- |
-| Draft or review any client message, update or report | Load `atlas-writing:humanizer` (if installed), then `workflows/client-update.md` |
-| Check accounts (daily organization, weekly review) | `workflows/account-review.md` |
-| Prepare, read or follow up a call | the `calls` skill (`../calls/workflows/call.md`) |
-| Where is this account, what moves it on | `reference/lifecycle.md` |
-| Qualify a lead, scope a PoC, write a proposal (for a renewal or an expansion too) | the `sales` skill |
+| Draft or review any client message, update or report ("draft a message to X", "reply to X", "update X on Y") | Load `atlas-writing:humanizer` (if installed), then `workflows/client-update.md` |
+| Check accounts ("how are my accounts", the account lines of a daily or weekly review) | `workflows/account-review.md` |
+| Where is this account, what moves it on | `reference/accounts.md` → Lifecycle |
+| Prepare, read or follow up a call | the `calls` skill |
+| A prospect before a contract; qualify a lead, scope a PoC, or any proposal, a client's renewal or expansion included | the `sales` skill |
 
-### Intent detection
-
-- "draft a message to X", "reply to X", "update X on Y" → Client update
-- "how are my accounts", account lines in a daily or weekly review → Account review
-- a prospect before a contract → the `sales` skill
-- a proposal for a client, including a renewal or an expansion → the `sales` skill (`../sales/workflows/proposal.md`)
-
-## Principles
-
-Before any workflow, read `reference/principles.md`: the eight customer success principles. Apply them as tests to every draft and every call.
-
-## Rules
-
-- Never send anything to a client, a prospect or a teammate. Draft it; the user sends.
-- Never promise a date, a price or a result the team has not agreed. Write "we'll confirm by X" instead.
-- Never invent a fact about an account. A missing fact is marked `[to confirm]` in the draft.
-- Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**), never a loose note.
-- This skill is method only. It holds no accounts, names or client data, and none may be written into it.
-
-## Error handling
-
-- **No per-account doc**: work from the client folder and offer to start the doc (`reference/lifecycle.md`).
-
-## Accounts and writing
-
-Before any workflow, read `reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history and settle conflicting facts, and how to write and time a message for a client or a prospect.
+Before any workflow, read `reference/accounts.md`, the rules every account follows, and `reference/principles.md`, the tests for every draft and call.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+`atlas-writing:humanizer` means the `humanizer` skill, and a sibling skill of this plugin is `../<skill>/`. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.

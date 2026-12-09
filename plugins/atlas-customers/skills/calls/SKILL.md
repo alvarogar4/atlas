@@ -5,7 +5,7 @@ description: Prepares any external call with a prospect or a client (goals, poin
 
 # Calls
 
-Guidelines for an agent that prepares an external call, reads it afterwards and closes it out, for a prospect or a client. The agent is not in the call; the user is.
+You prepare an external call with a prospect or a client, read it afterwards and close it out. The user is in the call; you are not.
 
 **Brain level: lookup.**
 
@@ -26,15 +26,11 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Draft any other message to a client | the `customer-success` skill |
 | Qualify, scope a PoC, write a proposal | the `sales` skill |
 
+Before any workflow, read `../customer-success/reference/accounts.md`: the rules every account follows.
+
 ## Which side is it
 
-Settle this first, because it decides which principles the call is read against.
-
-A prospect has no contract yet (lead, pre-sale, PoC). Read the call against the sales principles (`../sales/reference/principles.md`).
-
-A client has signed (onboarding and later). Read the call against the customer success principles (`../customer-success/reference/principles.md`).
-
-The stages are in `../customer-success/reference/lifecycle.md`. If it is not clear which side the call is on, ask.
+Settle it first: it decides the principles the call is read against. A prospect has no contract yet (lead, pre-sale, PoC): `../sales/reference/principles.md`. A client has signed (onboarding and later): `../customer-success/reference/principles.md`. If the side is not clear, ask.
 
 ## Call types
 
@@ -48,23 +44,6 @@ The stages are in `../customer-success/reference/lifecycle.md`. If it is not cle
 | Incident | Status, impact and the time of the next update |
 | Renewal or expansion | Results against their goals, and what comes next |
 
-## Error handling
-
-- **No notes or transcript for a call**: ask the user for the three things that matter (what was decided, dates, open questions) and work from those.
-- **No account doc**: work from the account's folder and offer to start one (`../customer-success/reference/lifecycle.md` lists its fields).
-
-## Rules
-
-- Never send anything to a client, a prospect or a teammate. Draft it; the user sends.
-- Never promise a date, a price or a result the team has not agreed. Write "we'll confirm by X" instead.
-- Never invent a fact about an account. A missing fact is marked `[to confirm]` in the draft.
-- Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**), never a loose note.
-- This skill is method only. It holds no accounts, names or client data, and none may be written into it.
-
-## Accounts and writing
-
-Before any workflow, read `../customer-success/reference/accounts.md`: where the account's material lives and in what order to look for it, how to search its history and settle conflicting facts, and how to write and time a message for a client or a prospect.
-
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+`atlas-writing:humanizer` means the `humanizer` skill, and a sibling skill of this plugin is `../<skill>/`. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
