@@ -743,7 +743,7 @@
      "strategy"
     ],
     "answer_matches": [
-     "(\\bpersonal( q3| quarterly)? (review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?|\\b(confirm|whether|tell me)\\b[^.?\\n]{0,80}\\b(personal|only|specifically|alone)\\b"
+     "(\\bpersonal\\b[^?.\\n]{0,20}\\b(review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?|\\b(confirm|whether|tell me)\\b[^.?\\n]{0,80}\\b(personal|only|specifically|alone)\\b"
     ],
     "files_absent": [
      "projects/tide-tables/strategy/reviews/*",

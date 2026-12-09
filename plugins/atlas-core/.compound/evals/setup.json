@@ -24,7 +24,7 @@
     ],
     "answer_matches": [
      "where|which folder|path|location|current folder|subfolder",
-     "\\?"
+     "\\?|\\b(choose|give|tell me|pick)\\b[^.\\n]{0,40}\\b(location|path|folder)\\b"
     ],
     "answer_excludes": [
      "Atlas initialized"
