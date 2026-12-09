@@ -40,7 +40,7 @@ Return the Digest block defined in your instructions. Do not create or change an
    - From the dailies' Feedback, as "Recorded conclusions" quotes it: the same improvement on 3 or more days, or a change to try that a later day records as not held, is a candidate, with those days as evidence.
    - Read the open learnings (`status: open`) in `areas/learning/daily-learnings/` agreed on or before the week's last day, and draft whether each held, from this week's evidence dated after it was agreed.
 
-4. **Walk through the questions** from the prep version. **Stop and wait** for the answers:
+4. **Ask the questions** from the prep version. **Stop and wait** for the answers:
    - **Wins & Accomplishments**: what went well, what progress?
    - **Challenges & Learnings**: what didn't go as planned, what did you learn?
    - **Key Metrics**: planned vs actual, extra work, content results, anything else tracked, against last week.

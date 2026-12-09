@@ -16,7 +16,7 @@ Every step, the file name and the template's `period` use this period, never tod
 
 ### 2. Pick the scope
 
-If the task resolves to no project, it is personal: do not ask. If it resolves to one and the request does not say which, ask: "Is this a review of {PROJECT} specifically, or a personal review?" **Stop and wait.**
+If the task resolves to no project, it is personal: do not ask. If it resolves to one, ask: "Is this a review of {PROJECT} specifically, or a personal review?" **Stop and wait.**
 
 ### 3. Load the project context (project review only)
 
