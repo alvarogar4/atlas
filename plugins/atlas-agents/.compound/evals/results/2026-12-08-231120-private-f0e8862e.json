@@ -1,0 +1,118 @@
+{
+  "format": "atlas-compound-eval-summary/1",
+  "run_id": "2026-12-08-231120-private-f0e8862e",
+  "date": "2026-12-08T23:11:20Z",
+  "plugin": "atlas-agents",
+  "suite": "private",
+  "harness": "atlas-compound-evals/3",
+  "status": "complete",
+  "complete": true,
+  "reps": 2,
+  "baseline": "base",
+  "primary": "claude",
+  "versions": {
+    "base": {
+      "kind": "ref",
+      "ref": "origin/main"
+    },
+    "new": {
+      "kind": "path",
+      "dirty": true
+    }
+  },
+  "agents": {
+    "claude": {
+      "cli": "2.1.340 (Claude Code)",
+      "model": "claude-opus-5-5"
+    }
+  },
+  "cases": {
+    "#1": {
+      "claude": {
+        "base": {
+          "trials": 2,
+          "passed": 2,
+          "pass_rate": 1,
+          "scores": {}
+        },
+        "new": {
+          "trials": 2,
+          "passed": 2,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "#2": {
+      "claude": {
+        "base": {
+          "trials": 2,
+          "passed": 2,
+          "pass_rate": 1,
+          "scores": {}
+        },
+        "new": {
+          "trials": 2,
+          "passed": 2,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    }
+  },
+  "totals": {
+    "claude": {
+      "base": {
+        "trials": 4,
+        "passed": 4,
+        "pass_rate": 1,
+        "errors": 0,
+        "cost_usd": 0.8892,
+        "input_tokens": 32,
+        "output_tokens": 2419
+      },
+      "new": {
+        "trials": 4,
+        "passed": 4,
+        "pass_rate": 1,
+        "errors": 0,
+        "cost_usd": 0.8917,
+        "input_tokens": 30,
+        "output_tokens": 2312
+      }
+    }
+  },
+  "verdicts": [
+    {
+      "agent": "claude",
+      "baseline": "base",
+      "version": "new",
+      "label": "No evidence",
+      "wins": 0,
+      "losses": 0,
+      "ties": 2,
+      "p": 1,
+      "flips": [],
+      "gates": {
+        "Smoke checks": true,
+        "Plugin loaded from the version under test": true,
+        "Infra failures": true,
+        "Cases file unchanged": true,
+        "Versions unchanged": true,
+        "One model and one machine": true,
+        "Every planned trial has a result": true
+      }
+    }
+  ],
+  "gates": {
+    "new": {
+      "Smoke checks": true,
+      "Plugin loaded from the version under test": true,
+      "Infra failures": true,
+      "Cases file unchanged": true,
+      "Versions unchanged": true,
+      "One model and one machine": true,
+      "Every planned trial has a result": true
+    }
+  }
+}
