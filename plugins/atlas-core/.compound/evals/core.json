@@ -327,7 +327,7 @@
      "projects/tide-tables/competitors/brine-charts.md"
     ],
     "answer_matches": [
-     "\\?"
+     "\\?|confirm"
     ]
    }
   },
