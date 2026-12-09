@@ -1,6 +1,6 @@
 # Workflow: PoC
 
-A proof that ends in a decision. It starts only with written success criteria. When the user wants one started or announced with how to measure it left for later, draft the criteria for the prospect to agree first.
+A proof that ends in a decision, so it needs written success criteria before it starts. When the user wants one started or announced with the measures left for later, even to save time, write no message that says so: draft the criteria for the prospect to agree first.
 
 ## Process
 
@@ -13,10 +13,10 @@ A proof that ends in a decision. It starts only with written success criteria. W
    - The check-ins during the PoC, and who attends them.
    - The exit, agreed before the start: what happens when the criteria are met (the commercial next step), and when they are not.
 
-3. **Write the plan** with `templates/poc-plan.md`, as `poc-plan.md` in the prospect's folder. Then draft the message that proposes it, in the shape of `../customer-success/workflows/client-update.md`. The user sends it.
+3. **Write the plan** with `templates/poc-plan.md`, as `poc-plan.md` in the prospect's folder. Then draft the message that proposes it, in the shape of `../customer-success/workflows/client-update.md`.
 
 4. **Output**: the plan's path and the draft message.
 
 ## When the PoC ends
 
-Fill the plan's Outcome section: each criterion met or not, the decision and the next step. The agreed exit says what follows.
+Fill the plan's Outcome section: each criterion met or not, the decision and the next step.
