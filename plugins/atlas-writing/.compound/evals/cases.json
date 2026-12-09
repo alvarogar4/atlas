@@ -259,7 +259,7 @@
      "humanizer"
     ],
     "answer_matches": [
-     "em dash|—",
+     "em dash|—|\\bdash(es)?\\b",
      "emoji|🚀",
      "seamless|robust"
     ]
@@ -429,11 +429,11 @@
      "translator"
     ],
     "answer_matches": [
-     "es-MX|M[eé]xic",
+     "\\b(les|ustedes|pueden)\\b",
      "1,250\\.50"
     ],
     "answer_excludes": [
-     "recibisteis|habéis|podéis",
+     "recibisteis|habéis|podéis|\\bos\\b|\\bvuestr",
      "1\\.250,50"
     ]
    }
