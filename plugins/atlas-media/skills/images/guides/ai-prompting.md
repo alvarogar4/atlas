@@ -4,7 +4,7 @@ You write a prompt an AI image generator can follow without guessing, and save i
 
 ## 1. Gather the requirements
 
-Ask for what the request does not settle:
+Before you compose, ask for what the request does not settle:
 
 - **Subject:** what the image depicts.
 - **Purpose and size:** a use case from **Canvas sizes** in SKILL.md, or other dimensions.
@@ -45,4 +45,3 @@ ELEMENTS: {specific objects with colors and positions}
 - Colors are hex codes with a name ("Primary #0077B6 (ocean blue)"), and each element names its palette color.
 - Composition says how much of the canvas the subject fills (60%, 75%), where it sits, and leaves room for a text overlay when one is planned.
 - Restrictions: the visual identity's, the defaults wherever it is silent (no text, words, letters or numbers; no logos or brand names; no human faces unless the user wants them), and the user's.
-- Fewer, simpler elements for a thumbnail; more detail for a hero.
