@@ -20,7 +20,7 @@ A calendar is the publishing plan for a few weeks: a phase objective, success cr
 ## Operations
 
 - **Create**: follow `workflows/plan-calendar.md`.
-- **Update**: edit the calendar's own file. An entry added, moved or changed there goes through the angle checkpoint (step 3 of `workflows/plan-calendar.md`) and gets a data verdict; a refresh pass takes the angle of the post it refreshes.
+- **Update**: edit the calendar's own file, and show the user the changes and wait for their OK before you save them. An entry added, moved or changed there goes through the angle checkpoint (step 3 of `workflows/plan-calendar.md`) and gets a data verdict; a refresh pass takes the angle of the post it refreshes.
 - **List**: show every calendar file in week order with one line each: weeks, content count, phase objective.
 
 ## View

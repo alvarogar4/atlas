@@ -75,6 +75,8 @@ I built this because {personal motivation}.
 
 I'd love feedback on {specific aspect}. What would make this useful for you?
 
+GitHub: {link}
+
 ---
 
 **Prepared responses for likely questions:**

@@ -32,7 +32,7 @@ Data: personalized CTAs convert 202% better (HubSpot), a single CTA per email ge
 - [ ] Clear, benefit-focused headline/hook
 - [ ] One main message/CTA
 - [ ] Appropriate length for the platform (shorter is usually better)
-- [ ] No typos or errors
+- [ ] Proofread for errors
 - [ ] Mobile-friendly
 - [ ] On brand voice and tone
 - [ ] Links work
