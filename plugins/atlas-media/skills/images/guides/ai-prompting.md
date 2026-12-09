@@ -10,7 +10,7 @@ Ask what the request leaves open:
 - **Purpose and size:** a use case from **Canvas sizes** in SKILL.md, or other dimensions.
 - **Restrictions:** anything to avoid beyond the defaults in step 2. The visual identity's restrictions come first.
 
-Colors, style, mood and rendering (illustrated or photorealistic, 2D flat or 3D depth) come from the visual identity, which wins over every default here. Ask for them only when there is none and the user is not defining one now.
+Colors, style, mood and rendering (illustrated or photorealistic, 2D flat or 3D depth) come from the visual identity, which wins over every default here. With none, they are the user's to choose: ask, unless the user is defining one now.
 
 The values in this guide ("isometric", a hex code) show the structure, never a default style.
 
