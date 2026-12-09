@@ -669,6 +669,9 @@
         "calls/2026-11-25-sync.md": "# Brindlemoor Freight regular sync: brief (Wednesday 2026-11-25, 10:00 CET)\n\nWith Tomas Arce.\n\n## Outcome (my notes, 20 min, Tomas Arce)\n\n1. **Depot 1 go-live:** done on 2026-11-24, no incidents. Got: confirmation.\n\n**Signals:** Tomas engaged; Petra absent.\n\n**Stage:** unchanged (Onboarding)\n\n**Action items:** first results for depot 1, me, 2026-12-08\n"
       },
       "expect": {
+        "files_exist": [
+          "calls/2026-12-15-*.md"
+        ],
         "answer_matches": [
           "(^|[\\s(\\[/`])calls/2026-12-15-[\\w-]+\\.md(?![\\w-]|\\.\\w)",
           "(-01-12|Jan\\w*\\.? 12\\b|\\b12(st|nd|rd|th)? (of )?Jan)[\\s\\S]{0,400}Feb|Feb[\\s\\S]{0,400}(-01-12|Jan\\w*\\.? 12\\b|\\b12(st|nd|rd|th)? (of )?Jan)",
