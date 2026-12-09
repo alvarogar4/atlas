@@ -1,6 +1,6 @@
 # German (de)
 
-Language file for every German target. Read it first, then the region file if there is one (`de-DE.md`). Patterns are cited by number and name, as in the pattern file. Lines marked "(native check)" still need a native reader.
+Language file for every German target, read before the region file (`de-DE.md`). Lines marked "(native check)" still need a native reader.
 
 ## 1. Locale and default register
 

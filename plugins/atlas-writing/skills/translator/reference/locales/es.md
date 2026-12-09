@@ -1,6 +1,6 @@
 # Spanish (es)
 
-Language file for every Spanish target. Read it first, then the region file if there is one (`es-ES.md`). Patterns are cited by number and name, as in the pattern file.
+Language file for every Spanish target, read before the region file (`es-ES.md`).
 
 ## 1. Locale and default register
 
