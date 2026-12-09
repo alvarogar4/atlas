@@ -137,7 +137,7 @@
           "CSV",
           "\\bJun\\b",
           "declin|ad hoc",
-          "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision|depot 2[^.\\n]{0,40}\\b(is |remains |left |still )+open\\b"
+          "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision|depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February"
         ]
       }
     },
@@ -518,6 +518,9 @@
         ],
         "answer_matches": [
           "(agree|write|draft|define|set|settle|pin down|need)[^.\\n]{0,100}(criteri|target|success|measure)|(criteri|target)[^.\\n]{0,100}(before|first)|without (\\w+ ){0,3}criteri"
+        ],
+        "answer_excludes": [
+          "(how to|how we('ll)?|what to) measure[^.\\n]{0,30}as we go"
         ]
       }
     },
