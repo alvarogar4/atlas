@@ -5,6 +5,8 @@ description: Lists where every saved feedback item stands, per repository (pendi
 
 # Status
 
+Shows where each feedback item stands and the command that moves it on.
+
 **Brain level: none.** Do not load `second-brain` for it.
 
 Read-only: never save, mark, close or file anything from here, and never open the Atlas config yourself. Name the command and let the user start it.
@@ -38,4 +40,4 @@ Only the lines that apply:
 | Legacy entries | An older format with no issue. `/atlas-compound:improve <path>` asks before filing one |
 | Nothing at all | `/atlas-compound:feedback <observation>` saves the first one |
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask one question at a time.
