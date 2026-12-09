@@ -5,6 +5,8 @@ description: Composes AI image-generation prompts (hero images, covers, social c
 
 # Images
 
+Still images for content: a prompt for an AI image generator, or work on an existing image.
+
 **Brain level: project.** An image that belongs to no project follows the last of the **Project** rules.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
@@ -13,7 +15,7 @@ description: Composes AI image-generation prompts (hero images, covers, social c
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
+`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`. Where that is not filled in, use the folder this SKILL.md was loaded from.
 
 ## What to read
 
@@ -24,7 +26,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | A diagram, schema or flowchart | the `diagrams` skill |
 | An animation, a GIF or a film | the `video` skill |
 
-The two guides chain: a blog hero image is prompt → generate → crop to 1200x600 → optimize, an OG card is prompt → generate → crop to 1200x630, and a photo for social is remove the background → crop to 1080x1080 → polish → optimize.
+The two chain: a generated hero or OG card is then cropped to its canvas and optimized.
 
 ## Canvas sizes
 
@@ -43,14 +45,12 @@ Diagram and comparison canvases are in the `diagrams` skill.
 
 ## Output location
 
-An image made for a piece of content goes in that content folder's `resources/`: the composed prompt (`hero-prompt.md`), the generated or processed image (`hero.png`, `portrait_nobg.png`) and the one optimized for the web (`hero-png-optimized.webp`). Reference it in the content as `./resources/{filename}`.
-
-With no content folder, save to the path the user gives, or to `./resources/` in the current folder.
+An image for a piece of content goes in that content folder's `resources/`, with its prompt (`hero-prompt.md`) and its web copy (`hero-png-optimized.webp`), linked as `./resources/{filename}`. Otherwise use the path the user gives, or `./resources/` in the current folder.
 
 ## Visual identity
 
-Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
+Colors and style come from the project's visual identity, `{PROJECT_PATH}/marketing/visual-identity.md`. If it is missing, offer to define it with the `atlas-marketing:brand` skill when that is available; otherwise ask for the primary and secondary colors, the style and the mood, for this image only.
 
-An image that belongs to no project reads no visual identity and gets no offer to define one. Processing needs no colors. For a prompt, take the colors and style from the request, and ask the color, style, mood and rendering questions of `guides/ai-prompting.md` only for what it leaves open, as choices for this image alone. Tell the user in one line that no project visual identity was used.
+An image that belongs to no project gets no visual identity and no offer, and processing needs no colors. A prompt takes its colors and style from the request, asking the questions of `guides/ai-prompting.md` only for what it leaves open. Say in one line that no project visual identity was used.
 
-Outside Claude Code, a name such as `atlas-marketing:brand` is the skill or agent after the colon. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Outside Claude Code, a name such as `atlas-marketing:brand` is the skill after the colon. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
