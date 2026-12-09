@@ -96,15 +96,20 @@ export function claudeSettings(ids: Iterable<string>): string {
 }
 
 // Whether Claude Code (in its first event) loaded the plugin from the version's folder and nowhere else,
-// and no switched-off plugin; null when the stream does not say.
-export function isolation(agent: string, record: Data, plugin: string, folder: string | null, off: Iterable<string>): boolean | null {
+// each dependency from the run's copy and nowhere else, and no switched-off plugin; null when the stream does not say.
+export function isolation(agent: string, record: Data, plugin: string, folder: string | null, off: Iterable<string>, deps: Record<string, string> = {}): boolean | null {
   const listed = record.plugins;
   if (canonical(agent) !== "claude" || !Array.isArray(listed)) return null;
   const switched = new Set(off);
   if (listed.some((p: Data) => switched.has(p.source))) return false;
+  const once = (name: string, path: string) => {
+    const found = listed.filter((p: Data) => p.name === name);
+    return found.length === 1 && realpathLoose(String(found[0].path)) === realpathLoose(path);
+  };
+  if (!Object.entries(deps).every(([name, path]) => once(name, path))) return false;
   const mine = listed.filter((p: Data) => p.name === plugin);
   if (folder === null) return mine.length === 0;
-  return mine.length === 1 && realpathLoose(String(mine[0].path)) === realpathLoose(folder);
+  return once(plugin, folder);
 }
 
 const lines = (path: string) => readFileSync(path, "utf8").split("\n").filter((line, n, all) => line || n < all.length - 1);

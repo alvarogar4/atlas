@@ -118,7 +118,8 @@ if (on("secret")) {
 }
 
 type Event = Record<string, unknown>;
-let loaded: Event[] | null = pluginDir ? [{ name: plugin, path: pluginDir, source: `${plugin}@inline` }] : [];
+let loaded: Event[] | null = [...(pluginDir ? [[plugin, pluginDir]] : []), ...dirs.filter(fromDeps).map((dir) => [basename(dir), dir])]
+  .map(([name, path]) => ({ name, path, source: `${name}@inline` }));
 const calls: [string, unknown, string][] = []; // (tool, input, output) in Claude Code's terms; shell commands for the others
 let answer = "Both screens run v2.1.4. areas/log/2030-03-11.md";
 if (pluginDir && !prompt.startsWith("Load the skill")) {

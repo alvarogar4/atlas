@@ -76,6 +76,7 @@ describe("installed copies", () => {
     const runtime = (root: string, api: number, source: string) => {
       file(root, tools + "agents.mjs", `export const API = ${api};`);
       file(root, tools + "streams.mjs", `export const source = "${source}";`);
+      file(root, tools + "backends.mjs", "export const AGENTS = {};");
     };
     const market = join(tmp, "cache/dock-market");
     const installed = join(market, "atlas-compound/1.0.0/skills/evals/harness");
@@ -113,6 +114,15 @@ describe("installed copies", () => {
       expect(isolation("claude", { plugins: listed }, "pier-notes", folder, off)).toBe(expected);
     }
     expect(isolation("codex", { plugins: [own] }, "pier-notes", null, off)).toBeNull();
+    // A dependency loads once, from the run's copy, in every arm.
+    const rope = { name: "other-kit", path: "/w/dependencies/other-kit", source: "other-kit@inline" };
+    const deps = { "other-kit": "/w/dependencies/other-kit" };
+    for (const [listed, folder, expected] of [
+      [[own, rope], "/v/new", true], [[rope], null, true], [[own], "/v/new", false],
+      [[own, rope, { ...rope, path: "/cache/other-kit", source: "other-kit@harbor-market" }], "/v/new", false],
+    ] as const) {
+      expect(isolation("claude", { plugins: listed }, "pier-notes", folder, off, deps)).toBe(expected);
+    }
   });
 
   test("copies of a skill in user-scope folders, the folders Grok walks and the ones Antigravity reads", () => {

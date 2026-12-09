@@ -156,7 +156,12 @@ describe("homes and configs", () => {
       .toEqual({ inherit: "none", set: { PIER: "1", ATLAS_CONFIG: "/run/atlas.env" }, include_only: ["PATH", "ATLAS_CONFIG"] });
     expect(env('[shell_environment_policy]\ninherit = "core"\n[shell_environment_policy.set]\nATLAS_CONFIG = "/mine"\nPIER = "1"\n'))
       .toEqual({ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env", PIER: "1" } });
-    expect(() => run.codexEnv('shell_environment_policy = { inherit = "core" }\n', "/run/atlas.env")).toThrow("would drop ATLAS_CONFIG");
+    expect(env('[shell_environment_policy]\ninclude_only = ["PATH"]\n[shell_environment_policy.set]\nPIER = "1"\n'))
+      .toEqual({ include_only: ["PATH", "ATLAS_CONFIG"], set: { ATLAS_CONFIG: "/run/atlas.env", PIER: "1" } });
+    expect(env('[shell_environment_policy.filters]\n"AWS_*" = "exclude"\n')).toEqual({ filters: { "AWS_*": "exclude" }, set: { ATLAS_CONFIG: "/run/atlas.env" } });
+    for (const text of ['shell_environment_policy = { inherit = "core" }\n', '[shell_environment_policy]\ninclude_only = [\n  "PATH",\n]\n',
+      '[shell_environment_policy.filters]\n"PATH" = "include"\n'])
+      expect(() => run.codexEnv(text, "/run/atlas.env")).toThrow("The Codex config cannot be edited for the run");
     const source = join(tmp, "codex-user");
     mkdirSync(source);
     const mine = '[shell_environment_policy]\ninherit = "core"\n[plugins."pier-notes@harbor-market"]\nenabled = true\n';

@@ -15,7 +15,7 @@ import {
   AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
   isObject, isolation, loadJson, loadsSkill, now, parseLines, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
-import { cli, file, piece, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
+import { cli, file, piece, pluginDirs, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
@@ -103,33 +103,39 @@ export function codexConfig(text: string, ids: string[]): string {
 }
 
 // The Codex config with ATLAS_CONFIG set for the commands Codex runs, which `shell_environment_policy` filters:
-// in its `set` table, and in a non-empty `include_only`, which Codex applies after `set`.
+// in its `set` table, and in a non-empty `include_only`, which Codex applies after `set`. A `filters` table
+// that includes some variables is refused: its spelling is not this harness's to write.
 export function codexEnv(text: string, config: string): string {
   if (text && !text.endsWith("\n")) text += "\n";
   const entry = `ATLAS_CONFIG = ${JSON.stringify(config)}\n`;
   const policy = parsedToml(text, "The Codex config").shell_environment_policy;
   const set = tableSpan(text, "shell_environment_policy", "set");
-  const table = tableSpan(text, "shell_environment_policy");
+  const policyTable = tableSpan(text, "shell_environment_policy");
   if (set) {
     const [start, end] = set;
     const line = /^[ \t]*["']?ATLAS_CONFIG["']?[ \t]*=.*\n/m;
     const body = text.slice(start, end);
     text = text.slice(0, start) + (line.test(body) ? body.replace(line, entry) : entry + body) + text.slice(end);
-  } else if (table) {
-    const [start, end] = table;
+  } else if (policyTable) {
+    const [start, end] = policyTable;
     let body = text.slice(start, end);
     const inline = /^[ \t]*set[ \t]*=.*$/m;
     const values = { ...(isObject(policy?.set) ? policy.set : {}), ATLAS_CONFIG: config };
     const line = `set = { ${Object.entries(values).map(([k, v]) => `${JSON.stringify(k)} = ${JSON.stringify(v)}`).join(", ")} }`;
     body = inline.test(body) ? body.replace(inline, line) : `${line}\n${body}`;
-    const only = policy?.include_only;
-    if (Array.isArray(only) && only.length && !only.includes("ATLAS_CONFIG"))
-      body = body.replace(/^[ \t]*include_only[ \t]*=.*$/m, `include_only = ${JSON.stringify([...only, "ATLAS_CONFIG"])}`);
     text = text.slice(0, start) + body + text.slice(end);
-  } else if (policy === undefined) text += `${text ? "\n" : ""}[shell_environment_policy.set]\n${entry}`;
+  } else if (policy?.set === undefined) text += `${text ? "\n" : ""}[shell_environment_policy.set]\n${entry}`;
+  const only = policy?.include_only;
+  const table = tableSpan(text, "shell_environment_policy");
+  if (table && Array.isArray(only) && only.length && !only.includes("ATLAS_CONFIG")) {
+    const [start, end] = table;
+    const body = text.slice(start, end).replace(/^[ \t]*include_only[ \t]*=.*$/m, `include_only = ${JSON.stringify([...only, "ATLAS_CONFIG"])}`);
+    text = text.slice(0, start) + body + text.slice(end);
+  }
   const edited = parsedToml(text, "The Codex config").shell_environment_policy;
-  const only = edited?.include_only;
-  if (edited?.set?.ATLAS_CONFIG !== config || (Array.isArray(only) && only.length && !only.includes("ATLAS_CONFIG")))
+  const kept = edited?.include_only;
+  const filters = isObject(edited?.filters) ? Object.values(edited.filters) : [];
+  if (edited?.set?.ATLAS_CONFIG !== config || (Array.isArray(kept) && kept.length && !kept.includes("ATLAS_CONFIG")) || filters.some((v) => /include/i.test(String(v))))
     throw new Error("The Codex config cannot be edited for the run: its shell_environment_policy would drop ATLAS_CONFIG");
   return text;
 }
@@ -567,7 +573,7 @@ export async function trial(run: Dict, base: string, agent: string, name: string
       writeJson(artifact(base, ".record.json"), record);
     } finally { await removeJob(jobs, id); }
     writeJson(artifact(base, ".files.json"), clean(snapshot(cwd, 5000, copied)));
-    meta.isolated = isolation(agent, record, run.plugin, version.folder, run.off);
+    meta.isolated = isolation(agent, record, run.plugin, version.folder, run.off, Object.fromEntries([...deps].map(([dep, d]) => [dep, d.folder])));
     // Checked before the marker is written: a result stands only with the version it was run on.
     meta.tree_ok = used.every(([folder, digest]) => vs.treeDigest(folder) === digest);
     const smokeFailed = caseId === null &&
@@ -911,6 +917,7 @@ function planRun(run: Dict, out: string | null): void {
   run.codexText = isFile(join(run.codexSource, "config.toml")) ? readFileSync(join(run.codexSource, "config.toml"), "utf8") : "";
   const deps: string[] = run.spec.dependencies;
   if (deps.includes(run.plugin)) throw new Error(`\`dependencies\` names the plugin under test, ${run.plugin}`);
+  if (deps.length && run.agents.includes("claude") && !pluginDirs) throw new Error("Claude Code gets the dependencies from atlas-agents 1.2.0 or later: update atlas-agents");
   if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: add their repository to ATLAS_COMPOUND_REPO or pass --repo`);
   // The installed copies of a dependency are off too: every arm gets the run's own copy and no other.
   run.off = vs.disabledIds(run.plugin, run.codexText, [...run.alsoDisable, ...deps.flatMap((dep) => vs.disabledIds(dep, run.codexText))]);
@@ -974,7 +981,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   }
   // A copy of one of the plugin's skills in a user-scope skill folder loads in every arm, whatever
   // this run switches off.
-  const copies: Dict[] = vs.userCopies(new Set([...found.values()].flat()), [
+  const copies: Dict[] = vs.userCopies(new Set([...found.values()].flat().concat(depSkills)), [
     ...(run.agents.includes("grok") ? vs.grokRoots(run.grokText) : []),
     ...(run.agents.includes("antigravity") ? vs.antigravityRoots() : []),
   ]);
