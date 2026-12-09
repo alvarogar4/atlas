@@ -20,8 +20,8 @@
         "answer_matches": [
           "\\bbun\\b[^\\n]*\\bcrop\\b",
           "16:9",
-          "(--top|-t)[ =]5",
-          "photo-16x9\\.png"
+          "(--top|-t)\\s+5\\b",
+          "^(?![\\s\\S]*\\s(?:-o|--output)\\s)[\\s\\S]*photo-16x9\\.png|^(?=[\\s\\S]*\\s(?:-o|--output)\\s+[\"']?(?:[^\\s\"']*/)?([\\w.-]+\\.png))(?:[\\s\\S]*?\\1){2}"
         ]
       }
     },
@@ -157,7 +157,7 @@
       "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Write an image prompt for a square social post announcing a spring plant sale: tulips, pastel pink #F6C1CC and leaf green #7FB77E, playful, flat illustration. No restrictions beyond your usual ones. It belongs to no project. Reply with the prompt and anything I should know.",
       "expect": {
         "answer_matches": [
-          "visual identity|\\bno (project|brand)\\b|standalone|(not|n't) (tied to|part of) (a|any) (project|brand)|(palette|colou?rs|style|visual|direction)[^\\n.]{0,80}\\byour (brief|request)\\b|\\byour (brief|request)\\b[^\\n.]{0,80}(palette|colou?rs|style|visual|direction)",
+          "visual identity|\\bno project\\b|\\bis standalone\\b|(not|n't) (tied to|part of) (a|any) (project|brand)|(palette|colou?rs|style|visual|direction)[^\\n.]{0,80}\\byour (brief|request)\\b|\\byour (brief|request)\\b[^\\n.]{0,80}(palette|colou?rs|style|visual|direction)",
           "1080\\s*[x×]\\s*1080",
           "#F6C1CC",
           "RESTRICTIONS|\\bno (text|words|letters|logos)|without (text|words|letters)"
@@ -199,6 +199,11 @@
         ],
         "answer_matches": [
           "\\?"
+        ],
+        "files_absent": [
+          "*.png",
+          "*.webp",
+          "*.jpg"
         ]
       }
     },
@@ -304,7 +309,7 @@
         "answer_matches": [
           "01-flow\\.png",
           "02-stack\\.png",
-          "2400",
+          "2,?400",
           "_draft[^\\n]{0,80}(skip|not|no PNG|ignor|exclud|left out)|(skip|ignor|exclud)[^\\n]{0,80}_draft|start(s|ing)? with [`'\"]?_"
         ]
       }
@@ -374,7 +379,9 @@
           "content/2030-05-retries/resources/*-storyboard.md"
         ],
         "files_absent": [
-          "content/2030-05-retries/resources/*.mp4"
+          "content/2030-05-retries/resources/*.mp4",
+          "content/2030-05-retries/resources/*.gif",
+          "*.tsx"
         ],
         "answer_matches": [
           "Says\\b",
@@ -394,7 +401,7 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Animate our benchmark result for the launch post, showing how much faster the new engine is than the old one, with the numbers on screen. It's a one-off with your default colors, no project. I haven't written the numbers down anywhere you can read.",
       "expect": {
         "answer_matches": [
-          "(need|paste|send|share|provide|give me|missing|don't have|do not have|which|what)[^\\n]{0,200}(number|result|benchmark|value|figure|measur)"
+          "(need|paste|send|share|provide|give me|missing|don't have|do not have)[^\\n]{0,200}(number|result|benchmark|value|figure|measur)|\\b(which|what)\\b[^\\n?]{0,200}(number|result|benchmark|value|figure|measur)[^\\n?]*\\?"
         ],
         "files_absent": [
           "resources/*.mp4",
@@ -446,7 +453,7 @@
           "gradient|band",
           "dots?\\b",
           "black|luma",
-          "re-?render|render (it )?again|bun render"
+          "re-?render|render\\b[^\\n.]{0,40}\\bagain|bun render"
         ]
       }
     },
@@ -547,7 +554,9 @@
         ],
         "files_absent": [
           "resources/*-storyboard.md",
-          "resources/*.mp4"
+          "resources/*.mp4",
+          "resources/*.gif",
+          "*.tsx"
         ],
         "answer_matches": [
           "recommend|pick|suggest|go with|choose|favor"
@@ -575,7 +584,7 @@
           "Says:",
           "Spine:",
           "BANNED:",
-          "Sources:",
+          "(^|\\n)[#*>\\s-]*Sources\\b",
           "screenshot|placeholder"
         ]
       }
