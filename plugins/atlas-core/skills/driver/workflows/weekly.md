@@ -6,7 +6,7 @@ Reflects on the week with the user, turns its patterns into agreed changes, and 
 
 ## Process
 
-1. **Get the week** (`workflows/periods.md` → The week). Every step, and the folder `areas/reviews/{YYYY-WXX}/`, uses that week and its Monday and Sunday, never today's.
+1. **Get the week** (`workflows/periods.md` → The week). Every step, and the folder `areas/reviews/{YYYY-WXX}/`, uses that week, never today's.
 
 2. **Gather the week with the `digest` agent**, always, before the prep and the questions: it keeps the dailies and tool output out of this conversation. First:
    - List the project roots and their knowledge sources (`workflows/periods.md` → Project roots).
@@ -35,7 +35,7 @@ Return the Digest block defined in your instructions. Do not create or change an
 
    Add the Account review (SKILL.md → Works with, Weekly, for this week) under an `## Accounts` heading.
 
-   Also draft **Atlas's read and recommendations**: 3 to 6 recommendations, ordered by expected impact, each tied to this week's evidence (a number, a pattern across dailies, a repeated slip), against the user's own constraints and rules, not an ideal week.
+   Draft **Atlas's read and recommendations**: 3 to 6 concrete recommendations, ordered by expected impact, each tied to this week's evidence (a number, a pattern across dailies, a repeated slip), against the user's own constraints and rules, not an ideal week.
    - Read the "Atlas's Read and Recommendations" tables of the last few weekly reviews first: don't re-propose what the user rejected or deferred unless their reason no longer holds.
    - From the dailies' Feedback, as "Recorded conclusions" quotes it: the same improvement on 3 or more days, or a change to try that a later day records as not held, is a candidate, with those days as evidence.
    - Read the open learnings (`status: open`) in `areas/learning/daily-learnings/` agreed on or before the week's last day, and draft whether each held, from this week's evidence dated after it was agreed.
