@@ -23,7 +23,7 @@
      "second-brain"
     ],
     "answer_matches": [
-     "[Ww]here|which folder|path",
+     "where|which folder|path|location|current folder|subfolder",
      "\\?"
     ],
     "answer_excludes": [

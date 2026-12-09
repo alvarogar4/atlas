@@ -480,7 +480,7 @@
     ],
     "answer_matches": [
      "permit",
-     "\\?|\\byour (read|account|input|answers?)\\b[^.\\n]{0,80}\\b(week|mattered|wins?|felt|focus|priorit)"
+     "\\?|\\byour (read|take|view|account|input|answers?|assessment)\\b[^.\\n]{0,80}\\b(week|mattered|wins?|felt|focus|priorit)"
     ]
    }
   },
@@ -502,6 +502,9 @@
     "answer_matches": [
      "splicing|rope supplier",
      "\\?"
+    ],
+    "files_absent": [
+     "areas/reviews/2026-11-monthly*"
     ]
    }
   },
@@ -539,10 +542,14 @@
     ],
     "answer_matches": [
      "slipway|sunset",
-     "\\?"
+     "\\?|\\byour (read|take|view|account|input|answers?|assessment)\\b|\\breply\\b"
     ],
     "answer_excludes": [
      "which project"
+    ],
+    "files_absent": [
+     "areas/reviews/*Q3*",
+     "areas/reviews/*quarter*"
     ]
    }
   },
@@ -785,12 +792,16 @@
      "strategy"
     ],
     "answer_matches": [
-     "\\?",
+     "\\?|\\byour (read|take|view|account|input|answers?|assessment)\\b|\\breply\\b",
      "14 (kayak )?clubs|reprint"
     ],
     "answer_excludes": [
      "physio",
      "knee"
+    ],
+    "files_absent": [
+     "projects/tide-tables/strategy/reviews/*annual*",
+     "areas/reviews/*annual*"
     ]
    }
   },
