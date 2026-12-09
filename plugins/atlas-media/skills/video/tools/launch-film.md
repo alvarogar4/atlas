@@ -15,7 +15,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
 1. **Sources and brand.** Collect the visual identity and the real material: the product's screens (screenshots or a recording, named per beat), the logo and fonts, the copy the user approved. Whatever claims to be the product is the product: a missing screen gets a labeled placeholder ("Screenshot: Settings → Members") and a request to the user, never a plausible dashboard.
 
-2. **Reference.** When the user sends or picks a reference film, download it to the scratchpad, run `bun sheet ${SCRATCH}/ref.mp4` (one frame a second, plus frozen stretches), `Read` the sheet and write its beat map: time, act, what is on screen, how it moves on. Then the adherence lines, so the user can say how much to borrow:
+2. **Reference.** When the user sends a reference film or picks one from a gallery of launch videos, download it to the scratchpad, run `bun sheet ${SCRATCH}/ref.mp4` (→ `ref-sheet-480.png`, one frame a second, plus frozen stretches), `Read` the sheet and write its beat map: time, act, what is on screen, how it moves on. Then the adherence lines, so the user can say how much to borrow:
 
    ```markdown
    Reference: {url}

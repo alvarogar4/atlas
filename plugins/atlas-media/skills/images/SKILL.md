@@ -26,7 +26,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | A diagram, schema or flowchart | the `diagrams` skill |
 | An animation, a GIF or a film | the `video` skill |
 
-The two chain: a generated hero or OG card is then cropped to its canvas and optimized.
+The two chain: a blog hero is prompt → generate → crop to 1200x600 → optimize, an OG card prompt → generate → crop to 1200x630, a photo for social remove the background → crop to 1080x1080 → polish → optimize.
 
 ## Canvas sizes
 

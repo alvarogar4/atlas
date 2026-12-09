@@ -19,7 +19,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Workflow
 
-1. **Colors** come from the project's visual identity, `{PROJECT_PATH}/marketing/visual-identity.md`. If it is missing, offer to define it with the `atlas-marketing:brand` skill when that is available; otherwise ask for the primary and secondary colors, the style and the mood, for this diagram only. A diagram that belongs to no project skips all of this: use the request's colors or a plain, readable palette, and say in one line that no project visual identity was used.
+1. **Colors and style** come from the project's visual identity, `{PROJECT_PATH}/marketing/visual-identity.md`. If it is missing, offer to define it with the `atlas-marketing:brand` skill when that is available; otherwise ask for the primary and secondary colors, the style and the mood, for this diagram only. A diagram that belongs to no project skips all of this: use the request's colors or a plain, readable palette, and say in one line that no project visual identity was used.
 2. **Write the HTML** as `{NN}-{name}.html` in the output folder, from a copy of `${CLAUDE_SKILL_DIR}/tools/schema-generation-assets/_template.html`: fill its color variables (each names its visual-identity field), set the canvas size on `body`, and build with its patterns (cards, boxes, labels, badges, connectors).
 3. **Render** with one command, so the output folder is an absolute path before the `cd`:
 

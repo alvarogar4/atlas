@@ -44,5 +44,5 @@ ELEMENTS: {specific objects with colors and positions}
 
 - Colors are hex codes with a name ("Primary #0077B6 (ocean blue)"), and each element names its palette color.
 - Composition says how much of the canvas the subject fills (60%, 75%), where it sits, and leaves room for a text overlay when one is planned.
-- Restrictions are always there: the defaults (no text, words, letters or numbers; no logos or brand names; no human faces unless the user wants them) plus the visual identity's and the user's.
+- Restrictions are always there: the visual identity's, the defaults wherever it is silent (no text, words, letters or numbers; no logos or brand names; no human faces unless the user wants them), and the user's.
 - Fewer, simpler elements for a thumbnail; more detail for a hero.

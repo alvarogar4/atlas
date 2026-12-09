@@ -21,7 +21,8 @@ bun remove-bg photo.png                 # AI cutout with transparency → photo_
 bun polish photo.png --auto             # normalize contrast, sharpen lightly → photo-polished.png
 bun polish photo.png -b 1.1 -c 1.15 --sharpen 1   # also -s for saturation
 bun optimize photo.png                  # WebP at quality 80 → photo-png-optimized.webp
-bun optimize photo.png -q 60            # also --lossless, or --keep-format → photo-optimized.png
+bun optimize photo.png -q 60            # lower quality, smaller file; also --lossless
+bun optimize photo.png --keep-format    # same format → photo-optimized.png
 ```
 
 - **remove-bg** downloads a model of about 30MB on its first run. Its second argument is the output file.

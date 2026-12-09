@@ -59,7 +59,7 @@ Run every command from `{SKILL_DIR}/tools/video-generation-assets`, with no `bun
    COMP=Story bun render ${SCRATCH}/{NN}-{name} {NN}-{name}-story   # other formats: -{format} suffix
    ```
 
-   It writes `out/{NN}-{name}.mp4` and `.gif`, prints their sizes, the luma of the first and last GIF frame and, with sound, the loudness, and builds `out/gif-sheet.png` from 6 encoded frames. `Read` each format's sheet, where the GIF palette can band gradients and drop faint dots and thin shapes. A failure there, or a first or last frame that isn't black, goes back through the stills and a new render.
+   It writes `out/{NN}-{name}.mp4` and `.gif`, prints their sizes, the luma of the first and last GIF frame and, with sound, the loudness, and builds `out/gif-sheet.png` from 6 encoded frames. `Read` the sheet right after each format's render, since the next one overwrites it: the GIF palette can band gradients and drop faint dots and thin shapes. A failure there, or a first or last frame that isn't black, goes back through the stills and a new render.
 
 8. **Save**:
 
@@ -75,7 +75,7 @@ Run every command from `{SKILL_DIR}/tools/video-generation-assets`, with no `bun
 
 ## Quality checks
 
-The stills pass all of these before the full render, and the blind reviewer's sentence matches `Says:`.
+The stills pass all of these before the full render, and each format's GIF sheet passes them again after it. The blind reviewer's sentence matches `Says:`.
 
 - **Text.** The headline (`Words`) states the idea and labels name the parts; nothing else is text. Headline at least 40px, sub-headline 24px, labels 12px at 1200 wide; a 1080x1920 story about 80px, 40px and 30px. Labels stay clear of the moving dots along their whole path.
 - **The before state** reads as a problem in the picture (a wall, a gap), not only in a label.
@@ -92,16 +92,17 @@ The stills pass all of these before the full render, and the blind reviewer's se
 | Story/Reel | MP4 | 1080x1920 | `Story` | Keep text inside the middle 1080x1420, 60px+ from the sides. |
 | Blog | MP4 | 1200x675 | `Video` | `<video autoplay muted loop playsinline>`, GIF as fallback. |
 
-24 fps is enough and halves the GIF against 30. A GIF over the limit: shorten the video, render with `GIF_NTH=3 bun render ...` (every 3rd frame), or shrink the dot grid and glow, the most expensive areas to encode.
+24 fps is enough and makes a smaller GIF than 30. A GIF over the limit: shorten the video, render with `GIF_NTH=3 bun render ...` (every 3rd frame), or shrink the dot grid and glow, the most expensive areas to encode.
 
 ## Sound
 
 Off by default: every video works muted, and sound only adds to it. Add it only when the user asks or supplies a track.
 
-1. **Files** go in the build folder's `public/audio/`: a track the user supplies or licenses, or cues you synthesize. Never download music without a license. A soft tick:
+1. **Files** go in the build folder's `public/audio/` (create it): a track the user supplies or licenses, or cues you synthesize. Never download music without a license. A soft tick:
 
    ```bash
-   ffmpeg -f lavfi -i "sine=frequency=1400:duration=0.04" -af "afade=t=out:st=0.01:d=0.03,volume=14dB" ${SCRATCH}/{NN}-{name}/public/audio/tick.wav
+   mkdir -p "${SCRATCH}/{NN}-{name}/public/audio" &&
+   ffmpeg -f lavfi -i "sine=frequency=1400:duration=0.04" -af "afade=t=out:st=0.01:d=0.03,volume=14dB" "${SCRATCH}/{NN}-{name}/public/audio/tick.wav"
    ```
 
 2. **Timeline.** In `src/Scene.tsx`, `TRACK` is the music bed and `CUES` the one-off sounds, each at a beat constant (`{ at: BLOCK_START, file: 'tick.wav' }`), never a raw number. With music, ask for the BPM and put the beat constants on multiples of `FPS * 60 / BPM` frames.
