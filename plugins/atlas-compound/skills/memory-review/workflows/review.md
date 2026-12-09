@@ -8,39 +8,21 @@
 {BUN} "{SKILL_DIR}/tools/inventory.ts"
 ```
 
-- **The user named paths** (a folder, a file, a repository): run it with `--only` and one option per path, `--memory DIR` for memory files, `--file PATH` for an instruction or rules file or folder, `--repo DIR` for a repository. Keep `--only` on every later run, and ask before you open anything outside those paths, evidence included.
+- **The user named paths**: run it with `--only` and one option per path (`--memory DIR`, `--file PATH`, `--repo DIR`). Keep `--only` on every later run, and ask before you open anything outside those paths, evidence included.
 - **Otherwise** run it plain, for the default scope (`reference/layout.md`).
-- Add memory kept elsewhere (a moved folder, a subagent's, another agent's) with `--memory DIR`, asking the user where it is. Add a rules folder the global instruction file points at, or the brain's `.rules/`, with `--file DIR`, so that memories repeating its rules show as duplicates (in a restricted review, ask first).
-- A link to a file that is not `.md` is not followed (`skipped-link`): tell the user where it leads.
+- Add memory kept elsewhere with `--memory DIR`, asking the user where it is. Add a rules folder the global instruction file points at, or the brain's `.rules/`, with `--file DIR`, so that memories repeating its rules show as duplicates (in a restricted review, ask first).
 
 Summarize: the files with their size, what every session starts with, one line per finding, and the other projects that have memory. When the current project's memory was not found, show the project names the inventory lists and ask which one is this folder's. Do not guess.
 
 ### 2. Agree the scope
 
-Ask what to review:
-
-| Scope | How |
-| --- | --- |
-| The current project's memory and the global instruction file (the default) | The plain inventory, those files only |
-| Everything the inventory found | The plain inventory |
-| The instruction and rules files only | The plain inventory, those files only |
-| One more project's memory | `--project NAME` |
-| Every project's memory, for a fact saved in several | `--project all` |
-| Another repository's instruction files | `--repo DIR` |
-
-**Stop and wait.** When the request already says what to review, state the scope in one line and go on.
+Ask what to review: the current project's memory and the global instruction file (the default), everything the inventory found, the instruction and rules files only, one more project's memory (`--project NAME`), every project's memory for a fact saved in several (`--project all`), or another repository's instruction files (`--repo DIR`). **Stop and wait.** When the request already says what to review, state the scope in one line and go on.
 
 ### 3. Review in batches
 
 1. **Read.** Run the inventory for the scope with `--json`, with the same options on every run from here (ids and hashes compare only between such runs), and keep this run: step 4 checks approvals against its `sha256` per file and its entries. Then read every file in scope whole.
 2. **Report the findings about the files** first (`reference/verdicts.md`). One that calls for a change becomes an item.
-3. **Gather evidence for each item**, cheapest first, and stop once the verdict is clear. In a restricted review, ask before you use a source outside the named paths.
-   - The inventory's flags: `refs` (a path that does not exist), `same`, `similar`, and `loaded` at `partly` or `no`.
-   - The thing the item names: does the path, command, tool, setting or skill still exist, has the date passed, does the claim still hold.
-   - Whether the instruction files, rules files or installed skills already say it, or the tool already does it by default.
-   - Git history: `git -C <repo> log --follow --format='%as %s' -- <file>`, and `git -C <repo> log -S'<a few words of the item>' --format='%as %s' -- <file>` for when a line arrived.
-   - Feedback entries, on this machine only: `{BUN} "{SKILL_DIR}/../feedback/tools/feedback.ts" list --json --local`. Two or more entries about one behavior are a correction that keeps coming back. When the command fails, go on without it.
-   - The session log, when it is on: ask the `analytics` skill, for example whether the skill a memory talks about is ever loaded.
+3. **Gather evidence for each item**, cheapest first, and stop once the verdict is clear: the inventory's flags (`refs`, `same`, `similar`, `loaded` at `partly` or `no`), whether what the item names still exists or holds, whether a rule, a skill or a tool's default already covers it, git history, feedback entries on this machine (`{BUN} "{SKILL_DIR}/../feedback/tools/feedback.ts" list --json --local`: two or more about one behavior are a correction that keeps coming back), and the session log through the `analytics` skill. In a restricted review, ask before you use a source outside the named paths.
 4. **Present one batch** of five to ten items, the surest first:
 
    ```
@@ -51,52 +33,39 @@ Ask what to review:
    Also changes: {id} · {file}:{line} > {that entry's quote}
    ```
 
-   Keep items need no "Proposed" line and may take one line each. An Ask item is one question with your default. Quote a secret as `[redacted]`. "Also changes" lists every other entry or file the change touches: the `MEMORY.md` line of a deleted memory file, each copy a Merge rewrites or removes, the file a Promote writes into and whether it exists yet.
+   Keep items take one line. An Ask item is one question with your default. Quote a secret as `[redacted]`. "Also changes" lists every other entry or file the change touches: the `MEMORY.md` line of a deleted memory file, each copy a Merge rewrites or removes, the file a Promote writes into and whether it exists yet.
 5. Offer: approve all, approve some by id, change a verdict, or say no to an item. **Stop and wait.**
 6. Do what the answer says and no more: approved items go to step 4 now, and a changed verdict replaces yours. An item the answer does not mention is not approved: list it as open in the report. Then show the next batch, or go to step 5 when none is left.
 
 ### 4. Apply what was approved
 
-Before the run's first change, make its backup folder and keep its path:
+Before the run's first change, run `{BUN} "{SKILL_DIR}/tools/backup.ts" start` and keep the folder it prints as `{RUN_DIR}`. Then, for each approved item, one at a time:
 
-```bash
-{BUN} "{SKILL_DIR}/tools/backup.ts" start
-```
-
-Then, for each approved item, one at a time:
-
-1. **Check that nothing moved.** Run the inventory with the same options and `--json`. For the item and every entry under "Also changes": the file's `sha256` is the one you hold (from step 3.1, or the `sha256 now` that step 4.5 printed after your last change to it), the id is there with the `section` and the `quote` the user saw, and a file the change creates still does not exist. When one fails, apply nothing: show the item as it reads now, say what changed, and **Stop and wait.**
-2. **Name the real file** when the inventory shows a `real` path or other paths to the same file.
-3. **Copy every file the change touches**, the destination of a promotion included, right before you touch it, also when it was copied earlier in this run, with the hash that step 4.1 checked:
+1. **Check that nothing moved.** Run the inventory with the same options and `--json`. For the item and every entry under "Also changes": the file's `sha256` is the one you hold (from step 3.1, or the `sha256 now` of your last change to it), the id is there with the `section` and the `quote` the user saw, and a file the change creates still does not exist. When one fails, apply nothing: show the item as it reads now, say what changed, and **Stop and wait.** A change goes to the real file the inventory names, once.
+2. **Copy every file the change touches**, the destination of a promotion included, right before you touch it, also when it was copied earlier in this run:
 
    ```bash
    {BUN} "{SKILL_DIR}/tools/backup.ts" save "{RUN_DIR}" --expect {SHA256} "{FILE}"
    ```
 
-   For a file the change creates, write `--expect absent`: the tool records it as new and creates it empty (make a missing folder first with `mkdir -p`, as part of the change). Go on only on a line that starts with `saved:`, `kept:` (it already holds the file as it was before the run) or `new:`. On `NOT SAVED:` leave the file alone and tell the user. When it says the file is not the one that was approved, show the item as it reads now and **Stop and wait.**
-4. **Make the change right after the copy**, with nothing in between and nothing beside it:
+   For a file the change creates, pass `--expect absent` (make a missing folder first). Go on only on `saved:`, `kept:` or `new:`. On `NOT SAVED:` leave the file alone and tell the user; when it says the file is not the one that was approved, show the item as it reads now and **Stop and wait.**
+3. **Make the change right after the copy**, with nothing in between and nothing beside it:
    - **Fix**: replace the entry's lines with the approved text.
    - **Delete**: remove the entry's lines. A memory with its own file goes together with its line in `MEMORY.md`, in one change.
    - **Merge**: write the approved text into the copy that stays, check it is there, then remove the others.
    - **Promote**: write the destination, check it is there, then remove the source.
    - **A `secret` item**: replace its lines by the line numbers from step 4.1, not by matching the old text, and say the line was removed without quoting it.
-5. **Show what the change did**, for each file it touched:
+4. **Show what the change did**: `{BUN} "{SKILL_DIR}/tools/backup.ts" diff "{RUN_DIR}" "{FILE}"` for each file it touched, its output as it is. When it gives only line numbers (a file that holds or held a secret, or is not UTF-8 text), describe the change in your own words. Never run `diff` yourself or print the file. Keep the `sha256 now` line for the next item in this file.
 
-   ```bash
-   {BUN} "{SKILL_DIR}/tools/backup.ts" diff "{RUN_DIR}" "{FILE}"
-   ```
+Where a promotion writes, by the placement table of `reference/verdicts.md`:
 
-   Show its output as it is. When it gives only line numbers (a file that holds or held a secret, or is not UTF-8 text), describe the change in your own words. Never run `diff` yourself or print the file. Keep the `sha256 now` line for the next item in this file.
-
-Where a promotion writes:
-
-- **An instruction or rules file in a git repository**: edit it and stop. Commit only when the user asks, by that repository's rules.
-- **The brain**: through `atlas-core:second-brain` and its **Brain** rules. When those rules push the brain to a remote, say so in the proposal, naming the remote: the text then leaves this computer. With no brain, do not offer it.
-- **A rules file**: the folder the placement table names. A new rules file gets a row in the global instruction file that says when to read it, shown under "Also changes".
+- **A file in a git repository**: edit it and stop. Commit only when the user asks, by that repository's rules.
+- **The brain**: through `atlas-core:second-brain` and its **Brain** rules. When those rules push the brain to a remote, name the remote in the proposal: the text then leaves this computer.
+- **A new rules file**: it gets a row in the global instruction file that says when to read it, shown under "Also changes".
 - **A skill of the user's own**: ask where their agent loads personal skills if you do not know, and write the smallest skill that holds the procedure.
 - **A plugin's skill**: do not edit it. Save the item with the `feedback` skill, and keep the memory, the only live copy, until that change ships: list it as open.
 
-After the batch, run the inventory with the same options and `--entries` and compare: unchanged entries keep their ids (a numbered copy such as `m-3f2a9c-2` moves up when the copy before it goes), changed ones are gone or have new ids. A finding your change caused, such as an index line whose file is gone, is a new item: show it with your proposal and **Stop and wait.** Do not repair it unasked.
+After the batch, run the inventory again with `--entries`. A finding your change caused, such as an index line whose file is gone, is a new item: show it with your proposal and **Stop and wait.** Do not repair it unasked.
 
 ### 5. Report
 
@@ -111,14 +80,8 @@ Backups: {RUN_DIR}
 Check next session: {what to verify}
 ```
 
-- **Backups**: give the folder, and the restore lines exactly as the tool prints them:
-
-  ```bash
-  {BUN} "{SKILL_DIR}/tools/backup.ts" undo "{RUN_DIR}"
-  ```
-
-  It runs nothing and prints one line per file. `# NO COMMAND:` stands for a file whose path reads as a secret: give the manifest it names. Never write a restore line of your own. Say the copies hold the old files and deserve the same care, and that the user decides when to delete the folder.
-- **Check next session**: what proves the change worked, such as a promoted rule that loads where it should, `MEMORY.md` under its limit, a rules file reached from its row.
+- **Backups**: give the folder, and the restore lines exactly as `{BUN} "{SKILL_DIR}/tools/backup.ts" undo "{RUN_DIR}"` prints them (it runs nothing). `# NO COMMAND:` stands for a file whose path reads as a secret: give the manifest it names. Never write a restore line of your own. Say the copies hold the old files and deserve the same care, and that the user decides when to delete the folder.
+- **Check next session**: what proves the change worked, such as a promoted rule that loads where it should.
 - List the files in a git repository that you changed and did not commit.
 
 ## Deep pass over transcripts
@@ -129,13 +92,12 @@ Only when the user asks for it and names the folder. It looks for something the 
 2. Search the user's own turns for corrections and repeated explanations by phrase, and open only the matches. Never read sessions end to end.
 3. Keep a candidate seen in two sessions or more that nothing in the inventory already says.
 4. Run the inventory with the same options plus `--file <destination>` and keep the destination's `sha256`, or note that it does not exist. Present each candidate like an item, labeled `new-1` and so on, with a one-line quote, the number of sessions, the proposed text and its place by the placement table. **Stop and wait.**
-5. For an approved candidate, run the inventory again: the destination still has the hash you kept (or still does not exist), and none of its entries says the same. Then follow steps 4.3 to 4.5 with that hash (or `--expect absent`), writing the approved text only. When a check fails, show the candidate again and **Stop and wait.** No other transcript text goes into any file.
+5. For an approved candidate, run the inventory again: the destination still has the hash you kept (or still does not exist), and none of its entries says the same. Then follow steps 4.2 to 4.4 with that hash (or `--expect absent`), writing the approved text only. When a check fails, show the candidate again and **Stop and wait.** No other transcript text goes into any file.
 
-## Error handling
+## When something fails
 
-- **No file found**: say which scope was searched and ask where the memory and instruction files are kept.
-- **A file unreadable, not a regular file or refused**: the inventory says so. Tell the user, skip it, list it in the report.
+- **No file found**: say which scope was searched and ask where the files are kept.
 - **Bun is not installed**: stop and say the tools need it. Do not start them another way.
-- **The backup folder is refused** (not a run folder that `start` made on this machine, or the config cannot be read): show the message and change nothing until it is fixed.
-- **`NOT COMPARED:`** from `backup.ts diff` (no copy in this run, or unreadable): say so, do not show the change another way, and save the file again before its next change.
+- **The backup folder is refused**: show the message and change nothing until it is fixed.
+- **`NOT COMPARED:`** from `backup.ts diff`: say so, do not show the change another way, and save the file again before its next change.
 - **The user stops midway**: report what was applied and where the copies are.

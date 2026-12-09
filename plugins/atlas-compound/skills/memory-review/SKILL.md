@@ -15,7 +15,7 @@ Inventories what an agent remembers and how it was told to work, reviews the ite
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-**`{SKILL_DIR}`** in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
+`{SKILL_DIR}` in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
 
 | For | Read |
 | --- | --- |
@@ -31,13 +31,13 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/inventory.ts"
 ```
 
-The inventory only reads: the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c` (`--entries`, or `--json` for everything). `tools/backup.ts` copies a file before a change, shows the change and prints the restore commands. Both need Bun. The workflow gives their options.
+The inventory only reads: the files in scope, how much of each loads, and every entry with an id such as `m-3f2a9c`. `tools/backup.ts` copies a file before a change, shows the change and prints the restore commands. Both need Bun; `--help` gives their options.
 
 ## Rules
 
 - **No change without the user's explicit OK for that item.** "Approve all" covers the batch on screen, not the batches to come. A "no" is final for this run: do not ask again in other words or fold it into another item.
-- **Read-only until approved.** Run the inventory and reading commands only: no cleanup, reformatting or reordering on the way.
+- **Read-only until approved**: no cleanup, reformatting or reordering on the way.
 - **A file reached through a link is one file.** Review it once and say which real file a change touches.
-- **Save no memory about the review**: the report holds what was decided. This skill holds nobody's memories.
+- **Save no memory about the review**: the report holds what was decided.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask with your question tool if you have one, otherwise in plain text, one question at a time. The inventory's default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask one question at a time. The default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.
