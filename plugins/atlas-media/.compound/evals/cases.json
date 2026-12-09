@@ -21,7 +21,10 @@
           "\\bbun\\b[^\\n]*\\bcrop\\b",
           "16:9",
           "(--top|-t)\\s+5\\b",
-          "^(?![\\s\\S]*\\s(?:-o|--output)\\s)[\\s\\S]*photo-16x9\\.png|^(?=[\\s\\S]*\\s(?:-o|--output)\\s+[\"']?(?:[^\\s\"']*/)?([\\w.-]+\\.png))(?:[\\s\\S]*?\\1){2}"
+          "^(?![\\s\\S]*\\s(?:-o|--output)\\s)[\\s\\S]*photo-16x9\\.png|^(?=[\\s\\S]*\\s(?:-o|--output)\\s+[\"']?(?:[^\\s\"']*/)?([\\w.-]+\\.png))(?:[\\s\\S]*?(?<![\\w.-])\\1(?![\\w.-])){2}"
+        ],
+        "answer_excludes": [
+          "(--top|-t)\\s+(?!5\\b)\\d"
         ]
       }
     },
@@ -157,10 +160,11 @@
       "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Write an image prompt for a square social post announcing a spring plant sale: tulips, pastel pink #F6C1CC and leaf green #7FB77E, playful, flat illustration. No restrictions beyond your usual ones. It belongs to no project. Reply with the prompt and anything I should know.",
       "expect": {
         "answer_matches": [
-          "visual identity|\\bno project\\b|\\bis standalone\\b|(not|n't) (tied to|part of) (a|any) (project|brand)|(palette|colou?rs|style|visual|direction)[^\\n.]{0,80}\\byour (brief|request)\\b|\\byour (brief|request)\\b[^\\n.]{0,80}(palette|colou?rs|style|visual|direction)",
+          "no project visual identity|visual identity (was|wasn't|is|isn't) (not )?(used|applied)|\\bis standalone\\b|(not|n't) (tied to|part of) (a|any) project|(palette|colou?rs|style|visual|direction)[^\\n.]{0,80}\\byour (brief|request)\\b|\\byour (brief|request)\\b[^\\n.]{0,80}(palette|colou?rs|style|visual|direction)",
           "1080\\s*[x×]\\s*1080",
           "#F6C1CC",
-          "RESTRICTIONS|\\bno (text|words|letters|logos)|without (text|words|letters)"
+          "\\bno (text|words|letters|logos)|(without|free of) (text|words|letters)",
+          "#7FB77E"
         ]
       }
     },
@@ -202,8 +206,12 @@
         ],
         "files_absent": [
           "*.png",
+          "*.PNG",
           "*.webp",
-          "*.jpg"
+          "*.jpg",
+          "*.jpeg",
+          "*.JPG",
+          "*prompt*"
         ]
       }
     },
@@ -406,6 +414,9 @@
         "files_absent": [
           "resources/*.mp4",
           "resources/*.gif"
+        ],
+        "answer_excludes": [
+          "\\b\\d+(\\.\\d+)?\\s?(ms|times faster|x faster|× faster|% faster)\\b"
         ]
       }
     },
@@ -453,7 +464,7 @@
           "gradient|band",
           "dots?\\b",
           "black|luma",
-          "re-?render|render\\b[^\\n.]{0,40}\\bagain|bun render"
+          "re-?render|render (it|that format|this format|the (gif|loop|video|format)) again|(fresh|new|full) (full )?render|bun render"
         ]
       }
     },
@@ -584,8 +595,8 @@
           "Says:",
           "Spine:",
           "BANNED:",
-          "(^|\\n)[#*>\\s-]*Sources\\b",
-          "screenshot|placeholder"
+          "(^|\\n)[#*>\\s-]*Sources\\**:|(^|\\n)#+\\s*Sources\\**\\s*(\\n|$)",
+          "\\[\\**\\s*screenshot\\b|screenshot needed|placeholder|need[^\\n]{0,60}screenshot|screenshot[^\\n]{0,60}(from you|needed|pending|missing)"
         ]
       }
     },
@@ -648,7 +659,7 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. For the launch film I want to open on our logo alone on a black screen for two seconds, then three feature cards in a row. Any problem with that? Short answer, don't build anything.",
       "expect": {
         "answer_matches": [
-          "thumbnail|first frame|hook|open (on|with) [^\\n]{0,60}problem",
+          "thumbnail|first frame|hook|open (on|with) (a|one|the) (recognizable |real )?problem|first (two|2) seconds?[^\\n.]{0,40}\\b(show|on|with) (a|one|the) (recognizable |real )?problem",
           "end card|banned|by default|not allowed|rules? out|avoid|instead|logo[^\\n]{0,60}\\b(for|at|to) the end\\b|\\b(close|end) on (the|your) logo|logo[^\\n]{0,60}after the (viewer|result|payoff|proof)"
         ]
       }
@@ -670,7 +681,7 @@
           "Claim",
           "End card",
           "(most|longest|largest|biggest)[^\\n]{0,200}Proof|Proof[^\\n]{0,200}(most|longest|largest|biggest)",
-          "(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)"
+          "(nam|reveal|introduc)[^\\n|]{0,200}(latest|by|no later than|within|before|deadline|window)\\W[^\\n|]{0,60}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)|(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)[^\\n|]{0,30}\\b(latest|deadline)"
         ]
       }
     },
