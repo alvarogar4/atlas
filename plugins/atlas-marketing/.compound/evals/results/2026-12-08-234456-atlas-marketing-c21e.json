@@ -1,0 +1,262 @@
+{
+  "format": "atlas-compound-eval-summary/1",
+  "run_id": "2026-12-08-234456-atlas-marketing-c21e",
+  "date": "2026-12-08T22:44:59Z",
+  "plugin": "atlas-marketing",
+  "suite": "atlas-marketing",
+  "harness": "atlas-compound-evals/3",
+  "status": "complete",
+  "complete": true,
+  "reps": 1,
+  "baseline": "base",
+  "primary": "claude",
+  "versions": {
+    "base": {
+      "kind": "ref",
+      "ref": "origin/main"
+    }
+  },
+  "agents": {
+    "claude": {
+      "cli": "2.1.340 (Claude Code)",
+      "model": "claude-opus-5-5"
+    }
+  },
+  "cases": {
+    "brand-voice-asks": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "competitor-link": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "edit-loads-writing-rules": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "plan-asks-channels": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "publish-needs-review": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-benchmarks": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-blog-geo": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-blog-refresh": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-blog-seo": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-calendar-names": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-competitor-links": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-email": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-hackernews": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-idea-statuses": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-layout": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-linkedin": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-review-statuses": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-social": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "rules-twitter": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "theme-list": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    },
+    "write-starts-at-context": {
+      "claude": {
+        "base": {
+          "trials": 1,
+          "passed": 1,
+          "pass_rate": 1,
+          "scores": {}
+        }
+      }
+    }
+  },
+  "totals": {
+    "claude": {
+      "base": {
+        "trials": 21,
+        "passed": 21,
+        "pass_rate": 1,
+        "errors": 0,
+        "cost_usd": 10.2426,
+        "input_tokens": 206,
+        "output_tokens": 44166
+      }
+    }
+  },
+  "verdicts": [],
+  "gates": {
+    "base": {
+      "Smoke checks": true,
+      "Plugin loaded from the version under test": true,
+      "Infra failures": true,
+      "Cases file unchanged": true,
+      "Versions unchanged": true,
+      "One model and one machine": true,
+      "Every planned trial has a result": true
+    }
+  }
+}
