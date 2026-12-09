@@ -1,4 +1,5 @@
 # Workflow: PoC
+
 **Purpose**: a proof that ends in a decision.
 
 Run **Brain** from SKILL.md.
@@ -19,55 +20,9 @@ Do not start a PoC without written success criteria. When the user asks for one 
 
 6. **Agree the exit before the start.** What happens when the criteria are met (the commercial next step), and what happens when they are not.
 
-7. **Write the plan** as `poc-plan.md` in the prospect's folder, in this shape:
+7. **Write the plan** with `templates/poc-plan.md`. Then draft the message that proposes it, in the shape of `../customer-success/workflows/client-update.md` and under the humanizer's rules (step 1). The user sends it.
 
-   ```markdown
-   # {Prospect} PoC plan ({start date} to {end date})
-
-   ## Use case
-
-   {One use case, theirs, in their words: what they will be able to do if it works}
-
-   ## Success criteria
-
-   | Criterion | How it is measured | Target | Met or not |
-   | --- | --- | --- | --- |
-   | {criterion, in their terms} | {the measurement} | {the number or state that counts as met} | {filled at the end} |
-   | {criterion} | {measurement} | {target} | |
-   | {criterion} | {measurement} | {target} | |
-
-   ## What each side provides
-
-   | Item | Owner | By when |
-   | --- | --- | --- |
-   | {data, access or people} | {name and side} | {date} |
-
-   ## Timeline and check-ins
-
-   - Start {date}, end {date}.
-   - Check-ins: {day and time}, with {attendees from both sides}.
-
-   ## Exit
-
-   - **If the criteria are met**: {the commercial next step}
-   - **If they are not met**: {what happens instead}
-
-   ## Outcome
-
-   Filled at the end.
-
-   | Criterion | Result | Met or not |
-   | --- | --- | --- |
-   | {criterion} | {result against the target} | {met or not met} |
-
-   **Decision:** {theirs and ours}
-
-   **Next step:** {step, owner, date}
-   ```
-
-8. **Draft the message that proposes it**, in the shape of `../customer-success/workflows/client-update.md` and under the humanizer's rules (step 1). The user sends it.
-
-9. **Output**: the plan's path and the draft message.
+8. **Output**: `poc-plan.md` in the prospect's folder, and the draft message.
 
 ## When the PoC ends
 

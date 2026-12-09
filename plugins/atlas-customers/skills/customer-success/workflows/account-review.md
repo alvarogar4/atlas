@@ -31,3 +31,7 @@ Review the week the caller names; with none named, the last seven days.
 1. For each owned account: is it closer to live or growth than at the start of that week? What did the economic buyer see during it?
 2. Flag the riskiest account (silence, low % of traffic live, buyer not engaged) and propose one move for it.
 3. **Output**: one line per account, then the risk and the proposed move.
+
+## Before and after a client call
+
+See the `calls` skill (`../calls/workflows/call.md`).

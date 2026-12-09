@@ -9,7 +9,7 @@ Run **Brain** from SKILL.md.
 
 2. **Load the context**: the thread being answered, the per-account doc, and anything the team has agreed (dates, scope). Never draft from the last message alone. Before you leave a fact open, look for it in every source this session can read: the brain and the account folder, past threads, the code or the deployment the message is about, and the web for public facts. Mark `[to confirm]` only what none of them answers, and say where you looked.
 
-3. **Find the real question**: what does the client need to decide or do, and why are they asking now?
+3. **Find the real question**: what does the client need to decide or do, and why are they asking now? Write it down in one line before drafting.
 
 4. **Draft in the shape**:
    1. **What happened**: the facts, in one or two sentences.

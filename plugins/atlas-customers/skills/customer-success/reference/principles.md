@@ -1,6 +1,6 @@
 # Customer success principles
 
-Tests for every draft and every call.
+Apply these as tests: every draft is checked against them, and every call is read against them.
 
 1. **Business reason**: answer why they asked, not only what they asked.
 2. **Money**: tie every improvement to cost, revenue or what their users feel.
