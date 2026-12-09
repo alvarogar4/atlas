@@ -1,4 +1,8 @@
-# Project README template
+# README Template
+
+Template for project overview files.
+
+## Project README Template
 
 **Path**: `{PROJECT_PATH}/README.md`
 

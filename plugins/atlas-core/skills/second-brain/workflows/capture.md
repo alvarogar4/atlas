@@ -1,10 +1,10 @@
 # Workflow: Capture
 
-Saves an idea to the inbox with minimal friction. If nothing to capture is clear from the conversation, ask "What would you like me to save?" Run **Brain** from SKILL.md first.
+Saves an idea to the inbox with minimal friction. Run **Brain** from SKILL.md first. If nothing to capture is clear from the conversation, ask "What would you like me to save?"
 
-### 1. Post ideas for a known project
+## Post ideas for a known project
 
-They go to `{PROJECT_PATH}/marketing/ideas/` as one dated file, not to the inbox. If the `atlas-marketing:editorial` skill is available, load it and follow its ideas entity. If it is not, save `{YYYY-MM-DD}-{topic}.md` there in the format below, which is the one that skill reads, and say once that `atlas-marketing` adds the full idea workflow.
+They go to `{PROJECT_PATH}/marketing/ideas/` as one dated file, not to the inbox. If the `atlas-marketing:editorial` skill is available, load it and follow its ideas entity. If not, save `{YYYY-MM-DD}-{topic}.md` there in this format, the one that skill reads, and say once that `atlas-marketing` adds the full idea workflow:
 
 ```markdown
 ---
@@ -32,22 +32,21 @@ IDs are `{YYYY-MM-DD}#{n}`. Flags: green publishable · yellow needs someone's O
 | 1 | {one-line pitch} | {theme} | {source path or link} | {flag and why} | Open |
 ```
 
-One row per idea, numbered from 1 in each file. If that file already exists, add the new rows to it and number on from its last row. An idea's ID is the file's date plus its row number (`2026-11-29#2`), so never renumber or reuse a row. The ID is unique only inside its file (two files from the same day each have a `#1`), so wherever an idea is cited, give the file's path next to its ID. Every new idea starts as `Open`: calendar planning finds ideas by that cell.
+One row per idea, numbered from 1 in each file; if the file exists, add rows and number on from its last row. An idea's ID is the file's date plus its row number (`2026-11-29#2`): never renumber or reuse a row, and cite the file's path next to the ID, since two files from one day each have a `#1`. Every new idea starts `Open`: calendar planning finds ideas by that cell.
 
-### 2. Everything else
+## Everything else
 
-1. Get the timestamp: `date '+%Y-%m-%d-%H-%M'`.
-2. Make a short kebab-case topic from the idea (5 words at most).
-3. Create `{BRAIN_PATH}/inbox/{timestamp}-{topic}.md`:
+1. Name the file `{BRAIN_PATH}/inbox/{timestamp}-{topic}.md`: the timestamp from `date '+%Y-%m-%d-%H-%M'`, the topic a short kebab-case slug of at most 5 words.
+2. Write it:
 
 ```markdown
 ---
-created: {YYYY-MM-DD}
-modified: {YYYY-MM-DD}
+created: { YYYY-MM-DD }
+modified: { YYYY-MM-DD }
 tags: [idea]
-project: {project-name, if clearly related}
+project: { project-name if clearly related }
 related:
-  - "[[{vault-root path of a related file, if any}]]"
+  - "[[{vault-root path to a related file, if any}]]"
 ---
 
 # {Title from idea}
@@ -55,7 +54,7 @@ related:
 {Full idea text}
 ```
 
-4. Confirm:
+3. Confirm:
 
 ```
 Captured to: {path relative to the brain root}

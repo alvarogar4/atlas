@@ -1,39 +1,35 @@
 # Cross-referencing rules
 
-**This is the single source of truth** for how brain files link to each other. Every skill that creates or updates files follows it. Search and recall follow the `related` property to find connected files, and Obsidian draws its graph from it.
+How brain files link to each other, and the tag conventions. Every skill that creates or updates a brain file follows them. Search and recall follow these links, and Obsidian draws them in its graph.
 
 ## The `related` property
 
-Every brain file should carry a `related` list in its frontmatter: wikilinks to the files it connects to. Wikilinks are required because Obsidian only creates graph edges from `[[...]]` syntax: plain YAML strings are invisible to the graph. Paths inside them are **relative to the vault root** (the brain root), without a leading `/`.
+Every brain file lists the files it connects to in a frontmatter `related` property, as wikilinks: Obsidian draws graph edges only from `[[...]]`, so plain paths in YAML stay invisible. Paths are relative to the vault root (the brain root), with no leading `/`, and quoted so YAML reads the brackets as a string.
 
 ```yaml
 ---
 related:
   - "[[projects/acme-app/marketing/brand-voice.md]]"
   - "[[projects/acme-app/marketing/audiences/technical-tim.md]]"
-  - "[[projects/acme-app/marketing/calendars/2026-W05-W08.md]]"
 ---
 ```
 
-Link the files that are **directly related** to the current one:
+| File type | Link to |
+| --- | --- |
+| Content pipeline files | Siblings in the same content folder, calendar entry, theme |
+| Entity files (themes, audiences, competitors) | Related entities, brand-voice, strategy |
+| Foundation files (context, strategy, brand-voice) | Themes, audiences they reference |
+| Calendar files | Brand voice, content folders for scheduled entries |
+| Inbox captures | Project context or area files if clearly related |
+| Results files | Calendar, quarterly review, series siblings |
 
-| File type                                         | Link to                                                    |
-| ------------------------------------------------- | ---------------------------------------------------------- |
-| Content pipeline files                            | Siblings in the same content folder, calendar entry, theme |
-| Entity files (themes, audiences, competitors)     | Related entities, brand-voice, strategy                    |
-| Foundation files (context, strategy, brand-voice) | Themes, audiences they reference                           |
-| Calendar files                                    | Brand voice, content folders for scheduled entries         |
-| Inbox captures                                    | Project context or area files if clearly related           |
-| Results files                                     | Calendar, quarterly review, series siblings                |
-
-- Always link to files, never to directories.
-- Quote wikilinks in YAML (`- "[[path]]"`) so the parser reads the brackets as a string.
-- When creating a file, fill `related` with the connections you know. Other files need no link back: Obsidian shows incoming links in its backlinks panel.
-- When a file is renamed or moved, grep for its old path across the brain and update the `related` entries that name it.
+- Link files, never folders.
+- Fill `related` when you create a file. Don't add links back from the other files: Obsidian shows backlinks.
+- When a file is renamed or moved, grep the brain for its old path and update the `related` entries that name it.
 
 ## Tags
 
-Simple, broad categories in frontmatter, for filtering and browsing, not detailed hierarchies. Relationships between files go in `related`, not in tags.
+Broad categories in frontmatter, for filtering and browsing. Relationships between files go in `related`, not in tags.
 
 ```yaml
 tags: [marketing, strategy, decision, content]
@@ -42,16 +38,14 @@ tags: [marketing, strategy, decision, content]
 - Topics: `marketing`, `strategy`, `architecture`, `product`, `content`, `competitor`, `audience`
 - Types: `idea`, `decision`, `learning`, `reference`
 - Status: `urgent`, `blocked`, `review`
-- Sub-categories: hierarchical tags via `/` are supported (`project/acme-app`, `content/blog`, `status/active`).
+- Sub-categories nest with `/` (`project/acme-app`, `content/blog`, `status/active`). Tags in frontmatter and inline `#tag` are both searchable.
 
 ## Series navigation (results files only)
 
-A content series needs explicit prev and next links, which `related` and tags can't express. If a piece belongs to a named series, add a series line at the end of its results file:
+A named content series needs a prev/next order that `related` and tags can't express. Add a line at the end of `5_results.md` (or `5_results-{channel}.md`):
 
 ```markdown
 **Series**: {Series Name} | prev: [#N: Title](../YYYY-MM-DD_slug/5_results.md) | next: [#N: Title](../YYYY-MM-DD_slug/5_results.md)
 ```
 
-- Only in `5_results.md` (or `5_results-{channel}.md`).
-- The first entry has `next` only, the last has `prev` only.
-- When adding a new series entry, update the previous entry's `next` link.
+The first entry has `next` only, the last `prev` only. When you add an entry, update the previous entry's `next` link.

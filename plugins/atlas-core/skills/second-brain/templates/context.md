@@ -1,4 +1,8 @@
-# Project context template
+# Context Template
+
+Template for project context definitions.
+
+## Project Context Template
 
 **Path**: `{PROJECT_PATH}/context.md`
 
