@@ -20,7 +20,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | What the user wants | Read |
 | --- | --- |
 | "Is this lead worth it", qualify a prospect (a lead) | `workflows/qualify.md` |
-| Scope a proof of concept, write its success criteria (pre-sale, and the PoC itself) | Load `atlas-writing:humanizer` (if installed), then `workflows/poc.md` (template: `templates/poc-plan.md`) |
+| Scope or start a proof of concept, write its success criteria (pre-sale, and the PoC itself) | Load `atlas-writing:humanizer` (if installed), then `workflows/poc.md` (template: `templates/poc-plan.md`) |
 | Write or review a proposal: after the PoC, a sale without one, a renewal or an expansion, signed or not | Load `atlas-writing:humanizer` (if installed), then `workflows/proposal.md` (template: `templates/proposal.md`) |
 | Follow up with a prospect, reply to one | Load `atlas-writing:humanizer` (if installed), then `workflows/follow-up.md` |
 | Review the pipeline, "which deals need attention" | `workflows/pipeline-review.md` |

@@ -1,10 +1,10 @@
 # Workflow: PoC
 
-A proof that ends in a decision. Do not start one without written success criteria: when the user asks for a PoC without them, offer to draft the criteria instead.
+A proof that ends in a decision. It starts only with written success criteria. When the user wants one started or announced with how to measure it left for later, draft the criteria for the prospect to agree first.
 
 ## Process
 
-1. **Load the humanizer** before you write the plan (`atlas-writing:humanizer`, once per conversation) and write under its rules; if it is not installed, write plain.
+1. **Load the humanizer** (`atlas-writing:humanizer`) if it is installed, and write under its rules.
 
 2. **Shape the proof** from the qualification note and the thread:
    - One use case, theirs, small enough to prove in 2 to 4 weeks.
