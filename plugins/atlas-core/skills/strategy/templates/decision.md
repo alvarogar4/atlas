@@ -1,6 +1,6 @@
 # Decision Log Templates
 
-Where a log is saved: **Storage** in SKILL.md.
+Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
 
 ## Full Decision Log Template
 

@@ -1,6 +1,6 @@
 # Strategic analysis template
 
-Where an analysis is saved: **Storage** in SKILL.md.
+Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
 
 ```yaml
 ---

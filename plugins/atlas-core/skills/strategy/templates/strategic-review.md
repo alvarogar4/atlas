@@ -1,6 +1,6 @@
 # Strategic Review Templates
 
-Where a review is saved: **Storage** in SKILL.md (project or personal scope).
+Resolve the scope with **Storage** in SKILL.md (project or personal scope). The paths are in `../second-brain/reference/folder-structure.md`.
 
 ## Quarterly Review Template
 
