@@ -1,6 +1,6 @@
 # Accounts
 
-What the `calls`, `customer-success` and `sales` skills share: the rules, where an account lives, its stages, and how to write to it.
+What the `calls`, `customer-success` and `sales` skills share: the rules, where an account lives, its stages and how to write to it.
 
 ## Rules
 
@@ -12,15 +12,11 @@ What the `calls`, `customer-success` and `sales` skills share: the rules, where 
 
 ## Context
 
-Work out the account or prospect, who owns it (the drafts are in that person's voice; it may not be the user), where its material lives, and the thread or notes in question. Look for anything missing before you ask; then ask once, for what you could not find.
+Search for the account's history first, as the **Brain** rules say; without a brain, grep the folder for its name. Drafts are in the voice of the account's owner, who may not be the user. Ask the user once, only for what you could not find. When notes, thread and doc disagree, show the conflict to the user and use the most recent source until they decide.
 
 ## Where things are saved
 
 Material stays where the user keeps it. Use, in order: the path the user gives; the account's existing folder (the **Brain** search finds it); the current folder, when it is that account's. With none of these, ask once where it should live. In the account's folder, `account.md` is the per-account doc and `calls/{YYYY-MM-DD}-{type}.md` holds a call's brief and outcome. A draft message is shown in chat and saved only when the user asks.
-
-## Account history
-
-Search for the account first, with the search routing of `atlas-core:second-brain` when it is available, otherwise with grep for its name in the folder. With no brain and no notes, work from what the user gives you and mark what you could not check `[to confirm]`. When notes, thread and doc disagree, show the conflict to the user and use the most recent source until they decide.
 
 ## Lifecycle
 
