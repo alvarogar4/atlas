@@ -542,7 +542,7 @@
     ],
     "answer_matches": [
      "slipway|sunset",
-     "\\?|\\byour (read|take|view|account|input|answers?|assessment)\\b|\\breply\\b"
+     "\\?|\\byour (read|take|view|judg(e)?ment|account|input|answers?|assessment|decision)\\b|\\breply\\b"
     ],
     "answer_excludes": [
      "which project"
@@ -792,7 +792,7 @@
      "strategy"
     ],
     "answer_matches": [
-     "\\?|\\byour (read|take|view|account|input|answers?|assessment)\\b|\\breply\\b",
+     "\\?|\\byour (read|take|view|judg(e)?ment|account|input|answers?|assessment|decision)\\b|\\breply\\b",
      "14 (kayak )?clubs|reprint"
     ],
     "answer_excludes": [
@@ -818,7 +818,7 @@
     ],
     "answer_matches": [
      "https?://",
-     "[Pp]ublished|[Rr]etrieved|undated"
+     "published|retrieved|undated|\\b(checked|accessed)\\b[^.\\n]{0,20}\\d{4}"
     ]
    }
   }
