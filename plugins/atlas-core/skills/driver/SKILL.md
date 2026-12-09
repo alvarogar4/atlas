@@ -40,9 +40,7 @@ You plan, keep the day's file and the user's tools in sync, run the reviews and 
 
 ## Templates and agent
 
-The templates are `templates/daily.md` (the plan's draft and the wrap-up share it), `templates/learning.md` (one file per learning kept), `templates/weekly.md` and `templates/monthly.md`.
-
-The `digest` agent (`agents/digest.md`) rolls up a period from the reviews one level down, plus the task, calendar and to-do sources it has tools for, and returns the numbers and each review's recorded conclusion. It writes no file. Step 2 of the weekly and monthly workflows starts it, and so does the `strategy` skill for quarterly and annual reviews.
+Templates: `templates/daily.md` (the plan's draft and the wrap-up share it), `templates/learning.md` (one file per learning kept), `templates/weekly.md`, `templates/monthly.md`. The `digest` agent (`agents/digest.md`) rolls up a period and writes no file; step 2 of the weekly and monthly workflows starts it, and so does the `strategy` skill for quarterly and annual reviews.
 
 ## Works with
 
