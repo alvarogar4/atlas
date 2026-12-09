@@ -50,12 +50,6 @@ export function event(line: string): Data | null {
   }
 }
 
-// The id a private run's summary is filed under: `<date>-<time>-private-<8 hex digits>`, from its start.
-export function publicId(started?: string | null): string {
-  const stamp = started || now();
-  return `${stamp.slice(0, 10)}-${stamp.slice(11, 19).replaceAll(":", "")}-private-${randomBytes(4).toString("hex")}`;
-}
-
 // What an agent under test inherits: your environment without Atlas keys, git's location variables
 // and telemetry switches, plus the run's config file and the suite's variables.
 export function agentEnv(config: string, extra: Record<string, string> = {}): Record<string, string> {

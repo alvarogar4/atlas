@@ -69,7 +69,6 @@ Feedback routes by the catalog alone: never by the current folder or an installe
 <checkout root>/.compound/.local/             private, Git-ignored by its own one-line .gitignore
   <plugin>/feedback/<machine>/<date>-<title>-<id>.md
   <plugin>/evals/<machine>/<run-id>/           manifest.json, raw/, derived/, report.md
-  <plugin>/results/<run-id>.json               a complete run's summary: numbers and names only
   _repo/feedback/<machine>/                   entries about a whole checkout
 ${XDG_STATE_HOME:-~/.local/state}/atlas/compound/
   repos/<checkout>-<hash>/                    as .compound/.local/, for a one-plugin repository or an unconfigured checkout
@@ -110,7 +109,7 @@ bun --no-env-file --config=/dev/null skills/evals/harness/run.ts \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
 
-A version is a Git ref, a folder, the installed copy or `none`. Each agent runs the version under test in place of its installed copy; the plugin's repository is never changed. Results go to `.compound/.local/`, with a summary of each complete run. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has the flags.
+A version is a Git ref, a folder, the installed copy or `none`. Each agent runs the version under test in place of its installed copy; the plugin's repository is never changed. Results go to `.compound/.local/`. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has the flags.
 
 ## In other agents
 

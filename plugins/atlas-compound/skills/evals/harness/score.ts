@@ -4,13 +4,13 @@
 //     bun --no-env-file --config=/dev/null score.ts --out RESULTS [--cases CASES.json] [--reparse] [--judge]
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { catalog, expandUser, home, privateDir, realpathLoose, repos } from "../../setup/tools/config.ts";
+import { expandUser, home, realpathLoose } from "../../setup/tools/config.ts";
 import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
-import { head, redact } from "../../setup/tools/redact.ts";
+import { head } from "../../setup/tools/redact.ts";
 import {
-  artifact, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, now, parse, publicId, TERMINAL, writeJson,
+  artifact, claudeSettings, clean, type Data, evidence, isObject, judgeEnv, loadJson, now, parse, TERMINAL, writeJson,
   writeJsonl, writeText,
 } from "./agents.ts";
 import { removeJob, start, waitFor, stopJobs } from "./atlas-agents.ts";
@@ -41,8 +41,6 @@ function compare(a: any[], b: any[]): number {
   const i = a.findIndex((x, k) => x !== b[k]);
   return i < 0 ? a.length - b.length : i >= b.length ? 1 : a[i] < b[i] ? -1 : 1;
 }
-
-const real = (path: string): string => (existsSync(path) ? realpathSync(path) : resolve(path));
 
 // The results of the planned trials. A record is parsed again (redacted) from its stream when it is
 // missing or with --reparse.
@@ -515,116 +513,7 @@ function derived(out: string, manifest: Data, spec: Suite, rows: Data[], failed:
   return { trials: trials.length, pairs: compared.length };
 }
 
-export const SUMMARY = "atlas-compound-eval-summary/1";
-const VERSION_KEYS = ["kind", "ref", "id", "plugin_version", "dirty"]; // never a path, nor a commit: the scrub reads a commit as an id
-
-// [case id → the name the summary gives it, suite, run id]. A case keeps its id only when marked
-// `"private": false`, any other is `#<its place in the file>`. The suite and the run id keep their
-// names only when every case is so marked; otherwise they are `private` and the run's public_id.
-function publicNames(manifest: Data, spec: Suite): [Map<string, string>, unknown, string] {
-  const sharedIds = new Set(spec.cases.filter((c: Data) => c.private === false).map((c: Data) => c.id));
-  const caseNames = new Map<string, string>(spec.cases.map((c: Data, i: number) => [c.id, sharedIds.has(c.id) ? c.id : `#${i + 1}`]));
-  if (spec.cases.length && sharedIds.size === spec.cases.length) return [caseNames, manifest.suite ?? null, manifest.run_id];
-  return [caseNames, "private", manifest.public_id || publicId(manifest.started)];
-}
-
-// The run as a repository may keep it: names, pass rates, scores, cost, verdicts and gates. Never a
-// transcript, an answer, a case's text, a path, a commit or the machine tag. Every agent and version
-// the run planned has its totals, also one whose trials all failed.
-export function summary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Data {
-  const module = get(spec.scorer);
-  const [caseNames, suite, runId] = publicNames(manifest, spec);
-  const name = (testCase: string) => caseNames.get(testCase) ?? "#"; // a scored case is always in the file
-  const map = (tree: Data, fn: (value: any, key: string) => unknown): Data => Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, fn(v, k)]));
-  // {name: {agent: {version: metrics[]}}} and {agent: {version: metrics[]}}, then the numbers of each list.
-  const byCase: Data = {};
-  const byVersion: Data = {};
-  for (const r of rows) (((byCase[name(r.case)] ??= {})[r.agent] ??= {})[r.version] ??= []).push(r.metrics);
-  for (const [agent, version] of [...rows, ...failed].map((r) => [r.agent, r.version]).concat(planned(manifest))) (byVersion[agent] ??= {})[version] ??= [];
-  for (const r of rows) byVersion[r.agent][r.version].push(r.metrics);
-  const round = (x: number) => Number(x.toFixed(4));
-  const counted = (group: Data[]) => {
-    const passed = group.filter((m) => Boolean(m.passed)).length;
-    return { trials: group.length, passed, pass_rate: group.length ? round(passed / group.length) : null };
-  };
-  const cases = map(byCase, (agents) => map(agents, (versions) => map(versions, (group: Data[]) => ({
-    ...counted(group), scores: Object.fromEntries(module.COLUMNS.map(([title, fn]) => [title, fn(group)])),
-  }))));
-  const totals = map(byVersion, (versions, agent) => map(versions, (group: Data[], version) => {
-    const costs = group.map((m) => m.cost_usd).filter((c) => typeof c === "number");
-    return {
-      ...counted(group), errors: failed.filter((r) => r.agent === agent && r.version === version).length, cost_usd: costs.length ? round(sum(costs)) : null,
-      input_tokens: sum(group.map((m) => m.usage?.input_tokens ?? 0)), output_tokens: sum(group.map((m) => m.usage?.output_tokens ?? 0)),
-    };
-  }));
-  const versions = Object.fromEntries(versionNames(manifest).map((n) => {
-    const v: Data = manifest.versions[n];
-    return [n, Object.fromEntries(VERSION_KEYS.filter((k) => v[k] !== null && v[k] !== undefined).map((k) => [k, v[k]]))];
-  }));
-  return {
-    format: SUMMARY, run_id: runId, date: manifest.started ?? null, plugin: manifest.plugin, suite, harness: manifest.harness ?? null,
-    status: manifest.status ?? null, complete: manifest.complete ?? null, reps: manifest.reps ?? null,
-    baseline: manifest.baseline, primary: manifest.primary, versions,
-    agents: Object.fromEntries(Object.entries(manifest.agents as Data).map(([n, a]) => [n, { cli: a.cli ?? null, model: a.model ?? null }])),
-    cases, totals,
-    verdicts: comparisons.map((c) => ({
-      agent: c.agent, baseline: c.baseline, version: c.version, label: c.label, wins: c.wins, losses: c.losses, ties: c.ties, p: c.p,
-      flips: c.flips.map(name), gates: Object.fromEntries(c.gates.map(([n, ok]: Gate) => [n, ok])),
-    })),
-    gates: Object.fromEntries([...checks].map(([v, found]) => [v, Object.fromEntries(found.map(([n, ok]) => [n, ok]))])),
-  };
-}
-
-// The checkout the summary goes to: the one the run measured, when the config names it, or why
-// there is none when its catalog does not list the plugin. Null for any other run.
-function summarySource(manifest: Data): { checkout: string } | string | null {
-  const checkout = String(manifest.checkout ?? "");
-  if (!checkout || !repos().some((r) => real(r) === real(checkout))) return null;
-  return catalog(checkout).has(manifest.plugin) ? { checkout } : "not written: the main checkout does not list the plugin";
-}
-
-type Hit = { rule: string; why: string; where: string };
-
-const hits = (found: Hit[]) => found.map((h) => `${h.rule} (${h.why}) at ${h.where}`).join("; ");
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-// Write the summary to the checkout's private folder, <checkout>/.compound/.local/<plugin>/results/<run-id>.json
-// (privateDir: git ignores it), after the feedback scrub and the redaction rules pass every string and
-// the file name; a hit, or a check that cannot run, writes nothing. Returns [the report's line, the manifest's value], or null.
-// Nothing here stops the report: a failure is a NOT WRITTEN line that quotes no blocked text.
-async function writeSummary(manifest: Data, spec: Suite, rows: Data[], failed: Data[], comparisons: Data[], checks: Map<string, Gate[]>): Promise<[string, string] | null> {
-  const both = (note: string): [string, string] => [note, note];
-  try {
-    const source = summarySource(manifest);
-    if (!source) return null;
-    if (typeof source === "string") return both(source);
-    if (!manifest.complete) return both("not written: the run is not complete");
-    const { checkout } = source;
-    const data = summary(manifest, spec, rows, failed, comparisons, checks);
-    const { scrub } = await import("../../feedback/tools/feedback.ts");
-    // The scrub reads the exact text that is written, and every string of it once more as it decodes
-    // (no `\n` or `\"` escape splits a word); the file name too.
-    const values: string[] = [];
-    const text = JSON.stringify(data, (key, value) => {
-      values.push(key, ...(typeof value === "string" ? [value] : []));
-      return value;
-    }, 2) + "\n";
-    const file = `${data.run_id}.json`;
-    const found = scrub([[null, text], ["a value", values.join("\n")], ["the file name", file]]);
-    const blocked: Hit[] = [...found.blocked];
-    for (const [where, value] of [...values.map((v) => ["a value", v]), ["the file name", file]]) {
-      if (redact(value, false) !== value) blocked.push({ rule: "secret", why: "a credential the redaction rules find", where });
-    }
-    if (blocked.length) return both("NOT WRITTEN: the feedback scrub blocks it: " + hits(blocked));
-    const target = join(privateDir(checkout, manifest.plugin, ["results"]), file);
-    writeFileSync(target, text);
-    const place = relative(real(checkout), real(target));
-    const note = `${place.startsWith("..") ? target : `${place} in the checkout`} (no transcript, case text or path; it stays on this machine)`;
-    return [note + (found.review.length ? "; check these first: " + hits(found.review) : ""), target];
-  } catch (error) { // a scrub list that cannot be read, a full disk: the report and the manifest come first
-    return both(`NOT WRITTEN: ${message(error)}`);
-  }
-}
 
 export type FinishOptions = Partial<Record<"cases" | "workspace" | "baseline" | "primary" | "extraReport", string | null>>
   & Partial<Record<"reparse" | "judge" | "final", boolean>>;
@@ -699,7 +588,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   const counts: Record<string, number> = {}; // from the results that stand, never from what the run once recorded
   for (const m of stand) counts[m.status] = (counts[m.status] ?? 0) + 1;
   const fields: Data = {
-    scored: now(), public_id: manifest.public_id || publicId(manifest.started), baseline: manifest.baseline, primary: manifest.primary,
+    scored: now(), baseline: manifest.baseline, primary: manifest.primary,
     status, complete: done, counts, derived_rows: written,
     ended: manifest.ended || (status !== "running" ? now() : null),
     verdicts: comparisons.filter((c) => c.agent === manifest.primary).map((c) => ({
@@ -708,11 +597,6 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
     })),
     gates: Object.fromEntries([...checks].map(([v, found]) => [v, found.map(([gate, passed, detail]) => ({ gate, passed, detail }))])),
   };
-  const kept = await writeSummary({ ...manifest, ...fields }, spec, rows, failed, comparisons, checks);
-  if (kept) {
-    lines.push(`Summary: ${kept[0]}`, "");
-    fields.summary = kept[1];
-  }
   lines.push(...closing(manifest, comparisons, checks));
   const markdown = lines.join("\n");
   writeText(join(out, "report.md"), markdown);

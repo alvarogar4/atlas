@@ -117,7 +117,6 @@ The default results folder:
 | Key | Meaning |
 | --- | --- |
 | `run_id`, `machine`, `plugin`, `suite`, `scorer`, `harness` | What this run is |
-| `public_id` | The id the summary of a private or mixed run is filed under |
 | `status` | `running`, `complete`, `interrupted` or `failed` |
 | `complete` | `true` only when every planned trial has a result, the end-of-run check was recorded and scoring ran |
 | `started`, `ended` | UTC |
@@ -127,19 +126,12 @@ The default results folder:
 | `cases_sha256`, `cases_sha256_end`, `versions_changed` | The end-of-run check: the cases file at start and end, and the versions whose copy changed. A run that never reached it is not complete |
 | `smoke`, `disabled`, `user_skill_copies` | The smoke results, the plugin ids switched off, and the user-scope folders holding a copy of one of the plugin's skills |
 | `baseline`, `primary`, `verdicts`, `gates` | The decision, as in the report |
-| `checkout` | The checkout the run measured, where its results and summary go. A later start that measures another is refused. A run without it writes no summary |
+| `checkout` | The checkout the run measured, where its results go. A later start that measures another is refused |
 | `derived_rows` | The rows scoring wrote to `trials` and `pairs` |
-| `summary` | The path of the run's summary, or why there is none |
 
 A trial's status: `ok`; `error` (the CLI failed, or the reason is `session`, `isolation`, `changed` when the version's copy lost its hash during the trial, or `evidence` when an `ok` trial's record or file listing is gone); `timeout`; `quota` (the provider refused for balance or rate); `skipped` (its smoke check failed). All but `ok` are infra failures: counted, shown, and left out of the pairs.
 
 Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `agent`, `model` (the one that answered), `version`, `case`, `kind`, `split`, `rep`, `status`, `secs`, `passed`, then the scorer's metrics, cost and tokens as flat columns.
-
-### The run summary
-
-When a run of a configured plugin is complete, scoring also writes a summary to `<plugin>/results/<run-id>.json` in the private folder of the checkout the run measured (`checkout` in the manifest, while the config names it and it lists the plugin; otherwise the report says why there is none). That folder is `<checkout>/.compound/.local/`, or `<state folder>/repos/<checkout>-<hash>/` for a repository whose root is the plugin: the summary stays on your machine, out of every commit. It holds the run id, the start date, the plugin, the suite, the versions (name, kind, and the ref, installed id or plugin version), the agents with CLI version and model, the pass rates and scorer's scores per case, agent and version, the totals with errors, tokens and cost, the verdicts and the gates. A case keeps its id only when the cases file marks it `"private": false`, otherwise it is named by its place, `#1`, `#2`. The suite keeps its name only when every case is so marked, otherwise it is `private` and the file is named by the run's `public_id` (`<date>-<time>-private-<8 random hex digits>`). It never holds a transcript, an answer, a case's text or prompt, a path, a commit or the machine tag.
-
-Before it is written, the text goes through `feedback.ts scrub`, as written and with every string decoded. A blocked hit, or a scrub that cannot run (an unreadable `ATLAS_COMPOUND_SCRUB` list), writes nothing. The report's `Summary:` line says what happened, by rule and place, and lists the items to check when the scrub only flags some. A version's copy and the `path:` uncommitted-changes check leave `.compound/evals/results/` out: `claude plugin eval` writes its results there.
 
 ## Resume and recovery
 

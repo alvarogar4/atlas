@@ -50,7 +50,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `regression` | `true`: if the case passed on the baseline and fails on the new version, the verdict is Worse |
 | `as_of` | This case's gold date |
 | `facts` | What the blind judges need to tell two answers apart |
-| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`) and keeps its id in the run summary. A run with any case not marked `false` must name its agents with `--agents` |
+| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`). A run with any case not marked `false` must name its agents with `--agents` |
 
 Patterns are JavaScript regular expressions, case ignored. Escape a backslash twice in JSON: `"v2\\.1\\.4"`.
 

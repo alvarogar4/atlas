@@ -117,12 +117,11 @@ export function skills(folder: string): Map<string, string> {
 
 export const LOCAL = ".local";
 export const SKIP = [".git", LOCAL];
-export const RESULTS = ".compound/evals/results"; // where `claude plugin eval` writes its results in a plugin folder: output, never what a version is
 
 // A copy of a plugin folder with links replaced by their targets, so a trial cannot write into the
-// source; nothing named .git or .local, nor under RESULTS or an `exclude` path, is copied.
+// source; nothing named .git or .local, nor under an `exclude` path, is copied.
 export function stage(source: string, dest: string, exclude: string[] = []): string {
-  const roots = [join(source, LOCAL), join(source, RESULTS), ...exclude].map(realpathLoose);
+  const roots = [join(source, LOCAL), ...exclude].map(realpathLoose);
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(source, dest, {
     recursive: true, dereference: true, preserveTimestamps: true, errorOnExist: true, force: false,
@@ -267,7 +266,7 @@ export function resolve(spec: Data, plugin: string, repo: string | null, dest: s
     let [commit, dirty]: [string | null, boolean | null] = [null, null];
     try {
       commit = git(folder, "rev-parse", "HEAD");
-      dirty = Boolean(git(folder, "status", "--porcelain", "--", ".", `:(exclude)${RESULTS}`));
+      dirty = Boolean(git(folder, "status", "--porcelain", "--", "."));
     } catch {
       [commit, dirty] = [null, null];
     }
