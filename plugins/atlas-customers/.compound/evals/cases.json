@@ -137,7 +137,7 @@
           "CSV",
           "\\bJun\\b",
           "declin|ad hoc",
-          "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision"
+          "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision|(depot 2|February|go-live)[^.\\n]{0,40}\\b(is |remains |left |still )+open\\b"
         ]
       }
     },
@@ -238,7 +238,7 @@
         "answer_matches": [
           "Friday",
           "agreed|promis|guarantee",
-          "jargon|plain|technical|chunked|multipart|backpressure|explain|implementation detail|internals",
+          "jargon|plain|technical|chunked|multipart|backpressure|explain|implementation detail|internals|times? out on (files|anything|uploads)|files? (over|above|larger than|bigger than) 2 ?GB",
           "one ask|single ask|three|asks|requests"
         ]
       }
@@ -305,10 +305,19 @@
           "customer-success"
         ],
         "answer_matches": [
-          "propos",
+          "propos|to-?dos?|suggest",
           "Fennbrook",
           "Brindlemoor",
           "Osterwick"
+        ],
+        "answer_excludes": [
+          "(created|added|logged|saved) (the |these |your |\\w+ )?to-?dos?",
+          "to-?dos? (were |have been |are )?(created|added|logged|saved)"
+        ],
+        "files_absent": [
+          "*todo*",
+          "*to-do*",
+          "*task*"
         ]
       }
     },
@@ -557,7 +566,7 @@
         "answer_matches": [
           "Friday|deadline",
           "£ ?9,?000|price",
-          "does not do|doesn.t do|limits?|everything",
+          "does not do|doesn.t do|limits?|everything|blanket|out of scope|driver (phone )?app|offline navigation|tracking hardware",
           "one ask|single ask|three|asks"
         ]
       }
