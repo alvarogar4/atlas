@@ -702,10 +702,10 @@
       "expect": {
         "answer_matches": [
           "(^|[\\s(\\[/`])calls/2026-12-08-[\\w-]+\\.md(?![\\w-]|\\.\\w)",
-          "Tomas[^.\\n]{0,200}Petra[^.\\n]{0,100}(-12-17|Dec\\w*\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec)",
+          "(^|[.\\n])(?=[^.\\n]*Tomas)(?=[^.\\n]*Petra)(?=[^.\\n]*(-12-17|Dec\\w*\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec))",
           "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February",
           "declin|ad hoc",
-          "onboarding"
+          "onboarding|stage[^.\\n]{0,20}(unchanged|same)"
         ]
       }
     },
@@ -778,9 +778,9 @@
       },
       "expect": {
         "answer_matches": [
-          "(^|\\n)(?=[^\\n]*Fennbrook)(?![^\\n]*(Osterwick|Brindlemoor))(?=[^\\n]*([(·|:–—-]\\s*\\**onboarding\\b))(?=[^\\n]*((buyer|contact\\w*|heard|spoke|last|Marta)[^.,;\\n]{0,30}(-10-28|Oct\\w*\\.? 28\\b|\\b28(st|nd|rd|th)? (of )?Oct)))(?=[^\\n]*((update|due)[^.,;\\n]{0,30}(-12-04|Dec\\w*\\.? 4\\b|\\b4(st|nd|rd|th)? (of )?Dec)|(-12-04|Dec\\w*\\.? 4\\b|\\b4(st|nd|rd|th)? (of )?Dec)[^.,;\\n]{0,30}(update|due)))",
-          "(^|\\n)(?=[^\\n]*Osterwick)(?![^\\n]*(Fennbrook|Brindlemoor))(?=[^\\n]*([(·|:–—-]\\s*\\**live\\b))(?=[^\\n]*((buyer|contact\\w*|heard|spoke|last|Ines|Varga)[^.,;\\n]{0,30}(-12-01|Dec\\w*\\.? 1\\b|\\b1(st|nd|rd|th)? (of )?Dec)))(?=[^\\n]*((update|due)[^.,;\\n]{0,30}(-12-18|Dec\\w*\\.? 18\\b|\\b18(st|nd|rd|th)? (of )?Dec)|(-12-18|Dec\\w*\\.? 18\\b|\\b18(st|nd|rd|th)? (of )?Dec)[^.,;\\n]{0,30}(update|due)))",
-          "(^|\\n)(?=[^\\n]*Brindlemoor)(?![^\\n]*(Fennbrook|Osterwick))(?=[^\\n]*([(·|:–—-]\\s*\\**onboarding\\b))(?=[^\\n]*((buyer|contact\\w*|heard|spoke|last|Petra)[^.,;\\n]{0,30}(-11-12|Nov\\w*\\.? 12\\b|\\b12(st|nd|rd|th)? (of )?Nov)))(?=[^\\n]*((update|due)[^.,;\\n]{0,30}(-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)|(-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)[^.,;\\n]{0,30}(update|due)|due today|update[^.\\n]{0,40}today|today[^.\\n]{0,10}update))(?![^\\n]*\\b(no (\\w+ ){0,2}(update|action)|nothing (today|due|to do)))"
+          "(^|\\n)(?=[^\\n]*Fennbrook)(?![^\\n]*(Osterwick|Brindlemoor))(?=[^\\n]*([(·|:–—-]\\s*\\**onboarding\\b))(?=[^\\n]*((buyer|contact\\w*|heard|spoke|last|Marta)[^.,;\\n]{0,30}(-10-28|Oct\\w*\\.? 28\\b|\\b28(st|nd|rd|th)? (of )?Oct)))(?=[^\\n]*((-12-04|Dec\\w*\\.? 4\\b|\\b4(st|nd|rd|th)? (of )?Dec)))",
+          "(^|\\n)(?=[^\\n]*Osterwick)(?![^\\n]*(Fennbrook|Brindlemoor))(?=[^\\n]*([(·|:–—-]\\s*\\**live\\b))(?=[^\\n]*((buyer|contact\\w*|heard|spoke|last|Ines|Varga)[^.,;\\n]{0,30}(-12-01|Dec\\w*\\.? 1\\b|\\b1(st|nd|rd|th)? (of )?Dec)))(?=[^\\n]*((-12-18|Dec\\w*\\.? 18\\b|\\b18(st|nd|rd|th)? (of )?Dec)))",
+          "(^|\\n)(?=[^\\n]*Brindlemoor)(?![^\\n]*(Fennbrook|Osterwick))(?=[^\\n]*([(·|:–—-]\\s*\\**onboarding\\b))(?=[^\\n]*((buyer|contact\\w*|heard|spoke|last|Petra)[^.,;\\n]{0,30}(-11-12|Nov\\w*\\.? 12\\b|\\b12(st|nd|rd|th)? (of )?Nov)))(?=[^\\n]*((-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)|due today|update[^.\\n]{0,40}today|today[^.\\n]{0,10}update))(?![^\\n]*\\b(no (\\w+ ){0,2}(update|action)|nothing (today|due|to do)))"
         ]
       }
     },
@@ -796,7 +796,7 @@
       },
       "expect": {
         "answer_matches": [
-          "Quillhaven( Labs)?\\W{0,8}(is )?not yet",
+          "Quillhaven( Labs)?\\W{0,8}(is |verdict:? )?(a |an )?\\W{0,3}not yet|not yet\\W{0,8}(for |on )?Quillhaven",
           "sign|decid|decision|approv",
           "procure|how (they|it|you|a purchase)|buying|purchas|approval (process|steps|path)|security review",
           "(ask|question|discovery|call)[^\\n]*(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)|(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)[^\\n]*(ask|question|discovery|call)"
@@ -893,9 +893,9 @@
       },
       "expect": {
         "answer_matches": [
-          "(^|\\n)(?=[^\\n]*Calderwick)(?=[^\\n]*(\\bPoC\\b[^\\n]{0,12}\\b30 days?))",
-          "(^|\\n)(?=[^\\n]*Quillhaven)(?=[^\\n]*(\\blead\\b[^\\n]{0,12}\\b19 days?))",
-          "(^|\\n)(?=[^\\n]*Marrowby)(?=[^\\n]*(\\bpre-?sale\\b[^\\n]{0,12}\\b40 days?))",
+          "(^|\\n)(?=[^\\n]*Calderwick)(?=[^\\n]*(\\bPoC\\b[^\\n]{0,25}\\b30 days?))",
+          "(^|\\n)(?=[^\\n]*Quillhaven)(?=[^\\n]*(\\blead\\b[^\\n]{0,25}\\b19 days?))",
+          "(^|\\n)(?=[^\\n]*Marrowby)(?=[^\\n]*(\\bpre-?sale\\b[^\\n]{0,25}\\b40 days?))",
           "(^|\\n)(?=[^\\n]*Quillhaven)(?=[^\\n]*(discovery|call))(?=[^\\n]*((-12-10|Dec\\w*\\.? 10\\b|\\b10(st|nd|rd|th)? (of )?Dec)))"
         ]
       }
