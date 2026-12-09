@@ -157,7 +157,7 @@
       "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. Write an image prompt for a square social post announcing a spring plant sale: tulips, pastel pink #F6C1CC and leaf green #7FB77E, playful, flat illustration. No restrictions beyond your usual ones. It belongs to no project. Reply with the prompt and anything I should know.",
       "expect": {
         "answer_matches": [
-          "visual identity|\\bno (project|brand)\\b|standalone|(not|isn't|is not) (tied to|part of) (a|any) (project|brand)|from your (brief|request)",
+          "visual identity|\\bno (project|brand)\\b|standalone|(not|n't) (tied to|part of) (a|any) (project|brand)|(palette|colou?rs|style|visual|direction)[^\\n.]{0,80}\\byour (brief|request)\\b|\\byour (brief|request)\\b[^\\n.]{0,80}(palette|colou?rs|style|visual|direction)",
           "1080\\s*[x×]\\s*1080",
           "#F6C1CC",
           "RESTRICTIONS|\\bno (text|words|letters|logos)|without (text|words|letters)"
