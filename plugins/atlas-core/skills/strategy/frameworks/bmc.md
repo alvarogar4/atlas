@@ -1,6 +1,6 @@
 # Business Model Canvas
 
-Best for: Understanding/designing business models
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -92,10 +92,3 @@ What are the major costs in this model?
 +-------------------------------------------------------+--------------------------------------+
 ```
 ```
-
-## When to use
-
-- Business model innovation
-- Pivots and strategic shifts
-- New venture planning
-- Communicating business model to stakeholders

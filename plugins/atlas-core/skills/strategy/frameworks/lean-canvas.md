@@ -1,6 +1,6 @@
 # Lean Canvas
 
-Best for: Startups, new ventures, early-stage validation
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -79,10 +79,3 @@ iteration: {version number}
 1. {Experiment to validate assumption 1}
 2. {Experiment}
 ```
-
-## When to use
-
-- Early-stage startups
-- MVP planning
-- Rapid validation
-- Pivot evaluation

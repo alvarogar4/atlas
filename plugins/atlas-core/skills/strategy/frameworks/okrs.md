@@ -1,6 +1,6 @@
 # OKR framework (Objectives and key results)
 
-Best for: Goal setting, alignment, measuring progress
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -86,10 +86,3 @@ status: {draft|active|complete}
 
 **Target average**: 0.6-0.7 across all OKRs
 ```
-
-## When to use
-
-- Quarterly planning
-- Team alignment
-- Performance tracking
-- Strategic focus

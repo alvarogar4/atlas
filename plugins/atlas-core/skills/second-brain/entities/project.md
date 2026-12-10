@@ -1,51 +1,15 @@
 # Entity: Project
-## Purpose
 
-Projects are isolated silos for different businesses or clients. Each project contains its own context, strategy, competitors, brand, and content. All projects live inside the brain under `projects/`. Projects that need their own git history can have a separate repo inside their folder (gitignored from the main brain repo).
+How to create, list, link and show a project. A project is a silo for one business or client, with its own context, strategy, competitors, brand and content. It lives at `{BRAIN_PATH}/projects/{name}/`, or in a folder outside the brain mapped by an `ATLAS_PATH_<NAME>` key; a project that needs its own git history can be a separate repository inside its folder (`reference/folder-structure.md` → Git isolation). Names are kebab-case: lowercase letters, numbers and hyphens.
 
-## Storage
+## Create
 
-- **Path**: `{BRAIN_PATH}/projects/{name}/`, one directory per project
-- **Type**: Collection (multiple per brain)
-- **Name rule**: kebab-case (lowercase, hyphens, numbers only)
+Run **Brain** from SKILL.md first.
 
-## Template
-
-Use the Project README template from `templates/readme.md` when creating.
-
-## Management
-
-- **Create**: Validate name is kebab-case. Check project doesn't already exist, neither as a folder in `{BRAIN_PATH}/projects/` nor as an `ATLAS_PATH_<NAME>` key. Create directory and README.md using template.
-- **List**: List all projects: the folders in `{BRAIN_PATH}/projects/` and the projects of the `ATLAS_PATH_<NAME>` keys. Show content stats.
-- **Link a folder**: when the user works on a project from a folder whose path does not contain the project's name, offer to add one line to the config file: `ATLAS_PATH_<NAME>=<absolute path>`, with `<NAME>` the project name in upper case and `-` written as `_`. Append it as a new line, in the form `workflows/setup.md` → Config keys sets, and leave any line that maps another folder to the same project. Write it only on a yes.
-- **Info**: Show project overview, context summary, content stats, and recent activity.
-
-## Create flow
-
-### Setup
-
-Run **Brain** from SKILL.md.
-
-### Process
-
-1. Check project doesn't already exist:
-
-   ```bash
-   # If {BRAIN_PATH}/projects/{name} exists → error
-   ```
-
-   Then list the `ATLAS_PATH_<NAME>` keys as the **Project** section of SKILL.md shows. If one of them names this project, it already exists outside the brain: stop here and run none of steps 2 to 5. Create nothing, tell the user its folder, and use that folder as the project's root (when its lines name different folders, ask which one is the root).
-
-2. Create minimal structure:
-
-   ```bash
-   mkdir -p {BRAIN_PATH}/projects/{name}
-   ```
-
-3. Generate README.md using template from `templates/readme.md`.
-
-4. Generate `dashboard.base` using the Default project dashboard template from `reference/obsidian-bases.md`. This provides an Obsidian Bases view with Recent Activity, Content Pipeline, and Strategy & Competitors tabs.
-
+1. Check that the name is kebab-case and that the project does not exist: `{BRAIN_PATH}/projects/{name}` must not exist (if it does, stop and say so). Then list the `ATLAS_PATH_<NAME>` keys as **Project** in SKILL.md shows. If one names this project, it already exists outside the brain: stop here and run none of steps 2 to 5. Create nothing, tell the user its folder, and use it as the project's root (when its lines name different folders, ask which one is the root).
+2. `mkdir -p {BRAIN_PATH}/projects/{name}`.
+3. Write `README.md` from `templates/readme.md`.
+4. Write `dashboard.base` from the default project dashboard in `reference/obsidian-bases.md` (Recent Activity, Content Pipeline, and Strategy & Competitors views).
 5. Output:
 
 ```
@@ -72,19 +36,13 @@ Next steps (recommended order):
 Want to start defining the project context?
 ```
 
-## List flow
+## List
 
-### Setup
+Run **Brain** from SKILL.md first.
 
-Run **Brain** from SKILL.md.
-
-### Process
-
-1. List all directories in `{BRAIN_PATH}/projects/`, then the `ATLAS_PATH_<NAME>` keys as the **Project** section of SKILL.md shows. A key whose project has no folder in the brain adds that project, with its folder; a key whose project has one adds nothing
-2. For each project, count content topics and drafts by channel
-3. Display the list
-
-### Output
+1. List the folders in `{BRAIN_PATH}/projects/`, then the `ATLAS_PATH_<NAME>` keys as **Project** in SKILL.md shows. A key whose project has no folder in the brain adds that project, with its folder; a key whose project has one adds nothing.
+2. For each project, count content topics and drafts by channel.
+3. Output:
 
 ```
 Projects:
@@ -101,25 +59,17 @@ Projects:
 Name a project in your request to work on it.
 ```
 
-## Info flow
+## Link a folder
 
-### Setup
+When the user works on a project from a folder whose path does not contain the project's name, offer to add one line to the config file: `ATLAS_PATH_<NAME>=<absolute path>`, with `<NAME>` the project name in upper case and `-` written as `_`. Append it as a new line in the form `workflows/setup.md` → Config keys sets, and leave any line that maps another folder to the same project. Write it only on a yes.
 
-Run **Brain** and **Project** from SKILL.md.
+## Info
 
-### Arguments
+Run **Brain** and **Project** from SKILL.md first. The project is the one the user names, or the one the task resolves to; ask when there is none.
 
-`[name]` is optional. Uses the project the task resolves to (Project section); asks when there is none.
-
-### Process
-
-1. Determine project (the argument, or the one the task resolves to)
-2. Read README.md
-3. Read context.md if exists
-4. Count content (topics, drafts by channel, audiences, competitors)
-5. Show recent activity (last 5 modified files)
-
-### Output
+1. Read `README.md`, and `context.md` if it exists.
+2. Count the content (topics, drafts by channel, audiences, competitors) and list the last 5 modified files.
+3. Output:
 
 ```
 # Project: {name}
@@ -141,9 +91,6 @@ Run **Brain** and **Project** from SKILL.md.
 - [timestamp] Updated strategy
 ```
 
-## Integration
+## After creating
 
-- **Foundations**: After creating a project, foundations define it. Its context is defined here (`foundations/context.md`), its strategy in the `strategy` skill (`../strategy/foundations/strategy.md`)
-- **Brand voice and visual identity**: defined with the `atlas-marketing:brand` skill, when it is installed
-- **Entities**: Themes, competitors, audiences, and calendars are scoped to the task's project
-- **Content workflows**: All content operations target the `marketing/content/` directory of the task's project
+Its context is defined with `foundations/context.md`, its strategy with the `strategy` skill (`../strategy/foundations/strategy.md`), its brand voice and visual identity with `atlas-marketing:brand` when it is installed. Themes, competitors, audiences, calendars and content (`marketing/content/`) belong to the task's project.

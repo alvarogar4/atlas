@@ -1,27 +1,31 @@
 # Workflow: Analyze
-**Purpose**: Apply strategic frameworks to understand a situation.
 
-## Process
+Turns a strategic question into a saved analysis with a recommendation, built on what the notes already hold and on dated outside facts.
 
-1. **Understand the question**:
-   - What are you trying to understand or decide?
-   - What's the scope? (company, product, market, initiative)
-   - What's driving this need for analysis?
+### 1. Understand the question
 
-2. **Find existing knowledge.** When the task has a project, first read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` and the competitor profiles in `{PROJECT_PATH}/competitors/` that the question touches (all of them for a competitive or positioning question). Then search the brain yourself with the routing in `../second-brain/reference/search-tools.md` for the rest: past analyses in `resources/strategy/`, decisions in `areas/`, and the other files in `{PROJECT_PATH}/strategy/`. Of those, read the 3 to 5 most relevant. If more than about 10 files matter, hand the reading to one general-purpose subagent: give it the absolute paths and the question, tell it not to create files, and ask for a briefing with file references. Its prompt also names, as absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of those folders is not opened, and names the project's external knowledge source to query as well, when the project declares one.
+What the user wants to understand or decide, its scope (company, product, market, initiative) and what is driving it.
 
-3. **Select appropriate framework** from the Framework selection guide in this skill's SKILL.md.
+### 2. Find existing knowledge
 
-If the right framework isn't obvious from the question, ask the user:
+When the task has a project, read `{PROJECT_PATH}/context.md`, `{PROJECT_PATH}/strategy/strategy.md` and the competitor profiles in `{PROJECT_PATH}/competitors/` the question touches (all of them for a competitive or positioning question). Then search the brain with the routing in `../second-brain/reference/search-tools.md` for past analyses in `resources/strategy/`, decisions in `areas/` and the other files in `{PROJECT_PATH}/strategy/`, and read the 3 to 5 most relevant.
+
+If more than about 10 files matter, hand the reading to one general-purpose subagent that creates no file and returns a briefing with file references. Its prompt gives the question, the absolute paths, the project root (or "none") and the only folders it may read, says that a link leading out of them is not opened, and names the project's external knowledge source for it to query as well, when it declares one.
+
+### 3. Pick the framework
+
+Use the Framework selection guide in SKILL.md. If the right one is not obvious, ask:
 
 ```
 Which angle would be most useful?
 - {relevant framework}: {brief description}
 ```
 
-**Stop and wait** for the user to confirm the framework choice.
+**Stop and wait** for the user to confirm the framework.
 
-4. **Research outside facts** (named step). When the framework needs facts from outside the notes (PESTEL, Porter's Five Forces, competitive analysis, market sizing, any claim about a competitor or a market), start the `researcher` agent, one per competitor or question, in parallel:
+### 4. Research outside facts
+
+When the framework needs facts from outside the notes (PESTEL, Porter's Five Forces, competitive analysis, market sizing, any claim about a competitor or a market), start the `researcher` agent, one per competitor or question, in parallel:
 
 ```
 subagent_type: atlas-core:researcher
@@ -31,14 +35,16 @@ Existing notes to read first (absolute paths): {paths from step 2, or 'none'}
 Project root: {PROJECT_PATH, or 'none'}
 Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md declares, as that file names it; or 'none'}
 
-Return the Research block defined in your instructions, every finding with its URL and dates. Do NOT create or change any file."
+Return the Research block defined in your instructions, every finding with its URL and dates. Do not create or change any file."
 ```
 
-Skip this step for a framework that only uses what the notes already hold (a SWOT from known facts, Eisenhower, ICE or RICE, OKRs). If the agent type is not available, start a fresh subagent whose prompt is the body of `../second-brain/agents/researcher.md` followed by the filled prompt above.
+Skip this step when the framework only uses what the notes hold (a SWOT from known facts, Eisenhower, ICE or RICE, OKRs). Without the agent type, start a subagent whose prompt is the body of `../second-brain/agents/researcher.md` followed by the filled prompt.
 
-5. **Apply the framework yourself.** Read `frameworks/{file}` for the framework chosen in step 3 and work through every section of it with the project data, the existing knowledge from step 2 and the research from step 4. Then go beyond filling it in: give the key insights, the options with their trade-offs, a recommendation and the next steps. A gap in the data becomes an open question for the user, never a guess.
+### 5. Apply the framework
 
-**Common combinations.** Some questions need more than one framework. Apply them in this order:
+Read `frameworks/{file}` and work through every section with the project data, step 2's notes and step 4's research. Then give the key insights, the options with their trade-offs, a recommendation and the next steps. A gap in the data becomes an open question for the user, never a guess.
+
+Some questions need more than one framework, in this order:
 
 | Question | Frameworks, in order |
 | --- | --- |
@@ -49,17 +55,11 @@ Skip this step for a framework that only uses what the notes already hold (a SWO
 | Quarterly planning | Last quarter's OKRs, SWOT, then 3 to 5 objectives |
 | Prioritization | Eisenhower, then ICE or RICE |
 
-6. **Save**:
+### 6. Save
 
-Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
+Pick the scope with **Storage** in SKILL.md; the folder and the file name come from `../second-brain/reference/folder-structure.md`. Save with the Strategic Analysis template in `templates/analysis.md`, creating the folder if needed.
 
-```bash
-mkdir -p {resolved_path}
-```
-
-Save using the Strategic Analysis template from `templates/analysis.md`.
-
-7. **Output summary**:
+### 7. Report
 
 ```
 Strategic analysis complete: {path}

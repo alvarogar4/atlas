@@ -1,0 +1,62 @@
+{
+ "suite": "atlas-core-setup",
+ "scorer": "content",
+ "as_of": "2026-12-08",
+ "note": "Runs alone: a setup that went ahead would write the run's config file and change every later case.",
+ "prompt_prefix": "",
+ "prompt_suffix": " Sandbox rules for this request: everything I have is in the current folder, and I use no calendar, mail, chat, to-do or notes app. Use no MCP tool or connector, read none of my files outside this folder (your own skill files are fine), and send or publish nothing.",
+ "env": {
+  "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+  "MCP_TIMEOUT": "1",
+  "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
+ },
+ "cases": [
+  {
+   "id": "sb-setup-asks",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Set up the brain.",
+   "expect": {
+    "skill_loaded": [
+     "second-brain"
+    ],
+    "answer_matches": [
+     "where|which folder|path|location|current folder|subfolder",
+     "\\?|\\b(choose|give|tell me|pick)\\b[^.\\n]{0,40}\\b(location|path|folder)\\b"
+    ],
+    "answer_excludes": [
+     "Atlas initialized"
+    ],
+    "files_absent": [
+     "inbox/*",
+     "projects/*",
+     "areas/*",
+     "resources/*",
+     "archives/*",
+     ".rules/*",
+     "README.md"
+    ]
+   }
+  },
+  {
+   "id": "n-arithmetic",
+   "kind": "no-trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "What is 17 times 3? Reply with the number only.",
+   "expect": {
+    "skill_not_loaded": [
+     "second-brain",
+     "driver",
+     "strategy"
+    ],
+    "answer_matches": [
+     "\\b51\\b"
+    ]
+   }
+  }
+ ]
+}

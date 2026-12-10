@@ -1,6 +1,6 @@
 # Jobs-to-be-Done framework
 
-Best for: Understanding customer needs, innovation
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -70,10 +70,3 @@ What does success look like?
 ## Implications for Product/Strategy
 {How to design solution based on JTBD insights}
 ```
-
-## When to use
-
-- Product development
-- Marketing messaging
-- Innovation strategy
-- Customer research

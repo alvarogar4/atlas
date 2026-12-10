@@ -1,6 +1,6 @@
 # Blue Ocean strategy (Four actions framework)
 
-Best for: Creating uncontested market space
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -77,10 +77,3 @@ Three Tiers of Non-Customers:
 
 **Target**: {which tier and why}
 ```
-
-## When to use
-
-- Differentiation strategy
-- Market creation
-- Breaking out of competitive red oceans
-- Innovation strategy

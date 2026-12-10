@@ -1,6 +1,6 @@
 # Competitive analysis framework
 
-Best for: Understanding competitors, market positioning
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -88,10 +88,3 @@ Low Price ------------------------------------
 **Recommended Response**:
 {How we should position/respond}
 ```
-
-## When to use
-
-- Market analysis
-- Positioning decisions
-- Competitive response planning
-- Investment evaluation

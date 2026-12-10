@@ -1,6 +1,6 @@
 # Value Chain analysis
 
-Best for: Understanding internal operations, competitive advantage
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -81,10 +81,3 @@ Purchasing inputs and resources
 **Linkage Opportunities**:
 {Activities that could be better integrated}
 ```
-
-## When to use
-
-- Cost reduction initiatives
-- Process improvement
-- Outsourcing decisions
-- Identifying competitive advantages

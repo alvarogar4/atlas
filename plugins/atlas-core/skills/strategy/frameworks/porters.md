@@ -1,6 +1,6 @@
 # Porter's Five Forces
 
-Best for: Industry analysis, competitive dynamics
+The sections to fill in step 5 of `workflows/analyze.md`.
 
 ```yaml
 ---
@@ -92,10 +92,3 @@ How much leverage do customers have?
 
 **Recommended Positioning**: {strategy recommendation}
 ```
-
-## When to use
-
-- Market entry decisions
-- Industry analysis
-- Investment evaluation
-- Competitive positioning

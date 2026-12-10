@@ -1,10 +1,8 @@
 # ICE & RICE scoring
 
-Prioritization frameworks for initiatives, features, and product decisions.
+The scales and sections to fill in step 5 of `workflows/analyze.md`. ICE is the quick score for internal initiatives; RICE adds reach, for product roadmaps and customer-facing features.
 
 ## ICE scoring
-
-For prioritizing initiatives and features.
 
 **Formula**: ICE Score = (Impact + Confidence + Ease) / 3
 
@@ -40,8 +38,6 @@ For prioritizing initiatives and features.
 
 ## RICE scoring
 
-For product prioritization with reach consideration.
-
 **Formula**: RICE Score = (Reach x Impact x Confidence) / Effort
 
 ### Criteria
@@ -71,8 +67,3 @@ For product prioritization with reach consideration.
 ### Low Confidence Items (Need Research)
 - {Item requiring validation before committing}
 ```
-
-## When to use which
-
-- **ICE**: Quick prioritization, smaller teams, internal initiatives
-- **RICE**: Product roadmaps, larger teams, customer-facing features where reach matters
