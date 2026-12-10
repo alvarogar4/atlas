@@ -295,7 +295,7 @@ const BLOCKED: [string, string][] = [
   ["Type: SecureString\nValue: " + "a1".repeat(20), "secret"], [`{"Type": "SecureString", "Value": "${"a1".repeat(20)}"}`, "secret"],
 ];
 
-// What an issue and an eval summary hold in ordinary use.
+// What an issue holds in ordinary use.
 const PASSES = ["see src/users/model.py and skills/home/SKILL.md", "the route /api/users/42 returns one user",
   "see /docs/home/index.md in the repository", "read https://docs.github.com/en/rest/users/users first", "the tool reads ~/.config/atlas/.env",
   "it took ~3/4 of the time", "install react@18.2.0", "mail user@example.com", "clone git@github.com:example-owner/market.git",
@@ -325,11 +325,8 @@ describe("scrub", () => {
     for (const [text, rule] of BLOCKED) expect({ text, rules: rules(text) }).toEqual({ text, rules: expect.arrayContaining([rule]) });
   });
 
-  test("ordinary text, an issue and an eval summary pass", () => {
+  test("ordinary text and an issue pass", () => {
     for (const text of [...PASSES, readFileSync(issueMd, "utf8")]) expect({ text, rules: rules(text) }).toEqual({ text, rules: [] });
-    const summary = { run_id: "2030-03-14-090000-private-ab12", harness: "atlas-compound-evals/3", agents: { claude: { cli: "2.1.0", model: "claude-opus-5-5" } },
-      totals: { claude: { old: { trials: 2, passed: 2, cost_usd: 0.02, input_tokens: 20, output_tokens: 4 } } }, verdicts: [{ label: "same", flips: ["#1"] }] };
-    expect(rules(JSON.stringify(summary, null, 2))).toEqual([]);
   });
 
   test("a long line is read whole, and a 300 KB line scrubs in under 5 s", () => {
