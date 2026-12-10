@@ -3,8 +3,8 @@
 #
 #   ./tools/check.sh --self-check
 #
-# - Every pattern 1 to 22 has exactly one "### N. Name" section, with a body, across the three
-#   pattern files, and no other file of the skill defines one.
+# - Every pattern 1 to 22 has exactly one "### N. Name" section, with a body, in the pattern file,
+#   and no other file of the skill defines one.
 # - Every pattern has exactly one row in the SKILL.md checklist table, with the name of its section.
 # - Every locale file SKILL.md names ("Locale files exist for `es.md`, ...") exists.
 # - Every locale file in reference/locales/ (except TEMPLATE.md) has the template's "## " headings,
@@ -14,9 +14,9 @@
 # Exit 0 = consistent, 1 = problems found, 2 = NOT RUN (a file or a command failed).
 set -uo pipefail
 
-SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)" || { echo "NOT RUN: cannot find the skill folder"; exit 2; }
+SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd -P)" || { echo "NOT RUN: cannot find the skill folder"; exit 2; }
 REF="$SKILL_DIR/reference"
-PATTERN_FILES=("$REF/phrases.md" "$REF/structures.md" "$REF/style.md")
+PATTERN_FILE="$REF/patterns.md"
 TEMPLATE="$REF/locales/TEMPLATE.md"
 N=22
 
@@ -50,39 +50,37 @@ fail() { echo "NOT RUN: $1"; exit 2; }
 # in some shells). The last line is a marker: a loop that never reads it did not get its input.
 lines() { printf "%s\n" "$1"; echo "__END__"; }
 
-for f in "$SKILL_DIR/SKILL.md" "${PATTERN_FILES[@]}" "$TEMPLATE"; do
+for f in "$SKILL_DIR/SKILL.md" "$PATTERN_FILE" "$TEMPLATE"; do
   [[ -r "$f" ]] || fail "cannot read $f"
 done
 
 status=0
 problem() { echo "$1"; status=1; }
 
-# --- pattern sections: number, name, and whether a body follows, per pattern file
+# --- pattern sections: number, name, and whether a body follows
 declare -a COUNT NAME
 for ((n = 1; n <= N; n++)); do COUNT[$n]=0; NAME[$n]=""; done
-for f in "${PATTERN_FILES[@]}"; do
-  body="$(clean "$f")" || fail "cannot read $f"
-  sections="$(printf '%s\n' "$body" | awk '
-    function flush() { if (num != "") print num "\t" (has ? "body" : "empty") "\t" name }
-    /^### [0-9]+\. / { flush(); num = $2; sub(/\.$/, "", num); name = $0; sub(/^### [0-9]+\. /, "", name); has = 0; next }
-    /^#/ { flush(); num = ""; next }
-    num != "" && $0 !~ /^[ \t]*$/ && $0 !~ /^---+[ \t]*$/ { has = 1 }
-    END { flush() }
-  ')" || fail "awk failed on $f"
-  end=""
-  while IFS=$'\t' read -r num kind name; do
-    [[ "$num" == __END__ ]] && { end=1; break; }
-    [[ -z "$num" ]] && continue
-    num=$((10#$num))
-    if (( num < 1 || num > N )); then problem "$(basename "$f"): pattern $num is out of range 1 to $N"; continue; fi
-    [[ "$kind" == "body" ]] || problem "$(basename "$f"): pattern $num has a heading but no body"
-    COUNT[$num]=$(( ${COUNT[$num]} + 1 ))
-    NAME[$num]="$name"
-  done < <(lines "$sections")
-  [[ -n "$end" ]] || fail "could not read the sections of $f"
-done
+body="$(clean "$PATTERN_FILE")" || fail "cannot read $PATTERN_FILE"
+sections="$(printf '%s\n' "$body" | awk '
+  function flush() { if (num != "") print num "\t" (has ? "body" : "empty") "\t" name }
+  /^### [0-9]+\. / { flush(); num = $2; sub(/\.$/, "", num); name = $0; sub(/^### [0-9]+\. /, "", name); has = 0; next }
+  /^#/ { flush(); num = ""; next }
+  num != "" && $0 !~ /^[ \t]*$/ && $0 !~ /^---+[ \t]*$/ { has = 1 }
+  END { flush() }
+')" || fail "awk failed on $PATTERN_FILE"
+end=""
+while IFS=$'\t' read -r num kind name; do
+  [[ "$num" == __END__ ]] && { end=1; break; }
+  [[ -z "$num" ]] && continue
+  num=$((10#$num))
+  if (( num < 1 || num > N )); then problem "$(basename "$PATTERN_FILE"): pattern $num is out of range 1 to $N"; continue; fi
+  [[ "$kind" == "body" ]] || problem "$(basename "$PATTERN_FILE"): pattern $num has a heading but no body"
+  COUNT[$num]=$(( ${COUNT[$num]} + 1 ))
+  NAME[$num]="$name"
+done < <(lines "$sections")
+[[ -n "$end" ]] || fail "could not read the sections of $PATTERN_FILE"
 for ((n = 1; n <= N; n++)); do
-  [[ "${COUNT[$n]}" == "1" ]] || problem "pattern $n: ${COUNT[$n]} sections in the pattern files, expected 1"
+  [[ "${COUNT[$n]}" == "1" ]] || problem "pattern $n: ${COUNT[$n]} sections in the pattern file, expected 1"
 done
 
 # --- no canonical definitions anywhere else in the skill
@@ -90,11 +88,11 @@ mdfiles="$(find "$SKILL_DIR" -name '*.md' -type f)" || fail "cannot list the ski
 end=""
 while IFS= read -r f; do
   [[ "$f" == __END__ ]] && { end=1; break; }
-  case "$f" in "${PATTERN_FILES[0]}"|"${PATTERN_FILES[1]}"|"${PATTERN_FILES[2]}") continue ;; esac
+  [[ "$f" == "$PATTERN_FILE" ]] && continue
   body="$(clean "$f")" || fail "cannot read $f"
   hits="$(printf '%s\n' "$body" | grep -nE '^### [0-9]+\. ')"
   rc=$?; (( rc <= 1 )) || fail "grep failed on $f"
-  [[ -z "$hits" ]] || problem "${f#"$SKILL_DIR"/}: defines patterns outside the pattern files: $(printf '%s' "$hits" | tr '\n' ' ')"
+  [[ -z "$hits" ]] || problem "${f#"$SKILL_DIR"/}: defines patterns outside the pattern file: $(printf '%s' "$hits" | tr '\n' ' ')"
 done < <(lines "$mdfiles")
 [[ -n "$end" ]] || fail "could not read the list of the skill's files"
 
@@ -120,7 +118,7 @@ while IFS=$'\t' read -r r name; do
   if (( r < 1 || r > N )); then
     problem "SKILL.md checklist has a row for pattern $r, out of range 1 to $N"
   elif [[ "${COUNT[$r]}" == "1" && "$name" != "${NAME[$r]}" ]]; then
-    problem "SKILL.md checklist names pattern $r \"$name\", the pattern files call it \"${NAME[$r]}\""
+    problem "SKILL.md checklist names pattern $r \"$name\", the pattern file calls it \"${NAME[$r]}\""
   fi
 done < <(lines "$rows")
 [[ -n "$end" ]] || fail "could not read the checklist rows"
@@ -158,11 +156,11 @@ for f in "$REF"/locales/*.md; do
     if (( num < 1 || num > N )) || [[ "${COUNT[$num]}" != "1" ]]; then
       problem "locales/$(basename "$f"): cites pattern $num, which does not exist"
     elif [[ "$name" != "${NAME[$num]}" ]]; then
-      problem "locales/$(basename "$f"): cites pattern $num as \"$name\", the pattern files call it \"${NAME[$num]}\""
+      problem "locales/$(basename "$f"): cites pattern $num as \"$name\", the pattern file calls it \"${NAME[$num]}\""
     fi
   done < <(lines "$cites")
   [[ -n "$end" ]] || fail "could not read the pattern citations of $f"
 done
 
-[[ $status -eq 0 ]] && echo "self-check ok: $N patterns, one section and one checklist row each, named as in the pattern files; $nloc locale files, every one SKILL.md names, follow the template and cite known patterns"
+[[ $status -eq 0 ]] && echo "self-check ok: $N patterns, one section and one checklist row each, named as in the pattern file; $nloc locale files, every one SKILL.md names, follow the template and cite known patterns"
 exit $status

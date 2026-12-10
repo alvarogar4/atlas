@@ -29,28 +29,15 @@ Nothing beyond `de.md`.
 
 ## 6. Terminology policy and authorities
 
-- DIN 5008 sets the formats of business letters and documents in Germany (numbers, dates, amounts).
-- Otherwise nothing beyond `de.md`.
+DIN 5008 sets the formats of business letters and documents in Germany (numbers, dates, amounts). Otherwise nothing beyond `de.md`.
 
 ## 7. Examples
 
-Pattern 21, an amount and a date in English format:
-
-**EN source:** "Your invoice of $1,250.00 is due 12/31/2026"
-**Bad DE:** „Ihre Rechnung über $1,250.00 ist am 12/31/2026 fällig“
-**Good DE:** „Ihre Rechnung über 1 250,00 USD ist am 31.12.2026 fällig“
-
-Pattern 4, a mixed address form:
-
-**EN source:** "Sign in to see your orders. You can cancel any time."
-**Bad DE:** „Melden Sie sich an, um deine Bestellungen zu sehen. Du kannst jederzeit kündigen.“
-**Good DE:** „Melden Sie sich an, um Ihre Bestellungen zu sehen. Sie können jederzeit kündigen.“
-
-Pattern 18, English title case in a heading:
-
-**EN source:** "Getting Started With the App"
-**Bad DE:** „Erste Schritte Mit Der App“
-**Good DE:** „Erste Schritte mit der App“
+| Pattern | EN source | Bad DE | Good DE |
+| --- | --- | --- | --- |
+| 21, an amount and a date in English format | "Your invoice of $1,250.00 is due 12/31/2026" | „Ihre Rechnung über $1,250.00 ist am 12/31/2026 fällig“ | „Ihre Rechnung über 1 250,00 USD ist am 31.12.2026 fällig“ |
+| 4, a mixed address form | "Sign in to see your orders. You can cancel any time." | „Melden Sie sich an, um deine Bestellungen zu sehen. Du kannst jederzeit kündigen.“ | „Melden Sie sich an, um Ihre Bestellungen zu sehen. Sie können jederzeit kündigen.“ |
+| 18, English title case in a heading | "Getting Started With the App" | „Erste Schritte Mit Der App“ | „Erste Schritte mit der App“ |
 
 ## 8. Sources
 

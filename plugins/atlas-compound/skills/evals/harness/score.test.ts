@@ -1,4 +1,4 @@
-// Scoring: the self-test trials, the decision, the gates, the repository summary and the judges
+// Scoring: the self-test trials, the decision, the gates and the judges
 // (stand-ins, no model call), in a throwaway home, state, cache and config.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -10,7 +10,6 @@ import { flock, LOCK_EX } from "../../setup/tools/lock.ts";
 import { artifact, type Data, loadJson, writeJson } from "./agents.ts";
 import * as run from "./run.ts";
 import * as score from "./score.ts";
-import { COLUMNS as RETRIEVAL } from "./scorers/retrieval.ts";
 import { loadSuite } from "./suite.ts";
 
 const HERE = import.meta.dir;
@@ -40,12 +39,6 @@ const sha256 = (path: string) => createHash("sha256").update(readFileSync(path))
 const manifestOf = (out: string) => loadJson(join(out, "manifest.json"));
 const failedGates = (out: string, version = "pr") => manifestOf(out).gates[version].filter((g: Data) => !g.passed).map((g: Data) => g.gate);
 const update = (out: string, fields: Data) => writeJson(join(out, "manifest.json"), { ...manifestOf(out), ...fields });
-
-// The config names `repo` as a checkout while `body` runs.
-async function inRepo<T>(repo: string, body: () => Promise<T>, more = ""): Promise<T> {
-  writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_MACHINE=box-a\n${more}`);
-  return await body().finally(() => writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n"));
-}
 
 // The invented trials ({agent-version-case: [arrival times, stream, status if not ok]}), laid out as a run lays them out.
 function unpack(out: string, cases = join(FIX, "retrieval-cases.json")): void {
@@ -323,114 +316,19 @@ test("a record parsed again from its stream is saved with credentials redacted",
   expect([report.includes(secret), text.includes(secret), text.includes("[redacted]"), manifestOf(out).counts]).toEqual([false, false, true, { ok: 2 }]);
 });
 
-describe("the summary for the repository", () => {
-  let repo = "";
-  const results = () => join(repo, "plugins", PLUGIN, ".compound/evals/results");
-  type Options = { shared?: string[]; statuses?: Data; scrub?: string; answer?: (v: string, c: string) => string; extra?: Data };
-  const summaryRun = async (name: string, ids: string[], options: Options = {}) => {
-    const out = contentRun(name, Object.fromEntries(ids.map((c) => [c, [T, T]])), {
-      shared: options.shared, statuses: options.statuses, answer: options.answer,
-      extra: { checkout: repo, versions: { old: { kind: "ref", ref: "origin/main", commit: "a".repeat(40) }, new: { kind: "path", path: join(tmp, "secret-place"), commit: "b".repeat(40), dirty: true } }, ...options.extra },
-    });
-    const report = await inRepo(repo, () => score.finish(out, { final: true }), options.scrub ? `ATLAS_COMPOUND_SCRUB=${options.scrub}\n` : "");
-    return { report, manifest: manifestOf(out), line: report.split("\n").find((l) => l.startsWith("Summary for the repository")) ?? "" };
-  };
-
-  beforeAll(() => {
-    repo = join(tmp, "repo");
-    mkdirSync(join(repo, ".claude-plugin"), { recursive: true });
-    mkdirSync(join(repo, "plugins", PLUGIN, ".claude-plugin"), { recursive: true });
-    writeFileSync(join(repo, ".claude-plugin/marketplace.json"), JSON.stringify({ name: "harbor-market", plugins: [{ name: PLUGIN, source: `./plugins/${PLUGIN}` }] }));
-    writeFileSync(join(repo, "plugins", PLUGIN, ".claude-plugin/plugin.json"), JSON.stringify({ name: PLUGIN }));
-    spawnSync("git", ["init", "-q", repo]);
-  });
-
-  test("numbers and names only: no case text, answer, path, commit or private name; flipped cases go by their place", async () => {
-    const path = join(tmp, "home/harbor/notes.md");
-    const { manifest, line } = await summaryRun("quay-run", ["tide-check", "no-trigger"], { answer: (v) => `${v === "new" ? "no" : "yes"}, ${path} ${token()}` });
-    const file = join(results(), `${manifest.public_id}.json`);
-    const [text, data] = [readFileSync(file, "utf8"), loadJson(file)];
-    expect(Object.keys(data)).toEqual(["format", "run_id", "date", "plugin", "suite", "harness", "status", "complete", "reps", "baseline",
-      "primary", "versions", "agents", "cases", "totals", "verdicts", "gates"]);
-    expect(["secret-place", "a".repeat(40), "b".repeat(40), "box-a", "tide-check", "no-trigger", "quay", tmp, token(), "notes.md", "yes,"].filter((bit) => text.includes(bit))).toEqual([]);
-    expect([data.suite, Object.keys(data.cases).sort(), data.run_id, [...data.verdicts[0].flips].sort()]).toEqual(["private", ["#1", "#2"], manifest.public_id, ["#1", "#2"]]);
-    expect(data.versions).toEqual({ old: { kind: "ref", ref: "origin/main" }, new: { kind: "path", dirty: true } });
-    expect(data.cases["#1"].claude.new).toEqual({ trials: 1, passed: 0, pass_rate: 0, scores: {} });
-    expect(data.totals.claude.old).toEqual({ trials: 2, passed: 2, pass_rate: 1, errors: 0, cost_usd: 0.02, input_tokens: 20, output_tokens: 4 });
-    expect(line).toStartWith(`Summary for the repository: plugins/${PLUGIN}/.compound/evals/results/${manifest.public_id}.json in the checkout`);
-    expect([line.includes(tmp), manifest.summary]).toEqual([false, file]);
-    rmSync(file);
-    await inRepo(repo, () => score.finish(join(tmp, "quay-run")));
-    expect([manifestOf(join(tmp, "quay-run")).public_id, existsSync(file)]).toEqual([manifest.public_id, true]);
-  });
-
-  test("a suite whose every case is shared keeps its names; a mixed one keeps the shared ids and is private", async () => {
-    await summaryRun("shared", ["tide-check", "no-trigger"], { shared: ["tide-check", "no-trigger"] });
-    const data = loadJson(join(results(), "shared.json"));
-    expect([data.suite, Object.keys(data.cases).sort(), data.run_id]).toEqual(["shared", ["no-trigger", "tide-check"], "shared"]);
-    const mixed = await summaryRun("mixed", ["tide-check", "no-trigger"], { shared: ["no-trigger"] });
-    const text = readFileSync(join(results(), `${mixed.manifest.public_id}.json`), "utf8");
-    expect([JSON.parse(text).suite, Object.keys(JSON.parse(text).cases).sort(), text.includes("tide-check")]).toEqual(["private", ["#1", "no-trigger"], false]);
-  });
-
-  test("a version whose every trial failed still has its totals", async () => {
-    const { manifest } = await summaryRun("all-failed", ["tide-check", "no-trigger"], { statuses: { new: "error" } });
-    expect(loadJson(join(results(), `${manifest.public_id}.json`)).totals.claude.new)
-      .toEqual({ trials: 0, passed: 0, pass_rate: null, errors: 2, cost_usd: null, input_tokens: 0, output_tokens: 0 });
-  });
-
-  test("a credential, a private word or a word list that cannot be read blocks the summary, and the line does not quote it", async () => {
-    const words = join(tmp, "words.txt");
-    writeFileSync(words, "tide-check\nÉglantine\nblue parcel\n");
-    const shaped = ["xa" + "pp-1-A0123456789-0123456789012-" + "ab12".repeat(16), "wh" + "sec_" + "Ab12".repeat(8), "dck" + "r_pat_" + "Ab12Cd34".repeat(4)];
-    const versions = (ref: string) => ({ old: { kind: "ref", ref, commit: "a".repeat(40) }, new: { kind: "path", path: "/p" } });
-    const blocked: [string, string | null, Options][] = [
-      ...shaped.map((id): [string, string, Options] => [id, id, { shared: [id] }]),
-      ["tide-check", "tide-check", { shared: ["tide-check"], scrub: words }],
-      ["tide-check", "glantine", { scrub: words, extra: { versions: versions("origin/Églantine") } }],
-      ["tide-check", "parcel", { scrub: words, extra: { agents: { claude: { cli: "2.1.0 blue\nparcel", model: "m" } } } }],
-      ["tide-check", null, { scrub: join(tmp, "missing.txt") }],
-    ];
-    for (const [i, [id, quoted, options]] of blocked.entries()) {
-      const { line, manifest, report } = await summaryRun(`blocked-${i}`, [id], options);
-      expect([i, line.startsWith("Summary for the repository: NOT WRITTEN"), quoted !== null && line.includes(quoted), manifest.complete, report.trimEnd().split("\n").at(-1)?.slice(0, 2),
-        existsSync(join(results(), `${manifest.public_id}.json`)), existsSync(join(results(), `blocked-${i}.json`))]).toEqual([i, true, false, true, "**", false, false]);
-    }
-  });
-
-  test("each agent is labeled on its own gates: a second agent on two models gets no verdict", async () => {
-    const out = contentRun("two-agents", { ...won(6), c6: [T, T] }, { extra: { checkout: repo } });
-    const runs = join(out, "raw/runs");
-    for (const name of readdirSync(runs).filter((n) => n.startsWith("claude-"))) {
-      const copy = join(runs, name.replace("claude-", "codex-"));
-      cpSync(join(runs, name), copy);
-      if (name.endsWith(".meta.json")) writeJson(copy, { ...loadJson(copy), agent: "codex", model: `m-${loadJson(copy).version}` });
-    }
-    const plan = manifestOf(out).plan;
-    update(out, { agents: { claude: { cli: "x", model: "m" }, codex: { cli: "y", model: "m" } }, plan: [...plan, ...plan.map((k: Data) => ["codex", ...k.slice(1)])],
-      smoke: { "claude/old": "ok", "claude/new": "ok", "codex/old": "ok", "codex/new": "ok" } });
-    await inRepo(repo, () => score.finish(out, { final: true }));
-    const manifest = manifestOf(out);
-    expect(manifest.verdicts.map((v: Data) => [v.agent, v.label])).toEqual([["claude", "Better"]]);
-    const data = loadJson(join(results(), `${manifest.public_id}.json`));
-    expect(data.verdicts.map((v: Data) => [v.agent, v.wins, v.label, v.gates["One model and one machine"]]))
-      .toEqual([["claude", 6, "Better", true], ["codex", 6, "No evidence", false]]);
-  });
-
-  test("no summary for an incomplete run or a plugin no checkout lists", async () => {
-    expect((await summaryRun("partial", ["tide-check"], { extra: { versions_changed: null } })).line).toContain("not written: the run is not complete");
-    const unlisted = await summaryRun("unlisted", ["tide-check"], { extra: { checkout: null } });
-    expect([unlisted.line, unlisted.manifest.summary]).toEqual(["", undefined]);
-  });
-
-  test("a retrieval run: the scorer's columns per case", () => {
-    const spec = loadSuite(join(FIX, "retrieval-cases.json"));
-    const out = join(tmp, "scoring-summary");
-    unpack(out);
-    const [rows, failed] = score.readRuns(out, spec, WORKSPACE, score.planned(manifestOf(out)));
-    const data = score.summary(manifestOf(out), spec, rows, failed, [], new Map());
-    expect(Object.keys(data.cases["#1"].claude.main.scores)).toEqual(RETRIEVAL.map(([name]) => name));
-  });
+test("each agent is labeled on its own gates: a second agent on two models gets no verdict", async () => {
+  const out = contentRun("two-agents", { ...won(6), c6: [T, T] });
+  const runs = join(out, "raw/runs");
+  for (const name of readdirSync(runs).filter((n) => n.startsWith("claude-"))) {
+    const copy = join(runs, name.replace("claude-", "codex-"));
+    cpSync(join(runs, name), copy);
+    if (name.endsWith(".meta.json")) writeJson(copy, { ...loadJson(copy), agent: "codex", model: `m-${loadJson(copy).version}` });
+  }
+  const plan = manifestOf(out).plan;
+  update(out, { agents: { claude: { cli: "x", model: "m" }, codex: { cli: "y", model: "m" } }, plan: [...plan, ...plan.map((k: Data) => ["codex", ...k.slice(1)])],
+    smoke: { "claude/old": "ok", "claude/new": "ok", "codex/old": "ok", "codex/new": "ok" } });
+  await score.finish(out, { final: true });
+  expect(manifestOf(out).verdicts.map((v: Data) => [v.agent, v.label])).toEqual([["claude", "Better"]]);
 });
 
 describe("judges", () => {

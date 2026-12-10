@@ -65,7 +65,7 @@ Feedback routes by the catalog alone: never by the current folder or an installe
 ## Where the data lives
 
 ```
-<plugin source>/.compound/                    committed, nothing private: README.md, views/*.sql, evals/<case>/, evals/results/<run-id>.json
+<plugin source>/.compound/                    committed, nothing private: README.md, views/*.sql, evals/<case>/
 <checkout root>/.compound/.local/             private, Git-ignored by its own one-line .gitignore
   <plugin>/feedback/<machine>/<date>-<title>-<id>.md
   <plugin>/evals/<machine>/<run-id>/           manifest.json, raw/, derived/, report.md
@@ -109,7 +109,7 @@ bun --no-env-file --config=/dev/null skills/evals/harness/run.ts \
   --cases /path/to/cases.json --agents claude,codex,grok
 ```
 
-A version is a Git ref, a folder, the installed copy or `none`. Each agent runs the version under test in place of its installed copy; the plugin's repository is never changed. Results go to `.compound/.local/`; a complete run also leaves a summary in `.compound/evals/results/` for you to commit. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has the flags.
+A version is a Git ref, a folder, the installed copy or `none`. Each agent runs the version under test in place of its installed copy; the plugin's repository is never changed. Results go to `.compound/.local/`. The report ends with Better, Worse or No evidence. `skills/evals/reference/harness.md` has the flags.
 
 ## In other agents
 

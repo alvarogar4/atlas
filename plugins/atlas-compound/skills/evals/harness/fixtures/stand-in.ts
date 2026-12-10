@@ -1,7 +1,7 @@
 // A stand-in for the four agent CLIs in the harness tests: no model call. Started as `stand-in.ts <tag>
 // <claude|codex|grok|agy> <the CLI's own arguments>` (the tag finds its processes), it checks what the
 // harness gave it and prints a stream in that CLI's format. Files in STAND_IN_GATE switch behaviors on.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 const [, binary, ...args] = process.argv.slice(2);
@@ -38,7 +38,15 @@ const find = (root: string): string | undefined => {
   }
   return undefined;
 };
-const pluginDir = agent === "claude" ? after("--plugin-dir") : find(join(work, "versions", version));
+// With STAND_IN_GATE/deps the suite names the plugin other-kit, whose skill is rope: one copy in the work area for every version.
+const deps = on("deps") ? { plugins: ["other-kit"], skills: ["rope"] } : { plugins: [], skills: [] };
+const dirs = args.filter((_, i) => args[i - 1] === "--plugin-dir");
+const fromDeps = (path: string) => realpathSync(path).startsWith(join(work, "dependencies") + "/");
+const pluginDir = agent === "claude" ? dirs.find((dir) => !fromDeps(dir)) : find(join(work, "versions", version));
+if (agent === "claude") check(dirs.length === (pluginDir ? 1 : 0) + deps.plugins.length && dirs.slice(pluginDir ? 1 : 0).every(fromDeps), "the version, then each dependency's one copy");
+if (agent === "codex" || agent === "grok") {
+  for (const skill of deps.skills) check(fromDeps(join(dirname(cwd), agent === "codex" ? ".agents/skills" : ".grok/skills", skill)), "the dependency's skills, from the run's one copy");
+}
 const workspace = agent === "claude" ? after("--add-dir") : process.env.PIER_NOTES;
 
 check(process.env.ATLAS_CONFIG === join(work, "atlas.env"), "the run's own config");
@@ -73,14 +81,16 @@ if (agent === "codex") {
   const codex = process.env.CODEX_HOME ?? "";
   check(dirname(codex) === work && basename(codex).startsWith(`codexhome-${version}.`), "a Codex home of this trial's own");
   check(!existsSync(join(codex, "sessions")), "a fresh home: no session of another trial");
+  const config = Bun.TOML.parse(readFileSync(join(codex, "config.toml"), "utf8")) as Record<string, any>;
+  check(config.shell_environment_policy?.set?.ATLAS_CONFIG === process.env.ATLAS_CONFIG, "the run's config reaches the commands Codex runs");
   mkdirSync(join(codex, "sessions"));
 }
 if (agent === "antigravity") {
   check(!("CODEX_HOME" in process.env) && !("GROK_HOME" in process.env), "no home of its own");
   const listed = readdirSync(".agents/plugins");
-  check(JSON.stringify(listed) === JSON.stringify(pluginDir ? [plugin] : []), "the version under test, and only it, as a workspace plugin");
+  check(JSON.stringify(listed.sort()) === JSON.stringify([...(pluginDir ? [plugin] : []), ...deps.plugins].sort()), "the version under test and the dependencies, and only them, as workspace plugins");
   const skills = readdirSync(".agents/skills").sort();
-  check(JSON.stringify(skills) === JSON.stringify(pluginDir ? readdirSync(join(pluginDir, "skills")).sort() : []), "each skill of the version");
+  check(JSON.stringify(skills) === JSON.stringify([...(pluginDir ? readdirSync(join(pluginDir, "skills")) : []), ...deps.skills].sort()), "each skill of the version and the dependencies");
   process.stderr.write("Warning: a stderr line agy prints on every run\n");
 }
 const here = () => readdirSync(".").filter((n) => !(agent === "antigravity" && n === ".agents"));
@@ -108,7 +118,8 @@ if (on("secret")) {
 }
 
 type Event = Record<string, unknown>;
-let loaded: Event[] | null = pluginDir ? [{ name: plugin, path: pluginDir, source: `${plugin}@inline` }] : [];
+let loaded: Event[] | null = [...(pluginDir ? [[plugin, pluginDir]] : []), ...dirs.filter(fromDeps).map((dir) => [basename(dir), dir])]
+  .map(([name, path]) => ({ name, path, source: `${name}@inline` }));
 const calls: [string, unknown, string][] = []; // (tool, input, output) in Claude Code's terms; shell commands for the others
 let answer = "Both screens run v2.1.4. areas/log/2030-03-11.md";
 if (pluginDir && !prompt.startsWith("Load the skill")) {

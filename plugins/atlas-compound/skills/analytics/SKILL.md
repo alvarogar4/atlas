@@ -13,7 +13,7 @@ description: Answers questions about how agents work on this computer with DuckD
 | A table or column, what the log never holds, views | `reference/schema.md` |
 | Another machine's log, runs or feedback | `reference/machines.md` |
 
-## The tool
+## The tools
 
 ```bash
 bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/query.ts"   # {QUERY}
@@ -22,26 +22,19 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/newer.ts"   # {N
 
 `{SKILL_DIR}` in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from. The tools need Bun and the DuckDB CLI. When DuckDB is missing, give the user the install line (`brew install duckdb` on macOS, the installer from duckdb.org elsewhere): do not install it.
 
-| Form | Does |
-| --- | --- |
-| `{QUERY} "<SQL>"` | A Markdown table, as `{QUERY} "SELECT agent, count(*) AS sessions FROM sessions GROUP BY ALL"`. `--json` or `--csv` for other formats, `-` reads the SQL from stdin |
-| `{QUERY} --since 2030-01 "<SQL>"` | Reads the log from that month on, for a large log |
-| `{QUERY} --paths` | JSON of what is read (config, machine tag, log machines and months, run and feedback folders, view files, files left out and why) and whether DuckDB is installed |
-| `{QUERY} --no-views "<SQL>"` | Without the views of plugins and of the user (`<schema>.<view>` from `.compound/views/*.sql`) |
-| `{NEWER} [--days 7]` | Reruns this machine's logged brain searches through QMD (read-only, at most `--max-queries`, default 20, `--delay` seconds apart) and lists newer notes on the same topic that the session never read. Needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH` |
+`{QUERY} "<SQL>"` prints a Markdown table, as `{QUERY} "SELECT agent, count(*) AS sessions FROM sessions GROUP BY ALL"`; `--help` gives the other forms (`--json`, `--csv`, `-` for SQL on stdin, `--since 2030-01` for a large log, `--paths`, `--no-views`). `{NEWER} [--days 7]` reruns this machine's logged brain searches through QMD, read-only, at most 20 (`--max-queries`) and `--delay` seconds apart, and lists newer notes on the same topic that the session never read. It needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH`.
 
 ## How to answer
 
-1. **See what there is.** Run `--paths`. Session, tool, skill, subagent and note-search questions need log files. With none, the log is off (`/atlas-compound:setup` turns it on) or nothing was logged since: say so and stop. A running session is logged from its next event. Mention files under `skipped`.
-2. **Change the closest cookbook query.** Every log table has `machine`, `agent`, `session`, `repo` and the time `ts` (`started` and `ended` in `sessions`). For other columns run `DESCRIBE <table>` or read `reference/schema.md`: never guess one.
+1. **See what there is.** Run `{QUERY} --paths`. Session, tool, skill, subagent and note-search questions need log files. With none, the log is off (`/atlas-compound:setup` turns it on) or nothing was logged since: say so and stop. A running session is logged from its next event. Mention files under `skipped`.
+2. **Change the closest cookbook query.** For a column, run `DESCRIBE <table>` or read `reference/schema.md`: never guess one.
 3. **Answer with the figure**, its period and the count behind it ("3 of 41 Bash calls failed in the last 14 days"). Name the machines when there are several.
 
 ## Rules
 
 - **Nothing leaves this computer.** The one copy is a pull the user asks for (`reference/machines.md`), between their own machines over their own `ssh`. `{NEWER}` sends logged search phrases to QMD again. Put rows in an issue, a pull request or a message only when the user asks, and never a machine tag.
 - **Read-only.** The SQL cannot write files, load extensions, run commands or reach the network. To keep a result, print it with `--csv` or `--json` and let the user choose where it goes.
-- **The log holds what happened and the start of what was typed, never what came back** (`reference/schema.md` gives what is kept and its caps).
-- **Say what a number cannot say.** Leave an empty `ok`, an outcome the agent did not report, out of a failure rate and give its count, and say a skill was "never loaded" of Claude Code sessions only and "no read seen" of the others: what each agent reports is in `reference/schema.md`.
+- **Say what a number cannot say.** The log holds what happened and the start of what was typed, never what came back. Leave an empty `ok` out of a failure rate and give its count. "Never loaded" holds for Claude Code sessions only, "no read seen" for the other agents (`reference/schema.md`).
 - **Never start the DuckDB UI** (`duckdb -ui`): it downloads its pages from a server.
 - **Never open the Atlas config yourself**: `--paths` shows what the tool resolved.
 
