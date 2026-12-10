@@ -2,7 +2,7 @@
 // installed copies a run switches off. Throwaway folders only.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeSettings, isolation } from "./agents.ts";
 import { loadRuntime } from "./atlas-agents.ts";
@@ -35,21 +35,19 @@ test("version specs: every form, in the order given", () => {
   for (const bad of [["a=ref:x", "a=none"], ["a b=none"], ["a="], ["a=path:"], ["a=ref:"], ["a=zip:x"], ["main"]]) expect(() => parseSpecs(bad)).toThrow();
 });
 
-test("the copy: no git, local data, results, cases file or hidden path, links replaced by what they point at; its hash sees every change", () => {
+test("the copy: no git, local data, cases file or hidden path, links replaced by what they point at; its hash sees every change", () => {
   const root = join(tmp, "tree");
   file(root, ".claude-plugin/plugin.json", '{"name": "pier-notes"}\n');
   file(root, "skills/tally/SKILL.md", "# tally\n");
   file(root, "skills/tally/run.sh", "#!/bin/sh\n", 0o755);
   file(root, ".git/HEAD", "ref\n");
   file(root, ".local/evals/cases.json", "{}");
-  file(root, ".compound/evals/results/run.json", "{}");
   file(root, "private/cases.json", "{}");
   symlinkSync("skills/tally", join(root, "linked-dir"));
   symlinkSync(".local/evals", join(root, "examples"));
   const copy = stage(root, join(tmp, "staged"), [join(root, "private")]);
-  expect(readdirSync(copy).sort()).toEqual([".claude-plugin", ".compound", "linked-dir", "skills"]);
-  expect([lstatSync(join(copy, "linked-dir")).isSymbolicLink(), existsSync(join(copy, ".compound/evals/results")), lstatSync(join(copy, "skills/tally/run.sh")).mode & 0o777])
-    .toEqual([false, false, 0o755]);
+  expect(readdirSync(copy).sort()).toEqual([".claude-plugin", "linked-dir", "skills"]);
+  expect([lstatSync(join(copy, "linked-dir")).isSymbolicLink(), lstatSync(join(copy, "skills/tally/run.sh")).mode & 0o777]).toEqual([false, 0o755]);
   const digest = treeDigest(copy);
   expect([digest === treeDigest(stage(root, join(tmp, "again"), [join(root, "private")])), treeDigest(null)]).toEqual([true, null]);
   chmodSync(join(copy, "skills/tally/run.sh"), 0o644);
@@ -76,6 +74,7 @@ describe("installed copies", () => {
     const runtime = (root: string, api: number, source: string) => {
       file(root, tools + "agents.mjs", `export const API = ${api};`);
       file(root, tools + "streams.mjs", `export const source = "${source}";`);
+      file(root, tools + "backends.mjs", "export const AGENTS = {};");
     };
     const market = join(tmp, "cache/dock-market");
     const installed = join(market, "atlas-compound/1.0.0/skills/evals/harness");
@@ -113,6 +112,15 @@ describe("installed copies", () => {
       expect(isolation("claude", { plugins: listed }, "pier-notes", folder, off)).toBe(expected);
     }
     expect(isolation("codex", { plugins: [own] }, "pier-notes", null, off)).toBeNull();
+    // A dependency loads once, from the run's copy, in every arm.
+    const rope = { name: "other-kit", path: "/w/dependencies/other-kit", source: "other-kit@inline" };
+    const deps = { "other-kit": "/w/dependencies/other-kit" };
+    for (const [listed, folder, expected] of [
+      [[own, rope], "/v/new", true], [[rope], null, true], [[own], "/v/new", false],
+      [[own, rope, { ...rope, path: "/cache/other-kit", source: "other-kit@harbor-market" }], "/v/new", false],
+    ] as const) {
+      expect(isolation("claude", { plugins: listed }, "pier-notes", folder, off, deps)).toBe(expected);
+    }
   });
 
   test("copies of a skill in user-scope folders, the folders Grok walks and the ones Antigravity reads", () => {

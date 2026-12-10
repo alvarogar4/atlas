@@ -41,7 +41,7 @@ describe("the cases file", () => {
   test("a content suite: no workspace, case files and the regression mark", () => {
     const berth = loadSuite(join(FIX, "content-cases.json"));
     expect(assemble(berth, berth.cases[2])).toBe("What is 17 times 3? Reply with the number only. Work only in the current folder.");
-    expect(["berths.md" in berth.cases[0].files, berth.cases[2].files, berth.cases[1].regression]).toEqual([true, {}, true]);
+    expect(["berths.md" in berth.cases[0].files, berth.cases[2].files, berth.cases[1].regression, berth.dependencies]).toEqual([true, {}, true, []]);
   });
 
   test("a file the harness cannot run is refused when it loads", () => {
@@ -56,6 +56,7 @@ describe("the cases file", () => {
       [{ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [] } }] }, "nothing to check"],
       [{ scorer: "content", cases: [{ id: "a", prompt: "q" }] }, "name at least one grader"],
       [{ scorer: "content", cases: [{ id: "a", prompt: "q", private: "no", expect: { answer_matches: ["x"] } }] }, "`private` is true or false"],
+      [{ scorer: S, dependencies: "writing-kit", cases: [] }, "`dependencies` lists"], [{ scorer: S, dependencies: ["a", "a"], cases: [] }, "`dependencies` lists"],
     ] as const) {
       expect(suiteOf(data)).toThrow(text);
     }

@@ -13,9 +13,9 @@ import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
   AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
-  isObject, isolation, loadJson, loadsSkill, now, parseLines, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
+  isObject, isolation, loadJson, loadsSkill, now, parseLines, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
-import { cli, file, piece, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
+import { cli, file, piece, pluginDirs, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
 import { type Flag, parseOrExit, Usage } from "./flags.ts";
 import { finish } from "./score.ts";
@@ -102,13 +102,53 @@ export function codexConfig(text: string, ids: string[]): string {
   return text;
 }
 
+// The Codex config with ATLAS_CONFIG set for the commands Codex runs, which `shell_environment_policy` filters:
+// in its `set` table, and in a non-empty `include_only`, which Codex applies after `set`. A `filters` table
+// that includes some variables is refused: its spelling is not this harness's to write.
+export function codexEnv(text: string, config: string): string {
+  if (text && !text.endsWith("\n")) text += "\n";
+  const entry = `ATLAS_CONFIG = ${JSON.stringify(config)}\n`;
+  const policy = parsedToml(text, "The Codex config").shell_environment_policy;
+  const set = tableSpan(text, "shell_environment_policy", "set");
+  const policyTable = tableSpan(text, "shell_environment_policy");
+  if (set) {
+    const [start, end] = set;
+    const line = /^[ \t]*["']?ATLAS_CONFIG["']?[ \t]*=.*\n/m;
+    const body = text.slice(start, end);
+    text = text.slice(0, start) + (line.test(body) ? body.replace(line, entry) : entry + body) + text.slice(end);
+  } else if (policyTable) {
+    const [start, end] = policyTable;
+    let body = text.slice(start, end);
+    const inline = /^[ \t]*set[ \t]*=.*$/m;
+    const values = { ...(isObject(policy?.set) ? policy.set : {}), ATLAS_CONFIG: config };
+    const line = `set = { ${Object.entries(values).map(([k, v]) => `${JSON.stringify(k)} = ${JSON.stringify(v)}`).join(", ")} }`;
+    body = inline.test(body) ? body.replace(inline, line) : `${line}\n${body}`;
+    text = text.slice(0, start) + body + text.slice(end);
+  } else if (policy?.set === undefined) text += `${text ? "\n" : ""}[shell_environment_policy.set]\n${entry}`;
+  const only = policy?.include_only;
+  const table = tableSpan(text, "shell_environment_policy");
+  if (table && Array.isArray(only) && only.length && !only.includes("ATLAS_CONFIG")) {
+    const [start, end] = table;
+    const body = text.slice(start, end).replace(/^[ \t]*include_only[ \t]*=.*$/m, `include_only = ${JSON.stringify([...only, "ATLAS_CONFIG"])}`);
+    text = text.slice(0, start) + body + text.slice(end);
+  }
+  const edited = parsedToml(text, "The Codex config").shell_environment_policy;
+  const kept = edited?.include_only;
+  const filters = isObject(edited?.filters) ? Object.values(edited.filters) : [];
+  if (edited?.set?.ATLAS_CONFIG !== config || (Array.isArray(kept) && kept.length && !kept.includes("ATLAS_CONFIG")) || filters.some((v) => /include/i.test(String(v))))
+    throw new Error("The Codex config cannot be edited for the run: its shell_environment_policy would drop ATLAS_CONFIG");
+  return text;
+}
+
 const userConfig = (home: string) => (isFile(join(home, "config.toml")) ? readFileSync(join(home, "config.toml"), "utf8") : "");
 
-// A Codex home for one version: the user's config with the plugins off, copies of the sign-in file and
-// the instructions. `bare` is the judge's home: the sign-in file and nothing else.
-export function prepareCodex(source: string, dest: string, ids: string[], bare = false): void {
+// A Codex home for one version: the user's config with the plugins off and ATLAS_CONFIG let through to
+// `config`, copies of the sign-in file and the instructions. With no `config` it is the judge's home: the
+// sign-in file and nothing else.
+export function prepareCodex(source: string, dest: string, ids: string[], config: string | null): void {
+  const bare = config === null;
   mkdirSync(dest, { mode: 0o700 });
-  writeFileSync(join(dest, "config.toml"), bare ? "" : codexConfig(userConfig(source), ids));
+  writeFileSync(join(dest, "config.toml"), bare ? "" : codexEnv(codexConfig(userConfig(source), ids), config));
   copyHome(source, dest, bare ? ["auth.json"] : ["auth.json", "AGENTS.md"]);
 }
 
@@ -303,27 +343,28 @@ export function runConfig(spec: Dict, workspace: string | null | undefined, dest
   writeFileSync(dest, lines.map((line) => `${line}\n`).join(""));
 }
 
-// One test folder per version: a git repository, the skills linked for Codex and Grok, and their homes.
-export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], plugin: string): string {
+// One test folder per version: a git repository, the skills of the version and of the suite's
+// dependencies (the same copies for every version) linked for Codex and Grok, and their homes.
+export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], plugin: string, deps: string[] = []): string {
   const folder = join(work, `home-${name}`);
   mkdirSync(folder);
   vs.git(folder, "init", "-q");
   for (const skills of [join(folder, ".agents/skills"), join(folder, ".grok/skills")]) {
     mkdirSync(skills, { recursive: true });
-    for (const [skill, path] of skillsOf(version.folder)) symlinkSync(path, join(skills, skill));
+    for (const [skill, path] of [version.folder, ...deps].flatMap(skillsOf)) symlinkSync(path, join(skills, skill));
   }
-  if (agents.includes("codex")) prepareCodex(codexSource, join(work, `codexhome-${name}`), off);
+  if (agents.includes("codex")) prepareCodex(codexSource, join(work, `codexhome-${name}`), off, join(work, "atlas.env"));
   if (agents.includes("grok")) prepareGrok(grokSource, join(work, `grokhome-${name}`), folder, grokNames(plugin, off));
   return folder;
 }
 
-// Antigravity works in its own folder: copies of the version's skills go to `.agents/skills` and of the
-// version to `.agents/plugins/<plugin>` (agy skips links). Returns them, relative to `cwd`.
-export function workspaceCopies(cwd: string, folder: string | null | undefined, plugin: string): string[] {
+// Antigravity works in its own folder: copies of the skills of the version and of each dependency go to
+// `.agents/skills`, and of each plugin to `.agents/plugins/<name>` (agy skips links). Returns them, relative to `cwd`.
+export function workspaceCopies(cwd: string, folder: string | null | undefined, plugin: string, deps: Map<string, string> = new Map()): string[] {
   mkdirSync(join(cwd, ".agents/skills"), { recursive: true });
   mkdirSync(join(cwd, ".agents/plugins"));
-  if (!folder) return [];
-  const copied = [...skillsOf(folder).map(([skill, path]) => [path, `.agents/skills/${skill}`]), [folder, `.agents/plugins/${plugin}`]];
+  const plugins = [...(folder ? [[plugin, folder]] : []), ...deps];
+  const copied = plugins.flatMap(([name, from]) => [...skillsOf(from).map(([skill, path]) => [path, `.agents/skills/${skill}`]), [from, `.agents/plugins/${name}`]]);
   for (const [from, to] of copied) cpSync(from, join(cwd, to), { recursive: true, verbatimSymlinks: true });
   return copied.map(([, to]) => to);
 }
@@ -503,17 +544,23 @@ export async function trial(run: Dict, base: string, agent: string, name: string
       fresh = freshHome(join(run.work, `${agent}home-${name}`));
       env[agent === "codex" ? "CODEX_HOME" : "GROK_HOME"] = fresh;
     }
-    const copied = agent === "antigravity" ? workspaceCopies(cwd, version.folder, run.plugin) : [];
+    const deps: Map<string, Dict> = run.deps ?? new Map();
+    const copied = agent === "antigravity" ? workspaceCopies(cwd, version.folder, run.plugin, new Map([...deps].map(([dep, d]) => [dep, d.folder]))) : [];
     // What this trial is handed, and the hashes it must still have when it ends.
+    const digestOf = (rel: string) => rel.startsWith(".agents/plugins/")
+      ? (basename(rel) === run.plugin ? run.digests[name] : deps.get(basename(rel))?.tree_sha256)
+      : (run.skillDigests[name][basename(rel)] ?? [...deps.values()].find((d) => basename(rel) in d.skills)?.skills[basename(rel)]);
     const used: [string, string][] = agent === "antigravity"
-      ? copied.map((rel) => [join(cwd, rel), rel.startsWith(".agents/plugins/") ? run.digests[name] : run.skillDigests[name][basename(rel)]])
-      : version.folder ? [[version.folder, run.digests[name]]] : [];
+      ? copied.map((rel) => [join(cwd, rel), digestOf(rel)])
+      : [...(version.folder ? [[version.folder, run.digests[name]]] : []), ...[...deps.values()].map((d): [string, string] => [d.folder, d.tree_sha256])];
+    // Claude Code takes the version and each dependency as a --plugin-dir; one folder goes as it always has.
+    const dirs = [version.folder, ...[...deps.values()].map((d) => d.folder)].filter(Boolean);
     LOG.info(`Starting ${basename(base)}`);
     meta = { agent, version: name, case: caseId, rep, started: now(), machine: run.machine };
     if (stop.isSet) return [{ ...meta, rc: -1, secs: 0, status: "stopped" }, parseLines(agent, [], [])];
     const jobs = join(run.work, "jobs");
     const { id } = start({ agent: cli(agent), mode: "full", prompt, cwd, env, jobs, model: run.models[agent] || DEFAULT_MODEL[agent],
-      pluginDir: version.folder, addDir: run.workspace, settings: run.settings, timeout: run.timeout / 60 });
+      pluginDir: dirs.length > 1 ? dirs : (dirs[0] ?? null), addDir: run.workspace, settings: run.settings, timeout: run.timeout / 60 });
     try {
       const job = await waitFor(jobs, id, stop);
       record = saveTrial(jobs, job, base, agent, meta);
@@ -526,7 +573,7 @@ export async function trial(run: Dict, base: string, agent: string, name: string
       writeJson(artifact(base, ".record.json"), record);
     } finally { await removeJob(jobs, id); }
     writeJson(artifact(base, ".files.json"), clean(snapshot(cwd, 5000, copied)));
-    meta.isolated = isolation(agent, record, run.plugin, version.folder, run.off);
+    meta.isolated = isolation(agent, record, run.plugin, version.folder, run.off, Object.fromEntries([...deps].map(([dep, d]) => [dep, d.folder])));
     // Checked before the marker is written: a result stands only with the version it was run on.
     meta.tree_ok = used.every(([folder, digest]) => vs.treeDigest(folder) === digest);
     const smokeFailed = caseId === null &&
@@ -868,8 +915,13 @@ function planRun(run: Dict, out: string | null): void {
   run.hide = [...new Set(run.hide as string[])].sort();
   run.codexSource = realpathLoose(expandUser(process.env.CODEX_HOME || join(home(), ".codex")));
   run.codexText = isFile(join(run.codexSource, "config.toml")) ? readFileSync(join(run.codexSource, "config.toml"), "utf8") : "";
-  run.off = vs.disabledIds(run.plugin, run.codexText, run.alsoDisable);
-  if (run.agents.includes("codex")) codexConfig(run.codexText, run.off); // a config this harness cannot edit stops the run here
+  const deps: string[] = run.spec.dependencies;
+  if (deps.includes(run.plugin)) throw new Error(`\`dependencies\` names the plugin under test, ${run.plugin}`);
+  if (deps.length && run.agents.includes("claude") && !pluginDirs) throw new Error("Claude Code gets the dependencies from atlas-agents 1.1.2 or later: update atlas-agents");
+  if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: add their repository to ATLAS_COMPOUND_REPO or pass --repo`);
+  // The installed copies of a dependency are off too: every arm gets the run's own copy and no other.
+  run.off = vs.disabledIds(run.plugin, run.codexText, [...run.alsoDisable, ...deps.flatMap((dep) => vs.disabledIds(dep, run.codexText))]);
+  if (run.agents.includes("codex")) codexEnv(codexConfig(run.codexText, run.off), "/atlas.env"); // a config this harness cannot edit stops the run here
   run.grokSource = realpathLoose(expandUser(process.env.GROK_HOME || join(home(), ".grok")));
   const grok = join(run.grokSource, "config.toml");
   run.grokText = run.agents.includes("grok") && isFile(grok) ? readFileSync(grok, "utf8") : "";
@@ -882,7 +934,7 @@ function planRun(run: Dict, out: string | null): void {
 const FIXED: [string, string][] = [
   ["harness", "the harness version"], ["plugin", "the plugin"], ["suite", "the suite"], ["machine", "the machine"], ["workspace", "the workspace"],
   ["cases_sha256", "the cases file"], ["case_ids", "the selected cases"], ["split", "the split"], ["reps", "the repeats"],
-  ["hide", "the hidden paths"], ["also_disable", "the plugins switched off"],
+  ["hide", "the hidden paths"], ["also_disable", "the plugins switched off"], ["dependencies", "the dependencies"],
 ];
 
 // A results folder holds one experiment: a later start may add an agent, and change nothing else.
@@ -909,6 +961,14 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   const digests: Dict = (run.digests = Object.fromEntries([...versions].map(([name, v]) => [name, vs.treeDigest(v.folder)])));
   run.skillDigests = Object.fromEntries([...versions].map(([name, v]) => [name, Object.fromEntries(skillsOf(v.folder).map(([skill, path]) => [skill, vs.treeDigest(path)]))]));
   const recorded = Object.fromEntries([...versions].map(([name, v]) => [name, { ...vs.recorded(v), tree_sha256: digests[name] }]));
+  // Each dependency once, from the source checkout's HEAD, for every version: only the plugin under test differs.
+  run.deps = new Map((run.spec.dependencies as string[]).map((dep) => {
+    const d = vs.resolve({ kind: "ref", ref: "HEAD" }, dep, run.sourceRepo, join(work, "dependencies", dep));
+    return [dep, { folder: d.folder, commit: d.commit, tree_sha256: vs.treeDigest(d.folder), skills: Object.fromEntries(skillsOf(d.folder).map(([skill, path]) => [skill, vs.treeDigest(path)])) }];
+  }));
+  const depSkills = [...run.deps.values()].flatMap((d: Dict) => Object.keys(d.skills));
+  const clash = [...versions.values()].flatMap((v) => skillsOf(v.folder).map(([skill]) => skill)).filter((skill) => depSkills.includes(skill));
+  if (new Set(depSkills).size !== depSkills.length || clash.length) throw new Error(`Two plugins of the run have a skill of the same name: ${[...new Set(clash)].join(", ") || "between the dependencies"}`);
   const found = new Map<string, string[]>([...versions].filter(([, v]) => v.folder).map(([name, v]) => [name, skillsOf(v.folder).map(([skill]) => skill)]));
   const bare = [...found].filter(([, skills]) => !skills.length).map(([name]) => name).sort();
   const skillsOnly = run.agents.some((a: string) => SKILLS_ONLY.includes(a));
@@ -921,7 +981,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   }
   // A copy of one of the plugin's skills in a user-scope skill folder loads in every arm, whatever
   // this run switches off.
-  const copies: Dict[] = vs.userCopies(new Set([...found.values()].flat()), [
+  const copies: Dict[] = vs.userCopies(new Set([...found.values()].flat().concat(depSkills)), [
     ...(run.agents.includes("grok") ? vs.grokRoots(run.grokText) : []),
     ...(run.agents.includes("antigravity") ? vs.antigravityRoots() : []),
   ]);
@@ -937,10 +997,11 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   const fixed = {
     harness: HARNESS, plugin: run.plugin, suite: run.spec.suite, machine: run.machine, workspace: run.workspace ?? null, cases_sha256: run.spec.sha256,
     case_ids: run.cases.map((c: Dict) => c.id), split: run.split ?? null, reps: run.reps, hide: run.hide, also_disable: run.alsoDisable,
+    dependencies: run.deps.size ? Object.fromEntries([...run.deps].map(([dep, d]: [string, Dict]) => [dep, { commit: d.commit, tree_sha256: d.tree_sha256 }])) : null,
   };
   let checkout: string | null = run.checkout ?? null;
   if (Object.keys(old).length) {
-    // A run belongs to the checkout it first measured: its summary goes there and nowhere else.
+    // A run belongs to the checkout it first measured: its results stay there and nowhere else.
     const before = old.checkout ?? null;
     if ("checkout" in old && (before && realpathLoose(before)) !== (run.checkout && realpathLoose(run.checkout)))
       throw new Error(`This results folder holds a run of another checkout (${before || "none"}): resume it with ${before ? `--repo ${before}` : "no --repo and no configured checkout that lists the plugin"}, or use a fresh results folder`);
@@ -964,14 +1025,14 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   const started = old.started || now();
   const before: Dict[] = old.user_skill_copies ?? [];
   update(run.out, {
-    run_id: basename(run.out), public_id: old.public_id || publicId(started), scorer: run.spec.scorer, status: "running", complete: false, started,
+    run_id: basename(run.out), scorer: run.spec.scorer, status: "running", complete: false, started,
     ended: null, error: null, versions: recorded, baseline: run.baseline, primary: run.primary, agents, cases: run.cases.length, plan,
     planned: plan.length, cases_path: run.casesPath, disabled: run.off, work, counts: counts(run.out, plan), checkout,
     user_skill_copies: [...before, ...copies.filter((c) => !before.some((b) => same(b, c)))], versions_changed: null, cases_sha256_end: null, ...fixed,
   });
 
   runConfig(run.spec, run.workspace, join(work, "atlas.env"));
-  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, run.plugin);
+  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, run.plugin, [...run.deps.values()].map((d: Dict) => d.folder));
   if (run.hide.length) {
     LOG.info(`Holding ${run.hide.join(", ")} of the workspace in ${join(run.out, "hidden")} until the run ends. If the run is killed, \`--cleanup\` puts them back.`);
     hidePaths(run.workspace, run.out, run.hide);

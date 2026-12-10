@@ -57,8 +57,6 @@ In this order:
 
 Leave the machine tag and absolute paths out of anything for an issue or a pull request.
 
-The line `Summary for the repository:` of `report.md` names the run's summary file (`reference/harness.md`). Tell the user it is theirs to commit with the pull request that changes the plugin, with the items the line asks to check. **Never commit, stage or push it yourself.** On `NOT WRITTEN`, report what the scrub blocked, and do not write the file by hand.
-
 **Stop and wait** after reporting. Merging, releasing or changing the plugin on the strength of an eval is the user's call.
 
 ## Blind judges

@@ -35,6 +35,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
 | `config_inherit` | Keys copied from your own config, only when it agrees with every `config` value |
+| `dependencies` | Other plugins the cases need, by name, such as `["tide-kit"]`. Every version gets the same copy of each (`reference/harness.md`) |
 | `cases` | The list of cases |
 
 `{workspace}` becomes the `--workspace` folder, and a suite that uses it needs one. The workspace is reference data that every version and trial reads, and the agents can write there: a case that makes the agent write does so in its own working folder (give it `files`) and is graded there.
@@ -50,7 +51,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `regression` | `true`: if it passed on the baseline and fails on the new version, the verdict is Worse |
 | `as_of` | This case's gold date |
 | `facts` | What the blind judges need to tell two answers apart |
-| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`) and keeps its id in the repository summary |
+| `private` | `true` (the default) or `false`. Only a case marked `false` goes to the blind judges (`workflows/decide.md`) |
 
 Patterns are JavaScript regular expressions, case ignored. Escape a backslash twice in JSON: `"v2\\.1\\.4"`.
 

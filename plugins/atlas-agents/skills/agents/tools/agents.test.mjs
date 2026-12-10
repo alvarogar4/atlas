@@ -290,6 +290,8 @@ test("an eval trial runs with full access and a judge vote with nothing of the u
   const r = { prompt: "p", outFile: "o", cwd: "/w", model: "m", pluginDir: "/plugin", addDir: "/vault", settings: "{}" };
   expect(AGENTS.claude.command({ ...r, mode: "full" }).args).toEqual(["-p", "p", "--model", "m", "--plugin-dir", "/plugin", "--settings", "{}",
     "--add-dir", "/vault", "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions", "--no-session-persistence"]);
+  const dirs = AGENTS.claude.command({ ...r, mode: "full", pluginDir: ["/plugin", "/dependency"] }).args;
+  expect(dirs.filter((_, i) => dirs[i - 1] === "--plugin-dir")).toEqual(["/plugin", "/dependency"]);
   const plain = { ...r, mode: "full", pluginDir: null, addDir: null };
   expect(AGENTS.codex.command(plain).args).toEqual(["exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check", "-m", "m", "p"]);
   expect(AGENTS.grok.command(plain).args).toEqual(["-p", "p", "--output-format", "streaming-json", "--always-approve", "--no-memory", "-m", "m", "--cwd", "/w"]);

@@ -143,9 +143,33 @@ describe("homes and configs", () => {
     mkdirSync(source);
     writeFileSync(join(source, "auth.json"), '{"sample":true}');
     writeFileSync(join(source, "AGENTS.md"), "Fixture instructions.");
-    run.prepareCodex(source, join(tmp, "codex-judge"), [], true);
+    run.prepareCodex(source, join(tmp, "codex-judge"), [], null);
     expect([readdirSync(join(tmp, "codex-judge")).sort(), readFileSync(join(tmp, "codex-judge/config.toml"), "utf8"), statSync(join(tmp, "codex-judge/auth.json")).mode & 0o777])
       .toEqual([["auth.json", "config.toml"], "", 0o600]);
+  });
+
+  test("the Codex home lets the run's config through to the commands Codex runs, whatever the user's policy; the user's config is untouched", () => {
+    const env = (text: string) => (Bun.TOML.parse(run.codexEnv(text, "/run/atlas.env")) as Record<string, any>).shell_environment_policy;
+    expect(env("")).toEqual({ set: { ATLAS_CONFIG: "/run/atlas.env" } });
+    expect(env('model = "m"\n[shell_environment_policy]\ninherit = "core"\n[tui]\nx = 1\n')).toEqual({ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env" } });
+    expect(env('[shell_environment_policy]\ninherit = "none"\nset = { PIER = "1" }\ninclude_only = ["PATH"]\n'))
+      .toEqual({ inherit: "none", set: { PIER: "1", ATLAS_CONFIG: "/run/atlas.env" }, include_only: ["PATH", "ATLAS_CONFIG"] });
+    expect(env('[shell_environment_policy]\ninherit = "core"\n[shell_environment_policy.set]\nATLAS_CONFIG = "/mine"\nPIER = "1"\n'))
+      .toEqual({ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env", PIER: "1" } });
+    expect(env('[shell_environment_policy]\ninclude_only = ["PATH"]\n[shell_environment_policy.set]\nPIER = "1"\n'))
+      .toEqual({ include_only: ["PATH", "ATLAS_CONFIG"], set: { ATLAS_CONFIG: "/run/atlas.env", PIER: "1" } });
+    expect(env('[shell_environment_policy.filters]\n"AWS_*" = "exclude"\n')).toEqual({ filters: { "AWS_*": "exclude" }, set: { ATLAS_CONFIG: "/run/atlas.env" } });
+    for (const text of ['shell_environment_policy = { inherit = "core" }\n', '[shell_environment_policy]\ninclude_only = [\n  "PATH",\n]\n',
+      '[shell_environment_policy.filters]\n"PATH" = "include"\n'])
+      expect(() => run.codexEnv(text, "/run/atlas.env")).toThrow("The Codex config cannot be edited for the run");
+    const source = join(tmp, "codex-user");
+    mkdirSync(source);
+    const mine = '[shell_environment_policy]\ninherit = "core"\n[plugins."pier-notes@harbor-market"]\nenabled = true\n';
+    writeFileSync(join(source, "config.toml"), mine);
+    run.prepareCodex(source, join(tmp, "codex-trial"), ["pier-notes@harbor-market"], "/run/atlas.env");
+    const home = Bun.TOML.parse(readFileSync(join(tmp, "codex-trial/config.toml"), "utf8")) as Record<string, any>;
+    expect([home.shell_environment_policy, home.plugins["pier-notes@harbor-market"].enabled, readFileSync(join(source, "config.toml"), "utf8")])
+      .toEqual([{ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env" } }, false, mine]);
   });
 
   test("the agents' config: what the suite asks for; search tools only on the user's own workspace", () => {
@@ -371,7 +395,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/3"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/4"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
@@ -540,6 +564,29 @@ describe("the CLI", () => {
     expect([unread.status, manifestOf(join(tmp, "unread-out")).smoke]).toEqual([1, { "codex/new": "error", "grok/new": "error" }]);
   }, LONG);
 
+  test("the suite's dependencies: one copy from the checkout's HEAD for every version and agent, and a resume on another HEAD is refused", () => {
+    const source = join(tmp, "deps-repo");
+    seedRepo(source);
+    const suite = JSON.parse(readFileSync(join(FIX, "content-cases.json"), "utf8"));
+    writeFileSync(join(tmp, "deps-cases.json"), JSON.stringify({ ...suite, dependencies: ["other-kit"] }));
+    const out = join(tmp, "deps-out");
+    const cmd = ["--plugin", PLUGIN, "--repo", source, "--cases", join(tmp, "deps-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD",
+      "--agents", "claude,codex,grok,agy", "--smoke-skill", "tally", "--out", out];
+    touch("deps");
+    let done = cli(cmd);
+    untouch("deps");
+    const manifest = manifestOf(out);
+    const head = git(source, ["rev-parse", "HEAD"]);
+    expect([done.status, manifest.counts, manifest.dependencies["other-kit"].commit, existsSync(run.workDir(out))]).toEqual([0, { ok: 8 }, head, false]);
+    writeFileSync(join(source, "plugins/other-kit/skills/rope/SKILL.md"), "# rope, changed\n");
+    git(source, ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--no-verify", "-am", "Another rope"]);
+    done = cli(cmd);
+    expect([done.status !== 0, done.stderr.includes("(the dependencies changed): use a fresh results folder"), starts(done.stderr)]).toEqual([true, true, 0]);
+    writeFileSync(join(tmp, "deps-self.json"), JSON.stringify({ ...suite, dependencies: [PLUGIN] }));
+    done = cli([...cmd.slice(0, 4), "--cases", join(tmp, "deps-self.json"), "--versions", "new=ref:HEAD", "--agents", "codex", "--out", join(tmp, "deps-self")]);
+    expect([done.status !== 0, done.stderr.includes("names the plugin under test"), existsSync(join(tmp, "deps-self"))]).toEqual([true, true, false]);
+  }, LONG);
+
   test("a smoke check that changes its copy of the version stops the run before any trial", () => {
     const out = join(tmp, "smoke-altered");
     touch("alter-smoke");
@@ -689,7 +736,6 @@ describe("the CLI", () => {
       for (const flag of ["hold-term", "term-ready", "term-go"]) untouch(flag);
       untouch("hang");
     }
-    const publicId = manifestOf(dead).public_id;
     const again = cli([...retrieval, "--versions", "none", "--agents", "claude", "--out", join(tmp, "second-out")]);
     expect([again.status !== 0, again.stderr.includes("An interrupted run still holds files of this workspace"), existsSync(join(tmp, "second-out"))]).toEqual([true, true, false]);
     rmSync(dirname(cases), { recursive: true });
@@ -697,25 +743,28 @@ describe("the CLI", () => {
     expect([cleaned.status, existsSync(work), existsSync(cases), existsSync(join(dead, "hidden.json")), manifestOf(dead).status]).toEqual([0, false, true, false, "interrupted"]);
     const done = cli(cmd);
     const after = manifestOf(dead);
-    expect([done.status, after.status, after.counts, after.public_id]).toEqual([0, "complete", { ok: 2 }, publicId]);
+    expect([done.status, after.status, after.counts]).toEqual([0, "complete", { ok: 2 }]);
     expect(readdirSync(join(tmp, "home/.grok")).map((n) => [n, readFileSync(join(tmp, "home/.grok", n), "utf8")])).toEqual(grokBefore);
     expect(census()).toEqual([]);
   }, LONG);
 
-  test("a run with no --out leaves one summary file in the checkout, --resume continues it by its id, and --repo picks the checkout", () => {
+  test("a run with no --out writes only in its own folder of the checkout, --resume continues it by its id, and --repo picks the checkout", () => {
     const side = join(tmp, "repo-side");
     if (!existsSync(side)) git(repo, ["worktree", "add", "-q", "--detach", side]);
     mkdirSync(join(tmp, "private-cases/berth"), { recursive: true });
     cpSync(join(FIX, "content-cases.json"), join(tmp, "private-cases/berth/cases.json"));
     const config = (...repos: string[]) => writeFileSync(join(tmp, "atlas.env"), `${repos.map((r) => `ATLAS_COMPOUND_REPO=${r}\n`).join("")}ATLAS_MACHINE=box-a\nATLAS_COMPOUND_CASES=${tmp}/private-cases\n`);
     const root = join(repo, ".compound/.local/pier-notes/evals/box-a");
-    const results = join(repo, "plugins/pier-notes/.compound");
-    const listing = () => (readdirSync(results, { recursive: true }) as string[]).sort();
+    // Every path of the checkout outside .git, and the new ones that are neither the run's folder, a folder above it, nor the .gitignore of .compound/.local.
+    const listing = (top: string) => (readdirSync(top, { recursive: true }) as string[]).filter((p) => p !== ".git" && !p.startsWith(".git/")).sort();
+    const strays = (before: string[], own: string) => listing(repo).filter((p) => !before.includes(p) && p !== ".compound/.local/.gitignore"
+      && !`${own}/`.startsWith(`${p}/`) && !p.startsWith(`${own}/`));
     const cmd = ["--plugin", PLUGIN, "--cases", "berth", "--versions", "none", "new=ref:HEAD", "--agents", "claude", "--only-cases", "n01", "--reps", "1", "--smoke-skill", "tally"];
     const fresh = (before: string[]) => readdirSync(root).filter((n) => !before.includes(n));
     config(side);
     try {
       let before = existsSync(root) ? readdirSync(root) : [];
+      const tree = listing(repo);
       let done = cli(cmd);
       const [id] = fresh(before);
       const manifest = manifestOf(join(root, id));
@@ -723,34 +772,30 @@ describe("the CLI", () => {
       expect([done.status, starts(done.stderr), /-berth-log-[0-9a-f]{4}$/.test(id), manifest.run_id, manifest.cases_path]).toEqual([0, 4, true, id, join(tmp, "private-cases/berth/cases.json")]);
       expect([manifest.agents, manifest.planned, manifest.plan.length, manifest.derived_rows])
         .toEqual([{ claude: { cli: "fixture", model: "opus", model_id: "fixture-model" } }, 2, 2, { trials: 2, pairs: rows("pairs.jsonl") }]);
-      // The suite's cases are private: the summary is filed under the run's public id.
-      const summary = join(results, "evals/results", `${manifest.public_id}.json`);
-      expect([/^\d{4}-\d\d-\d\d-\d{6}-private-[0-9a-f]{8}$/.test(manifest.public_id), readFileSync(summary, "utf8").includes(id), loadJson(summary).run_id]).toEqual([true, false, manifest.public_id]);
-      expect(git(repo, ["status", "--porcelain", "--untracked-files=all", "--", "plugins"])).toBe(`?? plugins/pier-notes/.compound/evals/results/${manifest.public_id}.json`);
-      rmSync(results, { recursive: true });
+      const own = `.compound/.local/pier-notes/evals/box-a/${id}`;
+      expect([git(repo, ["status", "--porcelain", "--untracked-files=all"]), strays(tree, own)]).toEqual(["", []]);
       done = cli([...cmd, "--resume", id]);
-      expect([done.status, starts(done.stderr), manifestOf(join(root, id)).counts, existsSync(summary)]).toEqual([0, 2, { ok: 2 }, true]);
+      expect([done.status, starts(done.stderr), manifestOf(join(root, id)).counts, strays(tree, own)]).toEqual([0, 2, { ok: 2 }, []]);
       done = cli([...cmd.filter((a, i) => a !== "--agents" && cmd[i - 1] !== "--agents"), "--resume", id]);
       expect([done.status, starts(done.stderr), Object.keys(manifestOf(join(root, id)).agents)]).toEqual([0, 2, ["claude"]]);
       done = cli([...cmd, "--resume", "2030-01-01-0000-gone"]);
       expect([done.status !== 0, done.stderr.includes("No run 2030-01-01-0000-gone")]).toEqual([true, true]);
 
-      // Two checkouts list the plugin, a repository and its fork: the run and its summary go to the one --repo names.
+      // Two checkouts list the plugin, a repository and its fork: the run goes to the one --repo names.
       const fork = join(tmp, "fork-repo");
       seedRepo(fork, "fork, ");
       config(side, fork);
       before = readdirSync(root);
-      const kept = listing();
+      const kept = listing(repo);
       done = cli([...cmd, "--repo", fork]);
       const forked = join(fork, ".compound/.local/pier-notes/evals/box-a");
       const [fid] = readdirSync(forked);
       const theirs = manifestOf(join(forked, fid));
-      expect([done.status, theirs.checkout, theirs.complete, readdirSync(root), listing(), existsSync(join(fork, "plugins/pier-notes/.compound/evals/results", `${theirs.public_id}.json`))])
-        .toEqual([0, fork, true, before, kept, true]);
+      expect([done.status, theirs.checkout, theirs.complete, readdirSync(root), listing(repo)]).toEqual([0, fork, true, before, kept]);
       done = cli([...cmd, "--repo", fork, "--resume", fid]);
       expect([done.status, starts(done.stderr)]).toEqual([0, 2]);
       done = cli([...cmd, "--out", join(forked, fid)]);
-      expect([done.status !== 0, done.stderr.includes("holds a run of another checkout"), manifestOf(join(forked, fid)).checkout, listing()]).toEqual([true, true, fork, kept]);
+      expect([done.status !== 0, done.stderr.includes("holds a run of another checkout"), manifestOf(join(forked, fid)).checkout, listing(repo)]).toEqual([true, true, fork, kept]);
 
     } finally {
       writeFileSync(join(tmp, "atlas.env"), "ATLAS_MACHINE=box-a\n");
