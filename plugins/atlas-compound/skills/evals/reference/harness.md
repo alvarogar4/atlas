@@ -40,9 +40,9 @@ Only the plugin under test is controlled: your other plugins, user-level skills,
 
 A suite's `dependencies` load in every version alike. Each is exported once from the source checkout's `HEAD`, the checkout `ref:` versions come from, and its installed copies are switched off. Claude Code gets it as one more `--plugin-dir` (with atlas-agents 1.1.2 or later), Codex and Grok get its skills linked next to the version's, and Antigravity gets copies. A trial that changes it is an `error` with the reason `changed`, and a Claude Code trial that does not list it once, from that copy, an `error` with the reason `isolation`. A user-scope copy of one of its skills is named like one of the plugin's.
 
-Codex, Grok and Antigravity get the skills only: a suite about a hook or a command speaks for Claude Code alone. Read an Antigravity result as a signal next to the other agents, not as a clean comparison. `--also-disable` works in Claude Code, Codex and Grok; for Antigravity, move such a plugin out of `~/.gemini/config/plugins/` for the run, since an installed copy of the plugin under test there fails the isolation gate even when disabled.
+Codex, Grok and Antigravity get the skills only: a suite about a hook or a command speaks for Claude Code alone. Read an Antigravity result as a signal next to the other agents, not as a clean comparison. `--also-disable` works in Claude Code, Codex and Grok; for Antigravity, move such a plugin out of `~/.gemini/config/plugins/` for the run, or at least run `agy plugin disable <name>`, since an installed copy of the plugin under test there fails the isolation gate even when disabled.
 
-The agents get your environment without the `ATLAS_*` variables and those that point git at a repository, plus the suite's `env` and `ATLAS_CONFIG` pointing at the run's own config, which holds only the suite's `config` and `config_inherit`. The Codex home's copy of your config adds `ATLAS_CONFIG` to `shell_environment_policy` (to `set`, and to `include_only` when it has one), so the commands Codex runs see it. A policy it cannot edit stops the run.
+No trial, smoke check or judge gets your telemetry switches or any `OTEL_*` variable, and Claude Code's exporters are set to `none`. The agents get your environment without the `ATLAS_*` variables and those that point git at a repository, plus the suite's `env` and `ATLAS_CONFIG` pointing at the run's own config, which holds only the suite's `config` and `config_inherit`. The Codex home's copy of your config adds `ATLAS_CONFIG` to `shell_environment_policy` (to `set`, and to `include_only` when it has one), so the commands Codex runs see it. A policy it cannot edit stops the run, and so does a list of installed plugins that cannot be read.
 
 ### The smoke check
 
@@ -84,7 +84,7 @@ The default results folder:
 
 `--out` overrides it, and `--resume` looks in the default one. What is kept has credentials as `[redacted]` (the rules of `../setup/tools/redact-rules.txt`, and any value under a key named like a credential), and the scorers and judges read it as kept: write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
 
-`manifest.json` is rewritten as trials finish. `status` is `running`, `complete`, `interrupted` or `failed`; `complete` is `true` only when every planned trial has a result, the end-of-run check (cases file and versions unchanged) was recorded and scoring ran. `checkout` is the checkout the run measured, where its results go. `dependencies` holds the commit and the hash of each dependency's copy.
+`manifest.json` is rewritten as trials finish. `status` is `running`, `complete`, `interrupted` or `failed`; `complete` is `true` only when every planned trial has a result, the end-of-run check (cases file and versions unchanged) was recorded and scoring ran. `checkout` is the checkout the run measured, where its results go: a later start that measures another is refused. `dependencies` holds the commit and the hash of each dependency's copy.
 
 Every trial status but `ok` is an infra failure: counted, shown, and left out of the pairs (`workflows/run.md` says what to do about each).
 
