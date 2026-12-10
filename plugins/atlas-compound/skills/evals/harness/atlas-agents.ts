@@ -21,12 +21,15 @@ export async function loadRuntime(harness: string) {
     if (!existsSync(entry(root))) continue;
     const runner = await import(pathToFileURL(entry(root)).href);
     if (runner.API !== 1) continue;
-    return { runner, streams: await import(pathToFileURL(join(dirname(entry(root)), "streams.mjs")).href) };
+    const sibling = (name: string) => import(pathToFileURL(join(dirname(entry(root)), name)).href);
+    return { runner, streams: await sibling("streams.mjs"), backends: await sibling("backends.mjs") };
   }
   throw new Error(install);
 }
 
-const { runner, streams } = await loadRuntime(import.meta.dir);
+const { runner, streams, backends } = await loadRuntime(import.meta.dir);
+// atlas-agents before 1.1.2 takes one plugin folder: a run with dependencies needs a later one for Claude Code.
+export const pluginDirs = backends.AGENTS.claude.command({ mode: "full", prompt: "", pluginDir: ["/a", "/b"] }).args.includes("/b");
 export const { piece, recordLines, SHELL, shellWords, unwrap } = streams;
 export const { start, job, file, stop } = runner;
 // The harness names Antigravity `antigravity`, as its results always have; atlas-agents names it `agy`.

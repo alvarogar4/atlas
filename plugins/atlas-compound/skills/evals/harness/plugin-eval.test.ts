@@ -20,7 +20,8 @@ const dir = world("plugin-eval");
 let tmp = "";
 
 // The native command as the wrapper sees it: a result, a report and logs (some holding a credential in
-// their text or name) in --output-dir, exit code FAKE_EXIT; with HANG, it writes its pid there and waits.
+// their text or name) in --output-dir, or without it below the plugin's .compound/evals/results/ as the
+// real command does, exit code FAKE_EXIT; with HANG, it writes its pid there and waits.
 const STAND_IN = String.raw`#!/bin/sh
 out=""; keep=""; prev=""
 for a in "$@"; do
@@ -29,6 +30,7 @@ for a in "$@"; do
   prev="$a"
 done
 [ -n "$keep" ] || { echo "would publish" >&2; exit 9; }
+[ -n "$out" ] || { out="$3/.compound/evals/results/stand-in"; mkdir -p "$out"; }
 [ -z "$ATLAS_MACHINE$ATLAS_COMPOUND_LOG" ] || { echo "Atlas keys reached the command" >&2; exit 8; }
 [ -z "$GIT_DIR$GIT_INDEX_FILE$GIT_WORK_TREE" ] || { echo "git pointed elsewhere" >&2; exit 7; }
 [ -z "$CLAUDE_CODE_ENABLE_TELEMETRY$OTEL_LOGS_EXPORTER" ] || { echo "telemetry on" >&2; exit 6; }
@@ -236,7 +238,7 @@ describe("the CLI", () => {
     expect([done.status, loadJson(join(out, "manifest.json")).complete, readFileSync(join(out, "raw/report.html"), "utf8")]).toEqual([0, false, "<p>GITHUB_TOKEN=[redacted] </p>\n"]);
   });
 
-  test("the default command runs a copy of the configured source and keeps its results in its private folder; --repo picks the checkout", () => {
+  test("the default command runs a copy of the configured source and writes only in its run folder of the checkout; --repo picks the checkout", () => {
     const checkout = (repo: string) => {
       mkdirSync(join(repo, ".claude-plugin"), { recursive: true });
       cpSync(EXAMPLE, join(repo, "plugins/tide-desk"), { recursive: true });
@@ -246,12 +248,18 @@ describe("the CLI", () => {
     };
     const [repo, fork] = [checkout(join(tmp, "repo")), checkout(join(tmp, "fork"))];
     writeFileSync(join(tmp, "atlas.env"), `ATLAS_COMPOUND_REPO=${repo}\nATLAS_COMPOUND_REPO=${fork}\nATLAS_MACHINE=box-a\n`);
+    const listing = () => (readdirSync(repo, { recursive: true }) as string[]).filter((p) => p !== ".git" && !p.startsWith(".git/")).sort();
+    const tree = listing();
     try {
       const done = cli(["--plugin", "tide-desk"]);
       const root = join(repo, ".compound/.local/tide-desk/evals/box-a");
       const [made] = readdirSync(root);
       const manifest = loadJson(join(root, made, "manifest.json"));
       expect([done.status, /^\d{4}-\d\d-\d\d-\d{6}-plugin-eval-[0-9a-f]{4}$/.test(made), manifest.complete, manifest.versions.current.path]).toEqual([0, true, true, join(repo, "plugins/tide-desk")]);
+      // Nothing new in the checkout but the run folder, the folders above it and the .gitignore of .compound/.local.
+      const own = `.compound/.local/tide-desk/evals/box-a/${made}`;
+      expect(listing().filter((p) => !tree.includes(p) && p !== ".compound/.local/.gitignore" && !`${own}/`.startsWith(`${p}/`) && !p.startsWith(`${own}/`))).toEqual([]);
+      expect("aggregate-result.json" in published(join(root, made))).toBe(true);
       // With --repo, the default version is that checkout's copy of the plugin, and its results stay there.
       const forked = cli(["--plugin", "tide-desk", "--repo", fork]);
       const theirs = join(fork, ".compound/.local/tide-desk/evals/box-a");

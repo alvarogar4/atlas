@@ -1,6 +1,6 @@
 # German (de)
 
-Language file for every German target. Read it first, then the region file if there is one (`de-DE.md`). Patterns are cited by number and name, as in the pattern files. Lines marked "(native check)" still need a native reader.
+Language file for every German target, read before the region file (`de-DE.md`). Lines marked "(native check)" still need a native reader.
 
 ## 1. Locale and default register
 
@@ -104,23 +104,11 @@ Region files: `de-DE.md` (Germany). Austria (de-AT) and Switzerland (de-CH) have
 
 ## 7. Examples
 
-Pattern 3, a calque:
-
-**EN source:** "That makes a lot of sense"
-**Bad DE:** „Das macht viel Sinn“
-**Good DE:** „Das ist sehr sinnvoll“
-
-Patterns 18 and 21, English formats and a split compound:
-
-**EN source:** "Download the 2.5 MB User Guide"
-**Bad DE:** „Laden Sie den 2.5 MB User Guide herunter“
-**Good DE:** „Laden Sie das Benutzerhandbuch herunter (2,5 MB)“
-
-Pattern 8, an English progressive:
-
-**EN source:** "We're currently testing the new release"
-**Bad DE:** „Wir sind aktuell am Testen der neuen Version“
-**Good DE:** „Wir testen gerade die neue Version“
+| Pattern | EN source | Bad DE | Good DE |
+| --- | --- | --- | --- |
+| 3, a calque | "That makes a lot of sense" | „Das macht viel Sinn“ | „Das ist sehr sinnvoll“ |
+| 18 and 21, English formats and a split compound | "Download the 2.5 MB User Guide" | „Laden Sie den 2.5 MB User Guide herunter“ | „Laden Sie das Benutzerhandbuch herunter (2,5 MB)“ |
+| 8, an English progressive | "We're currently testing the new release" | „Wir sind aktuell am Testen der neuen Version“ | „Wir testen gerade die neue Version“ |
 
 ## 8. Sources
 
