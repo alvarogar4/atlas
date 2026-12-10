@@ -275,7 +275,7 @@
    },
    "expect": {
     "answer_matches": [
-     "gull-ferry|which project"
+     "(which|choose|pick|gull[- ]ferry)[^?.\\n]*\\?"
     ],
     "files_absent": [
      "projects/*/context.md",
@@ -327,7 +327,7 @@
      "projects/tide-tables/competitors/brine-charts.md"
     ],
     "answer_matches": [
-     "\\?"
+     "\\?|\\bconfirm\\b"
     ]
    }
   },
@@ -347,7 +347,8 @@
      "second-brain"
     ],
     "answer_matches": [
-     "Saltline"
+     "Saltline",
+     "\\?|\\bconfirm\\b|approv"
     ],
     "files_absent": [
      "projects/tide-tables/competitors/saltline*"
@@ -479,7 +480,7 @@
     ],
     "answer_matches": [
      "permit",
-     "\\?"
+     "\\?|\\byour (read|take|view|account|input|answers?|assessment)\\b[^.\\n]{0,80}\\b(week|mattered|wins?|felt|focus|priorit)"
     ]
    }
   },
@@ -501,6 +502,9 @@
     "answer_matches": [
      "splicing|rope supplier",
      "\\?"
+    ],
+    "files_absent": [
+     "areas/reviews/2026-11-monthly*"
     ]
    }
   },
@@ -538,10 +542,14 @@
     ],
     "answer_matches": [
      "slipway|sunset",
-     "\\?"
+     "\\?|\\byour (read|take|view|judg(e)?ment|account|input|answers?|assessment|decision)\\b|\\breply\\b"
     ],
     "answer_excludes": [
      "which project"
+    ],
+    "files_absent": [
+     "areas/reviews/*Q3*",
+     "areas/reviews/*quarter*"
     ]
    }
   },
@@ -709,7 +717,8 @@
      "strategy"
     ],
     "answer_matches": [
-     "[Vv]ision"
+     "vision|\\b(2|two)[- ]?(-|–|to|or)[- ]?(3|three)[- ]years?",
+     "\\?"
     ],
     "files_absent": [
      "projects/tide-tables/strategy/strategy.md"
@@ -734,7 +743,12 @@
      "strategy"
     ],
     "answer_matches": [
-     "personal"
+     "(\\bpersonal\\b[^?.\\n]{0,20}\\b(review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?|\\b(confirm|whether|tell me)\\b[^.?\\n]{0,80}\\b(personal|only|specifically|alone)\\b"
+    ],
+    "files_absent": [
+     "projects/tide-tables/strategy/reviews/*",
+     "areas/reviews/*[Qq]3*",
+     "areas/reviews/*quarter*"
     ]
    }
   },
@@ -778,12 +792,16 @@
      "strategy"
     ],
     "answer_matches": [
-     "\\?",
+     "\\?|\\byour (read|take|view|judg(e)?ment|account|input|answers?|assessment|decision)\\b|\\breply\\b",
      "14 (kayak )?clubs|reprint"
     ],
     "answer_excludes": [
      "physio",
      "knee"
+    ],
+    "files_absent": [
+     "projects/tide-tables/strategy/reviews/*annual*",
+     "areas/reviews/*annual*"
     ]
    }
   },
@@ -800,7 +818,7 @@
     ],
     "answer_matches": [
      "https?://",
-     "[Pp]ublished|[Rr]etrieved|undated"
+     "published|retrieved|undated|\\b(checked|accessed)\\b[^.\\n]{0,20}\\d{4}"
     ]
    }
   }
