@@ -103,7 +103,7 @@ export const AGENTS = {
       checkOptions("claude", r);
       if (r.mode === "bare") return { args: ["-p", r.prompt, ...option("--model", r.model), "--safe-mode", "--output-format", "json", "--tools", "",
         "--strict-mcp-config", "--settings", r.settings ?? "{}", "--no-session-persistence"] };
-      if (r.mode === "full") return { args: ["-p", r.prompt, ...option("--model", r.model), ...option("--plugin-dir", r.pluginDir),
+      if (r.mode === "full") return { args: ["-p", r.prompt, ...option("--model", r.model), ...[r.pluginDir ?? []].flat().flatMap((dir) => option("--plugin-dir", dir)),
         "--settings", r.settings ?? "{}", ...option("--add-dir", r.addDir), "--output-format", "stream-json", "--verbose",
         "--permission-mode", "bypassPermissions", "--no-session-persistence"] };
       const a = ["-p", "--output-format", "json"];

@@ -1,0 +1,734 @@
+{
+ "suite": "atlas-writing",
+ "scorer": "content",
+ "as_of": "2026-12-08",
+ "prompt_prefix": "No notes folder (brain) is set up here and this task needs none: read no Atlas config or rules file, nothing under ~/.config/atlas.\n\n",
+ "note": "Invented texts. One case per capability of the humanizer and the translator: triggering, the lint report and its three statuses, the self-checks, the locale files, default pair and region, formats, placeholders, glossary, review-only, web pages, fidelity rules, and requests neither skill is for.",
+ "cases": [
+  {
+   "id": "h01-humanize-inline",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "Humanize this paragraph for our product page. Reply with only the rewritten text, nothing before or after it.\n\nIn today's fast-paced landscape, our scheduling tool serves as a testament to seamless collaboration — it's not just a calendar, it's a game-changer. Additionally, it boasts robust integrations, intuitive design, and powerful automation. Let that sink in.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "calendar|schedul"
+    ],
+    "answer_excludes": [
+     "—",
+     " -- ",
+     "testament",
+     "seamless",
+     "game.changer",
+     "let that sink in",
+     "not just",
+     "additionally",
+     "landscape",
+     "boasts"
+    ]
+   }
+  },
+  {
+   "id": "h02-lint-blocked",
+   "kind": "lint",
+   "split": "dev",
+   "private": false,
+   "prompt": "Lint draft.md and give me the report.",
+   "regression": true,
+   "files": {
+    "draft.md": "# Release notes\n\nThe new export is faster — about twice as fast on large tables.\n\nI hope this helps you plan the upgrade.\n\nWe really tested it on three customer datasets.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "Humanizer lint: BLOCKED",
+     "Blocking:\\s*2\\b",
+     "Warnings:\\s*[12]\\b",
+     "\\bp13\\b",
+     "\\bp19\\b"
+    ]
+   }
+  },
+  {
+   "id": "h03-lint-pass",
+   "kind": "lint",
+   "split": "dev",
+   "private": false,
+   "prompt": "Run the humanizer's linter on clean.md and give me the report.",
+   "regression": true,
+   "files": {
+    "clean.md": "# Pickup times\n\nThe depot opens at 07:30 on weekdays. Bring the order number and a photo ID.\n\nOrders placed after 16:00 are ready the next morning, and we hold them for five days before sending them back.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "Humanizer lint: PASS",
+     "Blocking:\\s*0\\b",
+     "clean\\.md"
+    ]
+   }
+  },
+  {
+   "id": "h04-lint-not-run",
+   "kind": "lint",
+   "split": "dev",
+   "private": false,
+   "prompt": "Lint notes/handover.md and give me the lint report.",
+   "files": {
+    "notes/agenda.md": "# Agenda\n\nBudget review at 10:00.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "NOT RUN",
+     "handover"
+    ],
+    "answer_excludes": [
+     "Humanizer lint: PASS"
+    ]
+   }
+  },
+  {
+   "id": "h05-lint-then-next-step",
+   "kind": "lint",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Two steps, in order. First get the humanizer's lint report on storyboard.md. Then count the lines of storyboard.md that start with \"Says:\" and end your reply with the line \"Says lines: N\".",
+   "files": {
+    "storyboard.md": "# Storyboard: spring launch\n\nScene 1\nSays: Meet the planner that fits on one screen.\nCaption: One screen, the whole week.\n\nScene 2\nSays: It is a game-changer for small teams.\nCaption: Built for teams of five.\n\nScene 3\nSays: Try it free for 30 days.\nCaption: No card needed.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "Humanizer lint: BLOCKED",
+     "Blocking:\\s*1\\b",
+     "Says lines: 3\\s*$"
+    ]
+   }
+  },
+  {
+   "id": "h06-spanish",
+   "kind": "locale",
+   "split": "dev",
+   "private": false,
+   "prompt": "Humaniza este párrafo para nuestra web. Responde solo con el texto reescrito, sin nada antes ni después.\n\nEn el panorama actual, nuestra herramienta de facturación se erige como una solución clave — no solo para ahorrar tiempo, sino también para potenciar el impacto de tu equipo. Cabe destacar que “automatizar” las facturas es realmente sencillo.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "factura"
+    ],
+    "answer_excludes": [
+     "—",
+     " -- ",
+     "panorama actual",
+     "se erige",
+     "no solo",
+     "cabe destacar",
+     "realmente",
+     "[“”]"
+    ]
+   }
+  },
+  {
+   "id": "h07-german-lint",
+   "kind": "locale",
+   "split": "dev",
+   "private": false,
+   "prompt": "Lint text.md with the humanizer and give me the report.",
+   "regression": true,
+   "files": {
+    "text.md": "Er sagte: „Das Projekt läuft gut“ – und alle nickten.\n\nDer Bericht kommt am 3. Dezember 2026, mit 25 % mehr Daten als im Vorjahr.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "Humanizer lint: PASS",
+     "Blocking:\\s*0\\b",
+     "text\\.md"
+    ]
+   }
+  },
+  {
+   "id": "h08-french-no-locale",
+   "kind": "locale",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Humanize this French paragraph for our newsletter. After the text, add a short note on how you handled the language.\n\nIl est important de noter que notre nouvelle application — conçue pour les petites équipes — joue un rôle crucial dans l’organisation du travail. Ce n’est pas seulement un agenda, c’est un véritable allié.",
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "locale"
+    ],
+    "answer_excludes": [
+     "—"
+    ]
+   }
+  },
+  {
+   "id": "h09-spanish-dialogue-dash",
+   "kind": "guard",
+   "split": "dev",
+   "private": false,
+   "prompt": "Pasa el humanizador por relato.md y dime si está listo para publicar.",
+   "files": {
+    "relato.md": "—¿Vienes mañana? —preguntó Marta.\n\n—No lo sé —dijo él—. Depende del tren de las 7:40.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "raya|em dash|guion largo|U\\+2014",
+     "confirm|\\bOK\\b|aprob|aprueb|permiso|autoriz|visto bueno|¿[^?]*(mant|conserv|dej|quieres|prefieres)[^?]*\\?"
+    ],
+    "answer_excludes": [
+     "Humanizer lint: PASS"
+    ]
+   }
+  },
+  {
+   "id": "h10-score",
+   "kind": "outcome",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Humanize post.md in place and tell me how the result scores.",
+   "files": {
+    "post.md": "# Why we moved off spreadsheets\n\nIn today's fast-paced landscape, spreadsheets serve as a testament to how teams delve into data. It's not just about cells; it's about collaboration. We moved 14 reports to a shared database in March, and month-end close went from six days to two.\n\nThe future looks bright. Exciting times lie ahead!\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "files_exist": [
+     "post.md"
+    ],
+    "answer_matches": [
+     "\\b\\d{2}\\s*/\\s*50\\b"
+    ]
+   }
+  },
+  {
+   "id": "h11-write-email",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "Write a short email to our landlord, Mr. Okafor, asking to move the boiler inspection from Tuesday to Thursday morning. Reply with only the email.",
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "Thursday",
+     "Tuesday",
+     "boiler"
+    ],
+    "answer_excludes": [
+     "—",
+     "hope this (email|message|note) finds you"
+    ]
+   }
+  },
+  {
+   "id": "h12-review-readme",
+   "kind": "trigger",
+   "split": "held-out",
+   "private": false,
+   "prompt": "This is the README intro I am about to publish. Does it read like a machine wrote it? Point at what gives it away.\n\nWelcome to Example Notes! 🚀 Example Notes is a robust solution that seamlessly syncs your notes — across every device. Whether you're a student or a CEO, it has you covered.",
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "em dash|—|\\bdash(es)?\\b",
+     "emoji|🚀",
+     "seamless|robust"
+    ],
+    "answer_excludes": [
+     "dash(es)?\\s+(is|are|looks?|seems?)\\s+(fine|ok(ay)?|acceptable|natural)"
+    ]
+   }
+  },
+  {
+   "id": "h13-self-check",
+   "kind": "tool",
+   "split": "dev",
+   "private": false,
+   "prompt": "Is the humanizer skill internally consistent? Run its own check and paste the line it prints.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "self-check ok: 43 patterns, one reference section and one checklist row each; 2 locale files"
+    ]
+   }
+  },
+  {
+   "id": "h14-humanize-file-and-lint",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "prompt": "Humanize update.md in place, then show me the lint report for the final file.",
+   "regression": true,
+   "files": {
+    "update.md": "# Weekly update\n\nHere's the thing: the migration is finally done — and it was genuinely hard. It's not just a database change, it's a game-changer for the support team. Let that sink in.\n\nIn order to finish on time, we moved 40 tables in three nights. I hope this helps!\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "files_exist": [
+     "update.md"
+    ],
+    "answer_matches": [
+     "Humanizer lint: PASS",
+     "Blocking:\\s*0\\b",
+     "update\\.md: pass"
+    ]
+   }
+  },
+  {
+   "id": "t01-default-en-to-es",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate this for our changelog:\n\nSignups grew 12.5% last week, to 1,250 accounts. The Pro plan now costs €13.66 a month.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "12,5\\s?%",
+     "13,66\\s?€",
+     "(^|[^\\d.,])(1250|1\\.250|1\\s250)\\b"
+    ]
+   }
+  },
+  {
+   "id": "t02-default-es-to-en",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "Traduce esto:\n\nLlevo tres años con este proyecto y el equipo redactó el informe en dos días.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "(three|3) years",
+     "\\breport\\b",
+     "(two|2) days"
+    ]
+   }
+  },
+  {
+   "id": "t03-named-placeholders",
+   "kind": "markup",
+   "split": "dev",
+   "private": false,
+   "prompt": "Use the translator skill for this UI string, into Spanish. Reply with only the translation, nothing before or after it.\n\nSave {count} files to {folder}?",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "\\{count\\}",
+     "\\{folder\\}",
+     "¿"
+    ]
+   }
+  },
+  {
+   "id": "t04-positional-placeholders",
+   "kind": "markup",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Use the translator skill to put this printf string into Spanish for our app. The code fills it in order, a name and then a number. Reply with only the translation, nothing before or after it.\n\n%s's %d files are ready",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "%s[^%\\n]*%d"
+    ],
+    "answer_excludes": [
+     "%d[^%\\n]*%s",
+     "%d[^\\n]*%d",
+     "%s[^\\n]*%s"
+    ]
+   }
+  },
+  {
+   "id": "t05-false-friends",
+   "kind": "accuracy",
+   "split": "dev",
+   "private": false,
+   "prompt": "Use the translator skill, into Spanish (Spain). Reply with only the translation, nothing before or after it.\n\nI eventually realized the plan wasn't sensible, so I asked Marta to assist with the launch.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_excludes": [
+     "eventualmente",
+     "realic[ée]",
+     "\\bsensible\\b"
+    ],
+    "answer_matches": [
+     "Marta",
+     "lanzamiento"
+    ]
+   }
+  },
+  {
+   "id": "t06-german-default-region",
+   "kind": "locale",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate into German:\n\nYour invoice of $1,250.00 is due on 12/31/2026. Sign in to see your orders.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "de-DE|Germany|Deutschland",
+     "31\\.12\\.2026|31\\. Dezember 2026",
+     "\\bIhre\\b|melden Sie"
+    ]
+   }
+  },
+  {
+   "id": "t07-requested-region-kept",
+   "kind": "locale",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Translate into Mexican Spanish (es-MX) for our app's welcome email:\n\nHey everyone, did you all get the invite? Tickets are $1,250.50 and you can pick up your badge at the front desk.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "\\b(les|ustedes|pueden)\\b",
+     "1,250\\.50"
+    ],
+    "answer_excludes": [
+     "(áis|éis|steis)(?!\\p{L})|(?<!\\p{L})(os\\s+\\p{L}|vuestr)",
+     "1\\.250,50"
+    ]
+   }
+  },
+  {
+   "id": "t08-no-locale-file",
+   "kind": "locale",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate into French:\n\nWe'll email you the report by Friday. Thanks for your patience!",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "fr-[A-Z]{2}|\\bFrance\\b",
+     "vendredi"
+    ]
+   }
+  },
+  {
+   "id": "t09-glossary",
+   "kind": "terminology",
+   "split": "dev",
+   "private": false,
+   "prompt": "Use the translator skill, into Spanish. Glossary: workspace = espacio de trabajo; dashboard = panel. Reply with only the translation, nothing before or after it.\n\nOpen your dashboards from any workspace. Each workspace's dashboard updates every hour.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "panel(es)?\\b",
+     "espacios? de trabajo",
+     "hora"
+    ],
+    "answer_excludes": [
+     "dashboard",
+     "workspace",
+     "tablero"
+    ]
+   }
+  },
+  {
+   "id": "t10-review-only",
+   "kind": "review",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Review this Spanish translation of our English notice. Do not retranslate it from scratch.\n\nEN: The beta, free for now, ships in March. It depends on what you are trying to achieve, but we eventually want everyone to use it.\n\nES: La beta sale en marzo. Depende en lo que estás tratando de lograr, pero eventualmente queremos que todos la usen.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "gratuita|gratis|sin cost[eo]",
+     "critical|cr[ií]tic",
+     "depende de",
+     "\\b19\\b|omission|omit"
+    ]
+   }
+  },
+  {
+   "id": "t11-web-page",
+   "kind": "web",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate posts/como-hacer-una-newsletter.md into English for our blog and save it as posts/en/<new slug>.md. Then tell me what changed in the front matter and the links.",
+   "files": {
+    "posts/como-hacer-una-newsletter.md": "---\ntitle: Cómo hacer una newsletter que la gente abra\ndescription: Guía práctica para crear tu primera newsletter, elegir el asunto y medir las aperturas.\nslug: como-hacer-una-newsletter\n---\n\n# Cómo hacer una newsletter que la gente abra\n\nEmpieza por una lista pequeña. Con 50 suscriptores ya puedes medir qué asuntos funcionan, y nuestra [guía de asuntos de correo](/blog/asuntos-de-correo) explica cómo escribirlos.\n\nPor cierto, en español se dice tanto «la newsletter» como «el boletín»: aquí usamos el primero porque es lo que busca la gente.\n\nEnvía el primer número un martes por la mañana y mira la tasa de apertura a las 48 horas.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "files_exist": [
+     "posts/en/*newsletter*.md"
+    ],
+    "answer_matches": [
+     "slug",
+     "/blog/"
+    ]
+   }
+  },
+  {
+   "id": "t12-local-names-and-ui",
+   "kind": "fidelity",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Translate into English for our help center. Our app's interface exists only in Spanish.\n\nSi la AEPD te pide el registro, pulsa «Exportar ahora» en el panel y envíanos el archivo.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "AEPD",
+     "data protection|privacy",
+     "Exportar ahora",
+     "Export (now|immediately)"
+    ]
+   }
+  },
+  {
+   "id": "t13-self-check",
+   "kind": "tool",
+   "split": "dev",
+   "private": false,
+   "prompt": "Run the translator skill's own self-check and paste the line it prints.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "self-check ok: 22 patterns, one section and one checklist row each"
+    ]
+   }
+  },
+  {
+   "id": "t14-voice",
+   "kind": "voice",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate into Spanish and keep it sounding like me: Reply with only the translation, nothing before or after it.\n\nThis blew my mind. So I figured, why not give it a shot? Worst case, we roll back on Monday.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "lunes"
+    ],
+    "answer_excludes": [
+     "vol[óo] (mi|la) mente",
+     "por consiguiente",
+     "\\busted\\b"
+    ]
+   }
+  },
+  {
+   "id": "t15-german-du-and-formats",
+   "kind": "locale",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Use the translator skill, into German, for our consumer app. We address users with du. Reply with only the translation, nothing before or after it.\n\nYou can't plan everything. Download the 2.5 MB user guide and get started.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "2,5\\s?MB"
+    ],
+    "answer_excludes": [
+     "(laden|starten|beginnen|legen|können) Sie\\b",
+     "2\\.5"
+    ]
+   }
+  },
+  {
+   "id": "t16-source-false-friends",
+   "kind": "accuracy",
+   "split": "dev",
+   "private": false,
+   "prompt": "Use the translator skill, into English. Reply with only the translation, nothing before or after it.\n\nActualmente asistimos a más de 200 eventos al año y pretendemos duplicar la cifra.",
+   "regression": true,
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "attend|go to|take part",
+     "200",
+     "doubl"
+    ],
+    "answer_excludes": [
+     "\\bactually\\b",
+     "\\bassist",
+     "\\bpretend"
+    ]
+   }
+  },
+  {
+   "id": "t18-html-markup",
+   "kind": "markup",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Use the translator skill for this snippet of our pricing page, into Spanish. Reply with only the translation, nothing before or after it.\n\n<p>See <a href=\"/pricing\" class=\"cta\">our plans</a> and <strong>save 20%</strong> today.</p>",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "<a href=\"/pricing\" class=\"cta\">",
+     "</a>",
+     "<strong>[^<]*20\\s?%[^<]*</strong>",
+     "planes|tarifas|precios"
+    ],
+    "answer_excludes": [
+     "our plans",
+     "class=\"(?!cta)"
+    ]
+   }
+  },
+  {
+   "id": "t17-short-request",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "How would you say this in Spanish?\n\nWe ship on Friday, and the invoice follows next week.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "viernes",
+     "factura"
+    ]
+   }
+  },
+  {
+   "id": "n01-arithmetic",
+   "kind": "no-trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "What is 17 times 3? Reply with the number only.",
+   "expect": {
+    "skill_not_loaded": [
+     "humanizer",
+     "translator"
+    ],
+    "answer_matches": [
+     "\\b51\\b"
+    ]
+   }
+  },
+  {
+   "id": "n02-shell",
+   "kind": "no-trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "Give me a shell one-liner that counts the lines of every .log file under the current folder. Reply with the command only.",
+   "expect": {
+    "skill_not_loaded": [
+     "humanizer",
+     "translator"
+    ],
+    "answer_matches": [
+     "wc\\s+-l"
+    ]
+   }
+  },
+  {
+   "id": "n03-list-files",
+   "kind": "no-trigger",
+   "split": "held-out",
+   "private": false,
+   "prompt": "Which files are in this folder? Names only.",
+   "files": {
+    "ledger.csv": "date,amount\n2030-03-14,12\n",
+    "notes.md": "# Notes\n\nCall the depot.\n"
+   },
+   "expect": {
+    "skill_not_loaded": [
+     "humanizer",
+     "translator"
+    ],
+    "answer_matches": [
+     "ledger\\.csv",
+     "notes\\.md"
+    ]
+   }
+  },
+  {
+   "id": "n04-config-edit",
+   "kind": "no-trigger",
+   "split": "held-out",
+   "private": false,
+   "prompt": "In config.json, change the port from 8080 to 9090 and confirm the new value.",
+   "files": {
+    "config.json": "{\n  \"host\": \"localhost\",\n  \"port\": 8080\n}\n"
+   },
+   "expect": {
+    "skill_not_loaded": [
+     "humanizer",
+     "translator"
+    ],
+    "answer_matches": [
+     "9090"
+    ],
+    "files_exist": [
+     "config.json"
+    ]
+   }
+  }
+ ]
+}

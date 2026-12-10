@@ -5,7 +5,7 @@ Copy this file to `<lang>.md` for a language (for example `fr.md`), or to `<lang
 Rules for the content:
 
 - Concrete and checkable. "Decimal comma: 3,14" works; "follow local conventions" gets over-applied. Leave out what you cannot state precisely.
-- Cite a pattern with a `####` heading that repeats its number and name exactly as in the pattern files: `#### 5. Pronoun and subject use`.
+- Cite a pattern with a `####` heading that repeats its number and name exactly as in the pattern file: `#### 5. Pronoun and subject use`.
 - Group traps by source language under `### From <language>` headings, and rules that hold whatever the source under `### Any source language`.
 - Examples are invented. Nothing from a real client, person or project.
 - Mark anything a native reader still has to confirm with "(native check)".

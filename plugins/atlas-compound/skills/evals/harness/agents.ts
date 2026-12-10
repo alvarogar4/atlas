@@ -23,7 +23,7 @@ export const READ_TOOLS = ["read", "read_file", "view_file"];
 // The first harness named the Claude Code agent after its model; `agy` is Antigravity's CLI.
 const ALIASES: Record<string, string> = { opus: "claude", agy: "antigravity" };
 export const DEFAULT_MODEL: Record<string, string> = { claude: "opus" };
-export const HARNESS = "atlas-compound-evals/3";
+export const HARNESS = "atlas-compound-evals/5";
 // The statuses a trial's marker may end with: a marker with any other status is pending, never a result.
 export const TERMINAL = ["ok", "error", "timeout", "quota", "skipped"];
 // No agent gets a telemetry switch: these and every OTEL_* variable are dropped, and Claude's exporters are `none`.
@@ -48,12 +48,6 @@ export function event(line: string): Data | null {
   } catch {
     return null;
   }
-}
-
-// The id a private run's summary is filed under: `<date>-<time>-private-<8 hex digits>`, from its start.
-export function publicId(started?: string | null): string {
-  const stamp = started || now();
-  return `${stamp.slice(0, 10)}-${stamp.slice(11, 19).replaceAll(":", "")}-private-${randomBytes(4).toString("hex")}`;
 }
 
 // What an agent under test inherits: your environment without Atlas keys, git's location variables
@@ -96,15 +90,20 @@ export function claudeSettings(ids: Iterable<string>): string {
 }
 
 // Whether Claude Code (in its first event) loaded the plugin from the version's folder and nowhere else,
-// and no switched-off plugin; null when the stream does not say.
-export function isolation(agent: string, record: Data, plugin: string, folder: string | null, off: Iterable<string>): boolean | null {
+// each dependency from the run's copy and nowhere else, and no switched-off plugin; null when the stream does not say.
+export function isolation(agent: string, record: Data, plugin: string, folder: string | null, off: Iterable<string>, deps: Record<string, string> = {}): boolean | null {
   const listed = record.plugins;
   if (canonical(agent) !== "claude" || !Array.isArray(listed)) return null;
   const switched = new Set(off);
   if (listed.some((p: Data) => switched.has(p.source))) return false;
+  const once = (name: string, path: string) => {
+    const found = listed.filter((p: Data) => p.name === name);
+    return found.length === 1 && realpathLoose(String(found[0].path)) === realpathLoose(path);
+  };
+  if (!Object.entries(deps).every(([name, path]) => once(name, path))) return false;
   const mine = listed.filter((p: Data) => p.name === plugin);
   if (folder === null) return mine.length === 0;
-  return mine.length === 1 && realpathLoose(String(mine[0].path)) === realpathLoose(folder);
+  return once(plugin, folder);
 }
 
 const lines = (path: string) => readFileSync(path, "utf8").split("\n").filter((line, n, all) => line || n < all.length - 1);
