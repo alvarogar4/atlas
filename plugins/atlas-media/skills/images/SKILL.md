@@ -5,7 +5,7 @@ description: Composes AI image-generation prompts (hero images, covers, social c
 
 # Images
 
-Still images for a project's content. The skill composes prompts for AI image generators and processes images that already exist: crop, background removal, polish and web optimization.
+Still images for content: a prompt for an AI image generator, or work on an existing image.
 
 **Brain level: project.** An image that belongs to no project follows the last of the **Project** rules.
 
@@ -15,7 +15,7 @@ Still images for a project's content. The skill composes prompts for AI image ge
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
+`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`. Where that is not filled in, use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
 
 ## What to read
 
@@ -26,58 +26,31 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | A diagram, schema or flowchart | the `diagrams` skill |
 | An animation, a GIF or a film | the `video` skill |
 
-## Canvas size quick reference
+The two chain: a blog hero is prompt → generate → crop to 1200x600 → optimize, an OG card prompt → generate → crop to 1200x630, a photo for social remove the background → crop to 1080x1080 → polish → optimize.
 
-| Use Case                    | Size      | Ratio        |
-| --------------------------- | --------- | ------------ |
-| Blog header                 | 1200x600  | 2:1          |
-| OG/Social card              | 1200x630  | 1.91:1       |
-| Blog wide diagram           | 1200x800+ | varies       |
-| Project card                | 1200x900  | 4:3          |
-| Square (Instagram/LinkedIn) | 1080x1080 | 1:1          |
-| Story (vertical)            | 1080x1920 | 9:16         |
-| Hero background             | 1920x1080 | 16:9         |
-| Thumbnail                   | 400x300   | 4:3          |
-| Icon/avatar                 | 400x400   | 1:1          |
-| Comparison (2 panels)       | 1200x660  | side-by-side |
-| Comparison (detailed)       | 1456x1020 | more space   |
+## Canvas sizes
+
+| Use case | Size | Ratio |
+| --- | --- | --- |
+| Blog header | 1200x600 | 2:1 |
+| OG or social card | 1200x630 | 1.91:1 |
+| Project card | 1200x900 | 4:3 |
+| Square (Instagram, LinkedIn) | 1080x1080 | 1:1 |
+| Story (vertical) | 1080x1920 | 9:16 |
+| Hero background | 1920x1080 | 16:9 |
+| Thumbnail | 400x300 | 4:3 |
+| Icon or avatar | 400x400 | 1:1 |
+
+Diagram and comparison canvases are in the `diagrams` skill.
 
 ## Output location
 
-All visual assets go in the content's `resources/` folder:
-
-```
-${CONTENT_FOLDER}/resources/
-├── hero-prompt.md              # AI prompt composition
-├── hero.png                    # Generated/processed image
-├── portrait_nobg.png           # Background removed
-└── hero-png-optimized.webp     # Optimized for web
-```
-
-Reference in content as: `./resources/{filename}`
-
-With no content folder, save to the path the user gives, or to `./resources/` in the current folder. The processing guide runs its commands from its assets folder, so give it every input and output as an absolute path, resolved against the folder the session started in: a relative path there points inside the skill.
-
-## Workflow chaining
-
-Visual tools compose together for common workflows:
-
-| Scenario         | Chain                                                                                           |
-| ---------------- | ----------------------------------------------------------------------------------------------- |
-| Blog hero image  | `guides/ai-prompting.md` → generate image → `tools/processing.md` (crop to 1200x600) → optimize |
-| Photo for social | `tools/processing.md` (remove background → crop to 1080x1080 → polish → optimize)               |
-| OG card          | `guides/ai-prompting.md` → generate → `tools/processing.md` (crop to 1200x630)                  |
-
-A schema diagram is made with the `diagrams` skill, and a social animation or a launch film with the `video` skill.
-
-Always read the project's visual identity first for brand colors and style defaults.
+An image for a piece of content goes in that content folder's `resources/`, with its prompt (`hero-prompt.md`) and its web copy (`hero-png-optimized.webp`), linked as `./resources/{filename}`. Otherwise use the path the user gives, or `./resources/` in the current folder.
 
 ## Visual identity
 
-Read the project's visual identity first and use its colors and style as defaults: `{PROJECT_PATH}/marketing/visual-identity.md`. If the file does not exist and the `atlas-marketing:brand` skill is available, offer to define it there first. Otherwise ask the user for the colors (primary and secondary), the style and the mood, and use the answers for this asset only.
+Colors and style come from the project's visual identity, `{PROJECT_PATH}/marketing/visual-identity.md`. If it is missing, offer to define it with the `atlas-marketing:brand` skill when that is available; otherwise ask for the primary and secondary colors, the style and the mood, for this image only.
 
-An image that belongs to no project skips the paragraph above: read no visual identity and make no offer to define one. Processing needs no colors. For a prompt, take the colors and style from the request, and ask the color, style, mood and rendering questions of `guides/ai-prompting.md` only for what it leaves open, as choices for this image alone. Tell the user in one line that no project visual identity was used.
+An image that belongs to no project gets no visual identity and no offer, and processing needs no colors. A prompt takes its colors and style from the request, asking the questions of `guides/ai-prompting.md` only for what it leaves open. Say in one line that no project visual identity was used.
 
-## Outside Claude Code
-
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Outside Claude Code, a name such as `atlas-marketing:brand` is the skill after the colon. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.

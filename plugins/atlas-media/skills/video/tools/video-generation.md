@@ -1,26 +1,16 @@
-# Video generation
+# Loop
 
-`{SKILL_DIR}` in this file is the `video` skill's folder: the parent of this file's `tools/` folder, whichever skill sent you here. That skill's SKILL.md gives the real path.
+`{SKILL_DIR}` in this file is the `video` skill's folder, the parent of this `tools/` folder.
 
-Short animated explainers (MP4 + looping GIF) written as React code with [Remotion](https://www.remotion.dev), rendered frame by frame, checked as stills before the full render.
+One idea in 8 to 15 seconds (a before/after, data moving through a system, a headline that builds word by word), written in React with [Remotion](https://www.remotion.dev) and checked as stills before the full render. A film that tells a story is `tools/launch-film.md`.
 
-**Use this for**: social-post animations, before/after flows, data moving through a system, a headline that builds word by word. One idea per video, 8-15 s.
-
-**Don't use this for**: screen recordings, talking heads, real footage or voice-over. Those need a video editor. A launch or feature film over about 15 s that tells a story: `tools/launch-film.md`. Sound is optional and off by default (see [Sound (Optional)](#sound-optional)).
+Run every command from `{SKILL_DIR}/tools/video-generation-assets`, with no `bun install`: `scaffold` installs Remotion in the build folder.
 
 ## Workflow
 
-Run every command from the assets folder (no `bun install` needed here; `scaffold` installs Remotion in the working directory):
+1. **Visual identity and fonts**, as **Visual identity** in SKILL.md says. They replace the template's dark defaults.
 
-```bash
-cd {SKILL_DIR}/tools/video-generation-assets
-```
-
-`{NN}-{name}` below follows the content folder's numbering, shared with diagrams (`01-architecture.png`, `02-agent-flow.mp4`).
-
-1. **Read the visual identity** (`${PROJECT_PATH}/marketing/visual-identity.md`) (or follow **Visual identity** in SKILL.md when the file does not exist) and find the brand font files (`.woff2`). The template ships with dark Blueprint-style defaults; replace them with the project's.
-
-2. **Write the storyboard first**, in the content folder as `resources/{NN}-{name}-storyboard.md`. Get the user's OK on it before animating if the post depends on the beats.
+2. **Write the storyboard** as `resources/{NN}-{name}-storyboard.md`. Get the user's OK on it before animating if the post depends on the beats.
 
    ```markdown
    Says: {the one sentence a viewer should remember}
@@ -36,148 +26,85 @@ cd {SKILL_DIR}/tools/video-generation-assets
    Reference: {optional, see below}
    ```
 
-   - **3-5 beats.** A before/after is two beats plus the transition. A beat that can't fill "Why it exists" gets cut.
-   - **Write states, not effects.** "B's data stopped at a wall" is a state; "zoom, then morph" is not. Figures move between known states.
-   - **Never invent facts.** Every number, product screen, query and logo in the video traces to a line in `Sources:` (the post draft, a benchmark note, a real screenshot). If one is missing, stop and ask. Never draw a plausible stand-in.
-   - **Reference (optional).** When the user gives a video, GIF or frame to match, look at it (`bun sheet ref.mp4` makes a one-frame-a-second contact sheet of a video) and write what it teaches: palette (hex), type, pacing (seconds between changes), motion (snap, glide, overshoot, cut, hold). Copy nothing of its subjects, copy or logos.
+   - **3 to 5 beats.** A before/after is two beats plus the transition. Cut a beat that can't fill "Why it exists".
+   - **States, not effects.** "B's data stopped at a wall" is a state; "zoom, then morph" is not.
+   - **No invented facts.** Every number, product screen, query and logo traces to a line in `Sources:` (the post draft, a benchmark note, a real screenshot). If one is missing, stop and ask; never draw a plausible stand-in.
+   - **Reference.** When the user gives a video, GIF or frame to match, look at it (`bun sheet ref.mp4` makes a contact sheet, one frame a second) and write what it teaches: palette (hex), type, pacing, motion. Copy nothing of its subjects, copy or logos.
 
-3. **Scaffold outside the brain** (the scratchpad), never in `resources/`:
+3. **Scaffold** in the scratchpad, outside the brain and never in `resources/`. It copies the template and the fonts and installs the pinned Remotion and React:
 
    ```bash
    bun scaffold ${SCRATCH}/{NN}-{name} /path/to/brand/fonts
    ```
 
-   This copies the template (pinned Remotion 4.0.535, React 19), copies the fonts into `public/fonts/` and installs dependencies with bun.
+4. **Build.** Set the tokens in `src/kit.tsx` (colors in `T`, one `FONTS` entry per font file); its comments say what each helper does. Write the scene in `src/Scene.tsx`: `FPS`, `DURATION` and one named constant per beat at the top, then one `FORMATS` entry per format in the storyboard. For a larger scene, start from a `resources/*-src/` folder saved for an earlier post.
 
-4. **Set the tokens** in `src/kit.tsx`: colors in `T`, one `FONTS` entry per font file. Then write the scene in `src/Scene.tsx`: `FPS`, `DURATION` and one named constant per beat at the top, then one `FORMATS` entry per format in the storyboard.
+   Each format gets its own layout, never a crop or a scale of another: a story needs larger figures and labels, fewer elements side by side and a stacked flow (compare the starter's `Video` and `Story`). Add `Square` when a post needs it; remove the formats it doesn't use.
 
-   Each format is its own composition with its own layout, never a crop or a scale of another. A 1080x1920 story needs larger figures and labels (`fig`, `label`), fewer elements side by side, a stacked flow and labels moved out of the dots' new path. The starter's `Video` and `Story` layouts show the difference. Remove formats the post doesn't use.
-
-5. **Check stills before rendering** (required). Render one frame per beat plus the transition midpoint, then `Read` the contact sheet. Then render a strip every 2 frames around the fastest transition: labels and moving dots collide between beats, not on them.
+5. **Check stills before rendering.** Render one frame per beat plus the transition midpoint and `Read` the sheet. Then a strip every 2 frames around the fastest transition: labels and moving dots collide between beats, not on them. Fix the layout here, where a still takes seconds.
 
    ```bash
    bun stills ${SCRATCH}/{NN}-{name} 10 60 130 200
    bun stills ${SCRATCH}/{NN}-{name} 120 122 124 126 128 130
    COMP=Story bun stills ${SCRATCH}/{NN}-{name} 10 60 130 200   # every other format
-   # each run → ${SCRATCH}/{NN}-{name}/out/stills.png (overwritten, Read it before the next run)
+   # each run → ${SCRATCH}/{NN}-{name}/out/stills.png (overwritten: `Read` it before the next run)
    ```
 
-   Fix layout here. A still takes seconds; a full render takes a minute.
+6. **Blind review** (SKILL.md), with a copy of each format's beat sheet from step 5.
 
-6. **Blind review** (required). Follow **Blind review** in `tools/review-and-handoff.md`, with the beat contact sheet of each format from step 5 (a copy of `out/stills.png` for each).
-
-7. **Render and verify the encoded output**:
+7. **Render**:
 
    ```bash
    bun render ${SCRATCH}/{NN}-{name} {NN}-{name}
    COMP=Story bun render ${SCRATCH}/{NN}-{name} {NN}-{name}-story   # other formats: -{format} suffix
    ```
 
-   It writes `out/{NN}-{name}.mp4` (h264, crf 18) and `out/{NN}-{name}.gif` (every 2nd frame), prints sizes and the luma of the first and last GIF frame, reports loudness when the scene has sound, and builds `out/gif-sheet.png` from 6 encoded frames. `Read` the sheet: GIF palettes can band gradients and drop faint dots that looked fine in the stills.
+   It writes `out/{NN}-{name}.mp4` and `.gif`, prints their sizes, the luma of the first and last GIF frame and, with sound, the loudness, and builds `out/gif-sheet.png` from 6 encoded frames. `Read` the sheet right after each format's render, since the next one overwrites it: the GIF palette can band gradients and drop faint dots and thin shapes. A failure there goes back through the stills and a new render.
 
-8. **Save into the content folder**:
+8. **Save**:
 
    ```bash
    bun save "${SCRATCH}/{NN}-{name}" "${CONTENT_FOLDER}/resources" "{NN}-{name}"
    ```
 
-   Copies the MP4 and GIF of every format rendered under that name, plus `resources/{NN}-{name}-src/` (source, `package.json`, audio files if any, re-render README). Never `node_modules` or fonts.
+   It copies every format's MP4 and GIF and `{NN}-{name}-src/` (source, `package.json`, audio, a re-render README), never `node_modules` or fonts.
 
-9. **Write alt text** in the draft next to the visual line: what each beat shows, in order.
+9. **Alt text** in the draft next to the visual line: what each beat shows, in order.
 
-10. **Hand off with what still needs a human**: follow **Handoff** in `tools/review-and-handoff.md`.
+10. **Handoff** (SKILL.md).
 
 ## Quality checks
 
-Check every item on the stills and again on the GIF sheet. If one fails: edit, re-run stills, re-render.
+The stills pass all of these before the full render, and each format's GIF sheet passes them again after it. The blind reviewer's sentence matches `Says:`.
 
-**Story**
-- One idea. A viewer with sound off and no caption gets it in one loop: the blind reviewer's sentence matches `Says:`.
-- Every beat has an entry state, an exit state and a reason in the storyboard.
-- The headline (`Words`) states the idea; labels name the parts; nothing else on screen is text.
-- The before state reads as a problem on its own (blocked flow, missing piece), not as a neutral diagram. Show it in the picture (a wall, a gap), not only in a label.
-
-**Motion**
-- Everything derives from `useCurrentFrame()`. No `Math.random()`, CSS transitions or `setTimeout`: they render differently per frame or per worker.
-- Entrances are staggered (`appear(frame, start + i * 5)`), never everything at once.
-- Figures travel between beats (`travel` + `lerpP`) instead of cutting, so the viewer can follow what moved.
-- Each beat holds still for at least 2 s after its last entrance, so it can be read.
-- Loops (`Bubbles`) stop before the fade-out begins.
-
-**Loop**
-- The video fades in from black and out to black (`master`). `render` warns if the first or last GIF frame is not black: a GIF autoplays on loop and a hard cut shows as a glitch.
-
-**Facts**
-- Every number, screen and logo matches a `Sources:` line in the storyboard.
-
-**Readability**
-- Headline at least 40px, sub-headline 24px, labels 12px at 1200 wide. A 1080x1920 story needs about 80px, 40px and 30px: set them in its `FORMATS` layout, don't scale the wide one.
-- Labels sit clear of moving dots along their whole path, not only in the still you checked.
-- One accent color, used for the thing the post is about.
-
-**Figures**
-- Solid filled shapes (`fill={T.surface}` plus a stroke) instead of outline icons; outlines disappear in GIF compression.
-- No emoji, no logos of third parties unless the brand guide allows them.
+- **Text.** The headline (`Words`) states the idea and labels name the parts; nothing else is text. Headline at least 40px, sub-headline 24px, labels 12px at 1200 wide; a 1080x1920 story about 80px, 40px and 30px. Labels stay clear of the moving dots along their whole path.
+- **The before state** reads as a problem in the picture (a wall, a gap), not only in a label.
+- **Motion.** Everything derives from `useCurrentFrame()`: no `Math.random()`, CSS transitions or `setTimeout`, which render differently per frame or worker. Entrances are staggered (`appear(frame, start + i * 5)`). Figures travel between beats (`travel` + `lerpP`) instead of cutting. Each beat holds still at least 2 s after its last entrance. `Bubbles` stop before the fade-out.
+- **Loop.** It fades in from black and out to black (`master`), as the luma `render` prints confirms: a GIF autoplays on loop, and a hard cut shows as a glitch.
+- **Look.** One accent color, for the thing the post is about. Solid filled figures (`fill={T.surface}` plus a stroke), since outline icons vanish in GIF compression. No emoji, and no third-party logos unless the brand guide allows them.
 
 ## Formats and limits
 
-| Channel    | File  | Canvas    | `FORMATS` id | Notes                                                    |
-| ---------- | ----- | --------- | ------------ | -------------------------------------------------------- |
-| X          | GIF   | 1200x675  | `Video`      | Autoplays and loops. Keep under 15 MB. Always silent.    |
-| LinkedIn   | MP4   | 1200x675 or 1080x1080 | `Video` / `Square` | Plays inline, muted until tapped. Upload as video, not document. |
-| Story/Reel | MP4   | 1080x1920 | `Story`      | Keep text inside the middle 1080x1420, 60px+ from the sides. |
-| Blog       | MP4   | 1200x675  | `Video`      | `<video autoplay muted loop playsinline>`, GIF as fallback. |
+| Channel | File | Canvas | `FORMATS` id | Notes |
+| --- | --- | --- | --- | --- |
+| X | GIF | 1200x675 | `Video` | Autoplays and loops. Keep under 15 MB. Always silent. |
+| LinkedIn | MP4 | 1200x675 or 1080x1080 | `Video` / `Square` | Plays inline, muted until tapped. Upload as video, not document. |
+| Story/Reel | MP4 | 1080x1920 | `Story` | Keep text inside the middle 1080x1420, 60px+ from the sides. |
+| Blog | MP4 | 1200x675 | `Video` | `<video autoplay muted loop playsinline>`, GIF as fallback. |
 
-`Square` isn't in the starter; add it to `FORMATS` with its own layout when a post needs it.
+24 fps is enough and makes a smaller GIF than 30. A GIF over the limit: shorten the video, render with `GIF_NTH=3 bun render ...` (every 3rd frame), or shrink the dot grid and glow, the most expensive areas to encode.
 
-24 fps is enough for diagram motion and halves the GIF size against 30. If a GIF goes over the limit: shorten the video, re-render with `GIF_NTH=3 bun render ...` (every 3rd frame), or shrink the dot-grid and glow areas, which are the most expensive to encode.
+## Sound
 
-## Sound (Optional)
+Off by default: every video works muted, and sound only adds to it. Add it only when the user asks or supplies a track.
 
-Off by default. X plays the GIF, which has no sound; LinkedIn and the blog autoplay muted. Every video must work muted, so sound only adds to it. Add it only when the user asks or supplies a track, typically for a blog or LinkedIn video people will unmute.
-
-1. **Get the files**: a track the user supplies or licenses, or short cues you synthesize. Never download music without a license. A soft tick:
+1. **Files** go in the build folder's `public/audio/` (create it): a track the user supplies or licenses, or cues you synthesize. Never download music without a license. A soft tick:
 
    ```bash
-   ffmpeg -f lavfi -i "sine=frequency=1400:duration=0.04" -af "afade=t=out:st=0.01:d=0.03,volume=14dB" public/audio/tick.wav
+   mkdir -p "${SCRATCH}/{NN}-{name}/public/audio" &&
+   ffmpeg -f lavfi -i "sine=frequency=1400:duration=0.04" -af "afade=t=out:st=0.01:d=0.03,volume=14dB" "${SCRATCH}/{NN}-{name}/public/audio/tick.wav"
    ```
 
-2. **Put them on the picture's timeline** in `Scene.tsx`: `TRACK` for a music bed, `CUES` for one-off sounds. Each cue's `at` is a beat constant (`{ at: BLOCK_START, file: 'tick.wav' }`), never a raw number, so retiming a beat moves its sound with it. The track fades in and out with `master`.
-3. **With music, cut to its beat.** Ask for the BPM. One beat lasts `FPS * 60 / BPM` frames (24 fps at 120 BPM = 12 frames), so set the beat constants on multiples of it.
-4. **Check the numbers `render` prints.** For a music bed, aim for -16 to -14 LUFS integrated. Cue-only audio reads low on LUFS, so check that its peak sits between -10 and -1 dB (above -1 clips on phone speakers).
-5. **Say in the handoff that nobody has listened to it yet.** Ask the user to listen once with their eyes closed: if it has no shape without the picture, the sound isn't finished.
-
-## Kit reference (`src/kit.tsx`)
-
-| Export | What it does |
-| --- | --- |
-| `T`, `FONTS` | Brand tokens and font files. Edit per project. |
-| `Backdrop` | Black base, brand background, glow and dot grid. Pass `opacity={master(frame, DURATION)}`. |
-| `appear(frame, start, len)` | 0 → 1 eased entrance. |
-| `travel(frame, start, end)` | 0 → 1 eased in and out, for figures moving between beats. |
-| `master(frame, duration)` | Fade in from black and back out. |
-| `lerp`, `lerpP` | Interpolate numbers and points. |
-| `toward(a, b, d)` | The point `d` px from `a` towards `b`. Starts a flow at a figure's edge in any layout. |
-| `Words` | Headline revealed word by word, accent from a given word on. |
-| `Label` | Uppercase mono label, inside the SVG. |
-| `Fig` | Places an SVG figure drawn around (0,0) with scale and opacity. |
-| `Bubbles` | Dots flowing along a curve between two points; `stopAt` makes them pop against a barrier. |
-| `pathAt(a, b, bend, t)` | Point along the same curve; put a visible barrier at `stopAt`. |
-| `Soundtrack`, `Cue` | Optional sound: a track plus cues started at beat frames. Renders nothing when empty. |
-
-The template's `Scene.tsx` uses all of them. For a larger scene, start from a `resources/*-src/` folder this tool saved for an earlier post.
-
-## File naming
-
-```
-{NN}-{description}-storyboard.md   # Says, beats with states, sources
-{NN}-{description}.mp4             # LinkedIn, blog (Video format)
-{NN}-{description}.gif             # X
-{NN}-{description}-{format}.mp4    # Other formats: -story, -square
-{NN}-{description}-src/            # Remotion source (+ audio/) to re-render
-```
-
-Examples:
-
-- `02-agent-flow.mp4`
-- `03-before-after-migration.gif`
+2. **Timeline.** In `src/Scene.tsx`, `TRACK` is the music bed and `CUES` the one-off sounds, each at a beat constant (`{ at: BLOCK_START, file: 'tick.wav' }`), never a raw number. With music, ask for the BPM and put the beat constants on multiples of `FPS * 60 / BPM` frames.
+3. **Levels** from what `render` prints: a music bed at -16 to -14 LUFS integrated; cue-only audio with its peak between -10 and -1 dB.
+4. **Handoff:** nobody has listened to it yet. Ask the user to listen once with their eyes closed: if it has no shape without the picture, it isn't finished.

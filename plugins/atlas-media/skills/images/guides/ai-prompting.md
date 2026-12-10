@@ -1,52 +1,24 @@
 # AI image prompting
 
-Compose prompts for AI image generators (conceptual illustrations, hero images, mood visuals).
+You write a prompt an AI image generator can follow without guessing, and save it as `{name}-prompt.md` in the output folder (**Output location** in SKILL.md).
 
-## Process
+## 1. Gather the requirements
 
-### 1. Check for visual identity
-```bash
-cat ${PROJECT_PATH}/marketing/visual-identity.md 2>/dev/null
-```
+Ask what the request leaves open:
 
-If exists, use as color/style defaults.
+- **Subject:** what the image depicts.
+- **Purpose and size:** a use case from **Canvas sizes** in SKILL.md, or other dimensions.
+- **Restrictions:** anything to avoid beyond the defaults in step 2. The visual identity's restrictions come first.
 
-### 2. Gather requirements from user
-**If visual identity exists (Step 1), use it as the source of truth** for colors, style, mood, and rendering. Only ask the user about subject, purpose, and restrictions.
+Colors, style, mood and rendering (illustrated or photorealistic, 2D flat or 3D depth) come from the visual identity, which wins over every default here. With none, they are the user's to choose: ask, unless the user is defining one now.
 
-**If no visual identity exists**, follow **Visual identity** in SKILL.md: offer to define one with `atlas-marketing:brand` when that skill is available. If the user declines, or it is not installed, ask the style, color, mood and rendering questions below before composing.
+The values in this guide ("isometric", a hex code) show the structure, never a default style.
 
-> **Note**: Examples throughout this guide (e.g., "isometric", "3D depth", specific hex codes) define the prompt _structure_, not recommended defaults. Never treat example values as the style to use.
+**Stop and wait** for the answers.
 
-**Always ask:**
+## 2. Compose the prompt
 
-1. **Subject**: "What should the image depict? What concept or scene?"
-
-2. **Purpose/Size**: "What's this for?"
-   - Blog header (1200x600)
-   - Social card (1200x630)
-   - Square post (1080x1080)
-   - Hero background (1920x1080)
-   - Thumbnail/card (400x300)
-   - Other (ask dimensions)
-
-3. **Restrictions**: "Anything to avoid?"
-   - Default: no text, no logos, no human faces. Can be overwritten by visual identity, it always has priority.
-
-**Only ask if no visual identity is defined and user declined to create one:**
-
-4. **Colors**: "What colors should dominate? Primary? Secondary?"
-
-5. **Style**: "What visual style?" (clean/minimal, dramatic/bold, futuristic, classic/elegant, playful, organic, etc.)
-
-6. **Mood**: "What feeling should it evoke?" (professional, warm, energetic, calm, bold, sophisticated, etc.)
-
-7. **Rendering**: "Illustrated or photorealistic? 2D flat or 3D depth?"
-
-### 3. Compose the prompt
-## Prompt structure
-
-Include sections as needed:
+Write the prompt in these labeled sections, in this order. Leave out a section only when the image doesn't need it; `RESTRICTIONS:` is always there.
 
 ```
 STYLE: {aesthetic based on user's style + mood}
@@ -72,58 +44,7 @@ SUBJECT: {main concept/scene}
 ELEMENTS: {specific objects with colors and positions}
 ```
 
-## Key principles
-
-### Be specific about colors
-
-Always use hex codes: "Primary #0077B6 (ocean blue)" not "blue tones"
-
-### Define composition
-
-- Specify canvas fill (60%, 75%, etc.)
-- Define positioning (centered, off-center)
-- Leave room for text overlays if needed
-
-### Always add restrictions
-
-Defaults + user restrictions:
-
-- No text, words, letters, numbers
-- No logos or brand names
-- No human faces (unless user wants them)
-
-### Match complexity to size
-
-- Small (thumbnails): fewer elements, simpler
-- Large (heroes): more detail and elements
-
-### Describe elements with colors
-
-Each element should reference the palette:
-
-- "Central icon in Primary (#0077B6)"
-- "Accent shapes in Tertiary (#90E0EF)"
-
-## Elements inspiration
-
-| Concept       | Possible Elements                                 |
-| ------------- | ------------------------------------------------- |
-| Growth        | Stairs, upward arrows, plants, charts trending up |
-| Connection    | Nodes with lines, puzzle pieces, bridges          |
-| Speed         | Motion lines, streamlined shapes, blur trails     |
-| Security      | Shields, locks, enclosed spaces                   |
-| Data          | Charts, grids, flowing streams, dashboards        |
-| Creativity    | Lightbulbs, scattered shapes, color splashes      |
-| Success       | Checkmarks, stars, trophies, peaks                |
-| Communication | Speech bubbles, envelopes, signals                |
-
-## Output location
-
-Save prompts and generated images to the content's `resources/` folder:
-
-```
-${CONTENT_FOLDER}/resources/
-├── hero-prompt.md            # The composed prompt
-├── hero.png                  # Generated image
-└── ...
-```
+- Colors are hex codes with a name ("Primary #0077B6 (ocean blue)"), and each element names its palette color.
+- Composition says how much of the canvas the subject fills (60%, 75%), where it sits, and leaves room for any planned text overlay.
+- Restrictions: the visual identity's, the defaults wherever it is silent (no text, words, letters or numbers; no logos or brand names; no human faces unless the user wants them), and the user's.
+- Fewer elements for a thumbnail, more detail for a hero.

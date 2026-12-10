@@ -1,7 +1,7 @@
 {
   "name": "atlas-media",
   "description": "Images (AI prompts, processing), diagrams (HTML and CSS to PNG) and video (short animations, launch films).",
-  "version": "4.0.6",
+  "version": "4.0.7",
   "author": {
     "name": "Alvaro"
   },
