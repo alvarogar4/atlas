@@ -22,7 +22,7 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/newer.ts"   # {N
 
 `{SKILL_DIR}` in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from. The tools need Bun and the DuckDB CLI. When DuckDB is missing, give the user the install line (`brew install duckdb` on macOS, the installer from duckdb.org elsewhere): do not install it.
 
-`{QUERY} "<SQL>"` prints a Markdown table; `--help` gives the other forms (`--json`, `--csv`, `-` for SQL on stdin, `--since 2030-01` for a large log, `--paths`, `--no-views`). `{NEWER} [--days 7]` reruns this machine's logged brain searches through QMD, read-only, at most 20 (`--max-queries`) and `--delay` seconds apart, and lists newer notes on the same topic that the session never read. It needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH`.
+`{QUERY} "<SQL>"` prints a Markdown table, as `{QUERY} "SELECT agent, count(*) AS sessions FROM sessions GROUP BY ALL"`; `--help` gives the other forms (`--json`, `--csv`, `-` for SQL on stdin, `--since 2030-01` for a large log, `--paths`, `--no-views`). `{NEWER} [--days 7]` reruns this machine's logged brain searches through QMD, read-only, at most 20 (`--max-queries`) and `--delay` seconds apart, and lists newer notes on the same topic that the session never read. It needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH`.
 
 ## How to answer
 
