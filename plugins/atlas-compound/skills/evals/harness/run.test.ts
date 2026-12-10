@@ -432,7 +432,7 @@ describe("the CLI", () => {
         expect([what, done.status !== 0, done.stderr.includes(`(${what} changed): use a fresh results folder`), readFileSync(join(out, "manifest.json")).equals(kept), starts(done.stderr)])
           .toEqual([what, true, true, true, 0]);
       }
-      // A folder that atlas-compound 1.1.4 or older started: Grok's switched-off names were not recorded then.
+      // A folder that atlas-compound 1.1.4 or older started is refused: the manifest does not record what Grok switches off, so the harness version tells it apart.
       run.update(out, { harness: "atlas-compound-evals/4" });
       const older = readFileSync(join(out, "manifest.json"));
       const refused = cli(cmd);
