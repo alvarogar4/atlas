@@ -1,39 +1,15 @@
-# Foundation: Brand voice
-Interactive wizard for defining the project's brand voice and tone.
+# Brand voice
 
-## Pattern
+Defines how the project sounds, with the user, and saves it to `{PROJECT_PATH}/marketing/brand-voice.md` from `templates/brand-voice.md`.
 
-1. Check if file exists → offer to overwrite
-2. Ask the user questions, one at a time (use a structured question tool such as AskUserQuestion if your harness has one)
-3. Fill template from `templates/brand-voice.md`
-4. Save to the appropriate path
-
-## Setup
-
-Run **Brain** and **Project** from SKILL.md.
-
-## Pre-checks
-
-- Read `context.md` to inform the questions. If it is missing, follow **Project and brain** under Works with in SKILL.md.
-- Check if brand-voice.md exists → ask to overwrite
-- Create `{PROJECT_PATH}/marketing/` directory
-
-## Questions
-
-1. "What 3-5 adjectives describe your brand personality?"
-2. "What tone should content have?" (formal, casual, technical, friendly)
-3. "Any words/phrases to always use?"
-4. "Any words/phrases to never use?"
-5. "Example brand you admire?" (style reference)
-
-## Execution
-
-- Generate brand-voice.md using the Brand Voice template from `templates/brand-voice.md`
-- Derive key messages from context + personality
-- Write to `{PROJECT_PATH}/marketing/brand-voice.md`
-- Populate `related` in frontmatter with paths to theme and audience files that exist.
-
-## Output
+1. **Check first.** Read `context.md` to shape the questions (missing: SKILL.md → Setup). If `brand-voice.md` exists, ask whether to overwrite it. **Stop and wait.**
+2. **Ask, one question at a time**, what the request has not answered:
+   1. What 3 to 5 adjectives describe the brand's personality?
+   2. What tone should content have? (formal, casual, technical, friendly)
+   3. Any words or phrases to always use?
+   4. Any words or phrases to never use?
+   5. A brand whose style you admire?
+3. **Save.** Fill the template, deriving the key messages from the context and the personality, and list in `related` the theme and audience files that exist. Then reply:
 
 ```
 Brand voice defined: {PROJECT_PATH}/marketing/brand-voice.md

@@ -1,41 +1,10 @@
-# Entity: Audience persona
-## Purpose
+# Audience personas
 
-Audience personas define target user segments with their demographics, goals, pain points, and behavior. Personas inform content channel selection, messaging, and tone.
+A persona is one segment of the readers the project writes for: who they are, what they want, what hurts, where they spend time online and which messages reach them. Content planning reads personas to pick channels and messages, and calendar entries point at them.
 
-## Storage
+Each persona is one file, `{PROJECT_PATH}/marketing/audiences/{slug}.md`, from `templates/audience.md`, which also gives the slug rule.
 
-- **Path**: `{PROJECT_PATH}/marketing/audiences/{slug}.md`, one file per persona
-- **Type**: Collection (multiple per project)
-- **Slug rule**: Lowercase, spaces to hyphens, strip non-alphanumeric except hyphens
-
-## Template
-
-Use the Audience Persona template from `templates/audience.md`.
-
-**Required fields when creating**:
-
-- Persona name (e.g., "Technical Tim")
-- Demographics (role, company size/industry)
-- Goals (3+)
-- Pain points (3+)
-- Where they hang out online
-- Buying triggers
-- Messaging that works (topics, tone)
-
-## Context
-
-Read `{PROJECT_PATH}/context.md` before creating a persona. This informs who the target audience is.
-
-## Management
-
-- **Create**: Read project context first. Gather required fields interactively. Check if slug exists (offer overwrite or cancel). Create `marketing/audiences/` directory if needed. Write using template. Populate `related` in frontmatter with paths to themes targeting this persona, other related personas, and brand-voice.md.
-- **List**: Read all `.md` files in audiences directory. Display table: persona name, role, key goal, primary pain point.
-- **Edit**: Find by name or slug. Show current values. Ask which sections to update. Preserve unchanged sections. Update `modified` date. Update `related` if related themes or personas changed.
-- **Delete**: Confirm before deleting.
-
-## Integration
-
-- **Content planning** (`../content/workflows/plan.md`): Audience personas inform channel selection and messaging alignment
-- **Brand voice** (`marketing/brand-voice.md`): Personas reference brand voice for tone consistency
-- **Calendar planning**: Personas help validate content relevance to target segments
+- **Create**: read `context.md` first. Gather the required fields interactively: the persona's name ("Technical Tim"), demographics (role, company size or industry), at least 3 goals, at least 3 pain points, where they hang out online, buying triggers, and the messaging that works (topics, tone). If the slug exists, ask: overwrite or cancel. In `related`, list the themes that target this persona, related personas and `brand-voice.md`.
+- **List**: a table of every persona with its name, role, key goal and main pain point.
+- **Edit**: find it by name or slug, show the current values, ask which sections change and keep the rest. Update `modified`, and `related` when its themes or personas changed.
+- **Delete**: ask before deleting. **Stop and wait.**

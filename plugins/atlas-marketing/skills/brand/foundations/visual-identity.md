@@ -1,65 +1,20 @@
-# Foundation: Visual identity
-Interactive wizard for defining the project's visual style and color palette.
+# Visual identity
 
-## Pattern
+Defines how the project looks, with the user, and saves it to `{PROJECT_PATH}/marketing/visual-identity.md` from `templates/visual-identity.md`. The `atlas-media` skills read it for every image, diagram and video.
 
-1. Check if file exists → offer to overwrite
-2. Ask the user questions, one at a time (use a structured question tool such as AskUserQuestion if your harness has one)
-3. Fill template from `templates/visual-identity.md`
-4. Save to the appropriate path
-
-## Setup
-
-Run **Brain** and **Project** from SKILL.md.
-
-## Pre-checks
-
-- Check if visual-identity.md exists → ask to overwrite
-- Create `{PROJECT_PATH}/marketing/` directory
-
-## Questions
-
-### Brand colors
-
-1. "What is your primary brand color?" (hex or name)
-2. "What is your secondary brand color?"
-
-### Visual style
-
-3. "What visual style?" (modern, classic, playful, minimal, bold)
-4. "What mood/feeling?" (energetic, calm, professional, creative)
-
-### AI image generation
-
-5. "For AI-generated images: what perspective?" (front-facing, bird's-eye, isometric, dramatic angle)
-6. "For AI-generated images: what rendering style?" (flat vector, 3D with soft shadows, painterly, photorealistic)
-7. "For AI-generated images: any restrictions?" (e.g., no human faces, no text overlays)
-
-### AI schema diagrams
-
-8. "For schema diagrams: what visual patterns?" (e.g., rounded cards, sharp edges, glassmorphism)
-9. "For schema diagrams: what should they convey?" (e.g., technical precision, approachable simplicity, data flow)
-
-### References
-
-10. "Any design references or inspirations?"
-
-## Execution
-
-- Ask user for the visual identity and palette.
-- Derive extended color palette from primary and secondary colors:
-  - **Accent**: High-contrast variant for interactive states
-  - **Surface**: Light neutral (#FFFFFF or near-white)
-  - **Muted**: Desaturated variant of primary for subtle elements
-  - **Border**: Light gray derived from surface
-  - **Error**: Matches the palette look
-  - **Warning**: Matches the palette look
-  - **Info**: Matches the palette look
-  - **Success**: Matches the palette look
-- Generate visual-identity.md using the Visual Identity template from `templates/visual-identity.md`
-- Write to `{PROJECT_PATH}/marketing/visual-identity.md`
-
-## Output
+1. **Check first.** If `visual-identity.md` exists, ask whether to overwrite it. **Stop and wait.**
+2. **Ask, one question at a time**, what the request has not answered:
+   1. Primary brand color (hex or name)?
+   2. Secondary brand color?
+   3. Visual style? (modern, classic, playful, minimal, bold)
+   4. Mood? (energetic, calm, professional, creative)
+   5. For AI images, the perspective? (front-facing, bird's-eye, isometric, dramatic angle)
+   6. For AI images, the rendering style? (flat vector, 3D with soft shadows, painterly, photorealistic)
+   7. For AI images, any restrictions? (for example no human faces, no text overlays)
+   8. For schema diagrams, the visual patterns? (for example rounded cards, sharp edges, glassmorphism)
+   9. For schema diagrams, what should they convey? (for example technical precision, approachable simplicity, data flow)
+   10. Any design references or inspirations?
+3. **Save.** Derive the rest of the palette from the two brand colors: an accent (a high-contrast variant for interactive states), a surface (white or near-white), a muted color (a desaturated primary), a border (a light gray from the surface), and error, warning, info and success colors that match the palette. Fill the template and reply:
 
 ```
 Visual identity defined: {PROJECT_PATH}/marketing/visual-identity.md

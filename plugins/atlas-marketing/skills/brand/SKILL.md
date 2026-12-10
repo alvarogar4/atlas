@@ -5,7 +5,7 @@ description: Defines a project's brand foundations (brand voice and tone, visual
 
 # Brand
 
-A project's brand foundations: how it sounds, how it looks and who it writes for. Each one is a file in the project, and the other marketing skills read it before they produce anything.
+A project's brand foundations: how it sounds, how it looks and who it writes for. Each is one file in the project, and the other marketing skills read them before they write anything.
 
 **Brain level: project.**
 
@@ -27,7 +27,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. To create a project or define its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
 ## Where files go
 
@@ -37,16 +37,8 @@ Run **Brain** and **Project** above. Then read the project's foundations when th
 | Visual identity | `{PROJECT_PATH}/marketing/visual-identity.md` |
 | Audience personas | `{PROJECT_PATH}/marketing/audiences/{slug}.md`, one file per persona |
 
-To view one, read its file. The layout of the marketing folder, the frontmatter and the `related` rules are in `../content/reference/layout.md`.
-
-## The project wins
-
-A project's `brand-voice.md`, `visual-identity.md`, `context.md` and `strategy/strategy.md` define the real voice, rules and constraints. They win over any default in this plugin, such as a channel template, a CTA pattern or a formatting rule. Load them before any work. If a default here contradicts one of them, follow the project's file.
-
-## Works with
-
-**Project and brain.** `atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md`, or to search the notes. If it is not, there is no brain (see **Brain** above): work in the current folder with the layout in `../content/reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+Folders, frontmatter and the `related` rules: `../content/reference/layout.md`.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Elsewhere, call a skill or agent by the part of its name after the colon (`humanizer` for `atlas-writing:humanizer`); a sibling skill of this plugin sits at `../<skill>/`. Ask the user one question at a time, with your question tool if you have one.

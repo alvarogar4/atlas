@@ -1,59 +1,30 @@
 # Hacker News Show HN writing guidelines
 
-The HN audience strongly favors open-source, privacy-first projects presented by creators who "talk to HN as fellow builders and engineers."
+The rules for a Show HN post: the title, the first comment, the link, the voice, the engagement and the quality checklist. HN favors open-source, privacy-first projects whose creators talk as fellow builders.
 
-## The golden rule: No marketing language
-Marketing language is an instant turnoff for HN. Modest, factual descriptions outperform superlatives. Write as a fellow developer, not a marketer.
+## No marketing language
 
-## Title format
+Marketing language loses HN at once. Write as a fellow developer: first person ("I built"), your backstory, modest and factual, honest about challenges, trade-offs and limitations. Never hide your affiliation or have friends or employees post fake enthusiasm.
 
-### Title formula
+## Title
 
 ```
 Show HN: [Product Name] - [clear use-case description]
 ```
 
-### Title rules
+| Rule | Details |
+| --- | --- |
+| Start exactly with | "Show HN: " (places you on the less-competitive Show tab) |
+| Follow with | Product name, then dash or comma |
+| Describe | Specific use-case in active voice |
+| Keep tagline | 50 characters or less |
+| State if open-source | "Show HN: [Name] - Open-source alternative to X" |
 
-| Rule                 | Details                                                   |
-| -------------------- | --------------------------------------------------------- |
-| Start exactly with   | "Show HN: " (places you on the less-competitive Show tab) |
-| Follow with          | Product name, then dash or comma                          |
-| Describe             | Specific use-case in active voice                         |
-| Keep tagline         | 50 characters or less                                     |
-| State if open-source | "Show HN: [Name] - Open-source alternative to X"          |
+No vague descriptions ("A new database tool"), superlatives ("fastest", "revolutionary"), passive voice or clickbait.
 
-### Strong title examples
+## First comment
 
-```
-Show HN: Layerform - Open-source development environments using Terraform files
-Show HN: PromptTools - open-source tools for evaluating LLMs and vector DBs
-Show HN: Telescope - an open-source web-based log viewer for logs in ClickHouse
-```
-
-### Title mistakes
-
-- Vague descriptions ("A new database tool")
-- Superlatives ("fastest," "best," "revolutionary")
-- Passive voice ("app that offers")
-- Clickbait patterns
-- Marketing speak
-
-## First comment structure (Critical)
-
-The founding author's first comment seeds the discussion.
-
-### Required 7-part structure
-
-1. Personal introduction - Briefly who you are
-2. One-sentence definition - What the tool does
-3. Problem statement - The pain point you felt
-4. Your backstory - Why YOU built this
-5. Technical approach - How it works, key decisions
-6. What's different - Honest differentiation
-7. Invitation for feedback - Ask for specific input
-
-### First comment template
+The author's first comment seeds the discussion. It has seven parts: who you are, what the tool does in one sentence, the pain you felt, why you built it, how it works and the key decisions, what is honestly different, and a request for feedback on something specific. It is 100-200 words, factual and technical, promotes nothing more, and ends with the GitHub line.
 
 ```
 Hey HN, I'm [name]. I've been working on [project] for [time period].
@@ -75,43 +46,9 @@ I'd love feedback on [specific aspect]. What would make this useful for you?
 GitHub: [link]
 ```
 
-### Rules
+## Link
 
-- Keep it 100-200 words
-- Factual, direct language
-- Share technical details
-- Don't use it for additional promotion
-
-## Link strategy
-
-Link to GitHub - not a marketing page.
-
-- Signals actual working product
-- README becomes your landing page
-- HN audience expects to see code
-
-### Access rules
-
-- Make it trivially easy to try
-- No signup required if possible
-- Free tier or demo available
-
-## Voice and tone
-
-### What works
-
-- First person ("I built", "I noticed")
-- Personal backstory
-- Technical honesty (challenges, trade-offs, limitations)
-- Modest language
-- Direct, factual
-
-### What fails
-
-- Corporate voice or marketing tone
-- Superlatives or hype
-- Hiding affiliation
-- Fake enthusiasm from friends/employees
+Link to GitHub, not a marketing page: the README is the landing page, and HN expects code. Make it trivial to try: no signup if possible, a free tier or a demo.
 
 ## Complete draft format
 
@@ -156,41 +93,9 @@ I'd love feedback on {specific aspect}. What would make this useful for you?
 - Q: {anticipated question 3}
 ```
 
-## Common mistakes that get flagged
+## Engagement
 
-| Mistake                  | Consequence                       |
-| ------------------------ | --------------------------------- |
-| Vote manipulation        | Votes don't count; post penalized |
-| Hidden affiliation       | Community flames you; lost trust  |
-| Marketing/sales language | Ignored by audience               |
-| Reposting same link      | Flagged as duplicate              |
-
-## Engagement strategy
-
-Comments are a stronger ranking signal than upvotes.
-
-### Do
-
-- Respond to every comment
-- Go deep into technical details
-- Share benchmarks, architecture diagrams
-- When criticized, find something to agree with first
-- Stay factual and non-defensive
-
-### Don't
-
-- Solicit upvotes
-- Get defensive about criticism
-- Add promotional top-level comments
-- Argue with critics
-
-## Timing
-
-| Time                 | Rationale                            |
-| -------------------- | ------------------------------------ |
-| Sunday 11am-12pm     | Highest average points               |
-| 12:00 UTC            | Catches EU midday + early NA readers |
-| 9 AM - 12 PM Pacific | Peak user activity                   |
+Comments rank a post more than upvotes. Before posting, prepare answers to likely technical questions and criticisms, benchmarks and architecture diagrams, and block 2-3 hours to answer. Answer every comment in technical depth; when criticized, agree with something first and stay factual. Never ask for upvotes (manipulated votes don't count and the post is penalized), argue with critics, add promotional top-level comments or repost the same link (flagged as a duplicate).
 
 ## HN post frontmatter
 
@@ -225,13 +130,3 @@ None. Hacker News is text-only.
 - [ ] No signup/email gate to try it
 - [ ] Voice is personal ("I built") not corporate
 - [ ] No asks for upvotes anywhere
-
-## Engagement preparation
-
-Before posting, prepare:
-
-- [ ] Answers for likely technical questions
-- [ ] Benchmarks or examples ready to share
-- [ ] Architecture diagrams to paste
-- [ ] Responses to common criticisms
-- [ ] 2-3 hours blocked to respond immediately

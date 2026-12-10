@@ -1,5 +1,7 @@
 # Email writing guidelines
 
+The rules for an email: its anatomy, the subject line and preheader, the types and their lengths, the CTA and the quality checklist.
+
 ## Email anatomy
 
 ```
@@ -18,128 +20,21 @@
 └─────────────────────────────────────┘
 ```
 
-## Subject line formulas
-
-### Character limits
-
-| Device  | Visible Characters |
-| ------- | ------------------ |
-| Desktop | 60 characters      |
-| Mobile  | 30-40 characters   |
-| Optimal | 30-50 characters   |
-
-### What works
-
-| Formula          | Example                                          |
-| ---------------- | ------------------------------------------------ |
-| Question         | "What's holding your business back?"             |
-| Number + benefit | "3 ways to double your conversion rate"          |
-| How-to           | "How I grew to 10K subscribers in 90 days"       |
-| Curiosity gap    | "The mistake everyone makes (and how to fix it)" |
-| Urgency          | "Last chance: Offer ends tonight"                |
-| Personalization  | "[Name], your weekly growth tips"                |
-| Story tease      | "I almost quit yesterday..."                     |
-| Direct benefit   | "Get more done in less time"                     |
-
-### Power words
-
-**Increase opens:** "Free" (+10%), Numbers (+57%), Personalized names (+29%), "You/Your"
-
-**Decrease opens:** "Newsletter" (-18.7%), All caps, Excessive punctuation, Spam triggers
-
-## Preheader text
-
-- 40-90 characters
-- never repeat the subject line
-- Complement the subject with curiosity or benefit
-- Add blank spaces after to prevent body text bleeding in
-
-**Example:**
-
-```
-Subject: You're leaving money on the table
-Preheader: The 3-minute fix that recovered $47k for Sarah...
-```
+- **Subject**: 30-50 characters (desktop shows about 60, mobile 30-40).
+- **Preheader**: 40-90 characters. It never repeats the subject, it adds to it. Blank spaces after it keep the body text from bleeding in.
+- **CTA**: one primary action, above the fold and repeated at the end, and usable in the plain-text version. The button names what the reader gets ("Get my free checklist", not "Click here").
 
 ## Email types
 
-| Type            | Format                                       | Length        |
-| --------------- | -------------------------------------------- | ------------- |
-| Newsletter      | Consistent format, 1-3 sections, value-first | 200-500 words |
-| Promotional     | Clear offer, benefit-focused, single CTA     | 50-150 words  |
-| Nurture/Welcome | Personal intro, set expectations, soft CTA   | 150-250 words |
-| Transactional   | Clear purpose, essential info only           | Brief         |
-| Sales           | Benefit-focused, social proof                | 150-300 words |
+| Type | Format | Length |
+| --- | --- | --- |
+| Newsletter | Consistent format, 1-3 sections, value-first | 200-500 words |
+| Promotional | Clear offer, benefit-focused, single CTA | 50-150 words |
+| Nurture/Welcome | Personal intro, set expectations, soft CTA | 150-250 words |
+| Transactional | Clear purpose, essential info only | Brief |
+| Sales | Benefit-focused, social proof | 150-300 words |
 
-## Email structure (AIDA)
-
-```
-ATTENTION: Subject + First line hooks
-INTEREST: Why should they care?
-DESIRE: Paint the benefit/outcome
-ACTION: Clear CTA
-```
-
-### Opening lines that work
-
-| Technique    | Example                                  |
-| ------------ | ---------------------------------------- |
-| Direct       | "I have something important to share..." |
-| Question     | "Quick question for you..."              |
-| Story        | "Last week, something happened that..."  |
-| Personalized | "I noticed you downloaded our guide..."  |
-| Benefit      | "Want to double your email open rates?"  |
-
-### What not to start with
-
-- "I hope this email finds you well"
-- "Just checking in"
-- "It's been a while since..."
-- Generic greetings
-
-## CTA best practices
-
-### Placement
-
-- Above the fold (primary CTA)
-- End of email (repeat CTA)
-- ONE primary action per email
-
-### Button copy
-
-| Weak         | Strong                  |
-| ------------ | ----------------------- |
-| "Click here" | "Get my free checklist" |
-| "Submit"     | "Start my trial"        |
-| "Learn more" | "See how it works"      |
-| "Download"   | "Download the playbook" |
-
-### Data-backed tips
-
-- Single CTA: 371% more clicks
-- Personalized CTAs: 202% better conversion
-- "Get Started" beats "Book a Demo" by 111%
-
-## The P.S. line
-
-One of the most-read parts of an email. Use for:
-
-- Reinforcing the main offer
-- Adding urgency
-- Secondary CTA
-- Personal touch
-
-## 5-day launch sequence
-
-| Day | Purpose             | Hook                                    |
-| --- | ------------------- | --------------------------------------- |
-| 1   | Agitate the Problem | Make them feel the pain                 |
-| 2   | Tease Solution      | Paint the "after" picture               |
-| 3   | Show Proof          | Case studies, testimonials              |
-| 4   | Details             | Pricing, what's included, risk reversal |
-| 5   | Close               | Deadline, recap benefits, final CTA     |
-
-Each email: 150-200 words, ONE idea, curiosity-driven subject lines.
+A launch sequence runs five days: day 1 the problem, 2 a tease of the solution, 3 proof, 4 the details (pricing, what's included, risk reversal), 5 the close (deadline, recap, final CTA). Each email is 150-200 words with one idea.
 
 ## Email frontmatter
 
@@ -159,7 +54,7 @@ cta_primary: "{cta text}"
 
 ## Image requirements
 
-No images required unless the content brief explicitly specifies visual assets.
+None, unless the content brief asks for visual assets.
 
 ## Email quality checklist
 
@@ -169,7 +64,7 @@ No images required unless the content brief explicitly specifies visual assets.
 - [ ] One main message per email
 - [ ] Single primary CTA
 - [ ] CTA copy is action-oriented
-- [ ] Conversational tone (read aloud test)
+- [ ] Conversational tone
 - [ ] Paragraphs are short (1-3 sentences)
 - [ ] No spam trigger words
 - [ ] Mobile-friendly formatting
@@ -177,9 +72,4 @@ No images required unless the content brief explicitly specifies visual assets.
 
 ## What to avoid
 
-- Multiple CTAs competing for attention
-- Walls of text without line breaks
-- Corporate/formal tone
-- Images without alt text
-- Subject lines that don't match content
-- No unsubscribe link (required by law)
+Competing CTAs, walls of text, a corporate tone, images without alt text, a subject the content doesn't deliver, and no unsubscribe link (required by law).

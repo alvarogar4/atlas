@@ -5,7 +5,7 @@ description: Gates a marketing content draft before it is published, and only ma
 
 # Content review
 
-The check a content draft passes before it is published. The humanizer lints and scans the draft first. An independent reviewer then reads it for facts, legal and trademark risks, channel rules and structure.
+The gate a content draft passes before it is published: the humanizer lints and scans it, then an independent reviewer reads it for facts, legal and trademark risks, channel rules and structure.
 
 **Brain level: project.**
 
@@ -15,7 +15,7 @@ The check a content draft passes before it is published. The humanizer lints and
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-**`{SKILL_DIR}`** in this skill's files is this skill's own folder: `${CLAUDE_SKILL_DIR}`. If that still reads as a variable name (agents other than Claude Code do not fill it in), use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
+`{SKILL_DIR}` in this skill's files is this skill's folder, `${CLAUDE_SKILL_DIR}`. Where that still reads as a variable name (agents other than Claude Code don't fill it in), use the folder this SKILL.md was loaded from; Claude Code prints it as "Base directory for this skill".
 
 ## What to read
 
@@ -27,26 +27,17 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
+Run **Brain** and **Project** above (`workflows/review.md` adds one step between them), then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin. `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name.
 
 ## Rules
 
-- The review is mandatory before a draft is published. It is never skipped.
-- A review ends in one of three statuses. BLOCKED must be fixed before publishing. NEEDS REVISION should be fixed, and the user can override it. PASS is ready to publish.
-- A check that could not run is never a PASS. The review names the unchecked part first and its status is NEEDS REVISION at best. If the humanizer's lint could not run at all, the review is BLOCKED, and that BLOCKED is saved to the review file before the review stops, so an older PASS never stays there.
-- The status describes the draft as it is saved after the last fix. A lint report or a reviewer verdict taken before a later edit does not count: a draft edited after the reviewer read it goes back to the reviewer, and so does one edited while the reviewer was reading it. The reviewer and the final lint read a copy of the draft that nobody edits, and PASS needs the copy the last reviewer run read, the copy the last lint read and the saved draft to have the same hash. The review file records the draft's path and SHA-256 next to the status, so a PASS covers that one file as saved and nothing else.
-- A blocking lint hit always blocks, including an em dash the humanizer's locale file allows and the user kept: the review file names that em dash as kept by the user, so the user can publish knowingly.
-- Only an independent reviewer can give PASS: the `content_reviewer` agent, or a fresh subagent given its file.
-- The humanizer runs twice: while the draft is written, and again here. The reviewer agent alone does not check AI patterns. The linter finds the mechanical ones, and the reviewer needs the humanizer's reference folder to see the rest.
+- No draft is published without this review. It ends in one of three statuses: BLOCKED must be fixed before publishing, NEEDS REVISION should be fixed and the user can override it, PASS is ready to publish.
+- Only an independent reviewer, the `content_reviewer` agent or a fresh subagent given its file, can give PASS, and a PASS covers one file as saved, by its SHA-256. The conditions for each status are in `workflows/review.md` step 8.
 
-## Agents
+## Agent
 
-`atlas-marketing:content_reviewer` is the independent reviewer that step 5 of `workflows/review.md` starts. Its definition is `agents/content_reviewer.md`; where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed, and returns the review as text. It never writes a file: this skill applies the fixes and saves the review.
-
-## Works with
-
-Create the images with `atlas-media` if it is installed; otherwise write an image brief (`../content/reference/writing.md` → Visual assets).
+`atlas-marketing:content_reviewer` (`agents/content_reviewer.md`) is the independent reviewer that step 5 of `workflows/review.md` starts; where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed and returns the review as text. It never writes a file: this skill applies the fixes and saves the review.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Elsewhere, call a skill or agent by the part of its name after the colon (`humanizer` for `atlas-writing:humanizer`); a sibling skill of this plugin sits at `../<skill>/`. Ask the user one question at a time, with your question tool if you have one.

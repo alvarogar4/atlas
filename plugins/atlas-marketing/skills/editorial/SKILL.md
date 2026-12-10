@@ -19,22 +19,19 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 | What the user wants | Read |
 | --- | --- |
-| View the content calendar, what is scheduled | `calendar/view.md` and `entities/calendar.md` |
-| Plan the next content calendar | `calendar/plan.md` and `entities/calendar.md` |
+| View the content calendar, what is scheduled | `entities/calendar.md` → View |
+| Plan the next content calendar | `workflows/plan-calendar.md` and `entities/calendar.md` |
+| Change a calendar: add, move or drop an entry | `entities/calendar.md` → Update |
 | Create, list, edit, archive or restore a theme | `entities/theme.md` |
 | Save, find or update post ideas | `entities/ideas.md` |
 | Audiences, brand voice | the `brand` skill |
 | Work on one piece of content | the `content` skill |
 
+Themes say what to write about, calendars say when and why, and post ideas are the bench a calendar picks from. The `content` skill reads the themes and the calendar for every piece and never copies them, so a change made here reaches the next piece.
+
 ## Setup
 
-Run **Brain** and **Project** above. Then read the project's foundations when they exist: `${PROJECT_PATH}/context.md`, `${PROJECT_PATH}/strategy/strategy.md`, `${PROJECT_PATH}/marketing/brand-voice.md`, `${PROJECT_PATH}/marketing/visual-identity.md`. The project's files win over this plugin's defaults (channel templates, CTA patterns, formatting rules): load them before any work. The workflow files write `{PROJECT_PATH}` or `${PROJECT_PATH}` for the resolved project root and `{PROJECT}` for its name.
-
-## How it fits
-
-Themes say what to write about: topic areas with their audience, channels, key messages and target frequency. Calendars say when and why: a few weeks of scheduled entries under one phase objective, each entry with its own angle (an opinion or a question) and objective. Post ideas are the bench a calendar picks from.
-
-The `content` skill reads the themes and the calendar for every piece and never copies them. Change a theme or a calendar here, and the next piece picks the change up.
+Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. To create a project or define its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
 ## Where files go
 
@@ -44,12 +41,8 @@ The `content` skill reads the themes and the calendar for every piece and never 
 | Calendars | `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`, named by the ISO weeks they cover |
 | Post ideas | `{PROJECT_PATH}/marketing/ideas/{YYYY-MM-DD}-{topic}.md`, one file per session that produced ideas |
 
-File names, frontmatter and the `related` rules are in `../content/reference/layout.md`.
-
-## Works with
-
-**Project and brain.** `atlas-core` owns the brain and its projects. If the `atlas-core:second-brain` skill is available, use it to create a project, to define its `context.md`, or to search the notes. If it is not, there is no brain (see **Brain** above): work in the current folder with the layout in `../content/reference/layout.md`, or the repository's own. When `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+Folders, frontmatter and the `related` rules: `../content/reference/layout.md`.
 
 ## Outside Claude Code
 
-Names such as `atlas-writing:humanizer` are Claude Code names: elsewhere, use the skill or agent after the colon, and find a sibling skill of this plugin next to this one (`../<skill>/`). Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Elsewhere, call a skill or agent by the part of its name after the colon (`humanizer` for `atlas-writing:humanizer`); a sibling skill of this plugin sits at `../<skill>/`. Ask the user one question at a time, with your question tool if you have one.

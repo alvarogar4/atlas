@@ -1,73 +1,26 @@
-# Workflow: Plan
-**Purpose**: Create a shared content brief covering all target channels from research.
+# Plan
 
-## Checkpoint enforcement
+Turns the research into one content brief, with an outline for each target channel, inside the angle and constraints of `0_context.md`.
 
-**Stop and wait at every checkpoint.**
+### 1. Check the earlier steps
 
-## Setup
+Find the topic's folder (SKILL.md → Content folder discovery). None: "I don't see a content folder for this topic. Want to start with context?" No `0_context.md`: "Context hasn't been defined yet for this topic. Let's start there to align on angle and constraints." No `1_research.md`: "Research hasn't been done yet for this topic. Want to start there?"
 
-Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
+Read `0_context.md` and `1_research.md`. The brief serves the context's angle, constraints, tone and framing: propose no outline that conflicts with them.
 
-## Process
+### 2. Channels
 
-1. **Determine topic**: Follow the Topic determination pattern from SKILL.md.
+Find this topic's entry in the calendar that covers the current week or a later one. When it references audience files (`{PROJECT_PATH}/marketing/audiences/{name}.md`), use them for the channels ("{Persona} hangs out on {platforms} → recommend {channels}") and for the messaging (tone, pain points, goals).
 
-2. **Find content folder** (follow Content folder discovery from SKILL.md): Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content folder discovery in SKILL.md says. When several folders match, ask which one.
+Ask which channels to target: blog, linkedin, twitter, email, hackernews, social. **Stop and wait.**
 
-If not found → "I don't see a content folder for this topic. Want to start with context?"
+Then read each chosen channel's file, `channels/{channel}.md`. Its measurable rules (character limits, keyword placement, word counts, structure) hold in the outline: propose no option that breaks them.
 
-3. **Verify context and research exist:**
+### 3. Outline
 
-```bash
-test -f "${CONTENT_FOLDER}/0_context.md"
-test -f "${CONTENT_FOLDER}/1_research.md"
-```
+One brief, with these outlines for the chosen channels.
 
-If context missing → "Context hasn't been defined yet for this topic. Let's start there to align on angle and constraints."
-If research missing → "Research hasn't been done yet for this topic. Want to start there?"
-
-4. **Read context into planning scope:**
-
-```bash
-cat "${CONTENT_FOLDER}/0_context.md"
-```
-
-The context file defines the angle, constraints, tone, and framing decisions for this piece. The content brief must serve these: don't propose outlines that conflict with the context.
-
-5. **Load calendar references for this topic:**
-
-Read the calendar that covers the current week and every later one. Find the entry matching this topic. If the entry references audience files:
-
-- Read referenced audience personas from `{PROJECT_PATH}/marketing/audiences/{name}.md`
-- Use persona data to inform channel selection (where they hang out) and messaging alignment (tone, pain points, goals)
-
-Present audience-informed channel recommendations:
-
-- {Persona} hangs out on {platforms} → recommend {channels}
-
-6. **Determine target channels**: ask user:
-
-```
-Which channels do you want to target?
-Options: blog, linkedin, twitter, email, hackernews, social
-```
-
-**Checkpoint: stop and wait.**
-
-Read the corresponding writing guidelines from the channel files listed in SKILL.md. **Channel guidelines are hard constraints, not suggestions.** Every measurable requirement (character limits, keyword placement, word count targets, structure rules) must be satisfied in the outline. Do not propose options that violate the channel's own rules.
-
-7. **Read research into context:**
-
-```bash
-cat "${CONTENT_FOLDER}/1_research.md"
-```
-
-8. **Create unified content brief** with per-channel outlines:
-
-### Blog outline structure
-
-Read the GEO section of `channels/blog.md` before outlining a blog post. GEO decisions belong in the brief, not in the draft, because format and FAQ questions change the outline itself.
+**Blog.** Read the GEO section of `channels/blog.md` first: the format and the FAQ questions change the outline itself, so GEO is decided here, not in the draft.
 
 ```
 - Title options (3)
@@ -87,9 +40,9 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - Refresh passes: proposed dates for +2 weeks, +4-6 weeks, +8-12 weeks
 ```
 
-**Format selection**: if the topic is a head-to-head, an "alternatives to X" query, or a tool selection question, propose a comparison page or ranked listicle instead of a standard article. If the project holds proprietary data on the topic (benchmarks, usage stats, survey results), propose an original-data post. Format specs and the citation evidence are in the GEO section of `channels/blog.md`.
+For a head-to-head, an "alternatives to X" query or a tool choice, propose a comparison page or a ranked listicle instead of a standard article. When the project holds its own data on the topic (benchmarks, usage stats, survey results), propose an original-data post. The formats and the evidence for them are in the GEO section of `channels/blog.md`.
 
-### LinkedIn outline structure
+**LinkedIn.**
 
 ```
 - Hook (first 140 characters - before "see more")
@@ -99,7 +52,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - Carousel slides (if applicable)
 ```
 
-### Twitter outline structure
+**X/Twitter.**
 
 ```
 - Thread hook (first tweet - must stand alone)
@@ -109,7 +62,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - Final tweet CTA
 ```
 
-### Email outline structure
+**Email.**
 
 ```
 - Subject line options (3)
@@ -121,7 +74,7 @@ Read the GEO section of `channels/blog.md` before outlining a blog post. GEO dec
 - P.S. line (optional)
 ```
 
-9. **Checkpoint: stop and wait.** Present content brief:
+### 4. Present
 
 ```
 Based on research, I propose this content brief:
@@ -135,13 +88,11 @@ Based on research, I propose this content brief:
 Does this structure work? Any sections to add/remove/adjust?
 ```
 
-10. If user requests changes, adjust and re-present.
+**Stop and wait.** Adjust and present again until the user approves.
 
-11. **Only after the user approves the brief of step 9**, given after they saw it, save `${CONTENT_FOLDER}/2_plan.md` with `status: approved`. Until then, **Stop and wait.**
+### 5. Save
 
-12. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, and any referenced theme/audience files.
-
-### Confirmation
+Only after the user approves the brief they saw, save `${CONTENT_FOLDER}/2_plan.md` with `status: approved`, in the format below. Fill `related` as `reference/layout.md` says. Then reply:
 
 ```
 Content brief approved and saved: ${CONTENT_FOLDER}/2_plan.md
@@ -161,7 +112,7 @@ project: {project}
 status: approved
 created: {ISO timestamp}
 approved: {ISO timestamp}
-drafts:                               # only when a channel's draft is saved outside this folder (write step 8)
+drafts:                               # only when a channel's draft is saved outside this folder (write step 4)
   {channel}: "{absolute path of that draft}"
 ---
 

@@ -1,37 +1,11 @@
-# Entity: Content theme
-## Purpose
+# Content themes
 
-Content themes organize marketing content into topic areas. Each theme defines a content category with its target audience, channels, objectives, and content guidelines. Themes are the foundation for calendar planning and content strategy.
+A theme is a topic area the project writes about, with its audience, channels, objective and guidelines. Calendar planning measures coverage against the themes, research matches a topic to their keywords, and writing takes their tone and key messages.
 
-## Storage
+One file per theme, `{PROJECT_PATH}/marketing/themes/{slug}.md`, from `templates/theme.md`; archived themes sit in `themes/_archived/`. The slug is the name in lower case, spaces as hyphens, keeping only `a-z`, `0-9` and `-`.
 
-- **Path**: `{PROJECT_PATH}/marketing/themes/{slug}.md`, one file per theme
-- **Archive**: `{PROJECT_PATH}/marketing/themes/_archived/{slug}.md`
-- **Type**: Collection (multiple per project)
-- **Slug rule**: Lowercase, spaces to hyphens, strip non-alphanumeric except hyphens
-
-## Template
-
-Use the Content Theme template from `templates/theme.md`.
-
-**Required fields when creating**:
-
-- Overview (1-2 sentence description)
-- Target audience
-- Channels (mark primary)
-- Objective (awareness | leads | conversions | retention)
-- Content guidelines: tone, key messages (3), frequency target
-
-## Management
-
-- **Create**: Gather required fields interactively. Check if slug already exists (offer overwrite or cancel). Create `marketing/themes/` directory if needed. Write using template. Populate `related` in frontmatter with paths to target audience files, brand-voice.md, and strategy docs. A price, a result or any other claim the project's files do not back is marked `[to confirm]`, never guessed. After saving, run the `atlas-writing:humanizer` lint on the theme file if that skill is available, and fix its blocking hits: posts copy a theme's wording.
-- **List**: Read all `.md` files in themes directory, excluding `_archived/`. Display table: name, objective, frequency, channels.
-- **Edit**: Find theme by name or slug (fuzzy match). Show current values. Ask which sections to update. Preserve unchanged sections. Update `modified` date in frontmatter. Update `related` if target audience or related entities changed.
-- **Archive**: Confirm before moving. Move file to `_archived/` subdirectory. File is preserved, just hidden from active lists.
-- **Restore**: Move back from `_archived/` to themes directory. Re-establish cross-references.
-
-## Integration
-
-- **Content research** (`../content/workflows/research.md`): Reads themes to match topics against theme guidelines and keywords
-- **Calendar planning** (`calendar/plan.md`): Reads themes for coverage analysis and balance visualization
-- **Content writing**: References theme tone and key messages for voice consistency
+- **Create**: gather the required fields interactively: an overview of a sentence or two, the target audience, the channels (mark the primary one), the objective (awareness, leads, conversions or retention), the tone, 3 key messages and the frequency target. If the slug exists, ask: overwrite or cancel. In `related`, list the target audience files, `brand-voice.md` and the strategy. A price, a result or any other claim the project's files do not back is marked `[to confirm]`, never guessed. After saving, run the `atlas-writing:humanizer` lint on the file when that skill is available and fix its blocking hits: posts copy a theme's wording.
+- **List**: a table of the active themes (not `_archived/`) with name, objective, frequency and channels.
+- **Edit**: find it by name or slug (a fuzzy match is fine), show the current values, ask which sections change and keep the rest. Update `modified`, and `related` when its audience or linked files changed.
+- **Archive**: ask first (**Stop and wait.**), then move the file to `_archived/`. It is kept, only hidden from lists.
+- **Restore**: move it back from `_archived/` and restore its links.

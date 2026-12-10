@@ -1,22 +1,10 @@
 # LinkedIn writing guidelines
 
-## The golden rule: Hook in 140 characters
-The first 140 characters appear before "see more" - this is your only chance to stop the scroll.
+The rules for a LinkedIn post: the hook, the structures, the limits, the closing, carousels, the image and the quality checklist.
 
-### Hook techniques
+## The hook: 140 characters
 
-| Technique      | Example                                                |
-| -------------- | ------------------------------------------------------ |
-| Contrarian     | "Networking events are a waste of time."               |
-| Confession     | "I got fired from my dream job."                       |
-| Achievement    | "I just hit $1M ARR. Here's what actually worked:"     |
-| Question       | "What's the worst career advice you've ever received?" |
-| Bold claim     | "Cold email is dead. Here's what's replacing it."      |
-| Number/stat    | "I spent 1,000 hours on this. Here's what I learned."  |
-| Story opener   | "3 years ago, I almost gave up on my startup."         |
-| Direct address | "If you're a founder struggling with hiring..."        |
-
-### Hook formula
+The first 140 characters show before "see more" and decide whether anyone reads on. Hook techniques are in `reference/writing.md` → Hooks.
 
 ```
 [Contrarian/Surprising statement] + [Promise of value]
@@ -70,75 +58,22 @@ Example:
 
 ## Character limits
 
-| Element        | Limit                         |
-| -------------- | ----------------------------- |
-| Post text      | 3,000 characters              |
+| Element | Limit |
+| --- | --- |
+| Post text | 3,000 characters |
 | Hook (visible) | ~140 characters before "more" |
-| Ideal length   | 800-1,200 characters          |
-| Article title  | 100 characters                |
+| Ideal length | 800-1,200 characters |
+| Article title | 100 characters |
 
-## Formatting rules
+LinkedIn compresses text: one idea per paragraph, with line breaks between them. Emojis: 0-3 per post, never as bullet points.
 
-Use line breaks to create white space. LinkedIn compresses text.
+## Hashtags and closing
 
-**Bad:**
-
-```
-Here's what I learned about building a startup. First, you need to validate your idea. Then you need to find product-market fit. Finally, you need to scale.
-```
-
-**Good:**
-
-```
-Here's what I learned about building a startup.
-
-First, validate your idea.
-
-Then find product-market fit.
-
-Finally, scale.
-
-But here's what nobody tells you:
-
-The order matters less than the speed.
-```
-
-### Emoji usage
-
-- Use sparingly (0-3 per post)
-- Never as bullet points (looks spammy)
-- Best at start of post or to emphasize key points
-
-## Hashtags
-
-Depends on brand voice. Options:
-
-- **Strategic use**: 3-5 relevant, placed at end. Mix broad + niche
-- **None**: Some brands skip them entirely, they can feel forced
-
-Check `brand-voice.md` for the project's preference.
-
-## Engagement & closing
-
-Adapt to brand voice. Common patterns:
-
-- **Strong close**: End with a takeaway that stands on its own
-- **Genuine question**: Only if it serves the content, not engagement farming
-- **Minimal CTA**: "Follow for more of this" or similar
-- **Action CTA** (product): Direct link or signup prompt
-
-Avoid generic engagement bait ("Comment YES if...") unless the brand voice explicitly calls for it.
-
-### Tag strategically
-
-- Tag people you genuinely mention (they may engage)
-- Don't tag randomly for attention
+Follow `brand-voice.md`. Hashtags are either 3-5 relevant ones at the end, broad and niche mixed, or none. The close is a takeaway that stands on its own, a genuine question that serves the content, a minimal CTA ("Follow for more of this"), or an action CTA for a product.
 
 ## Carousel posts
 
-Carousels get 3x+ engagement vs text posts.
-
-### Slide structure (8-12 slides)
+8-12 slides:
 
 ```
 Slide 1: HOOK SLIDE - Bold headline, visual hook, "Swipe to learn..."
@@ -146,26 +81,7 @@ Slides 2-N: CONTENT SLIDES - One idea per slide, large text, consistent design
 Final Slide: CTA SLIDE - Summary, follow CTA, save/share prompt
 ```
 
-- First slide must hook (it's your thumbnail)
-- Use consistent brand colors/fonts
-- Keep text large (readable on mobile)
-
-## Content types by engagement
-
-| Content Type     | Engagement  | Best For            |
-| ---------------- | ----------- | ------------------- |
-| Personal stories | Very High   | Building connection |
-| Lessons learned  | High        | Thought leadership  |
-| Contrarian takes | High        | Driving discussion  |
-| How-to guides    | Medium-High | Providing value     |
-| Industry news    | Medium      | Staying relevant    |
-| Promotional      | Low         | Use sparingly       |
-
-## Posting best practices
-
-- Tuesday-Thursday, 8-10am local time
-- 3-5 posts per week for growth
-- Engage for 30 min after posting
+The first slide is the thumbnail and has to hook. Brand colors and fonts stay consistent across slides, and the text stays large enough to read on a phone.
 
 ## LinkedIn post frontmatter
 
@@ -182,7 +98,7 @@ hook_preview: "{first 140 chars}"
 
 ## Image requirements
 
-Every LinkedIn post requires exactly 1 image. The typical approach is an AI-generated image with a schema overlay: combining visual appeal with content value. Generate the image prompt and schema with the generated image as background as part of the draft and save to `${CONTENT_FOLDER}/resources/`.
+Every LinkedIn post needs exactly 1 image. The usual one is an AI-generated image with a schema overlaid on it: make the image prompt and the schema, with the generated image as background, as part of the draft, in `${CONTENT_FOLDER}/resources/`.
 
 ## LinkedIn quality checklist
 
@@ -198,10 +114,4 @@ Every LinkedIn post requires exactly 1 image. The typical approach is an AI-gene
 
 ## What to avoid
 
-- Starting with "I'm excited to announce..."
-- Walls of text without line breaks
-- Hashtag overuse (more than 5, or any if brand voice says none)
-- Generic engagement bait ("Comment YES if...", "Tag someone who...")
-- Emoji bullet points
-- Humble bragging without value
-- Tagging people who aren't relevant
+"I'm excited to announce...", walls of text, more than 5 hashtags (or any when the brand voice says none), engagement bait ("Comment YES if...", "Tag someone who..."), emoji bullets, humble bragging, and tagging people the post doesn't mention.

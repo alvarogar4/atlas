@@ -1,29 +1,14 @@
-# Workflow: Results
-**Purpose**: Document content performance metrics and learnings after publishing. Closes the feedback loop.
+# Results
 
-## Checkpoint enforcement
+Records how a published piece performed and what it taught, so the next piece starts from it.
 
-**Stop and wait at every checkpoint.**
+### 1. Read what was published
 
-## Setup
+Take the topic and the channel from the conversation and find the folder (SKILL.md → Content folder discovery; none → "Content folder not found."). Read `{DRAFT_PATH}`, the channel's draft as Content folder discovery gives it.
 
-Run **Setup** from SKILL.md (Brain, Project, then the project's foundations).
+### 2. Gather metrics and learnings
 
-## Process
-
-1. **Determine channel and topic**: Follow the Topic determination pattern from SKILL.md. Channel from conversation.
-
-2. **Find content folder:** Resolve `{CONTENT_DIR}` and `{CONTENT_FOLDER}` as Content folder discovery in SKILL.md says. When several folders match, ask which one.
-
-If not found → "Content folder not found."
-
-3. **Read draft to understand what was published.** The draft is `{DRAFT_PATH}` as Content folder discovery in SKILL.md gives it for the channel: the path `2_plan.md` records under `drafts:`, otherwise `3_draft-{channel}.md` in the folder.
-
-```bash
-cat "{DRAFT_PATH}"
-```
-
-4. **Checkpoint: stop and wait.** Gather metrics and learnings:
+Ask for the channel's metrics and the learnings. **Stop and wait.**
 
 **Blog metrics** (leave blank if not available):
 
@@ -62,7 +47,7 @@ Recording results for: {title}
 
 ```
 
-If a due pass is unrecorded, flag it. Comparison and category pages hold citation frequency for 60-90 days before measurable decay.
+Flag a due pass that is not recorded.
 
 **LinkedIn metrics:**
 
@@ -118,15 +103,14 @@ Should this content be:
 [ ] Promoted further
 ```
 
-5. **Save:** `${CONTENT_FOLDER}/5_results-${channel}.md`
+### 3. Save
 
-6. **Populate `related` in frontmatter** (see `reference/layout.md`): Add vault-root paths to siblings in the content folder, calendar entry, the post idea's file, and any referenced theme/audience files.
+Save `${CONTENT_FOLDER}/5_results-${channel}.md` in the format below, comparing the metrics that `reference/metrics.md` has benchmarks for. Fill `related` as `reference/layout.md` says.
 
-7. **Post idea**: if the content came from a post idea (`{date}#{n}` and its file, cited in the calendar or `0_context.md`), set that row's status in the cited file in `marketing/ideas/` (see `../editorial/entities/ideas.md`) to `Published: {content folder}`. When the citation names no file and more than one idea file of that date has row `#{n}`, ask which one.
+- **Post idea**: when the piece came from a post idea (`{date}#{n}` and its file, cited in the calendar or `0_context.md`), set that row's status in the cited file in `marketing/ideas/` to `Published: {content folder}` (`../editorial/entities/ideas.md`). When the citation names no file and more than one idea file of that date has row `#{n}`, ask which one.
+- **Series**: when the piece belongs to a named series, add the series line at the end of the results file and update the previous entry's `next` link (`reference/layout.md` → Series navigation).
 
-8. **Series navigation** (if applicable): If this content belongs to a named series, add a series line at the end of the results file (see `reference/layout.md`). Update the previous entry's `next` link.
-
-### Output
+Then reply:
 
 ```
 Results documented: ${CONTENT_FOLDER}/5_results-${channel}.md
@@ -196,7 +180,3 @@ performance: {above_benchmark|meets_benchmark|below_benchmark}
 | Email newsletter | {done/planned/skip} | |
 
 ```
-
-## Benchmarks by channel
-
-See `reference/metrics.md` for full benchmark tables. Use these when comparing content performance.
