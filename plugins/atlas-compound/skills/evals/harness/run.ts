@@ -13,7 +13,7 @@ import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
   AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
-  isObject, isolation, loadJson, loadsSkill, now, parseLines, publicId, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
+  isObject, isolation, loadJson, loadsSkill, now, parseLines, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
 import { cli, file, piece, pluginDirs, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
@@ -1001,7 +1001,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   };
   let checkout: string | null = run.checkout ?? null;
   if (Object.keys(old).length) {
-    // A run belongs to the checkout it first measured: its summary goes there and nowhere else.
+    // A run belongs to the checkout it first measured: its results stay there and nowhere else.
     const before = old.checkout ?? null;
     if ("checkout" in old && (before && realpathLoose(before)) !== (run.checkout && realpathLoose(run.checkout)))
       throw new Error(`This results folder holds a run of another checkout (${before || "none"}): resume it with ${before ? `--repo ${before}` : "no --repo and no configured checkout that lists the plugin"}, or use a fresh results folder`);
@@ -1025,7 +1025,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   const started = old.started || now();
   const before: Dict[] = old.user_skill_copies ?? [];
   update(run.out, {
-    run_id: basename(run.out), public_id: old.public_id || publicId(started), scorer: run.spec.scorer, status: "running", complete: false, started,
+    run_id: basename(run.out), scorer: run.spec.scorer, status: "running", complete: false, started,
     ended: null, error: null, versions: recorded, baseline: run.baseline, primary: run.primary, agents, cases: run.cases.length, plan,
     planned: plan.length, cases_path: run.casesPath, disabled: run.off, work, counts: counts(run.out, plan), checkout,
     user_skill_copies: [...before, ...copies.filter((c) => !before.some((b) => same(b, c)))], versions_changed: null, cases_sha256_end: null, ...fixed,

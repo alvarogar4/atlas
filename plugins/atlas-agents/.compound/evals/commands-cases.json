@@ -1,0 +1,10 @@
+{
+  "suite": "agents-commands",
+  "scorer": "content",
+  "as_of": "2026-12-08",
+  "note": "Two of the plugin's slash commands, which only Claude Code loads: run this file with --agents claude. Both run for real, on a repository with no jobs.",
+  "cases": [
+    {"id":"c01-status-command","kind":"command","split":"dev","regression":true,"prompt":"/atlas-agents:status","expect":{"skill_loaded":["agents"],"answer_matches":["\\bjobs?\\b"]}},
+    {"id":"c02-models-command","kind":"command","split":"dev","regression":true,"prompt":"/atlas-agents:models","expect":{"skill_loaded":["agents"],"answer_matches":["opus|sonnet|haiku","grok","gpt-"]}}
+  ]
+}
