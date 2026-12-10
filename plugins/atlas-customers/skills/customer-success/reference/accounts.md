@@ -34,7 +34,7 @@ Lead, Pre-sale and PoC belong to the `sales` skill; from Onboarding on, to `cust
 
 ## Per-account doc
 
-A sheet is fine. Fields: stage, economic buyer + last contact, % of traffic live, business goals, roadmap to production, risks, next update due. Start with the 5 biggest accounts. With no doc, work from the account's folder and offer to start one.
+With no doc (a sheet counts), work from the account's folder and offer, in your reply, to start one. Fields: stage, economic buyer + last contact, % of traffic live, business goals, roadmap to production, risks, next update due.
 
 ## Writing
 
