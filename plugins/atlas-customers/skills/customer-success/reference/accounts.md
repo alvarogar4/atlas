@@ -1,19 +1,43 @@
 # Accounts
 
-Shared by the `calls`, `customer-success` and `sales` skills: where account material lives, how to find its history, and how to write for a client or a prospect.
+What the `calls`, `customer-success` and `sales` skills share: the rules, where an account lives, its stages and how to write to it.
+
+## Rules
+
+- Never send anything to a client, a prospect or a teammate. You draft; the user sends.
+- Never promise a date, a price or a result the team has not agreed. Write "we'll confirm by X" instead.
+- Never invent a fact about an account. Mark a missing fact `[to confirm]` in the draft.
+- Every action item becomes a dated to-do in the user's task system (rule 8 of **Brain**), never a loose note.
+- These skills are method only: write no account, name or client data into them.
+
+## Context
+
+Search for the account's history first, as the **Brain** rules say; without a brain, grep the folder for its name. Drafts are in the voice of the account's owner, who may not be the user. Ask the user once, only for what you could not find; with no history at all, work from what the user gives you and mark what you could not check `[to confirm]`. When notes, thread and doc disagree, show the conflict to the user and use the most recent source until they decide.
 
 ## Where things are saved
 
-Client and prospect material stays where the user already keeps it. Use, in order: the path the user gives; the folder the account already has (the **Brain** rules' search finds it); the current folder, when it is that account's folder. If none of these exists, ask once where this account's material should live. Inside an account's folder, `account.md` is the per-account doc and `calls/{YYYY-MM-DD}-{type}.md` holds a call brief with its outcome. A draft message is shown in chat and saved only when the user asks.
+Material stays where the user keeps it. Use, in order: the path the user gives; the account's existing folder (the **Brain** search finds it); the current folder, when it is that account's. With none of these, ask once where it should live. In the account's folder, `account.md` is the per-account doc and `calls/{YYYY-MM-DD}-{type}.md` holds a call's brief and outcome. A draft message is shown in chat and saved only when the user asks.
 
-## Account history
+## Lifecycle
 
-The **Brain** rules already say to search the brain for the account first. If the `atlas-core:second-brain` skill is available, use its search routing for that search. If it is not, search the folder for the account's name with grep. With no brain and no notes, work from what the user gives you and mark what you could not check as `[to confirm]`.
+| Stage | Moves on when | Watch |
+| --- | --- | --- |
+| Lead | Qualified interest, a named problem | |
+| Pre-sale | A PoC is scoped with success criteria, or the contract is signed without a PoC (straight to Onboarding) | Criteria written down |
+| PoC | Criteria met, contract signed | |
+| Onboarding | Kickoff held: business goals + roadmap to production. The handover point. | Offer a weekly call |
+| Live | Production traffic on us, as in the roadmap | % of traffic live |
+| Growth | More workloads or traffic | |
+| Renewal / expansion | Renewed or expanded | NRR |
 
-**Conflicting facts** (notes vs. thread vs. doc): show the conflict to the user and use the most recent source until they decide.
+Lead, Pre-sale and PoC belong to the `sales` skill; from Onboarding on, to `customer-success`. Signing → go-live is the riskiest window.
+
+## Per-account doc
+
+With no doc (a sheet counts), work from the account's folder and offer, in your reply, to start one. Fields: stage, economic buyer + last contact, % of traffic live, business goals, roadmap to production, risks, next update due.
 
 ## Writing
 
-Before you draft any text a client or a prospect will read, load the `atlas-writing:humanizer` skill if it is available and write under its rules; when the draft is a file, ask it for its lint report too. A draft that lives only in chat is not saved anywhere: if you write it to a temporary file to lint it, delete that file in the same command (`f=$(mktemp); ...; rm -f "$f"`). If it is not available, write a plain draft: short sentences, no filler, no sales adjectives.
+Before you draft any text a client or a prospect will read, load `atlas-writing:humanizer` if it is available and write under its rules; for a draft in a file, ask it for its lint report too. Without it, write plain: short sentences, no filler, no sales adjectives. A draft that lives only in chat is not saved: if you write it to a temporary file to lint it, delete that file in the same command (`f=$(mktemp); ...; rm -f "$f"`).
 
 No client messages on weekends unless the matter is urgent. This limits when the user sends, not when you draft.

@@ -1,44 +1,27 @@
 # Workflow: Call
-**Purpose**: prepare a call with a prospect or a client, read it afterwards, and close it out. The agent is not in the call; the user is.
 
-Run **Brain** from SKILL.md.
+Prepare a call with a prospect or a client, read it afterwards and close it out. Prep runs before the call; after it, Read, then Follow-up.
 
-Three modes. Run Prep before the call. After the call, run Read, then Follow-up.
+## The call's file
+
+A call's brief and its outcome share one file in the account's `calls/` folder. Candidate names, in order: `calls/{YYYY-MM-DD}-{type}.md`, `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with the start time, then that name with `-2`, `-3` and so on. Check every existing candidate first and reuse one only when its attendees and start time match this call; otherwise use the first free name. Never overwrite or append to another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, ask the user first.
 
 ## Prep
 
-1. **Load the account**. For a client: per-account doc, the last call's outcome, recent threads, open to-dos for this client. For a prospect: the qualification note and the PoC plan if they exist (`../sales/templates/poc-plan.md` is the plan's shape), the last call's outcome, recent threads. Note what changed since the last call and its impact for them.
+1. **Load the account**: the last call's outcome and recent threads; for a client, the per-account doc and the open to-dos for this client; for a prospect, the qualification note and the PoC plan (`poc-plan.md`) if they exist. Note what changed since the last call and its impact for them.
 
-2. **Propose the goals, then confirm them with the user**. Draft, for a client:
-   - **Their business goals**, in their terms (money, cost, what their users feel).
-   - **The roadmap to production**: steps left, dates and owners on both sides. If there is no clear roadmap, getting one is a goal of this call.
-   - **Lifecycle stage** (`../customer-success/reference/lifecycle.md`) and what moves them to the next one.
-   - **What this call must move**: one or two outcomes (a start date, a decision, a go-live date).
+2. **Propose the goals.**
+   - Client: their business goals in their terms (money, cost, what their users feel), and the roadmap to production: steps left, dates and owners on both sides. With no clear roadmap, getting one is a goal of this call.
+   - Prospect: their problem in their words, and the open qualification questions (`../sales/workflows/qualify.md`).
+   - Both: the stage and what moves it on (`../customer-success/reference/accounts.md` → Lifecycle), and the one or two outcomes this call must move (SKILL.md → Call types), such as a go-live date, a decision or a clear no.
 
-   For a prospect:
-   - **What we still need to learn**: the open qualification questions (`../sales/workflows/qualify.md`).
-   - **Their problem**, in their words.
-   - **Lifecycle stage** (`../customer-success/reference/lifecycle.md`) and what moves them to the next one.
-   - **What this call must move**: one or two outcomes (a next step with a date, a decision, a clear no).
+   Show them to the user and build nothing until they agree: everything after is built on them. **Stop and wait.**
 
-   Show these to the user and wait for agreement. Everything after is built on them.
+3. **Build the points**: 3 or 4 at most, by importance. Drop a point that serves no goal, or move it to a message. Each point ends with **"Leave with:"**, the decision, date or answer needed from them, and names its risk (silence, low % of traffic live, economic buyer not engaged; for a prospect, no named problem, no owner, no path to a decision). An open question gets an options table and a recommendation. If the economic buyer is not in the call, note what has to reach them. Add one offer, so the call gives them something: a call cadence, a review, a short video, a doc.
 
-3. **Build the points**:
-   - 3 or 4 at most, ordered by importance. Drop any point that serves none of the goals, or move it to a message.
-   - Each point ends with **"Leave with:"**: the decision, date or answer needed from them.
-   - Open questions get an options table (option | what happens) and a recommendation.
-   - Risks per point: silence, low % of traffic live, economic buyer not engaged. For a prospect: no named problem, no owner, no path to a decision.
-   - Attendees: is the economic buyer in the call? If not, note what has to reach them afterwards.
-   - One offer, so the call gives them something: a call cadence, a review, a short video, a doc.
+4. **Write the internal brief** with `templates/call-brief.md`, in the call's file.
 
-4. **Write the internal brief** with `templates/call-brief.md`, in the account's `calls/` folder (`../customer-success/reference/accounts.md` → Where things are saved). The candidate names, in order, are `calls/{YYYY-MM-DD}-{type}.md`, then `calls/{YYYY-MM-DD}-{HHMM}-{type}.md` with its start time, then `calls/{YYYY-MM-DD}-{HHMM}-{type}-2.md`, `-3` and so on. Check every candidate that exists against this call, and reuse one only when it is this call: the same attendees and start time. Otherwise write to the first free candidate; never overwrite another call's file. If the start time or the attendees are not known well enough to tell this call from an existing file, ask the user for that detail first.
-
-5. **Draft the brief to the client or prospect** (always, right after the points are agreed):
-   - One line on the purpose of the call.
-   - The points as bullets, each with what we need from them.
-   - Anything they should bring or prepare.
-
-   Run the checks in `../customer-success/workflows/client-update.md`. If the `atlas-writing:humanizer` skill is available, load it (once per conversation) and write the draft under its rules; otherwise write it plain. Hand it to the user to send, ideally a day before the call.
+5. **Draft the brief to the client or prospect**, always, once the points are agreed: the purpose of the call in one line, the points as bullets with what we need from them, and anything they should bring or prepare. Load `atlas-writing:humanizer` if it is available and write under its rules, then run the checks of `../customer-success/workflows/client-update.md`. The user sends it, ideally a day before.
 
 6. **Output**:
 
@@ -51,38 +34,21 @@ Three modes. Run Prep before the call. After the call, run Read, then Follow-up.
 
 ## Read
 
-1. **Load the notes or transcript** and the internal brief for this call. Look at every brief in `calls/` for that date and type, and match one to the call by start time and attendees. If the notes or transcript give neither, ask the user for the start time or who attended before picking a brief or a new name. If no brief matches, never append to another call's brief: create an outcome-only note in the account's `calls/` folder, named as in Prep step 4, with only the title line and the Outcome section of `templates/call-brief.md`. With no brief there are no points: step 2 goes through the topics the call raised, and there is no "Leave with" to check.
+1. **Load the notes or transcript and the call's file.** With no notes or transcript, ask the user what was decided, the dates and the open questions, and work from those. If the notes give neither the start time nor the attendees, ask the user for them before you pick a file. With no brief for this call, write an outcome-only note in its file: only the template's title line and Outcome section. Without a brief there are no points: step 2 goes through the topics the call raised, with no "Leave with" to check.
 
-2. **Answer each point**: what they said, and whether we got the "Leave with". Missing ones are flagged.
+2. **Answer each point**: what they said, and whether we got the "Leave with". Flag the missing ones.
 
-3. **Evaluate against the principles** of the side the call is on (SKILL.md → Which side is it). For a client:
+3. **Evaluate against the principles** of the call's side (SKILL.md → Which side is it).
+   - Client: did we learn or confirm their business goals, and is the roadmap clearer? Was any improvement tied to cost, revenue or their users? Who spoke and asked questions, and what did they ask for on their own? Which points were skipped, deflected or answered vaguely? Was the economic buyer there, and if not, what reaches them and how? Did we commit to anything the team hasn't agreed?
+   - Prospect: did we hear a named, costly, current problem? Who feels it, and who decides? Did anything show the product cannot do this? Do we know the steps to a decision and their dates? Did we push, or promise anything the team has not agreed?
 
-   | Principle | Question |
-   | --- | --- |
-   | Business reason | Did we learn or confirm their business goals? Is the roadmap clearer? |
-   | Money | Was any improvement tied to cost, revenue or their users? |
-   | Engagement | Who spoke and asked questions? What did they ask for on their own? |
-   | Engagement (silence) | Which points were skipped, deflected or answered vaguely? |
-   | Economic buyer | Was the buyer there? If not, what reaches them, and how? |
-   | Shape / no overpromising | Did we commit to anything the team hasn't agreed? |
+4. **Separate commitments from intentions.** A commitment has a date and an owner; "in the next couple of days" is an intention: list it and flag it.
 
-   For a prospect:
+5. **Read declined offers against engagement.** An engaged team declining a regular call usually means confidence; a quiet one declining it is a risk.
 
-   | Test | Question |
-   | --- | --- |
-   | Problem | Did we hear a named, costly, current problem? |
-   | Owner | Who feels it, and who decides? |
-   | Fit | Did anything show the product cannot do this? |
-   | Path | Do we know the steps to a decision and their dates? |
-   | Pressure | Did we push? Did we promise anything the team has not agreed? |
+6. **Check the stage**: did the call move it, the go-live date or the % of traffic live? A prospect: from lead to pre-sale, or to PoC?
 
-4. **Separate commitments from intentions**. A commitment has a date and an owner. "In the next couple of days" is an intention: list it and flag it.
-
-5. **Read declined offers against engagement**. An engaged team declining a regular call usually means confidence. A quiet team declining it is a risk.
-
-6. **Check the lifecycle**: did the call move the stage, the go-live date or the % of traffic live? For a prospect, did it move them from lead to pre-sale, or to PoC?
-
-7. **Output**: an Outcome section appended to the internal brief, or written into the outcome-only note (see the template), then a summary in chat:
+7. **Output**: the Outcome section appended to the brief or written into the outcome-only note, then in chat:
 
    ```
    Outcome added: {path}
@@ -94,9 +60,9 @@ Three modes. Run Prep before the call. After the call, run Read, then Follow-up.
 
 ## Follow-up
 
-Same day as the call.
+The same day as the call.
 
-1. **Update the per-account doc**: stage, last contact with the economic buyer, roadmap, risks, next update due. For a prospect, update the qualification note and, if the stage changed, the PoC plan.
-2. **Create the to-dos**: one dated to-do per action item for the user, where rule 8 of **Brain** says. Action items owned by the team, the client or the prospect are recorded in the Outcome section, not as the user's to-dos, unless the user follows up on them.
-3. **Draft the recap to the client or prospect** within 24 h, in the shape of `../customer-success/workflows/client-update.md`: what we agreed, impact, next steps with owners, dates. A short message is enough after a short call. If the `atlas-writing:humanizer` skill is available, load it (once per conversation) and write the recap under its rules; otherwise write it plain. The user sends it.
-4. **Output**: the doc changes, the to-dos created, and the recap draft.
+1. **Update the per-account doc**: stage, last contact with the economic buyer, roadmap, risks, next update due. For a prospect, the qualification note and, if the stage changed, the PoC plan.
+2. **Create the to-dos**: one dated to-do per action item the user owns (rule 8 of **Brain**). Items the team, the client or the prospect own stay in the Outcome section, unless the user follows up on them.
+3. **Draft the recap** within 24 h, in the shape of `../customer-success/workflows/client-update.md`: what we agreed, impact, next steps with owners, dates. Short after a short call. Load `atlas-writing:humanizer` if it is available and write under its rules. The user sends it.
+4. **Output**: the doc changes, the to-dos created and the recap draft.

@@ -1,9 +1,6 @@
 # Workflow: Account review
-**Purpose**: give the user a quick read of their accounts and turn anything that needs action into to-dos. The account list, owners and state come from the context.
 
-Run **Brain** from SKILL.md.
-
-Only signed accounts are reviewed here. A prospect, an unsigned PoC included, is in the `sales` skill's pipeline review (`../sales/workflows/pipeline-review.md`).
+A quick read of the user's signed accounts, with anything that needs action turned into to-dos. A prospect, an unsigned PoC included, is in the `sales` skill's pipeline review (`../sales/workflows/pipeline-review.md`).
 
 ## Daily (5 min)
 
@@ -26,12 +23,8 @@ Only signed accounts are reviewed here. A prospect, an unsigned PoC included, is
 
 ## Weekly
 
-Review the week the caller names; with none named, the last seven days.
+The week the caller names; with none named, the last seven days.
 
 1. For each owned account: is it closer to live or growth than at the start of that week? What did the economic buyer see during it?
 2. Flag the riskiest account (silence, low % of traffic live, buyer not engaged) and propose one move for it.
 3. **Output**: one line per account, then the risk and the proposed move.
-
-## Before and after a client call
-
-See the `calls` skill (`../calls/workflows/call.md`).
