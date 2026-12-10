@@ -68,9 +68,11 @@ Only the plugin under test is controlled: your other plugins, user-level skills,
 | Grok | Skills linked into the test folder's `.grok/skills/` | Switched off by name and id (Grok also loads Claude Code's plugins) in a `GROK_HOME` of its own per trial and smoke check (copies of your config, sign-in and `AGENTS.md`, and a trust file for the test folder only), deleted the same way. `--no-memory` |
 | Antigravity | Skills copied into the trial folder's `.agents/skills/`, the plugin into `.agents/plugins/<plugin>` | Left on, on your own home with your own skills, rules and installed plugins: only checked for copies of the plugin's skills. Its trials are saved in `~/.gemini/antigravity-cli/`. `agy -p <prompt> --output-format stream-json`, in its default mode |
 
+A suite's `dependencies` load in every version alike. Each is exported once from the source checkout's `HEAD`, the checkout `ref:` versions come from, and its installed copies are switched off. Claude Code gets it as one more `--plugin-dir` (with atlas-agents 1.1.2 or later), Codex and Grok get its skills linked next to the version's, and Antigravity gets copies. A trial that changes it is an `error` with the reason `changed`, and a Claude Code trial that does not list it once, from that copy, an `error` with the reason `isolation`. A user-scope copy of one of its skills is named like one of the plugin's.
+
 Codex, Grok and Antigravity get the skills only: a suite about a hook or a command speaks for Claude Code alone. Read an Antigravity result as a signal next to the other agents, not as a clean comparison. `--also-disable` works in Claude Code, Codex and Grok. For Antigravity, move such a plugin out of `~/.gemini/config/plugins/` for the run, or at least run `agy plugin disable <name>`. An installed copy of the plugin under test there fails the isolation gate even when disabled.
 
-No trial, smoke check or judge gets your telemetry switches or any `OTEL_*` variable, and Claude Code's exporters are set to `none`. The agents get your environment without the `ATLAS_*` variables and those that point git at a repository, plus the suite's `env` and `ATLAS_CONFIG` pointing at the run's own config file, which holds only the suite's `config` and `config_inherit`. When your Codex config sets `shell_environment_policy`, let `ATLAS_CONFIG` through. A list of installed plugins that cannot be read stops the run.
+No trial, smoke check or judge gets your telemetry switches or any `OTEL_*` variable, and Claude Code's exporters are set to `none`. The agents get your environment without the `ATLAS_*` variables and those that point git at a repository, plus the suite's `env` and `ATLAS_CONFIG` pointing at the run's own config file, which holds only the suite's `config` and `config_inherit`. The Codex home's copy of your config adds `ATLAS_CONFIG` to `shell_environment_policy` (to `set`, and to `include_only` when it has one), so the commands Codex runs see it. A policy it cannot edit stops the run. A list of installed plugins that cannot be read stops the run.
 
 ### The smoke check
 
@@ -124,6 +126,7 @@ The default results folder:
 | `agents` | Name → CLI version, the model asked for (`model`) and, when the stream names it, the one that answered (`model_id`) |
 | `reps`, `cases`, `case_ids`, `split`, `plan`, `planned`, `counts` | The plan (`plan` lists the exact trials, fixed before the first starts) and the trials by status |
 | `cases_sha256`, `cases_sha256_end`, `versions_changed` | The end-of-run check: the cases file at start and end, and the versions whose copy changed. A run that never reached it is not complete |
+| `dependencies` | Name → commit and hash of each dependency's copy |
 | `smoke`, `disabled`, `user_skill_copies` | The smoke results, the plugin ids switched off, and the user-scope folders holding a copy of one of the plugin's skills |
 | `baseline`, `primary`, `verdicts`, `gates` | The decision, as in the report |
 | `checkout` | The checkout the run measured, where its results go. A later start that measures another is refused |
@@ -135,7 +138,7 @@ Each row of `derived/trials.jsonl` has `run_id`, `machine`, `plugin`, `suite`, `
 
 ## Resume and recovery
 
-**A results folder holds one experiment.** The manifest fixes the exact trials before the first starts. A later start may add an agent. Any other difference is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, the workspace, the hidden paths, the plugins switched off, an agent's model or CLI version, the machine, the harness version. Scoring reads only the planned trials, refuses a folder with a result outside the plan, and stops when the cases file's hash differs from the plan's.
+**A results folder holds one experiment.** The manifest fixes the exact trials before the first starts. A later start may add an agent. Any other difference is refused with "use a fresh results folder": the cases file, the selected cases, the split, the repeats, the versions, the workspace, the hidden paths, the plugins switched off, a dependency's commit, an agent's model or CLI version, the machine, the harness version. Scoring reads only the planned trials, refuses a folder with a result outside the plan, and stops when the cases file's hash differs from the plan's.
 
 A resume keeps finished trials, runs skipped ones again and, with `--retry-failed`, failed ones. It also reruns an `ok` trial whose record or file listing is missing or corrupt, whose marker does not record `tree_ok` (its copy kept its hash), or whose marker cannot be read or holds no final status, and every trial of a version whose copy changed in an earlier start. With `--skip-smoke` it keeps no earlier smoke result for the arms it runs. Smoke results and cached judge votes carry over.
 

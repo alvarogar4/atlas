@@ -1,7 +1,7 @@
 {
   "name": "atlas-agents",
   "description": "Reviews, adversarial reviews and tasks on another coding agent (Codex, Claude Code, Grok, agy), from any of them, in parallel and in the background.",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "author": {
     "name": "Alvaro"
   },
