@@ -139,6 +139,8 @@ describe("homes and configs", () => {
     const grok = '[plugins]\npaths = ["~/p"]\ndisabled = ["noisy"] # mine\n[plugins.x]\na = 1\n[ui]\nyolo = true\n';
     expect(Bun.TOML.parse(run.grokConfig(grok, ["pier-notes"]))).toEqual({ plugins: { paths: ["~/p"], disabled: ["noisy", "pier-notes"], x: { a: 1 } }, ui: { yolo: true } });
     expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] } });
+    // A dependency installed only in Grok has no id among those switched off: Grok gets its name anyway.
+    expect(run.grokNames("pier-notes", ["send-out@harbor-market"], ["other-kit"])).toEqual(["other-kit", "pier-notes", "send-out"]);
     const source = join(tmp, "codex-source");
     mkdirSync(source);
     writeFileSync(join(source, "auth.json"), '{"sample":true}');

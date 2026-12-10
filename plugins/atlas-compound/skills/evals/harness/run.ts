@@ -345,7 +345,7 @@ export function runConfig(spec: Dict, workspace: string | null | undefined, dest
 
 // One test folder per version: a git repository, the skills of the version and of the suite's
 // dependencies (the same copies for every version) linked for Codex and Grok, and their homes.
-export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], plugin: string, deps: string[] = []): string {
+export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], grokOff: string[], deps: string[] = []): string {
   const folder = join(work, `home-${name}`);
   mkdirSync(folder);
   vs.git(folder, "init", "-q");
@@ -354,7 +354,7 @@ export function prepareVersion(work: string, name: string, version: Dict, agents
     for (const [skill, path] of [version.folder, ...deps].flatMap(skillsOf)) symlinkSync(path, join(skills, skill));
   }
   if (agents.includes("codex")) prepareCodex(codexSource, join(work, `codexhome-${name}`), off, join(work, "atlas.env"));
-  if (agents.includes("grok")) prepareGrok(grokSource, join(work, `grokhome-${name}`), folder, grokNames(plugin, off));
+  if (agents.includes("grok")) prepareGrok(grokSource, join(work, `grokhome-${name}`), folder, grokOff);
   return folder;
 }
 
@@ -369,9 +369,9 @@ export function workspaceCopies(cwd: string, folder: string | null | undefined, 
   return copied.map(([, to]) => to);
 }
 
-// Grok switches plugins off by name: the plugin's own, and the names of the other ids to switch off.
-export function grokNames(plugin: string, off: string[]): string[] {
-  return [...new Set([plugin, ...off.map((i) => i.split("@")[0])])].sort();
+// Grok switches plugins off by name: the plugin's own, its dependencies' (a copy installed only in Grok is off too), and the names of the other ids to switch off.
+export function grokNames(plugin: string, off: string[], deps: string[] = []): string[] {
+  return [...new Set([plugin, ...deps, ...off.map((i) => i.split("@")[0])])].sort();
 }
 
 // The answer repeats the marker; for the no-plugin arm (mark null), an answer and no load of the skill.
@@ -918,14 +918,15 @@ function planRun(run: Dict, out: string | null): void {
   const deps: string[] = run.spec.dependencies;
   if (deps.includes(run.plugin)) throw new Error(`\`dependencies\` names the plugin under test, ${run.plugin}`);
   if (deps.length && run.agents.includes("claude") && !pluginDirs) throw new Error("Claude Code gets the dependencies from atlas-agents 1.1.2 or later: update atlas-agents");
-  if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: add their repository to ATLAS_COMPOUND_REPO or pass --repo`);
+  if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: they are exported from the checkout of ${run.plugin}, so add that checkout to ATLAS_COMPOUND_REPO or pass --repo`);
   // The installed copies of a dependency are off too: every arm gets the run's own copy and no other.
   run.off = vs.disabledIds(run.plugin, run.codexText, [...run.alsoDisable, ...deps.flatMap((dep) => vs.disabledIds(dep, run.codexText))]);
   if (run.agents.includes("codex")) codexEnv(codexConfig(run.codexText, run.off), "/atlas.env"); // a config this harness cannot edit stops the run here
   run.grokSource = realpathLoose(expandUser(process.env.GROK_HOME || join(home(), ".grok")));
   const grok = join(run.grokSource, "config.toml");
   run.grokText = run.agents.includes("grok") && isFile(grok) ? readFileSync(grok, "utf8") : "";
-  if (run.agents.includes("grok")) grokConfig(run.grokText, grokNames(run.plugin, run.off));
+  run.grokOff = grokNames(run.plugin, run.off, deps);
+  if (run.agents.includes("grok")) grokConfig(run.grokText, run.grokOff);
   run.settings = claudeSettings(run.off);
   run.machine = machine();
   run.effective = Object.fromEntries(run.agents.map((a: string) => [a, run.models[a] || DEFAULT_MODEL[a] || (a === "codex" ? Bun.TOML.parse(run.codexText).model : null) || "default"]));
@@ -1032,7 +1033,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   });
 
   runConfig(run.spec, run.workspace, join(work, "atlas.env"));
-  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, run.plugin, [...run.deps.values()].map((d: Dict) => d.folder));
+  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, run.grokOff, [...run.deps.values()].map((d: Dict) => d.folder));
   if (run.hide.length) {
     LOG.info(`Holding ${run.hide.join(", ")} of the workspace in ${join(run.out, "hidden")} until the run ends. If the run is killed, \`--cleanup\` puts them back.`);
     hidePaths(run.workspace, run.out, run.hide);
