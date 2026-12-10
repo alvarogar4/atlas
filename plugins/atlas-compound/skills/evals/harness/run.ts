@@ -918,7 +918,7 @@ function planRun(run: Dict, out: string | null): void {
   const deps: string[] = run.spec.dependencies;
   if (deps.includes(run.plugin)) throw new Error(`\`dependencies\` names the plugin under test, ${run.plugin}`);
   if (deps.length && run.agents.includes("claude") && !pluginDirs) throw new Error("Claude Code gets the dependencies from atlas-agents 1.1.2 or later: update atlas-agents");
-  if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: they are exported from the checkout of ${run.plugin}, so add that checkout to ATLAS_COMPOUND_REPO or pass --repo`);
+  if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: they are exported from HEAD of --repo or, by default, from HEAD of the first ATLAS_COMPOUND_REPO checkout that lists ${run.plugin}. Pass --repo, or add a checkout that lists ${run.plugin} to ATLAS_COMPOUND_REPO`);
   // The installed copies of a dependency are off too: every arm gets the run's own copy and no other.
   run.off = vs.disabledIds(run.plugin, run.codexText, [...run.alsoDisable, ...deps.flatMap((dep) => vs.disabledIds(dep, run.codexText))]);
   if (run.agents.includes("codex")) codexEnv(codexConfig(run.codexText, run.off), "/atlas.env"); // a config this harness cannot edit stops the run here
