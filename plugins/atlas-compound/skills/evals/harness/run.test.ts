@@ -397,7 +397,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/4"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/5"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
@@ -432,6 +432,13 @@ describe("the CLI", () => {
         expect([what, done.status !== 0, done.stderr.includes(`(${what} changed): use a fresh results folder`), readFileSync(join(out, "manifest.json")).equals(kept), starts(done.stderr)])
           .toEqual([what, true, true, true, 0]);
       }
+      // A folder that atlas-compound 1.1.4 or older started: Grok's switched-off names were not recorded then.
+      run.update(out, { harness: "atlas-compound-evals/4" });
+      const older = readFileSync(join(out, "manifest.json"));
+      const refused = cli(cmd);
+      expect([refused.status !== 0, refused.stderr.includes("(the harness version changed): use a fresh results folder"), readFileSync(join(out, "manifest.json")).equals(older), starts(refused.stderr)])
+        .toEqual([true, true, true, 0]);
+      writeFileSync(join(out, "manifest.json"), kept);
 
       // A version whose copy changed during an earlier start: its trials run again.
       const startedAt = (v: string) => loadJson(join(out, `raw/runs/claude-${v}-c01-r1.meta.json`)).started;
