@@ -1,6 +1,6 @@
 ---
 name: content
-description: Runs the content pipeline for one piece (context, research, plan, write, results) for blog, LinkedIn, X/Twitter, email, Hacker News and other social channels, and reports the pipeline status. Use for "write a post about X", "research or plan content for X", "record the results of the post", "what is in the content pipeline". Not for the pre-publish check (the content-review skill).
+description: Runs the content pipeline for one piece (context, research, plan, write, results) for blog, LinkedIn, X/Twitter, email, Hacker News and other social channels, and reports the pipeline status. Use for "write a post about X", "research or plan content for X", "record the results of the post", "continue the X piece", "what is in the content pipeline". Not for the pre-publish check (the content-review skill).
 ---
 
 # Content
@@ -42,8 +42,6 @@ Before you touch the calendar, themes, ideas or brand files, read the file this 
 
 Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. To create a project or define its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
-When a reply names a file inside the brain, write its path from the brain root with no leading `/` (`projects/acme-app/marketing/brand-voice.md`). Files outside the brain keep their absolute paths, and shell commands always use the full path.
-
 ## The pipeline
 
 Each step writes one numbered file in the piece's folder, `{CONTENT_DIR}/{YYYY-MM-DD}_{topic}/`, next to a `resources/` folder for image prompts, briefs and assets (the tree is in `reference/layout.md`):
@@ -52,11 +50,11 @@ Each step writes one numbered file in the piece's folder, `{CONTENT_DIR}/{YYYY-M
 context (0_context.md) → research (1_research.md) → plan (2_plan.md) → write (3_draft-{channel}.md) → review (4_review-{channel}.md) → [publish] → results (5_results-{channel}.md)
 ```
 
-- Steps run in that order: context before research, research before plan, plan before write, write before review. A request to write, research or plan a piece with no `0_context.md` starts at context. A request to review hands over to `content-review`; with no draft, say so and offer to write it. A missing step: name it and offer to start it.
+- Steps run in that order. A request to write, research or plan a piece with no `0_context.md` starts at context. A request to review hands over to `content-review`; with no draft, say so and offer to write it. A missing step: name it and offer to start it.
 - `0_context.md` is the single source of truth for the angle, constraints, tone, narrative structure and framing. It is made with the user before any research, and every later step reads it and checks against it.
 - Themes say what to write about, calendars when and why, the brand voice how. Every piece reads all three and never copies them.
 
-**State.** Before any step, find the piece's folder (Content folder discovery below) and tell the user what exists, and where they want to continue ("I found existing work on this topic: research done, blog draft in progress. Where would you like to continue?"):
+**State.** Before any step, find the piece's folder (Content folder discovery below) and tell the user what exists, and ask where they want to continue:
 
 - `0_context.md`, `1_research.md`, `2_plan.md`: context, research, plan done.
 - `3_draft-{channel}.md`, or a draft path `2_plan.md` records for the channel under `drafts:`: a draft for that channel.
