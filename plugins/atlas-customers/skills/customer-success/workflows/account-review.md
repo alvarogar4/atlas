@@ -2,7 +2,7 @@
 
 A quick read of the user's signed accounts, with anything that needs action turned into to-dos. A prospect, an unsigned PoC included, is in the `sales` skill's pipeline review (`../sales/workflows/pipeline-review.md`).
 
-## Daily (5 min)
+## Daily
 
 1. **For each account the user owns**, read the per-account doc and the latest thread, and check:
    - Stage (onboarding / live / growth)

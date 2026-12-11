@@ -21,7 +21,7 @@ A call's brief and its outcome share one file in the account's `calls/` folder. 
 
 4. **Write the internal brief** with `templates/call-brief.md`, in the call's file.
 
-5. **Draft the brief to the client or prospect**, always, once the points are agreed: the purpose of the call in one line, the points as bullets with what we need from them, and anything they should bring or prepare. Load `atlas-writing:humanizer` if it is available and write under its rules, then run the checks of `../customer-success/workflows/client-update.md`. The user sends it, ideally a day before.
+5. **Draft the brief to the client or prospect**, always, once the points are agreed: the purpose of the call in one line, the points as bullets with what we need from them, and anything they should bring or prepare. Load `atlas-writing:humanizer` if it is available and write under its rules, then run the checks of `../customer-success/workflows/client-update.md`, except its one-ask limit: the brief asks for each point's "Leave with". The user sends it, ideally a day before.
 
 6. **Output**:
 
