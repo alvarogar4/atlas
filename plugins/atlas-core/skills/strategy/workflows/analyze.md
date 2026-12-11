@@ -57,7 +57,7 @@ Some questions need more than one framework, in this order:
 
 ### 6. Save
 
-Pick the scope with **Storage** in SKILL.md; the folder and the file name come from `../second-brain/reference/folder-structure.md`. Save with the Strategic Analysis template in `templates/analysis.md`, creating the folder if needed.
+Pick the scope with **Storage** in SKILL.md and save to `{topic}/{YYYY-MM-DD}-analysis.md` in that scope's strategy folder (layout in `../second-brain/reference/folder-structure.md`), with the Strategic Analysis template in `templates/analysis.md`, creating the folder if needed. Keep the `-analysis.md` ending whatever the framework: the decision workflow finds analyses by it.
 
 ### 7. Report
 
