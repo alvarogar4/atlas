@@ -176,11 +176,11 @@ export function grokConfig(text: string, names: string[]): string {
   return text;
 }
 
-// A Grok home for one version: copies of the sign-in file and instructions, the config with the plugin
-// names off, and a trust file for the version's test folder alone.
-function prepareGrok(source: string, dest: string, folder: string, names: string[]): void {
+// A Grok home for one version: copies of the sign-in file and instructions, the run's Grok config, and
+// a trust file for the version's test folder alone.
+function prepareGrok(source: string, dest: string, folder: string, config: string): void {
   mkdirSync(dest, { mode: 0o700 });
-  writeFileSync(join(dest, "config.toml"), grokConfig(userConfig(source), names));
+  writeFileSync(join(dest, "config.toml"), config);
   writeFileSync(join(dest, "trusted_folders.toml"), `[folders.${JSON.stringify(folder)}]\ntrusted = true\ndecided_at = ${Math.floor(Date.now() / 1000)}\n`);
   copyHome(source, dest, ["auth.json", "AGENTS.md"]);
 }
@@ -345,7 +345,7 @@ export function runConfig(spec: Dict, workspace: string | null | undefined, dest
 
 // One test folder per version: a git repository, the skills of the version and of the suite's
 // dependencies (the same copies for every version) linked for Codex and Grok, and their homes.
-export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], grokOff: string[], deps: string[] = []): string {
+export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], grokText: string, deps: string[] = []): string {
   const folder = join(work, `home-${name}`);
   mkdirSync(folder);
   vs.git(folder, "init", "-q");
@@ -354,7 +354,7 @@ export function prepareVersion(work: string, name: string, version: Dict, agents
     for (const [skill, path] of [version.folder, ...deps].flatMap(skillsOf)) symlinkSync(path, join(skills, skill));
   }
   if (agents.includes("codex")) prepareCodex(codexSource, join(work, `codexhome-${name}`), off, join(work, "atlas.env"));
-  if (agents.includes("grok")) prepareGrok(grokSource, join(work, `grokhome-${name}`), folder, grokOff);
+  if (agents.includes("grok")) prepareGrok(grokSource, join(work, `grokhome-${name}`), folder, grokText);
   return folder;
 }
 
@@ -369,9 +369,10 @@ export function workspaceCopies(cwd: string, folder: string | null | undefined, 
   return copied.map(([, to]) => to);
 }
 
-// Grok switches plugins off by name: the plugin's own, its dependencies' (a copy installed only in Grok is off too), and the names of the other ids to switch off.
-export function grokNames(plugin: string, off: string[], deps: string[] = []): string[] {
-  return [...new Set([plugin, ...deps, ...off.map((i) => i.split("@")[0])])].sort();
+// Grok switches plugins off by name: the plugin's own, its dependencies' (a copy installed only in Grok is off too),
+// the names of the other ids to switch off, and the names the manifests of the run's copies in `folders` give.
+export function grokNames(plugin: string, off: string[], deps: string[] = [], folders: (string | null)[] = []): string[] {
+  return [...new Set([plugin, ...deps, ...off.map((i) => i.split("@")[0]), ...folders.flatMap(vs.grokManifestNames)])].sort();
 }
 
 // The answer repeats the marker; for the no-plugin arm (mark null), an answer and no load of the skill.
@@ -925,8 +926,7 @@ function planRun(run: Dict, out: string | null): void {
   run.grokSource = realpathLoose(expandUser(process.env.GROK_HOME || join(home(), ".grok")));
   const grok = join(run.grokSource, "config.toml");
   run.grokText = run.agents.includes("grok") && isFile(grok) ? readFileSync(grok, "utf8") : "";
-  run.grokOff = grokNames(run.plugin, run.off, deps);
-  if (run.agents.includes("grok")) grokConfig(run.grokText, run.grokOff);
+  if (run.agents.includes("grok")) grokConfig(run.grokText, grokNames(run.plugin, run.off, deps)); // a config this harness cannot edit stops the run here
   run.settings = claudeSettings(run.off);
   run.machine = machine();
   run.effective = Object.fromEntries(run.agents.map((a: string) => [a, run.models[a] || DEFAULT_MODEL[a] || (a === "codex" ? Bun.TOML.parse(run.codexText).model : null) || "default"]));
@@ -1033,7 +1033,10 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   });
 
   runConfig(run.spec, run.workspace, join(work, "atlas.env"));
-  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, run.grokOff, [...run.deps.values()].map((d: Dict) => d.folder));
+  // One Grok config for every version, from the text the copy scan read; the names the copies' manifests give are off too.
+  const folders = [...versions.values(), ...run.deps.values()].map((v: Dict) => v.folder);
+  const grokText = run.agents.includes("grok") ? grokConfig(run.grokText, grokNames(run.plugin, run.off, [...run.deps.keys()], folders)) : "";
+  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, grokText, [...run.deps.values()].map((d: Dict) => d.folder));
   if (run.hide.length) {
     LOG.info(`Holding ${run.hide.join(", ")} of the workspace in ${join(run.out, "hidden")} until the run ends. If the run is killed, \`--cleanup\` puts them back.`);
     hidePaths(run.workspace, run.out, run.hide);

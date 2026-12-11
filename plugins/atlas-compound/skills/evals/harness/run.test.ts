@@ -141,6 +141,13 @@ describe("homes and configs", () => {
     expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] } });
     // A dependency installed only in Grok has no id among those switched off: Grok gets its name anyway.
     expect(run.grokNames("pier-notes", ["send-out@harbor-market"], ["other-kit"])).toEqual(["other-kit", "pier-notes", "send-out"]);
+    // Grok knows a plugin by the name its own manifest gives, which may differ from the one the run uses.
+    const kit = join(tmp, "grok-named-kit");
+    mkdirSync(join(kit, ".grok-plugin"), { recursive: true });
+    mkdirSync(join(kit, ".claude-plugin"));
+    writeFileSync(join(kit, ".grok-plugin/plugin.json"), '{"name":"other-kit-grok"}');
+    writeFileSync(join(kit, ".claude-plugin/plugin.json"), '{"name":"other-kit"}');
+    expect(run.grokNames("pier-notes", [], ["other-kit"], [kit, null])).toEqual(["other-kit", "other-kit-grok", "pier-notes"]);
     const source = join(tmp, "codex-source");
     mkdirSync(source);
     writeFileSync(join(source, "auth.json"), '{"sample":true}');
@@ -148,6 +155,16 @@ describe("homes and configs", () => {
     run.prepareCodex(source, join(tmp, "codex-judge"), [], null);
     expect([readdirSync(join(tmp, "codex-judge")).sort(), readFileSync(join(tmp, "codex-judge/config.toml"), "utf8"), statSync(join(tmp, "codex-judge/auth.json")).mode & 0o777])
       .toEqual([["auth.json", "config.toml"], "", 0o600]);
+  });
+
+  test("each version's Grok home gets the config text the run checked, not a later read of your file", () => {
+    const work = join(tmp, "grok-once");
+    const grokSource = join(work, "grok-source");
+    mkdirSync(grokSource, { recursive: true });
+    writeFileSync(join(grokSource, "config.toml"), '[skills]\npaths = ["~/added-later"]\n');
+    const checked = run.grokConfig("", ["pier-notes"]);
+    run.prepareVersion(work, "new", { folder: null }, ["grok"], join(work, "codex-source"), grokSource, [], checked);
+    expect(readFileSync(join(work, "grokhome-new/config.toml"), "utf8")).toBe(checked);
   });
 
   test("the Codex home lets the run's config through to the commands Codex runs, whatever the user's policy; the user's config is untouched", () => {
@@ -397,7 +414,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/5"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/6"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
@@ -432,8 +449,8 @@ describe("the CLI", () => {
         expect([what, done.status !== 0, done.stderr.includes(`(${what} changed): use a fresh results folder`), readFileSync(join(out, "manifest.json")).equals(kept), starts(done.stderr)])
           .toEqual([what, true, true, true, 0]);
       }
-      // A folder that atlas-compound 1.1.4 or older started is refused: the manifest does not record what Grok switches off, so the harness version tells it apart.
-      run.update(out, { harness: "atlas-compound-evals/4" });
+      // A folder that atlas-compound 1.1.6 or older started is refused: the manifest does not record what Grok switches off, so the harness version tells it apart.
+      run.update(out, { harness: "atlas-compound-evals/5" });
       const older = readFileSync(join(out, "manifest.json"));
       const refused = cli(cmd);
       expect([refused.status !== 0, refused.stderr.includes("(the harness version changed): use a fresh results folder"), readFileSync(join(out, "manifest.json")).equals(older), starts(refused.stderr)])
