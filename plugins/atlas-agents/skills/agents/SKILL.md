@@ -26,7 +26,7 @@ Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs"
 - `--no-web-search`: Grok and Claude Code, a task without web search. Otherwise their tasks keep it, read-only included; their reviews never have it.
 - `--timeout <minutes>`: how long the job may run (default 90), or how long `status --wait` waits (default 120).
 
-Start anything slower than a quick question with `--background`. Then repeat `status --wait --timeout 8 <ids>` while it exits 1, so your shell never cuts the wait short, and read them with `result <ids>`.
+Start anything slower than a quick question with `--background`. Then repeat `status --wait --timeout 8 <ids>` while it exits 1, giving each call a shell timeout above 8 minutes so your shell does not cut the wait short, and read them with `result <ids>`.
 
 ## Reading a result
 
