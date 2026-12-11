@@ -23,7 +23,7 @@ Run `bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/agents.mjs"
 - `--focus "<risk>"`, repeatable: one job per focus and agent. A review that matters gets one focus per risk, on two agents.
 - `--model`, `--effort`: that agent's own names (`models`). `--model` takes one agent.
 - `--write`: full access, no permission prompts. Without it, and always for reviews, the agent gets its CLI's read-only settings, and agy works in plan mode, so a task can come back as a plan. Outside macOS, Grok resumes a session only with the `--write` setting it started with.
-- `--no-web-search`: Grok only, a task without web search. Otherwise a Grok task keeps it, read-only included; a Grok review never has it.
+- `--no-web-search`: Grok and Claude Code, a task without web search. Otherwise their tasks keep it, read-only included; their reviews never have it.
 - `--timeout <minutes>`: how long the job may run (default 90), or how long `status --wait` waits (default 120).
 
 Start anything slower than a quick question with `--background`. Then repeat `status --wait --timeout 8 <ids>` while it exits 1, so your shell never cuts the wait short, and read them with `result <ids>`.

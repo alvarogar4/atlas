@@ -112,7 +112,10 @@ export const AGENTS = {
       if (r.schema) a.push("--json-schema", r.schema);
       if (r.resume) a.push("--resume", r.resume);
       // Read-only: read tools only, no MCP servers, and no hooks (print mode runs the project's hooks otherwise).
-      a.push(...(r.write ? ["--dangerously-skip-permissions"] : ["--tools", "Read,Grep,Glob", "--strict-mcp-config", "--settings", '{"disableAllHooks":true}']));
+      // A task keeps WebSearch, read-only included, unless --no-web-search; print mode denies a tool that needs approval,
+      // so it also gets an allow rule. WebFetch stays out, as in Grok's read-only set. A review runs without web search.
+      a.push(...(r.write ? ["--dangerously-skip-permissions"] : ["--tools", `Read,Grep,Glob${r.webSearch ? ",WebSearch" : ""}`, "--strict-mcp-config", "--settings", '{"disableAllHooks":true}']));
+      a.push(r.webSearch ? "--allowedTools" : "--disallowedTools", "WebSearch");
       return { args: a, stdin: r.prompt };
     },
     parse(out) {

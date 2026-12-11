@@ -133,34 +133,51 @@ test("read-only runs carry each agent's guard, and --write lifts it", () => {
   for (const a of Object.values(AGENTS)) expect(a.command({ ...r, write: true }).args.join(" ")).not.toMatch(/read-only|Read,Grep,Glob|read_file|--mode/);
 });
 
-test("a Grok task searches the web unless --no-web-search, and a Grok review never does", () => {
+test("a Grok or Claude Code task searches the web unless --no-web-search, and a review never does", () => {
   const away = fs.mkdtempSync(path.join(os.homedir(), ".atlas-agents-test-")); // off macOS, read-only Grok refuses a repository in a temp folder
   const git = (...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: away });
   git("init", "-q");
   git("commit", "-q", "--allow-empty", "-m", "init");
   fs.writeFileSync(path.join(away, "b.txt"), "b\n"); // a change to review
-  // The arguments the worker gave Grok, from the request the launcher wrote.
-  const argv = (...args) => {
-    const id = started(cli([...args, "--agent", "grok", "--background", "--cwd", away]).stdout);
+  // The arguments the worker gave the agent, from the request the launcher wrote.
+  const argv = (agent, ...args) => {
+    const id = started(cli([...args, "--agent", agent, "--background", "--cwd", away]).stdout);
     cli(["status", "--wait", "--cwd", away, id]);
     return jobFile(id).argv;
   };
-  const tools = (a) => a[a.indexOf("--tools") + 1];
+  const after = (a, flag) => (a.includes(flag) ? a[a.indexOf(flag) + 1] : undefined);
+  const tools = (a) => after(a, "--tools");
   try {
-    const task = argv("task", "hello");
+    const task = argv("grok", "task", "hello");
     expect(tools(task)).toBe("read_file,grep,list_dir,web_search");
     expect(task).not.toContain("--disable-web-search");
-    const offline = argv("task", "--no-web-search", "hello");
+    const offline = argv("grok", "task", "--no-web-search", "hello");
     expect(tools(offline)).toBe("read_file,grep,list_dir");
     expect(offline).toContain("--disable-web-search");
-    expect(argv("task", "--write", "--no-web-search", "hello")).toContain("--disable-web-search");
-    const review = argv("adversarial-review", "--focus", "x");
+    expect(argv("grok", "task", "--write", "--no-web-search", "hello")).toContain("--disable-web-search");
+    const review = argv("grok", "adversarial-review", "--focus", "x");
     expect(tools(review)).toBe("read_file,grep,list_dir");
     expect(review).toContain("--disable-web-search");
+
+    // Print mode denies a tool that needs approval, so Claude Code's WebSearch also needs an allow rule.
+    const claudeTask = argv("claude", "task", "hello");
+    expect(tools(claudeTask)).toBe("Read,Grep,Glob,WebSearch");
+    expect(after(claudeTask, "--allowedTools")).toBe("WebSearch");
+    expect(claudeTask).not.toContain("--disallowedTools");
+    const claudeOffline = argv("claude", "task", "--no-web-search", "hello");
+    expect(tools(claudeOffline)).toBe("Read,Grep,Glob");
+    expect(claudeOffline).not.toContain("--allowedTools");
+    expect(after(claudeOffline, "--disallowedTools")).toBe("WebSearch");
+    expect(after(argv("claude", "task", "--write", "--no-web-search", "hello"), "--disallowedTools")).toBe("WebSearch");
+    const claudeReview = argv("claude", "adversarial-review", "--focus", "x");
+    expect(tools(claudeReview)).toBe("Read,Grep,Glob");
+    expect(claudeReview).not.toContain("--allowedTools");
+    expect(after(claudeReview, "--disallowedTools")).toBe("WebSearch");
+
     const reviewFlag = cli(["adversarial-review", "--agent", "grok", "--no-web-search", "--cwd", away]);
     expect(reviewFlag.stdout + reviewFlag.stderr).toContain("unknown option --no-web-search");
-    const other = cli(["task", "--agent", "grok,codex", "--no-web-search", "--cwd", away, "hello"]);
-    expect(other.stdout + other.stderr).toContain("--no-web-search works on grok only");
+    const other = cli(["task", "--agent", "claude,codex", "--no-web-search", "--cwd", away, "hello"]);
+    expect(other.stdout + other.stderr).toContain("--no-web-search works on grok and claude only");
     expect(other.status).not.toBe(0);
   } finally { fs.rmSync(away, { recursive: true, force: true }); }
 });

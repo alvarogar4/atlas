@@ -29,7 +29,7 @@ Each call starts the agent's own CLI headless (`codex exec`, `claude -p`, `grok`
 Without `--write`, each agent gets its CLI's read-only settings:
 
 - **Codex**: its read-only sandbox, whatever profile its config sets; exec-policy rules, hooks, plugins, apps and MCP servers off.
-- **Claude Code**: Read, Grep and Glob only; MCP servers and hooks off.
+- **Claude Code**: Read, Grep and Glob, plus WebSearch in a task (not a review; `--no-web-search` turns it off); MCP servers and hooks off.
 - **Grok**: read tools and deny rules, plus web search in a task (not a review; `--no-web-search` turns it off). Outside macOS, its read-only sandbox, which can write `/tmp`, `/var/tmp` and Grok's own folder, so a repository there is refused. The job stops if Grok cannot apply its sandbox.
 - **agy**: plan mode, in its sandbox.
 

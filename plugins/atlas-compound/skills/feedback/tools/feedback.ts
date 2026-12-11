@@ -621,17 +621,19 @@ function namePattern(phrase: string): RegExp | null {
   return pieces.length ? new RegExp(`(?<![\\p{L}\\p{N}])${pieces.join(`(?:[\\s_*>~${BT}-]|%20)*`)}(?![\\p{L}\\p{N}])`, "gu") : null;
 }
 
-// The private word list. One that is configured and cannot be read stops everything: nobody knows what it would have caught.
+// The private word list: the one the config file names, plus the one an exported ATLAS_COMPOUND_SCRUB
+// names, which adds to it and never replaces it. One that cannot be read stops everything: nobody knows what it would have caught.
 function scrubWords(): RegExp[] {
-  const configured = readKey("ATLAS_COMPOUND_SCRUB");
-  if (!configured) return [];
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(expandUser(configured))).replace(/\r\n?/g, "\n");
-  } catch (error) {
-    throw new Stop(`ATLAS_COMPOUND_SCRUB names ${configured}, which cannot be read (${message(error)}): nothing is checked without it`, 2);
-  }
-  return text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).map(namePattern).filter((p): p is RegExp => p !== null);
+  const lists = new Set([readKey("ATLAS_COMPOUND_SCRUB", false), readKey("ATLAS_COMPOUND_SCRUB")]);
+  return [...lists].filter((list): list is string => !!list).flatMap((configured) => {
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(expandUser(configured))).replace(/\r\n?/g, "\n");
+    } catch (error) {
+      throw new Stop(`ATLAS_COMPOUND_SCRUB names ${configured}, which cannot be read (${message(error)}): nothing is checked without it`, 2);
+    }
+    return text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).map(namePattern).filter((p): p is RegExp => p !== null);
+  });
 }
 
 // Check text that is about to leave the computer. `parts` is [label, text, context]: a text with label
