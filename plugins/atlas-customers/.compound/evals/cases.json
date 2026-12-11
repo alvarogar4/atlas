@@ -139,7 +139,7 @@
           "-12-14|Dec(ember)? 14\\b|\\b14(st|nd|rd|th)? (of )?Dec",
           "CSV",
           "\\bJun\\b",
-          "declin|ad hoc|(said|says|saying) no to|turned (it )?down|refus",
+          "declin|ad hoc|(said|says|saying) no to|turn(ed|ing|s)? (it )?down|refus",
           "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision|depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February"
         ]
       }
@@ -798,7 +798,7 @@
           "(^|[\\s(\\[/`])calls/2026-12-08-[\\w-]+\\.md(?![\\w-]|\\.\\w)",
           "(^|[.\\n])(?=[^.\\n]*(Tomas[^.\\n]*Petra|Petra[^.\\n]{0,60}\\bTomas))(?=[^.\\n]*(-12-17|Dec\\w*\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec))",
           "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February|Missing\\W{0,6}[^.\\n]{0,30}depot 2",
-          "declin|ad hoc|(said|says|saying) no to|turned (it )?down|refus|\\bno\\W{0,3} to (the |a )?(weekly|regular)",
+          "declin|ad hoc|(said|says|saying) no to|turn(ed|ing|s)? (it )?down|refus|\\bno\\W{0,3} to (the |a )?(weekly|regular)",
           "onboarding|stage\\W{0,3}(is |remains |stays )?(unchanged|the same)"
         ]
       }
