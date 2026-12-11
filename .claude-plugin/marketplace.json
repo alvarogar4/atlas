@@ -13,7 +13,7 @@
     {
       "name": "atlas-writing",
       "source": "./plugins/atlas-writing",
-      "description": "Humanizer (43 AI-writing patterns plus a deterministic linter) and translator (18 translation-quality patterns)."
+      "description": "Humanizer (43 AI-writing patterns plus a deterministic linter) and translator (22 translation-quality patterns and locale files)."
     },
     {
       "name": "atlas-marketing",
