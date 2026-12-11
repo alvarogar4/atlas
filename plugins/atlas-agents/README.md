@@ -26,7 +26,14 @@ You need [Bun](https://bun.sh) (tested with 1.4.4) and the CLI of each agent you
 
 Each call starts the agent's own CLI headless (`codex exec`, `claude -p`, `grok`, `agy -p`) as a job. The job ends with the answer, at its time limit or on cancel, and stops the agent's whole process group when it does. No server stays up between calls, and each call runs the agent version installed at that moment. A run that fails, runs out of quota, returns nothing or breaks the findings format comes back as `FAILED` with the reason.
 
-Without `--write`, each agent runs with the read-only settings its CLI offers: Codex in its read-only sandbox, whatever permission profile its config sets, with exec-policy rules, hooks, plugins, apps and MCP servers off; Claude Code with Read, Grep and Glob, no MCP servers and hooks off; Grok with its read tools and deny rules, plus web search in a task (`--no-web-search` turns it off) but not in a review, and outside macOS in its read-only sandbox, which can write `/tmp`, `/var/tmp` and Grok's own folder, so a repository or worktree there is refused; agy in plan mode in its sandbox. On macOS, a read-only Claude Code, Grok or agy job also runs inside a system sandbox, which lets it write only temp folders, the keychain and the agent's own transcripts, logs and login, never its settings, hooks, memory or code, and never the repository: its worktrees, its git folders and the jobs folder. Codex has its own. A repository that holds your home folder cannot run them read-only. A read-only Grok job stops as soon as Grok says it could not apply its sandbox. With `--write`, the agent gets full access and no permission prompts.
+Without `--write`, each agent gets its CLI's read-only settings:
+
+- **Codex**: its read-only sandbox, whatever profile its config sets; exec-policy rules, hooks, plugins, apps and MCP servers off.
+- **Claude Code**: Read, Grep and Glob only; MCP servers and hooks off.
+- **Grok**: read tools and deny rules, plus web search in a task (not a review; `--no-web-search` turns it off). Outside macOS, its read-only sandbox, which can write `/tmp`, `/var/tmp` and Grok's own folder, so a repository there is refused. The job stops if Grok cannot apply its sandbox.
+- **agy**: plan mode, in its sandbox.
+
+On macOS, read-only Claude Code, Grok and agy jobs also run in a system sandbox: they write only temp folders, the keychain and their own transcripts, logs and login, never their settings, hooks, memory or code, and never the repository, its worktrees, git folders or the jobs folder. A repository that holds your home folder cannot run read-only. `--write` gives full access, with no permission prompts.
 
 Jobs live in `~/.local/state/atlas-agents/`, one folder per repository: the prompt, the agent's output and a JSON record per job. Each new job clears finished jobs older than a day beyond the newest 50.
 
