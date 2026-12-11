@@ -30,7 +30,7 @@ Run **Brain** and **Project** (`workflows/review.md` → Which project goes betw
 
 ## Rules
 
-- No draft is published without this review. It ends BLOCKED (fix before publishing), NEEDS REVISION (fix, or the user overrides) or PASS (ready). Every review of a draft saves its review file, also one that stops early or answers only "is it ready?", and its reply starts with the status.
+- No draft is published without this review. It ends BLOCKED (fix before publishing), NEEDS REVISION (fix, or the user overrides) or PASS (ready). Every review of a draft saves its review file, also one that stops early or answers only "is it ready?". Its reply starts with the status and lists, by line, each fix made and each issue left.
 - Only an independent reviewer gives PASS: the `atlas-marketing:content_reviewer` agent (`agents/content_reviewer.md`), or a fresh subagent given that file's body where the agent type is missing. It reads a copy of the draft and returns text; this skill applies the fixes and saves the review. A PASS covers one file as saved, by its SHA-256.
 
 ## Outside Claude Code
