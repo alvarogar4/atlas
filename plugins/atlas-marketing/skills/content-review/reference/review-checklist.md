@@ -57,7 +57,7 @@ The keyword from the frontmatter in the title, the first 100 words and at least 
 
 Check every item of the GEO checklist in the Channel guidelines.
 
-BLOCKER: the capsule missing or teasing, sections that don't answer first, repeated lead forms (also humanizer 27), `FAQPage` markup for questions not on the page. WARNING: fewer than 4 FAQ questions, invented FAQ questions, a missing `dateModified`, or one moved without a substantive change. SUGGESTION: a comparison page or a listicle would fit better.
+BLOCKER: the capsule missing or teasing, sections that don't answer first, repeated lead forms (also humanizer 27), `FAQPage` markup for questions not on the page. WARNING: 1 to 3 FAQ questions (no FAQ is fine when the draft has no real questions yet: it waits for the first refresh), invented FAQ questions, a missing `dateModified`, or one moved without a substantive change. SUGGESTION: a comparison page or a listicle would fit better.
 
 ### 9. Flow and structure
 

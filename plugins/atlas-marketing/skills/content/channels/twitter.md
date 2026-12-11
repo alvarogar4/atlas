@@ -45,7 +45,7 @@ first_tweet_preview: "{first tweet content}"
 ## Quality checklist
 
 - [ ] First tweet hooks and works standalone
-- [ ] Every tweet under 280 characters, one idea each
+- [ ] Every tweet 280 characters or less, one idea each
 - [ ] 7-12 tweets, no filler
 - [ ] Specific examples, not generic advice
 - [ ] Close follows the brand voice

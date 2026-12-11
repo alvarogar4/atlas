@@ -46,7 +46,7 @@ hook_preview: "{first 140 chars}"
 
 ## Quality checklist
 
-- [ ] Hook under 140 characters that stops the scroll
+- [ ] Hook within 140 characters that stops the scroll
 - [ ] One idea per paragraph, line breaks for rhythm, reads well on a phone
 - [ ] A personal element or story
 - [ ] Close matches the brand voice

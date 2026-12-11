@@ -30,7 +30,7 @@ The author's first comment seeds the discussion: 100-200 words, factual and tech
 
 ## Title
 
-Show HN: {Product Name} - {clear use-case in under 50 chars}
+Show HN: {Product Name} - {clear use-case in 50 chars or less}
 
 ## Link
 
@@ -93,7 +93,7 @@ github_url: "{url}"
 
 ## Quality checklist
 
-- [ ] Title starts with "Show HN: ", tagline under 50 characters, no superlatives
+- [ ] Title starts with "Show HN: ", tagline of 50 characters or less, no superlatives
 - [ ] First comment has the seven parts in 100-200 words, technical, limitations stated
 - [ ] Links to GitHub, easy to try without signup where possible
 - [ ] Personal voice ("I built"), no ask for upvotes anywhere

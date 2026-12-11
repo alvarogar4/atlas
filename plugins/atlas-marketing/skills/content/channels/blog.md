@@ -139,7 +139,7 @@ refresh_passes: { scheduled dates for passes 1-3, or "unscheduled" }
 
 ## Quality checklist
 
-- [ ] Hook grabs attention in the first 2 sentences
+- [ ] Hook grabs attention in the first 2 sentences after the capsule
 - [ ] Keyword placement, title length and meta description as SEO says
 - [ ] Word count within 10% of the target, every section of the outline present
 - [ ] Sources cited with inline links; internal and external links as Links says, none to a competitor domain
