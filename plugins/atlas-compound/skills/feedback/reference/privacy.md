@@ -11,7 +11,7 @@ Issues and pull requests can be read by anyone in a public repository and by the
 | `home-path` | A path into a named user's home folder |
 | `email` | An email address |
 | `secret` | Credentials: service tokens, signed tokens, `Bearer` and `Authorization` values, private keys, a password in a link, a value under a credential-like name |
-| `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB`), as whole words in any case or spelling variant |
+| `word` | Every line of the private word list (`ATLAS_COMPOUND_SCRUB` in the config, plus the list an exported `ATLAS_COMPOUND_SCRUB` adds), as whole words in any case or spelling variant |
 | `closing` | In a pull request body, a closing keyword on anything other than the issues it fixes, and a `Closes #<n>` line that is missing or stands twice. `scrub --no-closing` blocks every closing keyword |
 | `unreadable` | In a commit, a file that is not UTF-8 or UTF-16 text |
 
