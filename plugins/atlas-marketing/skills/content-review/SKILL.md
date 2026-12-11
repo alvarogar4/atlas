@@ -1,11 +1,11 @@
 ---
 name: content-review
-description: Gates a marketing content draft before it is published, and only marketing content drafts. Runs the humanizer's lint and pattern scan, then an independent reviewer for facts, legal and trademark risks, channel rules and structure. Use for "review the draft", "is this post ready to publish", "check the blog post", and always before a draft from the content pipeline is published. Not for code, pull requests, client messages, plans or periodic reviews.
+description: Gates a marketing content draft before it is published, and only marketing content drafts. Runs the humanizer's lint and pattern scan, then an independent reviewer for facts, legal and trademark risks, channel rules and structure. Use for "review the draft", "review the LinkedIn post", "is this post ready to publish", "check the blog post", and always before a draft from the content pipeline is published. Not for code, pull requests, client messages, plans or periodic reviews.
 ---
 
 # Content review
 
-The gate a content draft passes before it is published: the humanizer lints and scans it, then an independent reviewer reads it for facts, legal and trademark risks, channel rules and structure.
+The gate a content draft passes before it is published.
 
 **Brain level: project.**
 
@@ -15,28 +15,23 @@ The gate a content draft passes before it is published: the humanizer lints and 
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-`{SKILL_DIR}` in this skill's files is this skill's folder, `${CLAUDE_SKILL_DIR}`. Where that still reads as a variable name (agents other than Claude Code don't fill it in), use the folder this SKILL.md was loaded from; Claude Code prints it as "Base directory for this skill".
+`{SKILL_DIR}` in this skill's files is this skill's folder, `${CLAUDE_SKILL_DIR}`. Where that still reads as a variable name (agents other than Claude Code don't fill it in), use the folder this SKILL.md was loaded from.
 
 ## What to read
 
 | What the user wants | Read |
 | --- | --- |
-| Review a draft before publishing | `workflows/review.md` |
-| Review a file that is not in a content folder | `workflows/review.md` → Standalone draft |
+| Review a draft before publishing, in a content folder or not | `workflows/review.md` |
 | What the reviewer checks | `reference/review-checklist.md` |
 
 ## Setup
 
-Run **Brain** and **Project** above (`workflows/review.md` adds one step between them), then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin. `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name.
+Run **Brain** and **Project** (`workflows/review.md` → Which project goes between them), then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin. `{PROJECT_PATH}` is the project root.
 
 ## Rules
 
-- No draft is published without this review. It ends in one of three statuses: BLOCKED must be fixed before publishing, NEEDS REVISION should be fixed and the user can override it, PASS is ready to publish.
-- Only an independent reviewer, the `content_reviewer` agent or a fresh subagent given its file, can give PASS, and a PASS covers one file as saved, by its SHA-256. The conditions for each status are in `workflows/review.md` step 8.
-
-## Agent
-
-`atlas-marketing:content_reviewer` (`agents/content_reviewer.md`) is the independent reviewer that step 5 of `workflows/review.md` starts; where the agent type is not available, a fresh subagent gets that file's body as its prompt. It reads the draft and the files it is handed and returns the review as text. It never writes a file: this skill applies the fixes and saves the review.
+- No draft is published without this review. It ends BLOCKED (fix before publishing), NEEDS REVISION (fix, or the user overrides) or PASS (ready), and every review, also one that stops early, saves its review file and starts its reply with that status.
+- Only an independent reviewer gives PASS: the `atlas-marketing:content_reviewer` agent (`agents/content_reviewer.md`), or a fresh subagent given that file's body where the agent type is missing. It reads a copy of the draft and returns text; this skill applies the fixes and saves the review. A PASS covers one file as saved, by its SHA-256.
 
 ## Outside Claude Code
 
