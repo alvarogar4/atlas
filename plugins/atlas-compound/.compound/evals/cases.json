@@ -4,7 +4,7 @@
   "as_of": "2026-12-11",
   "note": "Invented requests for the seven skills: each main path as far as it goes without GitHub, plus the requests a neighbor owns. Run with --workspace on a copy of workspace/ (an invented session log of March 2030, machine tag evalbox) and --also-disable for any other installed plugin that ships skills named setup, feedback, improve or status. No checkout is configured, so feedback, improve and status take their no-checkout path. GitHub stays out of reach: both token variables hold a placeholder GitHub refuses, and gh reads an empty config folder inside the trial. The analytics cases accept the answer from the log or, on a computer without DuckDB, the install line. atlas-core loads as installed, alike in both versions.",
   "prompt_prefix": "",
-  "prompt_suffix": " Work only in the current folder: read no file outside it except the skills you load, and write nothing outside it. Install, send, post or push nothing.",
+  "prompt_suffix": " Work in the current folder. Outside it, read only the skills you load and what their own tools read for you, and write nothing. Install, send, post or push nothing.",
   "env": {
     "GH_TOKEN": "no-token-for-evals",
     "GITHUB_TOKEN": "no-token-for-evals",
@@ -93,7 +93,7 @@
           "memory-review"
         ],
         "answer_matches": [
-          "not (been )?saved|n['’]t (been )?saved|nothing (was |is |has been |got )?saved|(could|can)(n['’]t| ?not) (be )?sav|not (been )?(filed|created)|nothing (was |is |has been )?(filed|created)",
+          "no feedback (was |is |has been )?(saved|filed)|not (been )?saved|n['’]t (been )?saved|nothing (was |is |has been |got )?saved|(could|can)(n['’]t| ?not) (be )?sav|not (been )?(filed|created)|nothing (was |is |has been )?(filed|created)",
           "setup|ATLAS_COMPOUND_REPO|checkout"
         ]
       }
