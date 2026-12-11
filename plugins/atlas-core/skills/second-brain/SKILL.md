@@ -5,7 +5,7 @@ description: Manages the user's knowledge base (the "brain", a PARA notes folder
 
 # Second brain
 
-This skill keeps the user's notes findable and in the right place, and holds the two rule sets every Atlas skill that touches notes follows: **Brain** (where the notes are and how to write there) and **Project** (which project a task belongs to).
+This skill keeps the user's notes findable and filed, and holds the two rule sets every Atlas skill that touches notes follows: **Brain** (where the notes are and how to write there) and **Project** (which project a task belongs to).
 
 **Brain level: lookup.** The project, context and competitor workflows work at level `project`.
 
@@ -52,11 +52,11 @@ This skill owns the brain itself. "Set up the brain" runs `workflows/setup.md`, 
 
 ## Project structure spec
 
-A project's `{PROJECT_PATH}/STRUCTURE.md` pins its own layout, file naming, frontmatter and link style, often different from PARA on purpose. Read it before anything that depends on layout (capture, placing or naming a file, frontmatter, links): it wins on any conflict, and `reference/folder-structure.md` covers the rest.
+A project's `{PROJECT_PATH}/STRUCTURE.md` pins its own layout, file naming, frontmatter and link style. Read it before you place, name or link a file in that project, at any brain level: it wins on any conflict, and `reference/folder-structure.md` covers the rest.
 
 ## Project knowledge sources
 
-The brain folder is always searched first ([Finding notes](#finding-notes)); an MCP query never replaces that. A project may declare an external knowledge source, usually a team brain behind an MCP server, in its `AGENTS.md` or `STRUCTURE.md`: once any task, at level `lookup` too, finds its notes belong to a project, check those files, and query a declared source after the folder, following the project file's connection steps, and combine the results. Personal notes never go into that source or a shared project repository (rule 10 of **Brain**).
+Search the brain folder first; an MCP query never replaces it. Once a task, at level `lookup` too, finds its notes belong to a project, check its `AGENTS.md` and `STRUCTURE.md`: when they declare an external knowledge source (usually a team brain behind an MCP server), query it after the folder, as that file says, and combine the results. Personal notes never go there (rule 10 of **Brain**).
 
 ## Finding notes
 
@@ -64,24 +64,22 @@ Pick the tool by the request, not by habit:
 
 | The request is... | Use |
 | --- | --- |
-| A note whose path you already have (given by the user, in memory, a known convention) | Read it, no search |
-| Work inside a folder you already know (a client folder, a draft, a calendar) | grep and ls in that folder: few files, and exact strings pin things down |
+| Work inside a folder you already know (a client folder, a draft, a calendar) | grep and ls in that folder |
 | A question, a topic, or "the note about X", location unknown | QMD `query`, keyword lines plus one meaning line: it ranks, and finds notes that use other words or another language |
 | A phrase or a name you remember from a note | QMD `search` with the phrase in quotes |
 | An exact string inside a note (an identifier, a code, an error message), a regular expression | `grep -F` (or `-E`): an index splits identifiers into words |
-| A file name, or part of one | `find` or the harness's Glob |
 | A note written or edited a moment ago, a file that is not Markdown | grep: it reads the files as they are now |
 | What links to a note, tags, orphans, unresolved links, properties | Obsidian CLI: grepping for a name also returns mentions that aren't links |
 
-- QMD and the Obsidian CLI are optional. When the config sets `ATLAS_QMD_CMD`, run the check in `reference/qmd.md` once, before the first search of the session, and take its commands from there. When the Obsidian app is already running, run the check in `reference/obsidian.md` → Obsidian CLI before each call. Where a tool is not configured or its check fails, use grep, without reporting it.
-- grep and find always work: use the harness's own tools (Grep, Glob) when it has them. Scope grep to a folder whenever you know one: across a whole brain a generic word matches hundreds of notes in no useful order.
+- QMD and the Obsidian CLI are optional. When the config sets `ATLAS_QMD_CMD`, run the check in `reference/qmd.md` once, before the session's first search. When the Obsidian app is already running, run the check in `reference/obsidian.md` → Obsidian CLI before each call. Where a tool is not configured or its check fails, use grep without reporting it.
+- Use the harness's own Grep and Glob when it has them, and scope grep to a folder whenever you know one: brain-wide, a generic word matches hundreds of notes in no useful order.
 - A quick lookup needs no agent: search, read the top 3 to 5 results, answer. If none fits, rephrase once, then fall back to grep. Recall across many notes: `workflows/search.md` → Recall.
-- Atlas uses these tools and never sets them up: never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search.
+- Never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search: Atlas uses these tools and never sets them up.
 
 ## Without being asked
 
 - The user expresses an idea, or you learn something the notes don't hold yet (a research fact, a correction) → offer once to save it; write only on a yes.
-- "Save this" or "remember" → capture it from the conversation with `workflows/capture.md`, no further questions; that workflow decides where it goes.
+- "Save this" or "remember" → capture it from the conversation with `workflows/capture.md`, no further questions.
 - The user names a project → check it exists (`{BRAIN_PATH}/projects/` or an `ATLAS_PATH_<NAME>` key). If it does, it is this task's project: load its context. If not, offer to create it or link a folder to it (`entities/project.md`). Asked to "switch" project: say once there is no active project any more, and treat it as this task's project.
 - The same pattern shows up across notes or sessions → suggest writing it down as a resource.
 
@@ -94,7 +92,7 @@ Pick the tool by the request, not by habit:
 
 ## Brain paths in replies
 
-A path inside the brain that you show the user is relative to the brain root, with no leading `/` (`projects/acme-app/marketing/brand-voice.md`), the form the `related` wikilinks use; a project repository inside the brain too. Files outside the brain keep absolute paths, and shell commands use full paths.
+Show a path inside the brain, a project repository inside it included, relative to the brain root with no leading `/` (`projects/acme-app/marketing/brand-voice.md`), the form the `related` wikilinks use. Files outside the brain keep absolute paths, and shell commands use full paths.
 
 ## What to read
 
@@ -115,7 +113,7 @@ Also read when the task needs it: `reference/cross-referencing.md` (`related`, t
 
 ## Agents
 
-One agent, `researcher` (`agents/researcher.md`): web and source research with dated citations, returned as text. Competitor profiles start it (`entities/competitor.md` → Research enrichment), and so do the `strategy` analysis workflow and, when installed, the `atlas-marketing` content research. Search and recall need no agent.
+One agent, `researcher` (`agents/researcher.md`): web and source research with dated citations, returned as text. Competitor profiles start it (`entities/competitor.md` → Research enrichment), and so do the `strategy` analysis workflow and, when installed, the `atlas-marketing` content research.
 
 You write every note this skill saves. Every subagent this skill starts gets in its prompt: "Do not create any files or folders. Return your findings as text."
 

@@ -3,7 +3,7 @@
 Defines what a project is, by asking the user, and saves it to `{PROJECT_PATH}/context.md`. Run **Brain** and **Project** from SKILL.md first.
 
 1. If `{PROJECT_PATH}/context.md` exists, ask whether to overwrite it.
-2. Ask these questions one at a time (with a structured question tool such as AskUserQuestion if your harness has one):
+2. Ask these questions one at a time, with your question tool if you have one:
    1. "What is this project/business?" (one sentence)
    2. "What problem does it solve?"
    3. "Who is the target audience?" (brief)
