@@ -48,7 +48,7 @@ Merge everything into one deduplicated list and send one message, questions numb
 Defaults:
 
 - **Fill the active hours**, no idle buffer, and mark the block that moves first if something urgent comes in. A gap only when the user asks. Time outside the hours, and a slot the user clears, stays free.
-- **Deep work**: one or two blocks of 60 to 120 minutes for the most important items, in the user's best focus hours (morning by default), with no meetings, mail or chat inside. Start helpful background work (agent runs, long jobs) right before.
+- **Deep work**: one or two blocks of 60 to 120 minutes for the most important items, in the user's best focus hours (morning by default), with no meetings, mail or chat inside. Propose helpful background work (agent runs, long jobs) to start right before; it starts only once the user agrees to it.
 - **Light work in pomodoros**: 25 minutes of work and 5 of break (a 30-minute unit), a longer break after four, batched by context, or the user's own unit.
 - **Fixed points stay fixed**: never plan over meetings, meals, routines, or blocks the user placed or keeps daily. A day too full: trim or move blocks with no deadline first.
 - **Estimates** reflect how the work is done today (agents in parallel, where the user works that way). With a fallback ("30, may need 60"), plan the fallback.

@@ -117,7 +117,7 @@ Also read when the task needs it: `reference/cross-referencing.md` (`related`, t
 
 One agent, `researcher` (`agents/researcher.md`): web and source research with dated citations, returned as text. Competitor profiles start it (`entities/competitor.md` → Research enrichment), and so do the `strategy` analysis workflow and, when installed, the `atlas-marketing` content research. Search and recall need no agent.
 
-The main agent writes every file. Every subagent prompt says: "Do not create any files or folders. Return your findings as text."
+You write every note this skill saves. Every subagent this skill starts gets in its prompt: "Do not create any files or folders. Return your findings as text."
 
 ## Works with
 
