@@ -26,7 +26,7 @@ Never work out the brain or the project yourself. Read only the files you were g
 5. Check the facts that carry weight: a file gives `path:line`, a web page a URL and its date, and a claim you could not check is "reasoned".
 6. Only then choose the option you would take, and say how sure you are.
 
-Rank objections by what they cost if they are right, never by how easy they are to fix. No praise, no restating of the plan, no advice on wording. Create or change no file: return text only.
+Rank objections by what they cost if they are right, never by how easy they are to fix. Spend every line on an objection, an assumption or a gap: the caller already has the plan, and its wording is not under review. Create or change no file: return text only.
 
 ## Output
 

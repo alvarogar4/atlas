@@ -33,5 +33,5 @@ If the agent type is not available, start a fresh subagent whose prompt is the b
 ## List, edit, delete
 
 - **List**: read every `.md` file in `competitors/` and show a table: name, core offering, positioning, our differentiation.
-- **Edit**: find the profile by name or slug, show the current values and ask which sections to update. Keep the other sections and update the `updated` timestamp.
+- **Edit**: find the profile by name or slug, show the current values and ask which sections to update. Keep the other sections and set `updated` to now, adding it under `captured` when the file has none.
 - **Delete**: confirm before deleting. A profile is deleted for good, not archived.

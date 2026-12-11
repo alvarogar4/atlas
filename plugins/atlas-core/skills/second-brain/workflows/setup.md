@@ -82,7 +82,7 @@ Personal knowledge base using PARA method.
 QMD (`reference/qmd.md`) and the Obsidian CLI (`reference/obsidian.md`) are optional: never install or switch on either one. Record only what is already there, on the user's yes, and skip this step silently when neither is present.
 
 - **QMD.** If `command -v qmd` finds it, ask whether Atlas should use it for the brain, and don't run it before the answer. On a yes, check the absolute path from the brain folder (`cd "{BRAIN_PATH}" && "<path>" status` exits 0, and one collection is inside the brain) and add `ATLAS_QMD_CMD=<path>`. It is one executable, never a command line: for QMD reached another way (another machine over ssh), ask for a wrapper script and save its path.
-- **Refreshing QMD's index.** Ask whether Atlas may run `qmd update` (it re-reads changed files and runs any update command attached to a collection). Only on a yes, add `ATLAS_QMD_REFRESH=1`. The refresh hook reads the config only by absolute path: if `ATLAS_CONFIG` is relative, say the refresh will not run until it is absolute.
+- **Refreshing QMD's index.** Ask whether Atlas may run `qmd update` (it re-reads changed files and runs any update command attached to a collection). Only on a yes, add `ATLAS_QMD_REFRESH=1`. The refresh hook reads the config only by absolute path: if `ATLAS_CONFIG` is relative, say the refresh will not run until it is absolute. It also needs `uv` on the PATH: if `command -v uv` finds nothing, say so.
 - **Obsidian CLI.** If the app is running (`pgrep -x Obsidian`) and `obsidian version` prints a version, add `ATLAS_OBSIDIAN_CMD=obsidian` (on macOS the app binary also answers: `/Applications/Obsidian.app/Contents/MacOS/Obsidian`). Don't start Obsidian to find out.
 
 ### 9. Confirm
