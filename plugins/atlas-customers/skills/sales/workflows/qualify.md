@@ -25,7 +25,7 @@ Decide where to spend time, and tell the prospect honestly.
    | Pursue | The problem, the owner, the path and the fit are confirmed | A person works it |
    | Not yet | Every other case: an answer the choice depends on is still `[to confirm]` | Ask the one question that would settle it |
 
-4. **Output**: a qualification note saved as `qualification.md` in the prospect's folder, with the five answers, the verdict, the open questions and the next step with a date and an owner. Then a three-line summary in chat:
+4. **Output**: `qualification.md` in the prospect's folder, with the five answers, the verdict, the open questions and the next step, its date and owner. Then this summary in chat, with the verdict word, not a paraphrase:
 
    ```
    {Prospect}: {pursue | self-serve | pass | not yet}, because {the reason in one line}.
