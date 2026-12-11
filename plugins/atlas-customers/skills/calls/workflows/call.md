@@ -39,8 +39,9 @@ A call's brief and its outcome share one file in the account's `calls/` folder: 
 2. **Answer each point**: what they said, and whether we got its "Leave with". Flag the missing ones.
 
 3. **Read the call** against the principles of its side (SKILL.md → Which side is it):
-   - Client: did we learn or confirm their business goals, and is the roadmap clearer? Was any improvement tied to cost, revenue or their users? Who spoke, and what did they ask for on their own? Which points were skipped, deflected or answered vaguely? Was the economic buyer there, and if not, what reaches them and how? Did we commit to anything the team hasn't agreed?
-   - Prospect: did we hear a named, costly, current problem? Who feels it, and who decides? Did anything show the product cannot do this? Do we know the steps to a decision and their dates? Did we push, or promise anything the team has not agreed?
+   - What we learned of their goals (a client) or their problem, who decides and the steps to a decision (a prospect), and whether anything showed the product cannot do this.
+   - Who spoke and what they asked for on their own; which points were skipped, deflected or answered vaguely; whether the economic buyer was there, and if not, what reaches them and how.
+   - Anything we pushed, promised or committed to that the team has not agreed.
    - A commitment has a date and an owner; "in the next couple of days" is an intention: list it and flag it.
    - An engaged team declining a regular call usually means confidence; a quiet one declining it is a risk.
    - Did the call move the stage, the go-live date or the % of traffic live? For a prospect: from lead to pre-sale, or to PoC?
