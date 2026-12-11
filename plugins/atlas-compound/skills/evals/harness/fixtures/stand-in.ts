@@ -19,6 +19,8 @@ const after = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) +
 
 if (args[0] === "--version") {
   if (agent === "codex") appendFileSync(join(gate, "codex-home"), `${process.env.CODEX_HOME ?? ""}\n`);
+  // An edit of your Grok config after the run read it: it must never reach a trial.
+  if (agent === "grok" && on("late-grok-config")) appendFileSync(join(process.env.HOME ?? "", ".grok/config.toml"), "\n[late]\nedit = true\n");
   console.log("fixture");
   process.exit(0);
 }
@@ -38,8 +40,8 @@ const find = (root: string): string | undefined => {
   }
   return undefined;
 };
-// With STAND_IN_GATE/deps the suite names the plugin other-kit, whose skill is rope: one copy in the work area for every version.
-const deps = on("deps") ? { plugins: ["other-kit"], skills: ["rope"] } : { plugins: [], skills: [] };
+// With STAND_IN_GATE/deps the suite names the plugin other-kit, whose skill is rope and whose Grok manifest names it other-kit-grok: one copy in the work area for every version.
+const deps = on("deps") ? { plugins: ["other-kit"], skills: ["rope"], grok: ["other-kit-grok"] } : { plugins: [], skills: [], grok: [] };
 const dirs = args.filter((_, i) => args[i - 1] === "--plugin-dir");
 const fromDeps = (path: string) => realpathSync(path).startsWith(join(work, "dependencies") + "/");
 const pluginDir = agent === "claude" ? dirs.find((dir) => !fromDeps(dir)) : find(join(work, "versions", version));
@@ -72,7 +74,8 @@ if (agent === "grok") {
   const trusted = Bun.TOML.parse(readFileSync(join(grok, "trusted_folders.toml"), "utf8")) as Record<string, any>;
   check(trusted.folders[dirname(cwd)]?.trusted === true, "the test folder is trusted");
   const config = Bun.TOML.parse(readFileSync(join(grok, "config.toml"), "utf8")) as Record<string, any>;
-  check(config.plugins.disabled.includes("pier-notes"), "the plugin is off");
+  check(["pier-notes", ...deps.plugins, ...deps.grok].every((name) => config.plugins.disabled.includes(name)), "the plugin and each dependency are off, by every name Grok may give them");
+  check(!("late" in config), "the config the run checked, not a later read of yours");
   check(!("GROK_EXTERNAL_OTEL" in process.env), "no telemetry switch");
   mkdirSync(join(grok, "sessions", encodeURIComponent(cwd)), { recursive: true });
   if (on("serial")) check(readdirSync(work).filter((n) => /home-.*\./.test(n) && join(work, n) !== grok).length === 0, "the home of an earlier trial is gone");

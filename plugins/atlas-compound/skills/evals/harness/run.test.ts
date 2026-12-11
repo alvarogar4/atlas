@@ -47,6 +47,8 @@ function seedRepo(folder: string, mark = ""): void {
   }
   mkdirSync(join(folder, "plugins/other-kit/skills/rope"), { recursive: true });
   writeFileSync(join(folder, "plugins/other-kit/skills/rope/SKILL.md"), "# rope\n");
+  mkdirSync(join(folder, "plugins/other-kit/.grok-plugin"));
+  writeFileSync(join(folder, "plugins/other-kit/.grok-plugin/plugin.json"), '{"name": "other-kit-grok"}');
   mkdirSync(join(folder, ".compound"));
   writeFileSync(join(folder, ".compound/.gitignore"), ".local/\n");
   git(folder, ["add", "-A"]);
@@ -141,13 +143,6 @@ describe("homes and configs", () => {
     expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] } });
     // A dependency installed only in Grok has no id among those switched off: Grok gets its name anyway.
     expect(run.grokNames("pier-notes", ["send-out@harbor-market"], ["other-kit"])).toEqual(["other-kit", "pier-notes", "send-out"]);
-    // Grok knows a plugin by the name its own manifest gives, which may differ from the one the run uses.
-    const kit = join(tmp, "grok-named-kit");
-    mkdirSync(join(kit, ".grok-plugin"), { recursive: true });
-    mkdirSync(join(kit, ".claude-plugin"));
-    writeFileSync(join(kit, ".grok-plugin/plugin.json"), '{"name":"other-kit-grok"}');
-    writeFileSync(join(kit, ".claude-plugin/plugin.json"), '{"name":"other-kit"}');
-    expect(run.grokNames("pier-notes", [], ["other-kit"], [kit, null])).toEqual(["other-kit", "other-kit-grok", "pier-notes"]);
     const source = join(tmp, "codex-source");
     mkdirSync(source);
     writeFileSync(join(source, "auth.json"), '{"sample":true}');
@@ -155,16 +150,6 @@ describe("homes and configs", () => {
     run.prepareCodex(source, join(tmp, "codex-judge"), [], null);
     expect([readdirSync(join(tmp, "codex-judge")).sort(), readFileSync(join(tmp, "codex-judge/config.toml"), "utf8"), statSync(join(tmp, "codex-judge/auth.json")).mode & 0o777])
       .toEqual([["auth.json", "config.toml"], "", 0o600]);
-  });
-
-  test("each version's Grok home gets the config text the run checked, not a later read of your file", () => {
-    const work = join(tmp, "grok-once");
-    const grokSource = join(work, "grok-source");
-    mkdirSync(grokSource, { recursive: true });
-    writeFileSync(join(grokSource, "config.toml"), '[skills]\npaths = ["~/added-later"]\n');
-    const checked = run.grokConfig("", ["pier-notes"]);
-    run.prepareVersion(work, "new", { folder: null }, ["grok"], join(work, "codex-source"), grokSource, [], checked);
-    expect(readFileSync(join(work, "grokhome-new/config.toml"), "utf8")).toBe(checked);
   });
 
   test("the Codex home lets the run's config through to the commands Codex runs, whatever the user's policy; the user's config is untouched", () => {
@@ -598,9 +583,14 @@ describe("the CLI", () => {
     const out = join(tmp, "deps-out");
     const cmd = ["--plugin", PLUGIN, "--repo", source, "--cases", join(tmp, "deps-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD",
       "--agents", "claude,codex,grok,agy", "--smoke-skill", "tally", "--out", out];
+    // Grok also gets other-kit's Grok manifest name off, and an edit of your Grok config during the start never reaches a trial.
+    mkdirSync(join(tmp, "home/.grok"), { recursive: true });
     touch("deps");
+    touch("late-grok-config");
     let done = cli(cmd);
     untouch("deps");
+    untouch("late-grok-config");
+    rmSync(join(tmp, "home/.grok/config.toml"), { force: true });
     const manifest = manifestOf(out);
     const head = git(source, ["rev-parse", "HEAD"]);
     expect([done.status, manifest.counts, manifest.dependencies["other-kit"].commit, existsSync(run.workDir(out))]).toEqual([0, { ok: 8 }, head, false]);
