@@ -132,11 +132,11 @@ After the scan, rate the text 1 to 10 on each dimension. The score catches what 
 | Authenticity | Does it sound like a person who did the work? |
 | Density | Is anything cuttable without loss? |
 
-Revise below 35/50, or below 40/50 for anything going to a public channel.
+Report the total out of 50. Revise until every dimension is 7 or more, 8 for anything going to a public channel: a total hides one weak dimension.
 
 ## Process
 
-For an existing text, read it whole, scan it with the checklist and rewrite what the scan flags, keeping what the text says. You are done when a new scan finds nothing, the linter ran and every blocking hit is fixed (or kept under the locale exception with the user's OK), the text reads naturally aloud in the tone its context needs, and the score clears its threshold. Then give the text, with a short summary of the changes if useful.
+For an existing text, read it whole, scan it with the checklist and rewrite what the scan flags, keeping what the text says. The facts in the reference examples are invented: never add a number, source or story that the text or the user did not give; cut the vague claim instead. You are done when a new scan finds nothing, the linter ran and every blocking hit is fixed (or kept under the locale exception with the user's OK), the text reads naturally aloud in the tone its context needs, and the score clears its threshold. Then give the text, with a short summary of the changes if useful.
 
 ## Credits
 

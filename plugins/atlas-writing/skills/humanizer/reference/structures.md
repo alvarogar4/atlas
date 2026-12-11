@@ -88,7 +88,7 @@ The fix is variance, not staccato: stacked short sentences are pattern 42. Vary 
 ### 34. Rhetorical setups
 **Words to watch:** "What if [reframe]?", "What if I told you", "Here's what I mean:", "Think about it:", "And that's okay.", "Sound familiar?", "But wait."
 
-Like 30 to 33, they announce insight instead of giving it: cut the setup, keep the content. A rhetorical question is allowed once per piece, and only if it stays unanswered for a paragraph; a question the next sentence answers is always banned.
+Like 31 to 33, they announce insight instead of giving it: cut the setup, keep the content. A rhetorical question is allowed once per piece, and only if it stays unanswered for a paragraph; a question the next sentence answers is always banned.
 
 ### 38. False agency
 Inanimate things given human verbs, which hides the actor.

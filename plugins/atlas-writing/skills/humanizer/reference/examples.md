@@ -30,6 +30,6 @@ Both versions are free of banned words. Only one sounds like a person who did th
 >
 > The tools are good at boilerplate: config files, test scaffolding, the fourth CRUD endpoint that looks like the previous three. They are bad at knowing when they are wrong. I have mass-accepted suggestions that compiled, passed lint, and still did the wrong thing because I stopped reading.
 >
-> The tools earn their place and they need supervision. Without a test suite you cannot tell whether a suggestion is right, which was already true before Copilot shipped. The assistant just produces wrong code faster than you used to.
+> The tools earn their place and they need supervision. Without a test suite you cannot tell whether a suggestion is right, which was already true before Copilot shipped. The assistant produces wrong code faster than you used to.
 
-The rewrite removes patterns 1, 3, 4, 7, 8, 10, 13, 15, 17, 19, 21 and 24, and puts a named study and a first-person observation where the claims were.
+The rewrite removes patterns 1, 3, 4, 7, 8, 10, 13, 15, 17, 19, 21 and 24, The study and the first-person story stand for facts the author gave: without them, cut the vague claims.

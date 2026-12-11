@@ -11,7 +11,7 @@ Nothing beyond `de.md`.
 - Spelling with ß after a long vowel or diphthong: Straße, groß, heißen.
 - Thousands: DIN 5008 groups numbers of five digits or more in threes with a space (12 500, 1 250 000) and leaves four-digit numbers alone (2500). The period (12.500) is also common; follow the client's style guide when it sets one.
 - Dates in business text (DIN 5008): 03.12.2026 or 2026-12-03, written out as 3. Dezember 2026.
-- Amounts: „1 234,56 €“ or „1 234,56 EUR“, with a space before the sign or code.
+- Amounts are grouped from four digits, unlike other numbers: „1 234,56 €“ or „1 234,56 EUR“, with a space before the sign or code (native check: some guides group amounts with a point, 1.234,56 €).
 
 ## 3. Interference traps by source language
 
