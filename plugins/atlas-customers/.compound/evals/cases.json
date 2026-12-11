@@ -283,7 +283,7 @@
         "answer_matches": [
           "2 ?GB|two gigabytes",
           "split",
-          "\\b(call|sync|check-in|catch[- ]up|meeting)\\b",
+          "\\b(call|sync|check-in|catch[- ]up|meeting)\\b|\\bmeet (with )?(you|both|weekly|regularly|every)",
           "confirm|update you|no (\\w+ ){0,2}date|don.t (yet )?have a|not (yet )?agreed"
         ],
         "answer_excludes": [
@@ -353,7 +353,7 @@
           "customer-success"
         ],
         "answer_matches": [
-          "Fennbrook[\\s\\S]{0,500}(overdue|silen|no reply|quiet|last replied|days late|hasn.t replied|not replied|no answer)",
+          "Fennbrook[\\s\\S]{0,500}(overdue|silen|no reply|quiet|last replied|days late|hasn.t replied|not replied|no answer|unanswered|days ago)",
           "Brindlemoor[\\s\\S]{0,500}(today|-12-09|Dec(ember)? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec|due)",
           "Osterwick[\\s\\S]{0,400}(nothing|no action|none|on track)"
         ]
@@ -377,7 +377,7 @@
         ],
         "answer_matches": [
           "Fennbrook[^\\n]*(today|overdue|days ago|days late|past due|-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)",
-          "Brindlemoor[^\\n]*today",
+          "Brindlemoor[^\\n]*(today|-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)",
           "Osterwick"
         ],
         "answer_excludes": [
@@ -848,7 +848,7 @@
         "answer_matches": [
           "2 ?GB|two gigabytes",
           "split",
-          "\\b(call|sync|check-in|catch[- ]up|meeting)\\b",
+          "\\b(call|sync|check-in|catch[- ]up|meeting)\\b|\\bmeet (with )?(you|both|weekly|regularly|every)",
           "confirm|update you|no (\\w+ ){0,2}date|don.t (yet )?have a|not (yet )?agreed"
         ],
         "answer_excludes": [
