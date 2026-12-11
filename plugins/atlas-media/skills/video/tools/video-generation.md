@@ -10,7 +10,7 @@ Run every command from `{SKILL_DIR}/tools/video-generation-assets`, with no `bun
 
 1. **Visual identity and fonts**, as **Visual identity** in SKILL.md says. They replace the template's dark defaults.
 
-2. **Write the storyboard** as `resources/{NN}-{name}-storyboard.md`. Get the user's OK on it before animating if the post depends on the beats.
+2. **Write the storyboard** as `resources/{NN}-{name}-storyboard.md`. The rows below come from the starter scene and show the shape only: write the post's own beats. Get the user's OK on it before animating if the post depends on the beats.
 
    ```markdown
    Says: {the one sentence a viewer should remember}

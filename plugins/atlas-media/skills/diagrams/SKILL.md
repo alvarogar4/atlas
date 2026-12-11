@@ -24,7 +24,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
    ```bash
    OUT="$(cd "{OUTPUT_FOLDER}" && pwd)" &&
    cd "${CLAUDE_SKILL_DIR}/tools/schema-generation-assets" &&
-   { [ -d node_modules ] || bun install; } &&
+   { [ -d node_modules ] || { bun install && bunx playwright install chromium; }; } &&
    bun generate-pngs.mjs "$OUT"
    ```
 

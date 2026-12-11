@@ -44,7 +44,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
    Make one of them the bold one. With a reference at "Structure: follow", one follows it and the other two don't. Save all three as `resources/{NN}-{name}-storylines.md` and recommend one, with the reason in a clause. **Stop and wait** for the user's pick.
 
-4. **Storyboard.** Write `resources/{NN}-{name}-storyboard.md` for the picked storyline and get the user's OK before building:
+4. **Storyboard.** Write `resources/{NN}-{name}-storyboard.md` for the picked storyline and get the user's OK before building. The example row shows the shape only, not a hook to reuse:
 
    ```markdown
    Says: {the one thing a viewer remembers, in their words, not the slogan}
