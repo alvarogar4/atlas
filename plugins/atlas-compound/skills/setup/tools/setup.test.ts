@@ -308,7 +308,6 @@ describe("the command line", () => {
     expect([repeated.code, repeated.err.includes("--add"), run("set", "ATLAS_COMPOUND_REPO", loose, "--add").code, run("unset", "ATLAS_COMPOUND_REPO", market).out])
       .toEqual([1, true, 0, "1\n"]);
     expect([run("unset", "ATLAS_COMPOUND_LOG").code, shown({ ATLAS_COMPOUND_LOG: "1" }).log]).toEqual([0, false]); // the log as the hook sees it
-    expect([shown({ ATLAS_COMPOUND_PUBLIC_OK: "agent" }).public_ok, run("set", "ATLAS_COMPOUND_PUBLIC_OK", "agent").code, shown().public_ok]).toEqual(["user", 0, "agent"]);
     const plain = shown({ ATLAS_MACHINE: "box-x" });
     expect([plain.machine, plain.machine_from, plain.repos.map((r: Json) => r.path), run("nonsense").code]).toEqual(["box-e", "ATLAS_MACHINE", [loose], 2]);
   }, 60_000);

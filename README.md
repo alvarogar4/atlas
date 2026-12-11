@@ -85,9 +85,8 @@ Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. 
 | `ATLAS_COMPOUND_DATA` | Where `atlas-compound` keeps the session log and other data that belongs to no single plugin |
 | `ATLAS_COMPOUND_CASES` | A folder of private eval case files |
 | `ATLAS_COMPOUND_SCRUB` | A private file of words that must never reach an issue or a pull request |
-| `ATLAS_COMPOUND_PUBLIC_OK` | `agent` hands the OK to an issue, a pushed branch or a pull request for a repository that is not private to the agent's own review. Unset, you approve each. Only the config file turns it on |
 
-A skill uses an exported variable of the same name (`ATLAS_BRAIN_PATH`, an `ATLAS_PATH_<NAME>` key) before the file, and the hooks (the QMD refresh, the `atlas-compound` log) and `ATLAS_COMPOUND_PUBLIC_OK` read the file only. `ATLAS_PATH_<NAME>` may be on several lines, one per folder you work on a project from.
+A skill uses an exported variable of the same name (`ATLAS_BRAIN_PATH`, an `ATLAS_PATH_<NAME>` key) before the file, and the hooks (the QMD refresh, the `atlas-compound` log) read the file only. `ATLAS_PATH_<NAME>` may be on several lines, one per folder you work on a project from.
 
 When `ATLAS_BRAIN_PATH` points at a folder that does not exist, or the config file is there and cannot be read, the skills stop and say so; they do not fall back to the current folder.
 

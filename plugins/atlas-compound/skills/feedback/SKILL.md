@@ -26,7 +26,7 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/feedback.ts" sav
 
 - **Both halves, or it is not saved.** Saved is the tool's `saved:` line: the entry is on disk and the issue exists. On `NOT SAVED:`, tell the user plainly that the feedback is not saved and what is left behind. Never report a draft as saved.
 - **Nothing private in the issue.** It holds the problem as a generic pattern, what was expected, and the plugin, component and category. People, clients, companies, projects, quotes, paths, ids and dates stay in the entry. The tool blocks patterns; you check the meaning against `reference/privacy.md` before anything is created.
-- **A repository that is not private waits for an OK** to the exact text the tool printed with a code. On `waiting for the user's OK`, pass `--public-ok <code>` only after the user's OK, in this conversation, to that text. **Stop and wait.** On `waiting for your review`, the selected Atlas config hands that OK to you: give it as `reference/privacy.md` says, and send anything you are unsure of to the user.
+- **A repository that is not private waits for your review.** The tool prints exactly what it would send, with a code: review it as `reference/privacy.md` says, then pass `--public-ok <code>`. A line you are unsure of goes to the user.
 - **One problem, one entry, one issue.** Capture the problem and its cause; the `improve` skill makes the change.
 - **Never open the Atlas config yourself**: the tool reads what it needs.
 

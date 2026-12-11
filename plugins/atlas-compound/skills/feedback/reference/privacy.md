@@ -44,19 +44,14 @@ Describe what any user of the plugin would see, in the first person, without the
 
 When the generic sentence needs the private detail, name the kind of detail: "the entry on the reporter's machine has the file that shows it".
 
-## The OK before it leaves
-
-For a repository that is not private, `save`, `push` and `pr` print exactly what they would send, with a code, and send it only when run again with `--public-ok <code>`. The code stands for that text, that command and who gives the OK: any change gets a new code.
-
-- `waiting for the user's OK`, the default: show the user the printed lines as they are. Pass the code only after their OK to that text.
-- `waiting for your review`: the selected Atlas config sets `ATLAS_COMPOUND_PUBLIC_OK=agent` and hands this OK to you. Review the printed lines in two parts:
-  - **The text you wrote**: the title, the body, each commit message, the added lines, the file names and the branch name. Read each against every row of the table above.
-  - **Where it goes and who sends it**: the repository line and each commit's author and committer, which name a repository and an account by design. A destination or identity the user has already approved for this repository passes; an unfamiliar one goes to the user.
-
-  Pass the code only when both parts pass. When a row fails, rewrite the text and run the command again. When you are unsure about a line, it goes to the user as in the default: show it and wait for their OK.
-
-`edit-issue` always waits for the user. When the tool cannot read a repository's visibility, `save` waits for the user, and `push` and `pr` stop without sending anything until GitHub answers.
-
 ## Pull requests, commits and branches
 
 The same two checks apply to everything `improve` sends: `feedback.ts push` checks every commit (message, author and committer, file names, added lines) and the branch name, and `pr` the title, the body (one `Closes #<n>` line per issue) and both branch names. The entry's private context is for understanding the problem: it never becomes text in the change, an example, a test fixture or a comment.
+
+## Your review before it leaves
+
+For a repository that is not private, `save`, `push`, `pr` and `edit-issue` print exactly what they would send, with a code, and send nothing until they run again with `--public-ok <code>`. You give that OK yourself, after this review:
+
+- Read the text you wrote against every row of your check: the title, the body, each commit message, the added lines, the file names and the branch name.
+- The repository it goes to and the commits' author and committer lines are expected there, not private detail, as long as the identity is a public one such as GitHub's no-reply address.
+- A line that fails is a rewrite: run the command again, and review the new text and its new code. A line you are unsure of goes to the user: show it and wait for their OK.

@@ -484,11 +484,6 @@ export function copies(): { copies: Record<string, { version: string; path: stri
   return { copies: found, warning };
 }
 
-// Who gives the OK to text for a repository that is not private: `agent` when the config file sets
-// ATLAS_COMPOUND_PUBLIC_OK=agent, else `user`. A directly exported ATLAS_COMPOUND_PUBLIC_OK is ignored.
-export type Reviewer = "user" | "agent";
-export const publicOk = (): Reviewer => (readKey("ATLAS_COMPOUND_PUBLIC_OK", false) === "agent" ? "agent" : "user");
-
 // --- command line -----------------------------------------------------------------------------
 
 // What the config file says, never what a shell exports. It writes nothing: a machine tag not made yet
@@ -503,7 +498,6 @@ export function show(): Json {
     machine_from: set ? "ATLAS_MACHINE" : tag ? MACHINE_ID : `${MACHINE_ID} (made on the first write)`,
     log: readKey("ATLAS_COMPOUND_LOG", false) === "1", data, data_from: dataFrom,
     cases: readKey("ATLAS_COMPOUND_CASES", false) ?? null, scrub: readKey("ATLAS_COMPOUND_SCRUB", false) ?? null,
-    public_ok: publicOk(),
     repos: repos(false).map((repo) => ({
       path: repo, github: githubRepo(repo) ?? null, catalog: catalogState(repo),
       plugins: Object.fromEntries([...catalog(repo)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
