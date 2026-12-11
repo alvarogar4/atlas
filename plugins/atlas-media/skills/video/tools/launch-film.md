@@ -2,11 +2,11 @@
 
 `{SKILL_DIR}` in this file is the `video` skill's folder, the parent of this `tools/` folder.
 
-A 20 to 60 second film for a launch, a release or a promo, that makes someone want the product. It tells a story, one viewer doing one real task, not a list of features with a logo on it.
+A 20 to 60 second film that makes someone want the product: one viewer doing one real task, not a list of features with a logo on it.
 
 ## Engine
 
-- **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion, the render and a measured review. Steps 1 to 4, 7 and 8 stay yours. Its review covers the dead stretches, first frame, read time and phone sheet of step 6; the `BANNED` and **Words alone** checks and the blind review stay yours, on sheets made from its MP4. Hand it the picked storyboard and the brand tokens, and tell it the story is decided so it skips its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
+- **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion and the render. Steps 1 to 4, 7 and 8 stay yours, and so do step 6's `BANNED` and **Words alone** checks and the blind review, on sheets made from its MP4; its own review covers the rest of step 6. Hand it the picked storyboard and the brand tokens, and tell it to skip its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
 - **Remotion**, the fallback: the loop template with a `Film` entry in `FORMATS` (1920x1080) and `FPS = 30`, rendered as MP4 only with `GIF=0 COMP=Film bun render ...`, and grounds from the brand in place of the kit's `Backdrop`.
 
 Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
@@ -15,7 +15,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
 1. **Sources and brand.** Collect the visual identity and the real material: the product's screens (screenshots or a recording, named per beat), the logo and fonts, the copy the user approved. A missing screen gets a labeled placeholder ("Screenshot: Settings → Members") and a request to the user, never a plausible dashboard.
 
-2. **Reference.** When the user sends a reference film or picks one from a gallery, download it to the scratchpad, run `bun sheet ${SCRATCH}/ref.mp4` (→ `ref-sheet-480.png`, one frame a second, plus frozen stretches), `Read` the sheet and write its beat map: time, act, what is on screen, how it moves on. Then the adherence lines, so the user can say how much to borrow:
+2. **Reference.** Download a reference film to the scratchpad, run `bun sheet ${SCRATCH}/ref.mp4` (→ `ref-sheet-480.png`, one frame a second, plus frozen stretches), `Read` the sheet and write its beat map (time, act, what is on screen, how it moves on), then the adherence lines, so the user can say how much to borrow:
 
    ```markdown
    Reference: {url}
@@ -35,9 +35,9 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
    | Device | What the viewer sees |
    | --- | --- |
-   | Before and after | the old way failing as a scene (the 45-step guide, the error), then the new way |
+   | Before and after | the old way failing as a scene, then the new way |
    | The result first | the finished output plays, then the camera pulls back to show where it came from |
-   | A moment in someone's day | a person, a time, the message that creates the need ("the migration runs tonight") |
+   | A moment in someone's day | a person, a time, the message that creates the need |
    | One object across tools | the thing being made travels from another tool into the product, which keeps working on it |
    | A number lands | one real number, earned by a scene, then made physical |
    | Type carries it | large kinetic type that cuts on the music, the product appearing in between |
@@ -74,7 +74,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
    | Claim | ~8% | the one thing, in one line |
    | End card | ~8% | the mark lands, then the call to action holds 2-3 s |
 
-   - **The spine:** the same person or data runs through the hook, the proof and the payoff. A feature buyers care about (privacy, permissions, cost) gets a proof beat that shows it working, not a card that claims it.
+   - **Proof, not claims:** a feature buyers care about (privacy, permissions, cost) gets a proof beat that shows it working, not a card that claims it.
    - **Captions narrate**, so the film works on mute: one line at a time, at most 6 words, built word by word with one accent word, held 0.5 s plus 0.3 s a word (the last line at least 2 s).
    - **Grounds carry the plot:** a new ground, within the brand's palette, when the story turns, entered through something already on screen (the clicked icon opens into the next scene).
    - **Product on screen:** only the part the beat uses, rebuilt at 1.6 to 2× its real size, text at least 26 px at 1080p.
@@ -107,12 +107,11 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
 ## Banned by default
 
-Generated films fall into these when nothing else is decided. Each is banned unless the visual identity or the reference uses it, and then only as they do:
+Defaults generated films fall into, each banned unless the visual identity or the reference uses it, and then only as they do:
 
 - a small window or code panel floating in an empty canvas (the hero fills at least 40% of the frame);
 - glow, orbs, particles or a dot grid as decoration;
 - the logo as the opener, or docked in a corner during the film;
 - a grid of feature cards, three cards in a row, a title over a dimmed screenshot;
 - every element fading and sliding up; text moving while it is read;
-- typing into a prompt box as the opener with nothing else on screen (a few seconds in, as a story step, it's fine);
-- an invented screen, button or number.
+- typing into a prompt box as the opener with nothing else on screen (a few seconds in, as a story step, it's fine).
