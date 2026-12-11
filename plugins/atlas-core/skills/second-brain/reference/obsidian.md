@@ -24,7 +24,7 @@ In the body, Atlas writes standard relative Markdown links (`[Text](../path/to/f
 
 ## Obsidian CLI
 
-The CLI resolves links, tags and properties the way the app does, which file access cannot. When to use it rather than grep or QMD: `reference/search-tools.md`.
+The CLI resolves links, tags and properties the way the app does, which file access cannot. When to use it rather than grep or QMD: `SKILL.md` → Finding notes.
 
 ### Check
 

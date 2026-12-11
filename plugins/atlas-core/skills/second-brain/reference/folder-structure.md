@@ -139,7 +139,7 @@ Content pipeline files add `topic` (`topic: pricing-deep-dive`) to group the fil
 
 ## Operations
 
-File operations always work; the Obsidian CLI adds resolved links, tags and daily notes when its check passes (`reference/obsidian.md`). To find notes, pick the tool by the request (`reference/search-tools.md`).
+File operations always work; the Obsidian CLI adds resolved links, tags and daily notes when its check passes (`reference/obsidian.md`). To find notes, pick the tool by the request (`SKILL.md` → Finding notes).
 
 ```bash
 # Modified this week
