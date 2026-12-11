@@ -3,7 +3,6 @@
 `{SKILL_DIR}` is the `analytics` skill's folder. Every query here is tested: change the closest and run it with `bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/query.ts" "<the query>"`.
 
 - A session is a machine, an agent and a session id together: join and count on all three.
-- Change `INTERVAL 14 DAY` to look back further.
 - With `--json`, a `sum()` of whole numbers comes back as text: cast it (`CAST(sum(tool_calls) AS BIGINT)`) when a program reads the result.
 
 ### What happened in the latest session, call by call?
@@ -167,7 +166,7 @@ ORDER BY tokens DESC NULLS LAST, runs DESC, agent, subagent_type;
 
 ## Brain lookups
 
-A lookup is a search or a read of the notes folder `ATLAS_BRAIN_PATH` names: without one, these return nothing. Whether a session missed a newer note takes `{NEWER}` (`SKILL.md`).
+A lookup is a search or a read of the notes folder `ATLAS_BRAIN_PATH` names; without one, these return nothing. For a newer note a session missed, run `{NEWER}`.
 
 ### How do agents find notes, per day and agent?
 
@@ -220,7 +219,7 @@ LIMIT 20;
 
 ## Eval runs
 
-For a run still going, stopped or not read whole, use `eval_trials_all` and `eval_pairs_all`. A run is its machine and its run id together.
+A run is its machine and its run id together. For one still going, stopped or not read whole, use `eval_trials_all` and `eval_pairs_all`.
 
 ### Which eval runs are there?
 
