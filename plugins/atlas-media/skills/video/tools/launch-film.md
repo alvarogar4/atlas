@@ -2,20 +2,20 @@
 
 `{SKILL_DIR}` in this file is the `video` skill's folder, the parent of this `tools/` folder.
 
-A 20 to 60 second film for a launch, a release or a promo, that makes someone want the product. It tells a story, one viewer doing one real task, not a list of features with a logo on it: every step below guards against good motion around no story. One idea in 8 to 15 seconds is a loop: `tools/video-generation.md`.
+A 20 to 60 second film for a launch, a release or a promo, that makes someone want the product. It tells a story, one viewer doing one real task, not a list of features with a logo on it.
 
 ## Engine
 
 - **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion, the render and a measured review. Steps 1 to 4, 7 and 8 stay yours. Its review covers the dead stretches, first frame, read time and phone sheet of step 6; the `BANNED` and **Words alone** checks and the blind review stay yours, on sheets made from its MP4. Hand it the picked storyboard and the brand tokens, and tell it the story is decided so it skips its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
-- **Remotion**, the fallback: the loop template with a `Film` entry in `FORMATS` (1920x1080) and `FPS = 30`, rendered as MP4 only with `GIF=0 COMP=Film bun render ...`, and grounds taken from the brand in place of the kit's `Backdrop`.
+- **Remotion**, the fallback: the loop template with a `Film` entry in `FORMATS` (1920x1080) and `FPS = 30`, rendered as MP4 only with `GIF=0 COMP=Film bun render ...`, and grounds from the brand in place of the kit's `Backdrop`.
 
 Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
 ## Workflow
 
-1. **Sources and brand.** Collect the visual identity and the real material: the product's screens (screenshots or a recording, named per beat), the logo and fonts, the copy the user approved. Whatever claims to be the product is the product: a missing screen gets a labeled placeholder ("Screenshot: Settings → Members") and a request to the user, never a plausible dashboard.
+1. **Sources and brand.** Collect the visual identity and the real material: the product's screens (screenshots or a recording, named per beat), the logo and fonts, the copy the user approved. A missing screen gets a labeled placeholder ("Screenshot: Settings → Members") and a request to the user, never a plausible dashboard.
 
-2. **Reference.** When the user sends a reference film or picks one from a gallery of launch videos, download it to the scratchpad, run `bun sheet ${SCRATCH}/ref.mp4` (→ `ref-sheet-480.png`, one frame a second, plus frozen stretches), `Read` the sheet and write its beat map: time, act, what is on screen, how it moves on. Then the adherence lines, so the user can say how much to borrow:
+2. **Reference.** When the user sends a reference film or picks one from a gallery, download it to the scratchpad, run `bun sheet ${SCRATCH}/ref.mp4` (→ `ref-sheet-480.png`, one frame a second, plus frozen stretches), `Read` the sheet and write its beat map: time, act, what is on screen, how it moves on. Then the adherence lines, so the user can say how much to borrow:
 
    ```markdown
    Reference: {url}
@@ -27,12 +27,11 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
    | Transitions | follow / adapt / no | which kinds, what causes them          |
    | Look        | no                  | always the brand's                     |
    | Copy        | no                  | never; nor subjects or logos           |
-
    ```
 
    No reference: say so in the storyboard.
 
-3. **Three storylines, in words**, three different films, not three titles for one. Each gives its device and, in two sentences, what the viewer sees and feels; the first 2 s exactly; its beats (`hook → … → end card`) and its sound, one line each.
+3. **Three storylines, in words**, three different films, not three titles for one. Each gives its device, what the viewer sees and feels in two sentences, the first 2 s exactly, its beats (`hook → … → end card`) and its sound, one line each.
 
    | Device | What the viewer sees |
    | --- | --- |
@@ -43,7 +42,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
    | A number lands | one real number, earned by a scene, then made physical |
    | Type carries it | large kinetic type that cuts on the music, the product appearing in between |
 
-   Make one of them the bold one. With a reference at "Structure: follow", one follows it and the other two don't. Save all three as `resources/{NN}-{name}-storylines.md`, recommend one with the reason in a clause. **Stop and wait** for the user's pick.
+   Make one of them the bold one. With a reference at "Structure: follow", one follows it and the other two don't. Save all three as `resources/{NN}-{name}-storylines.md` and recommend one, with the reason in a clause. **Stop and wait** for the user's pick.
 
 4. **Storyboard.** Write `resources/{NN}-{name}-storyboard.md` for the picked storyline and get the user's OK before building:
 
@@ -63,7 +62,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
    Reference: {adherence table from step 2, or "none"}
    ```
 
-   The shape of a launch of about 35 s. Scale it to the story, never pad it:
+   The shape of a launch of about 35 s, scaled to the story, never padded:
 
    | Beat | Share | Job |
    | --- | --- | --- |
@@ -88,14 +87,14 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
 
    ```bash
    bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4        # → {NN}-{name}-sheet-480.png, frozen stretches, first frame
-   bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4 360    # → {NN}-{name}-sheet-360.png, phone width: every caption still readable?
+   bun sheet ${SCRATCH}/{NN}-{name}/out/{NN}-{name}.mp4 360    # → {NN}-{name}-sheet-360.png, phone width
    ```
 
    | Check | Passes when |
    | --- | --- |
    | Dead stretches | `frozen 3 s+` is empty, or each stretch is a deliberate hold named in the storyboard |
    | First frame | no black warning, and frame 0 shows the hook |
-   | Read time | every caption holds its read time from step 4 (check against the beat table) |
+   | Read time | every caption holds its read time from step 4 |
    | Phone sheet | every caption reads at 360 px wide |
    | Words alone | the captions, read in order as plain text, make the pitch to a stranger |
    | `BANNED` | no default from the list below appears; any new one found goes into `BANNED:` |
