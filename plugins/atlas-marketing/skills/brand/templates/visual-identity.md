@@ -10,7 +10,7 @@ Template for visual identity guidelines.
 ---
 project: {project_name}
 created: {ISO timestamp}
-updated: {ISO timestamp}
+modified: {ISO timestamp}
 type: visual-identity
 ---
 

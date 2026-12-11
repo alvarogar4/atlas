@@ -69,7 +69,7 @@ Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md d
 
 Objectives: authoritative sources; an angle that differs from the existing content; supporting data, examples and quotes; expert voices worth citing; what works across several channels.
 
-Return the Research block defined in your instructions, every finding with its URL and dates, plus a recommended angle with its reason and the open questions for the user. Do NOT create or change any file."
+Return the Research block defined in your instructions, every finding with its URL and dates, plus a recommended angle with its reason and the open questions for the user. Create or change no file."
 ```
 
 If `atlas-core:researcher` is not available (not in your agents list, or the call fails), give the same prompt to a fresh subagent, asking in place of "the Research block defined in your instructions" for: the sources, each with its URL, its publication date (or "undated") and today's date as the retrieval date; the sources that conflict and the gaps in the evidence; a recommended angle with its reason; the key data and examples; and the open questions for the user.

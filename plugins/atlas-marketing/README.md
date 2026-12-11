@@ -26,7 +26,7 @@ This adds the Atlas marketplace first if it is not added yet. Inside a session: 
 ## Works best with
 
 - `atlas-writing` is required. Claude Code installs it with this plugin; in other agents, install it yourself.
-- `atlas-core` creates projects, defines their context, searches the notes and runs the research. Without it there is no brain: the skills work in the current folder by its conventions, and research runs inline.
+- `atlas-core` creates projects, defines their context, searches the notes and runs the research. Without it there is no brain: the skills work in the current folder by its conventions, and research runs in a fresh subagent.
 - `atlas-media` makes the images, diagrams and video. Without it, this plugin writes an image brief.
 
 License and commercial terms: https://github.com/alvarogar4/atlas/blob/main/LICENSE.md

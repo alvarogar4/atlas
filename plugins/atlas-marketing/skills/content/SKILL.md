@@ -54,7 +54,7 @@ context (0_context.md) → research (1_research.md) → plan (2_plan.md) → wri
 - `0_context.md` is the single source of truth for the angle, constraints, tone, narrative structure and framing. It is made with the user before any research, and every later step reads it and checks against it.
 - Themes say what to write about, calendars when and why, the brand voice how. Every piece reads all three and never copies them.
 
-**State.** Before any step, find the piece's folder (Content folder discovery below) and tell the user what exists, and ask where they want to continue:
+**State.** Before any step, find the piece's folder (Content folder discovery below) and see which files it holds. When the request names no step ("continue the X piece"), tell the user what exists and ask where to continue:
 
 - `0_context.md`, `1_research.md`, `2_plan.md`: context, research, plan done.
 - `3_draft-{channel}.md`, or a draft path `2_plan.md` records for the channel under `drafts:`: a draft for that channel.

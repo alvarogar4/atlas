@@ -45,7 +45,7 @@ topic: "{topic}"
 project: { project }
 status: draft
 created: { ISO timestamp }
-email_type: { newsletter|promotional|nurture|transactional }
+email_type: { newsletter|promotional|nurture|transactional|sales }
 subject_line: "{subject}"
 preheader: "{preheader}"
 cta_primary: "{cta text}"

@@ -10,7 +10,7 @@ Template for brand voice guidelines.
 ---
 project: {project_name}
 created: {ISO timestamp}
-updated: {ISO timestamp}
+modified: {ISO timestamp}
 type: brand-voice
 ---
 

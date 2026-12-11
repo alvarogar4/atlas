@@ -102,7 +102,7 @@ Read the files in the Humanizer reference folder: `phrases.md`, `structures.md` 
 
 ## Status
 
-- **BLOCKED**: any blocker. Never approve content with a blocker.
+- **BLOCKED**: any blocker.
 - **NEEDS REVISION**: no blockers, but warnings.
 - **PASS**: no blockers and no warnings (suggestions are fine).
 

@@ -4,7 +4,7 @@ Writes one channel's draft from the approved brief, with the channel's rules, th
 
 ### 1. Check the brief
 
-Take the topic and the channel from the conversation (SKILL.md for an invalid channel). Find the topic's folder as SKILL.md → Content folder discovery says: read `STRUCTURE.md` first, then run its `find` on `{CONTENT_DIR}`, never on the whole brain or other projects. No `2_plan.md`: "The content brief isn't ready yet. Want to create one?"
+Take the topic and the channel from the conversation (SKILL.md for an invalid channel), and find the topic's folder (SKILL.md → Content folder discovery). No `2_plan.md`: "The content brief isn't ready yet. Want to create one?"
 
 ### 2. Read the rules before the first word
 
@@ -14,7 +14,7 @@ Take the topic and the channel from the conversation (SKILL.md for an invalid ch
 
 ### 3. Write
 
-Follow the brief's section for this channel exactly, in the brand voice. Don't carry formatting habits over from the research (em dashes, list styles). Every sentence meets all 43 humanizer patterns as you write it: when you catch a pattern, rewrite that sentence before going on, never "later".
+Follow the brief's section for this channel exactly, in the brand voice, applying the humanizer patterns as `reference/writing.md` → Humanization says. Don't carry formatting habits over from the research (em dashes, list styles).
 
 ### 4. Save and lint
 

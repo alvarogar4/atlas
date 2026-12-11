@@ -127,6 +127,6 @@ None. Hacker News is text-only.
 - [ ] Limitations/trade-offs honestly stated
 - [ ] Specific feedback question included
 - [ ] Links to GitHub (not landing page)
-- [ ] No signup/email gate to try it
+- [ ] Easy to try: no signup or email gate where possible
 - [ ] Voice is personal ("I built") not corporate
 - [ ] No asks for upvotes anywhere

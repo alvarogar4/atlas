@@ -15,7 +15,8 @@ SLUG=$(echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-
 ```yaml
 ---
 project: {project_name}
-captured: {ISO timestamp}
+created: {ISO timestamp}
+modified: {ISO timestamp}
 type: audience
 tags: [audience, {persona-slug}]
 status: active
@@ -49,5 +50,5 @@ status: active
 - Tone: {Reference brand voice if exists}
 
 > [!note] Key Insight
-> {The single most important thing to understand about this persona — what drives their decisions.}
+> {The single most important thing to understand about this persona: what drives their decisions.}
 ```

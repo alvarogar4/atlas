@@ -8,7 +8,7 @@ The rules for an X post or thread: the limits, the first tweet, the thread struc
 | --- | --- |
 | Tweet | 280 characters |
 | Thread | Unlimited tweets |
-| Optimal thread | 5-15 tweets |
+| Optimal thread | 7-12 tweets |
 | Image alt text | 1,000 characters |
 
 ## The first tweet rule
@@ -24,9 +24,7 @@ A thread:
 or
 
 ```
-[Numbered promise]
-
-Here's what I learned:
+[Numbered promise]:
 ```
 
 ## Thread structure (7-12 tweets)
@@ -35,7 +33,7 @@ Here's what I learned:
 Tweet 1: HOOK
 - Bold statement or promise
 - Must work standalone
-- "A thread:" or "Here's what I learned:"
+- "A thread:", or a colon after a numbered promise
 
 Tweet 2-3: CONTEXT
 - Set up the story/problem
@@ -86,7 +84,7 @@ first_tweet_preview: "{first tweet content}"
 - [ ] Thread flows logically
 - [ ] Numbers/bullets for scanability
 - [ ] Specific examples, not generic advice
-- [ ] Clear CTA at the end
+- [ ] Close follows brand voice: a CTA, a genuine question or a takeaway
 - [ ] Thread is 7-12 tweets (or justified if longer)
 - [ ] No filler tweets
 

@@ -34,7 +34,7 @@ From steps 2 to 4, build:
 - **A data verdict for each angle**, as `entities/calendar.md` → Columns defines it, with the effort of whatever is missing.
 - **Data with no angle**: for open ideas, results and data that no angle uses, ask the user which question they answer. Once that question is written down, it is an angle like the others, with its own verdict. Without one, it stays on the bench (step 10).
 - The content pieces with their dates and pipeline status, theme coverage (which themes are underserved), persona coverage, weeks with no content and scheduling conflicts.
-- **Refresh passes due**: published blog posts whose `refresh_passes` dates (`../content/channels/blog.md` → Publishing and refresh cadence) fall in these weeks become entries next to the new content. A refresh pass carries the angle of the post it refreshes: the Angle section of its `0_context.md`, else its calendar entry, else ask the user. A post that is not updated drops out of AI citations in 60-90 days, so a refresh pass is usually worth more than a new post in a saturated theme.
+- **Refresh passes due**: published blog posts whose `refresh_passes` dates (`../content/channels/blog.md` → Publishing and refresh cadence) fall in these weeks become entries next to the new content. A refresh pass carries the angle of the post it refreshes: the Angle section of its `0_context.md`, else its calendar entry, else ask the user. Comparison and category pages hold their AI citations for 60-90 days before they decay, and fresh content draws more of them, so a refresh pass is usually worth more than a new post in a saturated theme.
 
 ### 6. Present
 
@@ -67,12 +67,12 @@ Calendar Planning: {Project} - {G}-W{ww} to W{ww}
 
 ### 7. Confirm
 
-**Stop and wait.**
-
 ```
 Save calendar? (y/n)
 This will create: marketing/calendars/{G}-W{ww}-W{ww}.md
 ```
+
+**Stop and wait.**
 
 ### 8. References
 

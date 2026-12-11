@@ -29,7 +29,7 @@ Example:
 
 [SPACE]
 
-[CLOSING THOUGHT or CTA — see brand voice]
+[CLOSING THOUGHT or CTA, per brand voice]
 ```
 
 ### Story post
@@ -41,7 +41,7 @@ Example:
 [TURNING POINT - the realization]
 [RESOLUTION - what changed]
 [LESSON - the takeaway]
-[CLOSING THOUGHT or CTA — see brand voice]
+[CLOSING THOUGHT or CTA, per brand voice]
 ```
 
 ### List post

@@ -11,7 +11,7 @@ Template for content calendars (a range of ISO weeks agreed with the user; see `
 project: {project_name}
 period: {G}-W{ww} to W{ww}
 created: {ISO timestamp}
-updated: {ISO timestamp}
+modified: {ISO timestamp}
 type: content-calendar
 ---
 

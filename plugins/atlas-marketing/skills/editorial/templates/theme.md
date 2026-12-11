@@ -16,7 +16,7 @@ SLUG=$(echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-
 ---
 project: {project_name}
 created: {ISO timestamp}
-updated: {ISO timestamp}
+modified: {ISO timestamp}
 type: content-theme
 theme: {theme-name}
 status: active

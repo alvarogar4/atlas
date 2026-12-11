@@ -33,7 +33,7 @@ One project named counts as the request naming it (rule 1 of **Project**). Two t
 
    An em dash (U+2014) that the humanizer's locale file for the draft's language lists as intentional (in Spanish, dialogue and a transcriber's interruption inside a quotation, never a parenthetical aside) is still a blocking `p13 em dash` hit, and the lint does not pass. Show the user each such line and ask whether to keep it, unless they already said so in this conversation. **Stop and wait.** Rewrite each line they don't keep. A kept line stays as it is, here and in step 7, and does not stop the review: carry on through the reviewer, and at step 8 the status is BLOCKED, with each kept em dash named as "allowed by the locale file, kept by the user".
 
-   Then go through all 43 patterns of the humanizer's checklist one by one, searching the whole draft for each pattern and its variant forms: a read-through misses them, and the linter sees only about a third (not the structural patterns 25 to 29 or the agency ones 38 to 43). Fix every hit, even when it takes deep edits, and track each change for the corrections log.
+   Then go through all 43 patterns of the humanizer's checklist one by one, searching the whole draft for each pattern and its variant forms: a read-through misses them, and the linter does not see the structural patterns 25 to 29 or most of the agency ones 38 to 43. Fix every hit, even when it takes deep edits, and track each change for the corrections log.
 
 5. **Start the reviewer on a copy.** Each run reads a copy of the draft that nobody edits, so its verdict covers exactly the bytes it read.
 
@@ -77,7 +77,7 @@ One project named counts as the request naming it (rule 1 of **Project**). Two t
    - Under the status line, record `{DRAFT_PATH}` and the SHA-256 of the draft as saved now: `if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi < "{DRAFT_PATH}" | cut -d' ' -f1`. Compare it with the hash of the copy the last lint read (step 7) and, unless the review stopped early (step 4, 5 or 7), of the copy the last reviewer run read (step 5). When they differ, the draft changed while it was being checked: the status is NEEDS REVISION at best with the reason "changed during review", and the review runs again, unless the last reviewer run was the third; then it stops at step 9.
    - A hash (steps 5, 7 and 8) counts only when the command printed no error and exactly 64 hexadecimal characters. An empty or other value (the draft could not be read, or no hash tool ran) never matches, not even another empty one: the review is BLOCKED with the reason "the draft could not be hashed".
    - PASS only when the final lint is `PASS`, the last reviewer run returned PASS on the draft as saved now (the copy it read has this hash), that reviewer was independent (the agent or a fresh subagent, step 5), and nothing was left unchecked. A check that could not run (the AI-pattern scan with no humanizer reference folder, a channel guidelines file that could not be read, a linked local file the reviewer could not read) makes it NEEDS REVISION at best, and the review names the unchecked part first.
-   - Every reviewer check (typos, legal, facts, flow, channel and, for a blog, GEO) is `NOT CHECKED`, details left out, whenever no reviewer run read the draft as saved now: no run finished (the review stopped in step 4 or 5), or the draft was edited while or after the last run read it (for example, step 7 stops on lint hits left after the step 6 fixes).
+   - Every row of the Checks table is `NOT CHECKED`, details left out, whenever no reviewer run read the draft as saved now: no run finished (the review stopped in step 4 or 5), or the draft was edited while or after the last run read it (for example, step 7 stops on lint hits left after the step 6 fixes).
    - A review that stops early (step 4, 5 or 7) is saved here too, as BLOCKED with its reason, with the reviewer checks set by the rule above.
 
 9. **Checkpoint: stop and wait.** Present the result:
@@ -113,23 +113,16 @@ Options:
 ```
 Review: PASS
 
-Content is ready for publication!
 {n} suggestions for consideration (optional).
-```
 
-### Output
-
-**If PASS:**
-
-```
-Content is ready! You can now:
+Next:
 - Copy the content from `{DRAFT_PATH}` to your publishing platform
-- Create the images with `atlas-media` if it is installed; otherwise write an image brief (`../content/reference/writing.md` → Visual assets).
+- Image: {the file in resources/, "pending ({path})", or "none needed"}
 
-When the channel needs an image and `resources/` holds only a prompt or a brief, the image is **pending**, never "fixed": the report says "Image: pending ({path})" and the output above lists it as the step left before publishing.
-
-After publishing, I can help track performance results.
+After publishing, I can record its results.
 ```
+
+When the channel needs an image and `resources/` holds only a prompt or a brief, the image is pending, never "fixed": list it as the step left before publishing, and offer to make it with `atlas-media` if it is installed, otherwise to write an image brief (`../content/reference/writing.md` → Visual assets).
 
 ### Standalone draft
 
@@ -164,33 +157,20 @@ A draft is standalone when step 2 finds no content folder for it: a file the use
 
 ## Checks
 
-### Typos & Grammar
+| Check | Status |
+| --- | --- |
+| Context compliance | {PASS / ISSUES FOUND / N/A / NOT CHECKED} |
+| Typos and grammar | {PASS / ISSUES FOUND / NOT CHECKED} |
+| Factual accuracy | {PASS / ISSUES FOUND / NOT CHECKED} |
+| Legal and trademarks | {PASS / ISSUES FOUND / NOT CHECKED} |
+| Brand voice | {PASS / ISSUES FOUND / N/A / NOT CHECKED} |
+| Channel compliance ({channel}) | {PASS / ISSUES FOUND / NOT CHECKED} |
+| CTA | {PASS / ISSUES FOUND / NOT CHECKED} |
+| SEO (blog) | {PASS / ISSUES FOUND / N/A / NOT CHECKED} |
+| GEO (blog) | {PASS / ISSUES FOUND / N/A / NOT CHECKED} |
+| Flow and structure | {PASS / ISSUES FOUND / NOT CHECKED} |
 
-**Status**: {PASS | ISSUES FOUND | NOT CHECKED}
-
-### Legal Risks (Trademarks, Copyright, etc.)
-
-**Status**: {PASS | ISSUES FOUND | NOT CHECKED}
-
-### Factual Accuracy
-
-**Status**: {PASS | ISSUES FOUND | NOT CHECKED}
-
-### Channel-Specific ({channel})
-
-**Status**: {PASS | ISSUES FOUND | NOT CHECKED}
-
-### GEO (blog only)
-
-**Status**: {PASS | ISSUES FOUND | N/A | NOT CHECKED}
-{N/A for any channel but blog. For a blog, NOT CHECKED whenever no reviewer run read the draft as it is saved now (step 8). The three lines below only when the status is PASS or ISSUES FOUND; leave them out for N/A or NOT CHECKED}
-**Capsule**: {extractable | teasing | missing}
-**Section leads**: {n} of {n} answer-first, {n} distinct lead forms
-**FAQ**: {n} questions, {n} flagged as invented
-
-### Flow & Structure
-
-**Status**: {PASS | ISSUES FOUND | NOT CHECKED}
+{only for a blog whose GEO status is PASS or ISSUES FOUND: **GEO**: capsule {extractable | teasing | missing}; section leads {n} of {n} answer-first, {n} distinct lead forms; FAQ {n} questions, {n} flagged as invented}
 
 ## Summary
 

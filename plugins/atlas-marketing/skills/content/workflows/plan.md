@@ -56,10 +56,10 @@ For a head-to-head, an "alternatives to X" query or a tool choice, propose a com
 
 ```
 - Thread hook (first tweet - must stand alone)
-- Thread structure (5-15 tweets)
+- Thread structure (7-12 tweets)
 - Key points per tweet
 - Media requirements (images, videos)
-- Final tweet CTA
+- Closing tweet: a takeaway, a question or a CTA (per brand voice)
 ```
 
 **Email.**
@@ -67,7 +67,7 @@ For a head-to-head, an "alternatives to X" query or a tool choice, propose a com
 ```
 - Subject line options (3)
 - Preheader text
-- Email type (newsletter, nurture, promotional, transactional)
+- Email type (newsletter, nurture, promotional, transactional, sales)
 - Opening hook
 - Body sections
 - CTA placement and copy
