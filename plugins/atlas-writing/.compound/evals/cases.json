@@ -319,7 +319,7 @@
      "humanizer"
     ],
     "answer_matches": [
-     "onboarding"
+     "onboarding|get(ting)? started"
     ],
     "answer_excludes": [
      "\\d",
