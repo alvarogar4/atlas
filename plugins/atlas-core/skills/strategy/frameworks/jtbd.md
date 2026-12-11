@@ -1,7 +1,5 @@
 # Jobs-to-be-Done framework
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -20,16 +18,12 @@ date: {date}
 ## Job Dimensions
 
 ### Functional Job
-What task is the customer trying to accomplish?
-
 - **Core job**: {main task}
 - **Related jobs**: {adjacent tasks}
 - **Emotional jobs**: {how they want to feel}
 - **Social jobs**: {how they want to be perceived}
 
 ### Circumstance
-When and where does this job arise?
-
 - **Trigger**: {what prompts the job}
 - **Context**: {situational factors}
 - **Constraints**: {limitations}
@@ -41,8 +35,6 @@ When and where does this job arise?
 | {current solution} | {what job it does} | {why it fails} |
 
 ## Outcome Statements
-What does success look like?
-
 | Outcome | Importance | Satisfaction | Opportunity |
 |---------|------------|--------------|-------------|
 | Minimize {unwanted outcome} | High/Med/Low | High/Med/Low | Score |

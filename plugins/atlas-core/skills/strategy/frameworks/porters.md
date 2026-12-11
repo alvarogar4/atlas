@@ -1,7 +1,5 @@
 # Porter's Five Forces
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -13,8 +11,6 @@ date: {date}
 # Porter's Five Forces: {Industry}
 
 ## 1. Competitive Rivalry (Center)
-How intense is competition among existing players?
-
 **Assessment**: {High/Medium/Low}
 
 **Factors**:
@@ -27,8 +23,6 @@ How intense is competition among existing players?
 **Implications**: {what this means for strategy}
 
 ## 2. Threat of New Entrants
-How easy is it for new competitors to enter?
-
 **Assessment**: {High/Medium/Low}
 
 **Entry Barriers**:
@@ -41,8 +35,6 @@ How easy is it for new competitors to enter?
 **Implications**: {what this means}
 
 ## 3. Threat of Substitutes
-How easily can customers switch to alternatives?
-
 **Assessment**: {High/Medium/Low}
 
 **Factors**:
@@ -54,8 +46,6 @@ How easily can customers switch to alternatives?
 **Implications**: {what this means}
 
 ## 4. Bargaining Power of Suppliers
-How much leverage do suppliers have?
-
 **Assessment**: {High/Medium/Low}
 
 **Factors**:
@@ -68,8 +58,6 @@ How much leverage do suppliers have?
 **Implications**: {what this means}
 
 ## 5. Bargaining Power of Buyers
-How much leverage do customers have?
-
 **Assessment**: {High/Medium/Low}
 
 **Factors**:

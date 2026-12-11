@@ -1,6 +1,6 @@
 # Foundation: Project strategy
 
-A short interview that sets the project's direction in `{PROJECT_PATH}/strategy/strategy.md`, the file analyses, decisions and reviews compare against. Run **Brain** and **Project** first.
+A short interview that sets the project's direction in `{PROJECT_PATH}/strategy/strategy.md`, the file analyses, decisions and reviews compare against.
 
 1. If the file exists, ask what to update or whether to overwrite it.
 2. Ask, one question at a time:
@@ -12,7 +12,7 @@ A short interview that sets the project's direction in `{PROJECT_PATH}/strategy/
    6. "Key differentiation?"
    7. "This quarter's focus initiatives?"
    8. "Success metrics?"
-3. Write the file from `templates/strategy.md`, creating `{PROJECT_PATH}/strategy/` if needed.
+3. Write the file from `templates/strategy.md`.
 4. Report:
 
 ```

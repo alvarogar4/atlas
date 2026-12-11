@@ -1,7 +1,5 @@
 # Value Chain analysis
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -14,45 +12,18 @@ date: {date}
 
 ## Primary Activities
 
+{Each of the five activities below gets these four lines:}
+
+- Current state: {description}
+- Cost driver: {what drives costs}
+- Value creation: {how it creates value}
+- Improvement opportunities: {ideas}
+
 ### 1. Inbound Logistics
-Receiving, storing, distributing inputs
-
-- Current state: {description}
-- Cost driver: {what drives costs}
-- Value creation: {how it creates value}
-- Improvement opportunities: {ideas}
-
 ### 2. Operations
-Transforming inputs into products/services
-
-- Current state: {description}
-- Cost driver: {what drives costs}
-- Value creation: {how it creates value}
-- Improvement opportunities: {ideas}
-
 ### 3. Outbound Logistics
-Distributing products to customers
-
-- Current state: {description}
-- Cost driver: {what drives costs}
-- Value creation: {how it creates value}
-- Improvement opportunities: {ideas}
-
 ### 4. Marketing & Sales
-Getting customers to buy
-
-- Current state: {description}
-- Cost driver: {what drives costs}
-- Value creation: {how it creates value}
-- Improvement opportunities: {ideas}
-
 ### 5. Service
-Post-sale support and maintenance
-
-- Current state: {description}
-- Cost driver: {what drives costs}
-- Value creation: {how it creates value}
-- Improvement opportunities: {ideas}
 
 ## Support Activities
 
@@ -72,11 +43,9 @@ Purchasing inputs and resources
 
 **Cost Advantage Opportunities**:
 1. {opportunity}
-2. {opportunity}
 
 **Differentiation Opportunities**:
 1. {opportunity}
-2. {opportunity}
 
 **Linkage Opportunities**:
 {Activities that could be better integrated}

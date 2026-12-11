@@ -1,7 +1,5 @@
 # Competitive analysis framework
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -17,7 +15,6 @@ date: {date}
 | Competitor | Size | Focus | Strength | Weakness |
 |------------|------|-------|----------|----------|
 | {Name} | {revenue/employees} | {main focus} | {key strength} | {key weakness} |
-| {Name} | ... | ... | ... | ... |
 
 ## Detailed Competitor Profiles
 
@@ -35,12 +32,10 @@ date: {date}
 - Differentiation: {how they position}
 
 **Strengths**:
-1. {strength 1}
-2. {strength 2}
+1. {strength}
 
 **Weaknesses**:
-1. {weakness 1}
-2. {weakness 2}
+1. {weakness}
 
 **Recent Moves**:
 - {Recent product launch, pivot, funding, etc.}
@@ -49,8 +44,7 @@ date: {date}
 
 ---
 
-### {Competitor 2}
-...
+{One profile per competitor}
 
 ## Competitive Positioning Map
 
@@ -72,8 +66,6 @@ Low Price ------------------------------------
 | Feature | Us | Competitor A | Competitor B |
 |---------|-----|--------------|--------------|
 | {Feature 1} | {Yes/No/Partial} | ... | ... |
-| {Feature 2} | ... | ... | ... |
-| {Feature 3} | ... | ... | ... |
 
 ## Strategic Implications
 
