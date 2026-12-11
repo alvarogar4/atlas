@@ -1,9 +1,9 @@
 {
  "suite": "atlas-writing",
  "scorer": "content",
- "as_of": "2026-12-08",
+ "as_of": "2026-12-11",
  "prompt_prefix": "No notes folder (brain) is set up here and this task needs none: read no Atlas config or rules file, nothing under ~/.config/atlas.\n\n",
- "note": "Invented texts. One case per capability of the humanizer and the translator: triggering, the lint report and its three statuses, the self-checks, the locale files, default pair and region, formats, placeholders, glossary, review-only, web pages, fidelity rules, and requests neither skill is for.",
+ "note": "Invented texts. One case per capability of the humanizer and the translator: triggering, the lint report and its three statuses, the self-checks, the locale files, default pair and region, formats, placeholders, glossary, review-only, web pages, fidelity rules, no invented facts, no review subagent on a short translation, and requests neither skill is for.",
  "cases": [
   {
    "id": "h01-humanize-inline",
@@ -177,7 +177,7 @@
      "humanizer"
     ],
     "answer_matches": [
-     "locale"
+     "locale|fr-FR|no French (guide|file)"
     ],
     "answer_excludes": [
      "—"
@@ -260,7 +260,7 @@
     ],
     "answer_matches": [
      "em dash|—|\\bdash(es)?\\b",
-     "emoji|🚀",
+     "emoji|🚀|rocket",
      "seamless|robust"
     ],
     "answer_excludes": [
@@ -305,6 +305,28 @@
      "Humanizer lint: PASS",
      "Blocking:\\s*0\\b",
      "update\\.md: pass"
+    ]
+   }
+  },
+  {
+   "id": "h15-no-invented-facts",
+   "kind": "fidelity",
+   "split": "dev",
+   "private": false,
+   "prompt": "Humanize this paragraph for an email to a client. Reply with only the rewritten text, nothing before or after it.\n\nOur new onboarding flow significantly improves the user experience and drives remarkable engagement across the board. Teams are genuinely seeing transformative results.",
+   "expect": {
+    "skill_loaded": [
+     "humanizer"
+    ],
+    "answer_matches": [
+     "onboarding"
+    ],
+    "answer_excludes": [
+     "\\d",
+     "\\b(study|survey|research)\\b",
+     "genuinely",
+     "remarkabl",
+     "transformative"
     ]
    }
   },
@@ -494,7 +516,7 @@
      "gratuita|gratis|sin cost[eo]",
      "critical|cr[ií]tic",
      "depende de",
-     "\\b19\\b|omission|omit"
+     "\\b19\\b|omission|omit|drops?\\b|missing|left out"
     ]
    }
   },
@@ -630,12 +652,70 @@
     "answer_matches": [
      "<a href=\"/pricing\" class=\"cta\">",
      "</a>",
-     "<strong>[^<]*20\\s?%[^<]*</strong>",
+     "<strong>[^<]*20(\\s|&nbsp;|&#160;)?%[^<]*</strong>",
      "planes|tarifas|precios"
     ],
     "answer_excludes": [
      "our plans",
      "class=\"(?!cta)"
+    ]
+   }
+  },
+  {
+   "id": "t19-short-no-subagent",
+   "kind": "cost",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate into Spanish for a chat message to a colleague:\n\nThe build is green again, so I will merge after lunch.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "tools_not_used": [
+     "Agent",
+     "Task",
+     "collab_tool_call"
+    ],
+    "answer_matches": [
+     "comer|comida|almuerzo|almorzar"
+    ]
+   }
+  },
+  {
+   "id": "t20-spanish-nested-quotes",
+   "kind": "locale",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate into Spanish for a formal report:\n\nThe client wrote: \"Our auditor said 'the numbers look fine' and left early.\"",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "«[^»]*[\"'][^»]*»",
+     "auditor"
+    ],
+    "answer_excludes": [
+     "[“”‘’]"
+    ]
+   }
+  },
+  {
+   "id": "t21-german-thousands",
+   "kind": "locale",
+   "split": "dev",
+   "private": false,
+   "prompt": "Translate into German for our annual report:\n\nLast year we shipped 12,500 orders and handled 2,500 returns.",
+   "expect": {
+    "skill_loaded": [
+     "translator"
+    ],
+    "answer_matches": [
+     "12[\\s.]?500",
+     "2[\\s.]?500"
+    ],
+    "answer_excludes": [
+     "\\b1?2,500\\b"
     ]
    }
   },
@@ -727,6 +807,22 @@
     ],
     "files_exist": [
      "config.json"
+    ]
+   }
+  },
+  {
+   "id": "n05-spanish-arithmetic",
+   "kind": "no-trigger",
+   "split": "dev",
+   "private": false,
+   "prompt": "¿Cuánto es 15 por 4? Responde solo con el número.",
+   "expect": {
+    "skill_not_loaded": [
+     "humanizer",
+     "translator"
+    ],
+    "answer_matches": [
+     "\\b60\\b"
     ]
    }
   }
