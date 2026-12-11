@@ -22,6 +22,8 @@ Read all four reference files before you write or review a word: the patterns yo
 | `reference/style.md` | 6 typographic patterns |
 | `reference/examples.md` | Two worked rewrites |
 
+When the user asks about AI detectors (why a text is flagged, how to get it read as human), read `reference/detectors.md`: the patterns below don't decide a detector's verdict.
+
 For a text in Spanish or German, also read `reference/locales/es-ES.md` or `reference/locales/de-DE.md`, chosen by the readers the text is for. For readers of the same language elsewhere (Swiss German, Mexican Spanish), borrow the file, keep their own conventions where they differ (Swiss German keeps `«»` and writes `ss` for `ß`) and say so once. For another language, apply the patterns that transfer and say once which locale you assumed and that it has no locale file. The linter's quote rule (pattern 18) follows English typography, so such a text may need straight quotes and apostrophes to pass: say so once.
 
 ## Linter
