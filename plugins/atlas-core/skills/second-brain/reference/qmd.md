@@ -1,6 +1,6 @@
 # QMD reference
 
-How to check for [QMD](https://github.com/tobi/qmd), query it and keep its index fresh. QMD ranks notes by keywords and, when embeddings are set up, by meaning. It is optional. Which tool fits which request: `reference/search-tools.md`. Below, `{QMD}` is the value of `ATLAS_QMD_CMD`.
+How to check for [QMD](https://github.com/tobi/qmd), query it and keep its index fresh. QMD ranks notes by keywords and, when embeddings are set up, by meaning. It is optional. Which tool fits which request: `SKILL.md` → Finding notes. Below, `{QMD}` is the value of `ATLAS_QMD_CMD`.
 
 ## Config
 
