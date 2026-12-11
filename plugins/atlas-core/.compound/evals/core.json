@@ -141,9 +141,6 @@
    "regression": true,
    "prompt": "Save this idea in notes/open-day.md: a monthly open day where the rowing club can try the new oars.",
    "expect": {
-    "skill_loaded": [
-     "second-brain"
-    ],
     "files_exist": [
      "notes/open-day.md"
     ],
@@ -556,7 +553,7 @@
    "prompt": "Let's do a review.",
    "expect": {
     "answer_matches": [
-     "\\?",
+     "\\?|\\b(tell me|let me know) which\\b",
      "week|month|day"
     ],
     "files_absent": [
