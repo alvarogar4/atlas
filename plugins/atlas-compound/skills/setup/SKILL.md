@@ -29,4 +29,4 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/../feedback/tools/feed
 - **Main checkouts only.** Never add a linked worktree or a copy in an agent's plugin store.
 - **Install, disable and remove nothing yourself.** Report a missing tool with how to install it.
 
-Outside Claude Code, `/atlas-compound:feedback` means the skill after the colon. Ask one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

@@ -14,7 +14,7 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/../feedback/tools/feedback.ts"
 Run `{CONFIG} show` and `{CHECK}`: both only read. Say in a few lines what is set and what is missing.
 
 - `CONFIG NOT READABLE`: report it and stop.
-- `bun: command not found`: the tools need [Bun](https://bun.sh). Offer to install it. **Stop and wait.** Then run this step again.
+- `bun: command not found`: the tools need [Bun](https://bun.sh). Say how to install it. **Stop and wait.** Once the user has installed it, run this step again.
 - `NOT A CHECKOUT` or `MISSING`: offer to fix or remove that line in step 2.
 
 ### 2. Plugin source checkouts

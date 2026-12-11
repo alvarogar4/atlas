@@ -8,7 +8,7 @@ One sentence: the decision this eval feeds, and what would change it ("merge the
 
 ### 2. Collect real failures
 
-Look, in this order: feedback entries for the plugin (the `status` skill), the session log (the `analytics` skill: a skill that should have loaded and did not, or loaded and went wrong), issues and review comments, and behavior that must keep working. For each, write the request as the user typed it, what happened, and what should have happened in a way a program can check: without that, it is not a case yet. With no real failures, say so and propose a few plain cases for the main behaviors, marked as a first draft.
+Look in feedback entries for the plugin (the `status` skill), the session log (the `analytics` skill: a skill that should have loaded and did not, or loaded and went wrong), issues and review comments, and behavior that must keep working. For each, write the request as the user typed it, what happened, and what should have happened in a way a program can check: without that, it is not a case yet. With no real failures, say so and propose a few plain cases for the main behaviors, marked as a first draft.
 
 ### 3. Choose the path
 

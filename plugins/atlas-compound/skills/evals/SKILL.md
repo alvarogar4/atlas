@@ -20,7 +20,7 @@ An eval answers one question with evidence: is this version of a plugin better t
 | Cases | One JSON file, public or private, on a real folder or an empty one | The plugin's `.compound/evals/`, in a temporary home |
 | Graders | Code: the `retrieval` and `content` scorers | Code and LLM graders |
 
-Use the harness to judge a change against the version before it, across agents, or on real files and real sessions; `claude plugin eval` for a quick check of one version in Claude Code (did the skill load, use the right tool, write the file). Both file their results where the `analytics` skill reads them. Evals require `atlas-agents`, which runs each trial and judge vote as a job: Claude Code installs it with `atlas-compound`; in other agents, install it yourself.
+Use the harness to judge a change against the version before it, across agents, or on real files and real sessions; `claude plugin eval` for a quick check of one version in Claude Code (did the skill load, use the right tool, write the file). Both file their results where the `analytics` skill reads them. Evals require `atlas-agents`, which runs each trial and judge vote as a job: Claude Code installs it with `atlas-compound`; in other agents, ask the user to install it.
 
 | For | Read |
 | --- | --- |

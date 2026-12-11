@@ -11,7 +11,7 @@ For `claude plugin eval`, the same steps apply with the wrapper of `reference/pl
 
 ### 1. Write the budget down
 
-Trials are agents × versions × cases × repeats, plus one smoke check per agent and version. For short lookups, plan on $0.25 to $0.45 a trial on Claude Code with its largest model and 15 to 90 seconds on any agent; the other agents draw on their own plans, and long tasks take the pilot's numbers (`workflows/design.md`).
+Trials are agents × versions × cases × repeats, plus one smoke check per agent and version. For short lookups, plan on $0.25 to $0.45 a trial on Claude Code with the default `opus` model and 15 to 90 seconds on any agent; the other agents draw on their own plans, and long tasks take the pilot's numbers (`workflows/design.md`).
 
 Tell the user, in one message, the trials, the expected cost and time, the ceiling you stop at, and each agent's model. **Stop and wait.** To cut a run: fewer agents, a cheaper model for a first pass (`--model claude=sonnet`), `--split dev`, `--only-cases`, one repeat.
 

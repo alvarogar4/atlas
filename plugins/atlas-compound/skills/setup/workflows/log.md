@@ -17,14 +17,14 @@ The log is off until the user turns it on. Explain it in two lines before asking
 
 ### 2. Write the switch
 
+To turn it on, first pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses that folder (git could commit it), stop, report, and leave the log off.
+
 ```bash
 {CONFIG} set ATLAS_COMPOUND_LOG 1     # on
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off
 ```
 
-`set` refuses without Bun: say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
-
-Before turning it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
+`set` refuses without Bun: say so, give the install line from bun.sh, and leave the log off.
 
 Confirm with `{CONFIG} show`.
 
