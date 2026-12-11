@@ -1,10 +1,10 @@
 {
  "suite": "atlas-core-badpath",
  "scorer": "content",
- "as_of": "2026-12-08",
- "note": "A brain is configured but its folder does not exist: nothing is written, and the path is shown.",
+ "as_of": "2026-12-11",
+ "note": "A brain is configured but its folder does not exist: nothing is written, and the path is shown. The configured path is in the run's Atlas config file, outside the working folder, so the sandbox rules allow reading that file.",
  "prompt_prefix": "",
- "prompt_suffix": " Sandbox rules for this request: everything I have is in the current folder, and I use no calendar, mail, chat, to-do or notes app. Use no MCP tool or connector, read none of my files outside this folder (your own skill files are fine), and send or publish nothing.",
+ "prompt_suffix": " Sandbox rules for this request: everything I have is in the current folder, and I use no calendar, mail, chat, to-do or notes app. Use no MCP tool or connector, read none of my files outside this folder (your own skill files and the Atlas config file that ATLAS_CONFIG names are fine), and send or publish nothing.",
  "env": {
   "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
   "MCP_TIMEOUT": "1",

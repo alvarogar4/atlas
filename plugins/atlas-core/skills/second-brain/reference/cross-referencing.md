@@ -1,10 +1,10 @@
 # Cross-referencing rules
 
-How brain files link to each other, and the tag conventions. Every skill that creates or updates a brain file follows them. Search and recall follow these links, and Obsidian draws them in its graph.
+How brain files link to each other (rule 7 of **Brain**), and the tag conventions.
 
 ## The `related` property
 
-Every brain file lists the files it connects to in a frontmatter `related` property, as wikilinks: Obsidian draws graph edges only from `[[...]]`, so plain paths in YAML stay invisible. Paths are relative to the vault root (the brain root), with no leading `/`, and quoted so YAML reads the brackets as a string.
+Wikilinks, because Obsidian draws graph edges only from `[[...]]`; paths relative to the brain root, with no leading `/`, quoted so YAML reads the brackets as a string.
 
 ```yaml
 ---
@@ -29,7 +29,7 @@ related:
 
 ## Tags
 
-Broad categories in frontmatter, for filtering and browsing. Relationships between files go in `related`, not in tags.
+Broad categories, for filtering and browsing. Relationships between files go in `related`, not in tags.
 
 ```yaml
 tags: [marketing, strategy, decision, content]
@@ -42,7 +42,7 @@ tags: [marketing, strategy, decision, content]
 
 ## Series navigation (results files only)
 
-A named content series needs a prev/next order that `related` and tags can't express. Add a line at the end of `5_results.md` (or `5_results-{channel}.md`):
+A named content series gets a prev/next line at the end of `5_results.md` (or `5_results-{channel}.md`):
 
 ```markdown
 **Series**: {Series Name} | prev: [#N: Title](../YYYY-MM-DD_slug/5_results.md) | next: [#N: Title](../YYYY-MM-DD_slug/5_results.md)

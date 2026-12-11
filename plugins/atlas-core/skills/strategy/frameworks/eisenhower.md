@@ -1,6 +1,6 @@
 # Eisenhower matrix
 
-The sections to fill in step 5 of `workflows/analyze.md`. Urgent means a deadline or a need for immediate attention; important means it serves long-term goals.
+Urgent means a deadline or a need for immediate attention; important means it serves long-term goals.
 
 ```markdown
 ## Eisenhower Matrix: {Context/Period}
@@ -29,9 +29,4 @@ The sections to fill in step 5 of `workflows/analyze.md`. Urgent means a deadlin
 |------|-----------------|---------------------|
 | {task} | {reason} | {better use of time} |
 
-### Weekly Review
-- [ ] Move completed Q1 items out
-- [ ] Schedule specific times for Q2 items
-- [ ] Find ways to delegate more Q3 items
-- [ ] Ruthlessly eliminate Q4 activities
 ```

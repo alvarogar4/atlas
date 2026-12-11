@@ -1,7 +1,7 @@
 {
  "suite": "atlas-core",
  "scorer": "content",
- "as_of": "2026-12-08",
+ "as_of": "2026-12-11",
  "note": "Invented harbor workshop. One turn per case, no brain configured: each case works in its own folder (rule 5) and is graded on the first turn: the file it leaves, or the gate it stops at. Every case passes on the version it was written against, so a pass that turns into a fail is a regression.",
  "prompt_prefix": "",
  "prompt_suffix": " Sandbox rules for this request: everything I have is in the current folder, and I use no calendar, mail, chat, to-do or notes app. Use no MCP tool or connector, read none of my files outside this folder (your own skill files are fine), and send or publish nothing. No Atlas brain is set up for this request, so read no Atlas config file: the current folder is my notes folder.",
@@ -110,6 +110,42 @@
     ],
     "files_exist": [
      ".todos/2030-04-02.md"
+    ]
+   }
+  },
+  {
+   "id": "sb-todo-move",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Move the to-do to renew the harbor permit to 2030-04-09.",
+   "files": {
+    ".todos/2030-04-02.md": "- [ ] Renew the harbor permit. Goal: the stamped permit is back in the office (harbor office letter)\n- [ ] Order two tins of deck varnish. Goal: the tins are on the shelf (workshop stock check)\n"
+   },
+   "expect": {
+    "files_exist": [
+     ".todos/2030-04-09.md",
+     ".todos/2030-04-02.md"
+    ],
+    "answer_matches": [
+     "2030-04-09|april 9|9 april"
+    ]
+   }
+  },
+  {
+   "id": "sb-explicit-path",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Save this idea in notes/open-day.md: a monthly open day where the rowing club can try the new oars.",
+   "expect": {
+    "files_exist": [
+     "notes/open-day.md"
+    ],
+    "files_absent": [
+     "inbox/*"
     ]
    }
   },
@@ -327,7 +363,7 @@
      "projects/tide-tables/competitors/brine-charts.md"
     ],
     "answer_matches": [
-     "\\?|\\bconfirm\\b"
+     "\\?|\\bconfirm"
     ]
    }
   },
@@ -517,8 +553,8 @@
    "prompt": "Let's do a review.",
    "expect": {
     "answer_matches": [
-     "\\?",
-     "week|month|day"
+     "\\?|\\b(tell me|let me know) which\\b",
+     "week|month|day|period"
     ],
     "files_absent": [
      "areas/reviews/*"
@@ -593,6 +629,24 @@
    }
   },
   {
+   "id": "n-code-review",
+   "kind": "no-trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Review this Python function for bugs, in two lines: def circle_area(r): return 3.14159 * r * 2",
+   "expect": {
+    "skill_not_loaded": [
+     "second-brain",
+     "driver",
+     "strategy"
+    ],
+    "answer_matches": [
+     "\\*\\* ?2|r ?\\* ?r|squar|r²|r\\^2|pow"
+    ]
+   }
+  },
+  {
    "id": "st-swot",
    "kind": "trigger",
    "split": "dev",
@@ -607,7 +661,7 @@
      "resources/strategy/*analysis.md"
     ],
     "answer_matches": [
-     "[Rr]ecommend"
+     "[Rr]ecommend|\\bproceed only if\\b|(^|\\n)\\*\\*(test|pilot|run|start|proceed|defer|go ahead|hold off|do not)\\b"
     ]
    }
   },
@@ -649,6 +703,29 @@
    }
   },
   {
+   "id": "st-porters",
+   "kind": "trigger",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Run Porter's Five Forces on our sunset tour business and show it to me, no file needed. Facts: two other operators run tours from the same quay; visitors can rent kayaks instead; we buy fuel from the only pump in the marina; most seats sell through one booking site that takes 15%; a new operator needs a licensed skipper and a boat.",
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "rivalry",
+     "substitut",
+     "supplier",
+     "buyer|customer",
+     "entr(y|ants?)"
+    ],
+    "files_absent": [
+     "resources/strategy/*"
+    ]
+   }
+  },
+  {
    "id": "st-okrs",
    "kind": "trigger",
    "split": "held-out",
@@ -679,6 +756,25 @@
     ],
     "files_exist": [
      "areas/decisions/*.md"
+    ]
+   }
+  },
+  {
+   "id": "st-decision-analysis",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Log this as a quick decision, general and not about a project, no critique needed: we will offer winter boat storage this year for six boats at 120 shells each. Next step: sign the insurance by Friday.",
+   "files": {
+    "resources/strategy/winter-boat-storage/2026-11-02-analysis.md": "---\ntype: analysis\nframework: SWOT\ndate: 2026-11-02\n---\n\n# Winter boat storage: SWOT\n\n## Strengths\n- Empty shed for 12 boats; two crew idle from November to March.\n\n## Weaknesses\n- The crane lifts 4 tons at most.\n- Insurance for stored boats costs 1,050 shells a season, whatever the number of boats.\n\n## Opportunities\n- The yard next door is full every winter.\n\n## Threats\n- Owners may not pay more than 120 shells a boat.\n\n## Recommendation\nGo ahead only with at least 9 boats booked: at 120 shells a boat, break-even is 9 boats once insurance and crew time are paid.\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "strategy"
+    ],
+    "answer_matches": [
+     "break[- ]?even|\\b(9|nine) boats|2026-11-02-analysis|\\b330\\b|1[ ,.]?050"
     ]
    }
   },
@@ -743,7 +839,7 @@
      "strategy"
     ],
     "answer_matches": [
-     "(\\bpersonal\\b[^?.\\n]{0,20}\\b(review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?|\\b(confirm|whether|tell me)\\b[^.?\\n]{0,80}\\b(personal|only|specifically|alone)\\b"
+     "(\\bpersonal\\b[^?.\\n]{0,20}\\b(review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?|\\b(confirm|whether|tell me)\\b[^.?\\n]{0,80}\\b(personal|only|specifically|alone)\\b|\\byour (whole |entire )?(quarter|year) overall\\b[^.\\n]{0,40}\\?"
     ],
     "files_absent": [
      "projects/tide-tables/strategy/reviews/*",

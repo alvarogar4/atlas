@@ -1,7 +1,5 @@
 # Strategy Template
 
-Template for project strategy documents.
-
 ## Project Strategy Template
 
 **Path**: `{PROJECT_PATH}/strategy/strategy.md`

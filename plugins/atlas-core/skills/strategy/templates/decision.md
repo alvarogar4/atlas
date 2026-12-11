@@ -1,14 +1,6 @@
 # Decision Log Templates
 
-Templates and tools for documenting business decisions.
-
-## Storage
-
-Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
-
 ## Full Decision Log Template
-
-For major decisions requiring thorough analysis:
 
 ```yaml
 ---
@@ -51,13 +43,10 @@ impact: {high|medium|low}
 **Description**: {What this option involves}
 
 **Pros**:
-- {Benefit 1}
-- {Benefit 2}
-- {Benefit 3}
+- {Benefit}
 
 **Cons**:
-- {Drawback 1}
-- {Drawback 2}
+- {Drawback}
 
 **Effort/Cost**: {Estimate}
 **Risk Level**: {High/Medium/Low}
@@ -65,19 +54,7 @@ impact: {high|medium|low}
 
 ### Option B: {Name}
 
-**Description**: {What this option involves}
-
-**Pros**:
-- {Benefit 1}
-- {Benefit 2}
-
-**Cons**:
-- {Drawback 1}
-- {Drawback 2}
-
-**Effort/Cost**: {Estimate}
-**Risk Level**: {High/Medium/Low}
-**Reversibility**: {Easy/Moderate/Difficult}
+{The same fields as Option A}
 
 ### Option C: Do Nothing
 
@@ -95,9 +72,7 @@ impact: {high|medium|low}
 
 | Criteria | Weight | Option A | Option B | Option C |
 |----------|--------|----------|----------|----------|
-| {Criteria 1} | {1-5} | {1-5} | {1-5} | {1-5} |
-| {Criteria 2} | {1-5} | {1-5} | {1-5} | {1-5} |
-| {Criteria 3} | {1-5} | {1-5} | {1-5} | {1-5} |
+| {Criterion} | {1-5} | {1-5} | {1-5} | {1-5} |
 | **Weighted Total** | | {sum} | {sum} | {sum} |
 
 ## Independent Critique
@@ -124,12 +99,10 @@ impact: {high|medium|low}
 ## Implementation Plan
 
 ### Immediate Actions
-- [ ] {Action 1} - {owner} - {date}
-- [ ] {Action 2} - {owner} - {date}
+- [ ] {Action} - {owner} - {date}
 
 ### Follow-up Actions
-- [ ] {Action 3} - {owner} - {date}
-- [ ] {Action 4} - {owner} - {date}
+- [ ] {Action} - {owner} - {date}
 
 ### Communication
 - {Who needs to be informed}
@@ -156,8 +129,6 @@ impact: {high|medium|low}
 
 ## Quick Decision Template
 
-For smaller decisions that don't need full analysis:
-
 ```yaml
 ---
 captured: {timestamp}
@@ -181,35 +152,7 @@ status: decided
 **Next step**: {Immediate action}
 ```
 
-## Decision Quality Checklist
-
-Before finalizing a decision, verify:
-
-### Analysis Quality
-
-- [ ] Problem is clearly defined
-- [ ] At least 2-3 options considered
-- [ ] "Do nothing" option evaluated
-- [ ] Pros and cons for each option
-- [ ] Key assumptions identified
-
-### Decision Quality
-
-- [ ] Rationale is documented
-- [ ] Trade-offs are explicit
-- [ ] Decision maker is clear
-- [ ] Stakeholders are identified
-
-### Implementation Quality
-
-- [ ] Next steps are defined
-- [ ] Owners are assigned
-- [ ] Timeline is set
-- [ ] Review date is scheduled
-
 ## Pre-Mortem Analysis
-
-Before finalizing major decisions, imagine failure:
 
 ```markdown
 ## Pre-Mortem: {Decision}
@@ -218,62 +161,35 @@ Before finalizing major decisions, imagine failure:
 
 ### What Went Wrong?
 
-1. {Possible failure mode 1}
-2. {Possible failure mode 2}
-3. {Possible failure mode 3}
+1. {Failure mode}
 
 ### Warning Signs We Ignored
 
-- {Signal we should have noticed}
-- {Assumption that was wrong}
-
-### What Could We Have Done?
-
-- {Prevention for failure 1}
-- {Prevention for failure 2}
+- {Signal or wrong assumption}
 
 ### Mitigations to Add Now
 
-Based on this pre-mortem:
-
-- {Safeguard to implement}
-- {Checkpoint to add}
-- {Alternative to prepare}
+- {Safeguard, checkpoint or alternative to prepare}
 ```
 
 ## Second-Order Thinking
-
-For high-impact decisions, think beyond immediate effects:
 
 ```markdown
 ## Second-Order Consequences: {Decision}
 
 ### First-Order Effects (Immediate)
 
-What happens directly as a result:
-
-- {Effect 1}
-- {Effect 2}
+- {Effect}
 
 ### Second-Order Effects (Reactions)
 
-What happens because of the first-order effects:
-
-- {Consequence of Effect 1}
-- {How others will respond}
-- {Unintended consequences}
+- {How others respond, unintended consequences}
 
 ### Third-Order Effects (Ripples)
 
-Longer-term systemic impacts:
-
-- {Market/competitive response}
-- {Cultural/organizational shift}
-- {New problems or opportunities created}
+- {Market response, organizational shift, new problems or opportunities}
 
 ### Net Assessment
-
-Considering all orders of effects:
 
 - **Benefits outweigh costs?** {Yes/No/Uncertain}
 - **Acceptable risks?** {Yes/No}
@@ -287,26 +203,10 @@ Considering all orders of effects:
 
 ### Type Assessment
 
-- [ ] **Type 1 (Irreversible)**: Like walking through a one-way door
-- [ ] **Type 2 (Reversible)**: Like walking through a two-way door
-
-### If Type 1 (Irreversible)
-
-- Take more time
-- Get more data
-- Involve more stakeholders
-- Consider pilots or phased approach
-
-### If Type 2 (Reversible)
-
-- Move faster
-- Learn by doing
-- Course correct as needed
-- Don't over-analyze
+- [ ] **Type 1 (Irreversible)**: a one-way door. Take more time and data, involve more people, consider a pilot
+- [ ] **Type 2 (Reversible)**: a two-way door. Move fast, learn by doing
 
 ### Reversal Cost
-
-If we need to undo this decision:
 
 - **Time**: {how long}
 - **Money**: {cost}
@@ -320,14 +220,12 @@ If we need to undo this decision:
 
 ## Decision Review Template
 
-For quarterly reviews of past decisions:
-
 ```markdown
 ## Decision Review: {Quarter/Year}
 
 ### Decisions Reviewed
 
-#### {Decision 1}
+#### {Decision}
 
 - **Made**: {date}
 - **Expected outcome**: {what we thought}
@@ -343,19 +241,5 @@ For quarterly reviews of past decisions:
 
 ### Process Improvements
 
-Based on this review:
-
-1. {Improvement to decision process}
-2. {New criterion to consider}
-3. {Stakeholder to involve earlier}
+1. {Change to the process, a new criterion, a person to involve earlier}
 ```
-
-## Common Decision Types
-
-| Type            | Key Criteria                                                       |
-| --------------- | ------------------------------------------------------------------ |
-| **Hiring**      | Skills, culture fit, growth potential, team dynamics               |
-| **Technology**  | Scalability, maintainability, team expertise, cost, vendor risk    |
-| **Pricing**     | Value delivered, competitive position, costs, customer willingness |
-| **Partnership** | Strategic fit, capability complement, cultural alignment, terms    |
-| **Investment**  | ROI, strategic value, opportunity cost, risk/reward                |

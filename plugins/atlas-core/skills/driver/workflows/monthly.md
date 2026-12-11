@@ -8,9 +8,7 @@ Reflects on the month with the user and sets the next month's direction.
 
 1. **Get the month.** A month the user names wins ("last month", "November"); otherwise the current one, `date '+%Y-%m'`. Every step uses that calendar month.
 
-2. **Gather the month with the `digest` agent**, always, before the questions: it keeps the weekly reviews, the dailies it opens for a missing or thin week, and the changed-files list out of this conversation. First:
-   - List the project roots and their knowledge sources (`workflows/periods.md` → Project roots). No results find: the weekly reviews hold the content numbers.
-   - List the weeks with a day in the month (the week of its first day and of each Monday in it, worked out as `workflows/periods.md` → The week does), each with its weekly review or "missing".
+2. **Gather the month with the `digest` agent**, always, before the questions: it keeps the weekly reviews and dailies out of this conversation. First list the project roots and their knowledge sources (`workflows/periods.md` → Project roots; no results find, the weekly reviews hold the content numbers), and the weeks with a day in the month (the week of its first day and of each Monday in it, as `workflows/periods.md` → The week works them out), each with its weekly review or "missing".
 
    Then:
 
@@ -28,13 +26,8 @@ Read scope: {BRAIN_PATH} and the project roots above. Changed files: under {BRAI
 Return the Digest block defined in your instructions. Do not create or change any file."
 ```
 
-   Wait for its block and don't read the weekly reviews yourself: the questions build on it (the "Recorded conclusions" and "Wins, learnings, goals and projects" tables, and the decision files under Files changed). If the agent type is not available, start a fresh subagent with the body of `agents/digest.md` followed by the filled prompt.
+   Build the questions on its block ("Recorded conclusions", "Wins, learnings, goals and projects", the decision files under Files changed), without reading the weekly reviews yourself. If the agent type is not available, start a fresh subagent with the body of `agents/digest.md` followed by the filled prompt.
 
-3. **Ask the questions.** **Stop and wait** for the answers:
-   - **Accomplishments**: what got done, goal progress?
-   - **Learnings**: new knowledge, skills, insights?
-   - **Metrics**: how did key metrics perform?
-   - **Projects**: status updates, completions, starts?
-   - **Next Month**: goals, adjustments?
+3. **Ask the questions**: accomplishments and goal progress, learnings, key metrics, project status, next month's goals and adjustments. **Stop and wait** for the answers.
 
 4. **Save** it with `templates/monthly.md`, at the path above.

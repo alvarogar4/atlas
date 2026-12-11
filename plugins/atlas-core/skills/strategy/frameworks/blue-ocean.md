@@ -1,7 +1,5 @@
 # Blue Ocean strategy (Four actions framework)
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -13,8 +11,6 @@ date: {date}
 # Blue Ocean Strategy: {Industry/Product}
 
 ## Current Industry Factors
-What factors does the industry currently compete on?
-
 | Factor | Industry Level | Our Level | Customer Value |
 |--------|---------------|-----------|----------------|
 | {factor} | High/Med/Low | High/Med/Low | High/Med/Low |
@@ -22,29 +18,21 @@ What factors does the industry currently compete on?
 ## Four Actions Framework (ERRC Grid)
 
 ### Eliminate
-Which factors should be eliminated that the industry takes for granted?
-
 | Factor | Why Eliminate | Impact |
 |--------|---------------|--------|
 | {factor} | {rationale} | {cost/complexity reduction} |
 
 ### Reduce
-Which factors should be reduced well below industry standard?
-
 | Factor | Reduce To | Why | Impact |
 |--------|-----------|-----|--------|
 | {factor} | {level} | {rationale} | {benefit} |
 
 ### Raise
-Which factors should be raised well above industry standard?
-
 | Factor | Raise To | Why | Investment |
 |--------|----------|-----|------------|
 | {factor} | {level} | {customer value} | {required} |
 
 ### Create
-Which factors should be created that the industry has never offered?
-
 | Factor | What | Why | Impact |
 |--------|------|-----|--------|
 | {factor} | {description} | {value created} | {differentiation} |

@@ -1,7 +1,5 @@
 # OKR framework (Objectives and key results)
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -21,59 +19,18 @@ status: {draft|active|complete}
 
 | Key Result | Baseline | Target | Current | Status |
 |------------|----------|--------|---------|--------|
-| {Measurable outcome 1} | {start} | {goal} | {now} | {On track/At risk/Behind} |
-| {Measurable outcome 2} | {start} | {goal} | {now} | {status} |
-| {Measurable outcome 3} | {start} | {goal} | {now} | {status} |
+| {Measurable outcome} | {start} | {goal} | {now} | {On track/At risk/Behind} |
+
+Every key result has a number for its baseline and its target, also when you only show the OKRs: an unknown baseline is "to measure by {date}".
 
 **Initiatives** (how we'll achieve this):
-- [ ] {Initiative 1}
-- [ ] {Initiative 2}
-- [ ] {Initiative 3}
+- [ ] {Initiative}
 
 **Progress**: {X}% (average of KR completion)
 
 ---
 
-### Objective 2: {Inspiring, qualitative goal}
-
-**Why this matters**: {Strategic rationale}
-
-| Key Result | Baseline | Target | Current | Status |
-|------------|----------|--------|---------|--------|
-| {Measurable outcome 1} | {start} | {goal} | {now} | {status} |
-| {Measurable outcome 2} | {start} | {goal} | {now} | {status} |
-| {Measurable outcome 3} | {start} | {goal} | {now} | {status} |
-
-**Initiatives**:
-- [ ] {Initiative 1}
-- [ ] {Initiative 2}
-
-**Progress**: {X}%
-
----
-
-### Objective 3: {Inspiring, qualitative goal}
-
-...
-
-## OKR Health Check
-
-### Alignment
-- [ ] Objectives support company strategy
-- [ ] Key Results are truly measurable
-- [ ] 70% target = stretch but achievable
-
-### Quality
-- [ ] 3-5 Objectives maximum
-- [ ] 3-5 Key Results per Objective
-- [ ] Outcomes, not tasks
-- [ ] No "business as usual" OKRs
-
-### Cadence
-- **Set**: Beginning of quarter
-- **Check-in**: Weekly (brief) + Monthly (deep)
-- **Score**: End of quarter
-- **Reflect**: What worked, what didn't
+{3 to 5 objectives in this shape, each with 3 to 5 key results: outcomes, not tasks}
 
 ## Scoring Guide
 
