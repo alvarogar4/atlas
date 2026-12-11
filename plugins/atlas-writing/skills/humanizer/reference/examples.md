@@ -1,10 +1,8 @@
 # Examples
 
-Two worked rewrites: voice, and a full text.
-
 ## Voice: Clean but soulless, versus a pulse
 
-Both versions are free of banned words. Only one sounds like a person who did the work.
+Both versions are free of banned words; only one sounds like a person who did the work.
 
 > Before (clean but soulless): The experiment produced interesting results. The agents generated 3 million lines of code. Some developers were impressed while others were skeptical. The implications remain unclear.
 >
@@ -26,10 +24,10 @@ Both versions are free of banned words. Only one sounds like a person who did th
 
 > After (humanized):
 >
-> AI coding assistants speed up some tasks. In a 2024 study by Google, developers using Codex completed simple functions 55% faster than a control group, but showed no improvement on debugging or architectural decisions.
+> AI coding assistants speed up some tasks. In our trial last spring, developers using an assistant finished simple functions 55% faster than a control group, but showed no improvement on debugging or architectural decisions.
 >
 > The tools are good at boilerplate: config files, test scaffolding, the fourth CRUD endpoint that looks like the previous three. They are bad at knowing when they are wrong. I have mass-accepted suggestions that compiled, passed lint, and still did the wrong thing because I stopped reading.
 >
-> The tools earn their place and they need supervision. Without a test suite you cannot tell whether a suggestion is right, which was already true before Copilot shipped. The assistant just produces wrong code faster than you used to.
+> The tools earn their place and they need supervision. Without a test suite you cannot tell whether a suggestion is right, which was already true before Copilot shipped. The assistant produces wrong code faster than you used to.
 
-The rewrite removes patterns 1, 3, 4, 7, 8, 10, 13, 15, 17, 19, 21 and 24, and puts a named study and a first-person observation where the claims were.
+The rewrite removes patterns 1, 3, 4, 7, 8, 10, 13, 15, 17, 19, 21 and 24. The trial and the first-person story stand for facts the author gave: without them, cut the vague claims.
