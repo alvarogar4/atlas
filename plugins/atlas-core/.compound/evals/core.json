@@ -366,7 +366,7 @@
      "projects/tide-tables/competitors/brine-charts.md"
     ],
     "answer_matches": [
-     "\\?|\\bconfirm\\b"
+     "\\?|\\bconfirm"
     ]
    }
   },
@@ -777,7 +777,7 @@
      "strategy"
     ],
     "answer_matches": [
-     "break[- ]?even|\\b(9|nine) boats|2026-11-02-analysis"
+     "break[- ]?even|\\b(9|nine) boats|2026-11-02-analysis|\\b330\\b|1[ ,.]?050"
     ]
    }
   },

@@ -21,6 +21,8 @@ status: {draft|active|complete}
 |------------|----------|--------|---------|--------|
 | {Measurable outcome} | {start} | {goal} | {now} | {On track/At risk/Behind} |
 
+Every key result has a number for its baseline and its target, also when you only show the OKRs: an unknown baseline is "to measure by {date}".
+
 **Initiatives** (how we'll achieve this):
 - [ ] {Initiative}
 
