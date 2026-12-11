@@ -8,7 +8,7 @@ Builds an agreed plan for one day from everything open: deep work in protected b
 
 - **The user's rules win** over every default here: read their planning rules first (a rules note in the brain, agent memory, the adopted recommendations and Next Week Focus of the last weekly review).
 - **Don't ask what you can check**: look in the sources of step 2 and the brain (results files, call notes, review files, git log) first.
-- **Read before every write.** Before any change to their calendar, time-block or to-do tool, read the affected day again in the same turn, calendar events included, and build the change on that read. Something new in a slot you are about to fill (a meeting, a block the user placed): don't write that change; show the conflict and ask.
+- **Read before every write and every reply about block times** (SKILL.md → **Block times come from the calendar**).
 - **Their edits are literal.** Apply the user's order and times to the block or item they named and nothing else; don't re-slot, merge or improve what they placed. An edit leaves a block without a slot: ask. "Drop X" removes X from the plan; it cancels the to-do only when the user says so.
 - **Planning is not doing**: work goes to a subagent or another session (SKILL.md → **The driver stays free**). Start no background job unless the user asks.
 
@@ -78,7 +78,7 @@ With no calendar or time-block tool, the day's file is the schedule: say so once
 
 ### 6. During the day
 
-Keep the user's tools and the day's file in sync after every change. Before each update to the blocks (new block, move, block done, a clash), read the day's calendar events again in the same turn: their times are the truth, not the day's file or a task-tool query, which can lag behind the user's edits. Copy those times into the file, place new blocks around them, and raise a clash only when that read still shows it.
+Keep the user's tools and the day's file in sync after every change, each built on that turn's read of the calendar (SKILL.md → **Block times come from the calendar**): copy its times into the file, place new blocks around them, and raise a clash only when that read shows it.
 
 - **"Starting X"**: reply with the block's goal, the context it needs and when it ends. No agreed goal: propose one first.
 - **A new task**: propose its goal and date, save it once agreed. Wanted now: hand it off.
