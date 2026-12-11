@@ -32,7 +32,7 @@ Every block and to-do carries a goal: the outcome that marks it done (what gets 
 
 ## Block times come from the calendar
 
-The user moves blocks in their calendar during the day, so a time you saw earlier can be stale. Before any write (to their calendar, time-block or to-do tool, or to the day's file) and before any reply that states or relies on the times of the day's blocks (an overlap, a free slot, what comes next, a proposed move), read the affected day again in the same turn, calendar events included, and build on that read. Times from earlier in the conversation or its summary, your own earlier writes, the day's file and a task-tool query are not sources: they can lag behind the user's edits. Something new in a slot you are about to fill (a meeting, a block the user placed): don't write that change; show the conflict and ask. With no calendar or time-block tool, the day's file is the schedule.
+The user moves blocks during the day, so any time you saw earlier may be stale. Before you write to their tools or the day's file, or say anything that depends on block times (an overlap, a free slot, what comes next), read the day's calendar again in that turn and use its times, never ones from the conversation, your own writes or the day's file. Something new in the slot you want: show the conflict and ask. No calendar tool: the day's file is the schedule.
 
 ## The driver stays free
 
