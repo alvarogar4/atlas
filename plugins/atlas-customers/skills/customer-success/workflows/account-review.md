@@ -4,11 +4,11 @@ The user's signed accounts, with anything that needs action turned into to-dos. 
 
 ## Daily
 
-1. **For each account the user owns**, read the per-account doc and the latest thread, and check: the stage, the last contact with the economic buyer, whether the doc is up to date, the next update due (today or overdue?), and the days since the client last replied.
+1. **For each account the user owns**, read the per-account doc and latest thread, and check: the stage, the last contact with the economic buyer, whether the doc is up to date, the next update due (today or overdue?), and the days since the client last replied.
 
 2. **For the accounts the user doesn't own**: does anyone need a message from the user today?
 
-3. **Output**: one line per account, action first:
+3. **Output**: this line per account, not a table:
 
    ```
    {Account} ({stage}): {action today | nothing}. Buyer last: {date}. Next update: {date}.
