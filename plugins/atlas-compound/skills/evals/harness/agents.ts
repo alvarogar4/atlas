@@ -217,7 +217,7 @@ export function shellReads(line: string): string[] {
     while (command.length && (/^\w+=/.test(command[0]) || command[0] === "command" || command[0] === "env")) command.shift();
     const program = basename(command[0] ?? "");
     if (program === "cd" && command.length === 2) folder = expandUser(command[1]);
-    for (const word of READ_PROGRAMS.includes(program) ? operands(program, command) : []) {
+    for (const word of READ_PROGRAMS.includes(program) ? operands(program, command).flatMap(braces) : []) {
       const path = expandUser(word);
       found.push(path.startsWith("/") || !folder ? path : join(folder, path));
     }
@@ -233,6 +233,28 @@ export function shellReads(line: string): string[] {
     }
   }
   return found;
+}
+
+// A word with its brace groups expanded as the shell does: `/s/{a,b}/SKILL.md` is two paths. `${...}`
+// and a group with no comma stay as written. The words come unquoted, so a quoted group is expanded too:
+// the shell reads that literal path, which fails, and a failed read loads nothing.
+export function braces(word: string): string[] {
+  for (let i = 0; i < word.length; i++) {
+    if (word[i] !== "{" || word[i - 1] === "$") continue;
+    const cuts = [i];
+    let depth = 0;
+    for (let j = i; j < word.length; j++) {
+      if (word[j] === "{") depth++;
+      else if (word[j] === "," && depth === 1) cuts.push(j);
+      else if (word[j] === "}" && --depth === 0) {
+        if (cuts.length === 1) break;
+        cuts.push(j);
+        const parts = cuts.slice(1).map((end, k) => word.slice(cuts[k] + 1, end));
+        return parts.flatMap((part) => braces(word.slice(0, i) + part + word.slice(j + 1))).slice(0, 64);
+      }
+    }
+  }
+  return [word];
 }
 
 // The operands of one program that prints files, its options and their values left out.

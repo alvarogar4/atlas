@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type Call, artifact, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
+  type Call, artifact, braces, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
   writeJson,
 } from "./agents.ts";
 import { recordLines, unwrap } from "./atlas-agents.ts";
@@ -253,6 +253,16 @@ describe("what a call was", () => {
     ] as const) {
       expect([tool, text, loadsSkill(call(tool, text), "tally")]).toEqual([tool, text, loaded]);
     }
+  });
+
+  test("a read through a shell brace expansion loads each skill it names", () => {
+    const read = call("command_execution", "/bin/zsh -lc 'cat /w/.agents/skills/{content,tally}/SKILL.md'");
+    expect(["content", "tally", "tal"].map((skill) => loadsSkill(read, skill))).toEqual([true, true, false]);
+    expect(loadsSkill(call("Bash", "sed -n 1,40p /p/skills/{rope,ta{lly,ck}}/SKILL.md"), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", "ls /p/skills/{content,tally}/SKILL.md"), "tally")).toBe(false);
+    expect(braces("${HOME}/{a,b}/x{y}")).toEqual(["${HOME}/a/x{y}", "${HOME}/b/x{y}"]);
+    const quoted = call("Bash", "cat '/p/skills/{content,tally}/SKILL.md'", { exit_code: 1 });
+    expect(loadsSkill(quoted, "tally") && succeeded(quoted)).toBe(false);
   });
 
   test("listing a skill's file is a call: max_calls counts it and tools_used skill does not see it", () => {

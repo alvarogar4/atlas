@@ -102,53 +102,60 @@ export function codexConfig(text: string, ids: string[]): string {
   return text;
 }
 
-// The Codex config with ATLAS_CONFIG set for the commands Codex runs, which `shell_environment_policy` filters:
-// in its `set` table, and in a non-empty `include_only`, which Codex applies after `set`. A `filters` table
-// that includes some variables is refused: its spelling is not this harness's to write.
-export function codexEnv(text: string, config: string): string {
+// The Codex config with the run's variables (ATLAS_CONFIG and the suite's `env`) set for the commands Codex
+// runs, which `shell_environment_policy` filters: in its `set` table, and in a non-empty `include_only`, which
+// Codex applies after `set`. A `filters` table that includes some variables is refused: its spelling is not
+// this harness's to write.
+export function codexEnv(text: string, vars: Record<string, string>): string {
   if (text && !text.endsWith("\n")) text += "\n";
-  const entry = `ATLAS_CONFIG = ${JSON.stringify(config)}\n`;
+  const entry = (k: string) => `${k} = ${JSON.stringify(vars[k])}\n`;
+  const names = Object.keys(vars);
   const policy = parsedToml(text, "The Codex config").shell_environment_policy;
   const set = tableSpan(text, "shell_environment_policy", "set");
   const policyTable = tableSpan(text, "shell_environment_policy");
   if (set) {
     const [start, end] = set;
-    const line = /^[ \t]*["']?ATLAS_CONFIG["']?[ \t]*=.*\n/m;
-    const body = text.slice(start, end);
-    text = text.slice(0, start) + (line.test(body) ? body.replace(line, entry) : entry + body) + text.slice(end);
+    let body = text.slice(start, end);
+    for (const k of names) {
+      const line = new RegExp(`^[ \\t]*["']?${k}["']?[ \\t]*=.*\\n`, "m");
+      body = line.test(body) ? body.replace(line, () => entry(k)) : entry(k) + body;
+    }
+    text = text.slice(0, start) + body + text.slice(end);
   } else if (policyTable) {
     const [start, end] = policyTable;
     let body = text.slice(start, end);
     const inline = /^[ \t]*set[ \t]*=.*$/m;
-    const values = { ...(isObject(policy?.set) ? policy.set : {}), ATLAS_CONFIG: config };
+    const values = { ...(isObject(policy?.set) ? policy.set : {}), ...vars };
     const line = `set = { ${Object.entries(values).map(([k, v]) => `${JSON.stringify(k)} = ${JSON.stringify(v)}`).join(", ")} }`;
-    body = inline.test(body) ? body.replace(inline, line) : `${line}\n${body}`;
+    body = inline.test(body) ? body.replace(inline, () => line) : `${line}\n${body}`;
     text = text.slice(0, start) + body + text.slice(end);
-  } else if (policy?.set === undefined) text += `${text ? "\n" : ""}[shell_environment_policy.set]\n${entry}`;
+  } else if (policy?.set === undefined) text += `${text ? "\n" : ""}[shell_environment_policy.set]\n${names.map(entry).join("")}`;
   const only = policy?.include_only;
   const table = tableSpan(text, "shell_environment_policy");
-  if (table && Array.isArray(only) && only.length && !only.includes("ATLAS_CONFIG")) {
+  const missing = Array.isArray(only) && only.length ? names.filter((k) => !only.includes(k)) : [];
+  if (table && missing.length) {
     const [start, end] = table;
-    const body = text.slice(start, end).replace(/^[ \t]*include_only[ \t]*=.*$/m, `include_only = ${JSON.stringify([...only, "ATLAS_CONFIG"])}`);
+    const body = text.slice(start, end).replace(/^[ \t]*include_only[ \t]*=.*$/m, () => `include_only = ${JSON.stringify([...only, ...missing])}`);
     text = text.slice(0, start) + body + text.slice(end);
   }
   const edited = parsedToml(text, "The Codex config").shell_environment_policy;
   const kept = edited?.include_only;
   const filters = isObject(edited?.filters) ? Object.values(edited.filters) : [];
-  if (edited?.set?.ATLAS_CONFIG !== config || (Array.isArray(kept) && kept.length && !kept.includes("ATLAS_CONFIG")) || filters.some((v) => /include/i.test(String(v))))
-    throw new Error("The Codex config cannot be edited for the run: its shell_environment_policy would drop ATLAS_CONFIG");
+  const dropped = names.filter((k) => edited?.set?.[k] !== vars[k] || (Array.isArray(kept) && kept.length && !kept.includes(k)));
+  if (dropped.length || filters.some((v) => /include/i.test(String(v))))
+    throw new Error(`The Codex config cannot be edited for the run: its shell_environment_policy would drop ${dropped.join(", ") || "the run's variables"}`);
   return text;
 }
 
 const userConfig = (home: string) => (isFile(join(home, "config.toml")) ? readFileSync(join(home, "config.toml"), "utf8") : "");
 
-// A Codex home for one version: the user's config with the plugins off and ATLAS_CONFIG let through to
-// `config`, copies of the sign-in file and the instructions. With no `config` it is the judge's home: the
-// sign-in file and nothing else.
-export function prepareCodex(source: string, dest: string, ids: string[], config: string | null): void {
+// A Codex home for one version: the user's config with the plugins off and ATLAS_CONFIG (pointing at
+// `config`) and the suite's `env` let through, copies of the sign-in file and the instructions. With no
+// `config` it is the judge's home: the sign-in file and nothing else.
+export function prepareCodex(source: string, dest: string, ids: string[], config: string | null, env: Record<string, string> = {}): void {
   const bare = config === null;
   mkdirSync(dest, { mode: 0o700 });
-  writeFileSync(join(dest, "config.toml"), bare ? "" : codexEnv(codexConfig(userConfig(source), ids), config));
+  writeFileSync(join(dest, "config.toml"), bare ? "" : codexEnv(codexConfig(userConfig(source), ids), { ...env, ATLAS_CONFIG: config }));
   copyHome(source, dest, bare ? ["auth.json"] : ["auth.json", "AGENTS.md"]);
 }
 
@@ -345,7 +352,7 @@ export function runConfig(spec: Dict, workspace: string | null | undefined, dest
 
 // One test folder per version: a git repository, the skills of the version and of the suite's
 // dependencies (the same copies for every version) linked for Codex and Grok, and their homes.
-export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], grokText: string, deps: string[] = []): string {
+export function prepareVersion(work: string, name: string, version: Dict, agents: string[], codexSource: string, grokSource: string, off: string[], grokText: string, deps: string[] = [], env: Record<string, string> = {}): string {
   const folder = join(work, `home-${name}`);
   mkdirSync(folder);
   vs.git(folder, "init", "-q");
@@ -353,7 +360,7 @@ export function prepareVersion(work: string, name: string, version: Dict, agents
     mkdirSync(skills, { recursive: true });
     for (const [skill, path] of [version.folder, ...deps].flatMap(skillsOf)) symlinkSync(path, join(skills, skill));
   }
-  if (agents.includes("codex")) prepareCodex(codexSource, join(work, `codexhome-${name}`), off, join(work, "atlas.env"));
+  if (agents.includes("codex")) prepareCodex(codexSource, join(work, `codexhome-${name}`), off, join(work, "atlas.env"), env);
   if (agents.includes("grok")) prepareGrok(grokSource, join(work, `grokhome-${name}`), folder, grokText);
   return folder;
 }
@@ -922,7 +929,7 @@ function planRun(run: Dict, out: string | null): void {
   if (deps.length && run.sourceRepo === null) throw new Error(`No source checkout for the dependencies ${deps.join(", ")}: they are exported from HEAD of --repo or, by default, from HEAD of the first ATLAS_COMPOUND_REPO checkout that lists ${run.plugin}. Pass --repo, or add a checkout that lists ${run.plugin} to ATLAS_COMPOUND_REPO`);
   // The installed copies of a dependency are off too: every arm gets the run's own copy and no other.
   run.off = vs.disabledIds(run.plugin, run.codexText, [...run.alsoDisable, ...deps.flatMap((dep) => vs.disabledIds(dep, run.codexText))]);
-  if (run.agents.includes("codex")) codexEnv(codexConfig(run.codexText, run.off), "/atlas.env"); // a config this harness cannot edit stops the run here
+  if (run.agents.includes("codex")) codexEnv(codexConfig(run.codexText, run.off), { ...run.env, ATLAS_CONFIG: "/atlas.env" }); // a config this harness cannot edit stops the run here
   run.grokSource = realpathLoose(expandUser(process.env.GROK_HOME || join(home(), ".grok")));
   const grok = join(run.grokSource, "config.toml");
   run.grokText = run.agents.includes("grok") && isFile(grok) ? readFileSync(grok, "utf8") : "";
@@ -1036,7 +1043,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
   // One Grok config for every version, from the text the copy scan read; the names the copies' manifests give are off too.
   const folders = [...versions.values(), ...run.deps.values()].map((v: Dict) => v.folder);
   const grokText = run.agents.includes("grok") ? grokConfig(run.grokText, grokNames(run.plugin, run.off, [...run.deps.keys()], folders)) : "";
-  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, grokText, [...run.deps.values()].map((d: Dict) => d.folder));
+  for (const [name, version] of versions) prepareVersion(work, name, version, run.agents, run.codexSource, run.grokSource, run.off, grokText, [...run.deps.values()].map((d: Dict) => d.folder), run.env);
   if (run.hide.length) {
     LOG.info(`Holding ${run.hide.join(", ")} of the workspace in ${join(run.out, "hidden")} until the run ends. If the run is killed, \`--cleanup\` puts them back.`);
     hidePaths(run.workspace, run.out, run.hide);
