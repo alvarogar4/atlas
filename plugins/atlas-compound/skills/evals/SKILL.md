@@ -51,7 +51,7 @@ They need Bun and Git; a live run needs each named agent's CLI, signed in.
 
 - **A budget before a launch.** Trials, expected cost, a ceiling and the user's yes before any command that calls a model. **Stop and wait.**
 - **Nothing is published.** Every `claude plugin eval` command carries `--no-publish`, or the report goes to claude.ai: the wrapper adds it and refuses a flag that undoes it. Results, transcripts and reports stay on this computer.
-- **Never write to a plugin's repository or to an installed plugin**, by hand either: no checkout, stash or worktree in a repository you were only asked to measure.
+- **Never change a plugin you are only measuring, or an installed plugin**, by hand either: no checkout, stash or worktree there. Its eval cases, when the user asks for them, are the exception (`workflows/design.md`).
 - **Real cases stay private**, in the `ATLAS_COMPOUND_CASES` folder, never in a public repository.
 - **Only `passed` decides.** Seconds, calls, cost and tokens never turn a fail into a pass.
 - **Read transcripts before you believe a number**, the biggest wins and losses first.
