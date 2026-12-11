@@ -1,8 +1,8 @@
 # Learning template
 
-The daily wrap-up (`workflows/daily.md`, step 4) and the weekly review (`workflows/weekly.md`, step 8) write this file, one per learning the user agreed to keep there. No learning agreed, no file: never one file per day.
+The daily wrap-up and the weekly review write this file, one per learning the user agreed to keep. No learning agreed, no file.
 
-**Path**: `{BRAIN_PATH}/areas/learning/daily-learnings/{YYYY-MM-DD}-{learning-slug}.md`, the day it was agreed and a short slug for the learning (`2026-03-10-stop-at-planned-end.md`). If the same review already wrote this learning or its result (a retry after an interrupted save), reuse that file or row. Otherwise, if another learning already has that name, pick another slug: never overwrite a learning file. A new learning starts `open`. The folder is described in `../second-brain/reference/folder-structure.md`.
+**Path**: `{BRAIN_PATH}/areas/learning/daily-learnings/{YYYY-MM-DD}-{learning-slug}.md`, the day it was agreed (`2026-03-10-stop-at-planned-end.md`). A retry of the same review reuses its file or row; another learning with that name gets another slug: never overwrite a learning file. A new learning starts `open`.
 
 ```yaml
 ---
