@@ -4,11 +4,9 @@ Draft or review any text a client reads: Slack, email, incident update, report, 
 
 ## Process
 
-1. **Load the humanizer** before you draft (`atlas-writing:humanizer`, once per conversation) and write under its rules; if it is not installed, write a plain draft.
+1. **Load the context**: the thread being answered, the per-account doc and what the team has agreed (dates, scope), never the last message alone. Before you leave a fact open, look for it in every source you can read: the brain and the account folder, past threads, the code or the deployment the message is about, the web for public facts. Mark `[to confirm]` only what none of them answers, and say where you looked.
 
-2. **Load the context**: the thread being answered, the per-account doc and what the team has agreed (dates, scope), never the last message alone. Before you leave a fact open, look for it in every source you can read: the brain and the account folder, past threads, the code or the deployment the message is about, the web for public facts. Mark `[to confirm]` only what none of them answers, and say where you looked.
-
-3. **Draft in the shape**, answering what the client needs to decide or do and why they ask now:
+2. **Draft in the shape**, answering what the client needs to decide or do and why they ask now:
    1. **What happened**: the facts, in one or two sentences.
    2. **Impact for them**: their users, costs or roadmap.
    3. **What we do next**: the plan, with an owner.
@@ -16,18 +14,18 @@ Draft or review any text a client reads: Slack, email, incident update, report, 
 
    Slack is short and plain; email can carry a few bullets. Match the user's language and register with this client.
 
-4. **Run the checks**:
+3. **Run the checks**:
    - Holds against the principles (`reference/principles.md`)
    - No promise the team hasn't agreed. Every statement about the client's data, systems, cause or timeline comes from a source you read, or carries `[to confirm]` inside the message itself, not in a note after it
    - An account in onboarding is offered a regular call
    - A client who has gone quiet hears it named, with a proposed call
    - Short. One ask at most.
 
-5. **Output**: the draft, ready to paste, then one line per check that needed a judgment call.
+4. **Output**: the draft, ready to paste, then one line per check that needed a judgment call.
 
 ## Reviewing a draft the user wrote
 
-Run the checks in step 4 and return only the failures, each with a proposed fix. Keep the user's voice; don't rewrite what passes.
+Run the checks in step 3 and return only the failures, each with a proposed fix. Keep the user's voice; don't rewrite what passes.
 
 ## Incident updates
 

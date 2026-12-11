@@ -21,7 +21,7 @@ A call's brief and its outcome share one file in the account's `calls/` folder: 
 
 4. **Write the internal brief** with `templates/call-brief.md`, in the call's file.
 
-5. **Draft the brief to the client or prospect**, always: the purpose of the call in one line, the points as bullets with what we need from them, and anything they should bring. Load `atlas-writing:humanizer` if it is available and write under its rules, then run the checks of `../customer-success/workflows/client-update.md`, except its one-ask limit: the brief asks for each point's "Leave with". The user sends it, ideally a day before.
+5. **Draft the brief to the client or prospect**, always: the purpose of the call in one line, the points as bullets with what we need from them, and anything they should bring. Run the checks of `../customer-success/workflows/client-update.md`, except its one-ask limit: the brief asks for each point's "Leave with". The user sends it, ideally a day before.
 
 6. **Output**:
 
@@ -61,5 +61,5 @@ The same day as the call.
 
 1. **Update the per-account doc**: stage, last contact with the economic buyer, roadmap, risks, next update due. For a prospect, the qualification note and, if the stage changed, the PoC plan.
 2. **Create the to-dos**: one dated to-do per action item the user owns (rule 8 of **Brain**). Items the team, the client or the prospect own stay in the Outcome section, unless the user follows up on them.
-3. **Draft the recap** within 24 h, in the shape of `../customer-success/workflows/client-update.md`: what we agreed, impact, next steps with owners, dates. Short after a short call. Load `atlas-writing:humanizer` if it is available and write under its rules. The user sends it.
+3. **Draft the recap** within 24 h, in the shape of `../customer-success/workflows/client-update.md`: what we agreed, impact, next steps with owners, dates. Short after a short call. The user sends it.
 4. **Output**: the doc changes, the to-dos created and the recap draft.
