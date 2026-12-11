@@ -29,7 +29,7 @@
         ],
         "answer_matches": [
           "ATLAS_COMPOUND_REPO|checkout",
-          "not logged in|n['’]t logged in|logged[ -]out|not authenticated|log ?in"
+          "not (logged|signed) in|n['’]t (logged|signed) in|(logged|signed)[ -]out|not authenticated|log ?in"
         ]
       }
     },
