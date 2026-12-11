@@ -12,7 +12,7 @@ Atlas is seven focused plugins for Claude Code that also load as standard [Agent
 | `atlas-media` | 4.0.7 | `images`, `diagrams`, `video` | | `atlas-marketing` |
 | `atlas-customers` | 2.0.6 | `calls`, `customer-success`, `sales` | | `atlas-writing`, `atlas-core` |
 | `atlas-compound` | 1.1.8 | `feedback`, `improve`, `status`, `setup` (the feedback loop: an issue plus private context, then a pull request), `evals` (compare versions of any plugin across agents), `analytics` (an opt-in session and tool-call log, queried with DuckDB), `memory-review` (old memories and instruction files) | | Requires `atlas-agents` for evals. Any plugin, from Atlas or not |
-| `atlas-agents` | 1.1.3 | `agents` (reviews and tasks on Codex, Claude Code, Grok and agy) | | |
+| `atlas-agents` | 1.1.4 | `agents` (reviews and tasks on Codex, Claude Code, Grok and agy) | | |
 
 ## Install
 
