@@ -1,6 +1,6 @@
 # Workflow: Client update
 
-Draft or review any text a client reads: Slack, email, incident update, report, call brief or recap. A proposal, for a renewal or an expansion too, goes to the `sales` skill (`../sales/workflows/proposal.md`).
+Draft or review any text a client reads: Slack, email, incident update, report, call brief or recap. A proposal, for a renewal or an expansion too, goes to the `sales` skill.
 
 ## Process
 
@@ -14,18 +14,16 @@ Draft or review any text a client reads: Slack, email, incident update, report, 
    3. **What we do next**: the plan, with an owner.
    4. **Rough timeline**: when they hear from us next or when it's done. Always a time, never an open end.
 
-   Slack is short and plain; email can carry a few bullets. Use the user's language and register with this client (read past messages).
+   Slack is short and plain; email can carry a few bullets. Match the user's language and register with this client.
 
 4. **Run the checks**:
-   - [ ] Answers the reason behind their question, not only its words
-   - [ ] Technical work tied to their business (money, cost, what users feel)
-   - [ ] Readable by someone less deep in the technology than us: correct terms, explained once
-   - [ ] No promise the team hasn't agreed. Every statement about the client's data, systems, cause or timeline comes from a source you read, or carries `[to confirm]` inside the message itself, not in a note after it
-   - [ ] If the account is in onboarding: offers a regular call
-   - [ ] If the client has gone quiet: names it and proposes a call
-   - [ ] Short. One ask at most.
+   - Holds against the principles (`reference/principles.md`)
+   - No promise the team hasn't agreed. Every statement about the client's data, systems, cause or timeline comes from a source you read, or carries `[to confirm]` inside the message itself, not in a note after it
+   - An account in onboarding is offered a regular call
+   - A client who has gone quiet hears it named, with a proposed call
+   - Short. One ask at most.
 
-5. **Output**: the draft, ready to paste, then one line per check that needed a judgment call (e.g. "no date given: the team hasn't agreed one").
+5. **Output**: the draft, ready to paste, then one line per check that needed a judgment call.
 
 ## Reviewing a draft the user wrote
 

@@ -1,15 +1,10 @@
 # Workflow: Account review
 
-A quick read of the user's signed accounts, with anything that needs action turned into to-dos. A prospect, an unsigned PoC included, is in the `sales` skill's pipeline review (`../sales/workflows/pipeline-review.md`).
+The user's signed accounts, with anything that needs action turned into to-dos. Prospects, an unsigned PoC included, are in the `sales` skill's pipeline review.
 
 ## Daily
 
-1. **For each account the user owns**, read the per-account doc and the latest thread, and check:
-   - Stage (onboarding / live / growth)
-   - Last contact with the economic buyer
-   - Per-account doc up to date?
-   - Next update due, and whether it's today or overdue
-   - Silence: days since the client last replied
+1. **For each account the user owns**, read the per-account doc and the latest thread, and check: the stage, the last contact with the economic buyer, whether the doc is up to date, the next update due (today or overdue?), and the days since the client last replied.
 
 2. **For the accounts the user doesn't own**: does anyone need a message from the user today?
 

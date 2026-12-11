@@ -19,17 +19,15 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 | What the user wants | Read |
 | --- | --- |
-| "Is this lead worth it", qualify a prospect (a lead) | `workflows/qualify.md` |
-| Scope a proof of concept, write its success criteria (pre-sale, and the PoC itself) | Load `atlas-writing:humanizer` (if installed), then `workflows/poc.md` (template: `templates/poc-plan.md`) |
-| Write or review a proposal: after the PoC, a sale without one, a renewal or an expansion, signed or not | Load `atlas-writing:humanizer` (if installed), then `workflows/proposal.md` (template: `templates/proposal.md`) |
+| Qualify a lead, "is this lead worth it" | `workflows/qualify.md` |
+| Scope a proof of concept, write its success criteria | Load `atlas-writing:humanizer` (if installed), then `workflows/poc.md` |
+| Write or review a proposal: after a PoC, without one, a renewal or an expansion | Load `atlas-writing:humanizer` (if installed), then `workflows/proposal.md` |
 | Follow up with a prospect, reply to one | Load `atlas-writing:humanizer` (if installed), then `workflows/follow-up.md` |
 | Review the pipeline, "which deals need attention" | `workflows/pipeline-review.md` |
 | Prepare, read or follow up a call | the `calls` skill |
 | A signed customer, except a proposal | the `customer-success` skill |
 
 Before any workflow, read `../customer-success/reference/accounts.md`, the rules every account follows and the stages, and `reference/principles.md`, the tests for every draft and call.
-
-Signing is the handoff: the account goes to the `customer-success` skill, starting with a kickoff call (the `calls` skill). A renewal or an expansion proposal still runs here, with the account's context.
 
 ## Outside Claude Code
 

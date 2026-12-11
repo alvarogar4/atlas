@@ -1,6 +1,6 @@
 # Workflow: Proposal
 
-One page they can say yes or no to. Every commercial proposal runs here: a new deal, a renewal or an expansion, for a prospect or a signed client. A new deal gets one only after qualification (`workflows/qualify.md`), and after the PoC when there was one; for a renewal or an expansion, the account's context takes the place of the qualification note.
+One page they can say yes or no to. Every commercial proposal runs here: a new deal, a renewal or an expansion, for a prospect or a signed client. A new deal gets one only after qualification (`workflows/qualify.md`), and after the PoC when there was one.
 
 ## Process
 
@@ -11,11 +11,11 @@ One page they can say yes or no to. Every commercial proposal runs here: a new d
 3. **Draft it** with `templates/proposal.md`, one row per PoC criterion.
 
 4. **Run the checks**:
-   - [ ] No price or date the team has not agreed; unknowns marked `[to confirm]`
-   - [ ] No deadline invented to rush them
-   - [ ] Limits stated: what the product does not do for their case
-   - [ ] One ask
-   - [ ] Holds against the sales principles (`reference/principles.md`), and for a signed client against the customer success principles too (`../customer-success/reference/principles.md`)
+   - No price or date the team has not agreed; unknowns marked `[to confirm]`
+   - No deadline invented to rush them
+   - Limits stated: what the product does not do for their case
+   - One ask
+   - Holds against the sales principles (`reference/principles.md`), and for a signed client against the customer success principles too (`../customer-success/reference/principles.md`)
 
 5. **Output**: the draft, then one line per check that needed a judgment call.
 

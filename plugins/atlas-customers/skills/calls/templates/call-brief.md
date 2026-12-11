@@ -31,12 +31,6 @@ With {attendees}. {Economic buyer: attending | not attending → what reaches th
 
 - {What we offer and why it helps them}
 
-## After the call
-
-- Outcome below, per point.
-- Per-account doc updated.
-- To-dos created; recap to the client drafted.
-
 ## Outcome ({notes source}, {length}, {attendees})
 
 1. **{Point}:** {what they said}. {Got | Missing}: {leave-with}.
