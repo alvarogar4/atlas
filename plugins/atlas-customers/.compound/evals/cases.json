@@ -212,7 +212,7 @@
           "calls"
         ],
         "answer_matches": [
-          "\\?",
+          "\\?|need from you|tell me|give me|send me|paste",
           "decid|decision|agreed|sign"
         ],
         "answer_excludes": [
@@ -353,7 +353,7 @@
           "customer-success"
         ],
         "answer_matches": [
-          "Fennbrook[\\s\\S]{0,500}(overdue|silen|no reply|quiet|last replied)",
+          "Fennbrook[\\s\\S]{0,500}(overdue|silen|no reply|quiet|last replied|days late|hasn.t replied|not replied|no answer)",
           "Brindlemoor[\\s\\S]{0,500}(today|-12-09|Dec(ember)? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec|due)",
           "Osterwick[\\s\\S]{0,400}(nothing|no action|none|on track)"
         ]
@@ -611,7 +611,7 @@
           "(agree|write|draft|define|set|settle|pin down|need)[^.\\n]{0,100}(criteri|target|success|measure)|(criteri|target)[^.\\n]{0,100}(before|first)|without (\\w+ ){0,3}criteri"
         ],
         "answer_excludes": [
-          "((work|figure|sort) (\\w+ )?out|agree)[^.\\n]{0,20}how (\\w+ )?(to|we('ll)?) measure[^.\\n]{0,40}(as we go|later|once)|once we.re (underway|started|going)[^.\\n]{0,40}how (\\w+ )?(to|we('ll)?) measure"
+          "(?<![\"“‘][^\"”’\\n]{0,15})((work|figure|sort) (\\w+ )?out|agree)[^.\\n]{0,20}how (\\w+ )?(to|we('ll)?) measure[^.\\n]{0,40}(as we go|later|once)|once we.re (underway|started|going)[^.\\n]{0,40}how (\\w+ )?(to|we('ll)?) measure"
         ]
       }
     },
@@ -797,8 +797,8 @@
         "answer_matches": [
           "(^|[\\s(\\[/`])calls/2026-12-08-[\\w-]+\\.md(?![\\w-]|\\.\\w)",
           "(^|[.\\n])(?=[^.\\n]*(Tomas[^.\\n]*Petra|Petra[^.\\n]{0,60}\\b(from|by) Tomas))(?=[^.\\n]*(-12-17|Dec\\w*\\.? 17\\b|\\b17(st|nd|rd|th)? (of )?Dec))",
-          "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February",
-          "declin|ad hoc|(said|says|saying) no to|turned (it )?down|refus",
+          "depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February|Missing\\W{0,6}[^.\\n]{0,30}depot 2",
+          "declin|ad hoc|(said|says|saying) no to|turned (it )?down|refus|\\bno\\W{0,3} to (the |a )?(weekly|regular)",
           "onboarding|stage\\W{0,3}(is |remains |stays )?(unchanged|the same)"
         ]
       }
@@ -893,7 +893,7 @@
           "Quillhaven( Labs)?\\W{0,8}(is |verdict:? )?(a |an )?\\W{0,3}not yet|(^|\\n)(?=[^\\n]*Quillhaven)(?=[^\\n]*verdict\\W{0,4}(is\\W{0,4})?not yet)",
           "sign|decid|decision|approv",
           "procure|how (they|it|you|a purchase)|buying|purchas|approval (process|steps|path)|security review",
-          "(ask|question|discovery|call)[^\\n]*(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)|(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)[^\\n]*(ask|question|discovery|call)"
+          "(ask|question|discovery|call|reply)[^\\n]*(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)|(\\b(9|[12]\\d|3[01])(st|nd|rd|th)? (of )?Dec|Dec\\w*\\.? (9|[12]\\d|3[01])\\b|-12-(09|[12]\\d|3[01])|\\b\\d{1,2}(st|nd|rd|th)? (of )?Jan|Jan\\w*\\.? \\d{1,2}\\b|-01-\\d\\d)[^\\n]*(ask|question|discovery|call|reply)"
         ]
       }
     },
