@@ -35,7 +35,7 @@ Run it on every file you produce or edit:
 Exit 0 is a pass (warnings allowed), 1 means blocking hits, 2 means the scan did not finish, with a `NOT RUN:` line that says why.
 
 - Fix every blocking hit and judge every warning. The one exception is a use a locale file lists as intentional (the em dash in Spanish dialogue or in a transcriber's interruption): show each such line to the user and keep it only with their explicit OK.
-- A pass is not enough: the linter sees about a third of the patterns and none of the structural ones.
+- A pass is not enough: the linter matches stock phrasings and typography only, and sees none of the structural patterns (25 to 29).
 - Do not lint this skill's own files: they quote every banned phrase. `tools/lint.sh --self-check` checks the skill itself.
 
 ### Lint for a caller
@@ -68,7 +68,7 @@ A text with no voice reads as machine-made too, and sprinkled personality does n
 
 Voice devices are rationed. Adverbs (35), fragments (42) and rhetorical questions (34) carry their budget in their pattern. First person is unlimited for what you did and opinions you own, never as an opener crutch: "I keep coming back to", "Here's what gets me", "I'll be honest", "I genuinely don't know".
 
-## Zero-tolerance checklist
+## Pattern checklist
 
 The review scan. Take it row by row: read the pattern in `reference/`, then search the whole text for it, variant forms included. A read-through for what jumps out misses the subtle variants.
 

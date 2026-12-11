@@ -38,7 +38,7 @@ Patterns not listed apply as written. The linter's phrase rules are English only
 
 - Quotes: `„…“`, nested `‚…‘`, with the opening and closing mark on the same line. `»…«` nested `›…‹` is the accepted alternative.
 - Gedankenstrich spaced (`Er kam – zu spät.`); ranges unspaced (`2020–2024`, `3–4 €`).
-- Decimal comma (`3,5`), thousands point (`12.500`).
+- Decimal comma (`3,5`). Thousands: a space from five digits (`12 500`, DIN 5008), none in four (`2500`). The point (`12.500`) is also common: follow the client's style guide when it sets one.
 - A space before `%` and `€`: `25 %`, `30 €`.
 - Dates: `3. Dezember 2026` or `03.12.2026`. Times: `17:30 Uhr`. Ordinals take a point: `der 3. Platz`.
 - Capitalize every noun, including nominalized verbs and adjectives (`das Schreiben`, `im Allgemeinen`). Adjectives of nationality stay lowercase (`deutsche Kunden`).
@@ -80,4 +80,4 @@ Opened:
 
 Search results only: Duden on the range dash, through dewiki (https://dewiki.de/Lexikon/%e2%80%93); Nominalstil guides from Quillbot and studyflix. The Microsoft German style guide was not reachable.
 
-Sourced: rows 9 and 13, `In der heutigen Zeit`, the buzzwords except `nahtlos` and `ganzheitlich`, `auf das nächste Level heben` and `Wenn-Dann` (t3n); the `Es ist wichtig zu beachten` row and the connectors row (GIGA); the typography of rows 13 and 18 (Regelwerk). Every other entry is the English pattern carried into German, or common style advice, and no source confirms it as an AI tell. The `du` and `Sie` defaults, the percent space and the date formats are common practice, not checked against DIN 5008. Not verified: the Swiss conventions (Swiss Federal Chancellery guidance, not opened) and the curly apostrophe in `Max’ Bericht` (Regelwerk § 80, not reopened).
+Sourced: rows 9 and 13, `In der heutigen Zeit`, the buzzwords except `nahtlos` and `ganzheitlich`, `auf das nächste Level heben` and `Wenn-Dann` (t3n); the `Es ist wichtig zu beachten` row and the connectors row (GIGA); the typography of rows 13 and 18 (Regelwerk). Every other entry is the English pattern carried into German, or common style advice, and no source confirms it as an AI tell. The `du` and `Sie` defaults, the percent space and the date formats are common practice, not checked against DIN 5008. The thousands rule is DIN 5008 as the translator skill's German region file cites it. Not verified: the Swiss conventions (Swiss Federal Chancellery guidance, not opened) and the curly apostrophe in `Max’ Bericht` (Regelwerk § 80, not reopened).

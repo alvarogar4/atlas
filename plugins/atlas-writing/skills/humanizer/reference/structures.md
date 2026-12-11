@@ -1,6 +1,6 @@
 # Structures
 
-The 19 sentence and paragraph patterns. No linter finds them: they live in the shape of the writing, which AI detectors read across the whole text (sentence length spread, paragraph uniformity, section symmetry, information density). Apply them while you write: 25 to 29 cannot be fixed afterwards without a rewrite.
+The 19 sentence and paragraph patterns. The linter catches a few stock phrasings of 9 and 34 and warns on some forms of 41 and 42; the rest live in the shape of the writing, which AI detectors read across the whole text (sentence length spread, paragraph uniformity, section symmetry, information density). Apply them while you write: 25 to 29 cannot be fixed afterwards without a rewrite.
 
 ### 3. Superficial analyses with -ing endings
 **Words to watch:** highlighting/underscoring/emphasizing..., ensuring..., reflecting/symbolizing..., contributing to..., cultivating/fostering..., encompassing..., showcasing...
@@ -56,7 +56,7 @@ A new synonym for the same thing in each sentence (the protagonist, the main cha
 **Detect:** four or more consecutive paragraphs within about 20% of the same word count. Vary them: a one-sentence paragraph next to a five-sentence one, a dense block followed by a short aside.
 
 ### 26. Uniform sentence lengths
-**Detect:** most sentences cluster around 15 to 20 words, with low variance: compute the standard deviation of sentence word counts across a section. Mix short ones (5 to 8 words) with long ones (25 and up).
+**Detect:** most sentences in a section cluster around 15 to 20 words, with few short or long ones. Mix short ones (5 to 8 words) with long ones (25 and up).
 
 The fix is variance, not staccato: stacked short sentences are pattern 42. Vary length by what each sentence carries.
 

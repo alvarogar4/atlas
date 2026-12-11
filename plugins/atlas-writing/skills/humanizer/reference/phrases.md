@@ -1,6 +1,6 @@
 # Phrases
 
-The 18 word and phrase patterns. The linter catches about half of them; for the rest, read for intent, and look for variant forms as well as the words listed.
+The 18 word and phrase patterns. The linter has rules for most of them but matches only stock phrasings: read for intent, and look for variant forms as well as the words listed.
 
 ### 1. Undue emphasis on significance, legacy, and broader trends
 **Words to watch:** stands/serves as, is a testament/reminder, a vital/significant/crucial/pivotal/key role/moment, underscores/highlights its importance/significance, reflects broader, symbolizing its ongoing/enduring/lasting, contributing to the, setting the stage for, marking/shaping the, represents/marks a shift, key turning point, landmark, evolving landscape, focal point, indelible mark, deeply rooted

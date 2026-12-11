@@ -52,7 +52,7 @@ To review someone else's translation, skip step 2: return the corrected text and
 
 Raise a pattern's default severity when the instance does more damage: a "minor" connector that reverses a contrast is major.
 
-## Zero-tolerance checklist
+## Pattern checklist
 
 The review works through this table; the dimensions follow the MQM error typology. Patterns 5, 6, 8, 10, 11, 13 and 15 depend on the target's grammar (locale sections 3 and 4), 18 and 21 on its conventions (section 2), and 16 on its tech and business culture (section 6). The others work the same for every pair.
 
@@ -86,8 +86,6 @@ The review works through this table; the dimensions follow the MQM error typolog
 Keep the author's voice: a casual, opinionated post stays casual and opinionated, a dry doc stays dry. Render an expression or a joke with the one a native speaker uses for the same feeling, not word for word. Short sentences stay short. Keep asides, tangents and unfinished thoughts: the translation is no "more correct" than the source. First person stays first person ("I think" never becomes "it could be argued").
 
 ## Fidelity and locale
-
-These hold for every translation.
 
 - **One locale throughout.** Keep the variant's spelling, numbers, currency and dates: €13.66 and 20 October 2026 in en-GB, 13,66 € and 20 de octubre de 2026 in es-ES.
 - **Facts do not move.** Same numbers, dates, sources and caveats. A fact that is out of date gets fixed in the original first.

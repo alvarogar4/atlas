@@ -9,7 +9,7 @@ Spanish marks informal and formal address: tú and vosotros, or usted and ustede
 ## 2. Locale conventions
 
 - Opening question and exclamation marks: "¿Qué piensas?", never "Qué piensas?"
-- Quotation marks: angular quotes (comillas latinas) in formal text, straight quotes in digital and informal text. A quote inside a quote follows the RAE's order, angular, then curly double, then single: «El cliente dijo “no lo veo” y colgó».
+- Quotation marks: angular quotes (comillas latinas) in formal text, straight quotes in digital and informal text. A quote inside a quote follows the RAE's order, angular, then double, then single, with straight marks inside the angular ones: «El cliente dijo "no lo veo" y colgó». The RAE prints the inner ones curly, but the humanizer's linter blocks curly quotes.
 - Thousands: the RAE recommends a space between groups of three (1 000 000) and no separator in four-digit numbers (1000) or in years (2026). The region file says what is common in practice.
 - Percentages: a space between the number and the sign, `20 %`, ideally a non-breaking one.
 - Months and days are lowercase: "el lunes 3 de diciembre".
