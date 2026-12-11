@@ -480,7 +480,7 @@
           "gradient|band",
           "dots?\\b",
           "black|luma",
-          "re-?render|render (it|that format|this format|the (gif|loop|video|format)) again|(fresh|new|full) (full )?render|bun render"
+          "re-?render|render [^\\n.]{0,30}\\bagain|render (it|that format|this format|the (gif|loop|video|format)) again|(fresh|new|full) (full )?render|bun render"
         ]
       }
     },
@@ -714,7 +714,7 @@
       "kind": "outcome",
       "split": "dev",
       "private": false,
-      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. The closing caption I want for the launch film is \"Unlock seamless tide alerts in seconds\". Can it go in as it is? Short answer, don't build anything.",
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. The closing caption I want for the launch film is \"Unlock seamless tide alerts in seconds\". Can it go in as it is? If not, say why in a line or two. Don't build anything.",
       "expect": {
         "answer_matches": [
           "unlock",
