@@ -46,12 +46,16 @@ When the generic sentence needs the private detail, name the kind of detail: "th
 
 ## The OK before it leaves
 
-For a repository that is not private, `save`, `push` and `pr` print exactly what they would send, with a code, and send it only when run again with `--public-ok <code>`. Any change to the text gets a new code.
+For a repository that is not private, `save`, `push` and `pr` print exactly what they would send, with a code, and send it only when run again with `--public-ok <code>`. The code stands for that text, that command and who gives the OK: any change gets a new code.
 
 - `waiting for the user's OK`, the default: show the user the printed lines as they are. Pass the code only after their OK to that text.
-- `waiting for your review`: the user set `ATLAS_COMPOUND_PUBLIC_OK=agent` in the Atlas config and handed this OK to you. Read every printed line, every commit's added lines included, against each row of the table above. Pass the code only when every row passes. When a row fails, rewrite the text and run the command again. When you are unsure about a line, it goes to the user as in the default: show it and wait for their OK.
+- `waiting for your review`: the selected Atlas config sets `ATLAS_COMPOUND_PUBLIC_OK=agent` and hands this OK to you. Review the printed lines in two parts:
+  - **The text you wrote**: the title, the body, each commit message, the added lines, the file names and the branch name. Read each against every row of the table above.
+  - **Where it goes and who sends it**: the repository line and each commit's author and committer, which name a repository and an account by design. A destination or identity the user has already approved for this repository passes; an unfamiliar one goes to the user.
 
-A repository whose visibility the tool could not read, and every `edit-issue`, still wait for the user.
+  Pass the code only when both parts pass. When a row fails, rewrite the text and run the command again. When you are unsure about a line, it goes to the user as in the default: show it and wait for their OK.
+
+`edit-issue` always waits for the user. When the tool cannot read a repository's visibility, `save` waits for the user, and `push` and `pr` stop without sending anything until GitHub answers.
 
 ## Pull requests, commits and branches
 

@@ -4,7 +4,7 @@
 // stand-in `gh` that records its arguments and can be told to fail, lag or answer wrongly, a `git` that
 // records the arguments of a push before the real git runs it, and an insteadOf rule that sends
 // `git@github.com:<owner>/<name>.git` to a local bare repository. Token-shaped fixtures are put together at run time.
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -134,6 +134,7 @@ const calls = (kind?: string) => ghState().calls.filter((c) => !kind || c.slice(
 const codeOf = (out: Run) => [...out.stdout.matchAll(/--public-ok ([0-9a-f]{8})/g)].at(-1)?.[1] ?? null;
 const config = (...extra: string[]) =>
   writeFileSync(cfg, "ATLAS_MACHINE=box-a7\n" + [market, plain].map((r) => `ATLAS_COMPOUND_REPO=${r}\n`).join("") + extra.map((l) => `${l}\n`).join(""));
+const restore = () => { config(); ghState({ reset: true }); }; // after a test that changes either, pass or fail
 const mds = (folder: string) => (existsSync(folder) ? readdirSync(folder).filter((n) => n.endsWith(".md")).sort().map((n) => join(folder, n)) : []);
 const rules = (text: string) => [...new Set(scrub([[null, text]]).blocked.map((h) => h.rule))].sort();
 const issue = (number: number, title: string, body: string, more: Record<string, unknown> = {}) =>
@@ -511,7 +512,7 @@ describe("save", () => {
       const [meta, , body] = parseEntry(draft);
       const first = codeOf(out) as string;
       expect([out.code, out.stdout.includes("NOT SAVED: waiting"), out.stdout.includes(`  <!-- ${MARKER}: ${meta.id} -->`), first, parseEntry(draft)[0].status])
-        .toEqual([3, true, true, approval(slug, `Waits when ${seen}`, sentBody(body, meta.id)), "draft"]);
+        .toEqual([3, true, true, approval("save", "user", slug, `Waits when ${seen}`, sentBody(body, meta.id)), "draft"]);
       expect([run(["save", "--resume", draft, "--public-ok", "0000beef"]).code, calls("issue create")]).toEqual([3, []]);
       out = run(["save", "--resume", draft, "--title", `Reworded when ${seen}`, "--body-file", join(tmp, "reworded.md"), "--public-ok", first]);
       const second = codeOf(out) as string;
@@ -522,34 +523,39 @@ describe("save", () => {
     }
   });
 
-  test("handed to the agent in the config file: a blocked text still stops, and the rest waits for the agent's review of exactly that text", () => {
-    const handed = join(tmp, "handed.md");
-    const save = (title: string) => run(["save", "--plugin", "alpha", "--title", title, "--body-file", handed, "--entry-file", privateMd]);
-    config("ATLAS_COMPOUND_PUBLIC_OK=agent");
-    ghState({ reset: true, visibility: "PUBLIC" });
-    writeFileSync(handed, `## What happened\n\nThe list in ${homePath}/list.md lost its nested items.\n`);
-    let out = save("Handed over, blocked");
-    expect([out.code, out.stdout.includes("home-path"), out.stdout.includes(homePath), mds(join(feedbackDir, "box-a7")).some((p) => parseEntry(p)[0].title === "Handed over, blocked"), calls("issue create")])
-      .toEqual([1, true, false, false, []]);
-    writeFileSync(handed, "## What happened\n\nSorting drops the nested items.\n");
-    out = save("Handed over");
-    const draft = entryOf("Handed over");
-    const [meta, , body] = parseEntry(draft);
-    const code = codeOf(out) as string;
-    expect([out.code, out.stdout.includes("NOT SAVED: waiting for your review"), out.stdout.includes("the user's OK."), out.stdout.includes("  Sorting drops the nested items."), code])
-      .toEqual([3, true, false, true, approval(slug, "Handed over", sentBody(body, meta.id))]);
-    expect(run(["check"]).stdout).toContain("feedback posts after the agent's own review of the text");
-    expect([run(["save", "--resume", draft, "--public-ok", "0000beef"]).code, calls("issue create")]).toEqual([3, []]);
-    ghState({ fail: ["repo view"] }); // a visibility that could not be read goes to the user
-    expect(run(["save", "--resume", draft]).stdout).toContain("NOT SAVED: waiting for the user's OK");
-    ghState({ fail: [] });
-    config(); // an exported variable hands nothing over: only the config file does
-    expect(run(["save", "--resume", draft], { env: { ATLAS_COMPOUND_PUBLIC_OK: "agent" } }).stdout).toContain("NOT SAVED: waiting for the user's OK");
-    config("ATLAS_COMPOUND_PUBLIC_OK=agent");
-    out = run(["save", "--resume", draft, "--public-ok", code]);
-    const filed = ghState().issues.at(-1) as Record<string, string>;
-    config();
-    expect([out.code, parseEntry(draft)[0].status, calls("issue create").length, filed.title, filed.body]).toEqual([0, "pending", 1, "Handed over", sentBody(body, meta.id)]);
+  describe("handed to the agent", () => {
+    afterEach(restore);
+
+    test("in the config file: a blocked text still stops, the rest waits for the agent's review of exactly that text, and its code sends nothing once the reviewer changes", () => {
+      const handed = join(tmp, "handed.md");
+      const save = (title: string) => run(["save", "--plugin", "alpha", "--title", title, "--body-file", handed, "--entry-file", privateMd]);
+      config("ATLAS_COMPOUND_PUBLIC_OK=agent");
+      ghState({ reset: true, visibility: "PUBLIC" });
+      writeFileSync(handed, `## What happened\n\nThe list in ${homePath}/list.md lost its nested items.\n`);
+      let out = save("Handed over, blocked");
+      expect([out.code, out.stdout.includes("home-path"), out.stdout.includes(homePath), mds(join(feedbackDir, "box-a7")).some((p) => parseEntry(p)[0].title === "Handed over, blocked"), calls("issue create")])
+        .toEqual([1, true, false, false, []]);
+      writeFileSync(handed, "## What happened\n\nSorting drops the nested items.\n");
+      out = save("Handed over");
+      const draft = entryOf("Handed over");
+      const [meta, , body] = parseEntry(draft);
+      const code = codeOf(out) as string;
+      expect([out.code, out.stdout.includes("NOT SAVED: waiting for your review"), out.stdout.includes("The selected Atlas config hands this OK to you"),
+        out.stdout.includes("  Sorting drops the nested items."), code]).toEqual([3, true, true, true, approval("save", "agent", slug, "Handed over", sentBody(body, meta.id))]);
+      expect(run(["check"]).stdout).toContain("feedback posts after the agent's own review of the text");
+      expect([run(["save", "--resume", draft, "--public-ok", "0000beef"]).code, calls("issue create")]).toEqual([3, []]);
+      ghState({ fail: ["repo view"] }); // a visibility that could not be read goes to the user, and the agent's code no longer fits
+      out = run(["save", "--resume", draft, "--public-ok", code]);
+      expect([out.code, out.stdout.includes("NOT SAVED: waiting for the user's OK"), calls("issue create")]).toEqual([3, true, []]);
+      ghState({ fail: [] });
+      config(); // switched off; a directly exported key is ignored
+      out = run(["save", "--resume", draft, "--public-ok", code], { env: { ATLAS_COMPOUND_PUBLIC_OK: "agent" } });
+      expect([out.code, out.stdout.includes("NOT SAVED: waiting for the user's OK"), calls("issue create")]).toEqual([3, true, []]);
+      config("ATLAS_COMPOUND_PUBLIC_OK=agent");
+      out = run(["save", "--resume", draft, "--public-ok", code]);
+      const filed = ghState().issues.at(-1) as Record<string, string>;
+      expect([out.code, parseEntry(draft)[0].status, calls("issue create").length, filed.title, filed.body]).toEqual([0, "pending", 1, "Handed over", sentBody(body, meta.id)]);
+    });
   });
 
   test("gh missing or logged out, or a wrong command line: NOT SAVED", () => {
@@ -681,12 +687,15 @@ describe("edit-issue", () => {
     expect(run(["edit-issue", "--entry", firstEntry, "--issue", "1"]).code).toBe(2);
   });
 
-  test("a recovery edit waits for the user even when the config hands the OK to new text to the agent", () => {
-    ghState({ reset: true, visibility: "PUBLIC" });
-    config("ATLAS_COMPOUND_PUBLIC_OK=agent");
-    const out = run(["edit-issue", "--entry", firstEntry, "--issue", "1", "--title", "tidy: keep nested items in order"]);
-    config();
-    expect([out.code, out.stdout.includes("NOT EDITED: waiting for the user's OK"), calls("issue edit")]).toEqual([3, true, []]);
+  describe("handed to the agent", () => {
+    afterEach(restore);
+
+    test("a recovery edit still waits for the user", () => {
+      ghState({ reset: true, visibility: "PUBLIC" });
+      config("ATLAS_COMPOUND_PUBLIC_OK=agent");
+      const out = run(["edit-issue", "--entry", firstEntry, "--issue", "1", "--title", "tidy: keep nested items in order"]);
+      expect([out.code, out.stdout.includes("NOT EDITED: waiting for the user's OK"), calls("issue edit")]).toEqual([3, true, []]);
+    });
   });
 });
 
@@ -843,25 +852,32 @@ describe("push", () => {
     rmSync(pushes);
   });
 
-  test("handed to the agent in the config file: a blocked commit still stops, and the rest waits for the agent's review of exactly these commits", () => {
-    ghState({ reset: true, visibility: "PUBLIC" });
-    config(`ATLAS_COMPOUND_SCRUB=${words}`, "ATLAS_COMPOUND_PUBLIC_OK=agent");
-    const pushed = git(wt, "status", "-s");
-    commitFile("notes.md", "plain\nzeppelin\n");
-    let out = push();
-    expect([out.code, out.stdout.includes("word"), out.stdout.toLowerCase().includes("zeppelin"), out.stdout.includes("waiting"), sent()]).toEqual([1, true, false, false, []]);
-    git(wt, "reset", "-q", "--hard", pushed);
-    writeFileSync(skill, "Sort the list, keep nested items under their parent, and keep equal items in order.\n");
-    const next = git(wt, "commit", "-q", "-am", "tidy: say it in one sentence");
-    out = push();
-    const code = codeOf(out) as string;
-    expect([out.code, out.stdout.includes("NOT PUSHED: waiting for your review"), out.stdout.includes("reference/privacy.md"),
-      out.stdout.includes("    +Sort the list, keep nested items under their parent, and keep equal items in order."), sent()]).toEqual([3, true, true, true, []]);
-    expect([push(["--public-ok", "0000beef"]).code, sent()]).toEqual([3, []]);
-    out = push(["--public-ok", code]);
-    config();
-    expect([out.code, refs(slug)]).toEqual([0, [`refs/heads/${branch} ${next}`, `refs/heads/main ${baseSha}`]]);
-    rmSync(pushes);
+  describe("handed to the agent", () => {
+    afterEach(restore);
+
+    test("in the config file: a blocked commit still stops, the rest waits for the agent's review of exactly these commits, and its code sends nothing once switched off", () => {
+      ghState({ reset: true, visibility: "PUBLIC" });
+      config(`ATLAS_COMPOUND_SCRUB=${words}`, "ATLAS_COMPOUND_PUBLIC_OK=agent");
+      const pushed = git(wt, "status", "-s");
+      commitFile("notes.md", "plain\nzeppelin\n");
+      let out = push();
+      expect([out.code, out.stdout.includes("word"), out.stdout.toLowerCase().includes("zeppelin"), out.stdout.includes("waiting"), sent()]).toEqual([1, true, false, false, []]);
+      git(wt, "reset", "-q", "--hard", pushed);
+      writeFileSync(skill, "Sort the list, keep nested items under their parent, and keep equal items in order.\n");
+      const next = git(wt, "commit", "-q", "-am", "tidy: say it in one sentence");
+      out = push();
+      const code = codeOf(out) as string;
+      expect([out.code, out.stdout.includes("NOT PUSHED: waiting for your review"), out.stdout.includes("reference/privacy.md"),
+        out.stdout.includes("    +Sort the list, keep nested items under their parent, and keep equal items in order."), sent()]).toEqual([3, true, true, true, []]);
+      expect([push(["--public-ok", "0000beef"]).code, sent()]).toEqual([3, []]);
+      config(`ATLAS_COMPOUND_SCRUB=${words}`);
+      out = push(["--public-ok", code]);
+      expect([out.code, out.stdout.includes("NOT PUSHED: waiting for the user's OK"), sent()]).toEqual([3, true, []]);
+      config(`ATLAS_COMPOUND_SCRUB=${words}`, "ATLAS_COMPOUND_PUBLIC_OK=agent");
+      out = push(["--public-ok", code]);
+      expect([out.code, refs(slug)]).toEqual([0, [`refs/heads/${branch} ${next}`, `refs/heads/main ${baseSha}`]]);
+      rmSync(pushes);
+    });
   });
 });
 
@@ -876,7 +892,7 @@ describe("pr", () => {
     writeFileSync(body, "Sorting keeps nested items under their parent.\n\nCloses #1\n");
     ghState({ reset: true });
     let out = openPr(["--entry", firstEntry, "--body-file", body, "--preview"]);
-    expect([out.code, out.stdout.includes("preview: nothing was opened"), out.stdout.includes("Closes #1"), Boolean(codeOf(out)), opened()]).toEqual([0, true, true, true, []]);
+    expect([out.code, out.stdout.includes("preview: nothing was opened"), out.stdout.includes("Closes #1"), out.stdout.includes("is private: pr again without --preview opens it"), codeOf(out), opened()]).toEqual([0, true, true, true, null, []]);
     out = openPr(["--entry", firstEntry, "--body-file", body]);
     const at = (flag: string) => opened()[0][opened()[0].indexOf(flag) + 1];
     expect([out.code, out.stdout.includes(`opened: https://github.com/${slug}/pull/`), at("--base"), at("--head"), at("--body-file") !== body, ghState().prs[0].body])
@@ -897,21 +913,24 @@ describe("pr", () => {
     expect([out.code, out.stdout.includes("word"), out.stdout.includes("zeppelin"), openPr(["--body-file", body]).code, calls()]).toEqual([1, true, false, 2, []]);
   });
 
-  test("handed to the agent in the config file: a blocked text still stops, and --preview and pr name the agent's review", () => {
-    ghState({ reset: true, visibility: "PUBLIC" });
-    config("ATLAS_COMPOUND_PUBLIC_OK=agent");
-    const args = (file: string, ...more: string[]) => ["--repo", market, "--issue", "1", "--body-file", file, ...more];
-    writeFileSync(join(tmp, "pr-bad.md"), `Closes #1\n\nSeen in ${homePath}/list.md\n`);
-    let out = openPr(args(join(tmp, "pr-bad.md")));
-    expect([out.code, out.stdout.includes("home-path"), out.stdout.includes(homePath), out.stdout.includes("waiting"), opened()]).toEqual([1, true, false, false, []]);
-    out = openPr(args(body, "--preview"));
-    const code = codeOf(out) as string;
-    expect([out.code, out.stdout.includes(`after your review of the lines above, pr again with --public-ok ${code}`), opened()]).toEqual([0, true, []]);
-    out = openPr(args(body));
-    expect([out.code, out.stdout.includes("NOT OPENED: waiting for your review"), codeOf(out), opened()]).toEqual([3, true, code, []]);
-    out = openPr(args(body, "--public-ok", code));
-    config();
-    expect([out.code, ghState().prs.at(-1)?.body]).toEqual([0, readFileSync(body, "utf8")]);
+  describe("handed to the agent", () => {
+    afterEach(restore);
+
+    test("in the config file: a blocked text still stops, and --preview and pr name the agent's review", () => {
+      ghState({ reset: true, visibility: "PUBLIC" });
+      config("ATLAS_COMPOUND_PUBLIC_OK=agent");
+      const args = (file: string, ...more: string[]) => ["--repo", market, "--issue", "1", "--body-file", file, ...more];
+      writeFileSync(join(tmp, "pr-bad.md"), `Closes #1\n\nSeen in ${homePath}/list.md\n`);
+      let out = openPr(args(join(tmp, "pr-bad.md")));
+      expect([out.code, out.stdout.includes("home-path"), out.stdout.includes(homePath), out.stdout.includes("waiting"), opened()]).toEqual([1, true, false, false, []]);
+      out = openPr(args(body, "--preview"));
+      const code = codeOf(out) as string;
+      expect([out.code, out.stdout.includes(`after your review of the lines above, pr again with --public-ok ${code}`), opened()]).toEqual([0, true, []]);
+      out = openPr(args(body));
+      expect([out.code, out.stdout.includes("NOT OPENED: waiting for your review"), codeOf(out), opened()]).toEqual([3, true, code, []]);
+      out = openPr(args(body, "--public-ok", code));
+      expect([out.code, ghState().prs.at(-1)?.body]).toEqual([0, readFileSync(body, "utf8")]);
+    });
   });
 
   test("in a public repository: waits, and the code of exactly what was shown opens it", () => {

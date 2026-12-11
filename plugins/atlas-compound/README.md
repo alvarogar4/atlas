@@ -59,7 +59,7 @@ The Atlas config file, `~/.config/atlas/.env` (or an absolute `ATLAS_CONFIG`), o
 | `ATLAS_COMPOUND_DATA` | The log and other data of no single plugin. Default: `~/.local/state/atlas/compound` |
 | `ATLAS_COMPOUND_CASES` | Optional. Private eval cases |
 | `ATLAS_COMPOUND_SCRUB` | Optional. Words that must never reach an issue or pull request |
-| `ATLAS_COMPOUND_PUBLIC_OK` | Optional. `agent` hands the OK to issues, commits and pull requests for a repository that is not private to the agent's own review. Default: you approve each |
+| `ATLAS_COMPOUND_PUBLIC_OK` | Optional. `agent` hands the OK to issues, commits and pull requests for a repository that is not private to the agent's own review. Only the config file turns it on. Default: you approve each |
 
 Feedback routes by the catalog alone: never by the current folder or an installed copy. A linked worktree counts as its main checkout.
 
