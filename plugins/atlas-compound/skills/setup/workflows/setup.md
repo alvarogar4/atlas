@@ -74,6 +74,8 @@ Offer each once:
 
 The user fills it in. Add words only when dictated, and never print the list.
 
+- `ATLAS_COMPOUND_PUBLIC_OK`: who approves an issue, a pushed branch or a pull request for a repository that is not private before it leaves. By default the user sees the exact text and approves each one. `agent` hands that OK to the agent: it reviews the same text against the feedback skill's privacy rules, after the tool's own check, and still brings the user anything it is unsure of. Set it only on the user's explicit choice: `{CONFIG} set ATLAS_COMPOUND_PUBLIC_OK agent`, and `{CONFIG} unset ATLAS_COMPOUND_PUBLIC_OK` to go back.
+
 ### 9. Sum up
 
 Run `{CONFIG} show` and say what changed, what stayed and what is missing. Then the next commands: `/atlas-compound:feedback <observation>` and `/atlas-compound:status`.

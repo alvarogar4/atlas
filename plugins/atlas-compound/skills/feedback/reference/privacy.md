@@ -44,6 +44,15 @@ Describe what any user of the plugin would see, in the first person, without the
 
 When the generic sentence needs the private detail, name the kind of detail: "the entry on the reporter's machine has the file that shows it".
 
+## The OK before it leaves
+
+For a repository that is not private, `save`, `push` and `pr` print exactly what they would send, with a code, and send it only when run again with `--public-ok <code>`. Any change to the text gets a new code.
+
+- `waiting for the user's OK`, the default: show the user the printed lines as they are. Pass the code only after their OK to that text.
+- `waiting for your review`: the user set `ATLAS_COMPOUND_PUBLIC_OK=agent` in the Atlas config and handed this OK to you. Read every printed line, every commit's added lines included, against each row of the table above. Pass the code only when every row passes. When a row fails, rewrite the text and run the command again. When you are unsure about a line, it goes to the user as in the default: show it and wait for their OK.
+
+A repository whose visibility the tool could not read, and every `edit-issue`, still wait for the user.
+
 ## Pull requests, commits and branches
 
 The same two checks apply to everything `improve` sends: `feedback.ts push` checks every commit (message, author and committer, file names, added lines) and the branch name, and `pr` the title, the body (one `Closes #<n>` line per issue) and both branch names. The entry's private context is for understanding the problem: it never becomes text in the change, an example, a test fixture or a comment.

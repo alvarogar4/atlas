@@ -109,6 +109,7 @@ Repeat `--entry` for every entry the pull request fixes (also on `scrub`). For a
 - Items under `blocked`: rewrite the commits (every commit is sent: amend, or a new branch with the clean change) or the title and body, and run it again. No flag lets an item through: for a false alarm the change needs, show the user the line and ask how to word it. **Stop and wait.**
 - `NOT PUSHED: waiting for the user's OK` (the repository is not private, or its visibility is unknown): also run the same `pr` with `--preview`, which opens nothing, and show the user everything both printed, exactly as printed. **Stop and wait.** After their OK to all of it, run what each names with its own code. Any change gets a new code: show it again.
 - `NOT OPENED: waiting for the user's OK` alone: the commits are pushed. Show the title and the body. **Stop and wait.** Then run `pr` with the code it printed.
+- `NOT PUSHED: waiting for your review`, then `NOT OPENED: waiting for your review`: the user has handed these OKs to you. Review everything each printed as `../feedback/reference/privacy.md` says, then run it with its own code: `push` first, then `pr`. A row that fails is a rewrite, as for `blocked`. When you are unsure, run the same `pr` with `--preview` and go on as for the user's OK.
 - `NOT OPENED:` saying the pull request may exist: look for it by its branch (`gh pr list --head <branch> --state all`). One there: step 8 with its link. None: run `pr` again.
 - Any other `NOT PUSHED:` or `NOT OPENED:`: nothing was sent. Report the reason and keep the worktree.
 

@@ -498,6 +498,7 @@ export function show(): Json {
     machine_from: set ? "ATLAS_MACHINE" : tag ? MACHINE_ID : `${MACHINE_ID} (made on the first write)`,
     log: readKey("ATLAS_COMPOUND_LOG", false) === "1", data, data_from: dataFrom,
     cases: readKey("ATLAS_COMPOUND_CASES", false) ?? null, scrub: readKey("ATLAS_COMPOUND_SCRUB", false) ?? null,
+    public_ok: readKey("ATLAS_COMPOUND_PUBLIC_OK", false) === "agent" ? "agent" : "user",
     repos: repos(false).map((repo) => ({
       path: repo, github: githubRepo(repo) ?? null, catalog: catalogState(repo),
       plugins: Object.fromEntries([...catalog(repo)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),

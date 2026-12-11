@@ -43,7 +43,7 @@ Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin inst
 
 ## What leaves your computer
 
-Only what you ask for, to the plugin's GitHub repository: the issue `feedback` files, the branch `improve` pushes (with your git name and email, and the repository's own push hooks), and the pull request it opens. `setup`, `status`, `feedback` and `improve` also read from GitHub. Before anything goes out, a tool checks the exact text for credentials, home folders, email addresses and the words of your private list and blocks what it finds; for a repository that is not private, you see it and approve it first.
+Only what you ask for, to the plugin's GitHub repository: the issue `feedback` files, the branch `improve` pushes (with your git name and email, and the repository's own push hooks), and the pull request it opens. `setup`, `status`, `feedback` and `improve` also read from GitHub. Before anything goes out, a tool checks the exact text for credentials, home folders, email addresses and the words of your private list and blocks what it finds; for a repository that is not private, you see it and approve it first, or, with `ATLAS_COMPOUND_PUBLIC_OK=agent`, the agent reviews it against the privacy rules and approves it for you, and still brings you anything it is unsure of.
 
 Nothing else: no telemetry, no upload. The log and eval results stay on disk, and `claude plugin eval` runs with `--no-publish`. An eval starts the agents you name, which talk to their own services; `--judge` sends cases marked `private: false` to the judge models' providers. `analytics` pulls another machine's files with `rsync` over your `ssh` when you ask.
 
@@ -59,6 +59,7 @@ The Atlas config file, `~/.config/atlas/.env` (or an absolute `ATLAS_CONFIG`), o
 | `ATLAS_COMPOUND_DATA` | The log and other data of no single plugin. Default: `~/.local/state/atlas/compound` |
 | `ATLAS_COMPOUND_CASES` | Optional. Private eval cases |
 | `ATLAS_COMPOUND_SCRUB` | Optional. Words that must never reach an issue or pull request |
+| `ATLAS_COMPOUND_PUBLIC_OK` | Optional. `agent` hands the OK to issues, commits and pull requests for a repository that is not private to the agent's own review. Default: you approve each |
 
 Feedback routes by the catalog alone: never by the current folder or an installed copy. A linked worktree counts as its main checkout.
 

@@ -14,7 +14,9 @@
 //
 // Every command that sends something (save, push, pr, edit-issue) runs the scrub on exactly what it
 // sends, waits for the user's OK (exit 3 and a code for --public-ok) when the repository is not private
-// (edit-issue always), and ends in a line that starts NOT SAVED, NOT PUSHED, NOT OPENED or NOT EDITED
+// (edit-issue always), or for the agent's own review of that text when the config file hands that OK to
+// the agent (ATLAS_COMPOUND_PUBLIC_OK=agent, save, push and pr to a repository of known visibility),
+// and ends in a line that starts NOT SAVED, NOT PUSHED, NOT OPENED or NOT EDITED
 // when nothing went out. Exit codes: 0 done, 1 failed or blocked, 2 could not run, 3 waiting for the OK.
 // save writes the private entry first (<checkout>/.compound/.local/<plugin>/feedback/<machine>/), then
 // the issue. push sends one commit to one branch of origin: no force, no tag, no submodule. list and
@@ -157,6 +159,13 @@ function repoInfo(slug: string): [string, string | null] {
 
 const visibility = (slug: string) => repoInfo(slug)[0];
 const waiting = (seen: string) => (seen.startsWith("unknown") ? `its visibility could not be read (${seen.slice(9)})` : `it is ${seen}`);
+
+// Who gives the OK to text for a repository that is not private: the user, or the agent when the user
+// set ATLAS_COMPOUND_PUBLIC_OK=agent in the config file (an exported variable does not count) and the
+// repository's visibility is known.
+export const PUBLIC_OK = "ATLAS_COMPOUND_PUBLIC_OK";
+type Reviewer = "user" | "agent";
+const reviewer = (seen: string): Reviewer => (!seen.startsWith("unknown") && readKey(PUBLIC_OK, false) === "agent" ? "agent" : "user");
 
 // The ids of every marker in an issue's body.
 export function issueIds(body: unknown): string[] {
@@ -695,15 +704,22 @@ function refuse(blocked: Hit[], what: string, extra = ""): void {
   throw new Stop(`${what} ${blocked.length} thing(s) that must not leave this computer (listed above). Nothing was sent: rewrite them, then run the command again.${extra}`, 1);
 }
 
-// The user's OK to exactly what was shown: exit 3 with its code until --public-ok gives that code.
-function gate(given: string | undefined, code: string, why: string, again: string): void {
+// The OK to exactly what was shown, the user's or, handed over, the agent's review: exit 3 with its code
+// until --public-ok gives that code.
+function gate(given: string | undefined, code: string, why: string, again: string, by: Reviewer = "user"): void {
   if (given === code) return;
   const stale = given ? " The code given is not the code of this text." : "";
+  if (by === "agent") {
+    throw new Stop(`waiting for your review. ${why}${stale} The user has handed this OK to you (${PUBLIC_OK}=agent in the config). `
+      + "Read every line above, exactly as printed, against each row of the feedback skill's reference/privacy.md. "
+      + `When every row passes and you are sure: ${again} --public-ok ${code}. When a row fails, rewrite the text and run this again. `
+      + "When you are unsure, show the user the lines above and wait for their OK.", 3);
+  }
   throw new Stop(`waiting for the user's OK. ${why}${stale} Show the user the lines above, exactly as they are printed. `
     + `After the user's OK to exactly that: ${again} --public-ok ${code}`, 3);
 }
 
-// The code that stands for one OK of the user: a short hash of exactly what was shown.
+// The code that stands for one OK to exactly what was shown: a short hash of it.
 export const approval = (...shown: string[]) => createHash("sha256").update(shown.join("\0"), "utf8").digest("hex").slice(0, 8);
 
 // --- save ----------------------------------------------------------------------------------
@@ -827,7 +843,7 @@ function create(a: Args, meta: Meta, title: string, body: string, privateText: s
   const code = approval(slug.toLowerCase(), title, sent);
   if (seen !== "private") {
     if (a.publicOk !== code) say(`repository: ${slug}\ntitle: ${title}\nbody:\n${indent(sent)}`);
-    gate(a.publicOk, code, `The issue would go to ${slug} and ${waiting(seen)}, so people other than the user may read it. ${kept}`, again);
+    gate(a.publicOk, code, `The issue would go to ${slug} and ${waiting(seen)}, so people other than the user may read it. ${kept}`, again, reviewer(seen));
   }
   const lookup = `${kept} To link or create it: ${again} (it looks for the id ${meta.id} first)`;
   const out = send((error) => `the issue could not be created in ${slug} (${error.message}). ${lookup}`, "issue", "create", "-R", slug, "--title", title, sent);
@@ -1056,7 +1072,7 @@ function cmdPush(a: Args): number {
   if (seen !== "private") {
     say(`each commit's full message and every line it adds:\n${shown.join("\n")}`); // every word that leaves
     gate(a.publicOk, approval(slug.toLowerCase(), branch, issues.map((n) => `#${n}`).join(" "), head, ...commits.map((c) => c.sha)),
-      `The branch would go to ${slug} and ${waiting(seen)}, so people other than the user may read it.`, "push again with");
+      `The branch would go to ${slug} and ${waiting(seen)}, so people other than the user may read it.`, "push again with", reviewer(seen));
   }
 
   // 3. That commit, to that branch of origin: no force, no tag, no submodule.
@@ -1088,11 +1104,13 @@ function cmdPr(a: Args): number {
   if (head === main) throw new Stop(`\`${head}\` is the default branch of ${slug}: a pull request comes from a branch of its own`, 2);
   say(`repository: ${slug} (${seen})\npull request: ${head} into ${base}, closing ${issues.map((n) => `#${n}`).join(", ")}\ntitle: ${title}\nbody:\n${indent(body)}`);
   const code = approval(slug.toLowerCase(), base, head, title, body);
+  const by = seen === "private" ? "user" : reviewer(seen);
   if (a.preview) {
-    say(`preview: nothing was opened. The code of exactly this text is ${code}: after the user's OK to the lines above, pr again with --public-ok ${code}`);
+    say(`preview: nothing was opened. The code of exactly this text is ${code}: after ${by === "agent" ? "your review of" : "the user's OK to"} `
+      + `the lines above, pr again with --public-ok ${code}`);
     return 0;
   }
-  if (seen !== "private") gate(a.publicOk, code, `The pull request would open in ${slug} and ${waiting(seen)}, so people other than the user may read it.`, "pr again with");
+  if (seen !== "private") gate(a.publicOk, code, `The pull request would open in ${slug} and ${waiting(seen)}, so people other than the user may read it.`, "pr again with", by);
   const look = `gh pr list -R ${slug} --head ${head}`;
   const out = send((error) => `the pull request could not be opened in ${slug} (${error.message}): it may exist all the same. Look with ${look} before running pr again`,
     "pr", "create", "-R", slug, "--base", base, "--head", head, "--title", title, body);
@@ -1285,7 +1303,8 @@ function describe(folder: string, prepare: boolean): [string[], boolean] {
   lines.push(`  plugins: ${names.length ? names.join(", ") : "none listed (feedback for it goes to the repository itself)"}`);
   const slug = githubRepo(root), seen = slug ? visibility(slug) : "";
   lines.push(!slug ? "  GitHub: no remote named origin on GitHub, so feedback cannot open issues here"
-    : `  GitHub: ${slug}, ${seen} (${seen === "private" ? "feedback posts without waiting" : "feedback shows the text and waits for your OK before it posts"})`);
+    : `  GitHub: ${slug}, ${seen} (${seen === "private" ? "feedback posts without waiting" : reviewer(seen) === "agent"
+      ? `feedback posts after the agent's own review of the text, as ${PUBLIC_OK}=agent asks` : "feedback shows the text and waits for your OK before it posts"})`);
   if (git(root, "rev-parse", "--show-toplevel") === undefined) {
     lines.push("  NOT A CHECKOUT: git sees no repository here, so feedback can neither be saved nor checked for it");
     return [lines, false];
