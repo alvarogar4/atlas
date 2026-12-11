@@ -102,7 +102,7 @@ No link to a competitor domain or its subdomains, not even with `nofollow`: that
 | A fact from their pricing page, docs or report | The fact, cited in Sources as plain text with the address unlinked: `Competitor pricing (competitor.com/pricing)` |
 | An example site on their platform | Its name, unlinked |
 
-The domains come from each competitor profile's `domains` field in `{PROJECT_PATH}/competitors/` (`atlas-core:second-brain` → `entities/competitor.md`). On a site built from code, a build check that fails on any link to those domains catches old posts and translations a review misses. A project that allows some of these links says so in its `context.md`.
+The domains come from each competitor profile's `domains` field in `{PROJECT_PATH}/competitors/` (`atlas-core:second-brain` → `entities/competitor.md`). On a site built from code, a build check that fails on any link to those domains catches old posts and translations a review misses. A project that allows some of these links says so in its `context.md`; a request in the conversation does not: keep the name unlinked, say why, and point to `context.md`.
 
 ## Image requirements
 

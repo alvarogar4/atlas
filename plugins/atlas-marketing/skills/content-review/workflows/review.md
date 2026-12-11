@@ -22,7 +22,7 @@ Then run **Project** and the rest of SKILL.md → Setup.
    - A file the user named or attached is `{DRAFT_PATH}`; look for no other draft. Its `{CONTENT_FOLDER}` is the folder that holds it when it is a `3_draft-{channel}.md`; otherwise the folder of a `0_context.md` or `1_research.md` its frontmatter `related` lists (wikilinks start at the brain root, or the current folder without a brain); otherwise, with a project, the content folder whose `2_plan.md` records it under `drafts:` (`grep -rlF --include=2_plan.md -e "{DRAFT_PATH}" "{CONTENT_DIR}"`). Take the channel from that record, the draft's `channel` field or the request. No folder found: **Standalone draft** below.
    - Otherwise resolve `{CONTENT_DIR}`, `{CONTENT_FOLDER}` and `{DRAFT_PATH}` by `../content/SKILL.md` → Content folder discovery.
 
-   No file at `{DRAFT_PATH}`: "I don't see a draft for this channel yet. Want to write it?" `{REVIEW_PATH}` is `{CONTENT_FOLDER}/4_review-{channel}.md` whenever the draft has a content folder, and `{name}-review.md` next to a standalone draft (`{name}` without the extension).
+   No file at `{DRAFT_PATH}`: "I don't see a draft for this channel yet. Want to write it?", and stop without saving anything. `{REVIEW_PATH}` is `{CONTENT_FOLDER}/4_review-{channel}.md` whenever the draft has a content folder, and `{name}-review.md` next to a standalone draft (`{name}` without the extension).
 
 3. **Read** `0_context.md`, the draft and `1_research.md`. The draft must respect the context's angle, constraints and framing.
 
@@ -79,8 +79,8 @@ Then run **Project** and the rest of SKILL.md → Setup.
 
 9. **Report, then stop.** Start the reply with the status line:
 
-   - `Review: BLOCKED`: the fixes made, then each blocker left as `[Line X]: {issue} → Fix: {recommendation}`, and "Edit the draft, then run the review again."
-   - `Review: NEEDS REVISION`: each warning left as `[Line X]: {issue}`, and the options: fix and review again, or override and proceed.
+   - `Review: BLOCKED`: each fix made, one line each, then each blocker left as `[Line X]: {issue} → Fix: {recommendation}`, and "Edit the draft, then run the review again."
+   - `Review: NEEDS REVISION`: each fix made, then each warning left as `[Line X]: {issue}`, and the options: fix and review again, or override and proceed.
    - `Review: PASS`: the optional suggestions, "Copy the content from `{DRAFT_PATH}` to your publishing platform", the image (the file in `resources/`, "pending ({path})" or "none needed"), and the offer to record its results after publishing.
 
    When the channel needs an image and `resources/` holds only a prompt or a brief, the image is pending, never "fixed": it is the step left before publishing. Offer to make it with `atlas-media` if it is installed, otherwise to write an image brief (`../content/reference/writing.md` → Visual assets).

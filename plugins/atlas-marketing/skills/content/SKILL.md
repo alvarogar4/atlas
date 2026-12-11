@@ -1,6 +1,6 @@
 ---
 name: content
-description: Runs the content pipeline for one piece (context, research, plan, write, results) for blog, LinkedIn, X/Twitter, email, Hacker News and other social channels, and reports the pipeline status. Use for "write a post about X", "research or plan content for X", "edit the draft", "record the results of the post", "continue the X piece", "where did we leave the X piece", "what is in the content pipeline". Not for the pre-publish check (the content-review skill).
+description: Runs the content pipeline for one piece (context, research, plan, write, results) for blog, LinkedIn, X/Twitter, email, Hacker News and other social channels, and reports the pipeline status. Use for "write a post about X", "research or plan content for X", "record the results of the post", "continue the X piece", "what is in the content pipeline". Not for the pre-publish check (the content-review skill).
 ---
 
 # Content
