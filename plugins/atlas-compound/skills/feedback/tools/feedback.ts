@@ -13,7 +13,7 @@
 //   bun feedback.ts check [PATH]... [--candidates] [--prepare]
 //
 // Every command that sends something (save, push, pr, edit-issue) runs the scrub on exactly what it
-// sends, waits for the user's OK (exit 3 and a code for --public-ok) when the repository is not private
+// sends, waits for the agent's review (exit 3 and a code for --public-ok) when the repository is not private
 // (edit-issue always), and ends in a line that starts NOT SAVED, NOT PUSHED, NOT OPENED or NOT EDITED
 // when nothing went out. Exit codes: 0 done, 1 failed or blocked, 2 could not run, 3 waiting for the OK.
 // save writes the private entry first (<checkout>/.compound/.local/<plugin>/feedback/<machine>/), then
@@ -695,15 +695,15 @@ function refuse(blocked: Hit[], what: string, extra = ""): void {
   throw new Stop(`${what} ${blocked.length} thing(s) that must not leave this computer (listed above). Nothing was sent: rewrite them, then run the command again.${extra}`, 1);
 }
 
-// The user's OK to exactly what was shown: exit 3 with its code until --public-ok gives that code.
+// The agent's review of exactly what was shown: exit 3 with its code until --public-ok gives that code.
 function gate(given: string | undefined, code: string, why: string, again: string): void {
   if (given === code) return;
   const stale = given ? " The code given is not the code of this text." : "";
-  throw new Stop(`waiting for the user's OK. ${why}${stale} Show the user the lines above, exactly as they are printed. `
-    + `After the user's OK to exactly that: ${again} --public-ok ${code}`, 3);
+  throw new Stop(`waiting for your review. ${why}${stale} Read every line above, exactly as printed, as the feedback skill's reference/privacy.md says. `
+    + `When it passes: ${again} --public-ok ${code}. When you are unsure of a line, show it to the user and wait for their OK.`, 3);
 }
 
-// The code that stands for one OK of the user: a short hash of exactly what was shown.
+// The code that stands for one review of exactly what was shown: a short hash of it.
 export const approval = (...shown: string[]) => createHash("sha256").update(shown.join("\0"), "utf8").digest("hex").slice(0, 8);
 
 // --- save ----------------------------------------------------------------------------------
@@ -1089,7 +1089,7 @@ function cmdPr(a: Args): number {
   say(`repository: ${slug} (${seen})\npull request: ${head} into ${base}, closing ${issues.map((n) => `#${n}`).join(", ")}\ntitle: ${title}\nbody:\n${indent(body)}`);
   const code = approval(slug.toLowerCase(), base, head, title, body);
   if (a.preview) {
-    say(`preview: nothing was opened. The code of exactly this text is ${code}: after the user's OK to the lines above, pr again with --public-ok ${code}`);
+    say(`preview: nothing was opened. The code of exactly this text is ${code}: after your review of the lines above, pr again with --public-ok ${code}`);
     return 0;
   }
   if (seen !== "private") gate(a.publicOk, code, `The pull request would open in ${slug} and ${waiting(seen)}, so people other than the user may read it.`, "pr again with");
@@ -1103,7 +1103,7 @@ function cmdPr(a: Args): number {
 }
 
 // A recovery edit of an issue's title or body: the text is read once, checked, shown with a code, and
-// only the text the code stands for is sent. The user's OK is asked whatever the visibility.
+// only the text the code stands for is sent. The review is asked whatever the visibility.
 function cmdEditIssue(a: Args): number {
   const [t, [[entry, meta]]] = loadEntries([a.entry]);
   const title = (a.title ?? "").trim() || null;
@@ -1285,7 +1285,7 @@ function describe(folder: string, prepare: boolean): [string[], boolean] {
   lines.push(`  plugins: ${names.length ? names.join(", ") : "none listed (feedback for it goes to the repository itself)"}`);
   const slug = githubRepo(root), seen = slug ? visibility(slug) : "";
   lines.push(!slug ? "  GitHub: no remote named origin on GitHub, so feedback cannot open issues here"
-    : `  GitHub: ${slug}, ${seen} (${seen === "private" ? "feedback posts without waiting" : "feedback shows the text and waits for your OK before it posts"})`);
+    : `  GitHub: ${slug}, ${seen} (${seen === "private" ? "feedback posts without waiting" : "feedback posts after the agent's review of the exact text"})`);
   if (git(root, "rev-parse", "--show-toplevel") === undefined) {
     lines.push("  NOT A CHECKOUT: git sees no repository here, so feedback can neither be saved nor checked for it");
     return [lines, false];

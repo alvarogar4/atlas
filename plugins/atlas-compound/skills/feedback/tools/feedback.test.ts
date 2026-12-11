@@ -502,7 +502,7 @@ describe("save", () => {
       .toEqual([0, "Posted already", 1, false, "Edited on GitHub with [redacted] in it."]);
   });
 
-  test("a repository that is not private waits for the user's OK to exactly that text", () => {
+  test("a repository that is not private waits for the review of exactly that text", () => {
     writeFileSync(join(tmp, "reworded.md"), "## What happened\n\nA shorter text the user asked for.\n");
     for (const [seen, change] of [["public", { visibility: "PUBLIC" }], ["unknown", { fail: ["repo view"] }]] as const) {
       ghState({ reset: true, ...change });
@@ -510,8 +510,8 @@ describe("save", () => {
       const draft = entryOf(`Waits when ${seen}`);
       const [meta, , body] = parseEntry(draft);
       const first = codeOf(out) as string;
-      expect([out.code, out.stdout.includes("NOT SAVED: waiting"), out.stdout.includes(`  <!-- ${MARKER}: ${meta.id} -->`), first, parseEntry(draft)[0].status])
-        .toEqual([3, true, true, approval(slug, `Waits when ${seen}`, sentBody(body, meta.id)), "draft"]);
+      expect([out.code, out.stdout.includes("NOT SAVED: waiting for your review"), out.stdout.includes("reference/privacy.md"), out.stdout.includes(`  <!-- ${MARKER}: ${meta.id} -->`), first, parseEntry(draft)[0].status])
+        .toEqual([3, true, true, true, approval(slug, `Waits when ${seen}`, sentBody(body, meta.id)), "draft"]);
       expect([run(["save", "--resume", draft, "--public-ok", "0000beef"]).code, calls("issue create")]).toEqual([3, []]);
       out = run(["save", "--resume", draft, "--title", `Reworded when ${seen}`, "--body-file", join(tmp, "reworded.md"), "--public-ok", first]);
       const second = codeOf(out) as string;
@@ -789,7 +789,7 @@ describe("push", () => {
     git(wt, "reset", "-q", "--hard", tip);
   });
 
-  test("a repository that is not private waits for the user's OK to exactly these commits", () => {
+  test("a repository that is not private waits for the review of exactly these commits", () => {
     ghState({ reset: true, visibility: "PUBLIC" });
     let out = push();
     const first = codeOf(out) as string;
@@ -910,7 +910,7 @@ describe("check", () => {
     const bare = run(["check"], { cwd: lonely }).stdout;
     expect([bare.includes("candidates"), bare.includes(`- ${market}\n  plugins: alpha, beta`)]).toEqual([false, true]);
     const out = run(["check", "--candidates", side], { cwd: tmp });
-    for (const part of ["gh: installed and logged in to github.com", "machine: box-a7 (ATLAS_MACHINE)", `GitHub: ${slug}, public (feedback shows the text and waits`,
+    for (const part of ["gh: installed and logged in to github.com", "machine: box-a7 (ATLAS_MACHINE)", `GitHub: ${slug}, public (feedback posts after the agent's review`,
       `- ${lonely} (a local marketplace your Claude Code knows)`, `a linked worktree of ${market}`, "lonely-one: no .compound/ yet",
       `private data: ${market}/.compound/.local/ (in the checkout, kept out of git by its own .gitignore)`]) {
       expect({ part, found: out.stdout.includes(part) }).toEqual({ part, found: true });

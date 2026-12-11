@@ -43,7 +43,7 @@ Then run `/atlas-compound:setup`. In Antigravity, from a clone: `agy plugin inst
 
 ## What leaves your computer
 
-Only what you ask for, to the plugin's GitHub repository: the issue `feedback` files, the branch `improve` pushes (with your git name and email, and the repository's own push hooks), and the pull request it opens. `setup`, `status`, `feedback` and `improve` also read from GitHub. Before anything goes out, a tool checks the exact text for credentials, home folders, email addresses and the words of your private list and blocks what it finds; for a repository that is not private, you see it and approve it first.
+Only what you ask for: the issue `feedback` files, and the branch and pull request `improve` opens, in the plugin's GitHub repository. Commits carry your git name and email. Before anything goes out, a tool blocks credentials, home folders, email addresses and your private words; for a public repository, the agent also checks the text against the privacy rules and asks you when unsure.
 
 Nothing else: no telemetry, no upload. The log and eval results stay on disk, and `claude plugin eval` runs with `--no-publish`. An eval starts the agents you name, which talk to their own services; `--judge` sends cases marked `private: false` to the judge models' providers. `analytics` pulls another machine's files with `rsync` over your `ssh` when you ask.
 

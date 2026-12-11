@@ -47,3 +47,11 @@ When the generic sentence needs the private detail, name the kind of detail: "th
 ## Pull requests, commits and branches
 
 The same two checks apply to everything `improve` sends: `feedback.ts push` checks every commit (message, author and committer, file names, added lines) and the branch name, and `pr` the title, the body (one `Closes #<n>` line per issue) and both branch names. The entry's private context is for understanding the problem: it never becomes text in the change, an example, a test fixture or a comment.
+
+## Your review before it leaves
+
+For a repository that is not private, `save`, `push`, `pr` and `edit-issue` print exactly what they would send, with a code, and send nothing until they run again with `--public-ok <code>`. You give that OK yourself, after this review:
+
+- Read the text you wrote against every row of your check: the title, the body, each commit message, the added lines, the file names and the branch name.
+- The repository it goes to and the commits' author and committer lines are expected there, not private detail, as long as the identity is a public one such as GitHub's no-reply address.
+- A line that fails is a rewrite: run the command again, and review the new text and its new code. A line you are unsure of goes to the user: show it and wait for their OK.
