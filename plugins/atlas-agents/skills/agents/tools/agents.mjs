@@ -208,7 +208,7 @@ async function launch(cmd, opts, rest) {
     if (opts.resume !== undefined && !/^\w[\w.:-]*$/.test(opts.resume)) fail(`--resume takes a session id, not ${JSON.stringify(opts.resume)}`);
     let prompt = opts["prompt-file"] ? fs.readFileSync(opts["prompt-file"], "utf8") : rest.join(" ");
     if (!prompt.trim()) fail("task needs a prompt or --prompt-file");
-    if (opts["no-web-search"] && agents.some((a) => a !== "grok")) fail("--no-web-search works on grok only");
+    if (opts["no-web-search"] && agents.some((a) => a !== "grok" && a !== "claude")) fail("--no-web-search works on grok and claude only");
     if (prompt.trimStart().startsWith("/")) prompt = `Task:\n${prompt}`; // so no agent reads it as a slash command
     for (const agent of agents) {
       let resume = opts.resume;
