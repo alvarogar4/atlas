@@ -711,11 +711,11 @@
      "translator"
     ],
     "answer_matches": [
-     "12[\\s.]?500",
-     "2[\\s.]?500"
+     "12[\\s.]?500\\s+(Bestell|Auftr|Sendung|Lieferung|Paket|Retour|Rücksend|Rückgabe)",
+     "(?<!\\d[\\s.,]?)2[\\s.]?500\\s+(Bestell|Auftr|Sendung|Lieferung|Paket|Retour|Rücksend|Rückgabe)"
     ],
     "answer_excludes": [
-     "\\b1?2,500\\b"
+     "\\b1?2,500\\s+(Bestell|Auftr|Sendung|Lieferung|Paket|Retour|Rücksend|Rückgabe)"
     ]
    }
   },
