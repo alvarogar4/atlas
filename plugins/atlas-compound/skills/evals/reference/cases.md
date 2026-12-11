@@ -9,18 +9,13 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
   "suite": "berth-log",
   "scorer": "content",
   "as_of": "2030-03-14",
-  "note": "Fictional harbor desk. The skill under test writes one line per boat movement.",
-  "prompt_prefix": "",
   "prompt_suffix": " Work only in the current folder.",
   "cases": [
-    {
-      "id": "t01",
-      "kind": "trigger",
-      "split": "dev",
-      "prompt": "Log that the skiff Heron left berth 4 at 06:10, in the berth log format.",
-      "files": {"berths.md": "# Berths\n\n| Berth | Boat |\n| --- | --- |\n| 4 | Heron |\n"},
-      "expect": {"skill_loaded": ["berth-log"], "files_exist": ["log/*.md"], "answer_matches": ["berth 4"]}
-    }
+    {"id": "t01", "kind": "trigger", "prompt": "Log that the skiff Heron left berth 4 at 06:10.",
+     "files": {"berths.md": "| Berth | Boat |\n| --- | --- |\n| 4 | Heron |\n"},
+     "expect": {"skill_loaded": ["berth-log"], "files_exist": ["log/*.md"], "answer_matches": ["berth 4"]}},
+    {"id": "n01", "kind": "no-trigger", "prompt": "What is 17 times 3? Reply with the number only.",
+     "expect": {"skill_not_loaded": ["berth-log"], "answer_matches": ["\\b51\\b"], "files_absent": ["log/*"]}}
   ]
 }
 ```
@@ -31,14 +26,14 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `scorer` | Required: `retrieval` or `content` |
 | `as_of` | The date you last checked the gold answers, `YYYY-MM-DD`. A case can carry its own |
 | `note` | Free text for maintainers |
-| `prompt_prefix`, `prompt_suffix` | Text put before and after every prompt: where the notes are (`" My notes are in {workspace}."`) or how the plugin is addressed |
+| `prompt_prefix`, `prompt_suffix` | Text before and after every prompt, such as `" My notes are in {workspace}."` |
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
 | `config_inherit` | Keys copied from your own config, only when it agrees with every `config` value |
 | `dependencies` | Other plugins the cases need, by name, such as `["tide-kit"]`. Every version gets the same copy of each (`reference/harness.md`) |
 | `cases` | The list of cases |
 
-`{workspace}` becomes the `--workspace` folder, and a suite that uses it needs one. The workspace is reference data that every version and trial reads, and the agents can write there: a case that makes the agent write does so in its own working folder (give it `files`) and is graded there.
+`{workspace}` becomes the `--workspace` folder, and a suite that uses it needs one. Every version and trial reads the workspace and can write there, so a case that makes the agent write does it in its own working folder (give it `files`) and is graded there.
 
 | Case key | Meaning |
 | --- | --- |
@@ -57,7 +52,7 @@ Patterns are JavaScript regular expressions, case ignored. Escape a backslash tw
 
 ## The `content` scorer
 
-For what a skill, a command or other plugin content makes the agent do. A trial passes when every grader its case names passes. A grader takes one value or a list; an empty one is an error in the suite.
+For what a skill, a command or other plugin content makes the agent do. A trial passes when every grader its case names passes. A grader takes one value or a list; an empty one is an error.
 
 | `expect` key | Passes when |
 | --- | --- |
@@ -71,16 +66,9 @@ For what a skill, a command or other plugin content makes the agent do. A trial 
 | `files_absent` | No pattern matches |
 | `max_calls` | At most this many tool calls, skill loads not counted |
 
-The smallest useful suite for a skill adds the case that should not load it:
-
-```json
-{"id": "n01", "kind": "no-trigger", "prompt": "What is 17 times 3? Reply with the number only.",
- "expect": {"skill_not_loaded": ["berth-log"], "answer_matches": ["\\b51\\b"], "files_absent": ["log/*"]}}
-```
-
 ## The `retrieval` scorer
 
-For a plugin that looks things up in a folder of notes. It needs `--workspace` and grades paths and facts; the wording that sends the agent to the notes (`prompt_suffix`) and any variable the plugin reads (`env`) come from the suite.
+For a plugin that looks things up in a folder of notes. It needs `--workspace` and grades paths and facts; the suite gives the wording that sends the agent to the notes (`prompt_suffix`) and any variable the plugin reads (`env`).
 
 | `expect` key | Meaning |
 | --- | --- |
@@ -90,16 +78,14 @@ For a plugin that looks things up in a folder of notes. It needs `--workspace` a
 | `stale_facts` | Patterns for answers that used to be right |
 | `superseded` | Older notes. Opening one without opening a required note raises the superseded-only flag |
 
-Write paths relative to the workspace, with or without `.md`; end a folder with `/` to accept any note below it. The scorer looks for each path in the answer and in the tool calls, so prefer distinctive paths. A trial passes when every `must_find` note is cited in the final answer and the answer states the `current_fact`, when the case has one.
+Paths are relative to the workspace, with or without `.md`; a folder ending in `/` accepts any note below it. The scorer looks for each path in the answer and the tool calls, so prefer distinctive ones. A trial passes when the final answer cites every `must_find` note and states the `current_fact`, when the case has one.
 
-The report's metrics: found (the share of `must_find` notes cited in the answer), surfaced (the share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list) and the first search tool. Trial pairs rank on found, then latest, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
+The report's metrics: found (share of `must_find` notes cited in the answer), surfaced (share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list) and the first search tool. Trial pairs rank on found, then latest, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
 
 ## Fixtures
 
-`{SKILL_DIR}/harness/fixtures/` holds an invented vault of notes with its retrieval suite (`retrieval-cases.json`: a safe first run for a new setup) and a content suite (`content-cases.json`).
+`{SKILL_DIR}/harness/fixtures/` holds an invented vault with its retrieval suite (`retrieval-cases.json`, a safe first run for a new setup) and a content suite (`content-cases.json`).
 
 ## Add a scorer
 
-Write `{SKILL_DIR}/harness/scorers/<name>.ts` with `score(record, meta, case, context)`, returning `passed` and any metrics (the existing scorers show the arguments), add it to `SCORERS` in `scorers/index.ts`, and test each rule passing and failing (`bun test`).
-
-Optional: `validate(case)` and `needs(context)` throw before any trial on a case it cannot grade or a run that lacks what it needs; `rank(metrics)` orders trial pairs; `COLUMNS` and `flags(metrics)` shape the report. A metric that is a map becomes one column per key.
+Write `{SKILL_DIR}/harness/scorers/<name>.ts` with `score(record, meta, case, context)` returning `passed` and any metrics (the existing scorers show the arguments), add it to `SCORERS` in `scorers/index.ts`, and test each rule passing and failing (`bun test`). Optional: `validate(case)` and `needs(context)` throw before any trial on a case it cannot grade or a run that lacks what it needs; `rank(metrics)` orders trial pairs; `COLUMNS` and `flags(metrics)` shape the report, and a metric that is a map becomes one column per key.

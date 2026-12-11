@@ -21,7 +21,7 @@ The agents get the copy, so a trial cannot write into your folder, and a copy th
 
 - `--plugin`, `--versions` and `--cases` are required. `--cases` takes a file, or a suite name in the `ATLAS_COMPOUND_CASES` folder (`<name>.json`, then `<name>/cases.json`).
 - `--agents`: every prompt goes to each agent's provider, so a run with a case not marked `"private": false` must name them. `claude,codex,grok` is the default only when every case is so marked; `antigravity` (or `agy`) runs only when named.
-- `--model AGENT=MODEL`, such as `claude=sonnet`. Pass it for every agent of a run you plan to resume: a CLI that does not name its model records `default`.
+- `--model AGENT=MODEL`, such as `claude=sonnet`. Pass it for every agent of a run you may resume: a CLI that does not name its model records `default`.
 - `--out`: keep it where Git ignores it, since transcripts hold what the agents read. With `--cleanup`, that run is cleaned too.
 - `score.ts` takes `--out` (required), `--cases`, `--workspace`, `--baseline`, `--primary`, `--reparse`, `--judge` and `--report FILE` (a new file).
 
@@ -38,11 +38,11 @@ Only the plugin under test is controlled: your other plugins, user-level skills,
 | Grok | Skills linked into the test folder's `.grok/skills/` | Switched off by name and id, and by the name each manifest of the run's copies gives, in a `GROK_HOME` of its own per trial, deleted the same way. `--no-memory` |
 | Antigravity | Skills copied into the trial folder's `.agents/skills/`, the plugin into `.agents/plugins/<plugin>` | Left on, in your own home with your own skills, rules and plugins: only checked for copies of the plugin's skills. Its trials are saved in `~/.gemini/antigravity-cli/` |
 
-A suite's `dependencies` load in every version alike. Each is exported once from the source checkout's `HEAD`, the checkout `ref:` versions come from, and its installed copies are switched off. Claude Code gets it as one more `--plugin-dir` (with atlas-agents 1.1.2 or later), Codex and Grok get its skills linked next to the version's, and Antigravity gets copies. A trial that changes it is an `error` with the reason `changed`, and a Claude Code trial that does not list it once, from that copy, an `error` with the reason `isolation`. A user-scope copy of one of its skills is named like one of the plugin's.
+A suite's `dependencies` load in every version alike: each is exported once from `HEAD` of the checkout `ref:` versions come from, and its installed copies are switched off. Claude Code gets it as one more `--plugin-dir` (atlas-agents 1.1.2 or later), Codex and Grok get its skills linked next to the version's, Antigravity gets copies. A trial that changes it is an `error` with the reason `changed`; a Claude Code trial that does not list it once, from that copy, an `error` with the reason `isolation`. A user-scope copy of one of its skills counts like one of the plugin's.
 
-Codex, Grok and Antigravity get the skills only: a suite about a hook or a command speaks for Claude Code alone. Read an Antigravity result as a signal next to the other agents, not as a clean comparison. `--also-disable` works in Claude Code, Codex and Grok; for Antigravity, move such a plugin out of `~/.gemini/config/plugins/` for the run, or at least run `agy plugin disable <name>`, since an installed copy of the plugin under test there fails the isolation gate even when disabled.
+Codex, Grok and Antigravity get the skills only: a suite about a hook or a command speaks for Claude Code alone, and an Antigravity result is a signal, not a clean comparison. `--also-disable` works in Claude Code, Codex and Grok; for Antigravity, move such a plugin out of `~/.gemini/config/plugins/` for the run, or at least `agy plugin disable <name>`, since an installed copy of the plugin under test there fails the isolation gate even when disabled.
 
-No trial, smoke check or judge gets your telemetry switches or any `OTEL_*` variable, and Claude Code's exporters are set to `none`. The agents get your environment without the `ATLAS_*` variables and those that point git at a repository, plus the suite's `env` and `ATLAS_CONFIG` pointing at the run's own config, which holds only the suite's `config` and `config_inherit`. The Codex home's copy of your config adds `ATLAS_CONFIG` and the suite's `env` to `shell_environment_policy` (to `set`, and to `include_only` when it has one), so the commands Codex runs see them. A policy it cannot edit stops the run, and so does a list of installed plugins that cannot be read.
+No trial, smoke check or judge gets your telemetry switches or any `OTEL_*` variable, and Claude Code's exporters are set to `none`. The agents get your environment without the `ATLAS_*` variables and those that point git at a repository, plus the suite's `env` and `ATLAS_CONFIG`, pointing at the run's own config with only the suite's `config` and `config_inherit`. The Codex home's copy of your config adds `ATLAS_CONFIG` and the suite's `env` to `shell_environment_policy` (to `set`, and to `include_only` when it has one), so the commands Codex runs see them. A policy it cannot edit stops the run, and so does a list of installed plugins that cannot be read.
 
 ### The smoke check
 
@@ -57,10 +57,8 @@ The agents must not find the answer key or earlier results.
 - A version's copy never holds the cases file or anything in a `.local/` folder.
 - The work area, `${XDG_CACHE_HOME:-~/.cache}/atlas/compound/eval-work/<run-id>-<hash>/`, holds the test folders, the exported versions and the temporary agent homes, outside every checkout and the results folder, and is removed when the run ends.
 - A cases file inside the workspace has its folder moved out for the run: keep it in a subfolder of its own.
-- `--hide` moves more workspace paths out.
+- `--hide` moves more workspace paths out. Hidden paths wait in `<results>/hidden/` until the run ends.
 - A results folder inside the workspace is refused. Keep the workspace out of the plugin's checkout: use a copy.
-
-Hidden paths wait in `<results>/hidden/` until the run ends.
 
 ## Results
 
@@ -76,20 +74,16 @@ Hidden paths wait in `<results>/hidden/` until the run ends.
   judge/                 only with --judge
 ```
 
-The default results folder:
+The default results folder (`--out` overrides it, `--resume` looks there) is `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/` in the measured checkout (`--repo`, else the first configured one that lists the plugin), Git-ignored; for a repository that is one plugin, the same below `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/`; for any other plugin, `<data folder>/evals/<plugin>/<machine>/<run-id>/`.
 
-- for a plugin whose checkout is in the Atlas config, `<checkout>/.compound/.local/<plugin>/evals/<machine>/<run-id>/` in the checkout the run measures (the one `--repo` names, else the first configured one that lists the plugin), kept out of Git by its own `.gitignore`;
-- for a repository that is one plugin, `${XDG_STATE_HOME:-~/.local/state}/atlas/compound/repos/<folder name>-<8 hex digits>/<plugin>/evals/<machine>/<run-id>/`;
-- for any other plugin, `<data folder>/evals/<plugin>/<machine>/<run-id>/`.
+What is kept has credentials as `[redacted]` (the rules of `../setup/tools/redact-rules.txt`, and any value under a key named like a credential), and the scorers and judges read it as kept: write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
 
-`--out` overrides it, and `--resume` looks in the default one. What is kept has credentials as `[redacted]` (the rules of `../setup/tools/redact-rules.txt`, and any value under a key named like a credential), and the scorers and judges read it as kept: write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
+`manifest.json` is rewritten as trials finish. `status` is `running`, `complete`, `interrupted` or `failed`; `complete` is `true` only when every planned trial has a result, the end-of-run check (cases file and versions unchanged) was recorded and scoring ran. `checkout` is the checkout the run measured, where its results go: a later start that measures another is refused. `dependencies` holds each dependency's commit and copy hash.
 
-`manifest.json` is rewritten as trials finish. `status` is `running`, `complete`, `interrupted` or `failed`; `complete` is `true` only when every planned trial has a result, the end-of-run check (cases file and versions unchanged) was recorded and scoring ran. `checkout` is the checkout the run measured, where its results go: a later start that measures another is refused. `dependencies` holds the commit and the hash of each dependency's copy.
-
-Every trial status but `ok` is an infra failure: counted, shown, and left out of the pairs (`workflows/run.md` says what to do about each).
+Every trial status but `ok` is an infra failure: counted, shown and left out of the pairs (`workflows/run.md` says what to do about each).
 
 ## Resume and recovery
 
-**A results folder holds one experiment.** A later start may add an agent; any other difference (cases, split, repeats, versions, workspace, hidden paths, plugins switched off, a dependency's commit, an agent's model or CLI version, the machine, the harness version) is refused with "use a fresh results folder". Scoring reads only the planned trials and stops when the cases file's hash differs from the plan's.
+**A results folder holds one experiment.** A later start may add an agent; any other difference (cases, split, repeats, versions, workspace, hidden paths, plugins switched off, a dependency's commit, an agent's model or CLI version, the machine, the harness version) is refused. Scoring reads only the planned trials and stops when the cases file's hash differs from the plan's.
 
-A resume keeps finished trials and runs again the skipped ones, the failed ones with `--retry-failed`, any whose evidence is missing or corrupt, and every trial of a version whose copy changed in an earlier start: count those in the resume's budget. A run killed outright stays `running` until the next start, scoring or `--cleanup` cleans up after it. Keep the results folder until cleanup succeeds, since the hidden copies wait in it, and copy or move it only once `--cleanup` has nothing left to do.
+A resume keeps finished trials and runs again the skipped ones, the failed ones with `--retry-failed`, any whose evidence is missing or corrupt, and every trial of a version whose copy changed in an earlier start: count those in its budget. A run killed outright stays `running` until the next start, scoring or `--cleanup` cleans up after it. Keep the results folder in place until cleanup succeeds, since the hidden copies wait in it.
