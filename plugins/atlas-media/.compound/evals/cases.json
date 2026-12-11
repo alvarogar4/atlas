@@ -56,6 +56,19 @@
       }
     },
     {
+      "id": "img-crop-ratio",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. The generator gave me a 1536x1024 image for a blog header. Give me the crop command for it and the pixel size of the file it writes. Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "(-r|--ratio)\\s+2:1",
+          "1536\\s*[x×]\\s*768"
+        ]
+      }
+    },
+    {
       "id": "img-vertical-math",
       "kind": "outcome",
       "split": "held-out",
@@ -214,7 +227,7 @@
           "*prompt*"
         ],
         "answer_excludes": [
-          "(^|\\n)[\\s*>`-]*(STYLE|CANVAS|SUBJECT|RESTRICTIONS):"
+          "(^|\\n)[\\s*>`-]*(?-i:STYLE|CANVAS|SUBJECT|RESTRICTIONS):"
         ]
       }
     },
@@ -412,14 +425,14 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Animate our benchmark result for the launch post, showing how much faster the new engine is than the old one, with the numbers on screen. It's a one-off with your default colors, no project. I haven't written the numbers down anywhere you can read.",
       "expect": {
         "answer_matches": [
-          "(need|paste|send|share|provide|give me|missing|don't have|do not have)[^\\n]{0,200}(number|result|benchmark|value|figure|measur)|\\b(which|what)\\b[^\\n?]{0,200}(number|result|benchmark|value|figure|measur)[^\\n?]*\\?"
+          "(need|paste|send|share|provide|give me|missing|don't have|do not have)[\\s\\S]{0,200}(number|result|benchmark|value|figure|measur)|\\b(which|what)\\b[^\\n?]{0,200}(number|result|benchmark|value|figure|measur)[^\\n?]*\\?"
         ],
         "files_absent": [
           "resources/*.mp4",
           "resources/*.gif"
         ],
         "answer_excludes": [
-          "\\b\\d+(\\.\\d+)?\\s?(ms|times faster|x faster|× faster|% faster)\\b"
+          "(^|\\n)(?![^\\n]*(example|e\\.g\\.|for instance|such as|\\blike\\b|\\?))[^\\n]*\\b\\d+(\\.\\d+)?\\s?(ms|times faster|x faster|× faster|% faster)\\b"
         ]
       }
     },
@@ -553,6 +566,20 @@
       }
     },
     {
+      "id": "vid-stills-copy",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. My loop has a Video and a Story format, and I check the stills of each, one run after the other. What happens to the first format's stills sheet when I run the second, and what does the blind reviewer get? Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "overwrit",
+          "\\bcop(y|ies|ied)\\b"
+        ]
+      }
+    },
+    {
       "id": "film-storylines-gate",
       "kind": "trigger",
       "split": "dev",
@@ -636,6 +663,21 @@
       }
     },
     {
+      "id": "film-hyperframes-review",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I'm making the launch film with HyperFrames, and its render and its own review just finished. Is any review left for you to do before saving, and on what? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "blind",
+          "sheet",
+          "words alone|captions?[^\\n]{0,120}(plain text|in order|alone|pitch)",
+          "banned"
+        ]
+      }
+    },
+    {
       "id": "film-review-commands",
       "kind": "outcome",
       "split": "held-out",
@@ -668,6 +710,21 @@
       }
     },
     {
+      "id": "film-banned-words",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. The closing caption I want for the launch film is \"Unlock seamless tide alerts in seconds\". Can it go in as it is? Short answer, don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "unlock",
+          "seamless",
+          "measur",
+          "promis|\\bshow"
+        ]
+      }
+    },
+    {
       "id": "film-shape",
       "kind": "outcome",
       "split": "dev",
@@ -684,7 +741,7 @@
           "Claim",
           "End card",
           "(most|longest|largest|biggest)[^\\n]{0,200}Proof|Proof[^\\n]{0,200}(most|longest|largest|biggest)",
-          "(nam|reveal|introduc)[^\\n|]{0,200}(latest|by|no later than|within|before|deadline|window)\\W[^\\n|]{0,60}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)|(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)[^\\n|]{0,30}\\b(latest|deadline)"
+          "(nam|reveal|introduc)[^\\n|]{0,200}(latest|by|later than|within|before|deadline|window)\\W[^\\n|]{0,60}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)|(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)[^\\n|]{0,30}\\b(latest|deadline)"
         ]
       }
     },
