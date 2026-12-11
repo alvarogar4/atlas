@@ -347,6 +347,19 @@ describe("scrub", () => {
     config();
   });
 
+  test("an exported ATLAS_COMPOUND_SCRUB adds its list to the configured one and never replaces it", () => {
+    config(`ATLAS_COMPOUND_SCRUB=${words}`);
+    writeFileSync(join(tmp, "empty.txt"), "");
+    writeFileSync(join(tmp, "more.txt"), "Orbit Labs\n");
+    writeFileSync(join(tmp, "sample.md"), "A note on the zeppelin setup.\n");
+    writeFileSync(join(tmp, "extra.md"), "A note on the Orbit Labs setup.\n");
+    const code = (file: string, list: string) => run(["scrub", join(tmp, file)], { env: { ATLAS_COMPOUND_SCRUB: list } }).code;
+    expect([code("sample.md", join(tmp, "empty.txt")), code("sample.md", join(tmp, "more.txt")), code("extra.md", join(tmp, "more.txt"))]).toEqual([1, 1, 1]);
+    config(`ATLAS_COMPOUND_SCRUB=${tmp}/missing.txt`); // the configured list still has to be readable
+    expect(code("sample.md", words)).toBe(2);
+    config();
+  });
+
   test("the scrub command: exit 0 when clean, 1 with the place and rule, never the value", () => {
     config(`ATLAS_COMPOUND_SCRUB=${words}`);
     expect(run(["scrub", issueMd]).code).toBe(0);
