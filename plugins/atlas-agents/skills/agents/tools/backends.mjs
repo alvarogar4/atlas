@@ -43,7 +43,7 @@ function codexServers(cwd) {
 
 // state: the folders (ending in /), files and patterns a read-only run may write on macOS: transcripts, logs and
 // login, never settings, hooks or code. shut: patterns inside them it may not write.
-// r: { prompt, promptFile, outFile, schema, schemaFile, write, model, effort, resume, native, target, repo }
+// r: { prompt, promptFile, outFile, schema, schemaFile, write, webSearch, model, effort, resume, native, target, repo }
 export const AGENTS = {
   codex: {
     command(r) {
@@ -148,9 +148,11 @@ export const AGENTS = {
       if (r.resume) a.push("--resume", r.resume);
       // Grok's own sandbox cannot start inside the macOS one, so there it is off; elsewhere read-only uses it.
       // Grok imports allow rules from Claude settings, so read-only also cuts the toolset itself and denies the rest.
+      // A task keeps web search, read-only included, unless --no-web-search. A review runs without it.
       a.push("--sandbox", r.write || r.boxed ? "off" : "read-only");
-      if (!r.write) a.push("--tools", "read_file,grep,list_dir", "--disallowed-tools", "search_tool,use_tool,CallMcpTool,GetMcpTools",
-        "--deny", "Bash", "--deny", "Edit", "--deny", "Write", "--deny", "MCPTool", "--disable-web-search");
+      if (!r.write) a.push("--tools", `read_file,grep,list_dir${r.webSearch ? ",web_search" : ""}`, "--disallowed-tools", "search_tool,use_tool,CallMcpTool,GetMcpTools",
+        "--deny", "Bash", "--deny", "Edit", "--deny", "Write", "--deny", "MCPTool");
+      if (!r.webSearch) a.push("--disable-web-search");
       return { args: a };
     },
     parse(out) {

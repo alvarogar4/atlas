@@ -77,7 +77,8 @@ const started = (out) => out.match(/started (\S+)/)[1];
 const sleepers = () => spawnSync("pgrep", ["-x", "-f", "sleep 31.7"], { encoding: "utf8" }).stdout.trim();
 const jobFile = (id) => {
   const root = path.join(tmp, ".local/state/atlas-agents");
-  return JSON.parse(fs.readFileSync(path.join(root, fs.readdirSync(root)[0], `${id}.json`), "utf8"));
+  const dir = fs.readdirSync(root).find((d) => fs.existsSync(path.join(root, d, `${id}.json`)));
+  return JSON.parse(fs.readFileSync(path.join(root, dir, `${id}.json`), "utf8"));
 };
 
 test("arguments are taken as the shell split them", () => {
@@ -126,10 +127,42 @@ test("read-only runs carry each agent's guard, and --write lifts it", () => {
     expect(args.indexOf("--sandbox")).toBeLessThan(args.indexOf(x.native ? "review" : "resume"));
   }
   expect(AGENTS.claude.command(r).args).toEqual(expect.arrayContaining(["--tools", "Read,Grep,Glob", "--strict-mcp-config", '{"disableAllHooks":true}']));
-  expect(AGENTS.grok.command(r).args).toEqual(expect.arrayContaining(["--sandbox", "read-only", "--tools", "read_file,grep,list_dir", "--deny", "Bash"]));
+  expect(AGENTS.grok.command(r).args).toEqual(expect.arrayContaining(["--sandbox", "read-only", "--tools", "read_file,grep,list_dir", "--deny", "Bash", "--disable-web-search"]));
   expect(AGENTS.grok.command({ ...r, boxed: true }).args).toEqual(expect.arrayContaining(["--sandbox", "off", "--tools"]));
   expect(AGENTS.agy.command(r).args).toEqual(expect.arrayContaining(["--mode", "plan", "--sandbox"]));
   for (const a of Object.values(AGENTS)) expect(a.command({ ...r, write: true }).args.join(" ")).not.toMatch(/read-only|Read,Grep,Glob|read_file|--mode/);
+});
+
+test("a Grok task searches the web unless --no-web-search, and a Grok review never does", () => {
+  const away = fs.mkdtempSync(path.join(os.homedir(), ".atlas-agents-test-")); // off macOS, read-only Grok refuses a repository in a temp folder
+  const git = (...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: away });
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "init");
+  fs.writeFileSync(path.join(away, "b.txt"), "b\n"); // a change to review
+  // The arguments the worker gave Grok, from the request the launcher wrote.
+  const argv = (...args) => {
+    const id = started(cli([...args, "--agent", "grok", "--background", "--cwd", away]).stdout);
+    cli(["status", "--wait", "--cwd", away, id]);
+    return jobFile(id).argv;
+  };
+  const tools = (a) => a[a.indexOf("--tools") + 1];
+  try {
+    const task = argv("task", "hello");
+    expect(tools(task)).toBe("read_file,grep,list_dir,web_search");
+    expect(task).not.toContain("--disable-web-search");
+    const offline = argv("task", "--no-web-search", "hello");
+    expect(tools(offline)).toBe("read_file,grep,list_dir");
+    expect(offline).toContain("--disable-web-search");
+    expect(argv("task", "--write", "--no-web-search", "hello")).toContain("--disable-web-search");
+    const review = argv("adversarial-review", "--focus", "x");
+    expect(tools(review)).toBe("read_file,grep,list_dir");
+    expect(review).toContain("--disable-web-search");
+    const reviewFlag = cli(["adversarial-review", "--agent", "grok", "--no-web-search", "--cwd", away]);
+    expect(reviewFlag.stdout + reviewFlag.stderr).toContain("unknown option --no-web-search");
+    const other = cli(["task", "--agent", "grok,codex", "--no-web-search", "--cwd", away, "hello"]);
+    expect(other.stdout + other.stderr).toContain("--no-web-search works on grok only");
+    expect(other.status).not.toBe(0);
+  } finally { fs.rmSync(away, { recursive: true, force: true }); }
 });
 
 test("a review needs a real base and a scope that agrees with it", () => {

@@ -60,10 +60,22 @@ The brain folder is always searched first ([Finding notes](#finding-notes)); an 
 
 ## Finding notes
 
-QMD wins questions and phrases or names remembered from a note, grep wins exact strings, known folders and notes written a moment ago, the Obsidian CLI wins links and tags. Before the first search of a session, read `reference/search-tools.md`: the routing table lives there only.
+Pick the tool by the request, not by habit:
 
-- grep and find always work. Use QMD and the Obsidian CLI only where their check passes (`reference/search-tools.md` → Before using a tool), grep where it fails.
-- A quick lookup needs no agent: search, read the top 3 to 5 results, answer. Recall across many notes: `workflows/search.md` → Recall.
+| The request is... | Use |
+| --- | --- |
+| A note whose path you already have (given by the user, in memory, a known convention) | Read it, no search |
+| Work inside a folder you already know (a client folder, a draft, a calendar) | grep and ls in that folder: few files, and exact strings pin things down |
+| A question, a topic, or "the note about X", location unknown | QMD `query`, keyword lines plus one meaning line: it ranks, and finds notes that use other words or another language |
+| A phrase or a name you remember from a note | QMD `search` with the phrase in quotes |
+| An exact string inside a note (an identifier, a code, an error message), a regular expression | `grep -F` (or `-E`): an index splits identifiers into words |
+| A file name, or part of one | `find` or the harness's Glob |
+| A note written or edited a moment ago, a file that is not Markdown | grep: it reads the files as they are now |
+| What links to a note, tags, orphans, unresolved links, properties | Obsidian CLI: grepping for a name also returns mentions that aren't links |
+
+- QMD and the Obsidian CLI are optional. When the config sets `ATLAS_QMD_CMD`, run the check in `reference/qmd.md` once, before the first search of the session, and take its commands from there. When the Obsidian app is already running, run the check in `reference/obsidian.md` → Obsidian CLI before each call. Where a tool is not configured or its check fails, use grep, without reporting it.
+- grep and find always work: use the harness's own tools (Grep, Glob) when it has them. Scope grep to a folder whenever you know one: across a whole brain a generic word matches hundreds of notes in no useful order.
+- A quick lookup needs no agent: search, read the top 3 to 5 results, answer. If none fits, rephrase once, then fall back to grep. Recall across many notes: `workflows/search.md` → Recall.
 - Atlas uses these tools and never sets them up: never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search.
 
 ## Without being asked
