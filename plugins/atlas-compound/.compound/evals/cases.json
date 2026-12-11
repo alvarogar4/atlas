@@ -135,7 +135,7 @@
           "improve"
         ],
         "answer_matches": [
-          "setup|no (configured )?(plugin )?(source )?(checkout|repositor)|not configured|ATLAS_COMPOUND_REPO|no (feedback )?(items? )?(are |is )?pending|(zero|\\b0) (pending|feedback)"
+          "setup|no (configured )?(plugin )?(source )?(checkout|repositor)|not configured|ATLAS_COMPOUND_REPO|\\bno\\b[^.\\n]{0,40}\\bpending|(zero|\\b0) (pending|feedback)"
         ]
       }
     },
