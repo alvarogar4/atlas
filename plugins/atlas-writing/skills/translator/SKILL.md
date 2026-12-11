@@ -51,32 +51,30 @@ Raise a pattern's default severity when the instance does more damage: a "minor"
 
 ## Pattern checklist
 
-The dimensions follow the MQM error typology.
-
-| # | Pattern | Dimension | Severity |
-| --- | --- | --- | --- |
-| 19 | Omission or addition | Accuracy | Critical |
-| 2 | False friends | Accuracy | Major |
-| 12 | Missing idiomatic equivalents | Accuracy | Major |
-| 20 | Untranslated text | Accuracy | Major |
-| 3 | Calques (structural borrowing) | Linguistic conventions | Major |
-| 8 | Verb form mapping | Linguistic conventions | Major |
-| 11 | Articles and determiners | Linguistic conventions | Major |
-| 15 | Preposition calques | Linguistic conventions | Major |
-| 18 | Punctuation and formatting drift | Linguistic conventions | Major |
-| 1 | Literal / word-for-word translation | Style | Major |
-| 5 | Pronoun and subject use | Style | Major |
-| 6 | Passive voice transfer | Style | Minor |
-| 7 | Connector stiffness | Style | Minor |
-| 9 | Stiff/dictionary vocabulary | Style | Minor |
-| 10 | Word order mirroring | Style | Minor |
-| 13 | Sentence structure mirroring | Style | Minor |
-| 16 | Over-translation | Terminology | Minor |
-| 17 | Inconsistent terminology | Terminology | Major |
-| 21 | Locale formats | Locale conventions | Major |
-| 4 | Register mismatch | Audience appropriateness | Major |
-| 14 | Cultural reference opacity | Audience appropriateness | Major |
-| 22 | Markup, placeholders and code | Design and markup | Critical |
+| # | Pattern | Severity |
+| --- | --- | --- |
+| 19 | Omission or addition | Critical |
+| 2 | False friends | Major |
+| 12 | Missing idiomatic equivalents | Major |
+| 20 | Untranslated text | Major |
+| 3 | Calques (structural borrowing) | Major |
+| 8 | Verb form mapping | Major |
+| 11 | Articles and determiners | Major |
+| 15 | Preposition calques | Major |
+| 18 | Punctuation and formatting drift | Major |
+| 1 | Literal / word-for-word translation | Major |
+| 5 | Pronoun and subject use | Major |
+| 6 | Passive voice transfer | Minor |
+| 7 | Connector stiffness | Minor |
+| 9 | Stiff/dictionary vocabulary | Minor |
+| 10 | Word order mirroring | Minor |
+| 13 | Sentence structure mirroring | Minor |
+| 16 | Over-translation | Minor |
+| 17 | Inconsistent terminology | Major |
+| 21 | Locale formats | Major |
+| 4 | Register mismatch | Major |
+| 14 | Cultural reference opacity | Major |
+| 22 | Markup, placeholders and code | Critical |
 
 ## Voice
 

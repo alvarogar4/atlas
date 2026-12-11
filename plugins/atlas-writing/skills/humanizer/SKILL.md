@@ -59,53 +59,53 @@ Clean text with no voice still reads as machine-made. Voice comes from having so
 
 ## Pattern checklist
 
-The review scan: take it row by row, read the pattern in `reference/` and search the whole text for it, variant forms included. A read-through misses the subtle variants. Most often missed: em dashes (a double hyphen used as a dash counts), inline-header lists, and paragraphs or sentences of uniform length.
+The review scan: take it row by row, read the pattern in `reference/` and search the whole text for it, variant forms included. A read-through misses the subtle variants. The rows run from the strongest tell to the weakest. Most often missed: em dashes (a double hyphen used as a dash counts), inline-header lists, and paragraphs or sentences of uniform length.
 
-| # | Pattern | Signal |
-| --- | --- | --- |
-| 13 | Em dashes (`—`) | Very high |
-| 7 | AI vocabulary | Very high |
-| 19 | Communication artifacts | Very high |
-| 21 | Sycophantic tone | Very high |
-| 31 | Throat-clearing openers | Very high |
-| 35 | Adverbs and intensifiers | Very high |
-| 1 | Significance inflation | High |
-| 3 | Superficial -ing phrases | High |
-| 4 | Promotional language | High |
-| 6 | Formulaic sections | High |
-| 8 | Copula avoidance | High |
-| 9 | Negative parallelisms | High |
-| 17 | Emojis in content | High |
-| 20 | Knowledge-cutoff disclaimers | High |
-| 24 | Generic positive conclusions | High |
-| 25 | Uniform paragraph lengths | High |
-| 26 | Uniform sentence lengths | High |
-| 27 | Parallel section structures | High |
-| 30 | Business jargon | High |
-| 32 | Emphasis crutches | High |
-| 33 | Meta-commentary | High |
-| 34 | Rhetorical setups | High |
-| 37 | Vague declaratives | High |
-| 38 | False agency | High |
-| 39 | Passive voice | High |
-| 42 | Dramatic fragmentation | High |
-| 2 | Notability emphasis | Medium |
-| 5 | Vague attributions | Medium |
-| 10 | Rule of three | Medium |
-| 12 | False ranges | Medium |
-| 14 | Overuse of boldface | Medium |
-| 15 | Inline-header lists | Medium |
-| 22 | Filler phrases | Medium |
-| 23 | Excessive hedging | Medium |
-| 28 | Uniform information density | Medium |
-| 29 | Too-clean logical flow | Medium |
-| 36 | Lazy extremes | Medium |
-| 40 | Narrator-from-a-distance | Medium |
-| 41 | Wh- sentence starters | Medium |
-| 43 | Pull-quote sentences | Medium |
-| 11 | Synonym cycling | Low |
-| 16 | Title case headings | Low |
-| 18 | Curly quotes/apostrophes | Low |
+| # | Pattern |
+| --- | --- |
+| 13 | Em dashes (`—`) |
+| 7 | AI vocabulary |
+| 19 | Communication artifacts |
+| 21 | Sycophantic tone |
+| 31 | Throat-clearing openers |
+| 35 | Adverbs and intensifiers |
+| 1 | Significance inflation |
+| 3 | Superficial -ing phrases |
+| 4 | Promotional language |
+| 6 | Formulaic sections |
+| 8 | Copula avoidance |
+| 9 | Negative parallelisms |
+| 17 | Emojis in content |
+| 20 | Knowledge-cutoff disclaimers |
+| 24 | Generic positive conclusions |
+| 25 | Uniform paragraph lengths |
+| 26 | Uniform sentence lengths |
+| 27 | Parallel section structures |
+| 30 | Business jargon |
+| 32 | Emphasis crutches |
+| 33 | Meta-commentary |
+| 34 | Rhetorical setups |
+| 37 | Vague declaratives |
+| 38 | False agency |
+| 39 | Passive voice |
+| 42 | Dramatic fragmentation |
+| 2 | Notability emphasis |
+| 5 | Vague attributions |
+| 10 | Rule of three |
+| 12 | False ranges |
+| 14 | Overuse of boldface |
+| 15 | Inline-header lists |
+| 22 | Filler phrases |
+| 23 | Excessive hedging |
+| 28 | Uniform information density |
+| 29 | Too-clean logical flow |
+| 36 | Lazy extremes |
+| 40 | Narrator-from-a-distance |
+| 41 | Wh- sentence starters |
+| 43 | Pull-quote sentences |
+| 11 | Synonym cycling |
+| 16 | Title case headings |
+| 18 | Curly quotes/apostrophes |
 
 ## Scoring
 
