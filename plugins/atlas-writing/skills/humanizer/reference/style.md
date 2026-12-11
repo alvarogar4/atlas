@@ -1,6 +1,6 @@
 # Style
 
-The 6 typographic patterns. The linter blocks every em dash, emoji and curly quote and warns on inline-header lists.
+The 6 typographic patterns. The linter blocks every em dash, emoji and curly quote, except German quotation pairs that open and close on one line (`reference/locales/de-DE.md`, pattern 18), and warns on inline-header lists.
 
 ### 13. Em dashes
 No em dashes (`—`). Replace each with a comma, period, colon or parentheses.

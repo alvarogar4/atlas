@@ -19,7 +19,7 @@ Quotation marks, separators, dates, times, currency, percentages, units, spacing
 
 ## 3. Interference traps by source language
 
-Patterns 5, 6, 8, 10, 11 and 13 for this target.
+Patterns 5, 6, 8, 10, 11 and 13 for this target, and any other pattern whose traps depend on the source language, such as 1, 4, 7, 9, 12, 14 and 16.
 
 ### Any source language
 
