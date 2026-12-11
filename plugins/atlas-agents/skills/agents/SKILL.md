@@ -1,6 +1,6 @@
 ---
 name: agents
-description: Runs a code review, an adversarial review or a task on another coding agent (Codex, Claude Code, Grok or agy), several at once and in the background. Use for "ask Codex to review this", "adversarial review of the branch", "hand this task to Grok", "is the Codex review done". Not for marketing drafts (content-review) or general questions about these agents.
+description: Runs a code review, an adversarial review or a task on another coding agent (Codex, Claude Code, Grok or agy), several at once and in the background. Use for "ask Codex to review this", "adversarial review of the branch", "hand this task to Grok", "is the Codex review done". Not for marketing drafts (content-review) or questions about the agents themselves, such as how they differ or which is better.
 ---
 
 # Agents
