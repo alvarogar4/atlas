@@ -86,13 +86,20 @@ export function disabledIds(plugin: string, codexText: string, also: Iterable<st
   return [...new Set([...Object.keys(installed(plugin)), ...codex, ...also])].sort();
 }
 
-export function manifest(folder: string): Data {
+export function manifest(folder: string, rel = ".claude-plugin/plugin.json"): Data {
   try {
-    const data = JSON.parse(readFileSync(join(folder, ".claude-plugin", "plugin.json"), "utf8"));
+    const data = JSON.parse(readFileSync(join(folder, rel), "utf8"));
     return isObject(data) ? data : {};
   } catch {
     return {};
   }
+}
+
+// Grok knows a plugin by the name in the first of these manifests it finds, in an order that changes
+// between its versions: the names any of them gives.
+const GROK_MANIFESTS = ["plugin.json", ".grok-plugin/plugin.json", ".claude-plugin/plugin.json", ".cursor-plugin/plugin.json"];
+export function grokManifestNames(folder: string | null): string[] {
+  return folder ? GROK_MANIFESTS.map((rel) => manifest(folder, rel).name).filter((name): name is string => typeof name === "string" && name !== "") : [];
 }
 
 // {name: folder} for the skills of a plugin folder, in name order: `skills/` and the folders plugin.json

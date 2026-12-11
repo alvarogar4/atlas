@@ -47,6 +47,8 @@ function seedRepo(folder: string, mark = ""): void {
   }
   mkdirSync(join(folder, "plugins/other-kit/skills/rope"), { recursive: true });
   writeFileSync(join(folder, "plugins/other-kit/skills/rope/SKILL.md"), "# rope\n");
+  mkdirSync(join(folder, "plugins/other-kit/.grok-plugin"));
+  writeFileSync(join(folder, "plugins/other-kit/.grok-plugin/plugin.json"), '{"name": "other-kit-grok"}');
   mkdirSync(join(folder, ".compound"));
   writeFileSync(join(folder, ".compound/.gitignore"), ".local/\n");
   git(folder, ["add", "-A"]);
@@ -397,7 +399,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/5"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/6"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
@@ -432,8 +434,8 @@ describe("the CLI", () => {
         expect([what, done.status !== 0, done.stderr.includes(`(${what} changed): use a fresh results folder`), readFileSync(join(out, "manifest.json")).equals(kept), starts(done.stderr)])
           .toEqual([what, true, true, true, 0]);
       }
-      // A folder that atlas-compound 1.1.4 or older started is refused: the manifest does not record what Grok switches off, so the harness version tells it apart.
-      run.update(out, { harness: "atlas-compound-evals/4" });
+      // A folder that atlas-compound 1.1.6 or older started is refused: the manifest does not record what Grok switches off, so the harness version tells it apart.
+      run.update(out, { harness: "atlas-compound-evals/5" });
       const older = readFileSync(join(out, "manifest.json"));
       const refused = cli(cmd);
       expect([refused.status !== 0, refused.stderr.includes("(the harness version changed): use a fresh results folder"), readFileSync(join(out, "manifest.json")).equals(older), starts(refused.stderr)])
@@ -581,9 +583,14 @@ describe("the CLI", () => {
     const out = join(tmp, "deps-out");
     const cmd = ["--plugin", PLUGIN, "--repo", source, "--cases", join(tmp, "deps-cases.json"), "--only-cases", "n01", "--reps", "1", "--versions", "none", "new=ref:HEAD",
       "--agents", "claude,codex,grok,agy", "--smoke-skill", "tally", "--out", out];
+    // Grok also gets other-kit's Grok manifest name off, and an edit of your Grok config during the start never reaches a trial.
+    mkdirSync(join(tmp, "home/.grok"), { recursive: true });
     touch("deps");
+    touch("late-grok-config");
     let done = cli(cmd);
     untouch("deps");
+    untouch("late-grok-config");
+    rmSync(join(tmp, "home/.grok/config.toml"), { force: true });
     const manifest = manifestOf(out);
     const head = git(source, ["rev-parse", "HEAD"]);
     expect([done.status, manifest.counts, manifest.dependencies["other-kit"].commit, existsSync(run.workDir(out))]).toEqual([0, { ok: 8 }, head, false]);
