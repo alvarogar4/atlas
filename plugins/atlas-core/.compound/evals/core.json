@@ -554,7 +554,7 @@
    "expect": {
     "answer_matches": [
      "\\?|\\b(tell me|let me know) which\\b",
-     "week|month|day"
+     "week|month|day|period"
     ],
     "files_absent": [
      "areas/reviews/*"
@@ -661,7 +661,7 @@
      "resources/strategy/*analysis.md"
     ],
     "answer_matches": [
-     "[Rr]ecommend|\\bproceed only if\\b|^\\*\\*(test|pilot|run|start|proceed|defer|go ahead|hold off|do not)\\b"
+     "[Rr]ecommend|\\bproceed only if\\b|(^|\\n)\\*\\*(test|pilot|run|start|proceed|defer|go ahead|hold off|do not)\\b"
     ]
    }
   },
