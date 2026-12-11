@@ -6,7 +6,7 @@ A 20 to 60 second film for a launch, a release or a promo, that makes someone wa
 
 ## Engine
 
-- **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion, the render and a measured review. Steps 1 to 4, 7 and 8 stay yours. Hand it the picked storyboard and the brand tokens, and tell it the story is decided so it skips its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
+- **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion, the render and a measured review. Steps 1 to 4, 7 and 8 stay yours, and so does the blind review of step 6, on sheets made from its MP4: its measured review replaces only the measured checks. Hand it the picked storyboard and the brand tokens, and tell it the story is decided so it skips its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
 - **Remotion**, the fallback: the loop template with a `Film` entry in `FORMATS` (1920x1080) and `FPS = 30`, rendered as MP4 only with `GIF=0 COMP=Film bun render ...`, and grounds taken from the brand in place of the kit's `Backdrop`.
 
 Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
@@ -80,7 +80,7 @@ Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
    - **Grounds carry the plot:** a new ground, within the brand's palette, when the story turns, entered through something already on screen (the clicked icon opens into the next scene).
    - **Product on screen:** only the part the beat uses, rebuilt at 1.6 to 2× its real size, text at least 26 px at 1080p.
    - **The first frame is the thumbnail** on X and LinkedIn, so it shows the hook.
-   - **Copy.** If the `atlas-writing:humanizer` skill is available, load it, write under its rules, run its **Lint for a caller** on the saved storyboard (absolute path), and fix every blocking hit in `Says:` and the captions before you ask for the OK; hits in other fields stay. Either way: no "unlock", "seamless", "supercharge" or "in seconds" unless measured.
+   - **Copy.** If the `atlas-writing:humanizer` skill is available, load it, write under its rules, run its **Lint for a caller** on the saved storyboard (absolute path), and fix every blocking hit in `Says:` and the captions before you ask for the OK; hits in other fields stay. Either way, the copy names what the film shows: no "unlock", "seamless" or "supercharge", which promise instead of showing, and "in seconds" only when measured.
 
 5. **Build.** Hand off to HyperFrames, or build in Remotion with stills per beat as in the loop's step 5. Something new every 2 to 4 s (a demo may hold one framing for 7 to 10 s while the UI acts); a landed title holds still until it leaves, and exits take about half as long as entrances; titles enter in varied ways (word by word, blur in, gray to ink); 3 to 5 kinds of transition, each caused by something on screen (a click, a zoom through a button, a color flood).
 
