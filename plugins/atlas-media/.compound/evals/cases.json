@@ -720,7 +720,7 @@
           "unlock",
           "seamless",
           "measur",
-          "promis|\\bshow"
+          "promis|\\bshow|\\bsees?\\b|describ"
         ]
       }
     },
