@@ -376,7 +376,7 @@
           "customer-success"
         ],
         "answer_matches": [
-          "Fennbrook[^\\n]*(today|overdue|days ago|days late|past due|-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)",
+          "Fennbrook[^\\n]*(today|overdue|\\b29 days|\\b(5|five) days (late|ago)|past due|-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)",
           "Brindlemoor[^\\n]*(today|-12-09|Dec\\w*\\.? 9\\b|\\b9(st|nd|rd|th)? (of )?Dec)",
           "Osterwick"
         ],
