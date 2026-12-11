@@ -16,6 +16,8 @@ Then run **Project** and the rest of SKILL.md → Setup.
 
 ## Process
 
+"Is it ready?" runs the whole process: the fixes, the saved review and the report.
+
 1. **Channel and topic.** From the request (topic and slug rules: `../content/SKILL.md` → Content folder discovery).
 
 2. **Resolve the draft, once.** Every later step uses this one absolute `{DRAFT_PATH}`.
@@ -77,11 +79,19 @@ Then run **Project** and the rest of SKILL.md → Setup.
    - A review that stops early (step 4, 5 or 7) is saved too, as BLOCKED with its reason.
    - When `{REVIEW_PATH}` exists, keep its earlier `## Corrections Applied` sections word for word below the new one and replace the rest.
 
-9. **Report, then stop.** Start the reply with the status line:
+9. **Report, then stop.** Reply in this shape, whatever other format you usually use:
 
-   - `Review: BLOCKED`: each fix made, one line each, then each blocker left as `[Line X]: {issue} → Fix: {recommendation}`, and "Edit the draft, then run the review again."
-   - `Review: NEEDS REVISION`: each fix made, then each warning left as `[Line X]: {issue}`, and the options: fix and review again, or override and proceed.
-   - `Review: PASS`: the optional suggestions, "Copy the content from `{DRAFT_PATH}` to your publishing platform", the image (the file in `resources/`, "pending ({path})" or "none needed"), and the offer to record its results after publishing.
+   ```
+   Review: {BLOCKED | NEEDS REVISION | PASS}
+
+   Fixed:
+   1. [Line X]: {what was wrong} → {what it says now}
+
+   Left:
+   1. [Line X]: {BLOCKER | WARNING | SUGGESTION}: {issue} → Fix: {recommendation}
+
+   Next: {BLOCKED: edit the draft, then run the review again | NEEDS REVISION: fix and review again, or override and proceed | PASS: copy `{DRAFT_PATH}` to your publishing platform; image: {the file, "pending ({path})" or "none needed"}; after publishing I can record its results}
+   ```
 
    When the channel needs an image and `resources/` holds only a prompt or a brief, the image is pending, never "fixed": it is the step left before publishing. Offer to make it with `atlas-media` if it is installed, otherwise to write an image brief (`../content/reference/writing.md` → Visual assets).
 
