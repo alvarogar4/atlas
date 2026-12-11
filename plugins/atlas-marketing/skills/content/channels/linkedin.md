@@ -1,89 +1,37 @@
 # LinkedIn writing guidelines
 
-The rules for a LinkedIn post: the hook, the structures, the limits, the closing, carousels, the image and the quality checklist.
+The rules for a LinkedIn post: the hook, the structures, the limits, the close, carousels, the image and the checklist.
 
-## The hook: 140 characters
-
-The first 140 characters show before "see more" and decide whether anyone reads on. Hook techniques are in `reference/writing.md` → Hooks.
-
-```
-[Contrarian/Surprising statement] + [Promise of value]
-
-Example:
-"I turned down a $500K salary. Best decision I ever made."
-```
-
-## Post structures
-
-### Standard post (Short-Form)
-
-```
-[HOOK - 140 chars max]
-
-[SPACE - line break]
-
-[BODY - 3-5 short paragraphs]
-- One idea per paragraph
-- Use line breaks generously
-- Keep sentences short
-
-[SPACE]
-
-[CLOSING THOUGHT or CTA, per brand voice]
-```
-
-### Story post
-
-```
-[HOOK - sets up the story]
-[CONTEXT - brief setup, 1-2 sentences]
-[CONFLICT - what went wrong]
-[TURNING POINT - the realization]
-[RESOLUTION - what changed]
-[LESSON - the takeaway]
-[CLOSING THOUGHT or CTA, per brand voice]
-```
-
-### List post
-
-```
-[HOOK - "X things I learned about Y"]
-
-1. [Point with brief explanation]
-2. [Point with brief explanation]
-3. [Point with brief explanation]
-
-[CLOSING THOUGHT]
-```
-
-## Character limits
+## Limits
 
 | Element | Limit |
 | --- | --- |
 | Post text | 3,000 characters |
-| Hook (visible) | ~140 characters before "more" |
+| Hook (visible) | ~140 characters, before "see more" |
 | Ideal length | 800-1,200 characters |
 | Article title | 100 characters |
 
-LinkedIn compresses text: one idea per paragraph, with line breaks between them. Emojis: 0-3 per post, never as bullet points.
+The hook decides whether anyone reads on: a contrarian or surprising statement plus a promise of value, within 140 characters (techniques: `reference/writing.md` → Hooks). One idea per paragraph, with line breaks between them; 0-3 emojis, never as bullets.
 
-## Hashtags and closing
+## Structures
 
-Follow `brand-voice.md`. Hashtags are either 3-5 relevant ones at the end, broad and niche mixed, or none. The close is a takeaway that stands on its own, a genuine question that serves the content, a minimal CTA ("Follow for more of this"), or an action CTA for a product.
+- **Standard**: the hook, a blank line, 3-5 short paragraphs of one idea each in short sentences, then the close.
+- **Story**: hook, context in 1-2 sentences, conflict, turning point, resolution, lesson, close.
+- **List**: a "X things I learned about Y" hook, numbered points with a brief explanation each, close.
 
-## Carousel posts
+## Close and hashtags
 
-8-12 slides:
+Follow `brand-voice.md`. The close is a takeaway that stands on its own, a genuine question that serves the content, a minimal CTA ("Follow for more of this") or an action CTA for a product. Hashtags: 3-5 relevant ones at the end, broad and niche mixed, or none.
 
-```
-Slide 1: HOOK SLIDE - Bold headline, visual hook, "Swipe to learn..."
-Slides 2-N: CONTENT SLIDES - One idea per slide, large text, consistent design
-Final Slide: CTA SLIDE - Summary, follow CTA, save/share prompt
-```
+## Carousels
 
-The first slide is the thumbnail and has to hook. Brand colors and fonts stay consistent across slides, and the text stays large enough to read on a phone.
+8-12 slides: a hook slide (it is the thumbnail), one idea per content slide in text large enough for a phone, and a final slide with the summary and the CTA. Brand colors and fonts stay consistent.
 
-## LinkedIn post frontmatter
+## Image requirements
+
+Every LinkedIn post needs exactly 1 image, usually an AI-generated image with a schema overlaid: make the image prompt and the schema as part of the draft, in `${CONTENT_FOLDER}/resources/`.
+
+## Frontmatter
 
 ```yaml
 ---
@@ -96,21 +44,13 @@ hook_preview: "{first 140 chars}"
 ---
 ```
 
-## Image requirements
+## Quality checklist
 
-Every LinkedIn post needs exactly 1 image. The usual one is an AI-generated image with a schema overlaid on it: make the image prompt and the schema, with the generated image as background, as part of the draft, in `${CONTENT_FOLDER}/resources/`.
-
-## LinkedIn quality checklist
-
-- [ ] Hook is under 140 characters and stops the scroll
-- [ ] First line creates curiosity or emotion
-- [ ] Line breaks create visual rhythm
-- [ ] One idea per paragraph
-- [ ] Personal element or story included
-- [ ] Closing matches brand voice (strong thought, question, or CTA)
-- [ ] No excessive emojis
-- [ ] Reads well on mobile
-- [ ] Authentic to your voice (not generic)
+- [ ] Hook under 140 characters that stops the scroll
+- [ ] One idea per paragraph, line breaks for rhythm, reads well on a phone
+- [ ] A personal element or story
+- [ ] Close matches the brand voice
+- [ ] Authentic voice, not generic
 
 ## What to avoid
 

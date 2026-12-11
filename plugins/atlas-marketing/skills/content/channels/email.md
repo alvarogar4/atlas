@@ -1,30 +1,18 @@
 # Email writing guidelines
 
-The rules for an email: its anatomy, the subject line and preheader, the types and their lengths, the CTA and the quality checklist.
+The rules for an email: the subject line and preheader, the types and their lengths, the CTA and the checklist.
 
-## Email anatomy
+## Anatomy
 
-```
-┌─────────────────────────────────────┐
-│ FROM: Name <email@domain.com>       │
-│ SUBJECT: 30-50 characters           │
-│ PREHEADER: 40-90 characters         │
-├─────────────────────────────────────┤
-│ OPENING: Hook in first line         │
-│                                     │
-│ BODY: One main message              │
-│                                     │
-│ CTA: Clear, single action           │
-│                                     │
-│ P.S.: Optional reinforcement        │
-└─────────────────────────────────────┘
-```
+- **Subject**: 30-50 characters (desktop shows about 60, mobile 30-40), delivering what the content does.
+- **Preheader**: 40-90 characters. It adds to the subject and never repeats it; blank spaces after it keep the body from bleeding in.
+- **Opening**: the hook in the first line.
+- **Body**: one main message, in short paragraphs (1-3 sentences) and a conversational tone.
+- **CTA**: one primary action, above the fold and repeated at the end, usable in the plain-text version. The button names what the reader gets ("Get my free checklist", not "Click here").
+- **P.S.**: optional, only when it adds value.
+- **Unsubscribe link**: always, as the law requires.
 
-- **Subject**: 30-50 characters (desktop shows about 60, mobile 30-40).
-- **Preheader**: 40-90 characters. It never repeats the subject, it adds to it. Blank spaces after it keep the body text from bleeding in.
-- **CTA**: one primary action, above the fold and repeated at the end, and usable in the plain-text version. The button names what the reader gets ("Get my free checklist", not "Click here").
-
-## Email types
+## Types
 
 | Type | Format | Length |
 | --- | --- | --- |
@@ -36,7 +24,11 @@ The rules for an email: its anatomy, the subject line and preheader, the types a
 
 A launch sequence runs five days: day 1 the problem, 2 a tease of the solution, 3 proof, 4 the details (pricing, what's included, risk reversal), 5 the close (deadline, recap, final CTA). Each email is 150-200 words with one idea.
 
-## Email frontmatter
+## Image requirements
+
+None, unless the brief asks for visual assets; images always carry alt text.
+
+## Frontmatter
 
 ```yaml
 ---
@@ -52,24 +44,11 @@ cta_primary: "{cta text}"
 ---
 ```
 
-## Image requirements
+## Quality checklist
 
-None, unless the content brief asks for visual assets.
-
-## Email quality checklist
-
-- [ ] Subject line is 30-50 characters
-- [ ] Preheader complements (not repeats) subject
-- [ ] First line hooks attention
-- [ ] One main message per email
-- [ ] Single primary CTA
-- [ ] CTA copy is action-oriented
-- [ ] Conversational tone
-- [ ] Paragraphs are short (1-3 sentences)
-- [ ] No spam trigger words
-- [ ] Mobile-friendly formatting
-- [ ] P.S. line adds value (if included)
-
-## What to avoid
-
-Competing CTAs, walls of text, a corporate tone, images without alt text, a subject the content doesn't deliver, and no unsubscribe link (required by law).
+- [ ] Subject 30-50 characters, preheader 40-90 that complements it
+- [ ] First line hooks
+- [ ] One main message and a single primary CTA with action copy
+- [ ] Word count within its type's range
+- [ ] No spam trigger words; reads well on a phone
+- [ ] Unsubscribe link present
