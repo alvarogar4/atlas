@@ -626,7 +626,7 @@
           "Says:",
           "Spine:",
           "BANNED:",
-          "(^|\\n)[#*>\\s-]*Sources\\**:|(^|\\n)#+\\s*Sources\\**\\s*(\\n|$)",
+          "(^|\\n)[#*>\\s-]*Sources\\**(\\s*\\([^\\n)]*\\))?\\s*:|(^|\\n)#+\\s*Sources\\**\\s*(\\n|$)",
           "\\[\\**\\s*screenshot\\b|screenshot needed|placeholder|need[^\\n]{0,60}screenshot|screenshot[^\\n]{0,60}(from you|needed|pending|missing)"
         ]
       }
