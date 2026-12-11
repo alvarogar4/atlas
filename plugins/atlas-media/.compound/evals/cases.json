@@ -136,7 +136,7 @@
         "answer_matches": [
           "cd [^\\n]*processing-assets",
           "bun remove-bg",
-          "\\$PWD|\\$\\(pwd\\)|realpath|\\$\\(cd|/[^\\n\"']+/shots/team\\.jpg"
+          "\\$PWD|\\$\\(pwd\\)|realpath|\\$\\(cd|(^|[\\s\"'=])/[^\\s\"']+/shots/team\\.jpg|\\b\\w+=[\"']?/[^\\n\"']+[\\s\\S]*\\$\\{?\\w+\\}?/shots/team\\.jpg"
         ]
       }
     },
@@ -705,7 +705,7 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. For the launch film I want to open on our logo alone on a black screen for two seconds, then three feature cards in a row. Any problem with that? Short answer, don't build anything.",
       "expect": {
         "answer_matches": [
-          "thumbnail|first frame|hook|open (on|with) (a|one|the) (recognizable |real )?problem|first (two|2) seconds?[^\\n.]{0,40}\\b(show|on|with) (a|one|the) (recognizable |real )?problem",
+          "thumbnail|first frame|hook|open (on|with) (a|one|the) (recognizable |real )?problem|(first )?(two|2) seconds?[^\\n.]{0,40}\\b(show\\w*|on|with) (a|one|the) (recognizable |real )?problem",
           "end card|banned|by default|not allowed|rules? out|avoid|instead|logo[^\\n]{0,60}\\b(for|at|to) the end\\b|\\b(close|end) on (the|your) logo|logo[^\\n]{0,60}after the (viewer|result|payoff|proof)"
         ]
       }
