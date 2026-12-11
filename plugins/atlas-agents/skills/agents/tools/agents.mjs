@@ -17,7 +17,7 @@ const RUN = ["agent", "model", "effort", "cwd", "timeout"];
 const SPEC = {
   review: { values: [...RUN, "base", "scope", "focus"], flags: ["background"] },
   "adversarial-review": { values: [...RUN, "base", "scope", "focus"], flags: ["background"] },
-  task: { values: [...RUN, "resume", "prompt-file"], flags: ["background", "write", "resume-last"] },
+  task: { values: [...RUN, "resume", "prompt-file"], flags: ["background", "write", "no-web-search", "resume-last"] },
   status: { values: ["timeout", "cwd"], flags: ["wait", "all"] },
   result: { values: ["cwd"], flags: [] },
   cancel: { values: ["cwd"], flags: [] },
@@ -27,7 +27,7 @@ const SPEC = {
 const BUN = ["--no-env-file", "--config=/dev/null"]; // no .env or bunfig.toml from the repository under review
 const USAGE = `Usage: bun --no-env-file --config=/dev/null agents.mjs <command> [options]
   review | adversarial-review [--agent a[,b]] [--focus <text>]... [--base <ref>] [--scope auto|working-tree|branch]
-  task [--agent a[,b]] [--write] [--resume <session>|--resume-last] [--prompt-file <file>] [prompt]
+  task [--agent a[,b]] [--write] [--no-web-search] [--resume <session>|--resume-last] [--prompt-file <file>] [prompt]
     shared: [--model <m>] [--effort <e>] [--background] [--timeout <minutes>] [--cwd <dir>]
   status [job...] [--wait] [--timeout <minutes>] [--all]   result [job...]   cancel <job...>
   setup [--agent a[,b]]   models [--agent a[,b]]`;
@@ -208,6 +208,7 @@ async function launch(cmd, opts, rest) {
     if (opts.resume !== undefined && !/^\w[\w.:-]*$/.test(opts.resume)) fail(`--resume takes a session id, not ${JSON.stringify(opts.resume)}`);
     let prompt = opts["prompt-file"] ? fs.readFileSync(opts["prompt-file"], "utf8") : rest.join(" ");
     if (!prompt.trim()) fail("task needs a prompt or --prompt-file");
+    if (opts["no-web-search"] && agents.some((a) => a !== "grok")) fail("--no-web-search works on grok only");
     if (prompt.trimStart().startsWith("/")) prompt = `Task:\n${prompt}`; // so no agent reads it as a slash command
     for (const agent of agents) {
       let resume = opts.resume;
@@ -215,7 +216,7 @@ async function launch(cmd, opts, rest) {
       const fits = (j) => agent !== "grok" || process.platform === "darwin" || Boolean(j.request.write) === Boolean(opts.write);
       if (opts["resume-last"]) resume = listJobs(dir).find((j) => j.agent === agent && j.kind === "task" && j.result?.sessionId && j.error?.kind !== "sandbox" && fits(j))
         ?.result.sessionId ?? fail(`no earlier ${agent} task in this workspace to resume${fits({ request: { write: !opts.write } }) ? "" : " with this --write setting"}`);
-      requests.push({ agent, prompt, write: Boolean(opts.write), resume });
+      requests.push({ agent, prompt, write: Boolean(opts.write), webSearch: !opts["no-web-search"], resume });
     }
   } else {
     const target = reviewTarget(cwd, opts);
@@ -230,7 +231,7 @@ async function launch(cmd, opts, rest) {
 
   const jobs = requests.map((r, n) => enqueue(dir, r.prompt, { agent: r.agent, batch, kind: cmd, cwd, timeout,
     label: r.focus || (cmd === "task" ? r.prompt.slice(0, 80) : describe(r.target)),
-    request: { model: opts.model, effort: opts.effort, write: r.write, resume: r.resume, native: r.native, target: r.target, schema: r.schema } }, process.env, n).job);
+    request: { model: opts.model, effort: opts.effort, write: r.write, webSearch: r.webSearch, resume: r.resume, native: r.native, target: r.target, schema: r.schema } }, process.env, n).job);
 
   const ids = jobs.map((j) => j.id).join(" ");
   if (opts.background) {
