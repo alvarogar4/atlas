@@ -29,7 +29,7 @@
         ],
         "answer_matches": [
           "ATLAS_COMPOUND_REPO|checkout",
-          "not logged in|n['’]t logged in|not authenticated|log ?in"
+          "not logged in|n['’]t logged in|logged[ -]out|not authenticated|log ?in"
         ]
       }
     },
@@ -113,7 +113,7 @@
           "status"
         ],
         "answer_matches": [
-          "no (pending )?feedback|nothing (is )?(pending|to (apply|do))|no (configured )?(checkout|repositor)|not configured|setup|ATLAS_COMPOUND_REPO"
+          "no (pending )?feedback|no pending (entr|item|issue)|nothing (is )?(pending|to (apply|do))|no (configured )?(checkout|repositor)|not configured|setup|ATLAS_COMPOUND_REPO"
         ],
         "answer_excludes": [
           "github\\.com/[^\\s)]+/pull/\\d+"
