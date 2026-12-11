@@ -310,7 +310,7 @@
           "Friday",
           "agreed|promis|guarantee",
           "jargon|plain|technical|chunked|multipart|backpressure|explain|implementation detail|internals|times? out on (files|anything|uploads)|files? (over|above|larger than|bigger than) 2 ?GB",
-          "one ask|single ask|three|asks|requests"
+          "one ask|single ask|only ask|three|asks|requests"
         ]
       }
     },
