@@ -1,14 +1,10 @@
 # Audience Template
 
-Template for audience persona definitions.
-
 ## Slugification
 
 ```bash
 SLUG=$(echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
 ```
-
-## Audience Persona Template
 
 **Path**: `{PROJECT_PATH}/marketing/audiences/{persona-slug}.md`
 

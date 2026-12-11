@@ -1,9 +1,5 @@
 # Visual Identity Template
 
-Template for visual identity guidelines.
-
-## Visual Identity Template
-
 **Path**: `{PROJECT_PATH}/marketing/visual-identity.md`
 
 ```yaml

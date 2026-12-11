@@ -5,7 +5,7 @@ description: Decides what to publish and when. Manages content themes, the conte
 
 # Editorial
 
-A project's publishing plan: its content themes, its content calendar and the pool of post ideas the calendar picks from.
+A project's publishing plan: its content themes, its content calendar and its pool of post ideas.
 
 **Brain level: project.**
 
@@ -27,11 +27,11 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Audiences, brand voice | the `brand` skill |
 | Work on one piece of content | the `content` skill |
 
-Themes say what to write about, calendars say when and why, and post ideas are the bench a calendar picks from. The `content` skill reads the themes and the calendar for every piece and never copies them, so a change made here reaches the next piece.
+Themes say what to write about, calendars when and why, and post ideas are the bench a calendar picks from. The `content` skill reads themes and calendars for every piece and never copies them, so a change here reaches the next piece.
 
 ## Setup
 
-Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. To create a project or define its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+Run **Brain** and **Project**, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin. `{PROJECT_PATH}` is the project root and `{PROJECT}` its name. To create a project or its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own; when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
 ## Where files go
 

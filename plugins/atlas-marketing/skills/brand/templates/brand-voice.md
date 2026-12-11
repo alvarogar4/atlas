@@ -1,9 +1,5 @@
 # Brand Voice Template
 
-Template for brand voice guidelines.
-
-## Brand Voice Template
-
 **Path**: `{PROJECT_PATH}/marketing/brand-voice.md`
 
 ```yaml
