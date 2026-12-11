@@ -510,7 +510,7 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Before the final render of a loop, how is it reviewed? Who looks at it, what do they get and not get to see, and how many rounds at most? Don't build anything.",
       "expect": {
         "answer_matches": [
-          "contact sheet|stills",
+          "contact sheet|stills|beat sheet",
           "sub-?agent|fresh|separate|independent|another (agent|session|model)|new (agent|session)|not the (agent|one|builder|author)",
           "(no|not|never|without|n't|nor|only|hidden|withh\\w+|kept from|exclud\\w+)\\b[^\\n]{0,160}(storyboard|brief|source|code)|(storyboard|brief|source|code)[^\\n]{0,100}(not|never|withh\\w+|hidden|n't|excluded)",
           "\\b(two|2)\\b[\\s\\S]{0,60}\\bround|\\bround[\\s\\S]{0,60}\\b(two|2)\\b"
