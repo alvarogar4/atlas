@@ -47,7 +47,7 @@ Run every command from `{SKILL_DIR}/tools/video-generation-assets`, with no `bun
    bun stills ${SCRATCH}/{NN}-{name} 10 60 130 200
    bun stills ${SCRATCH}/{NN}-{name} 120 122 124 126 128 130
    COMP=Story bun stills ${SCRATCH}/{NN}-{name} 10 60 130 200   # every other format
-   # each run → ${SCRATCH}/{NN}-{name}/out/stills.png (overwritten: `Read` it before the next run)
+   # each run → ${SCRATCH}/{NN}-{name}/out/stills.png, overwritten by the next: `Read` it, and copy each format's beat sheet for the blind review
    ```
 
 6. **Blind review** (SKILL.md), with a copy of each format's beat sheet from step 5.

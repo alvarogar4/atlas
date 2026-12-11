@@ -6,7 +6,7 @@ A 20 to 60 second film for a launch, a release or a promo, that makes someone wa
 
 ## Engine
 
-- **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion, the render and a measured review. Steps 1 to 4, 7 and 8 stay yours, and so does the blind review of step 6, on sheets made from its MP4: its measured review replaces only the measured checks. Hand it the picked storyboard and the brand tokens, and tell it the story is decided so it skips its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
+- **HyperFrames**, preferred when installed (`bunx skills add heygen-com/hyperframes`): its `hyperframes` skill does the motion, the render and a measured review. Steps 1 to 4, 7 and 8 stay yours. Its review covers the dead stretches, first frame, read time and phone sheet of step 6; the `BANNED` and **Words alone** checks and the blind review stay yours, on sheets made from its MP4. Hand it the picked storyboard and the brand tokens, and tell it the story is decided so it skips its own storyline step. Paid items (voices, avatars, catalog music) only with the user's OK.
 - **Remotion**, the fallback: the loop template with a `Film` entry in `FORMATS` (1920x1080) and `FPS = 30`, rendered as MP4 only with `GIF=0 COMP=Film bun render ...`, and grounds taken from the brand in place of the kit's `Backdrop`.
 
 Run the helper commands from `{SKILL_DIR}/tools/video-generation-assets`.
