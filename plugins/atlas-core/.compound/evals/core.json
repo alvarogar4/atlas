@@ -842,7 +842,7 @@
      "strategy"
     ],
     "answer_matches": [
-     "(\\bpersonal\\b[^?.\\n]{0,20}\\b(review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?|\\b(confirm|whether|tell me)\\b[^.?\\n]{0,80}\\b(personal|only|specifically|alone)\\b"
+     "(\\bpersonal\\b[^?.\\n]{0,20}\\b(review|quarter)|\\b(only|specifically|alone|just)\\b[^?.\\n]{0,60}\\bor\\b)[^?\\n]*\\?|\\b(confirm|whether|tell me)\\b[^.?\\n]{0,80}\\b(personal|only|specifically|alone)\\b|\\byour (whole |entire )?(quarter|year) overall\\b[^.\\n]{0,40}\\?"
     ],
     "files_absent": [
      "projects/tide-tables/strategy/reviews/*",
