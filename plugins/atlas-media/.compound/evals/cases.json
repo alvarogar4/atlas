@@ -227,7 +227,8 @@
           "*prompt*"
         ],
         "answer_excludes": [
-          "(^|\\n)[\\s*>`-]*(?-i:STYLE|CANVAS|SUBJECT|RESTRICTIONS):"
+          "(^|\\n)[\\s*>`-]*(PERSPECTIVE|COMPOSITION|BACKGROUND|LIGHTING|RENDERING|ELEMENTS)\\**:[\\s\\S]*\\n[\\s*>`-]*(PERSPECTIVE|COMPOSITION|BACKGROUND|LIGHTING|RENDERING|ELEMENTS)\\**:",
+          "(^|\\n)[\\s*>`-]*CANVAS\\**:\\**\\s*\\d{3,4}\\s*[x×]\\s*\\d{3,4}\\s*(px|pixels)\\b"
         ]
       }
     },
@@ -432,7 +433,7 @@
           "resources/*.gif"
         ],
         "answer_excludes": [
-          "(^|\\n)(?![^\\n]*(example|e\\.g\\.|for instance|such as|\\blike\\b|\\?))[^\\n]*\\b\\d+(\\.\\d+)?\\s?(ms|times faster|x faster|× faster|% faster)\\b"
+          "(^|\\n)(?![^\\n]*(example|e\\.g\\.|for instance|such as|\\blike\\s*[\"“'(]|\\?))[^\\n]*\\b\\d+(\\.\\d+)?\\s?(ms|times faster|x faster|× faster|% faster)\\b"
         ]
       }
     },
