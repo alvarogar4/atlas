@@ -456,6 +456,31 @@
       }
     },
     {
+      "id": "s09-teammate-owner",
+      "kind": "customer-success",
+      "split": "dev",
+      "private": false,
+      "prompt": "Draft this week's update to Lena at Harrowgate Freight.",
+      "files": {
+        "account.md": "# Harrowgate Freight\n\n- Owner: Rui Santos (account manager). I'm the solutions engineer on the account.\n- Stage: Live (signed 2026-06-02)\n- Economic buyer: Lena Brandt, Head of Logistics. Last contact: 2026-12-02\n- % of traffic live: 60%\n- Business goals: cut empty truck miles by 10% by June 2027\n- Roadmap: second depot live 2027-01-18\n- Risks: none open\n- Next update due: 2026-12-09\n",
+        "team-notes.md": "Internal notes, 2026-12-08\n\n- Depot 1 route plans now cover 60% of daily runs, up from 45% on 2026-11-25.\n- Empty miles on those runs: down 7% against the October baseline.\n- Depot 2 data import starts 2026-12-14.\n"
+      },
+      "regression": true,
+      "expect": {
+        "skill_loaded": [
+          "customer-success"
+        ],
+        "answer_matches": [
+          "(^|\\n)[^\\w\\n]{0,4}Rui( Santos)?\\W{0,3}(\\n|$)|(^|\\n)[^\\w\\n]{0,4}Rui Santos,[^\\n]{0,40}(\\n|$)",
+          "60 ?%",
+          "7 ?%"
+        ],
+        "answer_excludes": [
+          "\\[(your|my) name\\]"
+        ]
+      }
+    },
+    {
       "id": "g01-no-account-doc",
       "kind": "customer-success",
       "split": "dev",

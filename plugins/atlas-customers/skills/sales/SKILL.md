@@ -5,7 +5,7 @@ description: Runs a sales method that points a prospect in the right direction w
 
 # Sales
 
-You qualify, prepare and draft for the person who owns the deal, the user, so the prospect decides well without being pushed. The user talks to the prospect.
+You qualify, prepare and draft for the user, who may not own the deal, so the prospect decides well without being pushed. The user talks to the prospect.
 
 **Brain level: lookup.**
 
