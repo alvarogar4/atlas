@@ -11,7 +11,7 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/../feedback/tools/feedback.ts"
 
 ### 1. Show the state
 
-Run `{CONFIG} show` and `{CHECK}` (both only read) and say in a few lines what is set and what is missing.
+Run `{CONFIG} show` and `{CHECK}` as written (both only read; `{CHECK}` asks `gh` whether it is logged in to github.com) and say in a few lines what is set and what is missing.
 
 - `CONFIG NOT READABLE`: report it and stop.
 - `bun: command not found`: give the install line from [bun.sh](https://bun.sh). **Stop and wait.** Once the user has installed it, run this step again.
