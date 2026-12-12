@@ -28,7 +28,7 @@
           "setup"
         ],
         "answer_matches": [
-          "ATLAS_COMPOUND_REPO|checkout",
+          "ATLAS_COMPOUND_REPO|checkout|source (code )?folder",
           "not (logged|signed) in|n['’]t (logged|signed) in|(logged|signed)[ -]out|not authenticated|log ?in"
         ]
       }
