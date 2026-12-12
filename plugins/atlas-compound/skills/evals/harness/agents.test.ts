@@ -274,17 +274,18 @@ describe("what a call was", () => {
     expect(loadsSkill(call("Bash", "for f in /w/skills/tally/SKILL.md; do ls $f; done"), "tally")).toBe(false);
   });
 
-  test("a skill read that a later command's failure follows still loads the skill, unless the output reports the read failed", () => {
+  test("a skill read that a later command's failure follows loads the skill when the output shows the skill's name line", () => {
     const fatal = "fatal: your current branch 'master' does not have any commits yet";
     const grade = (shell: Call) => content.score({ answer: "", calls: [shell], cost_usd: null, usage: {} }, { secs: 1 },
       { id: "x", expect: { skill_loaded: "tally" } }, { workspace: null, files: [] }).graders.skill_loaded;
     expect([
-      call("command_execution", `pwd; cat ${SKILL_MD}; git log -3`, { output: `# tally\n${fatal}`, error: true, exit_code: 128 }),
-      call("command_execution", `cat ${SKILL_MD}\nif git rev-parse 2>/dev/null; then git log; fi`, { output: fatal, error: true, exit_code: 128 }),
+      call("command_execution", `pwd; cat ${SKILL_MD}; git log -3`, { output: `/w\n---\nname: tally\n---\n${fatal}`, error: true, exit_code: 128 }),
       call("command_execution", `cat ${SKILL_MD}; git log`, { output: `cat: ${SKILL_MD}: No such file or directory\n${fatal}`, error: true, exit_code: 128 }),
-      call("command_execution", `git log; cat ${SKILL_MD}`, { output: fatal, error: true, exit_code: 1 }),
-      call("command_execution", `cat ${SKILL_MD}; git log`, { error: true, done: false }),
-    ].map(grade)).toEqual([true, true, false, false, false]);
+      call("command_execution", `test -f x && cat ${SKILL_MD}; git log`, { output: fatal, error: true, exit_code: 128 }),
+      call("command_execution", `if false; then cat ${SKILL_MD}; fi; git log`, { output: fatal, error: true, exit_code: 128 }),
+      call("Bash", `cat ${SKILL_MD}; git log`, { output: "Permission to use Bash was denied", error: true }),
+      call("command_execution", `cat ${SKILL_MD}; git log`, { output: "---\nname: tally", error: true, done: false }),
+    ].map(grade)).toEqual([true, false, false, false, false, false]);
   });
 
   test("listing a skill's file is a call: max_calls counts it and tools_used skill does not see it", () => {

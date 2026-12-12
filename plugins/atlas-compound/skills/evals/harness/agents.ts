@@ -203,8 +203,7 @@ const VALUED: Record<string, string[]> = { head: ["-n", "-c"], tail: ["-n", "-c"
 // The files a shell line hands to a program that prints them (cat, head, sed...): options, sed's
 // script, redirections and comments are no read; a path after `cd <folder>` is taken from there, and
 // `$name` takes the value a `name=...` command or a `for name in ...` loop set earlier in the line.
-// With `last`, only the files of the line's final command, the one whose exit code the call reports.
-export function shellReads(line: string, last = false): string[] {
+export function shellReads(line: string): string[] {
   let words: string[];
   try {
     words = shellWords(line, true);
@@ -225,7 +224,6 @@ export function shellReads(line: string, last = false): string[] {
     }
     while (command.length && (/^\w+=/.test(command[0]) || command[0] === "command" || command[0] === "env")) command.shift();
     const program = basename(command[0] ?? "");
-    if (last && command.length) found.length = 0;
     if (program === "cd" && command.length === 2) folder = expandUser(substitute(command[1], vars)[0]);
     for (const word of READ_PROGRAMS.includes(program) ? operands(program, command).flatMap((w) => substitute(w, vars)).flatMap(braces) : []) {
       const path = expandUser(word);
@@ -318,16 +316,13 @@ export function loadsSkill(call: Call, skill: string): boolean {
   return readPaths(call).some((path) => path === `${skill}/SKILL.md` || path.endsWith(`/${skill}/SKILL.md`));
 }
 
-// Whether a call loaded the named skill and its read worked: the call succeeded, or the read was not the
-// shell line's final command, a later one failed (`cat .../SKILL.md; git log` with no commits yet), and
-// no line of the output reports an error on that file.
+// Whether a call loaded the named skill and its read worked: the call succeeded, or it is a shell line that
+// failed after the read (`cat .../SKILL.md; git log` with no commits yet) and its output holds the skill's
+// own `name:` line.
 export function gotSkill(call: Call, skill: string): boolean {
   if (!loadsSkill(call, skill)) return false;
   if (succeeded(call)) return true;
-  if (!call.done || !SHELL.includes(call.tool.toLowerCase())) return false;
-  const file = `${skill}/SKILL.md`;
-  if (shellReads(unwrap(call.input), true).some((path) => path === file || path.endsWith("/" + file))) return false;
-  return !(call.output ?? "").split("\n").some((l) => l.includes(file) && /No such file|cannot open|can't read|Permission denied|Is a directory/.test(l));
+  return call.done && SHELL.includes(call.tool.toLowerCase()) && (call.output ?? "").split("\n").some((l) => l.trim() === `name: ${skill}`);
 }
 
 // A call that completed without an error. A started call with no result read nothing; a shell read
