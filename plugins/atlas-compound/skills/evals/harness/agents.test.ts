@@ -274,6 +274,19 @@ describe("what a call was", () => {
     expect(loadsSkill(call("Bash", "for f in /w/skills/tally/SKILL.md; do ls $f; done"), "tally")).toBe(false);
   });
 
+  test("a skill read that a later command's failure follows still loads the skill, unless the output reports the read failed", () => {
+    const fatal = "fatal: your current branch 'master' does not have any commits yet";
+    const grade = (shell: Call) => content.score({ answer: "", calls: [shell], cost_usd: null, usage: {} }, { secs: 1 },
+      { id: "x", expect: { skill_loaded: "tally" } }, { workspace: null, files: [] }).graders.skill_loaded;
+    expect([
+      call("command_execution", `pwd; cat ${SKILL_MD}; git log -3`, { output: `# tally\n${fatal}`, error: true, exit_code: 128 }),
+      call("command_execution", `cat ${SKILL_MD}\nif git rev-parse 2>/dev/null; then git log; fi`, { output: fatal, error: true, exit_code: 128 }),
+      call("command_execution", `cat ${SKILL_MD}; git log`, { output: `cat: ${SKILL_MD}: No such file or directory\n${fatal}`, error: true, exit_code: 128 }),
+      call("command_execution", `git log; cat ${SKILL_MD}`, { output: fatal, error: true, exit_code: 1 }),
+      call("command_execution", `cat ${SKILL_MD}; git log`, { error: true, done: false }),
+    ].map(grade)).toEqual([true, true, false, false, false]);
+  });
+
   test("listing a skill's file is a call: max_calls counts it and tools_used skill does not see it", () => {
     const listed = call("Bash", "ls skills/slack-water/SKILL.md", { output: "skills/slack-water/SKILL.md", exit_code: 0 });
     const graded = content.score({ answer: "", calls: [listed], usage: {}, cost_usd: null }, { secs: 1 },

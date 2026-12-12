@@ -12,8 +12,8 @@ import { flock, LOCK_EX, LOCK_NB } from "../../setup/tools/lock.ts";
 import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
-  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, HARNESS,
-  isObject, isolation, loadJson, loadsSkill, now, parseLines, SKILLS_ONLY, succeeded, TERMINAL, wholeMessages, writeJson,
+  AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, gotSkill,
+  HARNESS, isObject, isolation, loadJson, now, parseLines, SKILLS_ONLY, TERMINAL, wholeMessages, writeJson,
 } from "./agents.ts";
 import { cli, file, piece, pluginDirs, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
@@ -384,7 +384,7 @@ export function grokNames(plugin: string, off: string[], deps: string[] = [], fo
 
 // The answer repeats the marker; for the no-plugin arm (mark null), an answer and no load of the skill.
 export function smokeOk(answer: string, calls: Dict[], skill: string, mark: string | null | undefined): boolean {
-  if (mark == null) return Boolean(answer.trim()) && !calls.some((c) => loadsSkill(c as Call, skill) && succeeded(c as Call));
+  if (mark == null) return Boolean(answer.trim()) && !calls.some((c) => gotSkill(c as Call, skill));
   return answer.includes(mark);
 }
 

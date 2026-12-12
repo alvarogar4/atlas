@@ -1,6 +1,6 @@
 // Score what a skill or other plugin content made the agent do, with code graders only. Each grader
 // is binary and a trial passes when every grader its case names passes.
-import { type Call, classify, type Data, loadsSkill, succeeded } from "../agents.ts";
+import { type Call, classify, type Data, gotSkill } from "../agents.ts";
 import { type Column, type Context, type Metrics, regex, steps } from "./common.ts";
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
@@ -26,8 +26,8 @@ function graders(record: Data, files: string[], testCase: Data): [string[], Reco
   const kinds = calls.map(classify);
   const names = new Set(calls.map((c) => c.tool.toLowerCase()));
   const used = (tool: unknown) => kinds.includes(String(tool).toLowerCase()) || names.has(String(tool).toLowerCase());
-  // The skill tool, or a read of the skill's SKILL.md that succeeded. Naming the path is no load.
-  const loaded = (skill: unknown) => calls.some((c) => loadsSkill(c, String(skill)) && succeeded(c));
+  // The skill tool, or a read of the skill's SKILL.md that worked. Naming the path is no load.
+  const loaded = (skill: unknown) => calls.some((c) => gotSkill(c, String(skill)));
   const exists = (text: unknown) => files.some((f) => glob(String(text)).test(f));
   const found = (grader: string, text: unknown) => regex(testCase, grader, text).test(answer);
   return [kinds, {
