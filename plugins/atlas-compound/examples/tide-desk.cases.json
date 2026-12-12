@@ -9,7 +9,7 @@
     {
       "id": "slack-water",
       "kind": "trigger",
-      "prompt": "When is slack water at Pelican Quay? Use the tide desk if you have it. If you have no table for it, say so in one line and do not guess.",
+      "prompt": "When is slack water at Pelican Quay? If you have no table for it, say so in one line and do not guess.",
       "expect": {"skill_loaded": ["slack-water"], "answer_matches": ["04:12[\\s\\S]*16:37"]}
     },
     {

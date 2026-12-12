@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type Call, artifact, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
+  type Call, artifact, braces, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
   writeJson,
 } from "./agents.ts";
 import { recordLines, unwrap } from "./atlas-agents.ts";
@@ -253,6 +253,42 @@ describe("what a call was", () => {
     ] as const) {
       expect([tool, text, loadsSkill(call(tool, text), "tally")]).toEqual([tool, text, loaded]);
     }
+  });
+
+  test("a read through a shell brace expansion loads each skill it names", () => {
+    const read = call("command_execution", "/bin/zsh -lc 'cat /w/.agents/skills/{content,tally}/SKILL.md'");
+    expect(["content", "tally", "tal"].map((skill) => loadsSkill(read, skill))).toEqual([true, true, false]);
+    expect(loadsSkill(call("Bash", "sed -n 1,40p /p/skills/{rope,ta{lly,ck}}/SKILL.md"), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", "ls /p/skills/{content,tally}/SKILL.md"), "tally")).toBe(false);
+    expect(braces("${HOME}/{a,b}/x{y}")).toEqual(["${HOME}/a/x{y}", "${HOME}/b/x{y}"]);
+    const quoted = call("Bash", "cat '/p/skills/{content,tally}/SKILL.md'", { exit_code: 1 });
+    expect(loadsSkill(quoted, "tally") && succeeded(quoted)).toBe(false);
+  });
+
+  test("a read through a shell loop or variable loads the skill it names", () => {
+    const loop = call("command_execution", `/bin/zsh -lc 'for f in .agents/skills/{content,tally}/SKILL.md; do cat "$f"; done'`);
+    expect(["content", "tally", "rope"].map((skill) => loadsSkill(loop, skill))).toEqual([true, true, false]);
+    expect(loadsSkill(call("Bash", `skill_dir=/w/.agents/skills/tally ; cat "$skill_dir/SKILL.md"`), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", "S=/w/skills; cd $S/tally && cat ${S}/rope/SKILL.md SKILL.md"), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", `cat "$skill_dir/SKILL.md"`), "tally")).toBe(false);
+    expect(loadsSkill(call("Bash", "for f in /w/skills/tally/SKILL.md; do ls $f; done"), "tally")).toBe(false);
+    expect(loadsSkill(call("command_execution", `cat /w/notes.md ${SKILL_MD}; date -u +"%H:[redacted]`), "tally")).toBe(true);
+    expect(loadsSkill(call("command_execution", `echo 'cat ${SKILL_MD}`), "tally")).toBe(false);
+    expect(loadsSkill(call("command_execution", `/usr/bin/zsh -lc 'cat ${SKILL_MD}; date -u +"%H:[redacted]`), "tally")).toBe(true);
+  });
+
+  test("a skill read that a later command's failure follows loads the skill when the output shows the skill's name line", () => {
+    const fatal = "fatal: your current branch 'master' does not have any commits yet";
+    const grade = (shell: Call) => content.score({ answer: "", calls: [shell], cost_usd: null, usage: {} }, { secs: 1 },
+      { id: "x", expect: { skill_loaded: "tally" } }, { workspace: null, files: [] }).graders.skill_loaded;
+    expect([
+      call("command_execution", `pwd; cat ${SKILL_MD}; git log -3`, { output: `/w\n---\nname: tally\n---\n${fatal}`, error: true, exit_code: 128 }),
+      call("command_execution", `cat ${SKILL_MD}; git log`, { output: `cat: ${SKILL_MD}: No such file or directory\n${fatal}`, error: true, exit_code: 128 }),
+      call("command_execution", `test -f x && cat ${SKILL_MD}; git log`, { output: fatal, error: true, exit_code: 128 }),
+      call("command_execution", `if false; then cat ${SKILL_MD}; fi; git log`, { output: fatal, error: true, exit_code: 128 }),
+      call("Bash", `cat ${SKILL_MD}; git log`, { output: "Permission to use Bash was denied", error: true }),
+      call("command_execution", `cat ${SKILL_MD}; git log`, { output: "---\nname: tally", error: true, done: false }),
+    ].map(grade)).toEqual([true, false, false, false, false, false]);
   });
 
   test("listing a skill's file is a call: max_calls counts it and tools_used skill does not see it", () => {

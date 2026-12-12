@@ -17,16 +17,14 @@ The log is off until the user turns it on. Explain it in two lines before asking
 
 ### 2. Write the switch
 
+Before turning it on, when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`, pin the folder it prints as `data` with the two commands of step 4 of `workflows/setup.md` (the request is the yes) and say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
+
 ```bash
 {CONFIG} set ATLAS_COMPOUND_LOG 1     # on
 {CONFIG} unset ATLAS_COMPOUND_LOG     # off
 ```
 
-`set` refuses without Bun: say so, offer to install it from bun.sh, and leave the log off. Do not install it without a yes.
-
-Before turning it on, pin the data folder when `{CONFIG} show` prints a `data_from` other than `ATLAS_COMPOUND_DATA`: run the two commands of step 4 of `workflows/setup.md` with the folder `show` prints as `data`. The request is the yes; say which folder you pinned. If `set` refuses it (git could commit it), stop, report, and leave the log off.
-
-Confirm with `{CONFIG} show`.
+`set` refuses without Bun: say so, give the install line from bun.sh, and leave the log off. Confirm with `{CONFIG} show`.
 
 ### 3. Check it and say what each agent needs
 
@@ -45,8 +43,8 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/../../scripts/check-hook.ts"
 | Grok | The plugin trusted; hooks run in the foreground |
 | Antigravity | The plugin installed and enabled in a terminal (`agy plugin install <atlas-compound folder of a clone>`, `agy plugin enable atlas-compound`, or `agy plugin import`); hooks run in the foreground. Not tried here |
 
-A macOS app started from the Dock finds Bun only on its own PATH, in `~/.bun/bin` or Homebrew's folders: if the check passes in a terminal and an app logs nothing, say so.
+A macOS app started from the Dock finds Bun only in `~/.bun/bin` or Homebrew's folders: say so if the check passes in a terminal and an app logs nothing.
 
-Then run `{CONFIG} copies`. A `warning` means an agent runs two copies of this plugin, so Codex and Antigravity log each event twice: name the copies and suggest switching off the unused ones. Do not switch one off yourself.
+Then run `{CONFIG} copies`. A `warning` means an agent runs two copies of this plugin, so Codex and Antigravity log each event twice: name the copies and suggest switching off the unused ones, without switching one off yourself.
 
-Say where the log goes: the `logs/` folder of the data folder `show` prints as `data`, which the `analytics` skill reads.
+The log goes to the `logs/` folder of the data folder `show` prints as `data`, which the `analytics` skill reads.

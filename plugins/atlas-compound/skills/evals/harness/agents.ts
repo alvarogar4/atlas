@@ -201,11 +201,12 @@ const READ_PROGRAMS = ["cat", "head", "tail", "less", "more", "bat", "nl", "sed"
 const VALUED: Record<string, string[]> = { head: ["-n", "-c"], tail: ["-n", "-c"], sed: ["-e", "-f", "-l"], nl: ["-b", "-d", "-f", "-h", "-i", "-n", "-s", "-v", "-w"] };
 
 // The files a shell line hands to a program that prints them (cat, head, sed...): options, sed's
-// script, redirections and comments are no read; a path after `cd <folder>` is taken from there.
+// script, redirections and comments are no read; a path after `cd <folder>` is taken from there, and
+// `$name` takes the value a `name=...` command or a `for name in ...` loop set earlier in the line.
 export function shellReads(line: string): string[] {
   let words: string[];
   try {
-    words = shellWords(line, true);
+    words = shellWords(closed(line), true);
   } catch {
     return [];
   }
@@ -213,11 +214,18 @@ export function shellReads(line: string): string[] {
   let folder: string | null = null;
   let heredoc = false;
   let command: string[] = [];
+  const vars = new Map<string, string[]>();
   const flush = () => {
+    while (["do", "then", "else", "{"].includes(command[0])) command.shift();
+    if (command.length && command.every((word) => /^\w+=/.test(word))) {
+      for (const word of command) vars.set(word.slice(0, word.indexOf("=")), substitute(word.slice(word.indexOf("=") + 1), vars));
+    } else if (command[0] === "for" && command[2] === "in") {
+      vars.set(command[1], command.slice(3).flatMap((word) => substitute(word, vars)).flatMap(braces).slice(0, 64));
+    }
     while (command.length && (/^\w+=/.test(command[0]) || command[0] === "command" || command[0] === "env")) command.shift();
     const program = basename(command[0] ?? "");
-    if (program === "cd" && command.length === 2) folder = expandUser(command[1]);
-    for (const word of READ_PROGRAMS.includes(program) ? operands(program, command) : []) {
+    if (program === "cd" && command.length === 2) folder = expandUser(substitute(command[1], vars)[0]);
+    for (const word of READ_PROGRAMS.includes(program) ? operands(program, command).flatMap((w) => substitute(w, vars)).flatMap(braces) : []) {
       const path = expandUser(word);
       found.push(path.startsWith("/") || !folder ? path : join(folder, path));
     }
@@ -233,6 +241,52 @@ export function shellReads(line: string): string[] {
     }
   }
   return found;
+}
+
+// A line cut inside a quote (a record redacts the rest of a line) with that quote closed, so the commands
+// before the cut read as the shell would run them.
+function closed(line: string): string {
+  for (const close of ["", "'", '"']) {
+    try {
+      shellWords(line + close);
+      return line + close;
+    } catch {}
+  }
+  return line;
+}
+
+// A word with each `$name` or `${name}` that `vars` holds replaced by its values, one word per value.
+function substitute(word: string, vars: Map<string, string[]>, from = 0): string[] {
+  const ref = /\$(?:\{(\w+)\}|(\w+))/g;
+  ref.lastIndex = from;
+  for (let m = ref.exec(word); m; m = ref.exec(word)) {
+    const values = vars.get(m[1] ?? m[2]);
+    const at = m.index, end = at + m[0].length;
+    if (values) return values.flatMap((v) => substitute(word.slice(0, at) + v + word.slice(end), vars, at + v.length)).slice(0, 64);
+  }
+  return [word];
+}
+
+// A word with its brace groups expanded as the shell does: `/s/{a,b}/SKILL.md` is two paths. `${...}`
+// and a group with no comma stay as written. The words come unquoted, so a quoted group is expanded too:
+// the shell reads that literal path, which fails, and a failed read loads nothing.
+export function braces(word: string): string[] {
+  for (let i = 0; i < word.length; i++) {
+    if (word[i] !== "{" || word[i - 1] === "$") continue;
+    const cuts = [i];
+    let depth = 0;
+    for (let j = i; j < word.length; j++) {
+      if (word[j] === "{") depth++;
+      else if (word[j] === "," && depth === 1) cuts.push(j);
+      else if (word[j] === "}" && --depth === 0) {
+        if (cuts.length === 1) break;
+        cuts.push(j);
+        const parts = cuts.slice(1).map((end, k) => word.slice(cuts[k] + 1, end));
+        return parts.flatMap((part) => braces(word.slice(0, i) + part + word.slice(j + 1))).slice(0, 64);
+      }
+    }
+  }
+  return [word];
 }
 
 // The operands of one program that prints files, its options and their values left out.
@@ -260,7 +314,7 @@ function readPaths(call: Call): string[] {
     const args = event(call.input);
     return args ? READ_KEYS.map((key) => args[key]).filter((p): p is string => typeof p === "string") : [];
   }
-  return SHELL.includes(tool) ? shellReads(unwrap(call.input)) : [];
+  return SHELL.includes(tool) ? shellReads(unwrap(closed(call.input))) : [];
 }
 
 // Whether a call loaded the named skill: the skill tool with that name (alone or after a plugin
@@ -272,6 +326,15 @@ export function loadsSkill(call: Call, skill: string): boolean {
     return name === skill || name.endsWith(":" + skill);
   }
   return readPaths(call).some((path) => path === `${skill}/SKILL.md` || path.endsWith(`/${skill}/SKILL.md`));
+}
+
+// Whether a call loaded the named skill and its read worked: the call succeeded, or it is a shell line that
+// failed after the read (`cat .../SKILL.md; git log` with no commits yet) and its output holds the skill's
+// own `name:` line.
+export function gotSkill(call: Call, skill: string): boolean {
+  if (!loadsSkill(call, skill)) return false;
+  if (succeeded(call)) return true;
+  return call.done && SHELL.includes(call.tool.toLowerCase()) && (call.output ?? "").split("\n").some((l) => l.trim() === `name: ${skill}`);
 }
 
 // A call that completed without an error. A started call with no result read nothing; a shell read

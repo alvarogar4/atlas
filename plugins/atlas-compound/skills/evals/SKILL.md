@@ -20,7 +20,7 @@ An eval answers one question with evidence: is this version of a plugin better t
 | Cases | One JSON file, public or private, on a real folder or an empty one | The plugin's `.compound/evals/`, in a temporary home |
 | Graders | Code: the `retrieval` and `content` scorers | Code and LLM graders |
 
-Use the harness to judge a change against the version before it, across agents, or on real files and real sessions; `claude plugin eval` for a quick check of one version in Claude Code (did the skill load, use the right tool, write the file). Both file their results where the `analytics` skill reads them. Evals require `atlas-agents`, which runs each trial and judge vote as a job: Claude Code installs it with `atlas-compound`; in other agents, install it yourself.
+Both file results where the `analytics` skill reads them. Evals need `atlas-agents`, which runs each trial and judge vote as a job: Claude Code installs it with `atlas-compound`; in other agents, ask the user to install it.
 
 | For | Read |
 | --- | --- |
@@ -45,16 +45,16 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/harness/plugin-eval.ts
 bun test "${CLAUDE_SKILL_DIR}/harness"
 ```
 
-They need Bun and Git. A live run also needs the CLI of each agent you name, signed in.
+They need Bun and Git; a live run needs each named agent's CLI, signed in.
 
 ## Rules
 
-- **A budget before a launch.** The number of trials, the expected cost and a ceiling, and the user's yes, before any command that calls a model. **Stop and wait.**
-- **Nothing is published.** Every `claude plugin eval` command carries `--no-publish`, or the report goes to claude.ai: the wrapper adds it and refuses a flag that would undo it. Results, transcripts and reports stay on this computer.
-- **Never write to a plugin's repository or to an installed plugin.** The harness hands the agents a copy, and results go to a Git-ignored folder (`reference/harness.md`). By hand too: no checkout, stash or worktree in a repository you were only asked to measure.
-- **Real cases stay private**, in the `ATLAS_COMPOUND_CASES` folder, never in a public repository. What ships is invented.
+- **A budget before a launch.** Trials, expected cost, a ceiling and the user's yes before any command that calls a model. **Stop and wait.**
+- **Nothing is published.** Every `claude plugin eval` command carries `--no-publish`, or the report goes to claude.ai: the wrapper adds it and refuses a flag that undoes it. Results, transcripts and reports stay on this computer.
+- **Never change a plugin you are only measuring, or an installed plugin**, by hand either: no checkout, stash or worktree there. Its eval cases, when the user asks for them, are the exception (`workflows/design.md`).
+- **Real cases stay private**, in the `ATLAS_COMPOUND_CASES` folder, never in a public repository.
 - **Only `passed` decides.** Seconds, calls, cost and tokens never turn a fail into a pass.
 - **Read transcripts before you believe a number**, the biggest wins and losses first.
 - **The machine tag stays local**: never in an issue, a pull request or anything else that leaves the computer.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. The harness runs from any agent with a shell; `claude plugin eval` needs Claude Code. Ask with your question tool if you have one, otherwise in plain text, one question at a time.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/`. `claude plugin eval` needs Claude Code; the harness runs from any agent with a shell. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

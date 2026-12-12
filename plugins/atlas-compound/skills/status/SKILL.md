@@ -7,26 +7,15 @@ description: Lists where every saved feedback item stands, per repository (pendi
 
 **Brain level: none.** Do not load `second-brain` for it.
 
-Read-only: never save, mark, close or file anything from here, and never open the Atlas config yourself. Name the command and let the user start it.
-
-### 1. Run the list
+Read-only: never save, mark, close or file anything from here, and never open the Atlas config yourself. Name the next command and let the user start it.
 
 ```bash
 bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/../feedback/tools/feedback.ts" list
 ```
 
-Where an agent leaves `${CLAUDE_SKILL_DIR}` unfilled, use the folder this SKILL.md was loaded from. `--local` skips GitHub: the issue columns then show what the entries recorded.
+Where an agent leaves `${CLAUDE_SKILL_DIR}` unfilled, use the folder this SKILL.md was loaded from. `--local` skips GitHub: the issue columns then show what the entries recorded. With no checkout configured, point at `/atlas-compound:setup`; on `CONFIG NOT READABLE`, say the Atlas config cannot be read. Either way, stop.
 
-- No checkout configured: point at `/atlas-compound:setup` and stop.
-- `CONFIG NOT READABLE`: say the Atlas config cannot be read and stop.
-
-### 2. Show it
-
-Show each repository's section as printed, every row, without recounting, or only the part the user asked about. When GitHub was not reached or not asked, say the issue columns are incomplete.
-
-### 3. Say what comes next
-
-Only the lines that apply:
+Show each repository's section as printed, every row, without recounting, or only the part the user asked about. When GitHub was not reached or not asked, say the issue columns are incomplete. Then the next step for what the list shows:
 
 | The list shows | Next |
 | --- | --- |

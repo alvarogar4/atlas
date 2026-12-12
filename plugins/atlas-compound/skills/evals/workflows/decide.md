@@ -4,7 +4,7 @@
 
 ### 1. Check that the run counts
 
-Go on only if `complete` is `true` in the results folder's `manifest.json`. A run that is `running`, `interrupted` or `failed` is finished first (`workflows/run.md`) or reported as unfinished. Then read the last two sections of `report.md`.
+Go on only if `manifest.json` in the results folder has `complete: true`. A run that is `running`, `interrupted` or `failed` is finished first (`workflows/run.md`) or reported as unfinished. Then read the last two sections of `report.md`.
 
 ### 2. Read the gates
 
@@ -30,23 +30,21 @@ The report ends with one line per version against the baseline, for the primary 
 | **Worse** | A case marked `regression` passed on the baseline and fails on it, or it loses more cases than it wins with the sign test below 0.05; and every gate passed |
 | **No evidence** | Everything else |
 
-No evidence is the common outcome and it is a result: this suite, at this size, cannot show a difference. With fewer than six untied cases Better is out of reach.
+No evidence is the common outcome and a result: this suite, at this size, cannot show a difference.
 
-The case is the unit: per case, the higher pass share over the repeats both versions finished wins, and a case passes when more than half its repeats pass. Read the Wilson intervals: two of two is 100%, between 34% and 100%. The trial-level table (speed, finer measures) shows direction and never decides.
+The case is the unit: a case passes when more than half its repeats pass, and the version with the higher pass share over the repeats both finished wins it. Read the Wilson intervals (two of two is 100%, between 34% and 100%). The trial-level table shows direction and never decides.
 
-Score again with `--primary codex` (or another agent) for that agent's verdict, and report a difference between agents as a finding of its own.
+`--primary codex` scores again for that agent; report a difference between agents as a finding of its own.
 
 ### 4. Read the transcripts
 
-Before you repeat a label, read the cases the new version won and lost and the trials under "Flags" (`raw/runs/<agent>-<version>-<case>-r<rep>.record.json`: the answer and the tool calls). Did it pass for the reason the case exists, fail on a technicality, or find the answer where it should not (an earlier result, the cases file, a note outside the workspace)? Three wins from one lucky regular expression are zero wins. If a grader was wrong, fix the cases file and run again.
+Before you repeat a label, read the cases the new version won and lost and the trials under "Flags" (`raw/runs/<agent>-<version>-<case>-r<rep>.record.json`: the answer and the tool calls). Did it pass for the reason the case exists, fail on a technicality, or find the answer where it should not (an earlier result, the cases file)? A wrong grader: fix the cases file and run again.
 
 ### 5. Measure the noise when it matters
 
-When a result is close or the decision is expensive, run the baseline against itself (`--versions a=ref:origin/main b=ref:origin/main`, same cases and agents). Whatever it shows is noise: if an A/A run wins two cases out of ten, a real run that wins three has shown nothing. Report the noise band next to the result.
+When a result is close or the decision expensive, run the baseline against itself (`--versions a=ref:origin/main b=ref:origin/main`, same cases and agents) and report what it wins as the noise band next to the result.
 
 ### 6. Report
-
-In this order:
 
 1. The label and its reason, as the report words it.
 2. What ran: the plugin, the versions with their commits, the agents with model and CLI version, the cases and repeats, the suite's `as_of`.
@@ -57,10 +55,10 @@ In this order:
 
 Leave the machine tag and absolute paths out of anything for an issue or a pull request.
 
-**Stop and wait** after reporting. Merging, releasing or changing the plugin on the strength of an eval is the user's call.
+**Stop and wait** after reporting: merging, releasing or changing the plugin on the strength of an eval is the user's call.
 
 ## Blind judges
 
-`score.ts --judge` asks OpenAI (through Codex) and Anthropic (through Claude Code) to compare each pair of trials blind. Their votes are advisory, paid, and never change a label. Use them when the code graders cannot see what matters, and say that you did.
+`score.ts --judge` asks OpenAI (through Codex) and Anthropic (through Claude Code) to compare each pair of trials blind. Their votes are advisory, paid, and never change a label: use them when the code graders cannot see what matters, and say so.
 
-Each pair's task, expected answer, `facts`, both answers and both trials' tool calls (so whatever the agents read in the workspace) go to both providers. So only cases marked `"private": false` are sent; the rest are counted in the report, and `--judge` is refused when no case is marked. Mark a case only with the user's yes, for a case whose text and workspace may go to both providers, and before the run: a run is scored only with the cases file it ran on. **Stop and wait.** The judges get nothing else and keep no session, each with only its own provider's sign-in: the Claude judge has no tool, MCP server or plugin, and the Codex judge may only read, in a home of its own whose credential copy is deleted when scoring ends, or with `CODEX_API_KEY` and no copy.
+Both providers get each pair's task, expected answer, `facts`, both answers and both trials' tool calls (so whatever the agents read in the workspace), and nothing else. Only cases marked `"private": false` are sent, and `--judge` is refused when none is. Mark a case only with the user's yes, for a case whose text and workspace may go to both providers, and before the run: a run is scored only with the cases file it ran on. **Stop and wait.** Each judge keeps no session and has only its own provider's sign-in: the Claude judge has no tool, MCP server or plugin, and the Codex judge may only read.
