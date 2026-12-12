@@ -265,6 +265,15 @@ describe("what a call was", () => {
     expect(loadsSkill(quoted, "tally") && succeeded(quoted)).toBe(false);
   });
 
+  test("a read through a shell loop or variable loads the skill it names", () => {
+    const loop = call("command_execution", `/bin/zsh -lc 'for f in .agents/skills/{content,tally}/SKILL.md; do cat "$f"; done'`);
+    expect(["content", "tally", "rope"].map((skill) => loadsSkill(loop, skill))).toEqual([true, true, false]);
+    expect(loadsSkill(call("Bash", `skill_dir=/w/.agents/skills/tally ; cat "$skill_dir/SKILL.md"`), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", "S=/w/skills; cd $S/tally && cat ${S}/rope/SKILL.md SKILL.md"), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", `cat "$skill_dir/SKILL.md"`), "tally")).toBe(false);
+    expect(loadsSkill(call("Bash", "for f in /w/skills/tally/SKILL.md; do ls $f; done"), "tally")).toBe(false);
+  });
+
   test("listing a skill's file is a call: max_calls counts it and tools_used skill does not see it", () => {
     const listed = call("Bash", "ls skills/slack-water/SKILL.md", { output: "skills/slack-water/SKILL.md", exit_code: 0 });
     const graded = content.score({ answer: "", calls: [listed], usage: {}, cost_usd: null }, { secs: 1 },

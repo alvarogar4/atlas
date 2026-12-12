@@ -201,7 +201,8 @@ const READ_PROGRAMS = ["cat", "head", "tail", "less", "more", "bat", "nl", "sed"
 const VALUED: Record<string, string[]> = { head: ["-n", "-c"], tail: ["-n", "-c"], sed: ["-e", "-f", "-l"], nl: ["-b", "-d", "-f", "-h", "-i", "-n", "-s", "-v", "-w"] };
 
 // The files a shell line hands to a program that prints them (cat, head, sed...): options, sed's
-// script, redirections and comments are no read; a path after `cd <folder>` is taken from there.
+// script, redirections and comments are no read; a path after `cd <folder>` is taken from there, and
+// `$name` takes the value a `name=...` command or a `for name in ...` loop set earlier in the line.
 export function shellReads(line: string): string[] {
   let words: string[];
   try {
@@ -213,11 +214,18 @@ export function shellReads(line: string): string[] {
   let folder: string | null = null;
   let heredoc = false;
   let command: string[] = [];
+  const vars = new Map<string, string[]>();
   const flush = () => {
+    while (["do", "then", "else", "{"].includes(command[0])) command.shift();
+    if (command.length && command.every((word) => /^\w+=/.test(word))) {
+      for (const word of command) vars.set(word.slice(0, word.indexOf("=")), substitute(word.slice(word.indexOf("=") + 1), vars));
+    } else if (command[0] === "for" && command[2] === "in") {
+      vars.set(command[1], command.slice(3).flatMap((word) => substitute(word, vars)).flatMap(braces).slice(0, 64));
+    }
     while (command.length && (/^\w+=/.test(command[0]) || command[0] === "command" || command[0] === "env")) command.shift();
     const program = basename(command[0] ?? "");
-    if (program === "cd" && command.length === 2) folder = expandUser(command[1]);
-    for (const word of READ_PROGRAMS.includes(program) ? operands(program, command).flatMap(braces) : []) {
+    if (program === "cd" && command.length === 2) folder = expandUser(substitute(command[1], vars)[0]);
+    for (const word of READ_PROGRAMS.includes(program) ? operands(program, command).flatMap((w) => substitute(w, vars)).flatMap(braces) : []) {
       const path = expandUser(word);
       found.push(path.startsWith("/") || !folder ? path : join(folder, path));
     }
@@ -233,6 +241,18 @@ export function shellReads(line: string): string[] {
     }
   }
   return found;
+}
+
+// A word with each `$name` or `${name}` that `vars` holds replaced by its values, one word per value.
+function substitute(word: string, vars: Map<string, string[]>, from = 0): string[] {
+  const ref = /\$(?:\{(\w+)\}|(\w+))/g;
+  ref.lastIndex = from;
+  for (let m = ref.exec(word); m; m = ref.exec(word)) {
+    const values = vars.get(m[1] ?? m[2]);
+    const at = m.index, end = at + m[0].length;
+    if (values) return values.flatMap((v) => substitute(word.slice(0, at) + v + word.slice(end), vars, at + v.length)).slice(0, 64);
+  }
+  return [word];
 }
 
 // A word with its brace groups expanded as the shell does: `/s/{a,b}/SKILL.md` is two paths. `${...}`
