@@ -1,21 +1,18 @@
 # Audience Template
 
-Template for audience persona definitions.
-
 ## Slugification
 
 ```bash
 SLUG=$(echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
 ```
 
-## Audience Persona Template
-
 **Path**: `{PROJECT_PATH}/marketing/audiences/{persona-slug}.md`
 
 ```yaml
 ---
 project: {project_name}
-captured: {ISO timestamp}
+created: {ISO timestamp}
+modified: {ISO timestamp}
 type: audience
 tags: [audience, {persona-slug}]
 status: active
@@ -49,5 +46,5 @@ status: active
 - Tone: {Reference brand voice if exists}
 
 > [!note] Key Insight
-> {The single most important thing to understand about this persona — what drives their decisions.}
+> {The single most important thing to understand about this persona: what drives their decisions.}
 ```

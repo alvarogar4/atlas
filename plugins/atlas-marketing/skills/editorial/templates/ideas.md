@@ -9,7 +9,7 @@ One file per session that produced ideas. See `entities/ideas.md`.
 project: {project_name}
 type: content-ideas
 created: {YYYY-MM-DD}
-updated: {YYYY-MM-DD}
+modified: {YYYY-MM-DD}
 source: {conversation | research pass | call | inbox}
 related:
   - "{note, call or research the ideas came from}"

@@ -1,48 +1,38 @@
 # Write
 
-Writes one channel's draft from the approved brief, with the channel's rules, the writing rules and the humanizer applied while writing, lints it, and makes its images.
+Writes one channel's draft from the approved brief, with the channel's rules and the humanizer applied while writing, lints it, and makes its images.
 
 ### 1. Check the brief
 
-Take the topic and the channel from the conversation (SKILL.md for an invalid channel). Find the topic's folder as SKILL.md → Content folder discovery says: read `STRUCTURE.md` first, then run its `find` on `{CONTENT_DIR}`, never on the whole brain or other projects. No `2_plan.md`: "The content brief isn't ready yet. Want to create one?"
+Take the topic and the channel from the conversation and find the topic's folder (SKILL.md → Content folder discovery). No `2_plan.md`: "The content brief isn't ready yet. Want to create one?"
 
 ### 2. Read the rules before the first word
 
-- `channels/{channel}.md`. Its measurable rules (character limits, keyword placement, word counts, structure, quality checklist) all hold in the draft. For a blog, the GEO section is part of the structure: build the answer capsule, the section leads, the self-contained sections and the FAQ while you write, because they cannot be added afterwards, and the section-lead rule interacts with humanizer patterns 6, 25 and 27.
-- `0_context.md`, `2_plan.md` and `1_research.md`. Every sentence respects the context's angle, uses its approved terms and avoids what its constraints rule out.
-- `reference/writing.md`, and its **Humanization** section: load `atlas-writing:humanizer` and read all four of its reference files.
+- `channels/{channel}.md`: its measurable rules all hold in the draft. For a blog, build the GEO structure (capsule, section leads, self-contained sections, FAQ) while you write: it cannot be added afterwards.
+- `0_context.md`, `2_plan.md` and `1_research.md`: every sentence respects the context's angle, terms and constraints.
+- `reference/writing.md`, with its **Humanization** section.
 
 ### 3. Write
 
-Follow the brief's section for this channel exactly, in the brand voice. Don't carry formatting habits over from the research (em dashes, list styles). Every sentence meets all 43 humanizer patterns as you write it: when you catch a pattern, rewrite that sentence before going on, never "later".
+Follow the brief's section for this channel, in the brand voice, applying the humanizer patterns as you go. Don't carry formatting habits over from the research (em dashes, list styles).
 
 ### 4. Save and lint
 
-Save the draft at once as `{DRAFT_PATH}`: the path the user gave; otherwise the path `{CONTENT_FOLDER}/2_plan.md` already records for the channel under `drafts:` (a rewrite); otherwise `{CONTENT_FOLDER}/3_draft-{channel}.md`. When it is not `{CONTENT_FOLDER}/3_draft-{channel}.md`, record it in the frontmatter of `2_plan.md`, under `drafts:` as `{channel}: "{DRAFT_PATH}"`, so review, status and results find this draft and not an older `3_draft-{channel}.md`. When the user gave `{CONTENT_FOLDER}/3_draft-{channel}.md` itself and the plan records another path for the channel, delete that channel's line under `drafts:` (and `drafts:` itself when no line is left). Don't ask before saving: the user reviews with `git diff`.
+Save the draft at once, without asking (the user reviews the diff), as `{DRAFT_PATH}`: the path the user gave, else the path `2_plan.md` records for the channel under `drafts:`, else `{CONTENT_FOLDER}/3_draft-{channel}.md`. A path other than `3_draft-{channel}.md` goes into `2_plan.md` under `drafts:` as `{channel}: "{DRAFT_PATH}"`, so review, status and results find it. When the user gives `3_draft-{channel}.md` itself, delete the channel's line under `drafts:` (and `drafts:` when empty).
 
-Then get the humanizer's lint report and fix every blocking hit. The linter belongs to the humanizer skill, in another plugin: never work out a path to it, and never look for it in this plugin. With `atlas-writing:humanizer` loaded, follow its **Lint for a caller** section on `{DRAFT_PATH}`. After the last fix, lint the saved file once more: the report you show is the one for the file as it stands. Warnings need your judgment, not automatic removal. An em dash that the humanizer's locale file for the draft's language lists as intentional (in Spanish, dialogue or a transcriber's interruption) stays only with the user's explicit OK, and `content-review` still blocks on it and names it as kept by the user. A `NOT RUN` report: tell the user, and don't present the draft as checked.
+Then lint: with `atlas-writing:humanizer` loaded, follow its **Lint for a caller** on `{DRAFT_PATH}` (never work out a path to the linter or look for it in this plugin). Fix every blocking hit and lint the saved file again: the report you show is for the file as it stands. Warnings need judgment. A locale-allowed em dash (Spanish dialogue, a transcriber's interruption) stays only with the user's explicit OK, and `content-review` still blocks on it. A `NOT RUN` report: tell the user, and don't present the draft as checked.
 
 ### 5. Images
 
-Read the **Image requirements** of `channels/{channel}.md`: how many images, what for, and when none are needed.
+Read the **Image requirements** of `channels/{channel}.md`.
 
-- Make each asset as `reference/writing.md` → Visual assets says, with the `atlas-media` skill that fits, or an image brief without it. Prompts and assets go to `${CONTENT_FOLDER}/resources/`.
-- An image is a file, and a prompt or a brief is not the image. When the channel needs one and no tool here turns a prompt into a picture, render the post's schema as a PNG with `atlas-media:diagrams` if it is available. Still no file: the image is pending, and the output says so with the prompt or brief path.
+- Check `resources/` first: its assets serve every channel of the topic. An image from another content folder or project is linked, never copied.
+- Make each new asset as `reference/writing.md` → Visual assets says, into `${CONTENT_FOLDER}/resources/`. A prompt or a brief is not the image: when no tool turns a prompt into a picture, render the post's schema as a PNG with `atlas-media:diagrams` if available; otherwise the image is pending, with the prompt or brief path.
 - No images needed: say "No images required for this channel".
-- Assets in `resources/` serve every channel of the topic: check them before making new ones, and reuse or adapt what fits. An image from another content folder or project is linked, never copied (`reference/writing.md` → Link images, don't copy them).
 
 ### 6. Present
 
-Fill `related` as `reference/layout.md` says. Show the article in the chat too, then:
-
-```
-Draft saved: {DRAFT_PATH}
-Images: {N} image file(s) in ${CONTENT_FOLDER}/resources/, or "pending: prompt or brief at {path}"
-
-Ready for the pre-publish review (the `content-review` skill)?
-```
-
-**Stop and wait.**
+Fill `related` as `reference/layout.md` says. Show the draft in the chat, then the saved path, the images (the files in `resources/`, or "pending: {prompt or brief path}"), and ask: "Ready for the pre-publish review (the `content-review` skill)?" **Stop and wait.**
 
 ## Output format
 

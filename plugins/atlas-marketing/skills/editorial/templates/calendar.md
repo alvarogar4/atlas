@@ -1,8 +1,6 @@
 # Calendar Template
 
-Template for content calendars (a range of ISO weeks agreed with the user; see `entities/calendar.md`).
-
-## Content Calendar Template
+A range of ISO weeks agreed with the user (`entities/calendar.md`).
 
 **Path**: `{PROJECT_PATH}/marketing/calendars/{G}-W{ww}-W{ww}.md`
 
@@ -11,7 +9,7 @@ Template for content calendars (a range of ISO weeks agreed with the user; see `
 project: {project_name}
 period: {G}-W{ww} to W{ww}
 created: {ISO timestamp}
-updated: {ISO timestamp}
+modified: {ISO timestamp}
 type: content-calendar
 ---
 

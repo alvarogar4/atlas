@@ -1,24 +1,6 @@
 # Content metrics
 
-Reference figures for planning a piece and judging its results. Cite the source when you use one, and trust the audience's own data over them. SEO rules for a blog post live in `channels/blog.md`.
-
-## Blog post length
-
-| Length | Recommendation | Source |
-| --- | --- | --- |
-| 2,000-2,500 words | Sweet spot for SEO | Semrush |
-| 3,000+ words | 56% less traffic | HubSpot |
-| 1,500+ words | Minimum for ranking | Backlinko |
-
-| Content Type | Target Length | When to use |
-| --- | --- | --- |
-| **Awareness** (TOFU) | 1,200-1,800 words | Educational, "what is X" content |
-| **Consideration** (MOFU) | 1,500-2,000 words | Comparisons, "how to choose" |
-| **Decision** (BOFU) | 2,000-3,000 words | Deep guides, "ultimate" content |
-| **Quick Answer** | 500-800 words | Simple queries, news updates |
-| **Pillar Pages** | 3,000-4,000+ words | Cornerstone content |
-
-Cover the topic completely without padding: a 1,500-word post that answers everything beats a 3,000-word post with fluff.
+Reference figures for planning a piece and judging its results. Cite the source when you use one, and trust the audience's own data over them. Blog length and SEO rules live in `channels/blog.md`.
 
 ## Publishing frequency
 

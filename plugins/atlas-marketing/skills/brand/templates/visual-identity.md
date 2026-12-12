@@ -1,16 +1,12 @@
 # Visual Identity Template
 
-Template for visual identity guidelines.
-
-## Visual Identity Template
-
 **Path**: `{PROJECT_PATH}/marketing/visual-identity.md`
 
 ```yaml
 ---
 project: {project_name}
 created: {ISO timestamp}
-updated: {ISO timestamp}
+modified: {ISO timestamp}
 type: visual-identity
 ---
 

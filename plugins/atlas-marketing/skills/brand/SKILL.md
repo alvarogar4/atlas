@@ -5,7 +5,7 @@ description: Defines a project's brand foundations (brand voice and tone, visual
 
 # Brand
 
-A project's brand foundations: how it sounds, how it looks and who it writes for. Each is one file in the project, and the other marketing skills read them before they write anything.
+A project's brand foundations: how it sounds, how it looks and who it writes for, one file each, which the other marketing skills read before they write.
 
 **Brain level: project.**
 
@@ -27,7 +27,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 ## Setup
 
-Run **Brain** and **Project** above, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin (a channel template, a CTA pattern, a formatting rule). `{PROJECT_PATH}` (also `${PROJECT_PATH}`) is the project root and `{PROJECT}` its name. To create a project or define its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own, and when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
+Run **Brain** and **Project**, then read the project's `context.md`, `strategy/strategy.md`, `marketing/brand-voice.md` and `marketing/visual-identity.md` where they exist: they win over any default in this plugin. `{PROJECT_PATH}` is the project root and `{PROJECT}` its name. To create a project or its `context.md`, use `atlas-core:second-brain`. Without it, work in the current folder with the layout in `../content/reference/layout.md` or the repository's own; when `context.md` is missing, ask the user for five lines (what it is, who it is for, what makes it different, the goal, the stage) and save them as `context.md`.
 
 ## Where files go
 
