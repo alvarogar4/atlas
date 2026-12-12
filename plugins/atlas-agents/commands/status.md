@@ -1,6 +1,6 @@
 ---
 description: Show the jobs of this repository, or wait for them
-argument-hint: '[job...] [--wait] [--timeout <minutes>] [--all]'
+argument-hint: '[job...] [--wait] [--timeout <minutes>] [--all] [--cwd <dir>]'
 disable-model-invocation: true
 ---
 

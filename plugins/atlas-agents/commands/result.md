@@ -1,6 +1,6 @@
 ---
 description: Show the results of finished jobs
-argument-hint: '[job...]'
+argument-hint: '[job...] [--cwd <dir>]'
 disable-model-invocation: true
 ---
 

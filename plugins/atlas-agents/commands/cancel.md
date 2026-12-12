@@ -1,6 +1,6 @@
 ---
 description: Stop a job and its agent
-argument-hint: '<job...>'
+argument-hint: '<job...> [--cwd <dir>]'
 disable-model-invocation: true
 ---
 
