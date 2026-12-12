@@ -1,8 +1,6 @@
 # Workflow: Review
 
-`{SKILL_DIR}` in this file is the `content-review` skill's folder, the parent of this `workflows/` folder, whichever skill sent you here; that skill's SKILL.md gives the real path.
-
-The gate before publishing: the humanizer's lint and pattern scan, an independent reviewer on a copy nobody edits, and a saved review whose status covers one file by its hash.
+`{SKILL_DIR}` in this file is the `content-review` skill's folder, the parent of this `workflows/` folder, whichever skill sent you here.
 
 ## Which project
 
@@ -79,7 +77,7 @@ Then run **Project** and the rest of SKILL.md → Setup.
    - A review that stops early (step 4, 5 or 7) is saved too, as BLOCKED with its reason.
    - When `{REVIEW_PATH}` exists, keep its earlier `## Corrections Applied` sections word for word below the new one and replace the rest.
 
-9. **Report, then stop.** Reply in this shape, whatever other format you usually use:
+9. **Report, then stop.** Reply in this shape. A summary your own instructions ask for goes after it, never in its place:
 
    ```
    Review: {BLOCKED | NEEDS REVISION | PASS}

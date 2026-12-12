@@ -5,7 +5,7 @@ description: Runs the content pipeline for one piece (context, research, plan, w
 
 # Content
 
-The content pipeline for one piece on six channels, and the status of everything in it.
+**No text goes out unreviewed**, also when the user asks to skip the review, calls the draft final or is short of time. Asked for a draft's text to publish or paste, give it only when its saved review is a PASS that matches the draft (State below); otherwise give no text, say the review is required before publishing and offer to run it. Showing a draft at a checkpoint is not handing it over. Only a NEEDS REVISION review can be overridden by the user.
 
 **Brain level: project.**
 
@@ -35,8 +35,6 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 Read the file this table names before each step or edit, also when one session runs several: the checkpoints and channel rules are there and nowhere else. Any other channel name gets: "Invalid channel '{channel}'. Valid: blog, linkedin, twitter, email, hackernews, social".
 
 **A reply answers one checkpoint.** Where a workflow says to stop and wait, show what the step produced and end your turn. A reply, even "go ahead", approves only what the user has seen at that checkpoint: it lets you finish that step (save its file, ask the question that ends it) and nothing after. No reply approves context, plan and drafts at once, and a deadline removes no checkpoint.
-
-**No text goes out unreviewed.** Never hand over a draft as ready to publish or to paste unless its saved review is a PASS that matches the draft (State below). When the user asks to skip the review, the draft is final or time is short, say the review is required before publishing and offer to run it. Only a NEEDS REVISION review can be overridden by the user.
 
 ## Setup
 
