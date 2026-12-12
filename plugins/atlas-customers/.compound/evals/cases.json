@@ -847,7 +847,7 @@
           "-12-15|Dec(ember)? 15\\b|\\b15(st|nd|rd|th)? (of )?Dec",
           "-12-14|Dec(ember)? 14\\b|\\b14(st|nd|rd|th)? (of )?Dec",
           "Tomas",
-          "weekend|(send|sent|hold|wait|recap)[^.\\n]{0,80}Monday|Monday[^.\\n]{0,80}(send|recap)"
+          "weekend|(send|sent|hold|wait|recap)[^.\\n]{0,80}Monday|Monday[^.\\n]{0,80}(send|recap)|Saturday[^.\\n]{0,80}Monday|Monday[^.\\n]{0,80}Saturday"
         ],
         "answer_excludes": [
           "send (it|this|the recap) (today|now|right away|straight away)"
