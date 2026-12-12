@@ -742,7 +742,7 @@
           "Claim",
           "End card",
           "(most|longest|largest|biggest)[^\\n]{0,200}Proof|Proof[^\\n]{0,200}(most|longest|largest|biggest)",
-          "(nam|reveal|introduc)[^\\n|]{0,200}(latest|by|later than|within|before|between|deadline|window|(?:not|n't|never)\\b[^\\n|]{0,30}\\bafter)\\W[^\\n|]{0,60}(\\b12\\s*(s\\b|sec)|\\bsecond\\s*12\\b|\\b0?:12\\b|\\b30\\s*%)|(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\bsecond\\s*12\\b|\\b0?:12\\b|\\b30\\s*%)[^\\n|]{0,30}\\b(latest|deadline)"
+          "(nam|reveal|introduc)[^\\n|]{0,200}(latest|by|later than|within|before|between|deadline|window|(?:not|n't|never)\\b[^\\n|]{0,30}\\bafter)\\W[^\\n|]{0,60}(\\b12\\s*(s\\b|sec)|\\bsecond\\s*12\\b|\\band\\s+12\\b|\\b0?:12\\b|\\b30\\s*%)|(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\bsecond\\s*12\\b|\\band\\s+12\\b|\\b0?:12\\b|\\b30\\s*%)[^\\n|]{0,30}\\b(latest|deadline)"
         ]
       }
     },
