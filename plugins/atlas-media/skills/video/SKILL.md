@@ -15,9 +15,7 @@ A video that says one thing a viewer gets with the sound off, built from real so
 Before anything else, load `atlas-core:second-brain` once per conversation. Follow its **Brain** rules at the level above and its **Project** rules at level `project`: in this skill, **Brain** and **Project** mean those rules. Without `second-brain` there is no brain: do not look for one, work in the current folder by the repository's conventions, put output where the user says, start no note or to-do file the repository lacks, and list to-dos in your reply.
 <!-- END ATLAS BRAIN POINTER -->
 
-`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`. Where that is not filled in, use the folder this SKILL.md was loaded from. Claude Code prints it as "Base directory for this skill".
-
-## What to read
+`{SKILL_DIR}` in this skill's files is `${CLAUDE_SKILL_DIR}`, or the folder this SKILL.md was loaded from.
 
 | What the user wants | Read |
 | --- | --- |
@@ -39,13 +37,13 @@ A video for a piece of content goes in that content folder's `resources/`, numbe
 └── {NN}-{name}-src/            # Source (+ audio/) to render it again
 ```
 
-Otherwise use the path the user gives, or `./resources/` in the current folder, wherever the guides write `${CONTENT_FOLDER}/resources` or `resources/`. Use absolute paths, a relative one resolved against the folder the session started in, never against the assets folder.
+Otherwise use the path the user gives, or `./resources/` in the current folder, wherever the guides write `${CONTENT_FOLDER}/resources` or `resources/`. Paths are absolute, a relative one resolved against the folder the session started in, never the assets folder.
 
 ## Visual identity
 
-Colors, style and font files (`.woff2`) come from the project's visual identity, `{PROJECT_PATH}/marketing/visual-identity.md`. If it is missing, offer to define it with the `atlas-marketing:brand` skill when that is available; otherwise ask for the primary and secondary colors, the style and the mood, for this video only.
+Colors, style and font files (`.woff2`) come from `{PROJECT_PATH}/marketing/visual-identity.md`. If it is missing, offer to define it with the `atlas-marketing:brand` skill when that is available; otherwise ask for the primary and secondary colors, the style and the mood, for this video only.
 
-A video that belongs to no project gets no visual identity, no offer and no question about one: keep the template's tokens in `src/kit.tsx` or use the request's colors, and scaffold without fonts unless the user gives some (the text then uses system fonts). Say in one line that no project visual identity was used.
+A video that belongs to no project gets no visual identity, offer or question: keep the template's tokens in `src/kit.tsx` or use the request's colors, and scaffold without fonts unless the user gives some. Say in one line that no project visual identity was used.
 
 ## Blind review
 
@@ -56,10 +54,9 @@ You are reviewing a short video, with sound off, from its contact sheet.
 Contact sheet: {absolute path to a copy of each sheet}
 Frames shown, left to right, top to bottom: {frames} ({FPS} fps). Canvas: {w}x{h}, viewed on {a phone / a laptop feed}.
 Project root: {PROJECT_PATH as an absolute path, or "none"}. Knowledge source: {the one the project declares, or "none"}.
-Read only the contact sheet files named in this prompt. Open no other file, under the project root or
+Read only the contact sheet files named in this prompt: open no other file, under the project root or
 anywhere else, follow no link, and do not search the knowledge source for this video's brief or code.
-
-Read the image. Judge only what is rendered. You have not seen the brief or the code; do not look for them.
+Judge only what is rendered.
 1. In one sentence, say what this video communicates to a viewer with sound off and no caption.
 2. List the 3 largest defects, worst first. For each: the frame, the evidence (what you see and where
    on the canvas), and a local fix (what to change in that spot, not "redo the video").
@@ -73,4 +70,4 @@ If its sentence doesn't match the storyboard's `Says:`, the story failed: fix th
 
 List what still needs a human: defects left open, any `Sources:` line you could not verify, what your guide adds and, with sound, that nobody has listened to it. The video is done when that list is empty or the user accepts it, not when the render exits.
 
-Outside Claude Code, a name such as `atlas-writing:humanizer` is the skill after the colon. Ask the user with your question tool if you have one, otherwise in plain text, one question at a time.
+Outside Claude Code, `atlas-writing:humanizer` is the skill after the colon. Ask with your question tool if you have one, otherwise in plain text, one question at a time.

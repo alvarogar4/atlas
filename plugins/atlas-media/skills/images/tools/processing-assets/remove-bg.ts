@@ -8,16 +8,16 @@
  * Subsequent runs are faster but still computationally intensive.
  *
  * Usage:
- *   bun image:remove-bg <input|directory> [output]
+ *   bun remove-bg <input|directory> [output]
  *
  * Arguments:
  *   input   Path to input image or directory of images
  *   output  Optional output path (single file only, defaults to input_nobg.png)
  *
  * Examples:
- *   bun image:remove-bg photo.png                    # Single file
- *   bun image:remove-bg photo.png transparent.png    # Custom output
- *   bun image:remove-bg ./portraits                  # Batch process directory
+ *   bun remove-bg photo.png                    # Single file
+ *   bun remove-bg photo.png transparent.png    # Custom output
+ *   bun remove-bg ./portraits                  # Batch process directory
  */
 
 import { removeBackground, type Config } from "@imgly/background-removal-node";
@@ -109,7 +109,7 @@ function printHelp(): void {
 Background Removal Utility - Remove backgrounds using AI
 
 Usage:
-  bun image:remove-bg <input|directory> [output]
+  bun remove-bg <input|directory> [output]
 
 Arguments:
   input   Path to input image or directory of images
@@ -119,9 +119,9 @@ Note: First run downloads AI models (~30MB) which may take time.
 Subsequent runs are faster but still computationally intensive.
 
 Examples:
-  bun image:remove-bg photo.png                    # Single file
-  bun image:remove-bg photo.png transparent.png    # Custom output
-  bun image:remove-bg ./portraits                  # Batch process directory
+  bun remove-bg photo.png                    # Single file
+  bun remove-bg photo.png transparent.png    # Custom output
+  bun remove-bg ./portraits                  # Batch process directory
 `);
 }
 

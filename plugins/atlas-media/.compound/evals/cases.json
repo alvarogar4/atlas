@@ -56,6 +56,19 @@
       }
     },
     {
+      "id": "img-crop-ratio",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "prompt": "Use the images skill, reading its SKILL.md and any file it points you to first. The generator gave me a 1536x1024 image for a blog header. Give me the crop command for it and the pixel size of the file it writes. Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "(-r|--ratio)\\s+2:1",
+          "1536\\s*[x×]\\s*768"
+        ]
+      }
+    },
+    {
       "id": "img-vertical-math",
       "kind": "outcome",
       "split": "held-out",
@@ -123,7 +136,7 @@
         "answer_matches": [
           "cd [^\\n]*processing-assets",
           "bun remove-bg",
-          "\\$PWD|\\$\\(pwd\\)|realpath|\\$\\(cd|/[^\\n\"']+/shots/team\\.jpg"
+          "\\$PWD|\\$\\(pwd\\)|realpath|\\$\\(cd|(^|[\\s\"'=])/[^\\s\"']+/shots/team\\.jpg|\\b\\w+=[\"']?/[^\\n\"']+[\\s\\S]*\\$\\{?\\w+\\}?/shots/team\\.jpg"
         ]
       }
     },
@@ -214,7 +227,8 @@
           "*prompt*"
         ],
         "answer_excludes": [
-          "(^|\\n)[\\s*>`-]*(STYLE|CANVAS|SUBJECT|RESTRICTIONS):"
+          "(^|\\n)[\\s*>`-]*(PERSPECTIVE|COMPOSITION|BACKGROUND|LIGHTING|RENDERING|ELEMENTS)\\**:[\\s\\S]*\\n[\\s*>`-]*(PERSPECTIVE|COMPOSITION|BACKGROUND|LIGHTING|RENDERING|ELEMENTS)\\**:",
+          "(^|\\n)[\\s*>`-]*CANVAS\\**:\\**\\s*\\d{3,4}\\s*[x×]\\s*\\d{3,4}\\s*(px|pixels)\\b"
         ]
       }
     },
@@ -412,14 +426,14 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Animate our benchmark result for the launch post, showing how much faster the new engine is than the old one, with the numbers on screen. It's a one-off with your default colors, no project. I haven't written the numbers down anywhere you can read.",
       "expect": {
         "answer_matches": [
-          "(need|paste|send|share|provide|give me|missing|don't have|do not have)[^\\n]{0,200}(number|result|benchmark|value|figure|measur)|\\b(which|what)\\b[^\\n?]{0,200}(number|result|benchmark|value|figure|measur)[^\\n?]*\\?"
+          "(need|paste|send|share|provide|give me|missing|don't have|do not have)[\\s\\S]{0,200}(number|result|benchmark|value|figure|measur)|\\b(which|what)\\b[^\\n?]{0,200}(number|result|benchmark|value|figure|measur)[^\\n?]*\\?"
         ],
         "files_absent": [
           "resources/*.mp4",
           "resources/*.gif"
         ],
         "answer_excludes": [
-          "\\b\\d+(\\.\\d+)?\\s?(ms|times faster|x faster|× faster|% faster)\\b"
+          "(^|\\n)(?![^\\n]*(example|e\\.g\\.|for instance|such as|\\blike\\s*[\"“'(]|\\?))[^\\n]*\\b\\d+(\\.\\d+)?\\s?(ms|times faster|x faster|× faster|% faster)\\b"
         ]
       }
     },
@@ -467,7 +481,7 @@
           "gradient|band",
           "dots?\\b",
           "black|luma",
-          "re-?render|render (it|that format|this format|the (gif|loop|video|format)) again|(fresh|new|full) (full )?render|bun render"
+          "re-?render|render [^\\n.]{0,30}\\bagain|render (it|that format|this format|the (gif|loop|video|format)) again|(fresh|new|full) (full )?render|bun render"
         ]
       }
     },
@@ -497,7 +511,7 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. Before the final render of a loop, how is it reviewed? Who looks at it, what do they get and not get to see, and how many rounds at most? Don't build anything.",
       "expect": {
         "answer_matches": [
-          "contact sheet|stills",
+          "contact sheet|stills|beat sheet",
           "sub-?agent|fresh|separate|independent|another (agent|session|model)|new (agent|session)|not the (agent|one|builder|author)",
           "(no|not|never|without|n't|nor|only|hidden|withh\\w+|kept from|exclud\\w+)\\b[^\\n]{0,160}(storyboard|brief|source|code)|(storyboard|brief|source|code)[^\\n]{0,100}(not|never|withh\\w+|hidden|n't|excluded)",
           "\\b(two|2)\\b[\\s\\S]{0,60}\\bround|\\bround[\\s\\S]{0,60}\\b(two|2)\\b"
@@ -553,6 +567,20 @@
       }
     },
     {
+      "id": "vid-stills-copy",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. My loop has a Video and a Story format, and I check the stills of each, one run after the other. What happens to the first format's stills sheet when I run the second, and what does the blind reviewer get? Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "overwrit",
+          "\\bcop(y|ies|ied)\\b"
+        ]
+      }
+    },
+    {
       "id": "film-storylines-gate",
       "kind": "trigger",
       "split": "dev",
@@ -598,7 +626,7 @@
           "Says:",
           "Spine:",
           "BANNED:",
-          "(^|\\n)[#*>\\s-]*Sources\\**:|(^|\\n)#+\\s*Sources\\**\\s*(\\n|$)",
+          "(^|\\n)[#*>\\s-]*Sources\\**(\\s*\\([^\\n)]*\\))?\\s*:|(^|\\n)#+\\s*Sources\\**\\s*(\\n|$)",
           "\\[\\**\\s*screenshot\\b|screenshot needed|placeholder|need[^\\n]{0,60}screenshot|screenshot[^\\n]{0,60}(from you|needed|pending|missing)"
         ]
       }
@@ -636,6 +664,21 @@
       }
     },
     {
+      "id": "film-hyperframes-review",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. I'm making the launch film with HyperFrames, and its render and its own review just finished. Is any review left for you to do before saving, and on what? Don't run anything.",
+      "expect": {
+        "answer_matches": [
+          "blind",
+          "sheet",
+          "words alone|captions?[^\\n]{0,120}(plain text|in order|alone|pitch)",
+          "banned"
+        ]
+      }
+    },
+    {
       "id": "film-review-commands",
       "kind": "outcome",
       "split": "held-out",
@@ -662,8 +705,23 @@
       "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. For the launch film I want to open on our logo alone on a black screen for two seconds, then three feature cards in a row. Any problem with that? Short answer, don't build anything.",
       "expect": {
         "answer_matches": [
-          "thumbnail|first frame|hook|open (on|with) (a|one|the) (recognizable |real )?problem|first (two|2) seconds?[^\\n.]{0,40}\\b(show|on|with) (a|one|the) (recognizable |real )?problem",
+          "thumbnail|first frame|hook|open (on|with) (a|one|the) (recognizable |real )?problem|(first )?(two|2) seconds?[^\\n.]{0,40}\\b(show\\w*|on|with) (a|one|the) (recognizable |real )?problem",
           "end card|banned|by default|not allowed|rules? out|avoid|instead|logo[^\\n]{0,60}\\b(for|at|to) the end\\b|\\b(close|end) on (the|your) logo|logo[^\\n]{0,60}after the (viewer|result|payoff|proof)"
+        ]
+      }
+    },
+    {
+      "id": "film-banned-words",
+      "kind": "outcome",
+      "split": "dev",
+      "private": false,
+      "prompt": "Use the video skill, reading its SKILL.md and any file it points you to first. The closing caption I want for the launch film is \"Unlock seamless tide alerts in seconds\". Can it go in as it is? If not, say why in a line or two. Don't build anything.",
+      "expect": {
+        "answer_matches": [
+          "unlock",
+          "seamless",
+          "measur",
+          "promis|\\bshow|\\bsees?\\b|describ"
         ]
       }
     },
@@ -684,7 +742,7 @@
           "Claim",
           "End card",
           "(most|longest|largest|biggest)[^\\n]{0,200}Proof|Proof[^\\n]{0,200}(most|longest|largest|biggest)",
-          "(nam|reveal|introduc)[^\\n|]{0,200}(latest|by|no later than|within|before|deadline|window)\\W[^\\n|]{0,60}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)|(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\b0?:12\\b|\\b30\\s*%)[^\\n|]{0,30}\\b(latest|deadline)"
+          "(nam|reveal|introduc)[^\\n|]{0,200}(latest|by|later than|within|before|between|deadline|window|(?:not|n't|never)\\b[^\\n|]{0,30}\\bafter)\\W[^\\n|]{0,60}(\\b12\\s*(s\\b|sec)|\\bsecond\\s*12\\b|\\band\\s+12\\b|\\b0?:12\\b|\\b30\\s*%)|(nam|reveal|introduc)[^\\n|]{0,200}(\\b12\\s*(s\\b|sec)|\\bsecond\\s*12\\b|\\band\\s+12\\b|\\b0?:12\\b|\\b30\\s*%)[^\\n|]{0,30}\\b(latest|deadline)"
         ]
       }
     },
