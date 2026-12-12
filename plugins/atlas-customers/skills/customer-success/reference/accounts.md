@@ -25,7 +25,7 @@ Material stays where the user keeps it: the path the user gives, else the accoun
 | Lead | Qualified interest, a named problem | |
 | Pre-sale | A PoC is scoped with success criteria, or the contract is signed without a PoC (straight to Onboarding) | Criteria written down |
 | PoC | Criteria met, contract signed | |
-| Onboarding | Kickoff held: business goals + roadmap to production. The handover point. | Offer a weekly call |
+| Onboarding | The roadmap's production traffic is live. It starts at the kickoff (business goals + roadmap to production), the handover point | Offer a weekly call; % of traffic live |
 | Live | Production traffic on us, as in the roadmap | % of traffic live |
 | Growth | More workloads or traffic | |
 | Renewal / expansion | Renewed or expanded | NRR |
