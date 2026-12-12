@@ -202,14 +202,17 @@ const VALUED: Record<string, string[]> = { head: ["-n", "-c"], tail: ["-n", "-c"
 
 // The files a shell line hands to a program that prints them (cat, head, sed...): options, sed's
 // script, redirections and comments are no read; a path after `cd <folder>` is taken from there, and
-// `$name` takes the value a `name=...` command or a `for name in ...` loop set earlier in the line.
+// `$name` takes the value a `name=...` command or a `for name in ...` loop set earlier in the line. A line
+// cut inside a quote (a record redacts the rest of a line) is read as if the quote closed there.
 export function shellReads(line: string): string[] {
-  let words: string[];
-  try {
-    words = shellWords(line, true);
-  } catch {
-    return [];
+  let words: string[] | null = null;
+  for (const close of ["", '"', "'"]) {
+    try {
+      words = shellWords(line + close, true);
+      break;
+    } catch {}
   }
+  if (!words) return [];
   const found: string[] = [];
   let folder: string | null = null;
   let heredoc = false;

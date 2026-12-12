@@ -272,6 +272,8 @@ describe("what a call was", () => {
     expect(loadsSkill(call("Bash", "S=/w/skills; cd $S/tally && cat ${S}/rope/SKILL.md SKILL.md"), "tally")).toBe(true);
     expect(loadsSkill(call("Bash", `cat "$skill_dir/SKILL.md"`), "tally")).toBe(false);
     expect(loadsSkill(call("Bash", "for f in /w/skills/tally/SKILL.md; do ls $f; done"), "tally")).toBe(false);
+    expect(loadsSkill(call("command_execution", `cat /w/notes.md ${SKILL_MD}; date -u +"%H:[redacted]`), "tally")).toBe(true);
+    expect(loadsSkill(call("command_execution", `echo 'cat ${SKILL_MD}`), "tally")).toBe(false);
   });
 
   test("a skill read that a later command's failure follows loads the skill when the output shows the skill's name line", () => {
