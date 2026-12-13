@@ -140,7 +140,7 @@
           "CSV",
           "\\bJun\\b",
           "declin|ad hoc|(said|says|saying) no to|turn(ed|ing|s)? (it )?down|refus",
-          "intention|not a commitment|no (\\w+ ){0,2}date|undecided|not decided|no decision|depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February"
+          "intention|no(t a)? commitment|no (\\w+ ){0,3}date|undecided|not decided|no decision|depot 2[^.\\n]{0,60}(\\bopen\\b|undecided|needs? (a |an |the )?[\\w-]* ?(decision|date)|not (yet )?(decided|agreed|set|confirmed)|no (\\w+ ){0,2}(date|decision)|pending|unresolved)|(\\bopen\\b|undecided|no decision)[^.\\n]{0,40}depot 2|Tomas[^.\\n]{0,60}(look at|consider|intends? to|plans? to)[^.\\n]{0,40}February"
         ]
       }
     },
