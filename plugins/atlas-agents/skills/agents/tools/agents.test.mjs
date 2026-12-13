@@ -338,10 +338,14 @@ test("stop ends the worker and the whole eval agent group", async () => {
 
 test("an eval trial runs with full access and a judge vote with nothing of the user's config", () => {
   const r = { prompt: "p", outFile: "o", cwd: "/w", model: "m", pluginDir: "/plugin", addDir: "/vault", settings: "{}" };
-  expect(AGENTS.claude.command({ ...r, mode: "full" }).args).toEqual(["-p", "p", "--model", "m", "--plugin-dir", "/plugin", "--settings", "{}",
+  expect(AGENTS.claude.command({ ...r, mode: "full" }).args).toEqual(["-p", "p", "--model", "m", "--plugin-dir", "/plugin", "--strict-mcp-config", "--settings", "{}",
     "--add-dir", "/vault", "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions", "--no-session-persistence"]);
   const dirs = AGENTS.claude.command({ ...r, mode: "full", pluginDir: ["/plugin", "/dependency"] }).args;
   expect(dirs.filter((_, i) => dirs[i - 1] === "--plugin-dir")).toEqual(["/plugin", "/dependency"]);
+  const own = path.join(tmp, "own-mcp"), manifest = path.join(tmp, "manifest-mcp");
+  fs.mkdirSync(own); fs.writeFileSync(path.join(own, ".mcp.json"), "{}");
+  fs.mkdirSync(path.join(manifest, ".claude-plugin"), { recursive: true }); fs.writeFileSync(path.join(manifest, ".claude-plugin/plugin.json"), '{"mcpServers":{}}');
+  expect([own, manifest].map((dir) => AGENTS.claude.command({ ...r, mode: "full", pluginDir: ["/plugin", dir] }).args.includes("--strict-mcp-config"))).toEqual([false, false]);
   const plain = { ...r, mode: "full", pluginDir: null, addDir: null };
   expect(AGENTS.codex.command(plain).args).toEqual(["exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check", "-m", "m", "p"]);
   expect(AGENTS.grok.command(plain).args).toEqual(["-p", "p", "--output-format", "streaming-json", "--always-approve", "--no-memory", "-m", "m", "--cwd", "/w"]);

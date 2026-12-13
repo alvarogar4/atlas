@@ -21,6 +21,10 @@ const grokHome = () => folder("GROK_HOME", ".grok");
 const claudeHome = () => folder("CLAUDE_CONFIG_DIR", ".claude");
 const real = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : p);
 const pattern = (p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// A plugin folder with MCP servers of its own. A trial keeps the user's MCP servers out with --strict-mcp-config,
+// which would drop these too, so a trial of such a plugin keeps them all.
+const bringsMcp = (dir) => fs.existsSync(path.join(dir, ".mcp.json"))
+  || json(fs.existsSync(path.join(dir, ".claude-plugin/plugin.json")) ? fs.readFileSync(path.join(dir, ".claude-plugin/plugin.json"), "utf8") : "")?.mcpServers != null;
 const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
 
 // A top-level key of Codex's config.toml (before the first [section]), so a result can name the model that ran.
@@ -104,7 +108,7 @@ export const AGENTS = {
       if (r.mode === "bare") return { args: ["-p", r.prompt, ...option("--model", r.model), "--safe-mode", "--output-format", "json", "--tools", "",
         "--strict-mcp-config", "--settings", r.settings ?? "{}", "--no-session-persistence"] };
       if (r.mode === "full") return { args: ["-p", r.prompt, ...option("--model", r.model), ...[r.pluginDir ?? []].flat().flatMap((dir) => option("--plugin-dir", dir)),
-        "--settings", r.settings ?? "{}", ...option("--add-dir", r.addDir), "--output-format", "stream-json", "--verbose",
+        ...([r.pluginDir ?? []].flat().some(bringsMcp) ? [] : ["--strict-mcp-config"]), "--settings", r.settings ?? "{}", ...option("--add-dir", r.addDir), "--output-format", "stream-json", "--verbose",
         "--permission-mode", "bypassPermissions", "--no-session-persistence"] };
       const a = ["-p", "--output-format", "json"];
       if (r.model) a.push("--model", r.model);
