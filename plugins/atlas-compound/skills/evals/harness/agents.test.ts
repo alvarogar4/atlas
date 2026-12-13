@@ -277,6 +277,12 @@ describe("what a call was", () => {
     expect(loadsSkill(call("command_execution", `/usr/bin/zsh -lc 'cat ${SKILL_MD}; date -u +"%H:[redacted]`), "tally")).toBe(true);
   });
 
+  test("a read through the shell's own $(<file) loads the skill it names", () => {
+    expect(loadsSkill(call("command_execution", `/bin/zsh -lc 'print -rl -- *(DN)\nprint -r -- "$(<${SKILL_MD})"'`), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", `d=/w/.agents/skills/tally; s=$(< "$d/SKILL.md"); echo "$s"`), "tally")).toBe(true);
+    expect(loadsSkill(call("Bash", `wc -l < ${SKILL_MD}`), "tally")).toBe(false);
+  });
+
   test("a skill read that a later command's failure follows loads the skill when the output shows the skill's name line", () => {
     const fatal = "fatal: your current branch 'master' does not have any commits yet";
     const grade = (shell: Call) => content.score({ answer: "", calls: [shell], cost_usd: null, usage: {} }, { secs: 1 },

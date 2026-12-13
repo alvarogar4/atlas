@@ -200,7 +200,7 @@ export const READ_KEYS = ["file_path", "path", "target_file", "Path", "AbsoluteP
 const READ_PROGRAMS = ["cat", "head", "tail", "less", "more", "bat", "nl", "sed"];
 const VALUED: Record<string, string[]> = { head: ["-n", "-c"], tail: ["-n", "-c"], sed: ["-e", "-f", "-l"], nl: ["-b", "-d", "-f", "-h", "-i", "-n", "-s", "-v", "-w"] };
 
-// The files a shell line hands to a program that prints them (cat, head, sed...): options, sed's
+// The files a shell line hands to a program that prints them (cat, head, sed...) or reads with `$(<file)`: options, sed's
 // script, redirections and comments are no read; a path after `cd <folder>` is taken from there, and
 // `$name` takes the value a `name=...` command or a `for name in ...` loop set earlier in the line.
 export function shellReads(line: string): string[] {
@@ -215,6 +215,9 @@ export function shellReads(line: string): string[] {
   let heredoc = false;
   let command: string[] = [];
   const vars = new Map<string, string[]>();
+  const read = (word: string) => {
+    for (const path of substitute(word, vars).flatMap(braces).map(expandUser)) found.push(path.startsWith("/") || !folder ? path : join(folder, path));
+  };
   const flush = () => {
     while (["do", "then", "else", "{"].includes(command[0])) command.shift();
     if (command.length && command.every((word) => /^\w+=/.test(word))) {
@@ -225,10 +228,7 @@ export function shellReads(line: string): string[] {
     while (command.length && (/^\w+=/.test(command[0]) || command[0] === "command" || command[0] === "env")) command.shift();
     const program = basename(command[0] ?? "");
     if (program === "cd" && command.length === 2) folder = expandUser(substitute(command[1], vars)[0]);
-    for (const word of READ_PROGRAMS.includes(program) ? operands(program, command).flatMap((w) => substitute(w, vars)).flatMap(braces) : []) {
-      const path = expandUser(word);
-      found.push(path.startsWith("/") || !folder ? path : join(folder, path));
-    }
+    if (READ_PROGRAMS.includes(program)) operands(program, command).forEach(read);
     command = [];
   };
   for (const word of [...words, ";"]) {
@@ -240,6 +240,8 @@ export function shellReads(line: string): string[] {
       command.push(word);
     }
   }
+  // `$(<file)` prints a file with no program named, in zsh and bash alike.
+  for (const m of closed(line).matchAll(/\$\(\s*<\s*("[^"]*"|'[^']*'|[^\s)]+)\s*\)/g)) read(m[1].replace(/^(["'])(.*)\1$/, "$2"));
   return found;
 }
 
