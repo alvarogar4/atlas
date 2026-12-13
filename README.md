@@ -48,6 +48,13 @@ Then install all 23, naming your agent after `-a` (`codex`, `cursor`, `gemini-cl
 bunx skills add alvarogar4/atlas --skill '*' -a codex
 ```
 
+From Codex CLI 0.177, Codex shows the model each skill's name but not its description, so a skill seldom loads unless you name it. To show the descriptions again, add the key to `~/.codex/config.toml`, under its `[features]` table if it already has one:
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
 To install less, take whole sets, since the skills of one set read each other's files, and pass each name with its own `--skill`:
 
 | Set | Skills |
