@@ -29,7 +29,7 @@ The agents get the copy, so a trial cannot write into your folder, and a copy th
 
 A trial is one agent, version, case and repeat, in a fresh folder with the case's `files`, erased when it ends. The runner sends `prompt_prefix + prompt + prompt_suffix` and keeps the stream, the parsed record (answer, tool calls, usage, cost), the files left and the model that answered.
 
-Only the plugin under test is controlled: your other plugins, user-level skills, MCP servers, connectors and instruction files load in every arm alike.
+Only the plugin under test is controlled: your other plugins, user-level skills and instruction files load in every arm alike. Your MCP servers stay out of every trial except Antigravity's, which has no switch for them: Claude Code runs with `--strict-mcp-config` (atlas-agents 1.1.5 or later), unless a plugin of the run brings MCP servers of its own, which that switch would drop too; the Codex and Grok homes switch off each server of your config, and Grok also the ones it reads from Claude Code's and Cursor's files.
 
 | Agent | The version under test | The installed copy, and the rest |
 | --- | --- | --- |

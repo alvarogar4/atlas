@@ -82,23 +82,34 @@ function tableSpan(text: string, ...path: string[]): [number, number] | undefine
 
 const parsedToml = (text: string, what: string): Dict => vs.toml(text, `${what} cannot be edited for the run`);
 
-// The Codex config with every one of these plugin ids switched off, the rest as it was.
-export function codexConfig(text: string, ids: string[]): string {
+// The config with `key = false` in the table of each of these names under `table`, the table added when missing.
+function switchOff(text: string, table: string, names: string[], key = "enabled"): string {
   if (text && !text.endsWith("\n")) text += "\n";
-  for (const id of ids) {
-    const span = tableSpan(text, "plugins", id);
+  for (const name of names) {
+    const span = tableSpan(text, table, name);
     if (!span) {
-      text += `[plugins.${JSON.stringify(id)}]\nenabled = false\n`;
+      text += `[${table}.${JSON.stringify(name)}]\n${key} = false\n`;
       continue;
     }
     const [start, end] = span;
     let body = text.slice(start, end);
-    const line = /^([ \t]*["']?enabled["']?[ \t]*=[ \t]*)\S+/m;
-    body = line.test(body) ? body.replace(line, "$1false") : `enabled = false\n${body}`;
+    const line = new RegExp(`^([ \\t]*["']?${key}["']?[ \\t]*=[ \\t]*)\\S+`, "m");
+    body = line.test(body) ? body.replace(line, "$1false") : `${key} = false\n${body}`;
     text = text.slice(0, start) + body + text.slice(end);
   }
+  return text;
+}
+
+// The user's MCP servers in a Codex or Grok config, which a trial runs without.
+const mcpServers = (text: string, what: string): string[] => Object.keys(parsedToml(text, what).mcp_servers ?? {});
+
+// The Codex config with every one of these plugin ids and every MCP server switched off, the rest as it was.
+export function codexConfig(text: string, ids: string[]): string {
+  const mcp = mcpServers(text, "The Codex config");
+  text = switchOff(switchOff(text, "plugins", ids), "mcp_servers", mcp);
   const parsed = parsedToml(text, "The Codex config");
   for (const id of ids) if (parsed.plugins?.[id]?.enabled !== false) throw new Error(`The Codex config cannot be edited for the run: ${id} stays on`);
+  for (const name of mcp) if (parsed.mcp_servers[name].enabled !== false) throw new Error(`The Codex config cannot be edited for the run: MCP server ${name} stays on`);
   return text;
 }
 
@@ -167,8 +178,11 @@ function copyHome(source: string, dest: string, names: string[]): void {
   }
 }
 
-// The user's Grok config with these plugin names added to `[plugins] disabled`, the rest as it was.
+// The user's Grok config with these plugin names added to `[plugins] disabled` and every MCP server switched off,
+// also the ones Grok reads from Claude Code's and Cursor's files, the rest as it was.
 export function grokConfig(text: string, names: string[]): string {
+  const mcp = mcpServers(text, "The Grok config");
+  text = switchOff(switchOff(text, "mcp_servers", mcp), "compat", ["claude", "cursor"], "mcps");
   if (text && !text.endsWith("\n")) text += "\n";
   const span = tableSpan(text, "plugins");
   if (!span) text += `${text ? "\n" : ""}[plugins]\ndisabled = ${JSON.stringify([...names].sort())}\n`;
@@ -178,8 +192,10 @@ export function grokConfig(text: string, names: string[]): string {
     body.disabled = [...new Set([...[body.disabled ?? []].flat(), ...names])].sort();
     text = text.slice(0, start) + Object.entries(body).map(([k, v]) => `${JSON.stringify(k)} = ${JSON.stringify(v)}\n`).join("") + text.slice(end);
   }
-  const off = parsedToml(text, "The Grok config").plugins?.disabled;
-  if (!names.every((name) => Array.isArray(off) && off.includes(name))) throw new Error("The Grok config cannot be edited for the run");
+  const parsed = parsedToml(text, "The Grok config");
+  const off = parsed.plugins?.disabled;
+  const quiet = mcp.every((name) => parsed.mcp_servers[name].enabled === false) && ["claude", "cursor"].every((v) => parsed.compat?.[v]?.mcps === false);
+  if (!quiet || !names.every((name) => Array.isArray(off) && off.includes(name))) throw new Error("The Grok config cannot be edited for the run");
   return text;
 }
 

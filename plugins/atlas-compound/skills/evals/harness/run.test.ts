@@ -139,8 +139,13 @@ describe("homes and configs", () => {
     const codex = Bun.TOML.parse(run.codexConfig('[plugins."pier-notes@harbor-market"]\nenabled = true # on\n[plugins.other]\nenabled = true\n', ids)) as Record<string, any>;
     expect([ids.map((i) => codex.plugins[i].enabled), codex.plugins.other.enabled]).toEqual([[false, false], true]);
     const grok = '[plugins]\npaths = ["~/p"]\ndisabled = ["noisy"] # mine\n[plugins.x]\na = 1\n[ui]\nyolo = true\n';
-    expect(Bun.TOML.parse(run.grokConfig(grok, ["pier-notes"]))).toEqual({ plugins: { paths: ["~/p"], disabled: ["noisy", "pier-notes"], x: { a: 1 } }, ui: { yolo: true } });
-    expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] } });
+    expect(Bun.TOML.parse(run.grokConfig(grok, ["pier-notes"]))).toEqual({ plugins: { paths: ["~/p"], disabled: ["noisy", "pier-notes"], x: { a: 1 } }, ui: { yolo: true }, compat: { claude: { mcps: false }, cursor: { mcps: false } } });
+    expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] }, compat: { claude: { mcps: false }, cursor: { mcps: false } } });
+    // The user's MCP servers stay out of a trial: Codex's and Grok's own, and the ones Grok reads from Claude Code and Cursor.
+    const servers = '[mcp_servers.notes]\nurl = "https://example.com/mcp"\nenabled = true\n[mcp_servers.notes.env]\nA = "1"\n[mcp_servers."local-db"]\ncommand = "db"\n';
+    expect(Bun.TOML.parse(run.codexConfig(servers, ids)).mcp_servers).toEqual({ notes: { url: "https://example.com/mcp", enabled: false, env: { A: "1" } }, "local-db": { command: "db", enabled: false } });
+    expect(Bun.TOML.parse(run.grokConfig(servers + "[compat.cursor]\nmcps = true\n", ["pier-notes"]))).toMatchObject({
+      mcp_servers: { notes: { enabled: false }, "local-db": { enabled: false } }, compat: { claude: { mcps: false }, cursor: { mcps: false } } });
     // A dependency installed only in Grok has no id among those switched off: Grok gets its name anyway.
     expect(run.grokNames("pier-notes", ["send-out@harbor-market"], ["other-kit"])).toEqual(["other-kit", "pier-notes", "send-out"]);
     const source = join(tmp, "codex-source");
