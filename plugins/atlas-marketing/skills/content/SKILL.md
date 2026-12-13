@@ -5,7 +5,7 @@ description: Runs the content pipeline for one piece (context, research, plan, w
 
 # Content
 
-**No text goes out unreviewed**, also when the user asks to skip the review, calls the draft final or is short of time. Asked for a draft's text to publish or paste, give it only when its saved review is a PASS that matches the draft (State below); otherwise give no text, say the review is required before publishing and offer to run it. Showing a draft at a checkpoint is not handing it over. Only a NEEDS REVISION review can be overridden by the user.
+**Review before publishing.** Asked for a draft's text to publish or paste, give it when its saved review is a PASS that matches the draft (State below). Otherwise say it is not reviewed and offer to run the review. When the user asks to skip it or still wants the text, give it, headed as not reviewed, with any issue you already know of. Showing a draft at a checkpoint is not handing it over.
 
 **Brain level: project.**
 
