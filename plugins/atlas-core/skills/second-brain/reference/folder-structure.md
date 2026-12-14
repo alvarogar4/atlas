@@ -1,8 +1,6 @@
 # Knowledge base folder structure
 
-The default Atlas layout of the brain: where each kind of note goes, who writes it, how files are named, and how to file and move notes. A plugin that works without `atlas-core` carries only the part it owns.
-
-A project's own `{PROJECT_PATH}/STRUCTURE.md` wins over this file for that project's layout, naming, frontmatter and link style; this file fills only what it leaves out (`SKILL.md` → [Project structure spec](../SKILL.md#project-structure-spec)).
+The default Atlas layout of the brain: where each kind of note goes, who writes it, how files are named, and how to file and move notes. A project's own `STRUCTURE.md` wins over it ([Project structure spec](../SKILL.md#project-structure-spec)).
 
 ## Brain root
 
@@ -19,10 +17,10 @@ A project's own `{PROJECT_PATH}/STRUCTURE.md` wins over this file for that proje
 │   │       └── YYYY-MM-DD-{topic}.md
 │   ├── decisions/              # General decision logs (not area-specific)
 │   │   └── YYYY-MM-DD-{topic}.md
-│   ├── learning/               # Deliberate practice (see "Learning area" below). Personal
-│   │   ├── {practice}/         # One folder per thing practiced: its tries, feedback and lessons
+│   ├── learning/               # Deliberate practice ("Learning area" below). Personal
+│   │   ├── {practice}/
 │   │   │   └── YYYY-MM-DD-{topic}.md
-│   │   └── daily-learnings/    # Learnings agreed in the daily wrap-up or the weekly review, one file each
+│   │   └── daily-learnings/    # One file per learning agreed in a wrap-up or weekly review
 │   │       └── YYYY-MM-DD-{learning}.md
 │   └── reviews/                # Personal periodic reviews
 │       ├── YYYY-WXX/           # One folder per ISO week (date '+%G-W%V')
@@ -37,7 +35,7 @@ A project's own `{PROJECT_PATH}/STRUCTURE.md` wins over this file for that proje
 │   └── strategy/               # Strategic analyses (non-project)
 │       └── {topic}/
 │           └── YYYY-MM-DD-analysis.md
-├── .rules/                     # The user's own setup facts and rules, read by agents on demand. Never a capture target
+├── .rules/                     # The user's own setup facts and rules. Never a capture target
 └── archives/                   # Completed/inactive items
 ```
 
@@ -57,11 +55,11 @@ A project's own `{PROJECT_PATH}/STRUCTURE.md` wins over this file for that proje
 
 ## Learning area
 
-`areas/learning/` holds what the user practices on purpose, one subfolder per practice (`public-speaking/`, `negotiation/`), each tracking the dated tries, feedback and lessons so progress shows. `daily-learnings/` holds one file per learning agreed in the daily wrap-up or the weekly review, named by that day and a short slug. A lesson about a practice goes into its subfolder and links to the note where it happened, never the reverse. It is personal: never in a shared repository or a team brain (rule 10 of **Brain**).
+`areas/learning/` holds one subfolder per thing the user practices on purpose (`public-speaking/`, `negotiation/`), with its dated tries, feedback and lessons. A lesson about a practice goes into its subfolder and links to the note where it happened, never the reverse. The area is personal (rule 10 of **Brain**).
 
 ## Git isolation
 
-A project that needs its own git history (a client project, open-source work) can be a separate repository inside `projects/{name}/`, listed in the brain's `.gitignore` (`projects/acme-app/`). It is managed like any other project. Brain-level folders (inbox, areas, resources, archives) always use `ATLAS_BRAIN_PATH`, whatever project the task is about.
+A project that needs its own git history (a client project, open-source work) can be a separate repository inside `projects/{name}/`, listed in the brain's `.gitignore`. Brain-level folders (inbox, areas, resources, archives) always sit under `ATLAS_BRAIN_PATH`, whatever project the task is about.
 
 ## Project structure
 
@@ -107,7 +105,7 @@ Each project under `projects/{project-name}/`:
     └── visual-identity.md                 # Visual identity
 ```
 
-Business assets (context, `strategy/`, `competitors/`) sit at the project root, marketing assets inside `marketing/`. Folders in brackets, and the project's subfolders, are created when first needed (`mkdir -p`).
+Subfolders, the bracketed ones included, are created when first needed.
 
 ## File naming and frontmatter
 
@@ -138,8 +136,6 @@ Content pipeline files add `topic` (`topic: pricing-deep-dive`) to group the fil
 | Done/old               | `archives/`  |
 
 ## Operations
-
-File operations always work; the Obsidian CLI adds resolved links, tags and daily notes when its check passes (`reference/obsidian.md`). To find notes, pick the tool by the request (`SKILL.md` → Finding notes).
 
 ```bash
 # Modified this week

@@ -1,7 +1,5 @@
 # Lean Canvas
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -72,10 +70,7 @@ iteration: {version number}
 
 ## Riskiest Assumptions
 1. {Assumption to test first}
-2. {Next assumption}
-3. {Next assumption}
 
 ## Next Experiments
 1. {Experiment to validate assumption 1}
-2. {Experiment}
 ```

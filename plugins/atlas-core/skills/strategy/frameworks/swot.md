@@ -1,7 +1,5 @@
 # SWOT analysis
 
-The sections to fill in step 5 of `workflows/analyze.md`.
-
 ```yaml
 ---
 type: strategy
@@ -13,44 +11,24 @@ date: {date}
 # SWOT Analysis: {Subject}
 
 ## Strengths (Internal, Positive)
-What do we do well? What advantages do we have?
-
-1. **{Strength 1}**
+1. **{Strength}**
    - Evidence: {supporting data}
    - Leverage: {how to capitalize}
 
-2. **{Strength 2}**
-   ...
-
 ## Weaknesses (Internal, Negative)
-What could we improve? Where do we lack resources?
-
-1. **{Weakness 1}**
+1. **{Weakness}**
    - Impact: {how it affects us}
    - Mitigation: {how to address}
 
-2. **{Weakness 2}**
-   ...
-
 ## Opportunities (External, Positive)
-What trends could we exploit? What gaps exist in the market?
-
-1. **{Opportunity 1}**
+1. **{Opportunity}**
    - Timing: {window of opportunity}
    - Requirements: {what we need to capture it}
 
-2. **{Opportunity 2}**
-   ...
-
 ## Threats (External, Negative)
-What obstacles do we face? What are competitors doing?
-
-1. **{Threat 1}**
+1. **{Threat}**
    - Severity: {high/medium/low}
    - Response: {defensive strategy}
-
-2. **{Threat 2}**
-   ...
 
 ## Strategic Implications
 

@@ -22,8 +22,8 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Analyze a strategic question, understand a position | `workflows/analyze.md` |
 | Document a decision, choose between options | `workflows/decision.md` |
 | Define the project's strategy (vision, mission, goals) | `foundations/strategy.md` |
-| Critique a plan, an internal proposal or a strategy document | **Critique on request** below (a proposal for a client goes to `atlas-customers:sales`) |
-| Research a market or a competitor | `workflows/analyze.md` (its step 4 starts the `researcher` agent) |
+| Critique a plan, an internal proposal or a strategy document | **Critique on request** below |
+| Research a market or a competitor | `workflows/analyze.md` (it starts the `researcher` agent) |
 | Quarterly or annual review ("Q1 review", "year in review", "yearly review"), "strategic review" | `workflows/strategic-review.md` |
 | Daily, weekly or monthly review | the `driver` skill |
 | Create or edit a competitor profile | the `second-brain` skill (`../second-brain/entities/competitor.md`) |
@@ -64,9 +64,9 @@ Knowledge source: {the external source the project's AGENTS.md or STRUCTURE.md d
 Return the Critique block defined in your instructions. Do not create or change any file."
 ```
 
-Relay its block in full, then add your own view, marked as yours. The critic, like the `researcher` and `digest` agents the workflows start, returns text and writes no file. Without the `atlas-core:critic` agent type, start a generic subagent whose prompt is the body of `agents/critic.md` followed by the filled prompt.
+Relay its block in full, then add your own view, marked as yours. Without the `atlas-core:critic` agent type, start a generic subagent whose prompt is the body of `agents/critic.md` followed by the filled prompt.
 
-A proposal for a prospect or a client is a sales document: if `atlas-customers:sales` is available, review it with that skill instead; otherwise critique it here.
+A proposal for a prospect or a client is a sales document: review it with `atlas-customers:sales` when available, otherwise here.
 
 ## Storage
 
@@ -79,7 +79,7 @@ Paths follow `../second-brain/reference/folder-structure.md`; this skill picks t
 
 Analyses skip step 2: they go to the project or to `resources/strategy/`. A quarterly or annual review is project-scoped only when the task resolves to a project and the user confirms it; otherwise it is personal (`areas/reviews/`).
 
-An outside source fails: retry once, then go on with the data you have and name the gap. Never make up a fact.
+Never make up a fact: when an outside source fails, retry once, then go on with what you have and name the gap.
 
 ## Outside Claude Code
 

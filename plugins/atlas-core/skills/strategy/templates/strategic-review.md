@@ -1,12 +1,6 @@
 # Strategic Review Templates
 
-## Storage
-
-Resolve the scope with **Storage** in SKILL.md. The paths are in `../second-brain/reference/folder-structure.md`.
-
 ## Quarterly Review Template
-
-**Path**: resolve the scope with Storage in SKILL.md (project or personal scope)
 
 ```yaml
 ---
@@ -64,8 +58,7 @@ scope: {personal, or the project name}
 ## Next Quarter
 
 ### Strategic Priorities
-1. **{Priority 1}**: {why and what}
-2. **{Priority 2}**: {why and what}
+1. **{Priority}**: {why and what}
 
 ### Goals
 
@@ -78,8 +71,6 @@ scope: {personal, or the project name}
 ```
 
 ## Annual Review Template
-
-**Path**: resolve the scope with Storage in SKILL.md (project or personal scope)
 
 ```yaml
 ---
@@ -126,13 +117,10 @@ scope: {personal, or the project name}
 | {metric} | {value} | {value} | +/-% |
 
 ## Top Wins
-1. **{Win 1}**: What happened, why it matters, what made it possible
-2. **{Win 2}**: ...
-3. **{Win 3}**: ...
+1. **{Win}**: What happened, why it matters, what made it possible
 
 ## Top Misses
-1. **{Miss 1}**: What didn't happen, root cause, lesson learned
-2. **{Miss 2}**: ...
+1. **{Miss}**: What didn't happen, root cause, lesson learned
 
 ## Strategic Pivots
 
@@ -150,8 +138,7 @@ scope: {personal, or the project name}
 | {decision} | {date} | {impact assessment} |
 
 ## Lessons Learned
-1. **{Lesson 1}**: {insight and how to apply it going forward}
-2. **{Lesson 2}**: ...
+1. **{Lesson}**: {insight and how to apply it going forward}
 
 ## Next Year
 
@@ -159,9 +146,7 @@ scope: {personal, or the project name}
 {Where you want to be in 12 months}
 
 ### Strategic Priorities
-1. **{Priority 1}**: {why and what success looks like}
-2. **{Priority 2}**: ...
-3. **{Priority 3}**: ...
+1. **{Priority}**: {why and what success looks like}
 
 ### Goals
 

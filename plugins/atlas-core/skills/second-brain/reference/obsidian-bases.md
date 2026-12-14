@@ -1,6 +1,6 @@
 # Obsidian Bases reference
 
-How to write a `.base` file, and the dashboard every new project gets. A base is a saved query over notes, shown in Obsidian as a table, cards or a list. It is YAML, sits next to the notes without changing them, and reads their frontmatter and file metadata. Besides the dashboard, build one on request: content by channel, a competitor overview, inbox triage. Full syntax: [syntax](https://help.obsidian.md/bases/syntax), [functions](https://help.obsidian.md/bases/functions), [views](https://help.obsidian.md/bases/views).
+How to write a `.base` file (a YAML query over notes' frontmatter and file metadata, shown in Obsidian as a table, cards or a list), and the dashboard every new project gets. Build others on request. Full syntax: [syntax](https://help.obsidian.md/bases/syntax), [functions](https://help.obsidian.md/bases/functions), [views](https://help.obsidian.md/bases/views).
 
 ## Schema
 
@@ -43,7 +43,7 @@ views:
 
 ## Default project dashboard template
 
-Auto-generated when creating a project. Placed at `{PROJECT_PATH}/dashboard.base`.
+Written to `{PROJECT_PATH}/dashboard.base` when a project is created.
 
 ```yaml
 filters:

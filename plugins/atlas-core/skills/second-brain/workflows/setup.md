@@ -1,6 +1,6 @@
 # Workflow: Setup
 
-Creates the brain folder and writes the Atlas config. The steps run in this order.
+Creates the brain folder and writes the Atlas config.
 
 ### 1. Check whether it is already configured
 
@@ -12,18 +12,7 @@ Read `ATLAS_BRAIN_PATH` as rule 2 of **Brain** in SKILL.md shows.
 
 ### 2. Ask for the brain path
 
-Never assume a default. Ask, with a structured question tool such as AskUserQuestion if your harness has one:
-
-```
-Where should I store your knowledge base?
-
-Examples:
-- ~/brain
-- ~/Documents/second-brain
-- ~/Dropbox/brain
-```
-
-**Stop and wait.**
+Ask where to store the knowledge base (for example `~/brain` or `~/Documents/second-brain`), with your question tool if you have one. Never assume a default. **Stop and wait.**
 
 ### 3. Save the configuration
 
@@ -57,7 +46,7 @@ This folder holds your setup facts and your rules for how you like things done, 
 
 ### 6. Offer the rules symlink
 
-Offer the symlink `~/.config/atlas/rules` → `{BRAIN_PATH}/.rules`, so the user's global agent instructions can name one stable path on every machine. Look first (`ls -ld ~/.config/atlas/rules`): if something sits there, leave it and say what it is. Otherwise create the link only on a yes. The command checks again, because a second `ln -s` on an existing link would put a new link inside the brain's folder:
+Offer the symlink `~/.config/atlas/rules` → `{BRAIN_PATH}/.rules`, so global agent instructions can name one stable path on every machine. If something already sits there (`ls -ld ~/.config/atlas/rules`), leave it and say what it is. Otherwise create it only on a yes, with a command that checks again (a second `ln -s` would put a link inside the brain's folder):
 
 ```bash
 mkdir -p ~/.config/atlas
@@ -90,10 +79,10 @@ Personal knowledge base using PARA method.
 
 ### 8. Search tools (optional)
 
-grep works out of the box. QMD (ranked keyword and meaning search, `reference/qmd.md`) and the Obsidian CLI (links and tags, `reference/obsidian.md`) are optional: never install or switch on either one. Record only what is already there, on the user's yes, and skip this step silently when neither is present.
+QMD (`reference/qmd.md`) and the Obsidian CLI (`reference/obsidian.md`) are optional: never install or switch on either one. Record only what is already there, on the user's yes, and skip this step silently when neither is present.
 
-- **QMD.** If `command -v qmd` finds it, ask whether Atlas should use it for the brain, and don't run it before the answer. On a yes, check the absolute path it printed, from the brain folder (`cd "{BRAIN_PATH}" && "<path>" status` exits 0, and one collection is inside the brain) and add `ATLAS_QMD_CMD=<path>`. It is one executable, never a command line: if the user reaches QMD another way (another machine over ssh), ask for a wrapper script and save its path.
-- **Refreshing QMD's index.** Ask whether Atlas may run `qmd update` (it re-reads changed files and runs any update command attached to a collection). Only on a yes, add `ATLAS_QMD_REFRESH=1`: Atlas then runs it before the first search of a session and, in Claude Code, after an agent writes a note in the brain. That hook reads the config only by absolute path: if `ATLAS_CONFIG` is relative, say the refresh will not run until it is absolute.
+- **QMD.** If `command -v qmd` finds it, ask whether Atlas should use it for the brain, and don't run it before the answer. On a yes, check the absolute path from the brain folder (`cd "{BRAIN_PATH}" && "<path>" status` exits 0, and one collection is inside the brain) and add `ATLAS_QMD_CMD=<path>`. It is one executable, never a command line: for QMD reached another way (another machine over ssh), ask for a wrapper script and save its path.
+- **Refreshing QMD's index.** Ask whether Atlas may run `qmd update` (it re-reads changed files and runs any update command attached to a collection). Only on a yes, add `ATLAS_QMD_REFRESH=1`. The refresh hook reads the config only by absolute path: if `ATLAS_CONFIG` is relative, say the refresh will not run until it is absolute. It also needs `uv` on the PATH: if `command -v uv` finds nothing, say so.
 - **Obsidian CLI.** If the app is running (`pgrep -x Obsidian`) and `obsidian version` prints a version, add `ATLAS_OBSIDIAN_CMD=obsidian` (on macOS the app binary also answers: `/Applications/Obsidian.app/Contents/MacOS/Obsidian`). Don't start Obsidian to find out.
 
 ### 9. Confirm
@@ -101,18 +90,9 @@ grep works out of the box. QMD (ranked keyword and meaning search, `reference/qm
 Atlas initialized!
 
 Brain location: {path}
+Directories created: inbox/, projects/, areas/, resources/, archives/, .rules/
 
-Directories created:
-- inbox/
-- projects/
-- areas/
-- resources/
-- archives/
-- .rules/
-
-Next steps:
-1. Add your setup facts and rules to {path}/.rules/, one topic per file
-2. Try capturing your first idea — just tell me something to remember
+Next: add your setup facts and rules to {path}/.rules/, one topic per file, or tell me something to remember.
 ```
 
 ## Config keys
@@ -127,8 +107,8 @@ Atlas keeps its settings in one file, `${ATLAS_CONFIG:-~/.config/atlas/.env}`, s
 | `ATLAS_QMD_REFRESH` | Optional. `1` lets Atlas refresh QMD's index (`reference/qmd.md`) |
 | `ATLAS_OBSIDIAN_CMD` | Optional. The Obsidian CLI command (`reference/obsidian.md`) |
 
-- Read a key as rule 2 of **Brain** shows: one key per command, never the whole file. Each value is a literal path or word, never a shell variable.
+- Read a key as rule 2 of **Brain** shows. Each value is a literal path or word, never a shell variable.
 - Two workflows write the file, this setup and "Link a folder" (`entities/project.md`). Each replaces or appends one line and leaves the rest as it is.
-- A key sits on one line, except `ATLAS_PATH_<NAME>`, which may repeat, one line per folder the project is worked from. "Link a folder" appends such a line.
-- Write the plain form `KEY=value`: no `export`, no spaces around `=`, no comment on the line. Rule 2 also reads looser forms a user typed, but the QMD refresh hook reads only the plain one.
-- There is no active-project key. A line for one, left by an earlier version, is ignored: don't read it or write it.
+- A key sits on one line, except `ATLAS_PATH_<NAME>`, which may repeat, one line per folder the project is worked from.
+- Write the plain form `KEY=value`: no `export`, no spaces around `=`, no comment on the line, because the QMD refresh hook reads only that form.
+- There is no active-project key. Ignore a line for one left by an earlier version: don't read it or write it.

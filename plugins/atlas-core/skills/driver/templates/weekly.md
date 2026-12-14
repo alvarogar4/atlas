@@ -2,7 +2,7 @@
 
 **Path**: `{BRAIN_PATH}/areas/reviews/YYYY-WXX/YYYY-WXX-weekly.md` (next to the week's daily reviews)
 
-In the prep version, fill every data-backed section and mark the user's parts with `> [!todo] {user}: ...` callouts; the session replaces them. The prep also drafts **Atlas's read and recommendations**; the session turns it into the agreed table. Anything from the review worth saving about one project or area (clarifications, decisions, recommendations, new facts) lives in that project's or area's notes; the weekly file lists it under Filed Elsewhere.
+In the prep version, fill every data-backed section and mark the user's parts with `> [!todo] {user}: ...` callouts; the session replaces them. What the review saves about one project or area lives in its notes; the weekly file lists it under Filed Elsewhere.
 
 ```yaml
 ---

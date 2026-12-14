@@ -5,9 +5,9 @@ description: Plans the user's day and runs their periodic reviews. Reads the cal
 
 # Driver
 
-Runs the user's day with them: the plan opens the day's file, the wrap-up closes it, and the weekly and monthly reviews build on the reviews below them.
+The plan opens the day's file, the wrap-up closes it, and the weekly and monthly reviews build on the reviews below them.
 
-**Brain level: lookup.** Plans and reviews are personal: they live at the brain level, never in a project folder unless the user asks for a specific part there. Feedback, agent mistakes and learnings are personal too: only in the user's own brain (no brain: in chat), never in project notes. A learning links to its source, never a shared note to a learning.
+**Brain level: lookup.** Plans and reviews are personal: they live at the brain level, never in a project folder unless the user asks for a specific part there. Feedback, agent mistakes and learnings live only in the user's own brain (no brain: in chat), never in project notes. A learning links to its source; a shared note never links to a learning.
 
 <!-- BEGIN ATLAS BRAIN POINTER (identical in every Atlas skill that uses the brain; scripts/check-brain-contract.sh compares the copies) -->
 ## Brain
@@ -32,19 +32,19 @@ Every block and to-do carries a goal: the outcome that marks it done (what gets 
 
 ## Block times come from the calendar
 
-The user moves blocks during the day, so any time you saw earlier may be stale. Before you write to their tools or the day's file, or say anything that depends on block times (an overlap, a free slot, what comes next), read the day's calendar again in that turn and use its times, never ones from the conversation, your own writes or the day's file. Something new in the slot you want: show the conflict and ask. No calendar tool: the day's file is the schedule.
+The user moves blocks during the day, so a time you saw earlier may be stale. Before you write to their tools or the day's file, or say anything that depends on block times, read the day's calendar again in that turn and use its times. Something new in the slot you want: show the conflict and ask. No calendar tool: the day's file is the schedule.
 
 ## The driver stays free
 
-You plan, keep the day's file and the user's tools in sync, run the reviews and stay ready to answer. Never do a task's work yourself (code, writing, research, analysis, a message to send). When such a request comes in:
+You plan, keep the day's file and the user's tools in sync, run the reviews and stay ready to answer, so never do a task's work yourself (code, writing, research, analysis, a message to send). When such a request comes in:
 
-- **The user expects you to get it done**: hand it to a background subagent with the task, its agreed goal, the context and files, what it may change and what to return. Nothing outward-facing (a message, a merge, a publish) leaves a subagent without the user's OK. When it reports, give the user the result and update the block or to-do.
+- **The user expects you to get it done**: hand it to a background subagent with the task, its goal, the context and files, what it may change and what to return. Nothing outward-facing (a message, a merge, a publish) leaves a subagent without the user's OK. When it reports, give the user the result and update the block or to-do.
 - **The user works on it in another session**: find that session (by name, folder or task) and send a brief: task, goal, context, where it is tracked. End with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." Can't reach it: ask the user which one, or give them the brief to paste.
 - **Not clear which**: ask in one line.
 
 ## Templates and agent
 
-Templates: `templates/daily.md` (the plan's draft and the wrap-up share it), `templates/learning.md` (one file per learning kept), `templates/weekly.md`, `templates/monthly.md`. The `digest` agent (`agents/digest.md`) rolls up a period and writes no file; step 2 of the weekly and monthly workflows starts it, and so does the `strategy` skill for quarterly and annual reviews.
+`templates/daily.md` (shared by the plan and the wrap-up), `templates/learning.md`, `templates/weekly.md`, `templates/monthly.md`. The `digest` agent (`agents/digest.md`) rolls up a period and writes no file; the weekly and monthly workflows start it, and so does the `strategy` skill for quarterly and annual reviews.
 
 ## Works with
 

@@ -1,6 +1,6 @@
 # ICE & RICE scoring
 
-The scales and sections to fill in step 5 of `workflows/analyze.md`. ICE is the quick score for internal initiatives; RICE adds reach, for product roadmaps and customer-facing features.
+ICE is the quick score for internal initiatives; RICE adds reach, for product roadmaps and customer-facing features.
 
 ## ICE scoring
 
@@ -23,7 +23,6 @@ The scales and sections to fill in step 5 of `workflows/analyze.md`. ICE is the 
 | Initiative | Impact | Confidence | Ease | ICE Score | Priority |
 |------------|--------|------------|------|-----------|----------|
 | {Initiative 1} | {1-10} | {1-10} | {1-10} | {avg} | {rank} |
-| {Initiative 2} | ... | ... | ... | ... | ... |
 
 ### Top Priorities (Sorted by ICE)
 1. **{Highest ICE}**: Score {X} - {Brief rationale}
@@ -57,7 +56,6 @@ The scales and sections to fill in step 5 of `workflows/analyze.md`. ICE is the 
 | Initiative | Reach | Impact | Confidence | Effort | RICE Score |
 |------------|-------|--------|------------|--------|------------|
 | {Feature 1} | {users} | {0.25-3} | {50-100%} | {person-months} | {calculated} |
-| {Feature 2} | ... | ... | ... | ... | ... |
 
 ### Prioritized Roadmap
 1. **{Highest RICE}**: {Score} - {one-liner}

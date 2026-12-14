@@ -1,10 +1,10 @@
 # Daily review template
 
-The day plan creates this file as a draft (`workflows/plan.md`) and the wrap-up finishes it (`workflows/daily.md`): both use this one layout.
+The day plan creates this file as a draft and the wrap-up finishes it.
 
-**Path**: `{BRAIN_PATH}/areas/reviews/{YYYY-WXX}/{YYYY-MM-DD}.md`, where the week is the ISO week of that day: `date -j -f %Y-%m-%d {YYYY-MM-DD} '+%G-W%V'` (macOS) or `date -d {YYYY-MM-DD} '+%G-W%V'` (GNU). The tree is in `../second-brain/reference/folder-structure.md`.
+**Path**: `{BRAIN_PATH}/areas/reviews/{YYYY-WXX}/{YYYY-MM-DD}.md`, in the ISO week of that day (`workflows/periods.md` → The week).
 
-Drop sections that don't apply to the user (a day with no planned blocks → no blocks table; a planned day always keeps it). Add per-topic sections (one per client, project or area that moved that day) between Blocks and Open.
+Drop sections that don't apply (a planned day always keeps Blocks). Add one section per client, project or area that moved that day, between Brief and Open.
 
 ```yaml
 ---

@@ -4,7 +4,7 @@ The parts `workflows/weekly.md` and `workflows/monthly.md` both use.
 
 ## The week
 
-A week the user names wins ("last week", "W48", a date inside it); otherwise the current one, `date '+%G-W%V'` (the ISO year, so the folder matches the dailies around New Year). Work out its Monday and Sunday and check the Monday: `date -j -f %Y-%m-%d {Monday} '+%G-W%V %u'` (macOS) or `date -d {Monday} '+%G-W%V %u'` (GNU) prints the week and `1`. The same command gives the week of any other day.
+A week the user names wins ("last week", "W48", a date inside it); otherwise the current one, `date '+%G-W%V'` (the ISO year, so the folder matches the dailies around New Year). Check its Monday: `date -d {Monday} '+%G-W%V %u'` (GNU) or `date -j -f %Y-%m-%d {Monday} '+%G-W%V %u'` (macOS) prints the week and `1`; the same command gives the week of any day.
 
 ## Project roots
 
