@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "nod
 import { basename, dirname, extname, join } from "node:path";
 import { expandUser, GIT_PLACE, realpathLoose } from "../../setup/tools/config.ts";
 import { head, MARK, redact, SCAN } from "../../setup/tools/redact.ts";
+import { commands, firstOperand, OBSIDIAN, readsPipe } from "../../../scripts/log/lookup.ts";
 import { cli, piece, recordLines, shellWords, SHELL, unwrap } from "./atlas-agents.ts";
 
 export type Data = Record<string, any>; // a JSON object read from a file or a stream
@@ -172,42 +173,97 @@ const NATIVE: Record<string, string> = {
   grep: "grep", glob: "grep", grep_search: "grep", hashline_grep: "grep", find_by_name: "grep", list_dir: "list",
   ...Object.fromEntries(READ_TOOLS.map((name) => [name, "read"])),
 };
-// A native search scoped to a skill's files reads the skill, it does not search the notes.
-const SKILL_SEARCH = /(?:^|\/)skills\/[^"\s]*$|(?:^|\/)SKILL\.md$/;
+// A path among a skill's files: a search or a read there reads the skill, it does not search the notes.
+const SKILL_PATH = /(?:^|\/)skills\/[^"\s]*$|(?:^|\/)SKILL\.md$/;
 const searchPath = (call: Call): string => {
   const args = event(call.input);
   const path = args ? ["path", "Path", "SearchPath", "SearchDirectory"].map((key) => args[key]).find((p) => typeof p === "string") : undefined;
   return typeof path === "string" ? path : "";
 };
-// Executables at command boundaries, so a search term like "cat" stays a search.
-const BOUNDARY = String.raw`(?:^|[;&|(]\s*|\n\s*)(?:(?:command|env)\s+)?(?:/[\w./-]*/)?`;
-const OBSIDIAN = /\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?\s+(?:search|backlinks|links|tags?|read|files)\b/i;
-const QMD = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(query|vsearch|search|get)\b/i;
-// The QMD check (`status`, `collection list|show`), often piped into grep or head to pick out lines: a check, not a search.
-const QMD_CHECK = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(?:status|collection\s+(?:list|show))\b/i;
-const PIPED_FILTER = /(?<![|>])\|(?![|&])\s*(?:(?:command|env)\s+)?(?:\/[\w./-]*\/)?(?:grep|rg|ag|head|tail)\b[^;&|\n]*/g;
-const GREP = new RegExp(BOUNDARY + String.raw`(?:grep|rg|ag|git\s+grep)\b|\bfind\b[^;&|]*\s-i?name\b`);
-const READ = new RegExp(BOUNDARY + String.raw`(?:cat|head|tail|less|bat|nl|sed\s+-n)\b`);
-const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
+const SEARCHERS = ["grep", "egrep", "fgrep", "rg", "ag", "ack"];
+const QMD_SUBCOMMANDS: Record<string, string> = { query: "qmd_query", vsearch: "qmd_query", search: "qmd_search", get: "qmd_get", status: "qmd_check" };
+// Words before the program that run it: a shell keyword, a variable assignment, `command` or `env`.
+const LEAD = /^(?:if|then|elif|else|while|until|do|time|!|\{|\}|command|env|exec|\w+=.*)$/;
+const XARGS_VALUED = ["-I", "-n", "-P", "-L", "-d", "-s", "-E", "-a"];
+// A call's class when it holds several: a search first, then a read, a listing, a QMD check, a skill read.
+const PRECEDENCE = [["obsidian"], ["qmd_query", "qmd_search", "qmd_get"], ["grep"], ["read"], ["list"], ["qmd_check"], ["skill"]];
 
-// What a call was: a skill load (the skill tool, or a read of a skill's file), a search, a read, a listing, or other.
-export function classify(call: Call): string {
+// The words of a command without its output redirections (`> f`, `2>/dev/null`, `2>&1`).
+function withoutOutput(argv: string[]): string[] {
+  const kept: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (!/^(?:\d*|&)>/.test(argv[i])) kept.push(argv[i]);
+    else if (/^(?:\d*|&)>>?$/.test(argv[i])) i++; // its target is the next word
+  }
+  return kept;
+}
+
+// What one simple command does, or null when it looks nothing up: `cd`, `echo`, or a filter on the
+// output of the command before it (`qmd status | grep Path`). `find -exec` and `xargs` take the class
+// of the program they run on the files.
+function commandClass(words: string[], piped: boolean, qmd: string, skill: (path: string) => boolean): string | null {
+  const name = basename(words[0]);
+  const args = words.slice(1);
+  if ((qmd && expandUser(words[0]) === qmd) || /qmd$/i.test(name) || /^\$\{?\w+\}?$/.test(words[0])) {
+    const sub = args[0] === "collection" && ["list", "show"].includes(args[1]) ? "status" : args[0] ?? "";
+    return Object.hasOwn(QMD_SUBCOMMANDS, sub) ? QMD_SUBCOMMANDS[sub] : null;
+  }
+  if (name.toLowerCase() === "obsidian") return OBSIDIAN.has(args.find((a) => !a.includes("=") && !a.startsWith("-")) ?? "") ? "obsidian" : null;
+  if (name === "find") {
+    const at = args.findIndex((a) => ["-exec", "-execdir", "-ok", "-okdir"].includes(a));
+    const run = at >= 0 ? commandClass(args.slice(at + 1), false, qmd, skill) : null;
+    return run === "grep" || args.some((a) => ["-name", "-iname", "-path", "-ipath", "-regex"].includes(a)) ? "grep" : run;
+  }
+  if (name === "xargs") {
+    let i = 0;
+    while (i < args.length && args[i].startsWith("-")) i += XARGS_VALUED.includes(args[i]) ? 2 : 1;
+    const run = basename(args[i] ?? "");
+    return SEARCHERS.includes(run) || (run === "git" && args[i + 1] === "grep") ? "grep" : READ_PROGRAMS.includes(run) ? "read" : null;
+  }
+  if (SEARCHERS.includes(name) || (name === "git" && args[0] === "grep")) {
+    const options = name === "git" ? args.slice(1) : args;
+    const [, targets] = firstOperand(options);
+    if (!targets.length && readsPipe(name, options, piped)) return null;
+    return targets.length && targets.every(skill) ? "skill" : "grep";
+  }
+  if (READ_PROGRAMS.includes(name)) {
+    if (name === "sed" && args.some((a) => /^-i|^--in-place/.test(a))) return null; // edits the file
+    const files = operands(name, words);
+    return !files.length ? null : files.every(skill) ? "skill" : "read";
+  }
+  return name === "ls" || name === "tree" ? "list" : null;
+}
+
+// What a call did, in order: one class per command of a shell call (the session log's parser reads
+// it), the call's own class for any other tool. `qmd` is the run's QMD command, which may have any name.
+export function actions(call: Call, qmd = ""): string[] {
   const tool = call.tool.toLowerCase();
-  if (tool === "skill" || readPaths(call).some((path) => SKILL_FILE.test(path))) return "skill";
-  if (Object.hasOwn(NATIVE, tool)) return NATIVE[tool] === "grep" && SKILL_SEARCH.test(searchPath(call)) ? "skill" : NATIVE[tool];
-  if (!SHELL.includes(tool)) return "other";
-  const cmd = unwrap(call.input).trim();
-  if (OBSIDIAN.test(cmd)) return "obsidian";
-  const match = QMD.exec(cmd);
-  if (match) return ({ search: "qmd_search", get: "qmd_get" } as Data)[match[1].toLowerCase()] ?? "qmd_query";
-  const rest = cmd.replace(PIPED_FILTER, ""); // what the command does besides filtering a check's lines
-  const checked = QMD_CHECK.test(rest) && /qmd/i.test(rest);
-  if (checked && ![GREP, READ, LIST].some((r) => r.test(rest))) return "qmd_check";
-  const line = checked ? rest : cmd; // a check's filter is no search
-  if (GREP.test(line)) return "grep";
-  if (READ.test(line)) return "read";
-  if (LIST.test(line)) return "list";
-  return "other";
+  if (tool === "skill" || (READ_TOOLS.includes(tool) && readPaths(call).some((path) => SKILL_FILE.test(path)))) return ["skill"];
+  if (Object.hasOwn(NATIVE, tool)) return [NATIVE[tool] === "grep" && SKILL_PATH.test(searchPath(call)) ? "skill" : NATIVE[tool]];
+  if (!SHELL.includes(tool)) return ["other"];
+  const line = unwrap(call.input.trim());
+  const simple = ["", "'", '"'].map((close) => { try { return commands(line + close); } catch { return null; } }).find(Boolean);
+  if (!simple) return ["other"];
+  const found: string[] = [];
+  let folder = "";
+  const skill = (path: string) => SKILL_PATH.test(path.startsWith("/") || path.startsWith("~") || !folder ? path : join(folder, path));
+  for (const { argv, piped } of simple) {
+    const words = withoutOutput(argv);
+    while (words.length && LEAD.test(words[0])) words.shift();
+    if (!words.length) continue;
+    if (words[0] === "cd") folder = words[1] ?? "";
+    const kind = commandClass(words, piped, expandUser(qmd), skill);
+    if (kind) found.push(kind);
+  }
+  return found.length ? found : ["other"];
+}
+
+// What a call was, one class: a skill load (the skill tool, or a read of a skill's file), else the
+// first of its actions by PRECEDENCE: a search, a read, a listing, a QMD check, or other.
+export function classify(call: Call, qmd = ""): string {
+  if (call.tool.toLowerCase() === "skill" || readPaths(call).some((path) => SKILL_FILE.test(path))) return "skill";
+  const found = actions(call, qmd);
+  return PRECEDENCE.map((kinds) => found.find((k) => kinds.includes(k))).find(Boolean) ?? found[0];
 }
 
 export const READ_KEYS = ["file_path", "path", "target_file", "Path", "AbsolutePath", "TargetFile", "file"]; // the path argument of a read tool

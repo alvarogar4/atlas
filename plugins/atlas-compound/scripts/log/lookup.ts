@@ -14,7 +14,7 @@ const READERS = new Set(["cat", "sed", "head", "tail", "less", "more", "bat", "n
 const OPERATOR = ";&|()\n"; // the characters of an operator, when no quote or backslash covers them
 // The header a harness puts before a command's output when it reports the exit status in text.
 const HEADER_EXIT = /(?:Exit code|Process exited with code)[: ]+(\d{1,9})\b/;
-const OBSIDIAN = new Set(["search", "search:context", "backlinks", "links", "tags", "tag", "read", "files", "outline"]);
+export const OBSIDIAN = new Set(["search", "search:context", "backlinks", "links", "tags", "tag", "read", "files", "outline"]);
 
 export type Lookup = { kind: string; tool: string; query?: string; paths?: string[]; exit?: number; hits?: number };
 export type Brain = { root: string; qmd: string; obsidian: string; vaults: Set<string> };
@@ -79,7 +79,7 @@ function rel(brain: Brain, path: string, cwd: string, guess = true): string | un
 // here-string carries text). Quotes and backslashes are read as a shell reads them, $'..' as '..'
 // with \' for a quote, a `#` that starts a word starts a comment; a run of ;&|() and newlines outside
 // quotes ends a command, but & and | after < or > belong to the redirection. An unclosed quote throws. A command
-// after a lone `|` reads the one before it: `piped`.
+// after `|` or `|&`, or in a group a pipe opens (`| (head)`), reads the one before it: `piped`.
 export function commands(line: string): { argv: string[]; piped: boolean }[] {
   if (line.includes("<<")) line = line.slice(0, line.indexOf("<<"));
   if (line.length > SCAN) line = line.slice(0, line.lastIndexOf(" ", SCAN) + 1);
@@ -118,7 +118,8 @@ export function commands(line: string): { argv: string[]; piped: boolean }[] {
       flush();
       const start = i;
       while (OPERATOR.includes(line[i + 1] ?? "x")) i++;
-      found.push({ argv: [], piped: line.slice(start, i + 1).trim() === "|" });
+      const before = found[found.length - 1];
+      found.push({ argv: [], piped: /^\|(?!\|)/.test(line.slice(start, i + 1).trim()) || (!before.argv.length && before.piped) });
     } else [word, open, last] = [word + c, true, c];
   }
   flush();
@@ -138,7 +139,7 @@ function grepOptions(args: string[]): string[] {
   return options;
 }
 
-function firstOperand(args: string[], takesValue = TAKES_VALUE): [string | undefined, string[]] {
+export function firstOperand(args: string[], takesValue = TAKES_VALUE): [string | undefined, string[]] {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if ((a === "-e" || a === "--regexp") && i + 1 < args.length) return [args[i + 1], args.slice(i + 2)];
@@ -146,6 +147,11 @@ function firstOperand(args: string[], takesValue = TAKES_VALUE): [string | undef
     if (takesValue.includes(a)) i++;
   }
   return [undefined, []];
+}
+
+// Whether a searcher reads the pipe it is given, not files: grep -r reads the folder, and git grep never reads one.
+export function readsPipe(name: string, args: string[], piped: boolean): boolean {
+  return piped && STDIN.has(name) && !(name.endsWith("grep") && grepOptions(args).some((a) => a === "--recursive" || /^-[^-]*[rR]/.test(a)));
 }
 
 export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[] {
@@ -215,8 +221,7 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
         if (tool === "find") targets = args.filter((a) => !a.startsWith("-")).slice(0, 1);
         pattern = names.length ? names[0] : tool === "fd" ? pattern : undefined;
       }
-      const recursive = name.endsWith("grep") && grepOptions(args).some((a) => a === "--recursive" || /^-[^-]*[rR]/.test(a)); // grep -r reads the folder, never a pipe
-      const fromPipe = piped && STDIN.has(name) && !recursive; // git grep never reads one
+      const fromPipe = readsPipe(name, args, piped);
       const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : !fromPipe && inBrain();
       if (touched && pattern) events.push({ kind: "grep", tool, query: pattern });
       continue;

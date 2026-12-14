@@ -44,7 +44,7 @@ function compare(a: any[], b: any[]): number {
 
 // The results of the planned trials. A record is parsed again (redacted) from its stream when it is
 // missing or with --reparse.
-export function readRuns(out: string, spec: Suite, workspace: string | null, plan: Key[], reparse = false): [Data[], Data[]] {
+export function readRuns(out: string, spec: Suite, workspace: string | null, plan: Key[], reparse = false, qmd = ""): [Data[], Data[]] {
   const module = get(spec.scorer);
   const cases = new Map<string, Data>(spec.cases.map((c: Data) => [c.id, c]));
   const rows: Data[] = [];
@@ -71,7 +71,7 @@ export function readRuns(out: string, spec: Suite, workspace: string | null, pla
       continue;
     }
     const [record, files] = proof;
-    const metrics = module.score(record, meta, testCase, { workspace, files });
+    const metrics = module.score(record, meta, testCase, { workspace, files, qmd });
     rows.push({ ...meta, record, metrics, rank: rank(module, metrics) });
   }
   return [rows, failed];
@@ -557,7 +557,7 @@ async function finishLocked(out: string, options: FinishOptions): Promise<string
   if (!has(manifest.versions, manifest.baseline)) throw new Error(`No version named ${manifest.baseline} in this run`);
   if (!has(manifest.agents, manifest.primary)) throw new Error(`No agent named ${manifest.primary} in this run`);
   ready(spec, workspace); // a scorer that lacks what it needs stops before a row is written
-  const [rows, failed] = readRuns(out, spec, workspace, planned(manifest), options.reparse ?? false);
+  const [rows, failed] = readRuns(out, spec, workspace, planned(manifest), options.reparse ?? false, manifest.qmd ?? "");
   const smokeFolder = join(out, "raw", "smoke");
   const smoke = (existsSync(smokeFolder) ? readdirSync(smokeFolder) : []).filter((n) => n.endsWith(".meta.json")).sort()
     .map((name) => loadJson(join(smokeFolder, name))).filter((m) => m.status !== "ok");

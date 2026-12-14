@@ -1,7 +1,7 @@
 // Score a lookup in a folder of notes: which notes the answer cites, whether it states the current
 // fact, and the steps to the first relevant note. No judge.
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { type Call, classify, type Data, isObject, READ_TOOLS, succeeded } from "../agents.ts";
+import { actions, type Call, classify, type Data, isObject, READ_TOOLS, succeeded } from "../agents.ts";
 import { shellWords } from "../atlas-agents.ts";
 import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
@@ -78,7 +78,7 @@ export function needs(context: Context): void {
   }
 }
 
-export function metrics(record: Data, meta: Data, testCase: Data, workspace: string): Data {
+export function metrics(record: Data, meta: Data, testCase: Data, workspace: string, qmd = ""): Data {
   const expect = testCase.expect ?? {};
   const must: string[] = (expect.must_find ?? []).map((p: string) => normalize(p, workspace));
   if (!must.length) throw new Error(`Empty must_find in ${testCase.id}`);
@@ -88,13 +88,14 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   const citations = normalize(answer, workspace);
   const seen = new Set<string>();
   const waste = new Set<string>();
-  const searches: string[] = [];
   let first: [number | null, number | null] = [null, null];
   let opened: [number | null, number | null] = [null, null];
   let n = 0;
   let openedOld = false;
   const calls: Call[] = record.calls;
-  const kinds = calls.map(classify);
+  const kinds = calls.map((call) => classify(call, qmd));
+  // Every search in order, a command chained after a skill read included.
+  const searches = calls.flatMap((call) => actions(call, qmd)).filter((kind) => SEARCH.includes(kind));
   for (const [i, call] of calls.entries()) {
     const kind = kinds[i];
     // A read's own text and the notes it opens, as their paths resolve (`cd .. && cat vault/notes/a.md` opens `notes/a.md`).
@@ -105,7 +106,6 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
     for (const hit of hits) seen.add(hit);
     if (kind === "skill") continue;
     n += 1;
-    if (SEARCH.includes(kind)) searches.push(kind);
     if (hits.length) {
       // A path only in the output counts from when the result arrived, not when the call began;
       // calls can overlap, so keep the earliest time and the first call.
@@ -138,11 +138,12 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
 // the answer.
 export function score(record: Data, meta: Data, testCase: Data, context: Context): Metrics {
   needs(context);
-  const m = metrics(record, meta, testCase, String(context.workspace));
-  // The tools, when the case names them: the first search is one of `first_search`, and no call is of a class in `tools_not_used`.
+  const m = metrics(record, meta, testCase, String(context.workspace), context.qmd);
+  // The tools, when the case names them: the first search is one of `first_search`, and no command is of a class in `tools_not_used`.
+  const used = new Set((record.calls as Call[]).flatMap((call) => actions(call, context.qmd)));
   const expect = testCase.expect ?? {};
   const routed = TOOLS.some((k) => k in expect)
-    ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search)) && !list(expect.tools_not_used).some((k) => m.counts[String(k)])
+    ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search)) && !list(expect.tools_not_used).some((k) => used.has(String(k)))
     : null;
   return { passed: m.found === 1 && (m.latest === null || m.latest === 1) && routed !== false, routed, ...m };
 }

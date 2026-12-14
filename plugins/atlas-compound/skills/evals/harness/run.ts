@@ -353,19 +353,20 @@ export function restoreHidden(out: string): Dict[] {
 
 // The agents' Atlas config: the suite's keys; a `config_inherit` key is copied from yours only from a place
 // that agrees with every `config` value: your exported variables, else your config file (a search index
-// belongs to one folder, so an exported brain path never takes the file's QMD with it).
-export function runConfig(spec: Dict, workspace: string | null | undefined, dest: string, path?: string): void {
+// belongs to one folder, so an exported brain path never takes the file's QMD with it). Returns the keys it wrote.
+export function runConfig(spec: Dict, workspace: string | null | undefined, dest: string, path?: string): Record<string, string> {
   const wanted = Object.entries((spec.config ?? {}) as Dict).map(([key, value]) => [key, fill(String(value), workspace ?? null)] as [string, string]);
   const norm = (v: string | undefined) => (v && /^[/~]/.test(v) ? realpathLoose(expandUser(v)) : v);
-  const lines = wanted.map(([key, value]) => `${key}='${value}'`);
+  const written = Object.fromEntries(wanted);
   const exported = (key: string) => (process.env[key] ? readKey(key, true, path) : undefined);
   const filed = (key: string) => readKey(key, false, path);
   const source = [exported, filed].find((read) => wanted.length && wanted.every(([key, value]) => norm(read(key)) === norm(value)));
   for (const key of source ? ((spec.config_inherit ?? []) as string[]).filter((k) => !wanted.some(([w]) => w === k)) : []) {
     const value = source?.(key);
-    if (value !== undefined) lines.push(`${key}='${value}'`);
+    if (value !== undefined) written[key] = value;
   }
-  writeFileSync(dest, lines.map((line) => `${line}\n`).join(""));
+  writeFileSync(dest, Object.entries(written).map(([key, value]) => `${key}='${value}'\n`).join(""));
+  return written;
 }
 
 // One test folder per version: a git repository, the skills of the version and of the suite's
@@ -1057,7 +1058,8 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
     user_skill_copies: [...before, ...copies.filter((c) => !before.some((b) => same(b, c)))], versions_changed: null, cases_sha256_end: null, ...fixed,
   });
 
-  runConfig(run.spec, run.workspace, join(work, "atlas.env"));
+  // The scorer knows the run's QMD command by its path, whatever it is named.
+  update(run.out, { qmd: runConfig(run.spec, run.workspace, join(work, "atlas.env")).ATLAS_QMD_CMD ?? null });
   // One Grok config for every version, from the text the copy scan read; the names the copies' manifests give are off too.
   const folders = [...versions.values(), ...run.deps.values()].map((v: Dict) => v.folder);
   const grokText = run.agents.includes("grok") ? grokConfig(run.grokText, grokNames(run.plugin, run.off, [...run.deps.keys()], folders)) : "";

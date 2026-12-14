@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type Call, artifact, braces, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
+  actions, type Call, artifact, braces, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
   writeJson,
 } from "./agents.ts";
 import { recordLines, unwrap } from "./atlas-agents.ts";
@@ -216,15 +216,37 @@ describe("what a call was", () => {
       qmd_query: ["pier-qmd query wool", '"/opt/pier-qmd" vsearch lamp', '"$QMD" query bell'],
       qmd_search: ["$Q search 'blue card'"], qmd_get: ["qmd get resources/pin.md"],
       qmd_check: ["qmd status", "cd /n && /opt/q/qmd collection show pier | grep -i path", "Q=/opt/q/qmd; $Q status; $Q collection list", "qmd status | head -20", "qmd status | /usr/bin/grep Path", "qmd status | command grep Path"],
-      grep: ["grep -rl fee .", "qmd status; grep -rl fee .", "qmd status || grep -rn fee .", "qmd status | grep Path\nrg fee .", "git -C \"$d\" status | grep qmd", "git -C \"$d\" status && grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
+      grep: ["grep -rl fee .", "qmd status; grep -rl fee .", "qmd status || grep -rn fee .", "qmd status | grep Path\nrg fee .", "git -C \"$d\" status && grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
       obsidian: ['Obsidian vault="Pier loft" backlinks path=pin.md', "obsidian search blue", "obsidian links", "obsidian tags", "obsidian tag",
         "obsidian read", "obsidian files"],
       read: ["cat areas/a.md", "qmd status; cat a.md", "qmd collection show pier | grep -i Path; cat a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md", "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" '],
       list: ["ls -al", "qmd status | grep Path; ls resources", "qmd status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
       skill: ["cat /tmp/skills/recall/SKILL.md", "head skills/lookup/reference/notes.md"],
-      other: ["pwd", "echo 'cat'"],
+      other: ["pwd", "echo 'cat'", "git -C \"$d\" status | grep qmd"], // a grep on a pipe filters git's lines, it searches no notes
     };
     for (const [kind, commands] of Object.entries(examples)) for (const cmd of commands) expect([cmd, classify(call("Bash", cmd))]).toEqual([cmd, kind]);
+  });
+
+  test("every command of a shell call, in order: a search chained after a skill read or before QMD is kept", () => {
+    const skill = "/w/.agents/skills/notes/workflows/search.md";
+    for (const [cmd, found, one] of [
+      [`cat ${skill}; cd /vault && find . -type f -exec grep -nHF 'QY-4821' {} +`, ["skill", "grep"], "skill"],
+      [`sed '/^## Recall/,$d' ${skill}\ncd /vault && find . -type f -name '*.md' -exec grep -inHF 'a plaited cord' {} +`, ["skill", "grep"], "skill"],
+      ["rg felt .; qmd query 'lex: vial'", ["grep", "qmd_query"], "qmd_query"],
+      ["qmd status | grep -r felt .", ["qmd_check", "grep"], "grep"], // a grep with its own folder searches it
+      ["qmd status |& grep Path", ["qmd_check"], "qmd_check"],
+      ["qmd status | ( head -5 )", ["qmd_check"], "qmd_check"],
+      ["cd /w/.agents/skills/notes && grep -n QMD reference/qmd.md", ["skill"], "skill"],
+      ["rg -l felt /vault | xargs cat", ["grep", "read"], "grep"],
+      ["cat a.md > /tmp/b.md 2>/dev/null; ls", ["read", "list"], "read"],
+      ["cat <<'EOF' > note.md\ngrep felt\nEOF", ["other"], "other"],
+      ["sed -i 's/a/b/' a.md", ["other"], "other"],
+      ["/opt/pier/lookup query 'lex: bell'", ["other"], "other"],
+    ] as const) {
+      expect([cmd, actions(call("Bash", cmd)), classify(call("Bash", cmd))]).toEqual([cmd, [...found], one]);
+    }
+    // The run's QMD command is QMD whatever its name.
+    expect(actions(call("Bash", "/opt/pier/lookup query 'lex: bell'; /opt/pier/lookup status"), "/opt/pier/lookup")).toEqual(["qmd_query", "qmd_check"]);
   });
 
   test("native tools, and the shell under each CLI's wrapper", () => {

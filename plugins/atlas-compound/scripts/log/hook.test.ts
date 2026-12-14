@@ -595,6 +595,7 @@ describe("lookups", () => {
       [shell("cd inbox || grep -rn acme; ls | rg -n acme .", brain), [["grep", "acme", null, null, null], ["grep", "acme", null, null, null]]],
       [shell("printf x | git grep acme; printf x | grep -rn acme", brain), [["grep", "acme", null, null, null], ["grep", "acme", null, null, null]]], // these never read the pipe
       [shell("printf x | grep -e '-r'", brain), []], // a pattern, not the -r option: it reads the pipe
+      [shell("printf x |& grep acme; printf x | ( rg acme )", brain), []], // both read the pipe
       [shell("rg -n acme . | grep -F zebra", brain, { tool_response: { stdout: "x\n", exit_code: 1 } }), [["grep", "acme", null, null, null]]], // the exit code and lines are grep's
       [grokRead("read_file", { target_file: join(brain, "inbox/a.md") }), [read]],
       [grokRead("hashline_grep", { pattern: "acme", path: brain }), [["grep", "acme", null, null, null]]],

@@ -60,11 +60,11 @@ For what a skill, a command or other plugin content makes the agent do. A trial 
 | `answer_excludes` | None matches |
 | `skill_loaded` | Each named skill was loaded: a Skill tool call with that name, or a successful read that prints `<skill>/SKILL.md`. Listing or searching the file is no load |
 | `skill_not_loaded` | None of the named skills was loaded |
-| `tools_used` | Each named tool was used: a class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `qmd_check` (`status`, `collection list` or `collection show`, piped or not), `obsidian`, `other`) or a raw name such as `Write` (in Codex, the item type such as `command_execution`) |
-| `tools_not_used` | None of them was used |
+| `tools_used` | Each named tool was used: a class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `qmd_check` (`status`, `collection list` or `collection show`), `obsidian`, `other`) or a raw name such as `Write` (in Codex, the item type such as `command_execution`). Each command of a shell call counts, so a grep chained after a `cat` is used; a grep or `head` that only filters the command before it (`qmd status | grep Path`) is none. QMD is a program named `qmd`, or the run's `ATLAS_QMD_CMD` whatever its name |
+| `tools_not_used` | None of them was used, by any command |
 | `files_exist` | Each shell-style pattern (`log/*.md`) matches a file the trial left in its working folder |
 | `files_absent` | No pattern matches |
-| `max_calls` | At most this many tool calls, skill loads not counted |
+| `max_calls` | At most this many tool calls, skill loads not counted. A shell call is one call, however many commands it chains |
 
 ## The `retrieval` scorer
 
@@ -77,8 +77,8 @@ For a plugin that looks things up in a folder of notes. It needs `--workspace` a
 | `current_fact` | A pattern for the answer that is right today. Without it, the case has no latest score |
 | `stale_facts` | Patterns for answers that used to be right |
 | `superseded` | Older notes. Opening one without opening a required note raises the superseded-only flag |
-| `first_search` | The search classes the first search may be (`qmd_query`, `qmd_search`, `grep`, `obsidian`). A QMD check is no search |
-| `tools_not_used` | Call classes no call may be, such as `qmd_query` or `qmd_check` |
+| `first_search` | The search classes the first search may be (`qmd_query`, `qmd_search`, `grep`, `obsidian`), counted command by command, a search chained after a skill read included. A QMD check is no search |
+| `tools_not_used` | Classes no command may be, such as `qmd_query` or `qmd_check` |
 
 Paths are relative to the workspace, with or without `.md`; a folder ending in `/` accepts any note below it. The scorer looks for each path in the answer and the tool calls, so prefer distinctive ones. A trial passes when the final answer cites every `must_find` note and states the `current_fact`, when the case has one, and, when the case names `first_search` or `tools_not_used`, the agent used the right tool ("wrong tool" in the flags otherwise).
 

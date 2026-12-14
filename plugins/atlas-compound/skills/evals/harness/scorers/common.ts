@@ -18,7 +18,7 @@ export function regex(testCase: Data, key: string, text: unknown): RegExp {
 }
 
 export type Metrics = Data & { passed: boolean };
-export type Context = { workspace: string | null; files?: string[] };
+export type Context = { workspace: string | null; files?: string[]; qmd?: string }; // qmd: the run's QMD command
 export type Column = [title: string, value: (group: Data[]) => unknown];
 export type Scorer = {
   score: (record: Data, meta: Data, testCase: Data, context: Context) => Metrics;

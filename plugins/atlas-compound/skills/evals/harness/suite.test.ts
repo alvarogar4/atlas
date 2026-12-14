@@ -183,6 +183,20 @@ describe("the retrieval scorer", () => {
     expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], tools_not_used: [] } })).toThrow("names no tool");
   });
 
+  test("the route counts every command of a shell call, and the run's QMD command by its path", () => {
+    const answer = "Per notes/policy.md, a week.";
+    const skill = "/w/.agents/skills/notes/workflows/search.md";
+    const noQmd = { must_find: ["notes/policy"], first_search: ["grep"], tools_not_used: ["qmd_check", "qmd_query", "qmd_search", "qmd_get"] };
+    const qmdFirst = { must_find: ["notes/policy"], first_search: ["qmd_query", "qmd_search"] };
+    const routed = (calls: Call[], expect: Data, qmd?: string) =>
+      retrieval.score(rec(answer, calls), { secs: 1 }, { id: "x", expect }, { workspace: WORKSPACE, qmd }).routed;
+    expect(routed([call("Bash", `cat ${skill}; cd ${WORKSPACE} && find . -type f -exec grep -nHF refund {} +`), read("notes/policy.md")], noQmd)).toBe(true);
+    expect(routed([call("Bash", `cat ${skill}; /opt/q/qmd query 'refund wait'`), read("notes/policy.md")], noQmd)).toBe(false);
+    expect(routed([call("Bash", "rg -l refund .; /opt/q/qmd query 'refund wait'"), read("notes/policy.md")], qmdFirst)).toBe(false);
+    expect(routed([call("Bash", "/opt/pier/lookup query 'refund wait'"), read("notes/policy.md")], qmdFirst)).toBe(false);
+    expect(routed([call("Bash", "/opt/pier/lookup query 'refund wait'"), read("notes/policy.md")], qmdFirst, "/opt/pier/lookup")).toBe(true);
+  });
+
   test("only a read that completed without an error opens a note", () => {
     const failed = { error: true, output: "File does not exist." };
     const m = scored(rec("Per notes/archive.md, a week.", [read("notes/nowhere.md", failed), read("notes/current.md", failed), read("notes/archive.md")]),
