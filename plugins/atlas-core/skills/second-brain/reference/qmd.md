@@ -1,6 +1,6 @@
 # QMD reference
 
-How to check for [QMD](https://github.com/tobi/qmd), query it and keep its index fresh. QMD ranks notes by keywords and, when embeddings are set up, by meaning. `{QMD}` is the value of `ATLAS_QMD_CMD`, the absolute path of one executable. Not set means not available, even with a `qmd` on the PATH: naming it is the user's consent.
+How to check for [QMD](https://github.com/tobi/qmd), query it and keep its index fresh. QMD ranks notes by keywords and, when embeddings are set up, by meaning. `{QMD}` is the `ATLAS_QMD_CMD` value that rule 2 of **Brain** in SKILL.md reads, the absolute path of one executable. Not set means not available, even with a `qmd` on the PATH: naming it is the user's consent.
 
 ## Check
 
