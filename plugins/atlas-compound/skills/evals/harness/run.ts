@@ -965,9 +965,13 @@ const FIXED: [string, string][] = [
 ];
 
 // Where the agents find each program of the suite's tools: the path its config key holds in the
-// agents' config, for the scorer to know the program by its path, whatever it is named.
-function programPaths(spec: Dict, written: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(toolkit(spec.tools ?? {}).programs).flatMap(([name, key]) => (key && written[key] ? [[name, expandUser(written[key])]] : [])));
+// agents' config, for the scorer to know the program by its path, whatever it is named. Only a value
+// that is an absolute path is kept: any other value of a key stays out of the manifest.
+export function programPaths(spec: Dict, written: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(toolkit(spec.tools ?? {}).programs).flatMap(([name, key]) => {
+    const path = key && written[key] ? expandUser(written[key]) : "";
+    return path.startsWith("/") ? [[name, path]] : [];
+  }));
 }
 
 // A results folder holds one experiment: a later start may add an agent, and change nothing else.

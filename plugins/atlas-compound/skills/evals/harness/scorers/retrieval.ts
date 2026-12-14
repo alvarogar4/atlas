@@ -1,8 +1,9 @@
 // Score a lookup in a folder of notes: which notes the answer cites, whether it states the current
 // fact, and the steps to the first relevant note. No judge.
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { actions, type Call, classify, type Data, isObject, NO_TOOLS, READ_TOOLS, succeeded, type Toolkit } from "../agents.ts";
-import { shellWords } from "../atlas-agents.ts";
+import { expandUser } from "../../../setup/tools/config.ts";
+import { actions, BUILT_IN, type Call, classify, type Data, isObject, NO_TOOLS, READ_TOOLS, shellReads, succeeded, type Toolkit } from "../agents.ts";
+import { SHELL, unwrap } from "../atlas-agents.ts";
 import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
@@ -21,40 +22,34 @@ export function matches(path: string, text: string): boolean {
   return new RegExp(String.raw`(?<![\p{L}\p{N}_.-]|(?<!://[^\s/]*)[\p{L}\p{N}_-]/)` + escaped + String.raw`(?![\p{L}\p{N}_/-]|\.[\p{L}\p{N}_])`, "u").test(text);
 }
 
-// The notes a read opens, from its arguments: quoted paths, and a shell's explicit cd. A suite's own
-// program may name a note `<program>://<collection>/<path>`: the path from the folder searched.
+// The notes a call opens: a read tool's file, or the files a shell call's programs print and the words
+// a suite's read command is given, as the session log's parser reads the line. A suite's own program
+// may name a note `<program>://<collection>/<path>`: the path from the folder searched.
 export function openedNotes(call: Call, workspace: string, kit: Toolkit = NO_TOOLS): string[] {
-  let cwd = workspace;
-  let words: unknown[];
-  try {
-    if (READ_TOOLS.includes(call.tool.toLowerCase())) {
+  let paths: string[] = [];
+  if (READ_TOOLS.includes(call.tool.toLowerCase())) {
+    try {
       const args = JSON.parse(call.input);
       // Claude Code, Grok and Antigravity name the file in these arguments.
-      words = [isObject(args) ? args.file_path || args.target_file || args.Path || "" : ""];
-    } else words = shellWords(call.input);
-  } catch {
-    return [];
-  }
-  const found: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    let word = words[i];
-    if (typeof word !== "string") continue;
-    const next = words[i + 1];
-    if (word === "cd" && typeof next === "string") cwd = resolve(cwd, next);
-    let root = cwd;
-    const scheme = /^([\w.+-]+):\/\/([^/]*)(?:\/(.*))?$/.exec(word);
-    if (scheme && Object.hasOwn(kit.programs, scheme[1])) [word, root] = [scheme[3] ?? "", workspace];
-    if (word.endsWith(".md")) {
-      const rel = relative(workspace, resolve(root, word));
-      const parts = rel.split(sep);
-      if (rel && !isAbsolute(rel) && parts[0] !== ".." && parts.at(-1) !== "SKILL.md" && !parts.includes("skills")) found.push(rel);
+      paths = [isObject(args) ? String(args.file_path || args.target_file || args.Path || "") : ""];
+    } catch {
+      return [];
     }
+  } else if (SHELL.includes(call.tool.toLowerCase())) paths = shellReads(unwrap(call.input.trim()), kit, workspace);
+  const found: string[] = [];
+  for (let path of paths) {
+    const scheme = /^([\w.+-]+):\/\/([^/]*)(?:\/(.*))?$/.exec(path);
+    if (scheme && Object.hasOwn(kit.programs, scheme[1])) path = scheme[3] ?? "";
+    if (!path.endsWith(".md") || /[*?[]/.test(path)) continue; // a pattern the shell expands is no note
+    const rel = relative(workspace, resolve(workspace, expandUser(path)));
+    const parts = rel.split(sep);
+    if (rel && !isAbsolute(rel) && parts[0] !== ".." && parts.at(-1) !== "SKILL.md" && !parts.includes("skills")) found.push(rel);
   }
   return found;
 }
 
-// A case this scorer can grade: its facts are patterns that compile, and its first search is a search
-// class: grep, or one the suite's tools declare.
+// A case this scorer can grade: its facts are patterns that compile, its first search is a search
+// class (grep, or one the suite's tools declare), and every class it names is one the suite knows.
 export function validate(testCase: Data, kit: Toolkit = NO_TOOLS): void {
   const expect = testCase.expect ?? {};
   if (!Array.isArray(expect.must_find) || !expect.must_find.length) throw new Error(`Case ${testCase.id}: \`expect.must_find\` names no note`);
@@ -64,8 +59,9 @@ export function validate(testCase: Data, kit: Toolkit = NO_TOOLS): void {
   for (const key of TOOLS.filter((k) => k in expect)) {
     const value = list(expect[key]);
     if (!value.length || !value.every((v) => typeof v === "string" && v !== "")) throw new Error(`Case ${testCase.id}: \`${key}\` names no tool`);
-    const odd = key === "first_search" ? value.filter((v) => !kit.search.includes(String(v))) : [];
-    if (odd.length) throw new Error(`Case ${testCase.id}: \`first_search\` takes ${kit.search.join(", ")}, not ${odd.join(", ")}`);
+    const known = key === "first_search" ? kit.search : [...BUILT_IN, ...kit.search, ...kit.read, ...kit.other];
+    const odd = value.filter((v) => !known.includes(String(v)));
+    if (odd.length) throw new Error(`Case ${testCase.id}: \`${key}\` takes ${[...new Set(known)].join(", ")}, not ${odd.join(", ")}`);
   }
 }
 
@@ -92,12 +88,14 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   let openedOld = false;
   const calls: Call[] = record.calls;
   const kinds = calls.map((call) => classify(call, kit));
+  const done = calls.map((call) => actions(call, kit));
   // Every search in order, a command chained after a skill read included.
-  const searches = calls.flatMap((call) => actions(call, kit)).filter((kind) => kit.search.includes(kind));
+  const searches = done.flat().filter((kind) => kit.search.includes(kind));
   for (const [i, call] of calls.entries()) {
     const kind = kinds[i];
+    const read = done[i].some((k) => kit.read.includes(k)); // a read anywhere in the call, after a search too
     // A read's own text and the notes it opens, as their paths resolve (`cd .. && cat vault/notes/a.md` opens `notes/a.md`).
-    const notes = kit.read.includes(kind) ? openedNotes(call, workspace, kit) : [];
+    const notes = read ? openedNotes(call, workspace, kit) : [];
     const input = [call.input, ...notes].map((text) => normalize(text, workspace)).join("\n");
     const text = input + "\n" + normalize(call.output, workspace);
     const hits = must.filter((p) => matches(p, text));
@@ -112,7 +110,7 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
       if (first[0] === null) first = [n, t];
       else if (t !== null && (first[1] === null || t < first[1])) first = [first[0], t];
     }
-    if (kit.read.includes(kind) && succeeded(call)) { // a read that failed opened nothing
+    if (read && succeeded(call)) { // a read that failed opened nothing
       if (opened[0] === null && must.some((p) => matches(p, input))) opened = [n, call.t];
       openedOld ||= old.some((p) => matches(p, input));
       for (const note of notes) {

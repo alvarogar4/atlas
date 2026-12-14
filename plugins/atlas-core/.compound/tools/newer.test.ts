@@ -41,7 +41,8 @@ test("the rows on stdin: each session's searches rerun through QMD's read-only c
     expect([status, text.split("\n")[0], rows.map((r) => r.split(" | ")[1])]).toEqual([0, "## Missed newer notes (2 in 2 queries rechecked)", ["claude", "codex"]]);
     expect([...new Set(readFileSync(calls, "utf8").trim().split("\n").map((line) => line.split(" ")[0]))].sort()).toEqual(["collection", "query", "search"]);
     expect((await main(["--delay", "0", "--max-queries", "1"], input))[1].split("\n")[0]).toBe("## Missed newer notes (1 in 1 queries rechecked)");
-    expect((await main([], "not json"))[0]).toBe(2);
+    expect([(await main([], "not json"))[0], (await main([], "[null]"))[0], (await main([], "[[1]]"))[0]]).toEqual([2, 2, 2]);
+    expect(await main([], "")).toEqual([0, "## Missed newer notes: no lookups on stdin, nothing rechecked\n"]); // never a clean-looking check
   } finally {
     for (const [i, key] of ["ATLAS_QMD_CMD", "ATLAS_BRAIN_PATH", "ATLAS_CONFIG"].entries()) {
       if (saved[i] === undefined) delete process.env[key];

@@ -9,7 +9,7 @@ import { basename, dirname, join } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import type { Subprocess } from "bun";
 import { catalog, ConfigError, configPath, dataDir, evalRoots, expandUser, home, logRoot, MACHINE, machine, plugins, privateDirs, readKey, repos } from "../../setup/tools/config.ts";
-import { steps } from "../../../scripts/log/shell.ts";
+import { steps, textSearch } from "../../../scripts/log/shell.ts";
 
 const PROG = "query.ts";
 const MONTH = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
@@ -56,7 +56,8 @@ const SKILLS = typed(`plugin ${V}, skill ${V}`);
 // file names it.
 const COMMANDS_NAMED = /\b(?:commands|shell_steps)\b/i;
 const COMMANDS = typed(`ts ${T}, machine ${V}, agent ${V}, session ${V}, repo ${V}, tool ${V}, tool_use_id ${V}, in_subagent ${BOOL}, agent_type ${V}, `
-  + `n ${B}, program ${V}, name ${V}, args ${V}[], piped ${BOOL}, via ${V}, dir ${V}, input ${V}, exit ${B}, out_lines ${B}`);
+  + `n ${B}, program ${V}, name ${V}, args ${V}[], piped ${BOOL}, via ${V}, dir ${V}, input ${V}, pattern ${V}, targets ${V}[], from_pipe ${BOOL}, `
+  + `exit ${B}, out_lines ${B}`);
 
 // A shell command that prints a skill's SKILL.md, the skill's name its group (the skill_loads view).
 const SHELL_READ = String.raw`^\s*(?:(?:\S*/)?(?:bash|sh|zsh)\s+-\w*c\s+['"])?(?:cd\s+\S+\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)\s`
@@ -362,8 +363,9 @@ const text = (value: unknown) => (typeof value === "string" && value ? value : n
 
 // One row per program a shell call of the log starts, in order (`n`), read with the session log's
 // shell parser (scripts/log/shell.ts): its words, whether it reads a pipe, what started it, the folder
-// it runs in (as the log writes folders, `~` for the home folder). A call that is one program alone
-// gives it the call's exit code and output line count.
+// it runs in (as the log writes folders, `~` for the home folder), and for a text search its pattern,
+// the files it searches and whether it searches the pipe instead. A call whose output is that one
+// program's (nothing else runs, nothing captures it) gives it the call's exit code and line count.
 export function commandRows(found: Found, since?: string): Row[] {
   const [first, start] = since ? sinceBounds(since) : [];
   const from = start ? Date.parse(start) : -Infinity;
@@ -379,13 +381,17 @@ export function commandRows(found: Found, since?: string): Row[] {
       if (!isObject(record) || record.event !== "tool" || !isObject(record.args) || typeof record.args.command !== "string") continue;
       if (!(Date.parse(String(record.ts)) >= from)) continue;
       const found = steps(record.args.command, text(record.args.dir) ?? text(record.cwd));
-      const alone = found.length === 1 && !found[0].piped;
-      found.forEach((step, i) => rows.push({
+      const alone = found.length === 1 && !found[0].piped && found[0].via === null;
+      found.forEach((step, i) => {
+        const search = textSearch(step);
+        rows.push({
         ts: record.ts, machine: tag, agent: record.agent, session: record.session, repo: record.repo, tool: record.tool, tool_use_id: record.tool_use_id,
         in_subagent: record.in_subagent ?? false, agent_type: record.agent_type, n: i + 1, program: step.argv[0], name: basename(step.argv[0]),
         args: step.argv.slice(1), piped: step.piped, via: step.via, dir: step.dir, input: step.input,
+        pattern: search?.pattern ?? null, targets: search?.targets ?? null, from_pipe: search?.fromPipe ?? null,
         exit: alone ? record.exit : null, out_lines: alone ? record.args?.out_lines : null,
-      }));
+        });
+      });
     }
   }
   return rows;
@@ -393,14 +399,15 @@ export function commandRows(found: Found, since?: string): Row[] {
 
 // The DuckDB variables the view files read: each Atlas config key a file names as
 // getvariable('ATLAS_...'), read as a skill reads it (exported first, then the file; `~/` expanded),
-// and HOME. A key with no value is NULL.
+// and HOME. Only a path reaches a view: a key whose value is no absolute path is NULL, so a view
+// never sees a token or any other value.
 function variables(places: ViewPlace[]): string {
   const named = new Set<string>();
   for (const place of places) for (const path of place.files) for (const m of readFileSync(path, "utf8").matchAll(/getvariable\(\s*'(ATLAS_[A-Z0-9_]+)'\s*\)/g)) named.add(m[1]);
   if (!places.length) return "";
   const value = (key: string) => {
-    const found = readKey(key);
-    return found === undefined ? "NULL" : lit(expandUser(found));
+    const found = expandUser(readKey(key) ?? "");
+    return found.startsWith("/") ? lit(found) : "NULL";
   };
   return [`SET VARIABLE HOME = ${lit(home())};\n`, ...[...named].sort().map((key) => `SET VARIABLE ${key} = ${value(key)};\n`)].join("");
 }
@@ -425,6 +432,23 @@ function initSql(found: Found, rows: Gathered, since: string | undefined, work: 
 // The views of plugins (<source>/.compound/views/*.sql, in a schema named after the plugin, `-` as
 // `_`) and your own (compound/views/*.sql beside the Atlas config, in `personal`).
 type ViewPlace = { plugin: string | null; schema: string; folder: string; files: string[] };
+
+// Whether a query can read the `commands` table: it names it, or a schema whose view files read it,
+// themselves or through another schema's views.
+export function readsCommands(sql: string, places: ViewPlace[]): boolean {
+  const text = new Map(places.map((place) => [place.schema, place.files.map((path) => readFileSync(path, "utf8")).join("\n")]));
+  const names = (body: string, schema: string) => new RegExp(`\\b${schema.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\.`, "i").test(body);
+  const reading = new Set([...text].filter(([, body]) => COMMANDS_NAMED.test(body)).map(([schema]) => schema));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [schema, body] of text) {
+      if (reading.has(schema) || ![...reading].some((other) => names(body, other))) continue;
+      reading.add(schema);
+      grew = true;
+    }
+  }
+  return COMMANDS_NAMED.test(sql) || [...reading].some((schema) => names(sql, schema));
+}
 
 const note = (text: string) => NOTES.push(`${PROG}: views: ${text}`);
 
@@ -563,8 +587,7 @@ export async function run(sql: string, output: string, since?: string, options: 
     const locked = lock + (await probeLock(binary, work, lock, checkSeconds));
     const loaded = views ? viewPlaces(found).filter((place) => place.files.length) : [];
     // The shell parse takes a second or more over a long log: done only for a query that can read it.
-    const parse = COMMANDS_NAMED.test(sql) || loaded.some((place) => place.files.some((path) => COMMANDS_NAMED.test(readFileSync(path, "utf8"))));
-    const commands = parse ? commandRows(found, since) : [];
+    const commands = readsCommands(sql, loaded) ? commandRows(found, since) : [];
     const rows: Gathered = { runs, trials, pairs, feedback: feedbackRows(found.feedback), skills: skillRows(found.plugins), commands };
     writeFileSync(init, initSql(found, rows, since, work, locked, loaded));
     const argv = [binary, "-init", init, `-${output}`, "-bail", ":memory:"];

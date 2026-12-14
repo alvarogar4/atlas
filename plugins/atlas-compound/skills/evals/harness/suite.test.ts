@@ -114,6 +114,10 @@ describe("the content scorer", () => {
       ["tools_not_used", ["Write"], rec("", [grep]), rec("", [grep, write])],
       ["tools_not_used", ["skill"], rec("", [grep]), rec("", [read])],
       ["max_calls", 1, rec("", [skill, grep]), rec("", [grep, write])],
+      // Every program of a shell call: the call's one class is read, its `ls` is used all the same.
+      ["tools_used", ["list"], rec("", [call("Bash", "cat a.md; ls")]), rec("", [call("Bash", "cat a.md")])],
+      ["tools_not_used", ["list"], rec("", [call("Bash", "cat a.md")]), rec("", [call("Bash", "cat a.md; ls")])],
+      ["max_calls", 0, rec("", [read]), rec("", [call("command_execution", "cat /t/.agents/skills/berth-log/SKILL.md; rg heron .")])], // a skill read and a search is a call
     ] as const) {
       expect([name, verdict({ [name]: value }, good).passed]).toEqual([name, true]);
       const result = verdict({ [name]: value }, bad);
@@ -168,6 +172,11 @@ describe("the retrieval scorer", () => {
     expect([via("notes/policy.md"), via("archive/notes/policy.md")].map((m) => [m.surfaced, m.opened_calls])).toEqual([[1, 1], [0, null]]);
   });
 
+  test("the notes a shell call opens are the files its programs print, as the shell expands them", () => {
+    const line = "cat ~/.config/rules.md; for f in notes/{policy,old}.md; do cat \"$f\"; done; rg -l refund *.md notes/x.md; (cd notes && cat a.md); cat b.md";
+    expect(retrieval.openedNotes(call("Bash", line), WORKSPACE)).toEqual(["notes/policy.md", "notes/old.md", "notes/a.md", "b.md"]); // never a pattern or another folder
+  });
+
   // A suite's own tools, invented: an indexed search the run finds at /opt/q/pier-find.
   const DECLARED = { programs: { "pier-find": "ATLAS_PIER_FIND_CMD" }, search: { find_query: ["pier-find query"], find_search: ["pier-find search"] },
     read: { find_get: ["pier-find get"] }, other: { find_check: ["pier-find status", "pier-find collection show"] } };
@@ -190,6 +199,7 @@ describe("the retrieval scorer", () => {
     expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], first_search: "read" } }, KIT)).toThrow("takes grep, find_query, find_search");
     expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], first_search: "find_query" } })).toThrow("takes grep, not find_query"); // a suite with no tools
     expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], tools_not_used: [] } }, KIT)).toThrow("names no tool");
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], tools_not_used: ["find_typo"] } }, KIT)).toThrow("not find_typo"); // a class no suite declares would never fail
   });
 
   test("the route counts every program of a shell call, and the suite's program by its path", () => {
@@ -211,6 +221,12 @@ describe("the retrieval scorer", () => {
     const opened = (c: Call) => retrieval.metrics(rec("Refunds take a week.", [c]), { secs: 1 }, { id: "x", expect: { must_find: ["notes/policy"] } }, WORKSPACE, KIT);
     expect([get("pier-find://n/notes/policy.md"), get("notes/policy.md")].map((c) => opened(c).opened_calls)).toEqual([1, 1]);
     expect(retrieval.openedNotes(get("pier-find://n/notes/policy.md"), WORKSPACE, KIT)).toEqual(["notes/policy.md"]);
+  });
+
+  test("a read after a search in the same call opens its note", () => {
+    const m = scored(rec("Per notes/policy.md, a week.", [call("Bash", `rg -l refund ${WORKSPACE}; cat ${WORKSPACE}/notes/policy.md ${WORKSPACE}/notes/old.md`)]),
+      { must_find: ["notes/policy"] });
+    expect([m.opened_calls, m.wasted_notes]).toEqual([1, ["notes/old.md"]]);
   });
 
   test("only a read that completed without an error opens a note", () => {

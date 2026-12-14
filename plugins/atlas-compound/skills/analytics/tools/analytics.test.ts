@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { extraKind, feedbackRows, fits, lit, PARTIAL } from "./query.ts";
+import { extraKind, feedbackRows, fits, lit, PARTIAL, readsCommands } from "./query.ts";
 import {
   changed, claude, codex, cookbook, DAY, duckdbLeft, entry, errors, evalRun, fresh, generate, generateEvals, generateFeedback,
   grok, HAS_DUCKDB, HAS_RSYNC, Log, NOTE, now, S0, S1, S2, S3, S3_CHILD, S4, tree, values, World,
@@ -24,6 +24,21 @@ describe("before DuckDB starts", () => {
     expect(cases.map(([v, k]) => fits(v, k))).toEqual([1, null, null, 1.5, true, null, "2030-01-02", null, "2030-01-02T03:04:05.123Z", null, null, [1]]);
     const kinds = [[], ["a"], [true], [0, 1], [1, 2.5], [1, "a"], [[1]]];
     expect(kinds.map(extraKind)).toEqual(["VARCHAR", "VARCHAR", "BOOLEAN", "BIGINT", "DOUBLE", "JSON", "JSON"]);
+  });
+
+  test("the shell parse runs only for a query that can read `commands`: by name, or through a schema whose views read it", () => {
+    const folder = fresh("reads");
+    const file = (name: string, text: string) => {
+      writeFileSync(join(folder, name), text);
+      return join(folder, name);
+    };
+    const places = [
+      { plugin: "a", schema: "plug_a", folder, files: [file("a.sql", "CREATE VIEW looks AS SELECT * FROM main.commands;")] },
+      { plugin: "b", schema: "plug_b", folder, files: [file("b.sql", "CREATE VIEW n AS SELECT count(*) FROM sessions;")] },
+      { plugin: null, schema: "personal", folder, files: [file("p.sql", "CREATE VIEW mine AS SELECT * FROM plug_a.looks;")] },
+    ];
+    expect(["SELECT 1", "SELECT * FROM commands", "SELECT * FROM plug_a.looks", "SELECT * FROM plug_b.n", "DESCRIBE personal.mine"].map((sql) => readsCommands(sql, places)))
+      .toEqual([false, true, true, false, true]);
   });
 
   test("feedback: front matter, the title from the file name less the id, the machine from the folder, agent and session from the private part", () => {
@@ -99,8 +114,9 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
     mkdirSync(demo, { recursive: true });
     writeFileSync(join(demo, "10-demo.sql"), "-- a `;` in a comment splits nothing.\ncreate view greeting as select 'it''s; fine' as t -- no `;` at the end\n");
     writeFileSync(join(demo, "20-more.sql"), "CREATE VIEW after AS SELECT 1 AS one;\nCREATE VIEW per_agent AS SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;\n"
-      + "CREATE VIEW keys AS SELECT getvariable('ATLAS_DEMO_PATH') AS path, getvariable('ATLAS_DEMO_UNSET') AS unset, getvariable('HOME') AS home;\n");
-    world.lines.push("ATLAS_DEMO_PATH=~/demo", "ATLAS_DEMO_SECRET=never-read"); // a key no view file names is never read
+      + "CREATE VIEW keys AS SELECT getvariable('ATLAS_DEMO_PATH') AS path, getvariable('ATLAS_DEMO_UNSET') AS unset, getvariable('HOME') AS home,\n"
+      + "  getvariable('ATLAS_DEMO_TOKEN') AS token; -- getvariable('ATLAS_DEMO_NAME')\n");
+    world.lines.push("ATLAS_DEMO_PATH=~/demo", "ATLAS_DEMO_SECRET=never-read", "ATLAS_DEMO_TOKEN=tok-never-seen", "ATLAS_DEMO_NAME=never-seen-either");
     world.write();
     const personal = join(world.root, "compound", "views"); // beside the config file
     mkdirSync(personal, { recursive: true });
@@ -109,8 +125,10 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
       .toEqual([{ t: "it's; fine", n: 1, agents: 0, s: "main" }]);
     expect(JSON.parse(world.run(["--paths"]).stdout).views.map((v: { files: string[] }) => v.files.length)).toEqual([2, 1]);
     const [keys] = world.rows("SELECT * FROM demo_views.keys");
-    expect([keys.path, keys.unset, String(keys.home).startsWith("/")]).toEqual([`${keys.home}/demo`, null, true]);
-    expect(world.run(["SELECT getvariable('ATLAS_DEMO_SECRET') AS s"]).stdout.includes("never-read")).toBe(false);
+    expect([keys.path, keys.unset, keys.token, String(keys.home).startsWith("/")]).toEqual([`${keys.home}/demo`, null, null, true]); // only a path reaches a view
+    for (const [key, value] of [["ATLAS_DEMO_SECRET", "never-read"], ["ATLAS_DEMO_TOKEN", "tok-never-seen"], ["ATLAS_DEMO_NAME", "never-seen-either"]]) {
+      expect(world.run([`SELECT getvariable('${key}') AS s`]).stdout.includes(value)).toBe(false); // named in no file, or no path
+    }
 
     const secret = join(world.root, "secret.csv"), made = ["out.csv", "ran"].map((n) => join(world.root, n));
     writeFileSync(secret, "a\nSECRET-ROW-TEXT\n");
@@ -200,6 +218,8 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
         ["codex", 1, "sed", ["-n", "1,5p", "inbox/a.md"], false, "<tmp>/notes", null, null],
         ["grok", 1, "echo", ["hi"], false, "<tmp>/generated/tool-shed", 0, 1], ["grok", 1, "ls", ["/nowhere-zzz"], false, "<tmp>/generated/tool-shed", 1, 1],
         ["grok", 1, "echo", ["sub"], false, "<tmp>/generated/tool-shed", 0, 1]]);
+      expect(world.rows("SELECT program, pattern, targets, from_pipe FROM commands WHERE targets IS NOT NULL ORDER BY ts, n").map((r) => Object.values(r).map((v) => (Array.isArray(v) ? v.map(here) : here(v)))))
+        .toEqual([["grep", "acme", ["<tmp>/notes"], false], ["rg", "acme", ["."], false]]);
       const sha = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
       expect(values(world.rows(`SELECT agent, kind, path, bytes, sha FROM instruction_files WHERE session IN ('${S1}', '${S2}') ORDER BY ts, n`))).toEqual([
         ["claude", "project", "CLAUDE.md", 10, sha("Be brief.\n")], ["claude", "rule", ".claude/rules/a.md", 10, sha("Use tabs.\n")],

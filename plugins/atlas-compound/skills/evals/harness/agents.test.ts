@@ -8,7 +8,7 @@ import {
   actions, type Call, artifact, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
   toolkit, writeJson,
 } from "./agents.ts";
-import { braces } from "../../../scripts/log/shell.ts";
+import { steps } from "../../../scripts/log/shell.ts";
 import { recordLines, unwrap } from "./atlas-agents.ts";
 import * as content from "./scorers/content.ts";
 import { openedNotes } from "./scorers/retrieval.ts";
@@ -235,17 +235,26 @@ describe("what a call was", () => {
       list: ["ls -al", "pier-find status | grep Path; ls resources", "pier-find status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
       skill: ["cat /tmp/skills/recall/SKILL.md", "head skills/lookup/reference/notes.md", "S=/w/.agents/skills/notes; cat $S/SKILL.md"],
       other: ["pwd", "echo 'cat'", "git -C \"$d\" status | grep pier", "pier-vault help", "find . -exec", "sed -Ei 's/a/b/' a.md",
-        "$Q search 'blue card'"], // a filter on git's lines searches no notes; a declared program's undeclared command looks nothing up; `$Q search` fits both programs
+        "echo '$(pier-find query felt)'"], // a filter on git's lines searches no notes; a declared program's undeclared command looks nothing up; quoted text runs nothing
     };
     for (const [kind, commands] of Object.entries(examples)) for (const cmd of commands) expect([cmd, classify(call("Bash", cmd), KIT)]).toEqual([cmd, kind]);
     expect(classify(call("Bash", "pier-find query wool"))).toBe("other"); // a suite that declares no tools
+    const unplaced = toolkit({ programs: KIT.programs, search: { find_search: ["pier-find search"], vault: ["pier-vault search"] } });
+    expect(actions(call("Bash", "$Q search felt"), unplaced)).toEqual(["find_search", "vault"]); // no path tells them apart: each class
   });
 
   test("every program of a shell call, in order: a search chained after a skill read or before a declared tool is kept", () => {
     const skill = "/w/.agents/skills/notes/workflows/search.md";
     for (const [cmd, found, one] of [
-      [`cat ${skill}; cd /vault && find . -type f -exec grep -nHF 'QY-4821' {} +`, ["skill", "grep"], "skill"],
-      [`sed '/^## Recall/,$d' ${skill}\ncd /vault && find . -type f -name '*.md' -exec grep -inHF 'a plaited cord' {} +`, ["skill", "grep"], "skill"],
+      [`cat ${skill}; cd /vault && find . -type f -exec grep -nHF 'QY-4821' {} +`, ["skill", "grep"], "grep"], // a skill read and a search: a search
+      [`sed '/^## Recall/,$d' ${skill}\ncd /vault && find . -type f -name '*.md' -exec grep -inHF 'a plaited cord' {} +`, ["skill", "grep"], "grep"],
+      ["$Q search 'blue card'", ["find_search"], "find_search"], // fits both programs: the one the run gave a path
+      ["export Q=/x/pier-find; \"$Q\" search felt", ["find_search"], "find_search"],
+      ['R="$(pier-find query "frost sleeve")"; echo "$R"', ["find_query"], "find_query"],
+      ["/Applications/Pier.app/Contents/MacOS/Pier-Vault search query=x", ["vault"], "vault"], // a program's name, case aside
+      ["pier-find update; rg x .", ["other", "grep"], "grep"], // a declared program's undeclared command is other
+      ["rg -F '<path>' skills/x/SKILL.md", ["skill"], "skill"], // a quoted < is a pattern
+      ["(cd .agents/skills/tally && cat SKILL.md); rg felt .", ["skill", "grep"], "grep"], // the group's cd ends with it
       ["find . -name '*.md' -exec echo {} +", ["grep"], "grep"], // the find's own search, when the program it runs looks nothing up
       ["rg felt .; pier-find query 'lex: vial'", ["grep", "find_query"], "find_query"],
       ["pier-find status | grep -r felt .", ["find_check", "grep"], "grep"], // a grep with its own folder searches it
@@ -275,6 +284,7 @@ describe("what a call was", () => {
       [{ programs: { "pier-find": null }, search: { grep: ["pier-find query"] } }, "the class grep is taken"],
       [{ programs: { "pier-find": null }, search: { q: ["pier-find query"] }, read: { q: ["pier-find get"] } }, "the class q is taken"],
       [{ programs: { "pier-find": null }, search: { q: ["other-tool query"] } }, "each starting with a program"], [{ programs: {}, read: { q: [] } }, "lists commands"],
+      [{ programs: { "pier-find": null }, search: { Find_Query: ["pier-find query"] } }, "not a lower-case name"],
     ] as const) expect(() => toolkit(tools)).toThrow(message);
     expect(toolkit({ programs: { "pier-find": null }, search: { q: ["pier-find query"] }, read: { g: ["pier-find get"] } }, { "pier-find": "~/bin/pier-find", other: "/x" }))
       .toMatchObject({ search: ["grep", "q"], read: ["read", "g"], other: [], paths: { "pier-find": `${process.env.HOME}/bin/pier-find` } });
@@ -317,7 +327,7 @@ describe("what a call was", () => {
     expect(["content", "tally", "tal"].map((skill) => loadsSkill(read, skill))).toEqual([true, true, false]);
     expect(loadsSkill(call("Bash", "sed -n 1,40p /p/skills/{rope,ta{lly,ck}}/SKILL.md"), "tally")).toBe(true);
     expect(loadsSkill(call("Bash", "ls /p/skills/{content,tally}/SKILL.md"), "tally")).toBe(false);
-    expect(braces("${HOME}/{a,b}/x{y}")).toEqual(["${HOME}/a/x{y}", "${HOME}/b/x{y}"]);
+    expect(steps("cat ${HOME}/{a,b}/x{y}")[0].argv).toEqual(["cat", "${HOME}/a/x{y}", "${HOME}/b/x{y}"]);
     const quoted = call("Bash", "cat '/p/skills/{content,tally}/SKILL.md'", { exit_code: 1 });
     expect(loadsSkill(quoted, "tally") && succeeded(quoted)).toBe(false);
   });

@@ -162,10 +162,12 @@ export async function main(argv: string[], input: string): Promise<[number, stri
   let rows: Lookup[];
   try {
     rows = input.trim() ? JSON.parse(input) : [];
-    if (!Array.isArray(rows)) throw new Error();
+    if (!Array.isArray(rows) || !rows.every((row) => typeof row === "object" && row !== null && !Array.isArray(row))) throw new Error();
   } catch {
     return [2, `${USAGE}\nstdin is not a JSON list of rows\n`];
   }
+  // The query tool prints nothing for no rows: say so, so a pipe that gave nothing never reads as a check.
+  if (!rows.length) return [0, "## Missed newer notes: no lookups on stdin, nothing rechecked\n"];
   const sessions = new Map<string, Lookup[]>();
   for (const row of rows) {
     const key = JSON.stringify([row.agent, row.session]);

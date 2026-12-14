@@ -171,9 +171,10 @@ ORDER BY tokens DESC NULLS LAST, runs DESC, agent, subagent_type;
 ### Which text searches found nothing?
 
 ```sql
-SELECT program, list_filter(args, lambda a: NOT starts_with(a, '-'))[1] AS pattern, dir, count(*) AS times, max(ts) AS last_seen
+SELECT program, pattern, dir, count(*) AS times, max(ts) AS last_seen
 FROM commands
-WHERE name IN ('grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack') AND ("exit" = 1 OR out_lines = 0)
+WHERE targets IS NOT NULL AND NOT from_pipe -- a text search, of files
+  AND ("exit" = 1 OR ("exit" IS NULL AND out_lines = 0 AND NOT list_contains(args, '-q') AND NOT list_contains(args, '--quiet')))
 GROUP BY ALL
 ORDER BY times DESC, last_seen DESC
 LIMIT 20;

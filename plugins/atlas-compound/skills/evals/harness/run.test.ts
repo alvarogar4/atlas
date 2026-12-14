@@ -188,6 +188,12 @@ describe("homes and configs", () => {
       .toEqual([{ inherit: "core", set: { GH_TOKEN: "", ATLAS_CONFIG: "/run/atlas.env" } }, false, mine]);
   });
 
+  test("the manifest keeps where the agents' config points each program of the suite's tools, and only a path", () => {
+    const spec = { tools: { programs: { "pier-find": "ATLAS_PIER_FIND_CMD", "pier-vault": "ATLAS_PIER_VAULT_CMD", "pier-key": "ATLAS_PIER_TOKEN", "pier-x": null } } };
+    expect(run.programPaths(spec, { ATLAS_PIER_FIND_CMD: "~/bin/pf", ATLAS_PIER_VAULT_CMD: "pier-vault", ATLAS_PIER_TOKEN: "sk-123" }))
+      .toEqual({ "pier-find": join(process.env.HOME ?? "", "bin/pf") }); // a bare name or a token never reaches the manifest
+  });
+
   test("the agents' config: what the suite asks for; search tools only on the user's own workspace", () => {
     const spec = { config: { ATLAS_PIER_FOLDER: "{workspace}" }, config_inherit: ["ATLAS_PIER_FIND_CMD", "ATLAS_PIER_VAULT_CMD", "ATLAS_PIER_REFRESH"] };
     const [live, dest] = [join(tmp, "live.env"), join(tmp, "run.env")];
@@ -438,7 +444,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/6"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/7"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({
