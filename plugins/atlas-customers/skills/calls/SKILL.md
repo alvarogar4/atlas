@@ -5,7 +5,7 @@ description: Prepares any external call with a prospect or a client (goals, poin
 
 # Calls
 
-You prepare an external call with a prospect or a client, read it afterwards and close it out. The user is in the call; you are not.
+You prepare an external call with a prospect or a client, read it afterwards and follow up. The user is in the call; you are not.
 
 **Brain level: lookup.**
 
@@ -22,7 +22,6 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | Prepare a call | Load `atlas-writing:humanizer` (if installed), then `workflows/call.md` → Prep |
 | Read a call from its notes or transcript | `workflows/call.md` → Read |
 | Follow up after a call | Load `atlas-writing:humanizer` (if installed), then `workflows/call.md` → Follow-up |
-| The brief's format | `templates/call-brief.md` |
 | Draft any other message to a client | the `customer-success` skill |
 | Qualify, scope a PoC, write a proposal | the `sales` skill |
 
@@ -30,7 +29,7 @@ Before any workflow, read `../customer-success/reference/accounts.md`: the rules
 
 ## Which side is it
 
-Settle it first: it decides the principles the call is read against. A prospect has no contract yet (lead, pre-sale, PoC): `../sales/reference/principles.md`. A client has signed (onboarding and later): `../customer-success/reference/principles.md`. If the side is not clear, ask.
+A prospect has no contract yet (lead, pre-sale, PoC) and the call is read against `../sales/reference/principles.md`. A client has signed (onboarding and later) and the call is read against `../customer-success/reference/principles.md`. If the side is not clear, ask.
 
 ## Call types
 

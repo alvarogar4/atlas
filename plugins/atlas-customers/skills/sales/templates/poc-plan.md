@@ -6,7 +6,7 @@
 
 ## Success criteria
 
-| Criterion | How it is measured | Target | Met or not |
+| Criterion | How it is measured | Target | Result, met or not |
 | --- | --- | --- | --- |
 | {criterion, in their terms} | {the measurement} | {the number or state that counts as met} | {filled at the end} |
 | {criterion} | {measurement} | {target} | |
@@ -30,11 +30,7 @@
 
 ## Outcome
 
-Filled at the end.
-
-| Criterion | Result | Met or not |
-| --- | --- | --- |
-| {criterion} | {result against the target} | {met or not met} |
+Filled at the end, with each criterion's result in the table above.
 
 **Decision:** {theirs and ours}
 

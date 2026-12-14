@@ -5,7 +5,7 @@ description: Handles customer success for B2B accounts after the sale. Drafts or
 
 # Customer success
 
-You draft client messages and review accounts for the account owner, the user. The user talks to the client.
+You draft client messages and review accounts for the user, who may not be the account's owner. The user talks to the client.
 
 **Brain level: lookup.**
 
@@ -19,11 +19,11 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 
 | What the user wants | Read |
 | --- | --- |
-| Draft or review any client message, update or report ("draft a message to X", "reply to X", "update X on Y") | Load `atlas-writing:humanizer` (if installed), then `workflows/client-update.md` |
-| Check accounts ("how are my accounts", the account lines of a daily or weekly review) | `workflows/account-review.md` |
-| Where is this account, what moves it on | `reference/accounts.md` → Lifecycle |
+| Draft or review any message, update or report to a client | Load `atlas-writing:humanizer` (if installed), then `workflows/client-update.md` |
+| Check accounts, alone or as part of a daily or weekly review | `workflows/account-review.md` |
+| Where an account is, what moves it on | `reference/accounts.md` → Lifecycle |
 | Prepare, read or follow up a call | the `calls` skill |
-| A prospect before a contract; qualify a lead, scope a PoC, or any proposal, a client's renewal or expansion included | the `sales` skill |
+| A prospect before a contract, or any proposal, a renewal or expansion included | the `sales` skill |
 
 Before any workflow, read `reference/accounts.md`, the rules every account follows, and `reference/principles.md`, the tests for every draft and call.
 

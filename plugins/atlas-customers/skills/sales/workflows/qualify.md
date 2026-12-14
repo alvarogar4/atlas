@@ -22,12 +22,10 @@ Decide where to spend time, and tell the prospect honestly.
    | --- | --- | --- |
    | Pass | A reason is confirmed: no real problem, nobody who owns it, no path to a decision, or a need the product cannot meet. An answer still `[to confirm]` is never a reason to pass | Say so kindly, and leave the door open |
    | Self-serve | They can try the product alone. A person steps in later, only where the product cannot answer | Point them at the product and check back once |
-   | Pursue | The problem, the owner, the path and the fit (the product can do it today) are confirmed | A person works it |
-   | Not yet: missing answers | Every other case: an answer the choice depends on is still `[to confirm]`, fit included | Pick the one question that would settle it |
+   | Pursue | The problem, the owner, the path and the fit are confirmed | A person works it |
+   | Not yet | Every other case: an answer the choice depends on is still `[to confirm]` | Ask the one question that would settle it |
 
-4. **Set the next step**, with a date and an owner. For "not yet", it is asking that question.
-
-5. **Output**: a qualification note saved as `qualification.md` in the prospect's folder (`../customer-success/reference/accounts.md` → Where things are saved), with the five answers, the verdict, the open questions and the next step. Then a three-line summary in chat:
+4. **Output**: `qualification.md` in the prospect's folder, with the five answers, the verdict, the open questions and the next step, its date and owner. Then this summary in chat, with the verdict word, not a paraphrase:
 
    ```
    {Prospect}: {pursue | self-serve | pass | not yet}, because {the reason in one line}.
