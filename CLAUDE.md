@@ -56,7 +56,7 @@ plugins/atlas-writing/skills/translator/tools/check.sh --self-check
 
 Bump `version` in the `plugin.json` of every plugin you changed: an unchanged version reaches nobody. The version lives only there, never in the catalog.
 
-Update the docs in the same PR as the change, so they never disagree with the code: the root `README.md` (the plugin table's versions, skills and agents, and the configuration section), the plugin's own `README.md`, `.env.example` and the config keys table in `second-brain`'s `workflows/setup.md` for a config key, the catalog descriptions in `marketplace.json`, and the layout table above. Read each one against your change, and fix any line it makes wrong.
+Update the docs in the same PR as the change, so they match the code: the root `README.md` (the plugin table's versions, skills and agents, and the configuration section), the plugin's own `README.md`, `.env.example` and the config keys table in `second-brain`'s `workflows/setup.md` for a config key, the catalog descriptions in `marketplace.json`, and the layout table above. Read each one against your change, and fix any line it makes wrong.
 
 ## Working on this repo
 
