@@ -16,8 +16,8 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
 
 1. **Level `none`**: no brain. Don't look for one or load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits; rule 6 still applies.
 2. **Find the brain.** Read the brain path and the QMD command, never the whole config file, even when the conversation gives `ATLAS_BRAIN_PATH`: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; for k in ATLAS_BRAIN_PATH ATLAS_QMD_CMD; do v="$(printenv "$k" || :)"; if [ -z "$v" ] && [ ! -d "$cfg" ] && v="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$k"'[[:space:]]*=[[:space:]]*//p' "$cfg" 2>/dev/null)"; then v="$(printf '%s\n' "$v" | tail -n 1 | tr -d '\r"' | tr -d "'")"; elif [ -z "$v" ] && { [ -e "$cfg" ] || [ -L "$cfg" ]; }; then v="CONFIG NOT READABLE: $cfg"; fi; printf '%s=%s\n' "$k" "$v"; done`. The command drops quotes; expand a leading `~/`. Use every other config value as written, a literal path or word, never a shell variable. Read any other `ATLAS_` key the same way, with that key in the list. The brain path is the one the conversation gives, else the `ATLAS_BRAIN_PATH` line. Then:
-   - `CONFIG NOT READABLE`: nobody knows whether a brain is configured. Stop, show the path, and write nothing until the user fixes it or says where to work.
-   - Nothing: no brain is configured. Rule 5 applies.
+   - `CONFIG NOT READABLE` on the brain line: nobody knows whether a brain is configured. Stop, show the path, and write nothing until the user fixes it or says where to work.
+   - Empty: no brain is configured. Rule 5 applies.
    - A value that is not an existing folder: stop. Show the value and where it came from (the conversation, the environment, or the file the command read: print `${ATLAS_CONFIG:-$HOME/.config/atlas/.env}`, never assume the default path), and write nothing until the user fixes the path or says where to work.
    - An existing folder: that is the brain, `{BRAIN_PATH}` in these files.
 
