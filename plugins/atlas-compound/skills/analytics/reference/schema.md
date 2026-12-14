@@ -1,10 +1,10 @@
 # What the log holds and what you can query
 
-`{SKILL_DIR}` is the `analytics` skill's folder. This file says what a record and a table mean, so a query reads the right column and a number says no more than the log holds. `DESCRIBE <table>` gives the exact columns.
+`{SKILL_DIR}` is the `analytics` skill's folder. `DESCRIBE <table>` gives the exact columns.
 
 ## The log record
 
-The hook (`scripts/log-hook.sh` at the plugin's root, running `scripts/log/hook.ts` on Bun) writes only while the Atlas config has `ATLAS_COMPOUND_LOG=1`. It appends one JSON line per event to `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl` (`--paths` prints the folders). Files are private, and the query skips a broken line.
+The hook (`scripts/log-hook.sh` at the plugin's root, running `scripts/log/hook.ts` on Bun) writes only while the Atlas config has `ATLAS_COMPOUND_LOG=1`: one private JSON line per event in `<data dir>/logs/<machine>/<YYYY-MM>/<session>.jsonl` (`--paths` prints the folders). The query skips a broken line.
 
 ### Fields every record has
 
@@ -22,7 +22,7 @@ The hook (`scripts/log-hook.sh` at the plugin's root, running `scripts/log/hook.
 
 | Event | Fields |
 | --- | --- |
-| `session_start` | `source`, `model` when sent, `instructions`: up to 16 instruction files the agent loads by itself at start, with `kind`, `path`, `bytes` and `sha`, never a word of them (`scripts/log/instructions.ts` lists which files each agent loads) |
+| `session_start` | `source`, `model` when sent, `instructions`: up to 16 instruction files the agent loads by itself at start, with `kind`, `path`, `bytes` and `sha`, never a word of them (`scripts/log/instructions.ts` lists them per agent) |
 | `session_end` | `reason`, and from the transcript's end `model`, `tokens_in` (cached included), `tokens_cached`, `tokens_out`, `cost_usd`. A count that cannot be read is empty, never 0 |
 | `turn_end` | Antigravity's end of a turn: the fields of `session_end` |
 | `prompt` | `prompt` (at most 500 characters), `prompt_chars`, `command` (the name of a leading `/name`) |
@@ -57,7 +57,7 @@ An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_ty
 
 `scripts/log/record.ts` maps every tool name to its class.
 
-A `lookup` item has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and for a command with one lookup, `hits` (output lines) and `exit`. It counts only a search that names the brain: a QMD collection named like the brain folder (`-c`), a folder inside the brain, or a `qmd://<collection>/<path>` that is a file of the brain. A command with a heredoc or a here-string, or Codex's `bash -lc '<script>'`, gives no lookup.
+A `lookup` item has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and for a command with one lookup, `hits` (output lines) and `exit`. Only a search that names the brain counts: a QMD collection named like the brain folder (`-c`), a folder inside the brain, or a `qmd://<collection>/<path>` that is a file of the brain. A command with a heredoc or a here-string, or Codex's `bash -lc '<script>'`, gives no lookup.
 
 ### What each agent reports
 
@@ -95,7 +95,7 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 | `eval_pairs`, `eval_pairs_all` | Compared pair | From `derived/pairs.jsonl`. `eval_pairs`: complete, loaded runs only |
 | `feedback` | Feedback entry | From the entry's front matter, file name and `Session id:` and `Agent:` lines. The issue's state on GitHub is not here |
 
-Eval runs and feedback entries are read from the folders `--paths` lists, `machine` and `run_id` from the folder's name. A run with a derived file missing or broken, or complete but short of planned rows, has `loaded` false and stays out of `eval_trials` and `eval_pairs`. `case` is an SQL word: use `case_id`. A file that cannot be read is left out and listed under `skipped` by `--paths`; a value its column cannot hold is empty.
+Eval runs and feedback entries come from the folders `--paths` lists, `machine` and `run_id` from the folder's name. A run with a derived file missing or broken, or complete but short of planned rows, has `loaded` false and stays out of `eval_trials` and `eval_pairs`. `case` is an SQL word: use `case_id`. A file that cannot be read is left out and listed under `skipped` by `--paths`; a value its column cannot hold is empty.
 
 ## Views of plugins and your own
 
@@ -104,14 +104,7 @@ Eval runs and feedback entries are read from the folders `--paths` lists, `machi
 | `<plugin source>/.compound/views/*.sql` of every configured plugin (the first checkout that lists it wins) | `<plugin name, - as _>.<view>`, such as `atlas_core.<view>` |
 | `compound/views/*.sql` beside the Atlas config (`--paths` prints the folder) | `personal.<view>` |
 
-Plugins load in name order and yours last, so a view can use the built-in tables and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements:
-
-```sql
-CREATE VIEW per_agent AS
-SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;
-```
-
-`--no-views` skips them.
+Plugins load in name order and yours last, so a view can use the built-in tables and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements. `--no-views` skips them.
 
 ## Notes
 

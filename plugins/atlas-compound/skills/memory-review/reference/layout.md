@@ -1,10 +1,10 @@
 # What is read and what loads
 
-What the inventory (`tools/inventory.ts`) reads and how much of each file a session starts with. When a path or a limit here no longer matches the agent's documentation, trust the documentation and tell the user.
+What the inventory (`tools/inventory.ts`) reads and how much of each file loads. Where the agent's documentation disagrees, trust it and tell the user.
 
 ## The default scope
 
-The inventory reads these and nothing else. A path with no file is skipped.
+The inventory reads these and nothing else.
 
 | Path | Kind | When it loads |
 | --- | --- | --- |
@@ -19,23 +19,23 @@ The inventory reads these and nothing else. A path with no file is skipped.
 | `GEMINI.md`, `.agents/AGENTS.md`, `.agents/GEMINI.md` at the repository's root | instructions | Every Antigravity session in that repository |
 | `.agents/rules/*.md` and `.agent/rules/*.md` in the repository | rules | As Antigravity's global rules, in that repository, top level only |
 | `~/.claude/projects/<project>/memory/MEMORY.md` | memory index | The first 200 lines or 25KB, whichever comes first, in every session of that project |
-| The other `.md` files in that memory folder | memory | Never by themselves: the agent opens one when the index makes it look relevant |
+| The other `.md` files in that memory folder | memory | Only when the agent opens one because the index makes it look relevant |
 
 `~/.claude` is the folder `CLAUDE_CONFIG_DIR` names, when it is set. "The repository" is the git working tree of the current folder, or the current folder outside one. Links to `.md` files and to folders are followed; a file reached by several paths is listed once, with its real file.
 
 ## Limits
 
-- **`MEMORY.md`**: an entry is `yes` when all its lines load, `partly` when it crosses either limit, and `no` when it starts past it.
-- **Instruction files**: the documentation advises under 200 lines per file. Claude Code skips a file over 4 MiB, and so does the inventory.
-- **Subagents** do not get the main conversation's memory (a fork does): a rule a subagent needs does not belong in memory.
+- **`MEMORY.md`**: an entry loads `yes` (all its lines), `partly` (it crosses either limit) or `no` (it starts past it).
+- **Instruction files**: under 200 lines advised; Claude Code and the inventory skip a file over 4 MiB.
+- **Subagents** do not get the main conversation's memory (a fork does), so a rule a subagent needs does not belong there.
 
 ## The current project's memory
 
-Claude Code keeps one memory folder per repository, shared by its worktrees and subfolders, named from the repository's path. When the inventory finds none that matches, it lists the names it tried and the projects that have memory: the user picks one, and `--project NAME` reads it.
+Claude Code keeps one memory folder per repository (worktrees and subfolders share it), named from its path. When none matches, the inventory lists the names it tried and the projects with memory: the user picks one for `--project NAME`.
 
 ## Not in the default scope
 
-Add these by path when the user wants them reviewed. An organization's managed instruction file is never reviewed: the user cannot change it.
+Add these by path when the user wants them. An organization's managed instruction file is never reviewed: the user cannot change it.
 
 | What | Where | Option |
 | --- | --- | --- |
@@ -48,8 +48,8 @@ Add these by path when the user wants them reviewed. An organization's managed i
 
 ## Never read
 
-Session transcripts (the inventory lists project names and enters nothing but `memory/`), settings files and `.env` files (`refused` when named, and never copied or compared by `backup.ts`), and any file an entry only mentions: the inventory checks that it exists and opens nothing.
+Session transcripts (the inventory enters nothing of a project but `memory/`), settings files and `.env` files (`refused` when named, and never copied or compared by `backup.ts`), and any file an entry only mentions: the inventory checks that it exists and opens nothing.
 
 ## Ids
 
-An id such as `m-3f2a9c` (`m` memory, `i` instructions, `r` rules) stays the same across runs until the entry or its heading is edited. A repeated id is numbered (`m-3f2a9c-2`) and moves up when the copy before it goes. Entries split on headings and top-level list items, and a credential shows as `[redacted]`.
+An id such as `m-3f2a9c` (`m` memory, `i` instructions, `r` rules) holds across runs until the entry or its heading is edited; a repeated one is numbered (`m-3f2a9c-2`) and moves up when the copy before it goes. Entries split on headings and top-level list items; a credential shows as `[redacted]`.

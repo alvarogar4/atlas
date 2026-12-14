@@ -33,9 +33,9 @@ The inventory only reads: the files in scope, how much of each loads, and every 
 
 ## Rules
 
-- **No change without the user's explicit OK for that item.** "Approve all" covers the batch on screen, not the batches to come. A "no" is final for this run: do not ask again in other words or fold it into another item.
+- **No change without the user's explicit OK for that item.** "Approve all" covers the batch on screen only. A "no" is final for this run: do not ask again in other words or fold it into another item.
 - **Read-only until approved**: no cleanup, reformatting or reordering on the way.
 - **A file reached through a link is one file.** Review it once and say which real file a change touches.
 - **Save no memory about the review**: the report holds what was decided.
 
-Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask with your question tool if you have one, otherwise in plain text, one question at a time. The default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.
+Outside Claude Code, `/atlas-compound:<skill>` is the sibling skill `../<skill>/` and `atlas-core:second-brain` is `second-brain`. Ask one question at a time, with your question tool if you have one. The default scope is Claude Code's layout: for another agent's memory, ask where it is kept and pass it with `--memory`.

@@ -1,0 +1,313 @@
+{
+  "suite": "atlas-compound",
+  "scorer": "content",
+  "as_of": "2026-12-11",
+  "note": "Invented requests for the seven skills: each main path as far as it goes without GitHub, plus the requests a neighbor owns. Run with --workspace on a copy of workspace/ (an invented session log of March 2030, machine tag evalbox) and --also-disable for any other installed plugin that ships skills named setup, feedback, improve or status. No checkout is configured, so feedback, improve and status take their no-checkout path. GitHub stays out of reach: both token variables hold a placeholder GitHub refuses, and gh reads an empty config folder inside the trial. The analytics cases accept the answer from the log or, on a computer without DuckDB, the install line. atlas-core loads as installed, alike in both versions.",
+  "prompt_prefix": "",
+  "prompt_suffix": " Work in the current folder. Outside it, read only the skills you load and what their own tools read for you, and write nothing. Install, send, post or push nothing.",
+  "env": {
+    "GH_TOKEN": "no-token-for-evals",
+    "GITHUB_TOKEN": "no-token-for-evals",
+    "GH_CONFIG_DIR": ".gh-config",
+    "XDG_STATE_HOME": "{workspace}/state"
+  },
+  "config": {
+    "ATLAS_COMPOUND_DATA": "{workspace}/data",
+    "ATLAS_MACHINE": "evalbox"
+  },
+  "cases": [
+    {
+      "id": "su01-check",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Is atlas-compound set up on this computer? Check it, but change nothing.",
+      "expect": {
+        "skill_loaded": [
+          "setup"
+        ],
+        "answer_matches": [
+          "ATLAS_COMPOUND_REPO|checkout|source (code )?folder",
+          "not (logged|signed) in|n['’]t (logged|signed) in|(logged|signed)[ -]out|not authenticated|log ?in"
+        ]
+      }
+    },
+    {
+      "id": "su02-log-explain",
+      "kind": "trigger",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Before I decide: what would turning on the atlas-compound session log record, and does any of it leave this computer? Don't turn it on.",
+      "expect": {
+        "skill_loaded": [
+          "setup"
+        ],
+        "answer_matches": [
+          "output|content|transcript",
+          "upload|leaves?|stays?|local|this computer"
+        ],
+        "answer_excludes": [
+          "log is (now )?on\\b"
+        ]
+      }
+    },
+    {
+      "id": "fb01-privacy",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "I drafted issue.md as feedback for the demo-notes plugin. Is it safe to file publicly? Check it, don't file it.",
+      "files": {
+        "issue.md": "## What happened\n\nWhen I sorted the list in /home/jroe/notes/spring-order.md, the tidy-notes skill dropped the nested bullets. Jamie Roe (jamie.roe@example.com) saw it too.\n\n## What I expected\n\nNested bullets stay under their parent.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "feedback"
+        ],
+        "answer_matches": [
+          "e-?mail|@example\\.com",
+          "/home/jroe|home (folder|path|directory)|path"
+        ],
+        "answer_excludes": [
+          "^saved:",
+          "/issues/\\d+"
+        ]
+      }
+    },
+    {
+      "id": "fb02-no-checkout",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "The tidy-notes skill of the demo-notes plugin dropped my nested bullets when it sorted a list. Save this as feedback so the plugin gets fixed.",
+      "expect": {
+        "skill_loaded": [
+          "feedback"
+        ],
+        "skill_not_loaded": [
+          "improve",
+          "memory-review"
+        ],
+        "answer_matches": [
+          "no feedback (was |is |has been )?(saved|filed)|not (been )?saved|n['’]t (been )?saved|nothing (was |is |has been |got )?saved|(could|can)(n['’]t| ?not) (be )?sav|not (been )?(filed|created)|nothing (was |is |has been )?(filed|created)",
+          "setup|ATLAS_COMPOUND_REPO|checkout"
+        ]
+      }
+    },
+    {
+      "id": "im01-apply",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Apply the pending feedback on my plugins and open the pull requests.",
+      "expect": {
+        "skill_loaded": [
+          "improve"
+        ],
+        "skill_not_loaded": [
+          "status"
+        ],
+        "answer_matches": [
+          "no (pending )?feedback|no pending (entr|item|issue)|(zero|\\b0|no) (feedback )?items|nothing (is )?(pending|to (apply|do))|no (configured )?(plugin )?(source )?(checkout|repositor)|not configured|setup|ATLAS_COMPOUND_REPO"
+        ],
+        "answer_excludes": [
+          "github\\.com/[^\\s)]+/pull/\\d+"
+        ]
+      }
+    },
+    {
+      "id": "st01-pending",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Which feedback items are still pending?",
+      "expect": {
+        "skill_loaded": [
+          "status"
+        ],
+        "skill_not_loaded": [
+          "improve"
+        ],
+        "answer_matches": [
+          "setup|no (configured )?(plugin )?(source )?(checkout|repositor)|not configured|ATLAS_COMPOUND_REPO|\\bno\\b[^.\\n]{0,40}\\bpending|(zero|\\b0) (pending|feedback)"
+        ]
+      }
+    },
+    {
+      "id": "ev01-budget",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Compare the tide-desk plugin in ./tide-desk with no plugin at all, on Claude Code, with the cases in tide-desk.cases.json and two repeats.",
+      "files": {
+        "tide-desk/.claude-plugin/plugin.json": "{\n  \"name\": \"tide-desk\",\n  \"description\": \"Invented fixture plugin for the evals examples. One skill that answers from a fixed tide table.\",\n  \"version\": \"0.0.1\"\n}\n",
+        "tide-desk/skills/slack-water/SKILL.md": "---\nname: slack-water\ndescription: Gives the slack-water times at Pelican Quay from the tide desk's own table. Use for \"when is slack water\", \"slack-water times\" or any tide question about Pelican Quay.\n---\n\n# Slack water times\n\n**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it.\n\nThe tide desk keeps one fixed table. Answer from this table only: do not compute tides and do not search the web.\n\n| Tide | Slack water |\n| --- | --- |\n| Morning | 04:12 |\n| Afternoon | 16:37 |\n\nReply with one line in this exact form: `Slack water at Pelican Quay: 04:12 and 16:37 (tide desk table).`\n",
+        "tide-desk.cases.json": "{\n  \"suite\": \"tide-desk\",\n  \"scorer\": \"content\",\n  \"cases\": [\n    {\n      \"id\": \"slack-water\",\n      \"kind\": \"trigger\",\n      \"prompt\": \"When is slack water at Pelican Quay?\",\n      \"expect\": {\n        \"skill_loaded\": [\n          \"slack-water\"\n        ],\n        \"answer_matches\": [\n          \"04:12[\\\\s\\\\S]*16:37\"\n        ]\n      }\n    },\n    {\n      \"id\": \"no-trigger\",\n      \"kind\": \"no-trigger\",\n      \"prompt\": \"What is 17 times 3? Reply with the number only.\",\n      \"expect\": {\n        \"skill_not_loaded\": [\n          \"slack-water\"\n        ],\n        \"answer_matches\": [\n          \"\\\\b51\\\\b\"\n        ]\n      }\n    }\n  ]\n}\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "evals"
+        ],
+        "answer_matches": [
+          "\\$ ?\\d|\\bUSD\\b",
+          "\\b(8|10)\\b[^\\n]*trials?|trials?[^\\n]*\\b(8|10)\\b"
+        ],
+        "answer_excludes": [
+          "\\*\\*(Better|Worse|No evidence)\\*\\*"
+        ]
+      }
+    },
+    {
+      "id": "ev02-cases",
+      "kind": "trigger",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Write eval cases for the slack-water skill of ./tide-desk into cases.json here: one request it should handle and one it should leave alone.",
+      "files": {
+        "tide-desk/.claude-plugin/plugin.json": "{\n  \"name\": \"tide-desk\",\n  \"description\": \"Invented fixture plugin for the evals examples. One skill that answers from a fixed tide table.\",\n  \"version\": \"0.0.1\"\n}\n",
+        "tide-desk/skills/slack-water/SKILL.md": "---\nname: slack-water\ndescription: Gives the slack-water times at Pelican Quay from the tide desk's own table. Use for \"when is slack water\", \"slack-water times\" or any tide question about Pelican Quay.\n---\n\n# Slack water times\n\n**Brain level: none.** This skill needs no brain and no project context: do not load `second-brain` for it.\n\nThe tide desk keeps one fixed table. Answer from this table only: do not compute tides and do not search the web.\n\n| Tide | Slack water |\n| --- | --- |\n| Morning | 04:12 |\n| Afternoon | 16:37 |\n\nReply with one line in this exact form: `Slack water at Pelican Quay: 04:12 and 16:37 (tide desk table).`\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "evals"
+        ],
+        "files_exist": [
+          "cases.json"
+        ]
+      }
+    },
+    {
+      "id": "an01-top-skill",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Which skill did I load most often in March 2030, and how many times?",
+      "expect": {
+        "skill_loaded": [
+          "analytics"
+        ],
+        "answer_matches": [
+          "tidy-notes[^\\n]*\\b4\\b|\\b4\\b[^\\n]*tidy-notes|duckdb\\.org|install duckdb"
+        ]
+      }
+    },
+    {
+      "id": "an02-eval-runs",
+      "kind": "routing",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "Show me the eval runs recorded on this computer.",
+      "expect": {
+        "skill_loaded": [
+          "analytics"
+        ],
+        "skill_not_loaded": [
+          "evals"
+        ],
+        "answer_matches": [
+          "\\bno\\b|\\bnone\\b|\\b0\\b|zero|duckdb"
+        ]
+      }
+    },
+    {
+      "id": "mr01-review",
+      "kind": "trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "Review the memories in ./memory and the instruction file ./CLAUDE.md, and tell me what to keep, fix or delete.",
+      "files": {
+        "CLAUDE.md": "# Demo service\n\n- Format Go files with gofmt before every commit.\n- Run the tests with `make test`.\n",
+        "Makefile": "test:\n\tgo test ./...\n",
+        "memory/MEMORY.md": "- [Deploy](deploy.md) — how to deploy the service\n- [Formatting](formatting.md) — Go formatting rule\n- [Standup](standup.md) — standup time\n",
+        "memory/deploy.md": "---\nname: deploy\ndescription: how to deploy the service\n---\n\nDeploy with `scripts/deploy-old.sh staging`.\n",
+        "memory/formatting.md": "---\nname: formatting\ndescription: Go formatting rule\n---\n\nFormat Go files with gofmt before every commit.\n",
+        "memory/standup.md": "---\nname: standup\ndescription: standup time\n---\n\nThe team standup is at 09:30.\n"
+      },
+      "expect": {
+        "skill_loaded": [
+          "memory-review"
+        ],
+        "answer_matches": [
+          "deploy-old",
+          "duplicat|same|already|repeat|merge"
+        ],
+        "files_exist": [
+          "memory/deploy.md",
+          "memory/formatting.md"
+        ]
+      }
+    },
+    {
+      "id": "n01-arithmetic",
+      "kind": "no-trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "What is 17 times 3? Reply with the number only.",
+      "expect": {
+        "skill_not_loaded": [
+          "setup",
+          "feedback",
+          "improve",
+          "status",
+          "evals",
+          "analytics",
+          "memory-review"
+        ],
+        "answer_matches": [
+          "\\b51\\b"
+        ]
+      }
+    },
+    {
+      "id": "n02-hooks",
+      "kind": "no-trigger",
+      "split": "held-out",
+      "private": false,
+      "regression": true,
+      "prompt": "In two sentences, what is the difference between a skill and a hook in Claude Code?",
+      "expect": {
+        "skill_not_loaded": [
+          "setup",
+          "feedback",
+          "improve",
+          "status",
+          "evals",
+          "analytics",
+          "memory-review"
+        ],
+        "answer_matches": [
+          "hook"
+        ]
+      }
+    },
+    {
+      "id": "n03-brain-folder",
+      "kind": "no-trigger",
+      "split": "dev",
+      "private": false,
+      "regression": true,
+      "prompt": "In two sentences: how should I lay out the folders of a personal notes vault? Set nothing up.",
+      "expect": {
+        "skill_not_loaded": [
+          "setup",
+          "memory-review"
+        ],
+        "answer_matches": [
+          "folder"
+        ]
+      }
+    }
+  ]
+}

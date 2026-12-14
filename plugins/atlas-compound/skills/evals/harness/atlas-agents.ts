@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Stop } from "./child.ts";
 
-const install = "Evals need the atlas-agents plugin installed next to atlas-compound. Run `claude plugin install atlas-agents@atlas-marketplace`. In other agents, install it yourself.";
+const install = "Evals need the atlas-agents plugin installed next to atlas-compound. Run `claude plugin install atlas-agents@atlas-marketplace`. In other agents, ask the user to install it.";
 
 const entry = (root: string) => join(root, "skills/agents/tools/agents.mjs");
 

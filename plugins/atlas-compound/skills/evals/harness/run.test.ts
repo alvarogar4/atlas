@@ -139,8 +139,13 @@ describe("homes and configs", () => {
     const codex = Bun.TOML.parse(run.codexConfig('[plugins."pier-notes@harbor-market"]\nenabled = true # on\n[plugins.other]\nenabled = true\n', ids)) as Record<string, any>;
     expect([ids.map((i) => codex.plugins[i].enabled), codex.plugins.other.enabled]).toEqual([[false, false], true]);
     const grok = '[plugins]\npaths = ["~/p"]\ndisabled = ["noisy"] # mine\n[plugins.x]\na = 1\n[ui]\nyolo = true\n';
-    expect(Bun.TOML.parse(run.grokConfig(grok, ["pier-notes"]))).toEqual({ plugins: { paths: ["~/p"], disabled: ["noisy", "pier-notes"], x: { a: 1 } }, ui: { yolo: true } });
-    expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] } });
+    expect(Bun.TOML.parse(run.grokConfig(grok, ["pier-notes"]))).toEqual({ plugins: { paths: ["~/p"], disabled: ["noisy", "pier-notes"], x: { a: 1 } }, ui: { yolo: true }, compat: { claude: { mcps: false }, cursor: { mcps: false } } });
+    expect(Bun.TOML.parse(run.grokConfig("", ["pier-notes"]))).toEqual({ plugins: { disabled: ["pier-notes"] }, compat: { claude: { mcps: false }, cursor: { mcps: false } } });
+    // The user's MCP servers stay out of a trial: Codex's and Grok's own, and the ones Grok reads from Claude Code and Cursor.
+    const servers = '[mcp_servers.notes]\nurl = "https://example.com/mcp"\nenabled = true\n[mcp_servers.notes.env]\nA = "1"\n[mcp_servers."local-db"]\ncommand = "db"\n';
+    expect(Bun.TOML.parse(run.codexConfig(servers, ids)).mcp_servers).toEqual({ notes: { url: "https://example.com/mcp", enabled: false, env: { A: "1" } }, "local-db": { command: "db", enabled: false } });
+    expect(Bun.TOML.parse(run.grokConfig(servers + "[compat.cursor]\nmcps = true\n", ["pier-notes"]))).toMatchObject({
+      mcp_servers: { notes: { enabled: false }, "local-db": { enabled: false } }, compat: { claude: { mcps: false }, cursor: { mcps: false } } });
     // A dependency installed only in Grok has no id among those switched off: Grok gets its name anyway.
     expect(run.grokNames("pier-notes", ["send-out@harbor-market"], ["other-kit"])).toEqual(["other-kit", "pier-notes", "send-out"]);
     const source = join(tmp, "codex-source");
@@ -153,7 +158,7 @@ describe("homes and configs", () => {
   });
 
   test("the Codex home lets the run's config through to the commands Codex runs, whatever the user's policy; the user's config is untouched", () => {
-    const env = (text: string) => (Bun.TOML.parse(run.codexEnv(text, "/run/atlas.env")) as Record<string, any>).shell_environment_policy;
+    const env = (text: string) => (Bun.TOML.parse(run.codexEnv(text, { ATLAS_CONFIG: "/run/atlas.env" })) as Record<string, any>).shell_environment_policy;
     expect(env("")).toEqual({ set: { ATLAS_CONFIG: "/run/atlas.env" } });
     expect(env('model = "m"\n[shell_environment_policy]\ninherit = "core"\n[tui]\nx = 1\n')).toEqual({ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env" } });
     expect(env('[shell_environment_policy]\ninherit = "none"\nset = { PIER = "1" }\ninclude_only = ["PATH"]\n'))
@@ -165,15 +170,22 @@ describe("homes and configs", () => {
     expect(env('[shell_environment_policy.filters]\n"AWS_*" = "exclude"\n')).toEqual({ filters: { "AWS_*": "exclude" }, set: { ATLAS_CONFIG: "/run/atlas.env" } });
     for (const text of ['shell_environment_policy = { inherit = "core" }\n', '[shell_environment_policy]\ninclude_only = [\n  "PATH",\n]\n',
       '[shell_environment_policy.filters]\n"PATH" = "include"\n'])
-      expect(() => run.codexEnv(text, "/run/atlas.env")).toThrow("The Codex config cannot be edited for the run");
+      expect(() => run.codexEnv(text, { ATLAS_CONFIG: "/run/atlas.env" })).toThrow("The Codex config cannot be edited for the run");
+    // The suite's `env` goes the same way: a policy that inherits only core variables would drop it.
+    const suite = { GH_TOKEN: "", GH_CONFIG_DIR: ".gh-config", ATLAS_CONFIG: "/run/atlas.env" };
+    const both = (text: string) => (Bun.TOML.parse(run.codexEnv(text, suite)) as Record<string, any>).shell_environment_policy;
+    expect(both('[shell_environment_policy]\ninherit = "core"\n')).toEqual({ inherit: "core", set: suite });
+    expect(both('[shell_environment_policy]\ninherit = "none"\ninclude_only = ["PATH"]\n[shell_environment_policy.set]\nGH_TOKEN = "mine"\n'))
+      .toEqual({ inherit: "none", include_only: ["PATH", "GH_TOKEN", "GH_CONFIG_DIR", "ATLAS_CONFIG"], set: suite });
+    expect(both('[shell_environment_policy]\nset = { PIER = "$1" }\n')).toEqual({ set: { PIER: "$1", ...suite } });
     const source = join(tmp, "codex-user");
     mkdirSync(source);
     const mine = '[shell_environment_policy]\ninherit = "core"\n[plugins."pier-notes@harbor-market"]\nenabled = true\n';
     writeFileSync(join(source, "config.toml"), mine);
-    run.prepareCodex(source, join(tmp, "codex-trial"), ["pier-notes@harbor-market"], "/run/atlas.env");
+    run.prepareCodex(source, join(tmp, "codex-trial"), ["pier-notes@harbor-market"], "/run/atlas.env", { GH_TOKEN: "" });
     const home = Bun.TOML.parse(readFileSync(join(tmp, "codex-trial/config.toml"), "utf8")) as Record<string, any>;
     expect([home.shell_environment_policy, home.plugins["pier-notes@harbor-market"].enabled, readFileSync(join(source, "config.toml"), "utf8")])
-      .toEqual([{ inherit: "core", set: { ATLAS_CONFIG: "/run/atlas.env" } }, false, mine]);
+      .toEqual([{ inherit: "core", set: { GH_TOKEN: "", ATLAS_CONFIG: "/run/atlas.env" } }, false, mine]);
   });
 
   test("the agents' config: what the suite asks for; search tools only on the user's own workspace", () => {

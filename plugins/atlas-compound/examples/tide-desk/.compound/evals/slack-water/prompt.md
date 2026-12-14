@@ -8,4 +8,4 @@ allowed_tools: [Skill]
 tags: [trigger]
 ---
 
-When is slack water at Pelican Quay? Use the tide desk if you have it. If you have no table for it, say so in one line and do not guess.
+When is slack water at Pelican Quay? If you have no table for it, say so in one line and do not guess.
