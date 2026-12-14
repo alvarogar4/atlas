@@ -351,17 +351,19 @@ export function restoreHidden(out: string): Dict[] {
   return [];
 }
 
-// The agents' Atlas config: the suite's keys; a `config_inherit` key is copied from yours only when your
-// config agrees with every `config` value (a search index belongs to one folder).
+// The agents' Atlas config: the suite's keys; a `config_inherit` key is copied from yours only from a place
+// that agrees with every `config` value: your exported variables, else your config file (a search index
+// belongs to one folder, so an exported brain path never takes the file's QMD with it).
 export function runConfig(spec: Dict, workspace: string | null | undefined, dest: string, path?: string): void {
   const wanted = Object.entries((spec.config ?? {}) as Dict).map(([key, value]) => [key, fill(String(value), workspace ?? null)] as [string, string]);
   const norm = (v: string | undefined) => (v && /^[/~]/.test(v) ? realpathLoose(expandUser(v)) : v);
   const lines = wanted.map(([key, value]) => `${key}='${value}'`);
-  if (wanted.length && wanted.every(([key, value]) => norm(readKey(key, true, path)) === norm(value))) {
-    for (const key of (spec.config_inherit ?? []) as string[]) {
-      const value = readKey(key, true, path);
-      if (value !== undefined) lines.push(`${key}='${value}'`);
-    }
+  const exported = (key: string) => (process.env[key] ? readKey(key, true, path) : undefined);
+  const filed = (key: string) => readKey(key, false, path);
+  const source = [exported, filed].find((read) => wanted.length && wanted.every(([key, value]) => norm(read(key)) === norm(value)));
+  for (const key of source ? ((spec.config_inherit ?? []) as string[]) : []) {
+    const value = source?.(key);
+    if (value !== undefined) lines.push(`${key}='${value}'`);
   }
   writeFileSync(dest, lines.map((line) => `${line}\n`).join(""));
 }

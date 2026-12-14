@@ -77,16 +77,17 @@ function rel(brain: Brain, path: string, cwd: string, guess = true): string | un
 // The simple commands of a command line as shell words, read up to its first `<<` (a heredoc or a
 // here-string carries text). Quotes and backslashes are read as a shell reads them, $'..' as '..'
 // with \' for a quote, a `#` that starts a word starts a comment; a run of ;&|() and newlines outside
-// quotes ends a command, but & and | after < or > belong to the redirection. An unclosed quote throws.
-export function commands(line: string): string[][] {
+// quotes ends a command, but & and | after < or > belong to the redirection. An unclosed quote throws. A command
+// after a lone `|` reads the one before it: `piped`.
+export function commands(line: string): { argv: string[]; piped: boolean }[] {
   if (line.includes("<<")) line = line.slice(0, line.indexOf("<<"));
   if (line.length > SCAN) line = line.slice(0, line.lastIndexOf(" ", SCAN) + 1);
-  const found: string[][] = [[]];
+  const found = [{ argv: [] as string[], piped: false }];
   let word = "";
   let open = false;
   let last = "";
   const flush = () => {
-    if (open) found[found.length - 1].push(word);
+    if (open) found[found.length - 1].argv.push(word);
     [word, open, last] = ["", false, ""];
   };
   for (let i = 0; i < line.length; i++) {
@@ -114,12 +115,13 @@ export function commands(line: string): string[][] {
     else if (c === "#" && !open) i = (line.includes("\n", i) ? line.indexOf("\n", i) : line.length) - 1; // a comment, to its line's end
     else if (OPERATOR.includes(c) && !("&|".includes(c) && (last === "<" || last === ">")) && !(c === "&" && line[i + 1] === ">")) {
       flush();
+      const start = i;
       while (OPERATOR.includes(line[i + 1] ?? "x")) i++;
-      found.push([]);
+      found.push({ argv: [], piped: line.slice(start, i + 1).trim() === "|" });
     } else [word, open, last] = [word + c, true, c];
   }
   flush();
-  return found.filter((argv) => argv.length);
+  return found.filter((c) => c.argv.length);
 }
 
 const TAKES_VALUE = ["-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type"];
@@ -138,13 +140,13 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
   const events: Lookup[] = [];
   let here = cwd;
   const inBrain = () => rel(brain, here, "/", false) !== undefined;
-  let simple: string[][];
+  let simple: { argv: string[]; piped: boolean }[];
   try {
     simple = commands(command);
   } catch {
     return events;
   }
-  for (let argv of simple) {
+  for (let { argv, piped } of simple) {
     while (argv.length && /^\w+=/.test(argv[0])) argv = argv.slice(1); // VAR=value prefixes
     if (!argv.length) continue;
     const name = basename(argv[0]);
@@ -201,7 +203,7 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
         if (tool === "find") targets = args.filter((a) => !a.startsWith("-")).slice(0, 1);
         pattern = names.length ? names[0] : tool === "fd" ? pattern : undefined;
       }
-      const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : inBrain();
+      const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : !piped && inBrain(); // with no file, a piped grep reads the pipe
       if (touched && pattern) events.push({ kind: "grep", tool, query: pattern });
       continue;
     }

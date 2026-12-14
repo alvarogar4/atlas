@@ -215,7 +215,8 @@ describe("what a call was", () => {
     const examples: Record<string, string[]> = {
       qmd_query: ["pier-qmd query wool", '"/opt/pier-qmd" vsearch lamp', '"$QMD" query bell'],
       qmd_search: ["$Q search 'blue card'"], qmd_get: ["qmd get resources/pin.md"],
-      grep: ["grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
+      qmd_check: ["qmd status", "cd /n && /opt/q/qmd collection show pier | grep -i path", "Q=/opt/q/qmd; $Q status; $Q collection list"],
+      grep: ["grep -rl fee .", "qmd status; grep -rl fee .", "git -C \"$d\" status && grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
       obsidian: ['Obsidian vault="Pier loft" backlinks path=pin.md', "obsidian search blue", "obsidian links", "obsidian tags", "obsidian tag",
         "obsidian read", "obsidian files"],
       read: ["cat areas/a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md", "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" '],

@@ -200,6 +200,31 @@ describe("homes and configs", () => {
     expect(readFileSync(dest, "utf8")).toBe("");
   });
 
+  test("an inherited key comes from the place that agrees: exported variables, or the file", () => {
+    const spec = { config: { ATLAS_BRAIN_PATH: "{workspace}" }, config_inherit: ["ATLAS_QMD_CMD"] };
+    const [live, dest] = [join(tmp, "live.env"), join(tmp, "run.env")];
+    writeFileSync(live, "ATLAS_BRAIN_PATH=/home/me/notes\nATLAS_QMD_CMD=/bin/notes-qmd\n");
+    const saved = { brain: process.env.ATLAS_BRAIN_PATH, qmd: process.env.ATLAS_QMD_CMD };
+    const lines = () => readFileSync(dest, "utf8").split("\n").filter(Boolean);
+    try {
+      process.env.ATLAS_BRAIN_PATH = tmp; // the brain path exported for the run, the file's QMD indexes another folder
+      delete process.env.ATLAS_QMD_CMD;
+      run.runConfig(spec, tmp, dest, live);
+      expect(lines()).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`]);
+      process.env.ATLAS_QMD_CMD = "/bin/pier-qmd";
+      run.runConfig(spec, tmp, dest, live);
+      expect(lines()).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`, "ATLAS_QMD_CMD='/bin/pier-qmd'"]);
+      delete process.env.ATLAS_BRAIN_PATH; // the file agrees: its own QMD, not an exported one
+      run.runConfig(spec, "/home/me/notes", dest, live);
+      expect(lines()).toEqual(["ATLAS_BRAIN_PATH='/home/me/notes'", "ATLAS_QMD_CMD='/bin/notes-qmd'"]);
+    } finally {
+      for (const [key, value] of [["ATLAS_BRAIN_PATH", saved.brain], ["ATLAS_QMD_CMD", saved.qmd]] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test("the no-plugin arm passes its smoke check only without a load of the skill", () => {
     const call = (tool: string, input: string, more = {}) => ({ tool, input, output: "", error: false, done: true, ...more });
     expect(run.smokeOk("NONE", [], "tally", null)).toBe(true);

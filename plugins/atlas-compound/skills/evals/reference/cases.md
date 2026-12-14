@@ -29,7 +29,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `prompt_prefix`, `prompt_suffix` | Text before and after every prompt, such as `" My notes are in {workspace}."` |
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
-| `config_inherit` | Keys copied from your own config, only when it agrees with every `config` value |
+| `config_inherit` | Keys copied from your own config, only from the place that agrees with every `config` value: your exported variables, else your config file. An exported brain path never takes the file's other keys with it |
 | `dependencies` | Other plugins the cases need, by name, such as `["tide-kit"]`. Every version gets the same copy of each (`reference/harness.md`) |
 | `cases` | The list of cases |
 
@@ -60,7 +60,7 @@ For what a skill, a command or other plugin content makes the agent do. A trial 
 | `answer_excludes` | None matches |
 | `skill_loaded` | Each named skill was loaded: a Skill tool call with that name, or a successful read that prints `<skill>/SKILL.md`. Listing or searching the file is no load |
 | `skill_not_loaded` | None of the named skills was loaded |
-| `tools_used` | Each named tool was used: a class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `obsidian`, `other`) or a raw name such as `Write` (in Codex, the item type such as `command_execution`) |
+| `tools_used` | Each named tool was used: a class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `qmd_check` (`status` or `collection list|show`, piped or not), `obsidian`, `other`) or a raw name such as `Write` (in Codex, the item type such as `command_execution`) |
 | `tools_not_used` | None of them was used |
 | `files_exist` | Each shell-style pattern (`log/*.md`) matches a file the trial left in its working folder |
 | `files_absent` | No pattern matches |

@@ -176,6 +176,9 @@ const NATIVE: Record<string, string> = {
 const BOUNDARY = String.raw`(?:^|[;&|(]\s*|\n\s*)(?:(?:command|env)\s+)?(?:/[\w./-]*/)?`;
 const OBSIDIAN = /\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?\s+(?:search|backlinks|links|tags?|read|files)\b/i;
 const QMD = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(query|vsearch|search|get)\b/i;
+// The QMD check (`status`, `collection list|show`), often piped into grep to pick out a line: a check, not a search.
+const QMD_CHECK = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(?:status|collection\s+(?:list|show))\b/i;
+const PIPED_GREP = /\|\s*(?:grep|rg|ag)\b[^;&|]*/g;
 const GREP = new RegExp(BOUNDARY + String.raw`(?:grep|rg|ag|git\s+grep)\b|\bfind\b[^;&|]*\s-i?name\b`);
 const READ = new RegExp(BOUNDARY + String.raw`(?:cat|head|tail|less|bat|nl|sed\s+-n)\b`);
 const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
@@ -190,6 +193,7 @@ export function classify(call: Call): string {
   if (OBSIDIAN.test(cmd)) return "obsidian";
   const match = QMD.exec(cmd);
   if (match) return ({ search: "qmd_search", get: "qmd_get" } as Data)[match[1].toLowerCase()] ?? "qmd_query";
+  if (QMD_CHECK.test(cmd) && /qmd/i.test(cmd) && !GREP.test(cmd.replace(PIPED_GREP, ""))) return "qmd_check";
   if (GREP.test(cmd)) return "grep";
   if (READ.test(cmd)) return "read";
   if (LIST.test(cmd)) return "list";
