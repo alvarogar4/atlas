@@ -127,6 +127,17 @@ export function commands(line: string): { argv: string[]; piped: boolean }[] {
 
 const TAKES_VALUE = ["-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type"];
 
+// A grep's options, without the values they take (`-e '-r'` names a pattern, not -r), up to `--`.
+function grepOptions(args: string[]): string[] {
+  const options: string[] = [];
+  for (let i = 0; i < args.length && args[i] !== "--"; i++) {
+    if (!args[i].startsWith("-")) continue;
+    options.push(args[i]);
+    if (TAKES_VALUE.includes(args[i]) || args[i] === "--regexp" || args[i] === "--file") i++;
+  }
+  return options;
+}
+
 function firstOperand(args: string[], takesValue = TAKES_VALUE): [string | undefined, string[]] {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -204,7 +215,7 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
         if (tool === "find") targets = args.filter((a) => !a.startsWith("-")).slice(0, 1);
         pattern = names.length ? names[0] : tool === "fd" ? pattern : undefined;
       }
-      const recursive = name.endsWith("grep") && args.some((a) => a === "--recursive" || /^-[^-]*[rR]/.test(a)); // grep -r reads the folder, never a pipe
+      const recursive = name.endsWith("grep") && grepOptions(args).some((a) => a === "--recursive" || /^-[^-]*[rR]/.test(a)); // grep -r reads the folder, never a pipe
       const fromPipe = piped && STDIN.has(name) && !recursive; // git grep never reads one
       const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : !fromPipe && inBrain();
       if (touched && pattern) events.push({ kind: "grep", tool, query: pattern });

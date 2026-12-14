@@ -194,10 +194,12 @@ export function classify(call: Call): string {
   const match = QMD.exec(cmd);
   if (match) return ({ search: "qmd_search", get: "qmd_get" } as Data)[match[1].toLowerCase()] ?? "qmd_query";
   const rest = cmd.replace(PIPED_FILTER, ""); // what the command does besides filtering a check's lines
-  if (QMD_CHECK.test(rest) && /qmd/i.test(rest) && ![GREP, READ, LIST].some((r) => r.test(rest))) return "qmd_check";
-  if (GREP.test(cmd)) return "grep";
-  if (READ.test(cmd)) return "read";
-  if (LIST.test(cmd)) return "list";
+  const checked = QMD_CHECK.test(rest) && /qmd/i.test(rest);
+  if (checked && ![GREP, READ, LIST].some((r) => r.test(rest))) return "qmd_check";
+  const line = checked ? rest : cmd; // a check's filter is no search
+  if (GREP.test(line)) return "grep";
+  if (READ.test(line)) return "read";
+  if (LIST.test(line)) return "list";
   return "other";
 }
 
