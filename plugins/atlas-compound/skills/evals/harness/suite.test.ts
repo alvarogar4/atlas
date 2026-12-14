@@ -168,6 +168,21 @@ describe("the retrieval scorer", () => {
     expect([via("notes/policy.md"), via("archive/notes/policy.md")].map((m) => [m.surfaced, m.opened_calls])).toEqual([[1, 1], [0, null]]);
   });
 
+  test("a case that names the tools fails a trial that found the note with another one", () => {
+    const answer = "Per notes/policy.md, a week.";
+    const check = call("Bash", "/opt/q/qmd collection show pier | grep -i path");
+    const [qmd, grep] = [call("Bash", "/opt/q/qmd query 'refund wait'"), call("Bash", "grep -rl refund .")];
+    const route = { must_find: ["notes/policy"], first_search: ["qmd_query", "qmd_search"] };
+    const routed = (calls: Call[], expect: Data) => { const m = scored(rec(answer, calls), expect); return [m.routed, m.passed, retrieval.flags(m)]; };
+    expect(routed([check, qmd, read("notes/policy.md")], route)).toEqual([true, true, []]);
+    expect(routed([check, grep, read("notes/policy.md")], route)).toEqual([false, false, ["wrong tool"]]); // a check is no search
+    expect(routed([grep, read("notes/policy.md")], { must_find: ["notes/policy"], tools_not_used: ["qmd_check", "qmd_query"] })).toEqual([true, true, []]);
+    expect(routed([check, grep, read("notes/policy.md")], { must_find: ["notes/policy"], tools_not_used: ["qmd_check"] })).toEqual([false, false, ["wrong tool"]]);
+    expect(routed([grep, read("notes/policy.md")], { must_find: ["notes/policy"] })).toEqual([null, true, []]);
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], first_search: "read" } })).toThrow("takes qmd_query");
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], tools_not_used: [] } })).toThrow("names no tool");
+  });
+
   test("only a read that completed without an error opens a note", () => {
     const failed = { error: true, output: "File does not exist." };
     const m = scored(rec("Per notes/archive.md, a week.", [read("notes/nowhere.md", failed), read("notes/current.md", failed), read("notes/archive.md")]),

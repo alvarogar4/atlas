@@ -361,7 +361,7 @@ export function runConfig(spec: Dict, workspace: string | null | undefined, dest
   const exported = (key: string) => (process.env[key] ? readKey(key, true, path) : undefined);
   const filed = (key: string) => readKey(key, false, path);
   const source = [exported, filed].find((read) => wanted.length && wanted.every(([key, value]) => norm(read(key)) === norm(value)));
-  for (const key of source ? ((spec.config_inherit ?? []) as string[]) : []) {
+  for (const key of source ? ((spec.config_inherit ?? []) as string[]).filter((k) => !wanted.some(([w]) => w === k)) : []) {
     const value = source?.(key);
     if (value !== undefined) lines.push(`${key}='${value}'`);
   }

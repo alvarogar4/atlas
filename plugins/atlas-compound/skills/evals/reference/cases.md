@@ -60,7 +60,7 @@ For what a skill, a command or other plugin content makes the agent do. A trial 
 | `answer_excludes` | None matches |
 | `skill_loaded` | Each named skill was loaded: a Skill tool call with that name, or a successful read that prints `<skill>/SKILL.md`. Listing or searching the file is no load |
 | `skill_not_loaded` | None of the named skills was loaded |
-| `tools_used` | Each named tool was used: a class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `qmd_check` (`status` or `collection list|show`, piped or not), `obsidian`, `other`) or a raw name such as `Write` (in Codex, the item type such as `command_execution`) |
+| `tools_used` | Each named tool was used: a class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `qmd_check` (`status`, `collection list` or `collection show`, piped or not), `obsidian`, `other`) or a raw name such as `Write` (in Codex, the item type such as `command_execution`) |
 | `tools_not_used` | None of them was used |
 | `files_exist` | Each shell-style pattern (`log/*.md`) matches a file the trial left in its working folder |
 | `files_absent` | No pattern matches |
@@ -77,10 +77,12 @@ For a plugin that looks things up in a folder of notes. It needs `--workspace` a
 | `current_fact` | A pattern for the answer that is right today. Without it, the case has no latest score |
 | `stale_facts` | Patterns for answers that used to be right |
 | `superseded` | Older notes. Opening one without opening a required note raises the superseded-only flag |
+| `first_search` | The search classes the first search may be (`qmd_query`, `qmd_search`, `grep`, `obsidian`). A QMD check is no search |
+| `tools_not_used` | Call classes no call may be, such as `qmd_query` or `qmd_check` |
 
-Paths are relative to the workspace, with or without `.md`; a folder ending in `/` accepts any note below it. The scorer looks for each path in the answer and the tool calls, so prefer distinctive ones. A trial passes when the final answer cites every `must_find` note and states the `current_fact`, when the case has one.
+Paths are relative to the workspace, with or without `.md`; a folder ending in `/` accepts any note below it. The scorer looks for each path in the answer and the tool calls, so prefer distinctive ones. A trial passes when the final answer cites every `must_find` note and states the `current_fact`, when the case has one, and, when the case names `first_search` or `tools_not_used`, the agent used the right tool ("wrong tool" in the flags otherwise).
 
-The report's metrics: found (share of `must_find` notes cited in the answer), surfaced (share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list) and the first search tool. Trial pairs rank on found, then latest, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
+The report's metrics: found (share of `must_find` notes cited in the answer), surfaced (share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list) the first search tool and right tool. Trial pairs rank on found, then latest, then right tool, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
 
 ## Fixtures
 

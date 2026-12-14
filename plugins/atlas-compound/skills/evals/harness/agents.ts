@@ -169,16 +169,16 @@ export function evidence(base: string): [TrialRecord, string[]] | null {
 // A read of a skill's file: SKILL.md, or a page under a `skills/` folder.
 const SKILL_FILE = /(?:^|\/)SKILL\.md$|(?:^|[^\w])skills\/[^"\s]+\.md$/;
 const NATIVE: Record<string, string> = {
-  grep: "grep", glob: "grep", grep_search: "grep", find_by_name: "grep", list_dir: "list",
+  grep: "grep", glob: "grep", grep_search: "grep", hashline_grep: "grep", find_by_name: "grep", list_dir: "list",
   ...Object.fromEntries(READ_TOOLS.map((name) => [name, "read"])),
 };
 // Executables at command boundaries, so a search term like "cat" stays a search.
 const BOUNDARY = String.raw`(?:^|[;&|(]\s*|\n\s*)(?:(?:command|env)\s+)?(?:/[\w./-]*/)?`;
 const OBSIDIAN = /\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?\s+(?:search|backlinks|links|tags?|read|files)\b/i;
 const QMD = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(query|vsearch|search|get)\b/i;
-// The QMD check (`status`, `collection list|show`), often piped into grep to pick out a line: a check, not a search.
+// The QMD check (`status`, `collection list|show`), often piped into grep or head to pick out lines: a check, not a search.
 const QMD_CHECK = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(?:status|collection\s+(?:list|show))\b/i;
-const PIPED_GREP = /\|\s*(?:grep|rg|ag)\b[^;&|]*/g;
+const PIPED_FILTER = /(?<![|>])\|(?![|&])\s*(?:(?:command|env)\s+)?(?:\/[\w./-]*\/)?(?:grep|rg|ag|head|tail)\b[^;&|\n]*/g;
 const GREP = new RegExp(BOUNDARY + String.raw`(?:grep|rg|ag|git\s+grep)\b|\bfind\b[^;&|]*\s-i?name\b`);
 const READ = new RegExp(BOUNDARY + String.raw`(?:cat|head|tail|less|bat|nl|sed\s+-n)\b`);
 const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
@@ -193,7 +193,8 @@ export function classify(call: Call): string {
   if (OBSIDIAN.test(cmd)) return "obsidian";
   const match = QMD.exec(cmd);
   if (match) return ({ search: "qmd_search", get: "qmd_get" } as Data)[match[1].toLowerCase()] ?? "qmd_query";
-  if (QMD_CHECK.test(cmd) && /qmd/i.test(cmd) && !GREP.test(cmd.replace(PIPED_GREP, ""))) return "qmd_check";
+  const rest = cmd.replace(PIPED_FILTER, ""); // what the command does besides filtering a check's lines
+  if (QMD_CHECK.test(rest) && /qmd/i.test(rest) && ![GREP, READ, LIST].some((r) => r.test(rest))) return "qmd_check";
   if (GREP.test(cmd)) return "grep";
   if (READ.test(cmd)) return "read";
   if (LIST.test(cmd)) return "list";

@@ -9,6 +9,7 @@ export const QUERY_MAX = 300; // characters kept of a search phrase, the mark of
 const SCAN = 4096; // characters of a command line the parser reads
 const FILE_KEYS = ["file_path", "target_file", "path"]; // where a read tool names its file
 const SEARCHERS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "find", "fd"]);
+const STDIN = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]); // with no file, these read a pipe they are given
 const READERS = new Set(["cat", "sed", "head", "tail", "less", "more", "bat", "nl", "awk", "wc"]);
 const OPERATOR = ";&|()\n"; // the characters of an operator, when no quote or backslash covers them
 // The header a harness puts before a command's output when it reports the exit status in text.
@@ -203,7 +204,9 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
         if (tool === "find") targets = args.filter((a) => !a.startsWith("-")).slice(0, 1);
         pattern = names.length ? names[0] : tool === "fd" ? pattern : undefined;
       }
-      const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : !piped && inBrain(); // with no file, a piped grep reads the pipe
+      const recursive = name.endsWith("grep") && args.some((a) => a === "--recursive" || /^-[^-]*[rR]/.test(a)); // grep -r reads the folder, never a pipe
+      const fromPipe = piped && STDIN.has(name) && !recursive; // git grep never reads one
+      const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : !fromPipe && inBrain();
       if (touched && pattern) events.push({ kind: "grep", tool, query: pattern });
       continue;
     }
@@ -231,10 +234,9 @@ export function toolEvents(event: Json, brain: Brain, kind: string): Lookup[] {
   const cwd = typeof event.cwd === "string" && event.cwd ? event.cwd : "/";
   if (!isObject(data)) return [];
   if (kind === "shell") {
-    const command = data.command || data.cmd;
     const where = [data.cwd, data.workdir].find((d) => typeof d === "string" && d);
-    const line = Array.isArray(command) ? shellJoin(command) : command;
-    return typeof line === "string" ? shellEvents(line, String(where ?? cwd), brain) : [];
+    const line = shellLine(data);
+    return line !== undefined ? shellEvents(line, String(where ?? cwd), brain) : [];
   }
   if (kind === "read") {
     const named = FILE_KEYS.map((key) => data[key]).find(Boolean);
@@ -261,11 +263,26 @@ export function headerExit(response: string): number | undefined {
 // Lines of a text; a final line break ends a line, it does not start one.
 export const lineCount = (text: string) => (text ? text.split(/\r\n|\r|\n/).length - (/[\r\n]$/.test(text) ? 1 : 0) : 0);
 
+function shellLine(data: Json): string | undefined {
+  const command = data.command || data.cmd;
+  const line = Array.isArray(command) ? shellJoin(command) : command;
+  return typeof line === "string" ? line : undefined;
+}
+
 // Exit code and number of output lines, when the agent reports them; never the output. Grok sends a
-// command's output as a list of byte values. A result that is plain text (Codex) gives neither.
+// command's output as a list of byte values. A result that is plain text (Codex) gives neither, and
+// neither does a pipeline: its exit code and output are its last command's.
 export function outcome(event: Json): [unknown, number | undefined] {
   const response = event.tool_response ?? event.toolResult;
-  if (!isObject(response)) return [undefined, undefined];
+  const data = event.tool_input ?? event.toolInput;
+  const line = isObject(data) ? shellLine(data) : undefined;
+  let piped = false;
+  try {
+    piped = line !== undefined && commands(line).some((c) => c.piped);
+  } catch {
+    piped = true; // a line the parser cannot read: no outcome to trust
+  }
+  if (!isObject(response) || piped) return [undefined, undefined];
   const code = response.returnCodeInterpretation === "No matches found" ? 1 : (response.exit_code ?? response.exitCode);
   let out = response.stdout ?? response.output;
   if (Array.isArray(out) && out.every((b) => Number.isInteger(b) && b >= 0 && b < 256)) out = Buffer.from(out).toString("utf8");

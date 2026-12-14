@@ -593,6 +593,8 @@ describe("lookups", () => {
       [{ ...shell(""), tool_name: "Read", tool_input: { file_path: `${away}/linked/a.md` }, agent_id: "x", agent_type: "general-purpose" }, [read]],
       [shell("/opt/q/qmd collection show brain | grep -i path; cat inbox/a.md | rg -n acme", brain), [read]], // a grep on a pipe reads no note
       [shell("cd inbox || grep -rn acme; ls | rg -n acme .", brain), [["grep", "acme", null, null, null], ["grep", "acme", null, null, null]]],
+      [shell("printf x | git grep acme; printf x | grep -rn acme", brain), [["grep", "acme", null, null, null], ["grep", "acme", null, null, null]]], // these never read the pipe
+      [shell("rg -n acme . | grep -F zebra", brain, { tool_response: { stdout: "x\n", exit_code: 1 } }), [["grep", "acme", null, null, null]]], // the exit code and lines are grep's
       [grokRead("read_file", { target_file: join(brain, "inbox/a.md") }), [read]],
       [grokRead("hashline_grep", { pattern: "acme", path: brain }), [["grep", "acme", null, null, null]]],
       [grokRead("run_terminal_command", { command: `grep -rn acme ${brain}` }), [["grep", "acme", null, 0, 3]]],

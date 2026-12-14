@@ -198,6 +198,8 @@ describe("homes and configs", () => {
     expect(readFileSync(dest, "utf8")).toBe("ATLAS_BRAIN_PATH='/fixture/vault'\n");
     run.runConfig(loadSuite(join(FIX, "content-cases.json")), null, dest, live);
     expect(readFileSync(dest, "utf8")).toBe("");
+    run.runConfig({ ...spec, config_inherit: ["ATLAS_BRAIN_PATH", "ATLAS_QMD_CMD"] }, tmp, dest, live); // the suite's value, written once
+    expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`, "ATLAS_QMD_CMD='/bin/pier-qmd'"]);
   });
 
   test("an inherited key comes from the place that agrees: exported variables, or the file", () => {

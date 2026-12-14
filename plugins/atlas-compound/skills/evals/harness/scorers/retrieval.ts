@@ -7,6 +7,8 @@ import { type Column, type Context, med, type Metrics, pct, regex, steps } from 
 
 const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
+const TOOLS = ["first_search", "tools_not_used"]; // expectations on the tools: call classes
+const list = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
 
 export function normalize(text: string, workspace: string): string {
   return text.replaceAll(workspace.replace(/\/+$/, "") + "/", "").replace(/\.md(?![\p{L}\p{N}_])/gu, "");
@@ -60,6 +62,12 @@ export function validate(testCase: Data): void {
   if (!Array.isArray(expect.must_find) || !expect.must_find.length) throw new Error(`Case ${testCase.id}: \`expect.must_find\` names no note`);
   for (const key of FACTS) {
     for (const text of key === "current_fact" ? [expect[key]].filter(Boolean) : (expect[key] ?? [])) regex(testCase, key, text);
+  }
+  for (const key of TOOLS.filter((k) => k in expect)) {
+    const value = list(expect[key]);
+    if (!value.length || !value.every((v) => typeof v === "string" && v !== "")) throw new Error(`Case ${testCase.id}: \`${key}\` names no tool`);
+    const odd = key === "first_search" ? value.filter((v) => !SEARCH.includes(String(v))) : [];
+    if (odd.length) throw new Error(`Case ${testCase.id}: \`first_search\` takes ${SEARCH.join(", ")}, not ${odd.join(", ")}`);
   }
 }
 
@@ -131,15 +139,20 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
 export function score(record: Data, meta: Data, testCase: Data, context: Context): Metrics {
   needs(context);
   const m = metrics(record, meta, testCase, String(context.workspace));
-  return { passed: m.found === 1 && (m.latest === null || m.latest === 1), ...m };
+  // The tools, when the case names them: the first search is one of `first_search`, and no call is of a class in `tools_not_used`.
+  const expect = testCase.expect ?? {};
+  const routed = TOOLS.some((k) => k in expect)
+    ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search)) && !list(expect.tools_not_used).some((k) => m.counts[String(k)])
+    : null;
+  return { passed: m.found === 1 && (m.latest === null || m.latest === 1) && routed !== false, routed, ...m };
 }
 
 export function rank(m: Data): number[] {
-  return [m.found, m.latest || 0, typeof m.secs_to_relevant === "number" ? -m.secs_to_relevant : -Infinity];
+  return [m.found, m.latest || 0, Number(m.routed !== false), typeof m.secs_to_relevant === "number" ? -m.secs_to_relevant : -Infinity];
 }
 
 export function flags(m: Data): string[] {
-  return [...["stale_only", "superseded_only"].filter((k) => m[k]), ...(m.found < 1 ? ["found < 1"] : [])];
+  return [...["stale_only", "superseded_only"].filter((k) => m[k]), ...(m.found < 1 ? ["found < 1"] : []), ...(m.routed === false ? ["wrong tool"] : [])];
 }
 
 const values = (group: Data[], key: string) => group.map((m) => m[key]);
@@ -164,4 +177,5 @@ export const COLUMNS: readonly Column[] = [
   ["Seconds to relevant", (g) => med(values(g, "secs_to_relevant"))],
   ["Waste", (g) => med(values(g, "waste"))],
   ["First QMD / grep / Obsidian", mix],
+  ["Right tool", (g) => pct(values(g, "routed"))],
 ];
