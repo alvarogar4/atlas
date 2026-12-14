@@ -9,6 +9,7 @@ export const QUERY_MAX = 300; // characters kept of a search phrase, the mark of
 const SCAN = 4096; // characters of a command line the parser reads
 const FILE_KEYS = ["file_path", "target_file", "path"]; // where a read tool names its file
 const SEARCHERS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack", "find", "fd"]);
+const STDIN = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]); // with no file, these read a pipe they are given
 const READERS = new Set(["cat", "sed", "head", "tail", "less", "more", "bat", "nl", "awk", "wc"]);
 const OPERATOR = ";&|()\n"; // the characters of an operator, when no quote or backslash covers them
 // The header a harness puts before a command's output when it reports the exit status in text.
@@ -77,16 +78,17 @@ function rel(brain: Brain, path: string, cwd: string, guess = true): string | un
 // The simple commands of a command line as shell words, read up to its first `<<` (a heredoc or a
 // here-string carries text). Quotes and backslashes are read as a shell reads them, $'..' as '..'
 // with \' for a quote, a `#` that starts a word starts a comment; a run of ;&|() and newlines outside
-// quotes ends a command, but & and | after < or > belong to the redirection. An unclosed quote throws.
-export function commands(line: string): string[][] {
+// quotes ends a command, but & and | after < or > belong to the redirection. An unclosed quote throws. A command
+// after a lone `|` reads the one before it: `piped`.
+export function commands(line: string): { argv: string[]; piped: boolean }[] {
   if (line.includes("<<")) line = line.slice(0, line.indexOf("<<"));
   if (line.length > SCAN) line = line.slice(0, line.lastIndexOf(" ", SCAN) + 1);
-  const found: string[][] = [[]];
+  const found = [{ argv: [] as string[], piped: false }];
   let word = "";
   let open = false;
   let last = "";
   const flush = () => {
-    if (open) found[found.length - 1].push(word);
+    if (open) found[found.length - 1].argv.push(word);
     [word, open, last] = ["", false, ""];
   };
   for (let i = 0; i < line.length; i++) {
@@ -114,15 +116,27 @@ export function commands(line: string): string[][] {
     else if (c === "#" && !open) i = (line.includes("\n", i) ? line.indexOf("\n", i) : line.length) - 1; // a comment, to its line's end
     else if (OPERATOR.includes(c) && !("&|".includes(c) && (last === "<" || last === ">")) && !(c === "&" && line[i + 1] === ">")) {
       flush();
+      const start = i;
       while (OPERATOR.includes(line[i + 1] ?? "x")) i++;
-      found.push([]);
+      found.push({ argv: [], piped: line.slice(start, i + 1).trim() === "|" });
     } else [word, open, last] = [word + c, true, c];
   }
   flush();
-  return found.filter((argv) => argv.length);
+  return found.filter((c) => c.argv.length);
 }
 
 const TAKES_VALUE = ["-e", "-f", "-g", "-m", "-A", "-B", "-C", "-t", "--glob", "--type"];
+
+// A grep's options, without the values they take (`-e '-r'` names a pattern, not -r), up to `--`.
+function grepOptions(args: string[]): string[] {
+  const options: string[] = [];
+  for (let i = 0; i < args.length && args[i] !== "--"; i++) {
+    if (!args[i].startsWith("-")) continue;
+    options.push(args[i]);
+    if (TAKES_VALUE.includes(args[i]) || args[i] === "--regexp" || args[i] === "--file") i++;
+  }
+  return options;
+}
 
 function firstOperand(args: string[], takesValue = TAKES_VALUE): [string | undefined, string[]] {
   for (let i = 0; i < args.length; i++) {
@@ -138,13 +152,13 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
   const events: Lookup[] = [];
   let here = cwd;
   const inBrain = () => rel(brain, here, "/", false) !== undefined;
-  let simple: string[][];
+  let simple: { argv: string[]; piped: boolean }[];
   try {
     simple = commands(command);
   } catch {
     return events;
   }
-  for (let argv of simple) {
+  for (let { argv, piped } of simple) {
     while (argv.length && /^\w+=/.test(argv[0])) argv = argv.slice(1); // VAR=value prefixes
     if (!argv.length) continue;
     const name = basename(argv[0]);
@@ -201,7 +215,9 @@ export function shellEvents(command: string, cwd: string, brain: Brain): Lookup[
         if (tool === "find") targets = args.filter((a) => !a.startsWith("-")).slice(0, 1);
         pattern = names.length ? names[0] : tool === "fd" ? pattern : undefined;
       }
-      const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : inBrain();
+      const recursive = name.endsWith("grep") && grepOptions(args).some((a) => a === "--recursive" || /^-[^-]*[rR]/.test(a)); // grep -r reads the folder, never a pipe
+      const fromPipe = piped && STDIN.has(name) && !recursive; // git grep never reads one
+      const touched = targets.length ? targets.some((t) => rel(brain, t, here, false) !== undefined) : !fromPipe && inBrain();
       if (touched && pattern) events.push({ kind: "grep", tool, query: pattern });
       continue;
     }
@@ -229,10 +245,9 @@ export function toolEvents(event: Json, brain: Brain, kind: string): Lookup[] {
   const cwd = typeof event.cwd === "string" && event.cwd ? event.cwd : "/";
   if (!isObject(data)) return [];
   if (kind === "shell") {
-    const command = data.command || data.cmd;
     const where = [data.cwd, data.workdir].find((d) => typeof d === "string" && d);
-    const line = Array.isArray(command) ? shellJoin(command) : command;
-    return typeof line === "string" ? shellEvents(line, String(where ?? cwd), brain) : [];
+    const line = shellLine(data);
+    return line !== undefined ? shellEvents(line, String(where ?? cwd), brain) : [];
   }
   if (kind === "read") {
     const named = FILE_KEYS.map((key) => data[key]).find(Boolean);
@@ -259,11 +274,26 @@ export function headerExit(response: string): number | undefined {
 // Lines of a text; a final line break ends a line, it does not start one.
 export const lineCount = (text: string) => (text ? text.split(/\r\n|\r|\n/).length - (/[\r\n]$/.test(text) ? 1 : 0) : 0);
 
+function shellLine(data: Json): string | undefined {
+  const command = data.command || data.cmd;
+  const line = Array.isArray(command) ? shellJoin(command) : command;
+  return typeof line === "string" ? line : undefined;
+}
+
 // Exit code and number of output lines, when the agent reports them; never the output. Grok sends a
-// command's output as a list of byte values. A result that is plain text (Codex) gives neither.
+// command's output as a list of byte values. A result that is plain text (Codex) gives neither, and
+// neither does a pipeline: its exit code and output are its last command's.
 export function outcome(event: Json): [unknown, number | undefined] {
   const response = event.tool_response ?? event.toolResult;
-  if (!isObject(response)) return [undefined, undefined];
+  const data = event.tool_input ?? event.toolInput;
+  const line = isObject(data) ? shellLine(data) : undefined;
+  let piped = false;
+  try {
+    piped = line !== undefined && commands(line).some((c) => c.piped);
+  } catch {
+    piped = true; // a line the parser cannot read: no outcome to trust
+  }
+  if (!isObject(response) || piped) return [undefined, undefined];
   const code = response.returnCodeInterpretation === "No matches found" ? 1 : (response.exit_code ?? response.exitCode);
   let out = response.stdout ?? response.output;
   if (Array.isArray(out) && out.every((b) => Number.isInteger(b) && b >= 0 && b < 256)) out = Buffer.from(out).toString("utf8");

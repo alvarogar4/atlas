@@ -215,11 +215,12 @@ describe("what a call was", () => {
     const examples: Record<string, string[]> = {
       qmd_query: ["pier-qmd query wool", '"/opt/pier-qmd" vsearch lamp', '"$QMD" query bell'],
       qmd_search: ["$Q search 'blue card'"], qmd_get: ["qmd get resources/pin.md"],
-      grep: ["grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
+      qmd_check: ["qmd status", "cd /n && /opt/q/qmd collection show pier | grep -i path", "Q=/opt/q/qmd; $Q status; $Q collection list", "qmd status | head -20", "qmd status | /usr/bin/grep Path", "qmd status | command grep Path"],
+      grep: ["grep -rl fee .", "qmd status; grep -rl fee .", "qmd status || grep -rn fee .", "qmd status | grep Path\nrg fee .", "git -C \"$d\" status | grep qmd", "git -C \"$d\" status && grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
       obsidian: ['Obsidian vault="Pier loft" backlinks path=pin.md', "obsidian search blue", "obsidian links", "obsidian tags", "obsidian tag",
         "obsidian read", "obsidian files"],
-      read: ["cat areas/a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md", "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" '],
-      list: ["ls -al", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
+      read: ["cat areas/a.md", "qmd status; cat a.md", "qmd collection show pier | grep -i Path; cat a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md", "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" '],
+      list: ["ls -al", "qmd status | grep Path; ls resources", "qmd status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
       skill: ["cat /tmp/skills/recall/SKILL.md", "head skills/lookup/reference/notes.md"],
       other: ["pwd", "echo 'cat'"],
     };
@@ -228,10 +229,13 @@ describe("what a call was", () => {
 
   test("native tools, and the shell under each CLI's wrapper", () => {
     for (const [tool, kind] of [["Skill", "skill"], ["Read", "read"], ["Glob", "grep"], ["Grep", "grep"], ["read_file", "read"], ["list_dir", "list"],
-      ["grep", "grep"], ["Task", "other"], ["view_file", "read"], ["grep_search", "grep"], ["find_by_name", "grep"], ["invoke_subagent", "other"]]) {
+      ["grep", "grep"], ["Task", "other"], ["view_file", "read"], ["grep_search", "grep"], ["hashline_grep", "grep"], ["find_by_name", "grep"], ["invoke_subagent", "other"]]) {
       expect([tool, classify(call(tool, "{}"))]).toEqual([tool, kind]);
     }
     expect(classify(call("run_command", "rg -n quay /notes"))).toBe("grep");
+    expect(classify(call("grep", '{"pattern":"QMD","path":"/h/.grok/skills/notes/reference/qmd.md"}'))).toBe("skill"); // the skill's own files, not the notes
+    expect(classify(call("Grep", '{"pattern":"query","path":"/h/.claude/skills/notes"}'))).toBe("skill");
+    expect(classify(call("Grep", '{"pattern":"felt","path":"/notes/resources"}'))).toBe("grep");
     expect(unwrap('/bin/bash -lc "cat a.md"')).toBe("cat a.md");
     for (const shell of ["/bin/zsh", "/bin/bash", "sh"]) {
       expect(unwrap(`${shell} -c 'cat a.md'`)).toBe("cat a.md");

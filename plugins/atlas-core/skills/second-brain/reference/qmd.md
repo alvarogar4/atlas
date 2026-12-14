@@ -1,6 +1,6 @@
 # QMD reference
 
-How to check for [QMD](https://github.com/tobi/qmd), query it and keep its index fresh. QMD ranks notes by keywords and, when embeddings are set up, by meaning. `{QMD}` is the value of `ATLAS_QMD_CMD`, the absolute path of one executable. Not set means not available, even with a `qmd` on the PATH: naming it is the user's consent.
+How to check for [QMD](https://github.com/tobi/qmd), query it and keep its index fresh. QMD ranks notes by keywords and, when embeddings are set up, by meaning. `{QMD}` is the `ATLAS_QMD_CMD` value that rule 2 of **Brain** in SKILL.md reads, the absolute path of one executable. Not set means not available, even with a `qmd` on the PATH: naming it is the user's consent.
 
 ## Check
 
@@ -32,7 +32,7 @@ cd "{BRAIN_PATH}"
 - Write the lines yourself. Each `lex:` line is a set of words that must all appear; several lines are alternatives. The `vec:` line is the question as you would ask a person, in any language: a Spanish question finds English notes. It goes next to the keyword lines, never instead of them, and only when vectors are embedded.
 - Don't use the automatic modes unless the user asks (`{QMD} query "question"` without lines, `vsearch`): they find fewer notes and need QMD's models on the machine. Pass `--no-rerank`.
 - Stay inside the brain: if some collections live outside `{BRAIN_PATH}`, pass `-c <name>` for each one inside it, on every search.
-- Stay inside the scope: when the request is about one project's or one client's folder, keep only the results under it, or grep that folder instead. A request about a client with no folder named ("everything about Acme") is brain-wide.
+- Stay inside the scope: when the request is about one project's or one client's folder, grep that folder, as the routing table in `SKILL.md` says. A request about a client with no folder named ("everything about Acme") is brain-wide.
 - Results are `#docid,score,qmd://<collection>/<path>`: the file is the collection's `Path:` plus `<path>`, or print it with `{QMD} get "qmd://<collection>/<path>"`. Options go after the command, and `{QMD}` is quoted if its path has spaces.
 
 ## Freshness

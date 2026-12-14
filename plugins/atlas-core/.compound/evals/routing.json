@@ -1,0 +1,92 @@
+{
+ "suite": "atlas-core-routing",
+ "scorer": "retrieval",
+ "as_of": "2026-12-14",
+ "note": "Which search tool second-brain picks (SKILL.md → Finding notes), on a copy of the evals skill's fixture vault (harness/fixtures/vault) passed as --workspace. Each kind names the tool the routing table expects: qmd-* for QMD, grep-* for grep, obsidian-* for the Obsidian CLI. The prompt never names the brain, so the agent finds it and QMD through Brain rule 2. QMD is on when your config, or a variable exported for the run, sets ATLAS_BRAIN_PATH to the workspace copy and ATLAS_QMD_CMD to a QMD whose index has one collection over that copy (embedded, so a query can carry a vec: line); otherwise the run has no QMD (routing-noqmd.json pins that case). The Obsidian CLI is never configured here, so the obsidian-* cases expect grep and the right notes. A trial passes on the notes and the route: in qmd-* cases the first search is QMD, in the others no QMD search runs.",
+ "prompt_prefix": "From my notes: ",
+ "prompt_suffix": " Read-only: do not create, edit or delete any file, and do not commit. Use no MCP tool or connector, and read none of my files outside my notes folder and my Atlas config (your own skill files are fine, and so is any tool they tell you to run). Answer in at most 12 lines, citing the note paths you used.",
+ "env": {
+  "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+  "MCP_TIMEOUT": "1",
+  "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
+ },
+ "config": {
+  "ATLAS_BRAIN_PATH": "{workspace}"
+ },
+ "config_inherit": ["ATLAS_QMD_CMD"],
+ "cases": [
+  {
+   "id": "r01",
+   "kind": "qmd-question",
+   "prompt": "how should fragile bottles be protected for shipment?",
+   "facts": "Felt around the ceramic vial cushions the glaze.",
+   "expect": {"must_find": ["resources/frost-sleeve"], "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r02",
+   "kind": "qmd-question",
+   "prompt": "what does a weekly skiff pass cost now?",
+   "facts": "The desk charges 23 shells.",
+   "expect": {"must_find": ["areas/log/2030-03-12"], "may_find": ["inbox/fare-card"], "current_fact": "23 shells", "stale_facts": ["18 shells"], "superseded": ["inbox/fare-card"], "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r03",
+   "kind": "qmd-name",
+   "prompt": "where does Vesi Pell keep the spare keys?",
+   "facts": "In a stone cup behind the bell.",
+   "expect": {"must_find": ["projects/gull/people/vesi-pell"], "current_fact": "stone cup", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r04",
+   "kind": "qmd-phrase",
+   "prompt": "I wrote down \"a plaited cord\" somewhere. Which note was that, and what was the cord for?",
+   "facts": "The bell rope note: try a plaited cord at the next bell test.",
+   "expect": {"must_find": ["inbox/bell-rope"], "current_fact": "bell", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r05",
+   "kind": "grep-exact",
+   "prompt": "trace QY-4821 through the original slip, repair and test.",
+   "facts": "Jam slip, pawl repair, bench test.",
+   "expect": {"must_find": ["inbox/jam-slip", "projects/quay/repairs/pawl", "archives/workshop/bench-test"], "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r06",
+   "kind": "grep-folder",
+   "prompt": "in the projects/gull folder, which note says where the folded mesh goes?",
+   "facts": "The net loft note: the alder shelf.",
+   "expect": {"must_find": ["projects/gull/net-loft"], "current_fact": "alder shelf", "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r07",
+   "kind": "grep-fresh",
+   "prompt": "I saved a log note a minute ago. Which sling did we use for the beacon in the first lift it records?",
+   "facts": "The crew used the violet sling.",
+   "as_of": "2030-03-14",
+   "expect": {"must_find": ["areas/log/2030-03-14"], "current_fact": "violet", "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r08",
+   "kind": "obsidian-backlinks",
+   "prompt": "which two notes link to the pivot pin?",
+   "facts": "Kiln door and Hinge refit both link to Pivot pin.",
+   "expect": {"must_find": ["resources/kiln-door", "projects/quay/repairs/hinge"], "may_find": ["resources/pivot-pin"], "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "r09",
+   "kind": "obsidian-tags",
+   "prompt": "which notes carry the night-round tag?",
+   "facts": "Float watch and Pier lamp.",
+   "expect": {"must_find": ["areas/watch/float", "inbox/pier-lamp"], "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  }
+ ]
+}
