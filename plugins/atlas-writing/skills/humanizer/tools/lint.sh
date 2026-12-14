@@ -14,7 +14,7 @@
 # Perl always runs with PERL5OPT and PERL5LIB unset, so inherited options cannot change how it
 # decodes the text.
 #
-# This sees roughly a third of the 43 patterns and none of the structural ones.
+# This matches stock phrasings and typography only, and sees none of the structural patterns (25 to 29).
 # Passing is necessary, never sufficient. YAML frontmatter and fenced code are skipped.
 #
 # Do not run this on the skill's own files. SKILL.md and reference/ quote every banned

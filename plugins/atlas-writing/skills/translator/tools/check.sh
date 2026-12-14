@@ -96,10 +96,10 @@ while IFS= read -r f; do
 done < <(lines "$mdfiles")
 [[ -n "$end" ]] || fail "could not read the list of the skill's files"
 
-# --- checklist rows, only inside the table under "## Zero-tolerance checklist": number and name
+# --- checklist rows, only inside the table under "## Pattern checklist": number and name
 body="$(clean "$SKILL_DIR/SKILL.md")" || fail "cannot read SKILL.md"
 rows="$(printf '%s\n' "$body" | awk '
-  /^## / { inlist = ($0 ~ /^## Zero-tolerance checklist[ \t]*$/); next }
+  /^## / { inlist = ($0 ~ /^## Pattern checklist[ \t]*$/); next }
   inlist && /^\| *[0-9]+ *\|/ {
     split($0, cell, "|"); n = cell[2]; m = cell[3]
     gsub(/^[ \t]+|[ \t]+$/, "", n); gsub(/^[ \t]+|[ \t]+$/, "", m); print n "\t" m
