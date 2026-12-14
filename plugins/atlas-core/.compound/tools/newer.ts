@@ -1,17 +1,50 @@
-// Missed newer notes: `bun --no-env-file --config=/dev/null newer.ts [--days 7] [--max-queries 20]
-// [--delay 1]` reruns this machine's searches of the `lookups` view through QMD's read-only `query`
-// or `search` (top 10, from the brain folder) and flags a newer note on the same topic (ranked above
-// a note the session read after the search, or in its folder) that the session never read. It needs
-// ATLAS_QMD_CMD (an absolute path) and ATLAS_BRAIN_PATH in the Atlas config, and writes nothing.
-import { accessSync, constants, readFileSync, statSync } from "node:fs";
-import { dirname, relative } from "node:path";
-import { ConfigError, expandUser, machine, readKey, realpathLoose } from "../../setup/tools/config.ts";
-import { cli, flags, isoLocal, main as query, Stop, writeAll } from "./query.ts";
+// Missed newer notes: `<rows> | bun --no-env-file --config=/dev/null newer.ts [--max-queries 20]
+// [--delay 1]` reruns the searches of the rows it reads on stdin (the JSON of atlas-compound's
+// analytics query over atlas_core.lookups, ../README.md) through QMD's read-only `query` or `search`
+// (top 10, from the brain folder), and flags a newer note on the same topic (ranked above a note the
+// session read after the search, or in its folder) that the session never read. It needs
+// ATLAS_QMD_CMD (an absolute path) and ATLAS_BRAIN_PATH, exported or in the Atlas config, and writes
+// nothing.
+import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
+import { parseArgs } from "node:util";
 
 const SEARCH = new Set(["qmd_query", "qmd_search", "grep", "obsidian"]);
 
 export type Lookup = { agent: string; session: string; ts: string; kind: string; query: string | null; paths: string[] | null };
 type Flag = [string, string, string, string, string, string, string];
+
+// An absolute path with its links resolved as far as it exists; the rest is kept as written.
+function realpathLoose(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const up = dirname(path);
+    return up === path ? path : join(realpathLoose(up), basename(path));
+  }
+}
+
+const home = () => process.env.HOME || homedir();
+const expandUser = (path: string) => (path === "~" || path.startsWith("~/") ? home() + path.slice(1) : path);
+
+// One Atlas config key: exported, else the file's last line for it (an empty line turns it off).
+export function readKey(name: string): string {
+  if (process.env[name]) return process.env[name] ?? "";
+  const file = process.env.ATLAS_CONFIG || join(home(), ".config", "atlas", ".env");
+  let text = "";
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {}
+  const lines = text.split(/\r?\n/).map((line) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=\\s*(.*)$`).exec(line)?.[1]).filter((v) => v !== undefined);
+  return (lines.at(-1) ?? "").trim().replace(/^(['"])(.*)\1$/, "$2");
+}
+
+// A date and time of this computer's zone, `YYYY-MM-DDTHH:MM`.
+function localTime(when: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
+}
 
 // Read-only QMD calls, run from the brain folder.
 export class Qmd {
@@ -59,7 +92,7 @@ export function noteDate(brain: string, rel: string): string {
       const m = new RegExp(`^${key}:\\s*['"]?([0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2})?)`, "m").exec(head);
       if (m) return m[1].replace("T", " ");
     }
-    return isoLocal(statSync(path).mtime).slice(0, 16).replace("T", " ");
+    return localTime(statSync(path).mtime).replace("T", " ");
   } catch {
     return "";
   }
@@ -106,46 +139,35 @@ export function missedNewer(sessions: Map<string, Lookup[]>, qmd: Qmd, brain: st
   return [flags, checked];
 }
 
-// This machine's lookups of the last `days` days, in order, through query.ts. The days are this
-// computer's: the start is its local midnight.
-async function lookups(days: number, tag: string): Promise<Lookup[]> {
-  const since = new Date();
-  since.setHours(0, 0, 0, 0);
-  since.setDate(since.getDate() - (days - 1));
-  const sql = "SELECT agent, session, CAST(ts AS VARCHAR) AS ts, kind, query, paths FROM lookups "
-    + `WHERE machine = '${tag}' AND ts >= CAST('${isoLocal(since)}' AS TIMESTAMPTZ) ` // a tag is letters, digits, - and _ only
-    + "ORDER BY agent, session, ts, tool_use_id, n";
-  let out = "", err = "";
-  const status = await query(["--json", "--since", isoLocal(since).slice(0, 7), sql], { out: (t) => (out += t), err: (t) => (err += t) });
-  if (status) {
-    writeAll(2, err);
-    throw new Stop("", status);
-  }
-  return out.trim() ? JSON.parse(out) : [];
-}
-
-const USAGE = "usage: newer.ts [-h] [--days DAYS] [--max-queries MAX_QUERIES] [--delay DELAY]";
+const USAGE = "usage: newer.ts [-h] [--max-queries MAX_QUERIES] [--delay DELAY] < rows.json";
 const HELP = `${USAGE}
 
-Flag newer notes on the topic of a logged brain search that the session never read.
---days: days back, today included (default 7); --max-queries (default 20); --delay: seconds between QMD calls (default 1)
+Flag newer notes on the topic of a logged brain search that the session never read. Stdin: the JSON
+rows of atlas_core.lookups (agent, session, ts, kind, query, paths), in order.
+--max-queries: searches rerun at most (default 20); --delay: seconds between QMD calls (default 1)
 `;
 
-export async function main(argv: string[]): Promise<number> {
-  const { values } = flags(argv, { days: { type: "string" }, "max-queries": { type: "string" }, delay: { type: "string" } }, USAGE, HELP, 0);
-  const [days, maxQueries, delay] = [values.days ?? "7", values["max-queries"] ?? "20", values.delay ?? "1"].map(Number);
-  if (![days, maxQueries, delay].every(Number.isFinite)) throw new Stop(`${USAGE}\n--days, --max-queries and --delay take numbers`);
-  let cmd = "", brain = "", tag = "";
+export async function main(argv: string[], input: string): Promise<[number, string]> {
+  const { values } = parseArgs({ args: argv, options: { "max-queries": { type: "string" }, delay: { type: "string" }, help: { type: "boolean", short: "h" } } });
+  if (values.help) return [0, HELP];
+  const [maxQueries, delay] = [values["max-queries"] ?? "20", values.delay ?? "1"].map(Number);
+  if (![maxQueries, delay].every(Number.isFinite)) return [2, `${USAGE}\n--max-queries and --delay take numbers\n`];
+  const [cmd, brain] = [readKey("ATLAS_QMD_CMD"), expandUser(readKey("ATLAS_BRAIN_PATH"))];
   try {
-    [cmd, brain, tag] = [readKey("ATLAS_QMD_CMD") || "", expandUser(readKey("ATLAS_BRAIN_PATH") || ""), machine()];
     if (!cmd.startsWith("/") || !statSync(brain).isDirectory()) throw new Error();
     accessSync(cmd, constants.X_OK);
-  } catch (error) {
-    writeAll(2, (error instanceof ConfigError ? error.message : "This needs ATLAS_QMD_CMD (an absolute path) and ATLAS_BRAIN_PATH in the Atlas config") + "\n");
-    return 1;
+  } catch {
+    return [1, "This needs ATLAS_QMD_CMD (an absolute path) and ATLAS_BRAIN_PATH in the Atlas config\n"];
+  }
+  let rows: Lookup[];
+  try {
+    rows = input.trim() ? JSON.parse(input) : [];
+    if (!Array.isArray(rows)) throw new Error();
+  } catch {
+    return [2, `${USAGE}\nstdin is not a JSON list of rows\n`];
   }
   const sessions = new Map<string, Lookup[]>();
-  for (const row of await lookups(Math.max(days, 1), tag)) {
+  for (const row of rows) {
     const key = JSON.stringify([row.agent, row.session]);
     sessions.set(key, [...(sessions.get(key) ?? []), row]);
   }
@@ -155,8 +177,11 @@ export async function main(argv: string[]): Promise<number> {
     text += "| When | Agent | Query | Read | Read date | Newer note not read | Its date |\n| --- | --- | --- | --- | --- | --- | --- |\n";
     for (const flag of found) text += "| " + flag.map((x) => String(x).replaceAll("|", "/")).join(" | ") + " |\n";
   }
-  writeAll(1, text);
-  return 0;
+  return [0, text];
 }
 
-if (import.meta.main) await cli(main(process.argv.slice(2)));
+if (import.meta.main) {
+  const [status, text] = await main(process.argv.slice(2), await Bun.stdin.text());
+  (status ? process.stderr : process.stdout).write(text);
+  process.exit(status);
+}

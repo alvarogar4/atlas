@@ -8,7 +8,7 @@ bun --no-env-file --config=/dev/null "{SKILL_DIR}/tools/config.ts"
 
 The log is off until the user turns it on. Explain it in two lines before asking:
 
-- It records, in files on this computer, that a session started and ended, each prompt and each tool call: which tool, whether it worked, how long it took and its arguments (a shell command, a path, a search pattern, the start of an error), each cut short and with every credential replaced by `[redacted]`; with a notes folder configured, also the phrases searched in it and the notes read.
+- It records, in files on this computer, that a session started and ended, each prompt and each tool call: which tool, whether it worked, how long it took and its arguments (a shell command, a path, a search pattern, the start of an error, the number of lines a command printed), each cut short and with every credential replaced by `[redacted]`.
 - It never records a tool's output, a file's content or the transcript, and nothing is uploaded.
 
 ### 1. Read the request

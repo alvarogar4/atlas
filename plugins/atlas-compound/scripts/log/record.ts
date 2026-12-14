@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 import { checkout, instructions } from "./instructions";
-import { type Brain, expandUser, headerExit, home, lineCount, type Lookup, outcome as lookupOutcome, QUERY_MAX, shellJoin, statOf, toolEvents } from "./lookup";
+import { expandUser, headerExit, home, lineCount, outputLines, shellJoin, statOf } from "./shell";
 import { head, MARK, redact, SCAN } from "../../skills/setup/tools/redact";
 
 export const LINE_MAX = 16384; // bytes of one record, its newline included
@@ -23,7 +23,7 @@ const WORD_START = 256; // characters of a command's word read to see whether it
 const STEM_MAX = 64; // characters of a log file's name, before .jsonl
 const TAIL = 256 * 1024; // bytes read from the end of a transcript
 const AGY_TRANSCRIPT = 8 * 1024 * 1024; // an Antigravity transcript is read whole, up to this size
-export const LOOKUPS = 8; // lookups kept per tool call, and paths per lookup
+export const PATHS = 8; // paths kept per patch
 
 export type Json = Record<string, unknown>;
 type Value = unknown;
@@ -221,6 +221,8 @@ function shellArgs(data: Json): Json {
   const command = Array.isArray(sent) ? shellJoin(shellWords(sent)) : sent;
   if (typeof command !== "string") return {};
   const args: Json = { command: keep(command, COMMAND_MAX), command_chars: chars(Array.isArray(sent) ? shellJoin(sent) : command) };
+  const dir = place(pick(data, "workdir", "cwd")); // the folder the command runs in, when not the session's
+  if (dir) args.dir = dir;
   if (pick(data, "run_in_background", "background") === true) args.background = true;
   return args;
 }
@@ -248,7 +250,7 @@ function writeArgs(data: Json): Json {
 // A Codex patch: the files its header lines name and its size. Content lines start with a space, + or -.
 function patchArgs(patch: string): Json {
   const paths = patch.split("\n").flatMap((line) => PATCH_HEADERS.filter((h) => line.startsWith(h)).map((h) => line.slice(h.length).trim()));
-  return { paths: paths.slice(0, LOOKUPS).map((p) => place(p)), files: paths.length, bytes: size(patch) };
+  return { paths: paths.slice(0, PATHS).map((p) => place(p)), files: paths.length, bytes: size(patch) };
 }
 
 function editArgs(data: Json): Json {
@@ -415,7 +417,7 @@ function agyTranscriptFacts(path: Value): Json {
 
 // --- the record ------------------------------------------------------------------------------
 
-function toolRecord(event: Json, agent: string, failed: boolean, brain: (() => Brain | undefined) | undefined): Json {
+function toolRecord(event: Json, agent: string, failed: boolean): Json {
   const named = pick(event, "tool_name", "toolName");
   const tool = typeof named === "string" && named ? named : "unknown";
   let data = asObject(pick(event, "tool_input", "toolInput"));
@@ -440,29 +442,15 @@ function toolRecord(event: Json, agent: string, failed: boolean, brain: (() => B
   }
   const args = Object.fromEntries(Object.entries(SUMMARIES[kind](data, response)).filter(([, v]) => v !== undefined));
   if (Object.keys(args).length) fields.args = args;
-  const found = ["shell", "read", "search"].includes(kind) && brain ? brain() : undefined;
-  if (found) {
-    // a command the parser cannot read is a command with no lookup
-    const lookups: Lookup[] = safely(() => toolEvents(event, found, kind).slice(0, LOOKUPS)) ?? [];
-    const [code, lines] = lookups.length === 1 ? lookupOutcome(event) : [undefined, undefined];
-    for (const item of lookups) {
-      if (kind !== "shell") item.tool = String(fields.tool);
-      if (item.query !== undefined) item.query = keep(item.query, QUERY_MAX);
-      if (item.paths) item.paths = item.paths.slice(0, LOOKUPS).flatMap((p) => place(p) ?? []);
-      if (lookups.length === 1) {
-        // the agent reports one exit code and one output for the whole command
-        if (whole(code) !== undefined) item.exit = whole(code);
-        if (lines !== undefined && item.kind !== "read") item.hits = lines;
-      }
-    }
-    if (lookups.length) fields.lookup = lookups;
+  if (kind === "shell" && fields.args) {
+    const lines = outputLines(event); // the size of the output, never the output
+    if (lines !== undefined) (fields.args as Json).out_lines = lines;
   }
   return fields;
 }
 
-// The record for one hook event, or undefined for an event the log does not keep. `brain` returns
-// the user's notes folder; it is called only for a tool that can search or read. `now` is in ms.
-export function build(input: Json, machine: string, brain?: () => Brain | undefined, now = Date.now()): Json | undefined {
+// The record for one hook event, or undefined for an event the log does not keep. `now` is in ms.
+export function build(input: Json, machine: string, now = Date.now()): Json | undefined {
   const agent = agentOf(input);
   const event = agent === "antigravity" ? antigravityEvent(input) : input;
   if (!event) return undefined;
@@ -489,7 +477,7 @@ export function build(input: Json, machine: string, brain?: () => Brain | undefi
     }
     fields.model = modelId(event.model);
   } else if (kind === "tool") {
-    Object.assign(fields, toolRecord(event, agent, String(name).replaceAll("_", "").toLowerCase() === "posttoolusefailure", brain));
+    Object.assign(fields, toolRecord(event, agent, String(name).replaceAll("_", "").toLowerCase() === "posttoolusefailure"));
     fields.model = modelId(event.model);
   } else {
     Object.assign(fields, { agent_id: ident(pick(event, "agent_id", "subagentId")), agent_type: ident(pick(event, "agent_type", "subagentType")) });
@@ -517,11 +505,11 @@ function lineOf(record: Json): Buffer | undefined {
 }
 
 // The record as one line of at most LINE_MAX bytes, or undefined. One that is too long loses its
-// lookups, then its arguments, then its instruction files, then its folder, and says so with `cut`;
+// arguments, then its instruction files, then its folder, and says so with `cut`;
 // one still too long is written as the event alone.
 export function encode(record: Json): Buffer | undefined {
   let current = record;
-  for (const drop of [undefined, "lookup", "args", "instructions", "cwd"]) {
+  for (const drop of [undefined, "args", "instructions", "cwd"]) {
     if (drop !== undefined) {
       if (!(drop in current)) continue;
       current = Object.fromEntries(Object.entries(current).filter(([key]) => key !== drop));

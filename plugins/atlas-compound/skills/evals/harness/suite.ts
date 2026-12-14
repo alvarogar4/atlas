@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { expandUser, GIT_PLACE, readKey, safeName } from "../../setup/tools/config.ts";
-import { type Data, isObject } from "./agents.ts";
+import { type Data, isObject, toolkit } from "./agents.ts";
 import { get, NAMES } from "./scorers/index.ts";
 
 export const NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u;
@@ -50,6 +50,12 @@ export function loadSuite(path: string): Suite {
   if (!isObject(env) || Object.entries(env).some(([k, v]) => !VARIABLE.test(k) || typeof v !== "string" || k.startsWith("ATLAS_") || GIT_PLACE.includes(k))) {
     throw new Error(`${path}: \`env\` maps variable names to strings (Atlas keys go in \`config\`)`);
   }
+  let kit;
+  try {
+    kit = toolkit(spec.tools ?? {});
+  } catch (error) {
+    throw new Error(`${path}: ${error instanceof Error ? error.message : error}`);
+  }
   const deps = spec.dependencies;
   if (!Array.isArray(deps) || deps.some((d) => typeof d !== "string" || !NAME.test(d)) || new Set(deps).size !== deps.length) {
     throw new Error(`${path}: \`dependencies\` lists the names of the other plugins the cases need, each once`);
@@ -74,7 +80,7 @@ export function loadSuite(path: string): Suite {
         throw new Error(`Case ${testCase.id}: \`files\` paths stay inside the trial's working folder: ${rel}`);
       }
     }
-    module.validate?.(testCase); // a suite the scorer cannot score stops before any trial runs
+    module.validate?.(testCase, kit); // a suite the scorer cannot score stops before any trial runs
     cases.push(testCase);
   }
   if (new Set(cases.map((c) => c.id)).size !== cases.length) {

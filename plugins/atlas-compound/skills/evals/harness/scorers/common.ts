@@ -1,6 +1,6 @@
 // What every scorer shares: the shape of a scorer (reference/cases.md, "Add a scorer", says what each
 // part does) and the numbers each one reports. Only `passed` decides. Everything else is reported.
-import { type Data } from "../agents.ts";
+import { type Data, type Toolkit } from "../agents.ts";
 
 // Numbers and values as the reports print them: at most `precision` significant digits, "-" for no value.
 export const percent = (value: number, decimals: number): string => `${(value * 100).toFixed(decimals)}%`;
@@ -18,14 +18,14 @@ export function regex(testCase: Data, key: string, text: unknown): RegExp {
 }
 
 export type Metrics = Data & { passed: boolean };
-export type Context = { workspace: string | null; files?: string[]; qmd?: string }; // qmd: the run's QMD command
+export type Context = { workspace: string | null; files?: string[]; tools?: Toolkit }; // tools: the suite's, with the run's program paths
 export type Column = [title: string, value: (group: Data[]) => unknown];
 export type Scorer = {
   score: (record: Data, meta: Data, testCase: Data, context: Context) => Metrics;
   rank?: (metrics: Data) => number[];
   COLUMNS: readonly Column[];
   flags?: (metrics: Data) => string[];
-  validate?: (testCase: Data) => void;
+  validate?: (testCase: Data, tools: Toolkit) => void;
   needs?: (context: Context) => void;
 };
 

@@ -29,7 +29,7 @@ SELECT ts, machine, agent, root AS session, repo, cwd, tool, tool_class, tool_us
        NULLIF(regexp_extract(args->>'command',
               '^\s*(?:(?:\S*/)?(?:bash|sh|zsh)\s+-\w*c\s+[''"])?(?:\w+=\S*\s+)*(?:\S*/)?([^\s/;&|()<>''"]+)', 1), '') AS program,
        TRY_CAST(args->>'command_chars' AS BIGINT) AS command_chars,
-       args->>'path' AS path, args, lookup, COALESCE(cut, false) AS cut
+       args->>'path' AS path, args, COALESCE(cut, false) AS cut
 FROM events_rooted WHERE event = 'tool';
 
 CREATE VIEW prompts AS
@@ -111,11 +111,13 @@ FROM run r
 LEFT JOIN ended e ON e.machine = r.machine AND e.agent = r.agent AND e.root = r.session AND e.agent_id = r.agent_id
 LEFT JOIN inside i ON i.machine = r.machine AND i.agent = r.agent AND i.root = r.session AND i.agent_id = r.agent_id;
 
--- One row per search or read of the brain (the notes folder): the `lookup` lists, unnested.
-CREATE VIEW lookups AS
-SELECT ts, machine, agent, session, repo, tool AS via, tool_use_id, in_subagent, agent_type, n,
-       item.kind AS kind, item.tool AS tool, item.query AS query, item.paths AS paths, item.hits AS hits, item."exit" AS "exit"
-FROM (SELECT *, unnest(lookup) AS item, generate_subscripts(lookup, 1) AS n FROM tool_calls WHERE lookup IS NOT NULL);
+-- One row per program a shell call starts, in its session as tool_calls has it (query.ts reads the
+-- calls with the log's shell parser into shell_steps).
+CREATE VIEW commands AS
+SELECT s.* REPLACE (COALESCE(r.root, s.session) AS session)
+FROM shell_steps s
+LEFT JOIN (SELECT DISTINCT machine, agent, session, root FROM events_rooted WHERE root <> session) r
+  ON r.machine = s.machine AND r.agent = s.agent AND r.session = s.session;
 
 -- One row per instruction file a session loaded at its start: a size and a hash, never the text.
 CREATE VIEW instruction_files AS

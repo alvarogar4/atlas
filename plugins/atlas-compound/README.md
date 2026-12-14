@@ -89,8 +89,8 @@ Off until `/atlas-compound:setup log on`. On, a hook appends one JSON line per e
 | --- | --- |
 | Session start and end, agent, model, working folder and repository, instruction files loaded (path, size, hash) | Tool output and file content (their size) |
 | Each prompt, up to 500 characters | The text of an edit or patch (its size) |
-| Each tool call: name, outcome, exit status, duration, and arguments (a command up to 2,000 characters, a path, a pattern, a web query or address, a subagent's description, the start of an error) | A subagent's prompt (its length) |
-| Skill loads and subagent runs with their totals; searches and reads in your notes folder | Environment variables and the transcript |
+| Each tool call: name, outcome, exit status, duration, and arguments (a command up to 2,000 characters and the number of lines it printed, a path, a pattern, a web query or address, a subagent's description, the start of an error) | A subagent's prompt (its length) |
+| Skill loads and subagent runs with their totals | Environment variables and the transcript |
 
 Every credential in a kept text becomes `[redacted]`, by the rules in `skills/setup/tools/redact-rules.txt`. Treat the log like your shell history. `skills/analytics/reference/schema.md` lists every field.
 

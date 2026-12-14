@@ -41,11 +41,10 @@ An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_ty
 | `skill` | The skill a skill call loaded |
 | `subagent_type`, `sub_id`, `sub_model`, `sub_tokens`, `sub_tool_calls`, `sub_duration_ms` | For a call that started a subagent |
 | `args` | By class, below |
-| `lookup` | Searches and reads of the brain |
 
 | Class | `args` |
 | --- | --- |
-| `shell` | `command` (at most 2,000 characters), `command_chars`, `background` |
+| `shell` | `command` (at most 2,000 characters), `command_chars`, `background`, `dir` (the folder the agent ran it in, when not the session's), `out_lines` (the lines it printed, when the agent reports its output: Claude Code, Grok and Antigravity) |
 | `read`, `list` | `path`, and `lines` for a read |
 | `write` | `path`, `bytes`, `lines` |
 | `edit` | `path`, `old_bytes`, `new_bytes`, `edits`, `replace_all`; a Codex patch: `paths` (at most 8), `files`, `bytes` |
@@ -57,7 +56,7 @@ An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_ty
 
 `scripts/log/record.ts` maps every tool name to its class.
 
-A `lookup` item has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and for a command with one lookup, `hits` (output lines) and `exit`. Only a search that names the brain counts: a QMD collection named like the brain folder (`-c`), a folder inside the brain, or a `qmd://<collection>/<path>` that is a file of the brain. A command with a heredoc or a here-string, or Codex's `bash -lc '<script>'`, gives no lookup.
+A record written before atlas-compound 1.2.0 may hold a `lookup` list: the tables leave it out.
 
 ### What each agent reports
 
@@ -87,7 +86,7 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 | `skill_loads` | Skill load | `name` (group by it across agents), `plugin` when known, `how`: `tool`, `command` (typed) or `read` (a successful read of `.../skills/<name>/SKILL.md` by the other agents) |
 | `agent_runs` | Subagent | Its launch joined to its start, stop and own calls |
 | `prompts` | Prompt | |
-| `lookups` | Brain search or read | One row per `lookup` item |
+| `commands` | Program a shell call starts | Read from `command` at query time with the log's shell parser (`scripts/log/shell.ts`), only when the query or a view file names `commands`. `n` (its place in the call), `program` (as written), `name` (its file name), `args`, `piped` (it reads the output of the program before it), `via` (`xargs`, `find` for its `-exec`, `sh` for `bash -c '...'`, `$()` for a command substitution), `dir` (the folder, after the line's `cd`s, `~` for the home folder), `input` (a file given with `<`), and the call's `exit` and `out_lines` when the call is that program alone. Here-documents run nothing; `$name` takes a value the line set. `shell_steps` holds the same rows before subagents are folded into their session |
 | `instruction_files` | Instruction file at a session's start | |
 | `plugin_skills` | Skill of a configured plugin | `plugin`, `skill` |
 | `eval_runs` | Eval run | From `manifest.json`, plus `place` (`plugin` or `data`) and `folder` |
@@ -104,7 +103,7 @@ Eval runs and feedback entries come from the folders `--paths` lists, `machine` 
 | `<plugin source>/.compound/views/*.sql` of every configured plugin (the first checkout that lists it wins) | `<plugin name, - as _>.<view>`, such as `atlas_core.<view>` |
 | `compound/views/*.sql` beside the Atlas config (`--paths` prints the folder) | `personal.<view>` |
 
-Plugins load in name order and yours last, so a view can use the built-in tables and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements. `--no-views` skips them.
+Plugins load in name order and yours last, so a view can use the built-in tables and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` and `CREATE MACRO` statements. A view reads an Atlas config key with `getvariable('ATLAS_<KEY>')`: `query.ts` reads each key a view file names, as a skill reads it (exported first, then the file, `~/` expanded; `NULL` when unset), and `getvariable('HOME')` gives the home folder. Keys no view file names are never read. `--no-views` skips them.
 
 ## Notes
 

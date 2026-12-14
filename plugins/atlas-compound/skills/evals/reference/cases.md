@@ -28,9 +28,10 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `note` | Free text for maintainers |
 | `prompt_prefix`, `prompt_suffix` | Text before and after every prompt, such as `" My notes are in {workspace}."` |
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
-| `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_BRAIN_PATH": "{workspace}"}` |
-| `config_inherit` | Keys copied from your own config, only from the place that agrees with every `config` value: your exported variables, else your config file. An exported brain path never takes the file's other keys with it |
+| `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_PIER_FOLDER": "{workspace}"}` |
+| `config_inherit` | Keys copied from your own config, only from the place that agrees with every `config` value: your exported variables, else your config file. An exported folder never takes the file's other keys with it |
 | `dependencies` | Other plugins the cases need, by name, such as `["tide-kit"]`. Every version gets the same copy of each (`reference/harness.md`) |
+| `tools` | The plugin's own command-line tools, for the graders that name tool classes (**Tools** below) |
 | `cases` | The list of cases |
 
 `{workspace}` becomes the `--workspace` folder, and a suite that uses it needs one. Every version and trial reads the workspace and can write there, so a case that makes the agent write does it in its own working folder (give it `files`) and is graded there.
@@ -50,6 +51,23 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 
 Patterns are JavaScript regular expressions, case ignored. Escape a backslash twice in JSON: `"v2\\.1\\.4"`.
 
+## Tools
+
+The graders read every tool call as classes: `read`, `grep` (a text or file-name search), `list`, `skill` (a read of a skill's own files) and `other`, plus the classes a suite declares for its plugin's own programs:
+
+```json
+"tools": {
+  "programs": {"pier-find": "ATLAS_PIER_FIND_CMD"},
+  "search": {"find_query": ["pier-find query"], "find_search": ["pier-find search"]},
+  "read": {"find_get": ["pier-find get"]},
+  "other": {"find_check": ["pier-find status", "pier-find collection list"]}
+}
+```
+
+`programs` names each program and the Atlas config key that holds its path (or `null`). The run records where the agents' config points it (`programs` in `manifest.json`), so the program counts by that path whatever its file is named. Under `search`, `read` and `other`, each class lists the commands that make it: the program, then the words that follow it, options and `key=value` words left out. A declared program running a command no class lists is `other`. A program named by a variable the line never sets is the declared program whose command it runs, when only one fits.
+
+Each program of a shell call counts, read as the shell reads the line: pipes, `cd`, variables the line sets, `$( )`, `xargs`, `find -exec`, `bash -c` and launchers such as `timeout` or `bunx` (`scripts/log/shell.ts` of this plugin). A grep that only filters the output of the program before it (`pier-find status | grep Path`) is no search, unless that program lists files (`find . | grep x`). A `find` and the program its `-exec` runs count once. A call's one class (the report's counts) is its first action in this order: the suite's searches and reads, `grep`, `read`, `list`, the suite's other classes, `skill`.
+
 ## The `content` scorer
 
 For what a skill, a command or other plugin content makes the agent do. A trial passes when every grader its case names passes. A grader takes one value or a list; an empty one is an error.
@@ -60,7 +78,7 @@ For what a skill, a command or other plugin content makes the agent do. A trial 
 | `answer_excludes` | None matches |
 | `skill_loaded` | Each named skill was loaded: a Skill tool call with that name, or a successful read that prints `<skill>/SKILL.md`. Listing or searching the file is no load |
 | `skill_not_loaded` | None of the named skills was loaded |
-| `tools_used` | Each named tool was used: a class (`read`, `grep`, `list`, `skill`, `qmd_query`, `qmd_search`, `qmd_get`, `qmd_check` (`status`, `collection list` or `collection show`), `obsidian`, `other`) or a raw name such as `Write` (in Codex, the item type such as `command_execution`). Each command of a shell call counts, so a grep chained after a `cat` is used; a grep or `head` that only filters the command before it (`qmd status | grep Path`) is none. QMD is a program named `qmd`, or the run's `ATLAS_QMD_CMD` whatever its name |
+| `tools_used` | Each named tool was used: a class (**Tools** above) or a raw name such as `Write` (in Codex, the item type such as `command_execution`). Each program of a shell call counts, so a grep chained after a `cat` is used |
 | `tools_not_used` | None of them was used, by any command |
 | `files_exist` | Each shell-style pattern (`log/*.md`) matches a file the trial left in its working folder |
 | `files_absent` | No pattern matches |
@@ -77,12 +95,12 @@ For a plugin that looks things up in a folder of notes. It needs `--workspace` a
 | `current_fact` | A pattern for the answer that is right today. Without it, the case has no latest score |
 | `stale_facts` | Patterns for answers that used to be right |
 | `superseded` | Older notes. Opening one without opening a required note raises the superseded-only flag |
-| `first_search` | The search classes the first search may be (`qmd_query`, `qmd_search`, `grep`, `obsidian`), counted command by command, a search chained after a skill read included. A QMD check is no search |
-| `tools_not_used` | Classes no command may be, such as `qmd_query` or `qmd_check` |
+| `first_search` | The search classes the first search may be: `grep` or a class the suite declares under `tools.search`, counted program by program, a search chained after a skill read included |
+| `tools_not_used` | Classes no program may be, such as `find_query` or `find_check` |
 
 Paths are relative to the workspace, with or without `.md`; a folder ending in `/` accepts any note below it. The scorer looks for each path in the answer and the tool calls, so prefer distinctive ones. A trial passes when the final answer cites every `must_find` note and states the `current_fact`, when the case has one, and, when the case names `first_search` or `tools_not_used`, the agent used the right tool ("wrong tool" in the flags otherwise).
 
-The report's metrics: found (share of `must_find` notes cited in the answer), surfaced (share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list) the first search tool and right tool. Trial pairs rank on found, then latest, then right tool, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
+The report's metrics: found (share of `must_find` notes cited in the answer), surfaced (share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list), the first search (each class's share) and right tool. A read is `read` or a class under `tools.read`; a declared program may name a note `<program>://<collection>/<path>`, read from the workspace. Trial pairs rank on found, then latest, then right tool, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
 
 ## Fixtures
 
@@ -90,4 +108,4 @@ The report's metrics: found (share of `must_find` notes cited in the answer), su
 
 ## Add a scorer
 
-Write `{SKILL_DIR}/harness/scorers/<name>.ts` with `score(record, meta, case, context)` returning `passed` and any metrics (the existing scorers show the arguments), add it to `SCORERS` in `scorers/index.ts`, and test each rule passing and failing (`bun test`). Optional: `validate(case)` and `needs(context)` throw before any trial on a case it cannot grade or a run that lacks what it needs; `rank(metrics)` orders trial pairs; `COLUMNS` and `flags(metrics)` shape the report, and a metric that is a map becomes one column per key.
+Write `{SKILL_DIR}/harness/scorers/<name>.ts` with `score(record, meta, case, context)` returning `passed` and any metrics (the existing scorers show the arguments), add it to `SCORERS` in `scorers/index.ts`, and test each rule passing and failing (`bun test`). Optional: `validate(case, tools)` and `needs(context)` throw before any trial on a case it cannot grade or a run that lacks what it needs; `rank(metrics)` orders trial pairs; `COLUMNS` and `flags(metrics)` shape the report, and a metric that is a map becomes one column per key.

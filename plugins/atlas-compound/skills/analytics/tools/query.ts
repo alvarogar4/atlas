@@ -8,7 +8,8 @@ import { constants, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import type { Subprocess } from "bun";
-import { catalog, ConfigError, configPath, dataDir, evalRoots, logRoot, MACHINE, machine, plugins, privateDirs, repos } from "../../setup/tools/config.ts";
+import { catalog, ConfigError, configPath, dataDir, evalRoots, expandUser, home, logRoot, MACHINE, machine, plugins, privateDirs, readKey, repos } from "../../setup/tools/config.ts";
+import { steps } from "../../../scripts/log/shell.ts";
 
 const PROG = "query.ts";
 const MONTH = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
@@ -38,7 +39,6 @@ export const EVENTS: Columns = [
   ...typed(`tool_class ${V}, tool_use_id ${V}, ok ${BOOL}, exit ${B}, error ${V}, error_chars ${B}, interrupted ${BOOL}, duration_ms ${B}`),
   ...typed(`skill ${V}, subagent_type ${V}, sub_id ${V}, sub_model ${V}, sub_tokens ${B}, sub_tool_calls ${B}, sub_duration_ms ${B}`),
   ...typed(`in_subagent ${BOOL}, agent_id ${V}, agent_type ${V}, args JSON`),
-  ["lookup", 'STRUCT(kind VARCHAR, tool VARCHAR, query VARCHAR, paths VARCHAR[], hits BIGINT, "exit" BIGINT)[]'],
   ["cut", BOOL], ["instructions", "STRUCT(kind VARCHAR, path VARCHAR, bytes BIGINT, sha VARCHAR)[]"],
 ];
 
@@ -52,6 +52,11 @@ const PAIRS = typed(`${OWNER}, level ${V}, agent ${V}, case_id ${V}, rep ${B}, a
 export const FEEDBACK = typed(`id ${V}, date DATE, created ${T}, machine ${V}, agent ${V}, plugin ${V}, repo ${V}, category ${V}, status ${V}, `
   + `title ${V}, issue ${B}, issue_url ${V}, pr ${V}, applied ${T}, dismissed ${T}, reason ${V}, session ${V}, filename ${V}`);
 const SKILLS = typed(`plugin ${V}, skill ${V}`);
+// One program a shell call starts (see commandRows). The table is filled only when the query or a view
+// file names it.
+const COMMANDS_NAMED = /\b(?:commands|shell_steps)\b/i;
+const COMMANDS = typed(`ts ${T}, machine ${V}, agent ${V}, session ${V}, repo ${V}, tool ${V}, tool_use_id ${V}, in_subagent ${BOOL}, agent_type ${V}, `
+  + `n ${B}, program ${V}, name ${V}, args ${V}[], piped ${BOOL}, via ${V}, dir ${V}, input ${V}, exit ${B}, out_lines ${B}`);
 
 // A shell command that prints a skill's SKILL.md, the skill's name its group (the skill_loads view).
 const SHELL_READ = String.raw`^\s*(?:(?:\S*/)?(?:bash|sh|zsh)\s+-\w*c\s+['"])?(?:cd\s+\S+\s*&&\s*)?(?:cat|bat|head|tail|nl|less|more|sed)\s`
@@ -289,6 +294,7 @@ const moment = (value: unknown) => typeof value === "string" && /^[0-9]{4}-[0-9]
 export function fits(value: unknown, kind: string): unknown {
   if (kind === "JSON") return value ?? null;
   if (kind === "BOOLEAN") return typeof value === "boolean" ? value : null;
+  if (kind.endsWith("[]")) return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : null;
   if (kind === "BIGINT") return Number.isSafeInteger(value) ? value : null;
   if (kind === "DOUBLE") return number(value) ? value : null;
   if (kind === "TIMESTAMPTZ" || kind === "DATE") return moment(value) ? value : null;
@@ -350,7 +356,54 @@ function eventsTable(found: Found, since: string | undefined): string {
     + "WHERE v IS NOT NULL AND ts IS NOT NULL AND event IS NOT NULL" + (start ? ` AND ts >= CAST(${lit(start)} AS TIMESTAMPTZ)` : "") + ";\n";
 }
 
-type Gathered = { runs: Row[]; trials: Row[]; pairs: Row[]; feedback: Row[]; skills: Row[] };
+type Gathered = { runs: Row[]; trials: Row[]; pairs: Row[]; feedback: Row[]; skills: Row[]; commands: Row[] };
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+
+// One row per program a shell call of the log starts, in order (`n`), read with the session log's
+// shell parser (scripts/log/shell.ts): its words, whether it reads a pipe, what started it, the folder
+// it runs in (as the log writes folders, `~` for the home folder). A call that is one program alone
+// gives it the call's exit code and output line count.
+export function commandRows(found: Found, since?: string): Row[] {
+  const [first, start] = since ? sinceBounds(since) : [];
+  const from = start ? Date.parse(start) : -Infinity;
+  const rows: Row[] = [];
+  for (const [tag, month, file] of logFiles(found.logs, first)) {
+    const log = readText(join(found.logs, tag, month, file), "log file");
+    for (const line of log?.split("\n") ?? []) {
+      if (!line.includes('"tool_class":"shell"')) continue;
+      let record: unknown;
+      try {
+        record = JSON.parse(line);
+      } catch {}
+      if (!isObject(record) || record.event !== "tool" || !isObject(record.args) || typeof record.args.command !== "string") continue;
+      if (!(Date.parse(String(record.ts)) >= from)) continue;
+      const found = steps(record.args.command, text(record.args.dir) ?? text(record.cwd));
+      const alone = found.length === 1 && !found[0].piped;
+      found.forEach((step, i) => rows.push({
+        ts: record.ts, machine: tag, agent: record.agent, session: record.session, repo: record.repo, tool: record.tool, tool_use_id: record.tool_use_id,
+        in_subagent: record.in_subagent ?? false, agent_type: record.agent_type, n: i + 1, program: step.argv[0], name: basename(step.argv[0]),
+        args: step.argv.slice(1), piped: step.piped, via: step.via, dir: step.dir, input: step.input,
+        exit: alone ? record.exit : null, out_lines: alone ? record.args?.out_lines : null,
+      }));
+    }
+  }
+  return rows;
+}
+
+// The DuckDB variables the view files read: each Atlas config key a file names as
+// getvariable('ATLAS_...'), read as a skill reads it (exported first, then the file; `~/` expanded),
+// and HOME. A key with no value is NULL.
+function variables(places: ViewPlace[]): string {
+  const named = new Set<string>();
+  for (const place of places) for (const path of place.files) for (const m of readFileSync(path, "utf8").matchAll(/getvariable\(\s*'(ATLAS_[A-Z0-9_]+)'\s*\)/g)) named.add(m[1]);
+  if (!places.length) return "";
+  const value = (key: string) => {
+    const found = readKey(key);
+    return found === undefined ? "NULL" : lit(expandUser(found));
+  };
+  return [`SET VARIABLE HOME = ${lit(home())};\n`, ...[...named].sort().map((key) => `SET VARIABLE ${key} = ${value(key)};\n`)].join("");
+}
 
 // Everything DuckDB runs before the user's SQL: load the tables, define the views, then lock. The
 // plugins' and personal views come after the lock, so they read only what is loaded.
@@ -364,7 +417,8 @@ function initSql(found: Found, rows: Gathered, since: string | undefined, work: 
     table("eval_pairs_all", PAIRS, rows.pairs, work),
     table("feedback", FEEDBACK, rows.feedback, work, false),
     table("plugin_skills", SKILLS, rows.skills, work, false),
-    VIEWS, lock, viewsSql(views),
+    table("shell_steps", COMMANDS, rows.commands, work, false),
+    VIEWS, variables(views), lock, viewsSql(views),
   ].join("");
 }
 
@@ -506,9 +560,12 @@ export async function run(sql: string, output: string, since?: string, options: 
     mkdirSync(join(work, "tmp"), { mode: 0o700 });
     const init = join(work, "init.sql");
     const [runs, trials, pairs] = evalRows(found.evals);
-    const rows: Gathered = { runs, trials, pairs, feedback: feedbackRows(found.feedback), skills: skillRows(found.plugins) };
     const locked = lock + (await probeLock(binary, work, lock, checkSeconds));
     const loaded = views ? viewPlaces(found).filter((place) => place.files.length) : [];
+    // The shell parse takes a second or more over a long log: done only for a query that can read it.
+    const parse = COMMANDS_NAMED.test(sql) || loaded.some((place) => place.files.some((path) => COMMANDS_NAMED.test(readFileSync(path, "utf8"))));
+    const commands = parse ? commandRows(found, since) : [];
+    const rows: Gathered = { runs, trials, pairs, feedback: feedbackRows(found.feedback), skills: skillRows(found.plugins), commands };
     writeFileSync(init, initSql(found, rows, since, work, locked, loaded));
     const argv = [binary, "-init", init, `-${output}`, "-bail", ":memory:"];
     let status: number, out: string, err: string;

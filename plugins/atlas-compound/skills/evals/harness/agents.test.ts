@@ -5,9 +5,10 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  actions, type Call, artifact, braces, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
-  writeJson,
+  actions, type Call, artifact, classify, clean, type Data, evidence, loadJson, loadsSkill, parse, parseLines, succeeded,
+  toolkit, writeJson,
 } from "./agents.ts";
+import { braces } from "../../../scripts/log/shell.ts";
 import { recordLines, unwrap } from "./atlas-agents.ts";
 import * as content from "./scorers/content.ts";
 import { openedNotes } from "./scorers/retrieval.ts";
@@ -66,18 +67,18 @@ describe("streams", () => {
 
   test("a Codex MCP call keeps its result, or its error, as its output", () => {
     const mcp = (id: string, status: string, more: Data = {}) =>
-      ({ id, type: "mcp_tool_call", server: "qmd", tool: "query", arguments: { query: "policy" }, result: null, error: null, status, ...more });
+      ({ id, type: "mcp_tool_call", server: "pier-find", tool: "query", arguments: { query: "policy" }, result: null, error: null, status, ...more });
     const rec = record("codex",
       { type: "item.started", item: mcp("i1", "in_progress") },
       { type: "item.completed", item: mcp("i1", "completed", { result: { content: [{ type: "text", text: `notes/policy.md ${token()}` }], structured_content: null } }) },
       { type: "item.started", item: mcp("i2", "in_progress") },
-      { type: "item.completed", item: mcp("i2", "failed", { error: { message: "qmd is not running" } }) },
+      { type: "item.completed", item: mcp("i2", "failed", { error: { message: "pier-find is not running" } }) },
       { type: "item.started", item: mcp("i3", "in_progress") },
       { type: "item.completed", item: mcp("i3", "completed", { result: { content: [], structured_content: { path: "notes/policy.md" } } }) },
       { type: "item.started", item: mcp("i4", "in_progress") },
-      { type: "item.completed", item: mcp("i4", "completed", { result: { content: [{ type: "resource", resource: { uri: "qmd://n/notes/policy.md", text: "notes/policy.md" } }] } }) },
+      { type: "item.completed", item: mcp("i4", "completed", { result: { content: [{ type: "resource", resource: { uri: "pier-find://n/notes/policy.md", text: "notes/policy.md" } }] } }) },
       { type: "turn.completed", usage: {} });
-    expect(rec.calls.map((c) => [c.output, c.error, c.input.includes("notes/policy")])).toEqual([["notes/policy.md [redacted]", false, false], ["qmd is not running", true, false],
+    expect(rec.calls.map((c) => [c.output, c.error, c.input.includes("notes/policy")])).toEqual([["notes/policy.md [redacted]", false, false], ["pier-find is not running", true, false],
       ['{"path":"notes/policy.md"}', false, false], ["notes/policy.md", false, false]]);
   });
 
@@ -211,42 +212,72 @@ describe("credentials in a record", () => {
 });
 
 describe("what a call was", () => {
-  test("shell commands by the program they run", () => {
+  // A suite's own tools, invented: an indexed search and a vault's command line.
+  const KIT = toolkit({
+    programs: { "pier-find": "ATLAS_PIER_FIND_CMD", "pier-vault": null },
+    search: { find_query: ["pier-find query", "pier-find vsearch"], find_search: ["pier-find search"],
+      vault: ["pier-vault search", "pier-vault backlinks", "pier-vault links", "pier-vault tags", "pier-vault read"] },
+    read: { find_get: ["pier-find get"] },
+    other: { find_check: ["pier-find status", "pier-find collection list", "pier-find collection show"] },
+  }, { "pier-find": "/opt/q/pier-find" });
+
+  test("shell commands by the program they run, the suite's own programs by what it declares", () => {
     const examples: Record<string, string[]> = {
-      qmd_query: ["pier-qmd query wool", '"/opt/pier-qmd" vsearch lamp', '"$QMD" query bell'],
-      qmd_search: ["$Q search 'blue card'"], qmd_get: ["qmd get resources/pin.md"],
-      qmd_check: ["qmd status", "cd /n && /opt/q/qmd collection show pier | grep -i path", "Q=/opt/q/qmd; $Q status; $Q collection list", "qmd status | head -20", "qmd status | /usr/bin/grep Path", "qmd status | command grep Path"],
-      grep: ["grep -rl fee .", "qmd status; grep -rl fee .", "qmd status || grep -rn fee .", "qmd status | grep Path\nrg fee .", "git -C \"$d\" status && grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
-      obsidian: ['Obsidian vault="Pier loft" backlinks path=pin.md', "obsidian search blue", "obsidian links", "obsidian tags", "obsidian tag",
-        "obsidian read", "obsidian files"],
-      read: ["cat areas/a.md", "qmd status; cat a.md", "qmd collection show pier | grep -i Path; cat a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md", "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" '],
-      list: ["ls -al", "qmd status | grep Path; ls resources", "qmd status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
-      skill: ["cat /tmp/skills/recall/SKILL.md", "head skills/lookup/reference/notes.md"],
-      other: ["pwd", "echo 'cat'", "git -C \"$d\" status | grep qmd"], // a grep on a pipe filters git's lines, it searches no notes
+      find_query: ["pier-find query wool", '"/opt/pier-find" vsearch lamp', '"$FIND" query bell', "timeout 60 bunx pier-find query x", "bash -lc 'pier-find query x'"],
+      find_search: ["pier-find search 'blue card'"], find_get: ["pier-find get resources/pin.md"],
+      find_check: ["pier-find status", "cd /n && /opt/q/pier-find collection show pier | grep -i path", "Q=/opt/q/pier-find; $Q status; $Q collection list",
+        "pier-find status | head -20", "pier-find status | /usr/bin/grep Path", "pier-find status | command grep Path", "pier-find status | grep -e A -e B", "(pier-find status)| grep Path"],
+      grep: ["grep -rl fee .", "pier-find status; grep -rl fee .", "pier-find status || grep -rn fee .", "pier-find status | grep Path\nrg fee .", "git -C \"$d\" status && grep -rl fee .",
+        "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'", "find . -type f | grep -i felt", "ls -R | grep felt", "find . -maxdepth 1 -name '-exec'"],
+      vault: ['pier-vault vault="Pier loft" backlinks path=pin.md', "pier-vault search blue", "pier-vault links", "pier-vault tags", "pier-vault read"],
+      read: ["cat areas/a.md", "pier-find status; cat a.md", "pier-find collection show pier | grep -i Path; cat a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md",
+        "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" ', "cat < a.md", "x=$(<a.md)"],
+      list: ["ls -al", "pier-find status | grep Path; ls resources", "pier-find status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
+      skill: ["cat /tmp/skills/recall/SKILL.md", "head skills/lookup/reference/notes.md", "S=/w/.agents/skills/notes; cat $S/SKILL.md"],
+      other: ["pwd", "echo 'cat'", "git -C \"$d\" status | grep pier", "pier-vault help", "find . -exec", "sed -Ei 's/a/b/' a.md",
+        "$Q search 'blue card'"], // a filter on git's lines searches no notes; a declared program's undeclared command looks nothing up; `$Q search` fits both programs
     };
-    for (const [kind, commands] of Object.entries(examples)) for (const cmd of commands) expect([cmd, classify(call("Bash", cmd))]).toEqual([cmd, kind]);
+    for (const [kind, commands] of Object.entries(examples)) for (const cmd of commands) expect([cmd, classify(call("Bash", cmd), KIT)]).toEqual([cmd, kind]);
+    expect(classify(call("Bash", "pier-find query wool"))).toBe("other"); // a suite that declares no tools
   });
 
-  test("every command of a shell call, in order: a search chained after a skill read or before QMD is kept", () => {
+  test("every program of a shell call, in order: a search chained after a skill read or before a declared tool is kept", () => {
     const skill = "/w/.agents/skills/notes/workflows/search.md";
     for (const [cmd, found, one] of [
       [`cat ${skill}; cd /vault && find . -type f -exec grep -nHF 'QY-4821' {} +`, ["skill", "grep"], "skill"],
       [`sed '/^## Recall/,$d' ${skill}\ncd /vault && find . -type f -name '*.md' -exec grep -inHF 'a plaited cord' {} +`, ["skill", "grep"], "skill"],
-      ["rg felt .; qmd query 'lex: vial'", ["grep", "qmd_query"], "qmd_query"],
-      ["qmd status | grep -r felt .", ["qmd_check", "grep"], "grep"], // a grep with its own folder searches it
-      ["qmd status |& grep Path", ["qmd_check"], "qmd_check"],
-      ["qmd status | ( head -5 )", ["qmd_check"], "qmd_check"],
-      ["cd /w/.agents/skills/notes && grep -n QMD reference/qmd.md", ["skill"], "skill"],
+      ["find . -name '*.md' -exec echo {} +", ["grep"], "grep"], // the find's own search, when the program it runs looks nothing up
+      ["rg felt .; pier-find query 'lex: vial'", ["grep", "find_query"], "find_query"],
+      ["pier-find status | grep -r felt .", ["find_check", "grep"], "grep"], // a grep with its own folder searches it
+      ["pier-find status |& grep Path", ["find_check"], "find_check"],
+      ["pier-find status | ( head -5 )", ["find_check"], "find_check"],
+      ["cd /w/.agents/skills/notes && grep -n QUERY reference/find.md", ["skill"], "skill"],
       ["rg -l felt /vault | xargs cat", ["grep", "read"], "grep"],
+      ["ls | xargs -n1 pier-find get", ["list", "find_get"], "find_get"],
+      ["find . -name '*.md' -exec pier-find get {} \\;", ["find_get"], "find_get"],
       ["cat a.md > /tmp/b.md 2>/dev/null; ls", ["read", "list"], "read"],
-      ["cat <<'EOF' > note.md\ngrep felt\nEOF", ["other"], "other"],
+      ["cat <<'EOF' > note.md\ngrep felt\nEOF\nrg felt .", ["grep"], "grep"], // a here-document's text runs nothing
+      [`pier-find query "$(cat <<'EOF'\nlex: a\nEOF\n)"; rg felt .`, ["find_query", "grep"], "find_query"],
       ["sed -i 's/a/b/' a.md", ["other"], "other"],
       ["/opt/pier/lookup query 'lex: bell'", ["other"], "other"],
     ] as const) {
-      expect([cmd, actions(call("Bash", cmd)), classify(call("Bash", cmd))]).toEqual([cmd, [...found], one]);
+      expect([cmd, actions(call("Bash", cmd), KIT), classify(call("Bash", cmd), KIT)]).toEqual([cmd, [...found], one]);
     }
-    // The run's QMD command is QMD whatever its name.
-    expect(actions(call("Bash", "/opt/pier/lookup query 'lex: bell'; /opt/pier/lookup status"), "/opt/pier/lookup")).toEqual(["qmd_query", "qmd_check"]);
+    // The run's program is known by its path, whatever its name.
+    const moved = toolkit({ programs: { "pier-find": "ATLAS_PIER_FIND_CMD" }, search: { find_query: ["pier-find query"] }, other: { find_check: ["pier-find status"] } },
+      { "pier-find": "/opt/pier/lookup" });
+    expect(actions(call("Bash", "/opt/pier/lookup query 'lex: bell'; /opt/pier/lookup status"), moved)).toEqual(["find_query", "find_check"]);
+  });
+
+  test("a suite's tools: what a declaration may hold", () => {
+    for (const [tools, message] of [
+      [[], "`tools` is a JSON object"], [{ programs: { "pier-find": "PIER" } }, "`tools.programs` maps"],
+      [{ programs: { "pier-find": null }, search: { grep: ["pier-find query"] } }, "the class grep is taken"],
+      [{ programs: { "pier-find": null }, search: { q: ["pier-find query"] }, read: { q: ["pier-find get"] } }, "the class q is taken"],
+      [{ programs: { "pier-find": null }, search: { q: ["other-tool query"] } }, "each starting with a program"], [{ programs: {}, read: { q: [] } }, "lists commands"],
+    ] as const) expect(() => toolkit(tools)).toThrow(message);
+    expect(toolkit({ programs: { "pier-find": null }, search: { q: ["pier-find query"] }, read: { g: ["pier-find get"] } }, { "pier-find": "~/bin/pier-find", other: "/x" }))
+      .toMatchObject({ search: ["grep", "q"], read: ["read", "g"], other: [], paths: { "pier-find": `${process.env.HOME}/bin/pier-find` } });
   });
 
   test("native tools, and the shell under each CLI's wrapper", () => {
@@ -255,7 +286,7 @@ describe("what a call was", () => {
       expect([tool, classify(call(tool, "{}"))]).toEqual([tool, kind]);
     }
     expect(classify(call("run_command", "rg -n quay /notes"))).toBe("grep");
-    expect(classify(call("grep", '{"pattern":"QMD","path":"/h/.grok/skills/notes/reference/qmd.md"}'))).toBe("skill"); // the skill's own files, not the notes
+    expect(classify(call("grep", '{"pattern":"QUERY","path":"/h/.grok/skills/notes/reference/find.md"}'))).toBe("skill"); // the skill's own files, not the notes
     expect(classify(call("Grep", '{"pattern":"query","path":"/h/.claude/skills/notes"}'))).toBe("skill");
     expect(classify(call("Grep", '{"pattern":"felt","path":"/notes/resources"}'))).toBe("grep");
     expect(unwrap('/bin/bash -lc "cat a.md"')).toBe("cat a.md");

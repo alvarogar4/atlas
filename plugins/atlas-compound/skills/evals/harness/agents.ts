@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "nod
 import { basename, dirname, extname, join } from "node:path";
 import { expandUser, GIT_PLACE, realpathLoose } from "../../setup/tools/config.ts";
 import { head, MARK, redact, SCAN } from "../../setup/tools/redact.ts";
-import { commands, firstOperand, OBSIDIAN, readsPipe } from "../../../scripts/log/lookup.ts";
+import { firstOperand, readsPipe, type Step, steps } from "../../../scripts/log/shell.ts";
 import { cli, piece, recordLines, shellWords, SHELL, unwrap } from "./atlas-agents.ts";
 
 export type Data = Record<string, any>; // a JSON object read from a file or a stream
@@ -181,138 +181,138 @@ const searchPath = (call: Call): string => {
   return typeof path === "string" ? path : "";
 };
 const SEARCHERS = ["grep", "egrep", "fgrep", "rg", "ag", "ack"];
-const QMD_SUBCOMMANDS: Record<string, string> = { query: "qmd_query", vsearch: "qmd_query", search: "qmd_search", get: "qmd_get", status: "qmd_check" };
-// Words before the program that run it: a shell keyword, a variable assignment, `command` or `env`.
-const LEAD = /^(?:if|then|elif|else|while|until|do|time|!|\{|\}|command|env|exec|\w+=.*)$/;
-const XARGS_VALUED = ["-I", "-n", "-P", "-L", "-d", "-s", "-E", "-a"];
-// A call's class when it holds several: a search first, then a read, a listing, a QMD check, a skill read.
-const PRECEDENCE = [["obsidian"], ["qmd_query", "qmd_search", "qmd_get"], ["grep"], ["read"], ["list"], ["qmd_check"], ["skill"]];
+const LISTERS = ["find", "fd", "ls", "tree"]; // a search of their output searches file names
+const FIND_TESTS = ["-name", "-iname", "-path", "-ipath", "-regex", "-iregex"];
+const BUILT_IN = ["grep", "read", "list", "skill", "other"];
+const ROLES = ["search", "read", "other"] as const;
 
-// The words of a command without its output redirections (`> f`, `2>/dev/null`, `2>&1`).
-function withoutOutput(argv: string[]): string[] {
-  const kept: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    if (!/^(?:\d*|&)>/.test(argv[i])) kept.push(argv[i]);
-    else if (/^(?:\d*|&)>>?$/.test(argv[i])) i++; // its target is the next word
+// The tools a suite declares (`tools` in its cases file, reference/cases.md): its own programs, each
+// with the config key that may hold its path, and the classes their commands make. `paths` is where
+// the run found each program. A call is classed by these and the shell's own programs, nothing else.
+export type Toolkit = {
+  commands: { kind: string; role: string; program: string; words: string[] }[];
+  programs: Record<string, string | null>; paths: Record<string, string>; search: string[]; read: string[]; other: string[];
+};
+
+// A suite's `tools`, checked, with the run's program paths. Throws on a declaration it cannot use.
+export function toolkit(tools: unknown = {}, paths: Record<string, unknown> = {}): Toolkit {
+  if (!isObject(tools)) throw new Error("`tools` is a JSON object (reference/cases.md, \"Tools\")");
+  const programs = tools.programs ?? {};
+  if (!isObject(programs) || Object.entries(programs).some(([name, key]) => !/^[\w.+-]+$/.test(name) || !(key === null || (typeof key === "string" && /^ATLAS_[A-Z0-9_]+$/.test(key))))) {
+    throw new Error("`tools.programs` maps each program's name to the Atlas config key that holds its path, or null");
   }
-  return kept;
+  const kit: Toolkit = { commands: [], programs: programs as Record<string, string | null>, paths: {}, search: ["grep"], read: ["read"], other: [] };
+  for (const [name, path] of Object.entries(paths)) if (Object.hasOwn(programs, name) && typeof path === "string" && path) kit.paths[name] = expandUser(path);
+  const seen = new Set(BUILT_IN);
+  for (const role of ROLES) {
+    const classes = tools[role] ?? {};
+    if (!isObject(classes)) throw new Error(`\`tools.${role}\` maps class names to commands`);
+    for (const [kind, list] of Object.entries(classes)) {
+      if (seen.has(kind) || !/^[\w.-]+$/.test(kind)) throw new Error(`\`tools\`: the class ${kind} is taken or no plain name`);
+      seen.add(kind);
+      if (!Array.isArray(list) || !list.length || list.some((c) => typeof c !== "string" || !Object.hasOwn(programs, c.split(" ")[0]))) {
+        throw new Error(`\`tools.${role}.${kind}\` lists commands, each starting with a program of \`tools.programs\``);
+      }
+      for (const command of list as string[]) {
+        const [program, ...words] = command.split(" ").filter(Boolean);
+        kit.commands.push({ kind, role, program, words });
+      }
+      kit[role].push(kind);
+    }
+  }
+  return kit;
 }
 
-// What one simple command does, or null when it looks nothing up: `cd`, `echo`, or a filter on the
-// output of the command before it (`qmd status | grep Path`). `find -exec` and `xargs` take the class
-// of the program they run on the files.
-function commandClass(words: string[], piped: boolean, qmd: string, skill: (path: string) => boolean): string | null {
-  const name = basename(words[0]);
-  const args = words.slice(1);
-  if ((qmd && expandUser(words[0]) === qmd) || /qmd$/i.test(name) || /^\$\{?\w+\}?$/.test(words[0])) {
-    const sub = args[0] === "collection" && ["list", "show"].includes(args[1]) ? "status" : args[0] ?? "";
-    return Object.hasOwn(QMD_SUBCOMMANDS, sub) ? QMD_SUBCOMMANDS[sub] : null;
-  }
-  if (name.toLowerCase() === "obsidian") return OBSIDIAN.has(args.find((a) => !a.includes("=") && !a.startsWith("-")) ?? "") ? "obsidian" : null;
-  if (name === "find") {
-    const at = args.findIndex((a) => ["-exec", "-execdir", "-ok", "-okdir"].includes(a));
-    const run = at >= 0 ? commandClass(args.slice(at + 1), false, qmd, skill) : null;
-    return run === "grep" || args.some((a) => ["-name", "-iname", "-path", "-ipath", "-regex"].includes(a)) ? "grep" : run;
-  }
-  if (name === "xargs") {
-    let i = 0;
-    while (i < args.length && args[i].startsWith("-")) i += XARGS_VALUED.includes(args[i]) ? 2 : 1;
-    const run = basename(args[i] ?? "");
-    return SEARCHERS.includes(run) || (run === "git" && args[i + 1] === "grep") ? "grep" : READ_PROGRAMS.includes(run) ? "read" : null;
-  }
-  if (SEARCHERS.includes(name) || (name === "git" && args[0] === "grep")) {
-    const options = name === "git" ? args.slice(1) : args;
-    const [, targets] = firstOperand(options);
-    if (!targets.length && readsPipe(name, options, piped)) return null;
+export const NO_TOOLS = toolkit();
+
+// The class a declared program's command makes, its words matched against the program's words that are
+// no option (`-n`) and no `key=value`; null for a declared program running a command no class names;
+// undefined when the program is none of the suite's. A program named by a variable the
+// line never sets is the declared one whose command it runs, when only one fits.
+function declared(step: Step, kit: Toolkit): string | null | undefined {
+  const [first, ...args] = step.argv;
+  const name = basename(first);
+  const named = (program: string) => name === program || (kit.paths[program] !== undefined && (expandUser(first) === kit.paths[program] || name === basename(kit.paths[program])));
+  const unset = /^\$\{?\w+\}?$/.test(first);
+  const plain = args.filter((a) => !a.startsWith("-") && !/^[\w.-]+=/.test(a));
+  const fits = kit.commands.filter((c) => (unset || named(c.program)) && c.words.every((word, i) => plain[i] === word))
+    .sort((a, b) => b.words.length - a.words.length);
+  if (unset && new Set(fits.map((c) => c.program)).size !== 1) return undefined;
+  if (fits.length) return fits[0].kind;
+  return Object.keys(kit.programs).some(named) ? null : undefined;
+}
+
+// What one program of a shell line does, or null when it looks nothing up: `cd`, `echo`, or a filter on
+// the output of the program before it (`tool status | grep Path`). A filter over a list of files (`find
+// . | grep x`) searches their names; a reader that `xargs` or `find -exec` hands the files reads them.
+function stepClass(step: Step, before: Step | undefined, kit: Toolkit, skill: (path: string) => boolean): string | null {
+  const own = declared(step, kit);
+  if (own !== undefined) return own;
+  const [first, ...rest] = step.argv;
+  const name = basename(first);
+  if (SEARCHERS.includes(name) || (name === "git" && rest[0] === "grep")) {
+    const args = name === "git" ? rest.slice(1) : rest;
+    const [, targets] = firstOperand(args);
+    if (!targets.length && readsPipe(name, args, step.piped)) {
+      const lister = before && basename(before.argv[0]);
+      return lister && (LISTERS.includes(lister) || (lister === "git" && before.argv[1] === "ls-files")) ? "grep" : null;
+    }
     return targets.length && targets.every(skill) ? "skill" : "grep";
   }
+  if (name === "find" || name === "fd") return name === "fd" || rest.some((a) => FIND_TESTS.includes(a)) ? "grep" : null;
   if (READ_PROGRAMS.includes(name)) {
-    if (name === "sed" && args.some((a) => /^-i|^--in-place/.test(a))) return null; // edits the file
-    const files = operands(name, words);
-    return !files.length ? null : files.every(skill) ? "skill" : "read";
+    if (name === "sed" && rest.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a))) return null; // edits the file
+    const files = [...operands(name, step.argv), ...(step.input ? [step.input] : [])];
+    if (!files.length) return step.via === "xargs" || step.via === "find" ? "read" : null;
+    return files.every(skill) ? "skill" : "read";
   }
   return name === "ls" || name === "tree" ? "list" : null;
 }
 
-// What a call did, in order: one class per command of a shell call (the session log's parser reads
-// it), the call's own class for any other tool. `qmd` is the run's QMD command, which may have any name.
-export function actions(call: Call, qmd = ""): string[] {
+// What a call did, in order: one class per program of a shell call (the session log's parser reads
+// it), the call's own class for any other tool. `kit` holds the suite's own tools.
+export function actions(call: Call, kit = NO_TOOLS): string[] {
   const tool = call.tool.toLowerCase();
   if (tool === "skill" || (READ_TOOLS.includes(tool) && readPaths(call).some((path) => SKILL_FILE.test(path)))) return ["skill"];
   if (Object.hasOwn(NATIVE, tool)) return [NATIVE[tool] === "grep" && SKILL_PATH.test(searchPath(call)) ? "skill" : NATIVE[tool]];
   if (!SHELL.includes(tool)) return ["other"];
-  const line = unwrap(call.input.trim());
-  const simple = ["", "'", '"'].map((close) => { try { return commands(line + close); } catch { return null; } }).find(Boolean);
-  if (!simple) return ["other"];
   const found: string[] = [];
-  let folder = "";
-  const skill = (path: string) => SKILL_PATH.test(path.startsWith("/") || path.startsWith("~") || !folder ? path : join(folder, path));
-  for (const { argv, piped } of simple) {
-    const words = withoutOutput(argv);
-    while (words.length && LEAD.test(words[0])) words.shift();
-    if (!words.length) continue;
-    if (words[0] === "cd") folder = words[1] ?? "";
-    const kind = commandClass(words, piped, expandUser(qmd), skill);
-    if (kind) found.push(kind);
+  const all = steps(unwrap(call.input.trim()));
+  let held: string | null = null; // a find's own class, until the program its -exec runs is classed
+  for (const [i, step] of all.entries()) {
+    const skill = (path: string) => SKILL_PATH.test(/^[/~]/.test(path) || !step.dir ? path : join(step.dir, path));
+    const kind = stepClass(step, all[i - 1], kit, skill);
+    if (all[i + 1]?.via === "find") held = kind; // `find -name x -exec grep` is one search
+    else if (step.via === "find") {
+      const one = kind ?? held;
+      if (one) found.push(one);
+    } else if (kind) found.push(kind);
   }
   return found.length ? found : ["other"];
 }
 
 // What a call was, one class: a skill load (the skill tool, or a read of a skill's file), else the
-// first of its actions by PRECEDENCE: a search, a read, a listing, a QMD check, or other.
-export function classify(call: Call, qmd = ""): string {
+// first of its actions in this order: the suite's own searches and reads, a text search, a read, a
+// listing, the suite's other commands, a skill read, other.
+export function classify(call: Call, kit = NO_TOOLS): string {
   if (call.tool.toLowerCase() === "skill" || readPaths(call).some((path) => SKILL_FILE.test(path))) return "skill";
-  const found = actions(call, qmd);
-  return PRECEDENCE.map((kinds) => found.find((k) => kinds.includes(k))).find(Boolean) ?? found[0];
+  const found = actions(call, kit);
+  const order = [[...kit.search.slice(1), ...kit.read.slice(1)], ["grep"], ["read"], ["list"], kit.other, ["skill"]];
+  return order.map((kinds) => found.find((k) => kinds.includes(k))).find(Boolean) ?? found[0];
 }
 
 export const READ_KEYS = ["file_path", "path", "target_file", "Path", "AbsolutePath", "TargetFile", "file"]; // the path argument of a read tool
 const READ_PROGRAMS = ["cat", "head", "tail", "less", "more", "bat", "nl", "sed"];
 const VALUED: Record<string, string[]> = { head: ["-n", "-c"], tail: ["-n", "-c"], sed: ["-e", "-f", "-l"], nl: ["-b", "-d", "-f", "-h", "-i", "-n", "-s", "-v", "-w"] };
 
-// The files a shell line hands to a program that prints them (cat, head, sed...) or reads with `$(<file)`: options, sed's
-// script, redirections and comments are no read; a path after `cd <folder>` is taken from there, and
-// `$name` takes the value a `name=...` command or a `for name in ...` loop set earlier in the line.
+// The files a shell line hands to a program that prints them (cat, head, sed...) or reads with
+// `$(<file)`, as the session log's parser reads the line: options, sed's script, redirections,
+// here-documents and comments are no read; a path after `cd <folder>` is taken from there, and `$name`
+// takes the value a `name=...` command or a `for name in ...` loop set earlier in the line.
 export function shellReads(line: string): string[] {
-  let words: string[];
-  try {
-    words = shellWords(closed(line), true);
-  } catch {
-    return [];
-  }
-  const found: string[] = [];
-  let folder: string | null = null;
-  let heredoc = false;
-  let command: string[] = [];
-  const vars = new Map<string, string[]>();
-  const read = (word: string) => {
-    for (const path of substitute(word, vars).flatMap(braces).map(expandUser)) found.push(path.startsWith("/") || !folder ? path : join(folder, path));
-  };
-  const flush = () => {
-    while (["do", "then", "else", "{"].includes(command[0])) command.shift();
-    if (command.length && command.every((word) => /^\w+=/.test(word))) {
-      for (const word of command) vars.set(word.slice(0, word.indexOf("=")), substitute(word.slice(word.indexOf("=") + 1), vars));
-    } else if (command[0] === "for" && command[2] === "in") {
-      vars.set(command[1], command.slice(3).flatMap((word) => substitute(word, vars)).flatMap(braces).slice(0, 64));
-    }
-    while (command.length && (/^\w+=/.test(command[0]) || command[0] === "command" || command[0] === "env")) command.shift();
-    const program = basename(command[0] ?? "");
-    if (program === "cd" && command.length === 2) folder = expandUser(substitute(command[1], vars)[0]);
-    if (READ_PROGRAMS.includes(program)) operands(program, command).forEach(read);
-    command = [];
-  };
-  for (const word of [...words, ";"]) {
-    if (/^[;&|()\n]+$/.test(word)) {
-      flush();
-      if (heredoc && word.includes("\n")) break; // the rest is a here-document's text
-    } else {
-      heredoc ||= word.startsWith("<<") && !word.startsWith("<<<");
-      command.push(word);
-    }
-  }
-  // `$(<file)` prints a file with no program named, in zsh and bash alike.
-  for (const m of closed(line).matchAll(/\$\(\s*<\s*("[^"]*"|'[^']*'|[^\s)]+)\s*\)/g)) read(m[1].replace(/^(["'])(.*)\1$/, "$2"));
-  return found;
+  return steps(line).filter((step) => READ_PROGRAMS.includes(basename(step.argv[0]))).flatMap((step) =>
+    [...operands(basename(step.argv[0]), step.argv), ...(step.input ? [step.input] : [])]
+      .map((path) => (/^[/~]/.test(path) || !step.dir ? expandUser(path) : join(expandUser(step.dir), path))));
 }
 
 // A line cut inside a quote (a record redacts the rest of a line) with that quote closed, so the commands
@@ -327,50 +327,13 @@ function closed(line: string): string {
   return line;
 }
 
-// A word with each `$name` or `${name}` that `vars` holds replaced by its values, one word per value.
-function substitute(word: string, vars: Map<string, string[]>, from = 0): string[] {
-  const ref = /\$(?:\{(\w+)\}|(\w+))/g;
-  ref.lastIndex = from;
-  for (let m = ref.exec(word); m; m = ref.exec(word)) {
-    const values = vars.get(m[1] ?? m[2]);
-    const at = m.index, end = at + m[0].length;
-    if (values) return values.flatMap((v) => substitute(word.slice(0, at) + v + word.slice(end), vars, at + v.length)).slice(0, 64);
-  }
-  return [word];
-}
-
-// A word with its brace groups expanded as the shell does: `/s/{a,b}/SKILL.md` is two paths. `${...}`
-// and a group with no comma stay as written. The words come unquoted, so a quoted group is expanded too:
-// the shell reads that literal path, which fails, and a failed read loads nothing.
-export function braces(word: string): string[] {
-  for (let i = 0; i < word.length; i++) {
-    if (word[i] !== "{" || word[i - 1] === "$") continue;
-    const cuts = [i];
-    let depth = 0;
-    for (let j = i; j < word.length; j++) {
-      if (word[j] === "{") depth++;
-      else if (word[j] === "," && depth === 1) cuts.push(j);
-      else if (word[j] === "}" && --depth === 0) {
-        if (cuts.length === 1) break;
-        cuts.push(j);
-        const parts = cuts.slice(1).map((end, k) => word.slice(cuts[k] + 1, end));
-        return parts.flatMap((part) => braces(word.slice(0, i) + part + word.slice(j + 1))).slice(0, 64);
-      }
-    }
-  }
-  return [word];
-}
-
 // The operands of one program that prints files, its options and their values left out.
 function operands(program: string, command: string[]): string[] {
   const found: string[] = [];
   let script = program === "sed";
   for (let i = 1; i < command.length; i++) {
     const word = command[i];
-    if (/^[<>&]+$/.test(word)) {
-      if (word === "<" && i + 1 < command.length) found.push(command[i + 1]); // a file on the program's input is read too
-      i++;
-    } else if (word.startsWith("-") && word.length > 1) {
+    if (word.startsWith("-") && word.length > 1) {
       if (program === "sed" && /^(-e|-f|--expression|--file)/.test(word)) script = false;
       if (VALUED[program]?.includes(word)) i++;
     } else if (script) script = false; // sed's first operand is its script, when no -e or -f gave one

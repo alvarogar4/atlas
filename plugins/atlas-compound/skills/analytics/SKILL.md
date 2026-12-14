@@ -1,6 +1,6 @@
 ---
 name: analytics
-description: Answers questions about how agents work on this computer with DuckDB SQL over the session log, the eval runs and the feedback entries. Use for "which skills do I use", "which skills are never loaded", "which tools fail most", "how many sessions this week", "what do my subagents cost", "how do agents search my notes", "show the eval runs", "query the session log". Not for running an eval (the evals skill), saving feedback (the feedback skill) or turning the log on or off (the setup skill).
+description: Answers questions about how agents work on this computer with DuckDB SQL over the session log, the eval runs and the feedback entries. Use for "which skills do I use", "which skills are never loaded", "which tools fail most", "how many sessions this week", "what do my subagents cost", "which commands do agents run", "show the eval runs", "query the session log". Not for running an eval (the evals skill), saving feedback (the feedback skill) or turning the log on or off (the setup skill).
 ---
 
 # Analytics
@@ -17,22 +17,21 @@ description: Answers questions about how agents work on this computer with DuckD
 
 ```bash
 bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/query.ts"   # {QUERY}
-bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/newer.ts"   # {NEWER}
 ```
 
 `{SKILL_DIR}` in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from. The tools need Bun and the DuckDB CLI. When DuckDB is missing, give the install line (`brew install duckdb` on macOS, the installer from duckdb.org elsewhere) and do not install it.
 
-`{QUERY} "<SQL>"` prints a Markdown table, as `{QUERY} "SELECT agent, count(*) AS sessions FROM sessions GROUP BY ALL"`; `--help` gives the other forms (`--json`, `--csv`, `--since 2030-01`, stdin). `{NEWER} [--days 7]` reruns this machine's logged brain searches through QMD, read-only (at most 20, `--max-queries`, `--delay` seconds apart), and lists newer notes on the same topic that the session never read. It needs `ATLAS_QMD_CMD` and `ATLAS_BRAIN_PATH`.
+`{QUERY} "<SQL>"` prints a Markdown table, as `{QUERY} "SELECT agent, count(*) AS sessions FROM sessions GROUP BY ALL"`; `--help` gives the other forms (`--json`, `--csv`, `--since 2030-01`, stdin).
 
 ## How to answer
 
-1. **See what there is**: `{QUERY} --paths`. Questions about sessions, tools, skills, subagents or note searches need log files. With none, the log is off (`/atlas-compound:setup` turns it on) or nothing was logged since (a running session is logged from its next event): say so and stop. Mention files under `skipped`.
-2. **Change the closest cookbook query.** Take a column from `DESCRIBE <table>` or `reference/schema.md`, never a guess.
+1. **See what there is**: `{QUERY} --paths`. Questions about sessions, tools, skills, subagents or shell commands need log files. With none, the log is off (`/atlas-compound:setup` turns it on) or nothing was logged since (a running session is logged from its next event): say so and stop. Mention files under `skipped`.
+2. **Change the closest cookbook query.** Take a column from `DESCRIBE <table>` or `reference/schema.md`, never a guess. A question about one plugin's own tools (how agents search a notes folder, say) may have a view of that plugin: `--paths` lists the view files, `DESCRIBE <schema>.<view>` gives its columns, and the plugin's `.compound/README.md` says what it means.
 3. **Answer with the figure**, its period and its count ("3 of 41 Bash calls failed in the last 14 days"), naming the machines when there are several.
 
 ## Rules
 
-- **Nothing leaves this computer.** The one copy is a pull the user asks for, between their own machines over their own `ssh` (`reference/machines.md`); `{NEWER}` sends logged search phrases to QMD again. Rows go into an issue, a pull request or a message only when the user asks, and a machine tag never does.
+- **Nothing leaves this computer.** The one copy is a pull the user asks for, between their own machines over their own `ssh` (`reference/machines.md`). Rows go into an issue, a pull request or a message only when the user asks, and a machine tag never does.
 - **Read-only.** The SQL cannot write files, load extensions, run commands or reach the network: to keep a result, print it with `--csv` or `--json` and let the user choose where.
 - **Say what a number cannot say.** The log holds what happened and the start of what was typed, never what came back. Leave an empty `ok` out of a failure rate and give its count. "Never loaded" holds for Claude Code sessions only, "no read seen" for the other agents.
 - **Never start the DuckDB UI** (`duckdb -ui`): it downloads its pages from a server.

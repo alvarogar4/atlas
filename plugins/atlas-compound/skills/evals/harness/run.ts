@@ -13,7 +13,7 @@ import { streamRedactor } from "../../setup/tools/redact-stream.ts";
 import { MARK, redact } from "../../setup/tools/redact.ts";
 import {
   AGENTS, type Call, agentEnv, artifact, canonical, claudeSettings, clean, type Data as Dict, DEFAULT_MODEL, evidence, event, gotSkill,
-  HARNESS, isObject, isolation, loadJson, now, parseLines, SKILLS_ONLY, TERMINAL, wholeMessages, writeJson,
+  HARNESS, isObject, isolation, loadJson, now, parseLines, SKILLS_ONLY, TERMINAL, toolkit, wholeMessages, writeJson,
 } from "./agents.ts";
 import { cli, file, piece, pluginDirs, removeJob, start, stopJobs, waitFor } from "./atlas-agents.ts";
 import { exited, Stop, supervised } from "./child.ts";
@@ -352,8 +352,8 @@ export function restoreHidden(out: string): Dict[] {
 }
 
 // The agents' Atlas config: the suite's keys; a `config_inherit` key is copied from yours only from a place
-// that agrees with every `config` value: your exported variables, else your config file (a search index
-// belongs to one folder, so an exported brain path never takes the file's QMD with it). Returns the keys it wrote.
+// that agrees with every `config` value: your exported variables, else your config file (a tool's index
+// belongs to one folder, so an exported folder never takes the file's other keys with it). Returns the keys it wrote.
 export function runConfig(spec: Dict, workspace: string | null | undefined, dest: string, path?: string): Record<string, string> {
   const wanted = Object.entries((spec.config ?? {}) as Dict).map(([key, value]) => [key, fill(String(value), workspace ?? null)] as [string, string]);
   const norm = (v: string | undefined) => (v && /^[/~]/.test(v) ? realpathLoose(expandUser(v)) : v);
@@ -961,8 +961,14 @@ function planRun(run: Dict, out: string | null): void {
 const FIXED: [string, string][] = [
   ["harness", "the harness version"], ["plugin", "the plugin"], ["suite", "the suite"], ["machine", "the machine"], ["workspace", "the workspace"],
   ["cases_sha256", "the cases file"], ["case_ids", "the selected cases"], ["split", "the split"], ["reps", "the repeats"],
-  ["hide", "the hidden paths"], ["also_disable", "the plugins switched off"], ["dependencies", "the dependencies"],
+  ["hide", "the hidden paths"], ["also_disable", "the plugins switched off"], ["dependencies", "the dependencies"], ["programs", "the paths of the suite's tools"],
 ];
+
+// Where the agents find each program of the suite's tools: the path its config key holds in the
+// agents' config, for the scorer to know the program by its path, whatever it is named.
+function programPaths(spec: Dict, written: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(toolkit(spec.tools ?? {}).programs).flatMap(([name, key]) => (key && written[key] ? [[name, expandUser(written[key])]] : [])));
+}
 
 // A results folder holds one experiment: a later start may add an agent, and change nothing else.
 function sameSetup(old: Dict, fixed: Dict, recorded: Dict, described: Dict): void {
@@ -1025,6 +1031,7 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
     harness: HARNESS, plugin: run.plugin, suite: run.spec.suite, machine: run.machine, workspace: run.workspace ?? null, cases_sha256: run.spec.sha256,
     case_ids: run.cases.map((c: Dict) => c.id), split: run.split ?? null, reps: run.reps, hide: run.hide, also_disable: run.alsoDisable,
     dependencies: run.deps.size ? Object.fromEntries([...run.deps].map(([dep, d]: [string, Dict]) => [dep, { commit: d.commit, tree_sha256: d.tree_sha256 }])) : null,
+    programs: programPaths(run.spec, runConfig(run.spec, run.workspace, join(work, "atlas.env"))),
   };
   let checkout: string | null = run.checkout ?? null;
   if (Object.keys(old).length) {
@@ -1058,8 +1065,6 @@ async function execute(run: Dict, work: string, stop: Stop): Promise<number> {
     user_skill_copies: [...before, ...copies.filter((c) => !before.some((b) => same(b, c)))], versions_changed: null, cases_sha256_end: null, ...fixed,
   });
 
-  // The scorer knows the run's QMD command by its path, whatever it is named.
-  update(run.out, { qmd: runConfig(run.spec, run.workspace, join(work, "atlas.env")).ATLAS_QMD_CMD ?? null });
   // One Grok config for every version, from the text the copy scan read; the names the copies' manifests give are off too.
   const folders = [...versions.values(), ...run.deps.values()].map((v: Dict) => v.folder);
   const grokText = run.agents.includes("grok") ? grokConfig(run.grokText, grokNames(run.plugin, run.off, [...run.deps.keys()], folders)) : "";

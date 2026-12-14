@@ -7,12 +7,12 @@ This repo is a Claude Code plugin marketplace with seven plugins. It holds metho
 | Path | What |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The catalog: seven entries, each `./plugins/<name>` |
-| `plugins/atlas-core` | `second-brain`, `driver`, `strategy`; agents `researcher`, `critic`, `digest`; the QMD refresh hook |
+| `plugins/atlas-core` | `second-brain`, `driver`, `strategy`; agents `researcher`, `critic`, `digest`; the QMD refresh hook; `.compound/` holds its eval suites, its analytics views (brain lookups) and their tools; tests: `bun test` in `.compound/tools` |
 | `plugins/atlas-writing` | `humanizer`, `translator` |
 | `plugins/atlas-marketing` | `brand`, `editorial`, `content`, `content-review`; agent `content_reviewer`. Depends on `atlas-writing` |
 | `plugins/atlas-media` | `images`, `diagrams`, `video` |
 | `plugins/atlas-customers` | `calls`, `customer-success`, `sales` |
-| `plugins/atlas-compound` | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review`; the session and tool-call log hook (`scripts/log/`); `commands/` holds five commands that each run one flow of a skill. Runs eval trials and judge votes as atlas-agents jobs. Works on any plugin, runs on Bun, and shares `skills/setup/tools/config.ts` and `redact.ts` |
+| `plugins/atlas-compound` | `setup`, `feedback`, `improve`, `status`, `evals`, `analytics`, `memory-review`; the session and tool-call log hook (`scripts/log/`); `commands/` holds five commands that each run one flow of a skill. Runs eval trials and judge votes as atlas-agents jobs. Works on any plugin and knows none: a plugin's own tools, views and evals live in its `.compound/` folder. Runs on Bun, and shares `skills/setup/tools/config.ts` and `redact.ts` |
 | `plugins/atlas-agents` | `agents`: reviews and tasks on Codex, Claude Code, Grok and agy. Its runtime also runs eval trials and judge votes for atlas-compound. The entry point is `skills/agents/tools/agents.mjs`, and `commands/` holds one slash command per CLI command; tests: `bun test` in that folder |
 | `scripts/` | Repo checks. Nothing here ships in a plugin |
 
@@ -51,6 +51,7 @@ scripts/check-style.sh
 plugins/atlas-writing/skills/humanizer/tools/lint.sh --self-check
 plugins/atlas-writing/skills/translator/tools/check.sh --self-check
 (cd plugins/atlas-compound && bun test)
+(cd plugins/atlas-core/.compound/tools && bun test)
 (cd plugins/atlas-agents/skills/agents/tools && bun test)
 ```
 

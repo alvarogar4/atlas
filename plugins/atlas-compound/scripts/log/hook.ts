@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { home, makeBrain, statOf } from "./lookup";
+import { home, statOf } from "./shell";
 import { build, encode, isObject, stem } from "./record";
 import { flock, LOCK_EX, LOCK_NB } from "../../skills/setup/tools/lock";
 
@@ -55,12 +55,6 @@ export function machine(config: string): string {
   return tag;
 }
 
-function brainOf(config: string) {
-  const folder = readKey(config, "ATLAS_BRAIN_PATH");
-  if (!folder || !statOf(folder)?.isDirectory()) return undefined;
-  return makeBrain(folder, readKey(config, "ATLAS_QMD_CMD") ?? "", readKey(config, "ATLAS_OBSIDIAN_CMD") ?? "");
-}
-
 // <data folder>/logs/<machine>/<YYYY-MM>/<session>.jsonl, its folders made private. The data folder
 // is ATLAS_COMPOUND_DATA, else the state folder.
 function logFile(config: string, tag: string, record: Record<string, unknown>): string {
@@ -94,7 +88,7 @@ async function main(path: string | undefined): Promise<void> {
   const tag = machine(config);
   const event: unknown = JSON.parse(await Bun.stdin.text());
   if (!isObject(event)) return;
-  const record = build(event, tag, () => brainOf(config));
+  const record = build(event, tag);
   const line = record && encode(record);
   if (record && line) append(logFile(config, tag, record), line, deadline);
 }
