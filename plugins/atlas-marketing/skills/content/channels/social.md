@@ -6,15 +6,10 @@ Copywriting frameworks: PAS (problem, agitation, solution), AIDA (attention, int
 
 ## Quality checklist
 
-- [ ] Clear, benefit-focused headline/hook
-- [ ] One main message/CTA
-- [ ] Appropriate length for platform
-- [ ] Proofread for errors
-- [ ] Mobile-friendly
-- [ ] On brand voice and tone
-- [ ] Links work
-- [ ] No placeholder text
-- [ ] Formatting renders correctly
+- [ ] A clear, benefit-focused hook
+- [ ] One main message and one CTA
+- [ ] A length that fits the platform
+- [ ] No placeholder text; links work; formatting renders
 
 ## Image requirements
 

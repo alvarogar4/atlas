@@ -14,7 +14,7 @@ Defines how the project looks, with the user, and saves it to `{PROJECT_PATH}/ma
    8. For schema diagrams, the visual patterns? (for example rounded cards, sharp edges, glassmorphism)
    9. For schema diagrams, what should they convey? (for example technical precision, approachable simplicity, data flow)
    10. Any design references or inspirations?
-3. **Save.** Derive the rest of the palette from the two brand colors: an accent (a high-contrast variant for interactive states), a surface (white or near-white), a muted color (a desaturated primary), a border (a light gray from the surface), and error, warning, info and success colors that match the palette. Fill the template and reply:
+3. **Save.** Derive the rest of the palette from the two brand colors (an accent for interactive states, a near-white surface, a desaturated muted color, a light gray border, and matching error, warning, info and success colors), fill the template and reply:
 
 ```
 Visual identity defined: {PROJECT_PATH}/marketing/visual-identity.md

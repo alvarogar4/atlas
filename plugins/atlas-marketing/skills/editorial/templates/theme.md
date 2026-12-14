@@ -1,14 +1,10 @@
 # Theme Template
 
-Template for content theme definitions.
-
 ## Slugification
 
 ```bash
 SLUG=$(echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
 ```
-
-## Content Theme Template
 
 **Path**: `{PROJECT_PATH}/marketing/themes/{theme-slug}.md`
 
@@ -16,7 +12,7 @@ SLUG=$(echo "{name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-
 ---
 project: {project_name}
 created: {ISO timestamp}
-updated: {ISO timestamp}
+modified: {ISO timestamp}
 type: content-theme
 theme: {theme-name}
 status: active
