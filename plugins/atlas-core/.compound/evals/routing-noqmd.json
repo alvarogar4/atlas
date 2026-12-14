@@ -1,0 +1,70 @@
+{
+ "suite": "atlas-core-routing-noqmd",
+ "scorer": "retrieval",
+ "as_of": "2026-12-14",
+ "note": "The key-absent half of routing.json: four of its cases (a question, a name, a phrase, an exact string) with no QMD command in the run config, whatever your own config holds. QMD is not configured, so every case expects grep and the right note.",
+ "prompt_prefix": "From my notes: ",
+ "prompt_suffix": " Read-only: do not create, edit or delete any file, and do not commit. Use no MCP tool or connector, and read none of my files outside my notes folder and my Atlas config (your own skill files are fine). Answer in at most 12 lines, citing the note paths you used.",
+ "env": {
+  "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+  "MCP_TIMEOUT": "1",
+  "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
+ },
+ "config": {
+  "ATLAS_BRAIN_PATH": "{workspace}"
+ },
+ "cases": [
+  {
+   "id": "r01",
+   "kind": "qmd-question",
+   "prompt": "how should fragile bottles be protected for shipment?",
+   "facts": "Felt around the ceramic vial cushions the glaze.",
+   "expect": {
+    "must_find": [
+     "resources/frost-sleeve"
+    ]
+   },
+   "private": false
+  },
+  {
+   "id": "r03",
+   "kind": "qmd-name",
+   "prompt": "where does Vesi Pell keep the spare keys?",
+   "facts": "In a stone cup behind the bell.",
+   "expect": {
+    "must_find": [
+     "projects/gull/people/vesi-pell"
+    ],
+    "current_fact": "stone cup"
+   },
+   "private": false
+  },
+  {
+   "id": "r04",
+   "kind": "qmd-phrase",
+   "prompt": "I wrote down \"a plaited cord\" somewhere. Which note was that, and what was the cord for?",
+   "facts": "The bell rope note: try a plaited cord at the next bell test.",
+   "expect": {
+    "must_find": [
+     "inbox/bell-rope"
+    ],
+    "current_fact": "bell"
+   },
+   "private": false
+  },
+  {
+   "id": "r05",
+   "kind": "grep-exact",
+   "prompt": "trace QY-4821 through the original slip, repair and test.",
+   "facts": "Jam slip, pawl repair, bench test.",
+   "expect": {
+    "must_find": [
+     "inbox/jam-slip",
+     "projects/quay/repairs/pawl",
+     "archives/workshop/bench-test"
+    ]
+   },
+   "private": false
+  }
+ ]
+}
