@@ -172,6 +172,13 @@ const NATIVE: Record<string, string> = {
   grep: "grep", glob: "grep", grep_search: "grep", hashline_grep: "grep", find_by_name: "grep", list_dir: "list",
   ...Object.fromEntries(READ_TOOLS.map((name) => [name, "read"])),
 };
+// A native search scoped to a skill's files reads the skill, it does not search the notes.
+const SKILL_SEARCH = /(?:^|\/)skills\/[^"\s]*$|(?:^|\/)SKILL\.md$/;
+const searchPath = (call: Call): string => {
+  const args = event(call.input);
+  const path = args ? ["path", "Path", "SearchPath", "SearchDirectory"].map((key) => args[key]).find((p) => typeof p === "string") : undefined;
+  return typeof path === "string" ? path : "";
+};
 // Executables at command boundaries, so a search term like "cat" stays a search.
 const BOUNDARY = String.raw`(?:^|[;&|(]\s*|\n\s*)(?:(?:command|env)\s+)?(?:/[\w./-]*/)?`;
 const OBSIDIAN = /\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?\s+(?:search|backlinks|links|tags?|read|files)\b/i;
@@ -187,7 +194,7 @@ const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
 export function classify(call: Call): string {
   const tool = call.tool.toLowerCase();
   if (tool === "skill" || readPaths(call).some((path) => SKILL_FILE.test(path))) return "skill";
-  if (Object.hasOwn(NATIVE, tool)) return NATIVE[tool];
+  if (Object.hasOwn(NATIVE, tool)) return NATIVE[tool] === "grep" && SKILL_SEARCH.test(searchPath(call)) ? "skill" : NATIVE[tool];
   if (!SHELL.includes(tool)) return "other";
   const cmd = unwrap(call.input).trim();
   if (OBSIDIAN.test(cmd)) return "obsidian";

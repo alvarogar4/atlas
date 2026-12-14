@@ -233,6 +233,9 @@ describe("what a call was", () => {
       expect([tool, classify(call(tool, "{}"))]).toEqual([tool, kind]);
     }
     expect(classify(call("run_command", "rg -n quay /notes"))).toBe("grep");
+    expect(classify(call("grep", '{"pattern":"QMD","path":"/h/.grok/skills/notes/reference/qmd.md"}'))).toBe("skill"); // the skill's own files, not the notes
+    expect(classify(call("Grep", '{"pattern":"query","path":"/h/.claude/skills/notes"}'))).toBe("skill");
+    expect(classify(call("Grep", '{"pattern":"felt","path":"/notes/resources"}'))).toBe("grep");
     expect(unwrap('/bin/bash -lc "cat a.md"')).toBe("cat a.md");
     for (const shell of ["/bin/zsh", "/bin/bash", "sh"]) {
       expect(unwrap(`${shell} -c 'cat a.md'`)).toBe("cat a.md");
