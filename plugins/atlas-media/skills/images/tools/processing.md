@@ -2,15 +2,13 @@
 
 `{SKILL_DIR}` in this file is the `images` skill's folder, the parent of this `tools/` folder.
 
-Four tools crop, cut out, enhance and compress images. Each takes one image or a folder, writes next to the input unless you name the output (single file only), and prints all its options when run with no arguments. Run them from the assets folder, after a `bun install` there the first time:
+Four tools crop, cut out, enhance and compress images. Each takes one image or a folder, writes next to the input unless you name the output (single file only), and prints its options when run with no arguments. Run them from the assets folder, after a `bun install` there the first time:
 
 ```bash
 cd {SKILL_DIR}/tools/processing-assets
 ```
 
-The examples use short names. In a real run, every input and output path is absolute and in double quotes, resolved against the folder the session started in before the `cd`: after it, a relative path points inside the skill.
-
-## The tools
+The examples use short names. In a real run every path is absolute and in double quotes, resolved against the folder the session started in: after the `cd`, a relative path points inside the skill.
 
 ```bash
 bun crop photo.png -r 16:9              # centered, as large as fits → photo-16x9.png
@@ -26,12 +24,12 @@ bun optimize photo.png --keep-format    # same format → photo-optimized.png
 ```
 
 - **remove-bg** downloads a model of about 30MB on its first run. Its second argument is the output file.
-- **polish:** brightness, contrast and saturation are multipliers where 1.0 changes nothing; start at 1.05 to 1.15 and stay at or under 2.0. `--auto` is safe for most photos.
-- **optimize** keeps the source extension as written in the name (`hero.webp` → `hero-webp-optimized.webp`, `hero.PNG` → `hero-PNG-optimized.webp`). A folder run skips every name that contains `-optimized` in any case, and a rerun overwrites its own earlier outputs, so a source named like an output gets skipped or overwritten: rename it. A `hero.webp` with no `-optimized`, as older versions wrote, is an input and gets optimized again: delete it first if it was an export.
+- **polish:** brightness, contrast and saturation are multipliers where 1.0 changes nothing; start at 1.05 to 1.15 and stay at or under 2.0. `--auto` suits most photos.
+- **optimize** keeps the source extension in the name (`hero.webp` → `hero-webp-optimized.webp`, `hero.PNG` → `hero-PNG-optimized.webp`). A folder run skips every name containing `-optimized` in any case, and a rerun overwrites its earlier outputs: rename a source named like an output. A `hero.webp` without `-optimized`, as older versions wrote, is an input and gets optimized again: delete it first if it was an export.
 
 ## Order
 
-Remove the background → crop → polish → optimize, each step on the file the one before wrote. An image for the web ends with optimize. `Read` the final image before you hand it over.
+Remove the background → crop → polish → optimize, each on the file the step before wrote; an image for the web ends with optimize. `Read` the final image before you hand it over.
 
 ```bash
 bun remove-bg portrait.jpg                    # portrait_nobg.png

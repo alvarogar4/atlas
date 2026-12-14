@@ -13,7 +13,7 @@
  * Example: --vertical 5 --top 5 = 10% from top + 5% from bottom
  *
  * Usage:
- *   bun image:crop <input|directory> [options]
+ *   bun crop <input|directory> [options]
  *
  * Options:
  *   --ratio, -r      Aspect ratio to crop to (e.g., 16:9, 4:3, 1:1)
@@ -26,16 +26,16 @@
  *   --output, -o     Output path (single file only)
  *
  * Examples:
- *   bun image:crop hero.png --ratio 16:9           # Center crop to 16:9
- *   bun image:crop hero.png -r 1:1                 # Center crop to square
- *   bun image:crop photo.png --vertical 10        # Remove 10% top + 10% bottom
- *   bun image:crop photo.png --horizontal 5       # Remove 5% left + 5% right
- *   bun image:crop photo.png --top 15             # Remove 15% from top only
- *   bun image:crop photo.png --bottom 10          # Remove 10% from bottom only
- *   bun image:crop photo.png --left 5 --right 10  # Remove 5% left + 10% right
- *   bun image:crop photo.png -v 10 -h 5           # Combine vertical + horizontal
- *   bun image:crop ./images --ratio 4:3           # Batch process directory
- *   bun image:crop hero.png -r 16:9 -o out.png    # Custom output path
+ *   bun crop hero.png --ratio 16:9           # Center crop to 16:9
+ *   bun crop hero.png -r 1:1                 # Center crop to square
+ *   bun crop photo.png --vertical 10        # Remove 10% top + 10% bottom
+ *   bun crop photo.png --horizontal 5       # Remove 5% left + 5% right
+ *   bun crop photo.png --top 15             # Remove 15% from top only
+ *   bun crop photo.png --bottom 10          # Remove 10% from bottom only
+ *   bun crop photo.png --left 5 --right 10  # Remove 5% left + 10% right
+ *   bun crop photo.png -v 10 -h 5           # Combine vertical + horizontal
+ *   bun crop ./images --ratio 4:3           # Batch process directory
+ *   bun crop hero.png -r 16:9 -o out.png    # Custom output path
  */
 
 import sharp from "sharp";
@@ -406,7 +406,7 @@ function printHelp(): void {
 Image Cropping Utility - Multiple crop modes
 
 Usage:
-  bun image:crop <input|directory> [options]
+  bun crop <input|directory> [options]
 
 Options:
   --ratio, -r      Aspect ratio to crop to (e.g., 16:9, 4:3, 1:1)
@@ -424,16 +424,16 @@ Example: --vertical 10 removes 10% top + 10% bottom = 20% total
          Options can be combined: --vertical 5 --top 5 = 10% top + 5% bottom
 
 Examples:
-  bun image:crop hero.png --ratio 16:9           # Center crop to 16:9
-  bun image:crop hero.png -r 1:1                 # Center crop to square
-  bun image:crop photo.png --vertical 10         # Remove 10% top + 10% bottom
-  bun image:crop photo.png --horizontal 5        # Remove 5% left + 5% right
-  bun image:crop photo.png --top 15              # Remove 15% from top only
-  bun image:crop photo.png --bottom 10           # Remove 10% from bottom only
-  bun image:crop photo.png --left 5 --right 10   # Remove 5% left + 10% right
-  bun image:crop photo.png -v 10 -h 5            # Combine vertical + horizontal
-  bun image:crop ./images --ratio 4:3            # Batch process directory
-  bun image:crop hero.png -r 16:9 -o out.png     # Custom output path
+  bun crop hero.png --ratio 16:9           # Center crop to 16:9
+  bun crop hero.png -r 1:1                 # Center crop to square
+  bun crop photo.png --vertical 10         # Remove 10% top + 10% bottom
+  bun crop photo.png --horizontal 5        # Remove 5% left + 5% right
+  bun crop photo.png --top 15              # Remove 15% from top only
+  bun crop photo.png --bottom 10           # Remove 10% from bottom only
+  bun crop photo.png --left 5 --right 10   # Remove 5% left + 10% right
+  bun crop photo.png -v 10 -h 5            # Combine vertical + horizontal
+  bun crop ./images --ratio 4:3            # Batch process directory
+  bun crop hero.png -r 16:9 -o out.png     # Custom output path
 `);
 }
 
