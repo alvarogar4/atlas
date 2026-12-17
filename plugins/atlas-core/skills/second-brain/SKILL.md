@@ -67,7 +67,7 @@ What you know about the note picks one tool, by the first row that fits. Run it 
 | You know... | Use |
 | --- | --- |
 | Its file or folder, named in the request | The harness's own Grep, Glob and Read there, else `grep` and `ls` |
-| Exact text it must contain (an identifier, a code, an error message), even for a question, but not a code that only labels your task; or it was just saved, or is not Markdown | The same, across the brain (`grep -F`): an index splits identifiers and can be out of date |
+| Exact text it must contain, even for a question about it (an identifier, a version, a code, an error message); not a code that only labels your task; or it was just saved or isn't Markdown | The same, across the brain (`grep -F`): an index splits identifiers and can be out of date |
 | A note it links to, its tags or properties; or orphans, unresolved links | Obsidian CLI: grepping for a name also returns mentions that aren't links |
 | A phrase or a name in it, as you remember it | QMD `search` with the phrase in quotes |
 | What it is about: a question, a topic, "the note about X" | QMD `query`: it ranks, and finds notes that use other words or another language |
