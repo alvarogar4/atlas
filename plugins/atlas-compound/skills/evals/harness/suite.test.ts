@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSyn
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Call, type Data, writeJson } from "./agents.ts";
+import { type Call, type Data, toolkit, writeJson } from "./agents.ts";
 import * as content from "./scorers/content.ts";
 import { get, rank } from "./scorers/index.ts";
 import * as retrieval from "./scorers/retrieval.ts";
@@ -52,7 +52,7 @@ describe("the cases file", () => {
       [{ scorer: S, cases: [{ id: "a/b", prompt: "q" }] }, "unique case IDs"], [{ scorer: S, cases: [{ id: "a", prompt: "q", expect: { must_find: ["a.md"] } }, { id: "a", prompt: "q", expect: { must_find: ["a.md"] } }] }, "unique case IDs"],
       [{ scorer: S, cases: [{ id: "a" }] }, "no prompt"], [{ scorer: S, cases: [{ id: "a", prompt: "q", files: { "../x": "" } }] }, "working folder"],
       [{ scorer: S, cases: [{ id: "a", prompt: "q", files: { ".agents/x": "" } }] }, "working folder"],
-      [{ scorer: S, env: { ATLAS_BRAIN_PATH: "/x" }, cases: [] }, "`env` maps"], [{ scorer: S, env: { GIT_DIR: "/x" }, cases: [] }, "`env` maps"],
+      [{ scorer: S, env: { ATLAS_PIER_FOLDER: "/x" }, cases: [] }, "`env` maps"], [{ scorer: S, env: { GIT_DIR: "/x" }, cases: [] }, "`env` maps"],
       [{ scorer: "content", cases: [{ id: "a", prompt: "q", expect: { answer_matches: [] } }] }, "nothing to check"],
       [{ scorer: "content", cases: [{ id: "a", prompt: "q" }] }, "name at least one grader"],
       [{ scorer: "content", cases: [{ id: "a", prompt: "q", private: "no", expect: { answer_matches: ["x"] } }] }, "`private` is true or false"],
@@ -114,6 +114,11 @@ describe("the content scorer", () => {
       ["tools_not_used", ["Write"], rec("", [grep]), rec("", [grep, write])],
       ["tools_not_used", ["skill"], rec("", [grep]), rec("", [read])],
       ["max_calls", 1, rec("", [skill, grep]), rec("", [grep, write])],
+      // Every program of a shell call: the call's one class is read, its `ls` is used all the same.
+      ["tools_used", ["list"], rec("", [call("Bash", "cat a.md; ls")]), rec("", [call("Bash", "cat a.md")])],
+      ["tools_not_used", ["list"], rec("", [call("Bash", "cat a.md")]), rec("", [call("Bash", "cat a.md; ls")])],
+      ["tools_not_used", ["GREP"], rec("", [call("Bash", "cat a.md")]), rec("", [call("Bash", "rg felt .")])], // case aside
+      ["max_calls", 0, rec("", [read]), rec("", [call("command_execution", "cat /t/.agents/skills/berth-log/SKILL.md; rg heron .")])], // a skill read and a search is a call
     ] as const) {
       expect([name, verdict({ [name]: value }, good).passed]).toEqual([name, true]);
       const result = verdict({ [name]: value }, bad);
@@ -157,7 +162,7 @@ describe("the retrieval scorer", () => {
     expect([m.found, m.surfaced, m.superseded_only, m.passed]).toEqual([0, 0, true, false]);
     expect([["notes/policy", "notes/policy-old"], ["notes/policy", "notes/policy/a"], ["notes/policy", "notes/policy.v2"], ["policy", "old-policy"],
       ["notes/policy", "archive/notes/policy"]].map(([path, text]) => retrieval.matches(path, text))).toEqual([false, false, false, false, false]);
-    expect(["see notes/policy.", "notes/policy:3:", "qmd://n/notes/policy", "[p](notes/policy)", "cat ./notes/policy"].map((text) => retrieval.matches("notes/policy", text)))
+    expect(["see notes/policy.", "notes/policy:3:", "pier-find://n/notes/policy", "[p](notes/policy)", "cat ./notes/policy"].map((text) => retrieval.matches("notes/policy", text)))
       .toEqual([true, true, true, true, true]);
     expect([retrieval.matches("areas/log/", "areas/log/a"), retrieval.matches("areas/log/", "areas/log/")]).toEqual([true, false]);
   });
@@ -168,33 +173,80 @@ describe("the retrieval scorer", () => {
     expect([via("notes/policy.md"), via("archive/notes/policy.md")].map((m) => [m.surfaced, m.opened_calls])).toEqual([[1, 1], [0, null]]);
   });
 
+  test("the notes a shell call opens are the files its programs print, as the shell expands them", () => {
+    const line = "cat ~/.config/rules.md; for f in notes/{policy,old}.md; do cat \"$f\"; done; rg -l refund *.md notes/x.md; cd notes && cat a.md";
+    expect(retrieval.openedNotes(call("Bash", line), WORKSPACE)).toEqual(["notes/policy.md", "notes/old.md", "notes/a.md"]); // never a pattern or another folder
+    const opened = (text: string) => retrieval.openedNotes(call("Bash", text), WORKSPACE);
+    expect(opened("cd notes && cd archive && cat policy.md")).toEqual(["notes/archive/policy.md"]); // each cd from where the last one led
+    expect(opened("for x in; do \"$x\" --version; cd \"$x\"; done; cat notes/policy.md")).toEqual(["notes/policy.md"]); // a loop over nothing runs nothing
+  });
+
+  // A suite's own tools, invented: an indexed search the run finds at /opt/q/pier-find.
+  const DECLARED = { programs: { "pier-find": "ATLAS_PIER_FIND_CMD" }, search: { find_query: ["pier-find query"], find_search: ["pier-find search"] },
+    read: { find_get: ["pier-find get"] }, other: { find_check: ["pier-find status", "pier-find collection show"] } };
+  const KIT = toolkit(DECLARED, { "pier-find": "/opt/q/pier-find" });
+
   test("a case that names the tools fails a trial that found the note with another one", () => {
     const answer = "Per notes/policy.md, a week.";
-    const check = call("Bash", "/opt/q/qmd collection show pier | grep -i path");
-    const [qmd, grep] = [call("Bash", "/opt/q/qmd query 'refund wait'"), call("Bash", "grep -rl refund .")];
-    const route = { must_find: ["notes/policy"], first_search: ["qmd_query", "qmd_search"] };
-    const routed = (calls: Call[], expect: Data) => { const m = scored(rec(answer, calls), expect); return [m.routed, m.passed, retrieval.flags(m)]; };
-    expect(routed([check, qmd, read("notes/policy.md")], route)).toEqual([true, true, []]);
+    const check = call("Bash", "/opt/q/pier-find collection show pier | grep -i path");
+    const [find, grep] = [call("Bash", "/opt/q/pier-find query 'refund wait'"), call("Bash", "grep -rl refund .")];
+    const route = { must_find: ["notes/policy"], first_search: ["find_query", "find_search"] };
+    const routed = (calls: Call[], expect: Data) => {
+      const m = retrieval.score(rec(answer, calls), { secs: 1 }, { id: "x", expect }, { workspace: WORKSPACE, tools: KIT });
+      return [m.routed, m.passed, retrieval.flags(m)];
+    };
+    expect(routed([check, find, read("notes/policy.md")], route)).toEqual([true, true, []]);
     expect(routed([check, grep, read("notes/policy.md")], route)).toEqual([false, false, ["wrong tool"]]); // a check is no search
-    expect(routed([grep, read("notes/policy.md")], { must_find: ["notes/policy"], tools_not_used: ["qmd_check", "qmd_query"] })).toEqual([true, true, []]);
-    expect(routed([check, grep, read("notes/policy.md")], { must_find: ["notes/policy"], tools_not_used: ["qmd_check"] })).toEqual([false, false, ["wrong tool"]]);
+    expect(routed([grep, read("notes/policy.md")], { must_find: ["notes/policy"], tools_not_used: ["find_check", "find_query"] })).toEqual([true, true, []]);
+    expect(routed([check, grep, read("notes/policy.md")], { must_find: ["notes/policy"], tools_not_used: ["find_check"] })).toEqual([false, false, ["wrong tool"]]);
     expect(routed([grep, read("notes/policy.md")], { must_find: ["notes/policy"] })).toEqual([null, true, []]);
-    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], first_search: "read" } })).toThrow("takes qmd_query");
-    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], tools_not_used: [] } })).toThrow("names no tool");
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], first_search: "read" } }, KIT)).toThrow("takes grep, find_query, find_search");
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], first_search: "find_query" } })).toThrow("takes grep, not find_query"); // a suite with no tools
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], tools_not_used: [] } }, KIT)).toThrow("names no tool");
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], tools_not_used: ["find_typo"] } }, KIT)).toThrow("not find_typo"); // a class no suite declares would never fail
+  });
+
+  test("the route counts every program of a shell call, and the suite's program by its path", () => {
+    const answer = "Per notes/policy.md, a week.";
+    const skill = "/w/.agents/skills/notes/workflows/search.md";
+    const noFind = { must_find: ["notes/policy"], first_search: ["grep"], tools_not_used: ["find_check", "find_query", "find_search", "find_get"] };
+    const findFirst = { must_find: ["notes/policy"], first_search: ["find_query", "find_search"] };
+    const routed = (calls: Call[], expect: Data, path = "/opt/q/pier-find") =>
+      retrieval.score(rec(answer, calls), { secs: 1 }, { id: "x", expect }, { workspace: WORKSPACE, tools: toolkit(DECLARED, { "pier-find": path }) }).routed;
+    expect(routed([call("Bash", `cat ${skill}; cd ${WORKSPACE} && find . -type f -exec grep -nHF refund {} +`), read("notes/policy.md")], noFind)).toBe(true);
+    expect(routed([call("Bash", `cat ${skill}; /opt/q/pier-find query 'refund wait'`), read("notes/policy.md")], noFind)).toBe(false);
+    expect(routed([call("Bash", "rg -l refund .; /opt/q/pier-find query 'refund wait'"), read("notes/policy.md")], findFirst)).toBe(false);
+    expect(routed([call("Bash", "/opt/pier/lookup query 'refund wait'"), read("notes/policy.md")], findFirst)).toBe(false);
+    expect(routed([call("Bash", "/opt/pier/lookup query 'refund wait'"), read("notes/policy.md")], findFirst, "/opt/pier/lookup")).toBe(true);
+  });
+
+  test("a read through the suite's program opens the note it names by path or by its own address", () => {
+    const get = (word: string) => call("Bash", `/opt/q/pier-find get ${word}`, { output: "Refunds take a week." });
+    const opened = (c: Call) => retrieval.metrics(rec("Refunds take a week.", [c]), { secs: 1 }, { id: "x", expect: { must_find: ["notes/policy"] } }, WORKSPACE, KIT);
+    expect([get("pier-find://n/notes/policy.md"), get("notes/policy.md")].map((c) => opened(c).opened_calls)).toEqual([1, 1]);
+    expect(retrieval.openedNotes(get("pier-find://n/notes/policy.md"), WORKSPACE, KIT)).toEqual(["notes/policy.md"]);
+  });
+
+  test("a read after a search in the same call opens its note", () => {
+    const m = scored(rec("Per notes/policy.md, a week.", [call("Bash", `rg -l refund ${WORKSPACE}; cat ${WORKSPACE}/notes/policy.md ${WORKSPACE}/notes/old.md`)]),
+      { must_find: ["notes/policy"] });
+    expect([m.opened_calls, m.wasted_notes]).toEqual([1, ["notes/old.md"]]);
   });
 
   test("a case can ask which search must find the answer, whatever looked up another note first", () => {
     const answer = "notes/policy.md links to it.";
     const links = { output: "notes/policy.md:3: [[target]]" };
-    const [name, rank] = [call("Bash", "find . -iname '*target*'", { output: "./notes/target.md" }), call("Bash", "/opt/q/qmd query 'target'", links)];
-    const [cli, grep] = [call("Bash", 'obsidian vault="pier" backlinks file="target"', { output: "notes/policy.md" }), call("Bash", "grep -rn target .", links)];
-    const passed = (calls: Call[]) => scored(rec(answer, calls), { must_find: ["notes/policy"], found_by: ["obsidian"] }).passed;
+    const [name, rank] = [call("Bash", "find . -iname '*target*'", { output: "./notes/target.md" }), call("Bash", "/opt/q/pier-find query 'target'", links)];
+    const [cli, grep] = [call("Bash", 'pier-vault vault="pier" backlinks file="target"', { output: "notes/policy.md" }), call("Bash", "grep -rn target .", links)];
+    const tools = toolkit({ programs: { ...DECLARED.programs, "pier-vault": null }, search: { ...DECLARED.search, vault_links: ["pier-vault backlinks"] } }, {});
+    const passed = (calls: Call[]) => retrieval.score(rec(answer, calls), { secs: 1 },
+      { id: "x", expect: { must_find: ["notes/policy"], found_by: ["vault_links"] } }, { workspace: WORKSPACE, tools }).passed;
     const list = [call("Glob", '{"pattern":"**/*.md"}', links), call("Bash", "find . -name '*.md'", links)]; // names of files, no links
     const line = call("Bash", `${cli.input} || echo "Use grep"`, { output: "notes/policy.md" });
     expect([[cli], [line], [name, cli], [rank, cli], [...list, cli], [cli, grep]].map(passed)).toEqual([true, true, true, true, true, true]);
     const both = call("Bash", `${cli.input} || ${grep.input}`, links);
     expect([[grep], [grep, cli], [both], [call("Grep", '{"pattern":"target"}', links), cli], [call("Bash", "find . -name '*.md' | xargs grep target", links), cli], list, [rank], [name, read("notes/policy.md")], [call("Bash", cli.input, { output: "Use grep" }), grep]].map(passed)).toEqual(Array(9).fill(false));
-    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], found_by: ["read"] } })).toThrow("`found_by` takes qmd_query");
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], found_by: ["read"] } }, tools)).toThrow("`found_by` takes grep, find_query");
   });
 
   test("only a read that completed without an error opens a note", () => {

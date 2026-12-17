@@ -124,7 +124,7 @@ beforeAll(() => {
 describe("the config file", () => {
   test("reading: loose forms, the last line wins, repeated keys, quotes, ~/; an exported variable wins for a reader of the environment", () => {
     expect([cc.readKey("ATLAS_MACHINE"), cc.readKeys("ATLAS_COMPOUND_REPO")]).toEqual([undefined, []]);
-    writeFileSync(CFG, "# comment\nATLAS_BRAIN_PATH=/b\n  export ATLAS_MACHINE = 'box-a'\nATLAS_MACHINE=\"box-b\"\n"
+    writeFileSync(CFG, "# comment\nATLAS_PIER_FOLDER=/b\n  export ATLAS_MACHINE = 'box-a'\nATLAS_MACHINE=\"box-b\"\n"
       + "ATLAS_COMPOUND_REPO=~/one\nATLAS_COMPOUND_REPO=/two\nATLAS_COMPOUND_REPOSITORY=/no\nATLAS_COMPOUND_LOG=1\nATLAS_COMPOUND_LOG=\n");
     expect([cc.readKey("ATLAS_MACHINE"), cc.readKeys("ATLAS_MACHINE"), cc.readKeys("ATLAS_COMPOUND_REPO"), cc.readKey("ATLAS_COMPOUND_LOG")])
       .toEqual(["box-b", ["box-a", "box-b"], [join(HOME, "one"), "/two"], undefined]);

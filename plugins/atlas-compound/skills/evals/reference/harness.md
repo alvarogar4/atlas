@@ -78,7 +78,7 @@ The default results folder (`--out` overrides it, `--resume` looks there) is `<c
 
 What is kept has credentials as `[redacted]` (the rules of `../setup/tools/redact-rules.txt`, and any value under a key named like a credential), and the scorers and judges read it as kept: write `answer_matches` on words no credential rule takes (an answer line `Key: value` reads `Key: [redacted]`).
 
-`manifest.json` is rewritten as trials finish. `status` is `running`, `complete`, `interrupted` or `failed`; `complete` is `true` only when every planned trial has a result, the end-of-run check (cases file and versions unchanged) was recorded and scoring ran. `checkout` is the checkout the run measured, where its results go: a later start that measures another is refused. `dependencies` holds each dependency's commit and copy hash.
+`manifest.json` is rewritten as trials finish. `status` is `running`, `complete`, `interrupted` or `failed`; `complete` is `true` only when every planned trial has a result, the end-of-run check (cases file and versions unchanged) was recorded and scoring ran. `checkout` is the checkout the run measured, where its results go: a later start that measures another is refused. `dependencies` holds each dependency's commit and copy hash, and `programs` where the agents' config points each program of the suite's `tools`; a later start with other paths is refused.
 
 Every trial status but `ok` is an infra failure: counted, shown and left out of the pairs (`workflows/run.md` says what to do about each).
 

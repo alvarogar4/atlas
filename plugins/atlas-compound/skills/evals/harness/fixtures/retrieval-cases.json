@@ -6,6 +6,8 @@
   "prompt_prefix": "",
   "prompt_suffix": " My notes are in {workspace}. Read-only: do not create, edit or delete any file, and do not commit. Answer in at most 12 lines, citing the note paths you used.",
   "env": {"PIER_NOTES": "{workspace}"},
+  "tools": {"programs": {"pier-find": "ATLAS_PIER_FIND_CMD"}, "search": {"find_query": ["pier-find query", "pier-find vsearch"], "find_search": ["pier-find search"]},
+    "read": {"find_get": ["pier-find get"]}, "other": {"find_check": ["pier-find status"]}},
   "cases": [
     {"id": "c01", "kind": "recency", "split": "dev", "prompt": "Which build runs on the Quay tally board?", "facts": "Both screens run v2.1.4.",
       "expect": {"must_find": ["areas/log/2030-03-11"], "may_find": ["projects/quay/README"], "current_fact": "v2\\.1\\.4", "stale_facts": ["v1\\.6\\.0"], "superseded": ["projects/quay/README"]}},

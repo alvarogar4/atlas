@@ -164,59 +164,6 @@ GROUP BY ALL
 ORDER BY tokens DESC NULLS LAST, runs DESC, agent, subagent_type;
 ```
 
-## Brain lookups
-
-A lookup is a search or a read of the notes folder `ATLAS_BRAIN_PATH` names; without one, these return nothing. For a newer note a session missed, run `{NEWER}`.
-
-### How do agents find notes, per day and agent?
-
-```sql
-WITH l AS (
-  SELECT *, kind <> 'read' AS is_search,
-         lag(kind) OVER (PARTITION BY machine, agent, session ORDER BY ts, tool_use_id, n) AS previous,
-         min(ts) FILTER (WHERE kind = 'read') OVER (PARTITION BY machine, agent, session) AS first_read
-  FROM lookups
-), s AS (
-  SELECT machine, agent, session, CAST(min(ts) AS DATE) AS day,
-         count(*) FILTER (WHERE is_search) AS searches,
-         COALESCE(arg_min(kind, ts) FILTER (WHERE is_search), '(read only)') AS first_search,
-         CASE WHEN any_value(first_read) IS NOT NULL THEN count(*) FILTER (WHERE is_search AND ts <= first_read) END AS searches_to_read,
-         epoch(any_value(first_read) - min(ts)) AS seconds_to_read,
-         count(*) FILTER (WHERE is_search AND previous IS NOT NULL AND previous <> 'read') AS repeated
-  FROM l
-  GROUP BY machine, agent, session
-)
-SELECT day, agent, count(*) AS sessions, median(searches) AS searches_per_session,
-       mode(first_search) AS usual_first_search, median(searches_to_read) AS searches_to_first_read,
-       round(median(seconds_to_read), 1) AS seconds_to_first_read,
-       round(100.0 * sum(repeated) / nullif(sum(searches), 0)) AS re_search_pct,
-       count(*) FILTER (WHERE seconds_to_read IS NULL) AS sessions_with_no_read
-FROM s
-GROUP BY day, agent
-ORDER BY day DESC, agent;
-```
-
-### Which searches found nothing?
-
-```sql
-SELECT kind, tool, query, count(*) AS times, max(ts) AS last_seen
-FROM lookups
-WHERE kind <> 'read' AND (hits = 0 OR "exit" = 1)
-GROUP BY ALL
-ORDER BY times DESC, last_seen DESC
-LIMIT 20;
-```
-
-### Which notes are read most?
-
-```sql
-SELECT note, count(*) AS reads, count(DISTINCT (machine, agent, session)) AS sessions, max(ts) AS last_read
-FROM (SELECT unnest(paths) AS note, machine, agent, session, ts FROM lookups WHERE kind = 'read')
-GROUP BY ALL
-ORDER BY reads DESC, note
-LIMIT 20;
-```
-
 ## Eval runs
 
 A run is its machine and its run id together. For one still going, stopped or not read whole, use `eval_trials_all` and `eval_pairs_all`.

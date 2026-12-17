@@ -72,7 +72,7 @@ function env(extra: Record<string, string> = {}): Record<string, string> {
     GIT_WORK_TREE: decoy,
     // None of these may reach an agent.
     ATLAS_COMPOUND_LOG: "1",
-    ATLAS_BRAIN_PATH: "/private/brain",
+    ATLAS_PIER_FOLDER: "/private/pier",
     GROK_EXTERNAL_OTEL: "1",
     OTEL_LOGS_EXPORTER: "otlp",
     CLAUDE_CODE_ENABLE_TELEMETRY: "1",
@@ -188,39 +188,46 @@ describe("homes and configs", () => {
       .toEqual([{ inherit: "core", set: { GH_TOKEN: "", ATLAS_CONFIG: "/run/atlas.env" } }, false, mine]);
   });
 
+  test("the manifest keeps where the agents' config points each program of the suite's tools, and only a path", () => {
+    const spec = { tools: { programs: { "pier-find": "ATLAS_PIER_FIND_CMD", "pier-vault": "ATLAS_PIER_VAULT_CMD", "pier-key": "ATLAS_PIER_TOKEN", "pier-x": null } } };
+    expect(run.programPaths(spec, { ATLAS_PIER_FIND_CMD: "~/bin/pf", ATLAS_PIER_VAULT_CMD: "pier-vault", ATLAS_PIER_TOKEN: "sk-123" }))
+      .toEqual({ "pier-find": join(process.env.HOME ?? "", "bin/pf") }); // a bare name or a token never reaches the manifest
+    expect(run.programPaths(spec, { ATLAS_PIER_FIND_CMD: "/bin/pf --key=sk-123" })).toEqual({}); // nor a path with arguments
+  });
+
   test("the agents' config: what the suite asks for; search tools only on the user's own workspace", () => {
-    const spec = { config: { ATLAS_BRAIN_PATH: "{workspace}" }, config_inherit: ["ATLAS_QMD_CMD", "ATLAS_OBSIDIAN_CMD", "ATLAS_QMD_REFRESH"] };
+    const spec = { config: { ATLAS_PIER_FOLDER: "{workspace}" }, config_inherit: ["ATLAS_PIER_FIND_CMD", "ATLAS_PIER_VAULT_CMD", "ATLAS_PIER_REFRESH"] };
     const [live, dest] = [join(tmp, "live.env"), join(tmp, "run.env")];
-    writeFileSync(live, `ATLAS_BRAIN_PATH="${tmp}"\nATLAS_QMD_CMD=/bin/pier-qmd\nATLAS_OBSIDIAN_CMD=obsidian\nATLAS_QMD_REFRESH=1\nATLAS_COMPOUND_LOG=1\n`);
+    writeFileSync(live, `ATLAS_PIER_FOLDER="${tmp}"\nATLAS_PIER_FIND_CMD=/bin/pier-find\nATLAS_PIER_VAULT_CMD=pier-vault\nATLAS_PIER_REFRESH=1\nATLAS_COMPOUND_LOG=1\n`);
     run.runConfig(spec, tmp, dest, live);
-    expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`, "ATLAS_QMD_CMD='/bin/pier-qmd'", "ATLAS_OBSIDIAN_CMD='obsidian'", "ATLAS_QMD_REFRESH='1'"]);
+    expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_PIER_FOLDER='${tmp}'`, "ATLAS_PIER_FIND_CMD='/bin/pier-find'", "ATLAS_PIER_VAULT_CMD='pier-vault'", "ATLAS_PIER_REFRESH='1'"]);
     run.runConfig(spec, "/fixture/vault", dest, live);
-    expect(readFileSync(dest, "utf8")).toBe("ATLAS_BRAIN_PATH='/fixture/vault'\n");
+    expect(readFileSync(dest, "utf8")).toBe("ATLAS_PIER_FOLDER='/fixture/vault'\n");
     run.runConfig(loadSuite(join(FIX, "content-cases.json")), null, dest, live);
     expect(readFileSync(dest, "utf8")).toBe("");
-    run.runConfig({ ...spec, config_inherit: ["ATLAS_BRAIN_PATH", "ATLAS_QMD_CMD"] }, tmp, dest, live); // the suite's value, written once
-    expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`, "ATLAS_QMD_CMD='/bin/pier-qmd'"]);
+    run.runConfig({ ...spec, config_inherit: ["ATLAS_PIER_FOLDER", "ATLAS_PIER_FIND_CMD"] }, tmp, dest, live); // the suite's value, written once
+    expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_PIER_FOLDER='${tmp}'`, "ATLAS_PIER_FIND_CMD='/bin/pier-find'"]);
   });
 
   test("an inherited key comes from the place that agrees: exported variables, or the file", () => {
-    const spec = { config: { ATLAS_BRAIN_PATH: "{workspace}" }, config_inherit: ["ATLAS_QMD_CMD"] };
+    const spec = { config: { ATLAS_PIER_FOLDER: "{workspace}" }, config_inherit: ["ATLAS_PIER_FIND_CMD"] };
     const [live, dest] = [join(tmp, "live.env"), join(tmp, "run.env")];
-    writeFileSync(live, "ATLAS_BRAIN_PATH=/home/me/notes\nATLAS_QMD_CMD=/bin/notes-qmd\n");
-    const saved = { brain: process.env.ATLAS_BRAIN_PATH, qmd: process.env.ATLAS_QMD_CMD };
+    writeFileSync(live, "ATLAS_PIER_FOLDER=/home/me/notes\nATLAS_PIER_FIND_CMD=/bin/notes-find\n");
+    const saved = { folder: process.env.ATLAS_PIER_FOLDER, find: process.env.ATLAS_PIER_FIND_CMD };
     const lines = () => readFileSync(dest, "utf8").split("\n").filter(Boolean);
     try {
-      process.env.ATLAS_BRAIN_PATH = tmp; // the brain path exported for the run, the file's QMD indexes another folder
-      delete process.env.ATLAS_QMD_CMD;
+      process.env.ATLAS_PIER_FOLDER = tmp; // the folder exported for the run, the file's search tool indexes another folder
+      delete process.env.ATLAS_PIER_FIND_CMD;
       run.runConfig(spec, tmp, dest, live);
-      expect(lines()).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`]);
-      process.env.ATLAS_QMD_CMD = "/bin/pier-qmd";
+      expect(lines()).toEqual([`ATLAS_PIER_FOLDER='${tmp}'`]);
+      process.env.ATLAS_PIER_FIND_CMD = "/bin/pier-find";
       run.runConfig(spec, tmp, dest, live);
-      expect(lines()).toEqual([`ATLAS_BRAIN_PATH='${tmp}'`, "ATLAS_QMD_CMD='/bin/pier-qmd'"]);
-      delete process.env.ATLAS_BRAIN_PATH; // the file agrees: its own QMD, not an exported one
+      expect(lines()).toEqual([`ATLAS_PIER_FOLDER='${tmp}'`, "ATLAS_PIER_FIND_CMD='/bin/pier-find'"]);
+      delete process.env.ATLAS_PIER_FOLDER; // the file agrees: its own search tool, not an exported one
       run.runConfig(spec, "/home/me/notes", dest, live);
-      expect(lines()).toEqual(["ATLAS_BRAIN_PATH='/home/me/notes'", "ATLAS_QMD_CMD='/bin/notes-qmd'"]);
+      expect(lines()).toEqual(["ATLAS_PIER_FOLDER='/home/me/notes'", "ATLAS_PIER_FIND_CMD='/bin/notes-find'"]);
     } finally {
-      for (const [key, value] of [["ATLAS_BRAIN_PATH", saved.brain], ["ATLAS_QMD_CMD", saved.qmd]] as const) {
+      for (const [key, value] of [["ATLAS_PIER_FOLDER", saved.folder], ["ATLAS_PIER_FIND_CMD", saved.find]] as const) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
@@ -438,7 +445,7 @@ describe("the CLI", () => {
       const manifest = manifestOf(out);
       const head = git(repo, ["rev-parse", "HEAD"]);
       expect([manifest.run_id, manifest.machine, manifest.plugin, manifest.suite, manifest.scorer, manifest.harness])
-        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/6"]);
+        .toEqual(["live-out", "box-a", PLUGIN, "pier", "retrieval", "atlas-compound-evals/7"]);
       expect([manifest.reps, manifest.cases, manifest.planned, manifest.baseline, manifest.primary, manifest.plan[0]]).toEqual([1, 2, 4, "main", "claude", ["claude", "main", "c01", 1]]);
       expect(manifest.agents.claude.cli).toBe("fixture");
       expect(Object.fromEntries(Object.entries(manifest.versions as Record<string, any>).map(([n, v]) => [n, [v.kind, v.commit]]))).toEqual({

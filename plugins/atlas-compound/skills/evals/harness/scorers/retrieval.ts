@@ -1,11 +1,11 @@
 // Score a lookup in a folder of notes: which notes the answer cites, whether it states the current
 // fact, and the steps to the first relevant note. No judge.
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { type Call, classify, type Data, grepsText, isObject, READ_TOOLS, succeeded } from "../agents.ts";
-import { shellWords } from "../atlas-agents.ts";
+import { expandUser } from "../../../setup/tools/config.ts";
+import { actions, BUILT_IN, type Call, classify, type Data, grepsText, isObject, NO_TOOLS, READ_TOOLS, shellReads, succeeded, type Toolkit } from "../agents.ts";
+import { SHELL, unwrap } from "../atlas-agents.ts";
 import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
-const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
 const TOOLS = ["first_search", "found_by", "tools_not_used"]; // expectations on the tools: call classes
 const list = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
@@ -22,42 +22,35 @@ export function matches(path: string, text: string): boolean {
   return new RegExp(String.raw`(?<![\p{L}\p{N}_.-]|(?<!://[^\s/]*)[\p{L}\p{N}_-]/)` + escaped + String.raw`(?![\p{L}\p{N}_/-]|\.[\p{L}\p{N}_])`, "u").test(text);
 }
 
-// The notes a read opens, from its arguments: quoted paths, and a shell's explicit cd.
-export function openedNotes(call: Call, workspace: string): string[] {
-  let cwd = workspace;
-  let words: unknown[];
-  try {
-    if (READ_TOOLS.includes(call.tool.toLowerCase())) {
+// The notes a call opens: a read tool's file, or the files a shell call's programs print and the words
+// a suite's read command is given. A suite's own program
+// may name a note `<program>://<collection>/<path>`: the path from the folder searched.
+export function openedNotes(call: Call, workspace: string, kit: Toolkit = NO_TOOLS): string[] {
+  let paths: string[] = [];
+  if (READ_TOOLS.includes(call.tool.toLowerCase())) {
+    try {
       const args = JSON.parse(call.input);
       // Claude Code, Grok and Antigravity name the file in these arguments.
-      words = [isObject(args) ? args.file_path || args.target_file || args.Path || "" : ""];
-    } else words = shellWords(call.input);
-  } catch {
-    return [];
-  }
+      paths = [isObject(args) ? String(args.file_path || args.target_file || args.Path || "") : ""];
+    } catch {
+      return [];
+    }
+  } else if (SHELL.includes(call.tool.toLowerCase())) paths = shellReads(unwrap(call.input.trim()), kit, workspace);
   const found: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    let word = words[i];
-    if (typeof word !== "string") continue;
-    const next = words[i + 1];
-    if (word === "cd" && typeof next === "string") cwd = resolve(cwd, next);
-    let root = cwd;
-    if (word.startsWith("qmd://")) {
-      const rest = word.slice(6);
-      word = rest.includes("/") ? rest.slice(rest.indexOf("/") + 1) : "";
-      root = workspace;
-    }
-    if (word.endsWith(".md")) {
-      const rel = relative(workspace, resolve(root, word));
-      const parts = rel.split(sep);
-      if (rel && !isAbsolute(rel) && parts[0] !== ".." && parts.at(-1) !== "SKILL.md" && !parts.includes("skills")) found.push(rel);
-    }
+  for (let path of paths) {
+    const scheme = /^([\w.+-]+):\/\/([^/]*)(?:\/(.*))?$/.exec(path);
+    if (scheme && Object.hasOwn(kit.programs, scheme[1])) path = scheme[3] ?? "";
+    if (!path.endsWith(".md") || /[*?[]/.test(path)) continue; // a pattern the shell expands is no note
+    const rel = relative(workspace, resolve(workspace, expandUser(path)));
+    const parts = rel.split(sep);
+    if (rel && !isAbsolute(rel) && parts[0] !== ".." && parts.at(-1) !== "SKILL.md" && !parts.includes("skills")) found.push(rel);
   }
   return found;
 }
 
-// A case this scorer can grade: its facts are patterns that compile.
-export function validate(testCase: Data): void {
+// A case this scorer can grade: its facts are patterns that compile, `first_search` and `found_by` name
+// search classes (grep, or one the suite's tools declare), and every class it names is one the suite knows.
+export function validate(testCase: Data, kit: Toolkit = NO_TOOLS): void {
   const expect = testCase.expect ?? {};
   if (!Array.isArray(expect.must_find) || !expect.must_find.length) throw new Error(`Case ${testCase.id}: \`expect.must_find\` names no note`);
   for (const key of FACTS) {
@@ -66,8 +59,9 @@ export function validate(testCase: Data): void {
   for (const key of TOOLS.filter((k) => k in expect)) {
     const value = list(expect[key]);
     if (!value.length || !value.every((v) => typeof v === "string" && v !== "")) throw new Error(`Case ${testCase.id}: \`${key}\` names no tool`);
-    const odd = key !== "tools_not_used" ? value.filter((v) => !SEARCH.includes(String(v))) : [];
-    if (odd.length) throw new Error(`Case ${testCase.id}: \`${key}\` takes ${SEARCH.join(", ")}, not ${odd.join(", ")}`);
+    const known = key !== "tools_not_used" ? kit.search : [...BUILT_IN, ...kit.search, ...kit.read, ...kit.other];
+    const odd = value.filter((v) => !known.includes(String(v)));
+    if (odd.length) throw new Error(`Case ${testCase.id}: \`${key}\` takes ${[...new Set(known)].join(", ")}, not ${odd.join(", ")}`);
   }
 }
 
@@ -78,7 +72,7 @@ export function needs(context: Context): void {
   }
 }
 
-export function metrics(record: Data, meta: Data, testCase: Data, workspace: string): Data {
+export function metrics(record: Data, meta: Data, testCase: Data, workspace: string, kit: Toolkit = NO_TOOLS): Data {
   const expect = testCase.expect ?? {};
   const must: string[] = (expect.must_find ?? []).map((p: string) => normalize(p, workspace));
   if (!must.length) throw new Error(`Empty must_find in ${testCase.id}`);
@@ -88,24 +82,26 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   const citations = normalize(answer, workspace);
   const seen = new Set<string>();
   const waste = new Set<string>();
-  const searches: string[] = [];
   let first: [number | null, number | null] = [null, null];
   let opened: [number | null, number | null] = [null, null];
   let n = 0;
   let openedOld = false;
   const calls: Call[] = record.calls;
-  const kinds = calls.map(classify);
+  const kinds = calls.map((call) => classify(call, kit));
+  const done = calls.map((call) => actions(call, kit));
+  // Every search in order, a command chained after a skill read included.
+  const searches = done.flat().filter((kind) => kit.search.includes(kind));
   for (const [i, call] of calls.entries()) {
     const kind = kinds[i];
+    const read = done[i].some((k) => kit.read.includes(k)); // a read anywhere in the call, after a search too
     // A read's own text and the notes it opens, as their paths resolve (`cd .. && cat vault/notes/a.md` opens `notes/a.md`).
-    const notes = kind === "read" || kind === "qmd_get" ? openedNotes(call, workspace) : [];
+    const notes = read ? openedNotes(call, workspace, kit) : [];
     const input = [call.input, ...notes].map((text) => normalize(text, workspace)).join("\n");
     const text = input + "\n" + normalize(call.output, workspace);
     const hits = must.filter((p) => matches(p, text));
     for (const hit of hits) seen.add(hit);
     if (kind === "skill") continue;
     n += 1;
-    if (SEARCH.includes(kind)) searches.push(kind);
     if (hits.length) {
       // A path only in the output counts from when the result arrived, not when the call began;
       // calls can overlap, so keep the earliest time and the first call.
@@ -114,9 +110,10 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
       if (first[0] === null) first = [n, t];
       else if (t !== null && (first[1] === null || t < first[1])) first = [first[0], t];
     }
-    if ((kind === "read" || kind === "qmd_get") && succeeded(call)) { // a read that failed opened nothing
-      if (opened[0] === null && must.some((p) => matches(p, input))) opened = [n, call.t];
-      openedOld ||= old.some((p) => matches(p, input));
+    if (read && succeeded(call)) { // a read that failed opened nothing
+      const files = notes.map((note) => normalize(note, workspace)).join("\n"); // not a note the call only searched
+      if (opened[0] === null && must.some((p) => matches(p, files))) opened = [n, call.t];
+      openedOld ||= old.some((p) => matches(p, files));
       for (const note of notes) {
         if (!allowed.some((p) => matches(p, normalize(note, workspace)))) waste.add(note);
       }
@@ -134,26 +131,28 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   };
 }
 
-// Whether a call of one of these classes showed an expected note before any grep did. A call that also greps is a grep.
-function foundBy(kinds: unknown[], calls: Call[], must: string[], workspace: string): boolean {
-  const kind = (call: Call) => grepsText(call) ? "grep" : classify(call);
-  const first = calls.find((call) => (grepsText(call) || kinds.includes(kind(call)))
+// Whether a call of one of these classes showed an expected note before any search of text did. A call
+// that also greps is a grep.
+function foundBy(kinds: unknown[], calls: Call[], must: string[], workspace: string, kit: Toolkit): boolean {
+  const first = calls.find((call) => (grepsText(call) || actions(call, kit).some((kind) => kinds.includes(kind)))
     && must.some((p) => matches(normalize(p, workspace), normalize(call.output, workspace))));
-  return first !== undefined && kinds.includes(kind(first));
+  return first !== undefined && (!grepsText(first) || kinds.includes("grep"));
 }
 
 // A trial passes when every expected note is cited and the current fact, if the case has one, is in
 // the answer.
 export function score(record: Data, meta: Data, testCase: Data, context: Context): Metrics {
   needs(context);
-  const m = metrics(record, meta, testCase, String(context.workspace));
+  const kit = context.tools ?? NO_TOOLS;
+  const m = metrics(record, meta, testCase, String(context.workspace), kit);
   // The tools, when the case names them: the first search is one of `first_search`, a class in `found_by` shows
-  // an expected note before any grep does, and no call is of a class in `tools_not_used`.
+  // an expected note before any grep does, and no command is of a class in `tools_not_used`.
+  const used = new Set((record.calls as Call[]).flatMap((call) => actions(call, kit)));
   const expect = testCase.expect ?? {};
   const routed = TOOLS.some((k) => k in expect)
     ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search))
-      && (!("found_by" in expect) || foundBy(list(expect.found_by), record.calls, expect.must_find, String(context.workspace)))
-      && !list(expect.tools_not_used).some((k) => m.counts[String(k)])
+      && (!("found_by" in expect) || foundBy(list(expect.found_by), record.calls, expect.must_find, String(context.workspace), kit))
+      && !list(expect.tools_not_used).some((k) => used.has(String(k)))
     : null;
   return { passed: m.found === 1 && (m.latest === null || m.latest === 1) && routed !== false, routed, ...m };
 }
@@ -173,9 +172,11 @@ function latestColumn(group: Data[]): string {
   return `${pct(latest)} (${latest.filter((v) => v !== null && v !== undefined).length})`;
 }
 
+// How often each class was the first search, most often first; "none" for a trial with no search.
 function mix(group: Data[]): string {
-  const tools = values(group, "first_search");
-  return [["qmd_query", "qmd_search"], ["grep"], ["obsidian"]].map((types) => pct(tools.map((t) => types.includes(t)))).join(" / ");
+  const counts = new Map<string, number>();
+  for (const tool of values(group, "first_search")) counts.set(tool ?? "none", (counts.get(tool ?? "none") ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([tool, n]) => `${tool} ${pct([n / group.length])}`).join(", ") || "-";
 }
 
 export const COLUMNS: readonly Column[] = [
@@ -187,6 +188,6 @@ export const COLUMNS: readonly Column[] = [
   ["Calls to relevant", (g) => med(values(g, "calls_to_relevant"))],
   ["Seconds to relevant", (g) => med(values(g, "secs_to_relevant"))],
   ["Waste", (g) => med(values(g, "waste"))],
-  ["First QMD / grep / Obsidian", mix],
+  ["First search", mix],
   ["Right tool", (g) => pct(values(g, "routed"))],
 ];

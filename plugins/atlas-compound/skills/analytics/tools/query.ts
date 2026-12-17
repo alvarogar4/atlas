@@ -38,7 +38,6 @@ export const EVENTS: Columns = [
   ...typed(`tool_class ${V}, tool_use_id ${V}, ok ${BOOL}, exit ${B}, error ${V}, error_chars ${B}, interrupted ${BOOL}, duration_ms ${B}`),
   ...typed(`skill ${V}, subagent_type ${V}, sub_id ${V}, sub_model ${V}, sub_tokens ${B}, sub_tool_calls ${B}, sub_duration_ms ${B}`),
   ...typed(`in_subagent ${BOOL}, agent_id ${V}, agent_type ${V}, args JSON`),
-  ["lookup", 'STRUCT(kind VARCHAR, tool VARCHAR, query VARCHAR, paths VARCHAR[], hits BIGINT, "exit" BIGINT)[]'],
   ["cut", BOOL], ["instructions", "STRUCT(kind VARCHAR, path VARCHAR, bytes BIGINT, sha VARCHAR)[]"],
 ];
 

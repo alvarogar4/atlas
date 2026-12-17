@@ -15,6 +15,16 @@
   "ATLAS_BRAIN_PATH": "{workspace}"
  },
  "config_inherit": ["ATLAS_QMD_CMD", "ATLAS_OBSIDIAN_CMD"],
+ "tools": {
+  "programs": {"qmd": "ATLAS_QMD_CMD", "obsidian": "ATLAS_OBSIDIAN_CMD"},
+  "search": {
+   "qmd_query": ["qmd query", "qmd vsearch"],
+   "qmd_search": ["qmd search"],
+   "obsidian": ["obsidian search", "obsidian search:context", "obsidian backlinks", "obsidian links", "obsidian tags", "obsidian tag", "obsidian read", "obsidian files", "obsidian outline"]
+  },
+  "read": {"qmd_get": ["qmd get"]},
+  "other": {"qmd_check": ["qmd status", "qmd collection list", "qmd collection show"]}
+ },
  "cases": [
   {
    "id": "t01",
