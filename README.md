@@ -6,7 +6,7 @@ Atlas is seven focused plugins for Claude Code that also load as standard [Agent
 
 | Plugin | Version | Skills | Agents | Works best with |
 | --- | --- | --- | --- | --- |
-| `atlas-core` | 4.2.0 | `second-brain` (capture, recall, PARA, projects, competitors), `driver` (day plan, with a check of the notes against their sources; daily, weekly, monthly reviews), `strategy` (frameworks, decisions, OKRs) | `researcher`, `critic`, `digest`, `gather`, `reconciler` | `atlas-marketing`, `atlas-customers` |
+| `atlas-core` | 4.2.0 | `second-brain` (capture, recall, PARA, projects, competitors), `driver` (day plan; daily, weekly, monthly reviews), `strategy` (frameworks, decisions, OKRs) | `researcher`, `critic`, `digest`, `gather` | `atlas-marketing`, `atlas-customers` |
 | `atlas-writing` | 4.0.9 | `humanizer` (43 patterns and a linter), `translator` (22 patterns, locale files) | | |
 | `atlas-marketing` | 4.0.12 | `brand`, `editorial`, `content`, `content-review` | `content_reviewer` | Requires `atlas-writing`. `atlas-core`, `atlas-media` |
 | `atlas-media` | 4.0.8 | `images`, `diagrams`, `video` | | `atlas-marketing` |
@@ -70,8 +70,6 @@ To install less, take whole sets, since the skills of one set read each other's 
 ## With or without a brain
 
 The brain is a folder of notes in the PARA layout (`inbox/`, `projects/`, `areas/`, `resources/`, `archives/`), and it is optional. With one, every skill that reads or saves notes first loads `atlas-core:second-brain`, which holds the brain rules once: the marketing and media skills then load the project, and the customer skills look the account up. The writing skills leave the brain alone. Without a brain, or without `atlas-core` installed, each skill works in the current folder and follows the conventions of the repository you are in. The path is one line in `~/.config/atlas/.env`, `ATLAS_BRAIN_PATH=~/brain`, and every agent on the machine reads the same file. There is no "active project" any more: each task works out its project from your request, the folder you work in and the files it touches.
-
-When the brain, or a project folder inside it, is a git repository with a remote, the day plan also checks its notes against the systems that own their facts (a tracker, a CRM, a code host, whatever your tools reach). It proposes the fixes as one pull request per repository, on a branch named `atlas/reconcile-<date>`: it never pushes to the default branch and never merges, and while a pull request is open it does nothing more in that repository. A repository other people can read gets a draft, and never your own notes, mail or messages as a source. The check needs `git` and the GitHub CLI (`gh`).
 
 ## Notes
 

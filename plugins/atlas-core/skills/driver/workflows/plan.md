@@ -1,7 +1,5 @@
 # Plan the day
 
-`{SKILL_DIR}` is the `driver` skill's folder: its SKILL.md gives the path.
-
 Builds an agreed plan for one day: deep work in protected blocks, light work in pomodoros, and every open item leaves with a time, a new date or an explicit drop.
 
 **File**: `{BRAIN_PATH}/areas/reviews/{YYYY-WXX}/{YYYY-MM-DD}.md` for the planned day (`templates/daily.md`). The plan creates it as a draft or updates it; the wrap-up finishes it.
@@ -11,7 +9,7 @@ Builds an agreed plan for one day: deep work in protected blocks, light work in 
 - **The user's rules win** over every default here: read their planning rules first (a rules note, agent memory, the last weekly review's adopted recommendations and Next Week Focus).
 - **Don't ask what you can check** in the sources of step 2 and the brain.
 - **Their edits are literal.** Apply the user's order and times to the block or item they named and nothing else; don't re-slot, merge or improve what they placed. An edit leaves a block without a slot: ask. "Drop X" removes X from the plan; it cancels the to-do only when the user says so.
-- **Planning is not doing** (SKILL.md → **The driver stays free**): start no background job until the user agrees to it, apart from the reconcilers of step 2.
+- **Planning is not doing** (SKILL.md → **The driver stays free**): start no background job until the user agrees to it.
 
 ## Process
 
@@ -23,11 +21,11 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 
 ### 2. Gather what is open
 
-**Start the `gather` agent**, always: it reads every source the user has, read-only, and keeps their output out of this conversation. Don't read those sources yourself. "Since the last check" means since the day before's plan, or the last 24 hours.
+**Start the `gather` agent**, always: it reads every source the user has, read-only, and keeps their output out of this conversation. Don't read those sources yourself. "Since the last check" means since the day before's plan, or the last 24 hours: give the time when this conversation holds it, and "not known" otherwise.
 
 ```
 subagent_type: atlas-core:gather
-prompt: "Planned day: {YYYY-MM-DD}. Last check: {YYYY-MM-DD HH:MM, local time}
+prompt: "Planned day: {YYYY-MM-DD}. Last check: {YYYY-MM-DD HH:MM, local time, or 'not known'}
 Brain root: {BRAIN_PATH, or the current folder when no brain is configured}
 The day before's review: {absolute path, or 'none'}
 The planned day's file: {absolute path, or 'none'}
@@ -42,25 +40,6 @@ If the agent type is not available, start a fresh subagent with the body of `age
 
 - The Account review's to-dos are proposals until step 5. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
 - Mail or chat under Not reached: say so in the brief and ask the user to paste what came in.
-
-**Start one `reconciler` agent per brain repository**, in the background and in the same message as the gather. It checks the repository's notes against the systems that own their facts and proposes the fixes as one pull request, never as a push to the default branch (`agents/reconciler.md`).
-
-- **Once per planned day**: with no brain configured, or when the planned day's file already exists (a replan), start none.
-- **The repositories**: run `sh "{SKILL_DIR}/tools/reconcile.sh" repos "{BRAIN_PATH}"`. Each line is a repository root, its remote, and `own` or `shared`. Shared means GitHub lets other people read it; a repository the user's rules call shared is shared too. A `skipped` line goes into the brief with its reason. The command fails (no `git`, no `gh`): start none and say so in the brief.
-
-```
-subagent_type: atlas-core:reconciler
-prompt: "Repository: {absolute root}. {The user's own | A shared repository that other people read}
-Tool: sh '{SKILL_DIR}/tools/reconcile.sh'
-Repositories inside it, skip them: {absolute paths, or 'none'}
-Sources: {the user's own: the same list the gather gets | shared: 'the ones the repository's own files name'}
-Never read: {shared: everything under {BRAIN_PATH} outside this repository | the user's own: 'none'}
-Today: {YYYY-MM-DD}
-
-Return the Reconcile block defined in your instructions."
-```
-
-If the agent type is not available, start a fresh background subagent with the body of `agents/reconciler.md` followed by the filled prompt. Don't wait for the reconcilers: brief the user when the gather returns. When one returns, pass on its Pull request line, its Questions and its Gaps, and its Changes when no pull request was opened, and offer the pull request as a light item to review. While it is open, later runs do nothing in that repository.
 
 ### 3. Brief the user and ask
 

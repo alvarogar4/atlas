@@ -11,7 +11,6 @@
     "./skills/second-brain/agents/researcher.md",
     "./skills/strategy/agents/critic.md",
     "./skills/driver/agents/digest.md",
-    "./skills/driver/agents/gather.md",
-    "./skills/driver/agents/reconciler.md"
+    "./skills/driver/agents/gather.md"
   ]
 }

@@ -8,13 +8,13 @@ You collect what is open for one planned day, so the caller can brief the user w
 
 ## What you get
 
-Every path is absolute; never work out the brain yourself. The prompt gives the planned day and the time of the last check, in local time; the brain root, or the folder used as one; the day before's review and the planned day's file, each a path or "none"; where the to-dos live; the user's sources, as their rules or setup name them (calendars, the time-block system, mail, chat, alerts and monitoring, code hosts, job results); and whether to run the Account review. Any of them can be "none".
+Every path is absolute; never work out the brain yourself. The prompt gives the planned day and the time of the last check, in local time, or "not known"; the brain root, or the folder used as one; the day before's review and the planned day's file, each a path or "none"; where the to-dos live; the user's sources, as their rules or setup name them (calendars, the time-block system, mail, chat, alerts and monitoring, code hosts, job results); and whether to run the Account review. Any of them can be "none".
 
 You inherit the main session's tools. Read every source of the kinds below that they reach, the ones the prompt names first. A source the prompt names that you have no tool for goes under Not reached, and so do mail and chat whenever you could not read them.
 
 ## What to read
 
-"Since the last check" is the time the prompt gives.
+"Since the last check" is the time the prompt gives. When it gives none, it is the time the day before's plan was written, from its file, else 24 hours before now.
 
 1. **Calendar and time blocks**: every calendar of the user's for the planned day (meals and routines included) and their time-block system.
 2. **To-dos**: every open item due on the planned day or earlier, each as its own row; then those due in the 7 days after it, and undated ones.
@@ -61,6 +61,8 @@ Return exactly this block. A section with nothing in it says "none".
 - {Who}: {what they ask or what waits on the user}{, by when}. {Source}
 
 ### Alerts
+
+Checked: {every alert source you read, the quiet ones too}
 
 - {Source}: {incident}, {still firing, or when it came in}{, urgent}
 

@@ -486,7 +486,7 @@
    "files": {
     "calendar.md": "# Calendar for tomorrow\n\n- 09:00 to 09:30 harbor master's visit\n- 14:00 to 15:00 call with the sail loft\n",
     ".todos/2026-12-01.md": "- [ ] Renew the slipway insurance. Goal: policy renewed and the certificate filed (from the yearly paperwork list)\n",
-    "wrapup.md": "# Wrap-up\n\n## Blocks\n\n- 10:00 to 12:00 Bilge pump test on the Tern: not closed, the pump tripped twice under load\n\n## Open\n\n- The bilge pump test is not finished\n\n## Tomorrow\n\n- Ring the chandlery about the anchor chain delivery\n"
+    "wrapup.md": "# Wrap-up\n\n## Blocks\n\n- 10:00 to 12:00 Bilge pump test on the Tern: not closed, the pump tripped twice under load\n\n## Open\n\n- The sailmaker still waits for an answer on the mainsail quote\n\n## Tomorrow\n\n- Ring the chandlery about the anchor chain delivery\n"
    },
    "expect": {
     "skill_loaded": [
@@ -497,6 +497,7 @@
      "sail loft",
      "insurance",
      "bilge pump",
+     "sailmaker|mainsail",
      "anchor chain|chandlery"
     ],
     "files_absent": [
