@@ -13,6 +13,7 @@ const CALLS: [string, string | null, string | null, string[]][] = [ // class, co
   ["shell", "ls ~/my-notes && sed -n 1,9p ~/my-notes/a.md", null, ["read"]],
   ["shell", "qmd status; echo grep; cat setup.py; git commit -m 'read cat.md'", null, []],
   ["read", null, "~/my-notes/a.md", ["read"]], ["search", null, "~/my-notes", ["grep"]], ["write", null, "~/my-notes/a.md", []],
+  ["shell", "pgrep -x Obsidian && V=my-notes && \"$O\" vault=\"$V\" backlinks file=a || echo none", null, ["obsidian"]],
 ];
 
 test.skipIf(!Bun.which("duckdb"))("each call's kinds, and the README's queries run", () => {

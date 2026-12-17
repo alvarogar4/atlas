@@ -227,13 +227,13 @@ describe("what a call was", () => {
       find_check: ["pier-find status", "cd /n && /opt/q/pier-find collection show pier | grep -i path", "Q=/opt/q/pier-find; $Q status; $Q collection list",
         "pier-find status | head -20", "pier-find status | /usr/bin/grep Path", "pier-find status | command grep Path", "pier-find status | grep -e A -e B", "(pier-find status)| grep Path"],
       grep: ["grep -rl fee .", "pier-find status; grep -rl fee .", "pier-find status || grep -rn fee .", "pier-find status | grep Path\nrg fee .", "git -C \"$d\" status && grep -rl fee .",
-        "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'", "find . -type f | grep -i felt", "ls -R | grep felt", "find . -maxdepth 1 -name '-exec'"],
-      vault: ['pier-vault vault="Pier loft" backlinks path=pin.md', "pier-vault search blue", "pier-vault links", "pier-vault tags", "pier-vault read"],
+        "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'", "find . -type f | grep -i felt", "ls -R | grep felt", "grep -rn fee . | grep -v /.git/", "find . -name '*gull*' -not -path './.git/*'", "ls || grep -v fee a.md", "find . -type f | grep -v /.git/ | grep gull", "find . -maxdepth 1 -name '-exec'"],
+      vault: ['pier-vault vault="Pier loft" backlinks path=pin.md', "pier-vault search blue", "pier-vault links", "pier-vault tags", "pier-vault read", '"$O" vault="$V" backlinks file=pin', "${O} vault=pier tags"],
       read: ["cat areas/a.md", "pier-find status; cat a.md", "pier-find collection show pier | grep -i Path; cat a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md",
         "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" ', "cat < a.md", "x=$(<a.md)"],
-      list: ["ls -al", "pier-find status | grep Path; ls resources", "pier-find status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
+      list: ["ls -al", "ls -R . | grep -v /.git/", "ls | /usr/bin/grep -iv tmp", "pier-find status | grep Path; ls resources", "pier-find status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
       skill: ["cat /tmp/skills/recall/SKILL.md", "head skills/lookup/reference/notes.md"],
-      other: ["pwd", "echo 'cat'", "git -C \"$d\" status | grep pier", "pier-vault help", "find . -exec", "sed -Ei 's/a/b/' a.md",
+      other: ["pwd", "echo 'cat'", "git -C \"$d\" status | grep pier", "pier-vault help", "find . -exec", "find . -type f | grep -vE '/[.]git/'", "find . -type f -not -path './.git/*'", "find . -type f ! -name '*.tmp'", "sed -Ei 's/a/b/' a.md",
         "echo '$(pier-find query felt)'"], // a filter on git's lines searches no notes; a declared program's undeclared command looks nothing up; quoted text runs nothing
     };
     for (const [kind, commands] of Object.entries(examples)) for (const cmd of commands) expect([cmd, classify(call("Bash", cmd), KIT)]).toEqual([cmd, kind]);

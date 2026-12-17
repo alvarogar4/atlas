@@ -243,24 +243,44 @@ function declared(argv: string[], kit: Toolkit): string | undefined {
 
 const edits = (argv: string[]) => basename(argv[0]) === "sed" && argv.some((a) => /^-[a-zA-Z]*i|^--in-place/.test(a)); // `sed -i`
 
-// What one program of a shell line does, undefined when it looks nothing up: `cd`, `echo`, or a search of
-// the output of the program before it (`tool status | grep Path`). A search of a list of files (`find . |
-// grep x`) searches their names.
-function stepClass({ argv, piped }: Step, before: Step | undefined, kit: Toolkit, folder: string): string | undefined {
+// The files a text search (grep and its kin, `git grep`) reads, `.` when it names none; null when it only
+// filters the output of the program before it (`tool status | grep Path`); undefined for any other program.
+function textSearch({ argv, piped }: Step): string[] | null | undefined {
+  const [name, rest] = [basename(argv[0]), argv.slice(1)];
+  const git = name === "git" ? rest.indexOf("grep") : -1;
+  if (!GREPS.includes(name) && git < 0) return undefined;
+  const args = rest.slice(git + 1);
+  const words = args.filter((a, i) => !a.startsWith("-") && !GREP_VALUED.test(args[i - 1] ?? ""));
+  const files = args.some((a) => /^-[a-zA-Z]*[ef]|^--(?:regexp|file)\b/.test(a)) ? words : words.slice(1); // `-e` and `-f` give the pattern
+  if (piped && !files.length && git < 0 && (name === "rg" || !args.some((a) => /^-[a-zA-Z]*[rR]/.test(a)))) return null;
+  return files.length ? files : ["."];
+}
+
+// A filter that only drops lines (`ls | grep -v tmp`): it finds nothing.
+const drops = (step: Step) => textSearch(step) === null && step.argv.some((a) => /^-[a-zA-Z]*v|^--invert-match$/.test(a));
+
+// Whether a call searches text, whatever else it runs. A search by file name (Glob, `find -name`) is not one.
+export function grepsText(call: Call): boolean {
+  const tool = call.tool.toLowerCase();
+  if (!SHELL.includes(tool)) return NATIVE[tool] === "grep" && !["glob", "find_by_name"].includes(tool);
+  return steps(unwrap(call.input.trim())).some((step) => Boolean(textSearch(step)));
+}
+
+// What one program of a shell line does, undefined when it looks nothing up: `cd`, `echo`, or a filter of
+// another program's output. A filter of a list of files (`find . | grep x`) searches their names.
+function stepClass(step: Step, before: Step | undefined, kit: Toolkit, folder: string): string | undefined {
+  const { argv } = step;
   const own = declared(argv, kit);
   if (own !== undefined) return own;
   const [name, rest] = [basename(argv[0]), argv.slice(1)];
   const skill = (files: string[]) => files.length > 0 && files.every((file) => SKILL_PATH.test(/^[/~$]/.test(file) ? file : join(folder, file)));
-  const git = name === "git" ? rest.indexOf("grep") : -1;
-  if (GREPS.includes(name) || git >= 0) {
-    const args = rest.slice(git + 1);
-    const words = args.filter((a, i) => !a.startsWith("-") && !GREP_VALUED.test(args[i - 1] ?? ""));
-    const files = args.some((a) => /^-[a-zA-Z]*[ef]|^--(?:regexp|file)\b/.test(a)) ? words : words.slice(1); // `-e` and `-f` give the pattern
-    if (!piped || files.length || git >= 0 || (name !== "rg" && args.some((a) => /^-[a-zA-Z]*[rR]/.test(a)))) return skill(files.length ? files : ["."]) ? "skill" : "grep";
-    const source = before ? [basename(before.argv[0]), before.argv[1]] : [];
+  const searched = textSearch(step);
+  if (searched) return skill(searched) ? "skill" : "grep";
+  if (searched === null) {
+    const source = before && !drops(step) ? [basename(before.argv[0]), before.argv[1]] : [];
     return LISTERS.includes(source[0]) || (source[0] === "git" && source[1] === "ls-files") ? "grep" : undefined;
   }
-  if (name === "fd" || (name === "find" && rest.some((a) => FIND_TESTS.includes(a)))) return "grep";
+  if (name === "fd" || (name === "find" && rest.some((a, i) => FIND_TESTS.includes(a) && !["-not", "!"].includes(rest[i - 1])))) return "grep";
   if (READ_PROGRAMS.includes(name) && !edits(argv)) {
     const files = operands(name, argv);
     return skill(files) ? "skill" : files.length ? "read" : undefined;
@@ -280,7 +300,7 @@ export function actions(call: Call, kit = NO_TOOLS): string[] {
   const found = all.flatMap((step, i) => {
     const to = step.argv[1];
     if (step.argv[0] === "cd" && to) folder = /^[/~$]/.test(to) ? to : join(folder, to);
-    const kind = stepClass(step, all[i - 1], kit, folder);
+    const kind = stepClass(step, all.slice(0, i).findLast((s) => !drops(s)), kit, folder);
     if (kind === "grep" && all[i + 1]?.exec && stepClass(all[i + 1], step, kit, folder) === "grep") return []; // `find -name x -exec grep` is one search
     return kind ?? [];
   });

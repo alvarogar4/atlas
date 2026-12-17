@@ -2,12 +2,12 @@
 // fact, and the steps to the first relevant note. No judge.
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { expandUser } from "../../../setup/tools/config.ts";
-import { actions, BUILT_IN, type Call, classify, type Data, isObject, NO_TOOLS, READ_TOOLS, shellReads, succeeded, type Toolkit } from "../agents.ts";
+import { actions, BUILT_IN, type Call, classify, type Data, grepsText, isObject, NO_TOOLS, READ_TOOLS, shellReads, succeeded, type Toolkit } from "../agents.ts";
 import { SHELL, unwrap } from "../atlas-agents.ts";
 import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
-const TOOLS = ["first_search", "tools_not_used"]; // expectations on the tools: call classes
+const TOOLS = ["first_search", "found_by", "tools_not_used"]; // expectations on the tools: call classes
 const list = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
 
 export function normalize(text: string, workspace: string): string {
@@ -48,8 +48,8 @@ export function openedNotes(call: Call, workspace: string, kit: Toolkit = NO_TOO
   return found;
 }
 
-// A case this scorer can grade: its facts are patterns that compile, its first search is a search
-// class (grep, or one the suite's tools declare), and every class it names is one the suite knows.
+// A case this scorer can grade: its facts are patterns that compile, `first_search` and `found_by` name
+// search classes (grep, or one the suite's tools declare), and every class it names is one the suite knows.
 export function validate(testCase: Data, kit: Toolkit = NO_TOOLS): void {
   const expect = testCase.expect ?? {};
   if (!Array.isArray(expect.must_find) || !expect.must_find.length) throw new Error(`Case ${testCase.id}: \`expect.must_find\` names no note`);
@@ -59,7 +59,7 @@ export function validate(testCase: Data, kit: Toolkit = NO_TOOLS): void {
   for (const key of TOOLS.filter((k) => k in expect)) {
     const value = list(expect[key]);
     if (!value.length || !value.every((v) => typeof v === "string" && v !== "")) throw new Error(`Case ${testCase.id}: \`${key}\` names no tool`);
-    const known = key === "first_search" ? kit.search : [...BUILT_IN, ...kit.search, ...kit.read, ...kit.other];
+    const known = key !== "tools_not_used" ? kit.search : [...BUILT_IN, ...kit.search, ...kit.read, ...kit.other];
     const odd = value.filter((v) => !known.includes(String(v)));
     if (odd.length) throw new Error(`Case ${testCase.id}: \`${key}\` takes ${[...new Set(known)].join(", ")}, not ${odd.join(", ")}`);
   }
@@ -131,17 +131,28 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   };
 }
 
+// Whether a call of one of these classes showed an expected note before any search of text did. A call
+// that also greps is a grep.
+function foundBy(kinds: unknown[], calls: Call[], must: string[], workspace: string, kit: Toolkit): boolean {
+  const first = calls.find((call) => (grepsText(call) || actions(call, kit).some((kind) => kinds.includes(kind)))
+    && must.some((p) => matches(normalize(p, workspace), normalize(call.output, workspace))));
+  return first !== undefined && (!grepsText(first) || kinds.includes("grep"));
+}
+
 // A trial passes when every expected note is cited and the current fact, if the case has one, is in
 // the answer.
 export function score(record: Data, meta: Data, testCase: Data, context: Context): Metrics {
   needs(context);
   const kit = context.tools ?? NO_TOOLS;
   const m = metrics(record, meta, testCase, String(context.workspace), kit);
-  // The tools, when the case names them: the first search is one of `first_search`, and no command is of a class in `tools_not_used`.
+  // The tools, when the case names them: the first search is one of `first_search`, a class in `found_by` shows
+  // an expected note before any grep does, and no command is of a class in `tools_not_used`.
   const used = new Set((record.calls as Call[]).flatMap((call) => actions(call, kit)));
   const expect = testCase.expect ?? {};
   const routed = TOOLS.some((k) => k in expect)
-    ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search)) && !list(expect.tools_not_used).some((k) => used.has(String(k)))
+    ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search))
+      && (!("found_by" in expect) || foundBy(list(expect.found_by), record.calls, expect.must_find, String(context.workspace), kit))
+      && !list(expect.tools_not_used).some((k) => used.has(String(k)))
     : null;
   return { passed: m.found === 1 && (m.latest === null || m.latest === 1) && routed !== false, routed, ...m };
 }

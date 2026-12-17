@@ -233,6 +233,22 @@ describe("the retrieval scorer", () => {
     expect([m.opened_calls, m.wasted_notes]).toEqual([1, ["notes/old.md"]]);
   });
 
+  test("a case can ask which search must find the answer, whatever looked up another note first", () => {
+    const answer = "notes/policy.md links to it.";
+    const links = { output: "notes/policy.md:3: [[target]]" };
+    const [name, rank] = [call("Bash", "find . -iname '*target*'", { output: "./notes/target.md" }), call("Bash", "/opt/q/pier-find query 'target'", links)];
+    const [cli, grep] = [call("Bash", 'pier-vault vault="pier" backlinks file="target"', { output: "notes/policy.md" }), call("Bash", "grep -rn target .", links)];
+    const tools = toolkit({ programs: { ...DECLARED.programs, "pier-vault": null }, search: { ...DECLARED.search, vault_links: ["pier-vault backlinks"] } }, {});
+    const passed = (calls: Call[]) => retrieval.score(rec(answer, calls), { secs: 1 },
+      { id: "x", expect: { must_find: ["notes/policy"], found_by: ["vault_links"] } }, { workspace: WORKSPACE, tools }).passed;
+    const list = [call("Glob", '{"pattern":"**/*.md"}', links), call("Bash", "find . -name '*.md'", links)]; // names of files, no links
+    const line = call("Bash", `${cli.input} || echo "Use grep"`, { output: "notes/policy.md" });
+    expect([[cli], [line], [name, cli], [rank, cli], [...list, cli], [cli, grep]].map(passed)).toEqual([true, true, true, true, true, true]);
+    const both = call("Bash", `${cli.input} || ${grep.input}`, links);
+    expect([[grep], [grep, cli], [both], [call("Grep", '{"pattern":"target"}', links), cli], [call("Bash", "find . -name '*.md' | xargs grep target", links), cli], list, [rank], [name, read("notes/policy.md")], [call("Bash", cli.input, { output: "Use grep" }), grep]].map(passed)).toEqual(Array(9).fill(false));
+    expect(() => retrieval.validate({ id: "x", expect: { must_find: ["a"], found_by: ["read"] } }, tools)).toThrow("`found_by` takes grep, find_query");
+  });
+
   test("only a read that completed without an error opens a note", () => {
     const failed = { error: true, output: "File does not exist." };
     const m = scored(rec("Per notes/archive.md, a week.", [read("notes/nowhere.md", failed), read("notes/current.md", failed), read("notes/archive.md")]),
