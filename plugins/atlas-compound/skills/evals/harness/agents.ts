@@ -181,7 +181,8 @@ const searchPath = (call: Call): string => {
 };
 // Executables at command boundaries, so a search term like "cat" stays a search.
 const BOUNDARY = String.raw`(?:^|[;&|(]\s*|\n\s*)(?:(?:command|env)\s+)?(?:/[\w./-]*/)?`;
-const OBSIDIAN = /\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?\s+(?:search|backlinks|links|tags?|read|files)\b/i;
+// The CLI by its name, or a variable that holds it when `vault=` follows.
+const OBSIDIAN = /(?:\bobsidian\b["']?(?:\s+vault=(?:"[^"]*"|'[^']*'|\S+))?|\$\{?\w+\}?["']?\s+vault=(?:"[^"]*"|'[^']*'|\S+))\s+(?:search|backlinks|links|tags?|read|files)\b/i;
 const QMD = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(query|vsearch|search|get)\b/i;
 // The QMD check (`status`, `collection list|show`), often piped into grep or head to pick out lines: a check, not a search.
 const QMD_CHECK = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(?:status|collection\s+(?:list|show))\b/i;
@@ -189,6 +190,13 @@ const PIPED_FILTER = /(?<![|>])\|(?![|&])\s*(?:(?:command|env)\s+)?(?:\/[\w./-]*
 const GREP = new RegExp(BOUNDARY + String.raw`(?:grep|rg|ag|git\s+grep)\b|\bfind\b[^;&|]*\s-i?name\b`);
 const READ = new RegExp(BOUNDARY + String.raw`(?:cat|head|tail|less|bat|nl|sed\s+-n)\b`);
 const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
+
+// Whether a call searches text with grep, whatever else it runs. A search by file name (Glob, `find -name`) is not one.
+export function grepsText(call: Call): boolean {
+  const tool = call.tool.toLowerCase();
+  if (!SHELL.includes(tool)) return NATIVE[tool] === "grep" && !["glob", "find_by_name"].includes(tool);
+  return /\b(?:grep|rg|ag)\b/.test(unwrap(call.input).replace(/\becho\s+(?:"[^"]*"|'[^']*')/g, ""));
+}
 
 // What a call was: a skill load (the skill tool, or a read of a skill's file), a search, a read, a listing, or other.
 export function classify(call: Call): string {

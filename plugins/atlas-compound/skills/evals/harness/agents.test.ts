@@ -217,7 +217,7 @@ describe("what a call was", () => {
       qmd_search: ["$Q search 'blue card'"], qmd_get: ["qmd get resources/pin.md"],
       qmd_check: ["qmd status", "cd /n && /opt/q/qmd collection show pier | grep -i path", "Q=/opt/q/qmd; $Q status; $Q collection list", "qmd status | head -20", "qmd status | /usr/bin/grep Path", "qmd status | command grep Path"],
       grep: ["grep -rl fee .", "qmd status; grep -rl fee .", "qmd status || grep -rn fee .", "qmd status | grep Path\nrg fee .", "git -C \"$d\" status | grep qmd", "git -C \"$d\" status && grep -rl fee .", "rg -F QY-4821", "ag bell", "git grep felt", "find . -name '*.md'"],
-      obsidian: ['Obsidian vault="Pier loft" backlinks path=pin.md', "obsidian search blue", "obsidian links", "obsidian tags", "obsidian tag",
+      obsidian: ['Obsidian vault="Pier loft" backlinks path=pin.md', "obsidian search blue", "obsidian links", "obsidian tags", "obsidian tag", '"$O" vault="$V" backlinks file=pin', "${O} vault=pier tags",
         "obsidian read", "obsidian files"],
       read: ["cat areas/a.md", "qmd status; cat a.md", "qmd collection show pier | grep -i Path; cat a.md", "sed -n '2p' x.md", "head a.md", "tail b.md", "less a.md", "bat b.md", "nl a.md", ' /bin/bash -lc "cat a.md" '],
       list: ["ls -al", "qmd status | grep Path; ls resources", "qmd status | grep Path; tree areas", "tree areas", "ls skills/slack-water/SKILL.md", "ls -l /w/.agents/skills/tally/SKILL.md"],
