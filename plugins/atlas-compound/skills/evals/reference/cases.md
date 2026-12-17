@@ -74,6 +74,10 @@ The split expands nothing. What it gets wrong:
 - Backticks, arrays, `case` patterns and `$( )` more than eight deep are not read.
 - A folder set by `cd` inside `( )` holds for the rest of the line, when a search or a read of a skill's files is told from one of the notes.
 - A skill's file named through a variable (`cat "$s/reference/a.md"`) is a `read`, not a `skill`.
+- Only the first `-exec` of a `find` counts.
+- After `--`, a grep pattern that starts with a dash (`grep -- -r`) is read as an option.
+
+Score a run with the atlas-compound version that made it: a suite written before `tools` existed names classes this version does not know, and the scoring stops.
 
 ## The `content` scorer
 
