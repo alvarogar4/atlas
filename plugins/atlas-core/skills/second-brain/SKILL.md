@@ -62,7 +62,7 @@ Search the brain folder first; an MCP query never replaces it. Once a task, at l
 
 ## Finding notes
 
-What you know about the note picks one tool. Once it finds the note, stop: try a second only when the first finds nothing that fits. Where a tool isn't set up or fails, use grep, silently.
+What you know about the note picks one tool. Run it alone, never two searches in one call, and read what it finds: a second tool is only for when nothing fits. Where a tool isn't set up or fails, use grep, silently.
 
 | You know... | Use |
 | --- | --- |
@@ -76,14 +76,14 @@ What you know about the note picks one tool. Once it finds the note, stop: try a
 cd "{BRAIN_PATH}" && "{QMD}" query $'lex: Acme pricing proposal\nlex: Acme quote\nvec: the draft pricing proposal for Acme' --no-rerank -n 5 --format files --full-path
 # The quotes make an exact phrase
 cd "{BRAIN_PATH}" && "{QMD}" search $'"single source of truth"' -n 5 --format files --full-path
-# Links to a note. Others: tags counts, orphans, unresolved, properties
-pgrep -x Obsidian >/dev/null && V="$("{OBSIDIAN}" vaults verbose | awk -F'\t' -v b="{BRAIN_PATH}" '{n[$1]++} $2==b{v=$1} END{if(n[v]==1)print v}')" && [ -n "$V" ] && "{OBSIDIAN}" vault="$V" backlinks path="areas/note.md" || echo "Use grep"
+# Links to a note; or tags counts, orphans, unresolved, properties
+pgrep -x Obsidian >/dev/null && V="$("{OBSIDIAN}" vaults verbose | awk -F'\t' -v b="{BRAIN_PATH}" '{n[$(1)]++} $(2)==b{v=$(1)} END{if(n[v]==1)print v}')" && [ -n "$V" ] && "{OBSIDIAN}" vault="$V" backlinks file="note-name" || echo "Use grep"
 ```
 
-- In QMD's text, write `'` as `\'` and `\` as `\\`. A result outside the brain means QMD covers other folders too: ignore it, and run this and every later search with `-c <name>` for each collection inside the brain (`reference/qmd.md`).
-- Run the Obsidian line whole, every time: it keeps the app from starting and other vaults out (`reference/obsidian.md`).
+- In QMD's text, write `'` as `\'` and `\` as `\\`. A result outside the brain means QMD covers other folders too: ignore it, and pass `-c <name>` from then on for each collection inside the brain (`reference/qmd.md`).
+- Run the Obsidian line whole: it keeps the app from starting and other vaults out (`reference/obsidian.md`).
 - Scope grep to a folder when you know one: brain-wide, a generic word matches hundreds of notes.
-- A quick lookup needs no agent: read the top 3 to 5 results and answer. If none fits, rephrase once first. Recall across many notes: `workflows/search.md` → Recall.
+- A quick lookup needs no agent: read the top 3 to 5 results and answer. None fits: rephrase once first. Recall across many notes: `workflows/search.md` → Recall.
 - Never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search: Atlas uses these tools, never sets them up.
 
 ## Without being asked
