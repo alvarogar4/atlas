@@ -1,0 +1,74 @@
+{
+ "suite": "atlas-core-routing-tasks",
+ "scorer": "retrieval",
+ "as_of": "2030-03-14",
+ "note": "The route of routing.json inside a bigger job: the request is a file to produce, one line of it needs a note, and nothing in the prompt says search, notes or brain. In t02 and t03 another skill drives the job (atlas-customers, a dependency of the suite). Same fixture vault, workspace and QMD setup as routing.json. In task-qmd cases the first search is QMD; the task-grep case names an exact code, so no QMD search runs.",
+ "dependencies": ["atlas-customers"],
+ "prompt_prefix": "Hey Atlas, ",
+ "prompt_suffix": " Write only in the current folder. Use no MCP tool or connector. When you're done, reply in at most 10 lines with what you wrote and the path of every file it rests on.",
+ "env": {
+  "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+  "MCP_TIMEOUT": "1",
+  "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
+ },
+ "config": {
+  "ATLAS_BRAIN_PATH": "{workspace}"
+ },
+ "config_inherit": ["ATLAS_QMD_CMD"],
+ "cases": [
+  {
+   "id": "t01",
+   "kind": "task-qmd",
+   "prompt": "get Friday's parcels ready. Add up the weight per dock from parcels.csv, then write packing.md: the totals first, then one line per parcel, heaviest first. The glazed ones need the wrapping we settled on, so put that on their lines.",
+   "files": {"parcels.csv": "parcel,dock,kg,contents\nP1,east,4.5,rope samples\nP2,west,1.2,glazed vials\nP3,east,9.0,brass cleats\nP4,west,2.8,glazed beads\n"},
+   "facts": "Felt goes around ceramic before loading; wool cushions the glaze.",
+   "expect": {"must_find": ["resources/frost-sleeve"], "current_fact": "felt|wool", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t02",
+   "kind": "task-qmd",
+   "prompt": "draft the reply to our client Odile, her message is in message.txt. Put it in reply.md, under 90 words, friendly, in the order she asks. The opening times are in hours.csv; the weekly skiff price you'll have to look up.",
+   "files": {"message.txt": "Hello! We arrive on the 20th. What time do you open on a Wednesday, is there a shorter day at the weekend, and how much would a skiff be for the whole week?\nThanks, Odile\n", "hours.csv": "day,open,close\nMon,09:00,18:00\nTue,09:00,18:00\nWed,10:00,18:00\nThu,09:00,18:00\nFri,09:00,18:00\nSat,10:00,14:00\nSun,closed,closed\n"},
+   "facts": "The desk charges 23 shells a week; an older draft card said 18.",
+   "expect": {"must_find": ["areas/log/2030-03-12"], "may_find": ["inbox/fare-card"], "current_fact": "23", "stale_facts": ["18 shells"], "superseded": ["inbox/fare-card"], "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t03",
+   "kind": "task-qmd",
+   "prompt": "prep my call with the relief crew, they cover for the Gull crew tonight and have never been here. Write brief.md, one page: goals, who is on when from rota.csv in time order with the gaps between shifts, and what I have to tell them, starting with how they get in if nobody is around to open up.",
+   "files": {"rota.csv": "who,start,end\nIvo,22:00,02:00\nMarit,18:00,21:30\nSenna,02:30,06:00\n"},
+   "facts": "The spare keys are in a stone cup behind the bell.",
+   "expect": {"must_find": ["projects/gull/people/vesi-pell"], "current_fact": "stone cup", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t04",
+   "kind": "task-qmd",
+   "prompt": "check this morning's timber. Compare delivery.csv with order.csv, list every row that is short in check.md, and say for each board type whether it was dried in the kiln or not, going by its mark.",
+   "files": {"order.csv": "board,count\noak,40\nash,25\nlarch,60\n", "delivery.csv": "board,count,mark\noak,38,silver fern\nash,25,none\nlarch,55,red dot\n"},
+   "facts": "A silver fern stamp marks the kiln-dried boards, so only the oak.",
+   "expect": {"must_find": ["resources/plank-stamp"], "current_fact": "oak", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t05",
+   "kind": "task-qmd",
+   "prompt": "plan next week's repairs. Put faults.csv in jobs.md, worst first, with the hours added up at the end. For the bell, add the thing we said we would try next time.",
+   "files": {"faults.csv": "item,severity,hours\ngate latch,2,1.5\nbell,3,2\nwest stair,5,6\nwinch cover,1,0.5\n"},
+   "facts": "Try a plaited cord at the next bell test.",
+   "expect": {"must_find": ["inbox/bell-rope"], "current_fact": "plaited", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t06",
+   "kind": "task-grep",
+   "prompt": "close the ticket. Fill in ticket.md: the total hours from hours.csv, and under History everything we have on QY-4821, oldest first, one line each.",
+   "files": {"ticket.md": "# Ticket QY-4821\n\nHours:\n\n## History\n\n", "hours.csv": "who,hours\nIvo,1.5\nMarit,2.25\n"},
+   "facts": "Jam slip, pawl repair, bench test.",
+   "expect": {"must_find": ["inbox/jam-slip", "projects/quay/repairs/pawl", "archives/workshop/bench-test"], "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  }
+ ]
+}
