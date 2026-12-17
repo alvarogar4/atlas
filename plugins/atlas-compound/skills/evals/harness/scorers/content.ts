@@ -26,7 +26,7 @@ function graders(record: Data, files: string[], testCase: Data, kit: Toolkit): [
   const kinds = calls.map((c) => classify(c, kit));
   const done = new Set(calls.flatMap((c) => actions(c, kit))); // every program of a shell call
   const names = new Set(calls.map((c) => c.tool.toLowerCase()));
-  const used = (tool: unknown) => done.has(String(tool)) || names.has(String(tool).toLowerCase()); // a class, or a tool's own name
+  const used = (tool: unknown) => done.has(String(tool).toLowerCase()) || names.has(String(tool).toLowerCase()); // a class, or a tool's own name
   // The skill tool, or a read of the skill's SKILL.md that worked. Naming the path is no load.
   const loaded = (skill: unknown) => calls.some((c) => gotSkill(c, String(skill)));
   const exists = (text: unknown) => files.some((f) => glob(String(text)).test(f));

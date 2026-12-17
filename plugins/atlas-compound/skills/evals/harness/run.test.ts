@@ -192,6 +192,7 @@ describe("homes and configs", () => {
     const spec = { tools: { programs: { "pier-find": "ATLAS_PIER_FIND_CMD", "pier-vault": "ATLAS_PIER_VAULT_CMD", "pier-key": "ATLAS_PIER_TOKEN", "pier-x": null } } };
     expect(run.programPaths(spec, { ATLAS_PIER_FIND_CMD: "~/bin/pf", ATLAS_PIER_VAULT_CMD: "pier-vault", ATLAS_PIER_TOKEN: "sk-123" }))
       .toEqual({ "pier-find": join(process.env.HOME ?? "", "bin/pf") }); // a bare name or a token never reaches the manifest
+    expect(run.programPaths(spec, { ATLAS_PIER_FIND_CMD: "/bin/pf --key=sk-123" })).toEqual({}); // nor a path with arguments
   });
 
   test("the agents' config: what the suite asks for; search tools only on the user's own workspace", () => {

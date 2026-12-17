@@ -7,7 +7,7 @@ This repo is a Claude Code plugin marketplace with seven plugins. It holds metho
 | Path | What |
 | --- | --- |
 | `.claude-plugin/marketplace.json` | The catalog: seven entries, each `./plugins/<name>` |
-| `plugins/atlas-core` | `second-brain`, `driver`, `strategy`; agents `researcher`, `critic`, `digest`; the QMD refresh hook; `.compound/` holds its eval suites, its analytics views (brain lookups) and their tools; tests: `bun test` in `.compound/tools` |
+| `plugins/atlas-core` | `second-brain`, `driver`, `strategy`; agents `researcher`, `critic`, `digest`; the QMD refresh hook; `.compound/` holds its eval suites, its analytics view (how agents look things up) and that view's test: `bun test` in `.compound/tools` |
 | `plugins/atlas-writing` | `humanizer`, `translator` |
 | `plugins/atlas-marketing` | `brand`, `editorial`, `content`, `content-review`; agent `content_reviewer`. Depends on `atlas-writing` |
 | `plugins/atlas-media` | `images`, `diagrams`, `video` |

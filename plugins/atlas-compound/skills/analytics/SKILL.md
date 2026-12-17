@@ -25,7 +25,7 @@ bun --no-env-file --config=/dev/null "${CLAUDE_SKILL_DIR}/tools/query.ts"   # {Q
 
 ## How to answer
 
-1. **See what there is**: `{QUERY} --paths`. Questions about sessions, tools, skills, subagents or shell commands need log files. With none, the log is off (`/atlas-compound:setup` turns it on) or nothing was logged since (a running session is logged from its next event): say so and stop. Mention files under `skipped`.
+1. **See what there is**: `{QUERY} --paths`. Questions about sessions, tools, skills, subagents or commands need log files. With none, the log is off (`/atlas-compound:setup` turns it on) or nothing was logged since (a running session is logged from its next event): say so and stop. Mention files under `skipped`.
 2. **Change the closest cookbook query.** Take a column from `DESCRIBE <table>` or `reference/schema.md`, never a guess. A question about one plugin's own tools (how agents search a notes folder, say) may have a view of that plugin: `--paths` lists the view files, `DESCRIBE <schema>.<view>` gives its columns, and the plugin's `.compound/README.md` says what it means.
 3. **Answer with the figure**, its period and its count ("3 of 41 Bash calls failed in the last 14 days"), naming the machines when there are several.
 

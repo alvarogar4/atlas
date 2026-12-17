@@ -44,7 +44,7 @@ An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_ty
 
 | Class | `args` |
 | --- | --- |
-| `shell` | `command` (at most 2,000 characters), `command_chars`, `background`, `dir` (the folder the agent names for the call, when it names one: Codex's `workdir`, a `cwd` argument), `out_lines` (the lines it printed, when the agent reports its output: Claude Code, Grok and Antigravity) |
+| `shell` | `command` (at most 2,000 characters), `command_chars`, `background` |
 | `read`, `list` | `path`, and `lines` for a read |
 | `write` | `path`, `bytes`, `lines` |
 | `edit` | `path`, `old_bytes`, `new_bytes`, `edits`, `replace_all`; a Codex patch: `paths` (at most 8), `files`, `bytes` |
@@ -86,7 +86,6 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 | `skill_loads` | Skill load | `name` (group by it across agents), `plugin` when known, `how`: `tool`, `command` (typed) or `read` (a successful read of `.../skills/<name>/SKILL.md` by the other agents) |
 | `agent_runs` | Subagent | Its launch joined to its start, stop and own calls |
 | `prompts` | Prompt | |
-| `commands` | Program a shell call starts | Read from `command` at query time with the log's shell parser (`scripts/log/shell.ts`), only when the query names `commands` or a schema whose view files read it. `n` (its place in the call), `program` (as written), `name` (its file name), `args`, `piped` (it reads the output of the program before it), `via` (`xargs`, `find` for its `-exec`, `sh` for `bash -c '...'`, `$()` for a command substitution), `dir` (the folder, after the line's `cd`s, `~` for the home folder), `input` (a file given with `<`); for a text search (grep and its kin, rg, ag, ack, `git grep`) its `pattern`, its `targets` (a file given with `<` included) and `from_pipe` (it searches the output of the program before it); and the call's `exit` and `out_lines` when the call's output is that program's (nothing else runs, nothing captures it). Quoted text is never a command; here-documents run nothing; `$name` takes a value the line set; a `( )` group's `cd` ends with it. `shell_steps` holds the same rows before subagents are folded into their session |
 | `instruction_files` | Instruction file at a session's start | |
 | `plugin_skills` | Skill of a configured plugin | `plugin`, `skill` |
 | `eval_runs` | Eval run | From `manifest.json`, plus `place` (`plugin` or `data`) and `folder` |
@@ -103,7 +102,7 @@ Eval runs and feedback entries come from the folders `--paths` lists, `machine` 
 | `<plugin source>/.compound/views/*.sql` of every configured plugin (the first checkout that lists it wins) | `<plugin name, - as _>.<view>`, such as `atlas_core.<view>` |
 | `compound/views/*.sql` beside the Atlas config (`--paths` prints the folder) | `personal.<view>` |
 
-Plugins load in name order and yours last, so a view can use the built-in tables and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` and `CREATE MACRO` statements. A view reads an Atlas config key with `getvariable('ATLAS_<KEY>')`: `query.ts` reads each key a view file names, as a skill reads it (exported first, then the file, `~/` expanded), and passes its value only when it is an absolute path: any other value, a token say, is `NULL`, as is an unset key. `getvariable('HOME')` gives the home folder. Keys no view file names are never read. `--no-views` skips them.
+Plugins load in name order and yours last, so a view can use the built-in tables and any view loaded before it. Write only `CREATE VIEW <name> AS SELECT ...;` statements. `--no-views` skips them.
 
 ## Notes
 

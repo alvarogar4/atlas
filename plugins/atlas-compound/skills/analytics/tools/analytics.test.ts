@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { extraKind, feedbackRows, fits, lit, PARTIAL, readsCommands } from "./query.ts";
+import { extraKind, feedbackRows, fits, lit, PARTIAL } from "./query.ts";
 import {
   changed, claude, codex, cookbook, DAY, duckdbLeft, entry, errors, evalRun, fresh, generate, generateEvals, generateFeedback,
   grok, HAS_DUCKDB, HAS_RSYNC, Log, NOTE, now, S0, S1, S2, S3, S3_CHILD, S4, tree, values, World,
@@ -24,21 +24,6 @@ describe("before DuckDB starts", () => {
     expect(cases.map(([v, k]) => fits(v, k))).toEqual([1, null, null, 1.5, true, null, "2030-01-02", null, "2030-01-02T03:04:05.123Z", null, null, [1]]);
     const kinds = [[], ["a"], [true], [0, 1], [1, 2.5], [1, "a"], [[1]]];
     expect(kinds.map(extraKind)).toEqual(["VARCHAR", "VARCHAR", "BOOLEAN", "BIGINT", "DOUBLE", "JSON", "JSON"]);
-  });
-
-  test("the shell parse runs only for a query that can read `commands`: by name, or through a schema whose views read it", () => {
-    const folder = fresh("reads");
-    const file = (name: string, text: string) => {
-      writeFileSync(join(folder, name), text);
-      return join(folder, name);
-    };
-    const places = [
-      { plugin: "a", schema: "plug_a", folder, files: [file("a.sql", "CREATE VIEW looks AS SELECT * FROM main.commands;")] },
-      { plugin: "b", schema: "plug_b", folder, files: [file("b.sql", "CREATE VIEW n AS SELECT count(*) FROM sessions;")] },
-      { plugin: null, schema: "personal", folder, files: [file("p.sql", "CREATE VIEW mine AS SELECT * FROM plug_a.looks;")] },
-    ];
-    expect(["SELECT 1", "SELECT * FROM commands", "SELECT * FROM plug_a.looks", "SELECT * FROM plug_b.n", "DESCRIBE personal.mine"].map((sql) => readsCommands(sql, places)))
-      .toEqual([false, true, true, false, true]);
   });
 
   test("feedback: front matter, the title from the file name less the id, the machine from the folder, agent and session from the private part", () => {
@@ -113,22 +98,13 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
     const demo = join(world.marketplace(["demo"], "demo-views"), ".compound", "views");
     mkdirSync(demo, { recursive: true });
     writeFileSync(join(demo, "10-demo.sql"), "-- a `;` in a comment splits nothing.\ncreate view greeting as select 'it''s; fine' as t -- no `;` at the end\n");
-    writeFileSync(join(demo, "20-more.sql"), "CREATE VIEW after AS SELECT 1 AS one;\nCREATE VIEW per_agent AS SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;\n"
-      + "CREATE VIEW keys AS SELECT getvariable('ATLAS_DEMO_PATH') AS path, getvariable('ATLAS_DEMO_UNSET') AS unset, getvariable('HOME') AS home,\n"
-      + "  getvariable('ATLAS_DEMO_TOKEN') AS token; -- getvariable('ATLAS_DEMO_NAME')\n");
-    world.lines.push("ATLAS_DEMO_PATH=~/demo", "ATLAS_DEMO_SECRET=never-read", "ATLAS_DEMO_TOKEN=tok-never-seen", "ATLAS_DEMO_NAME=never-seen-either");
-    world.write();
+    writeFileSync(join(demo, "20-more.sql"), "CREATE VIEW after AS SELECT 1 AS one;\nCREATE VIEW per_agent AS SELECT agent, count(*) AS n FROM sessions GROUP BY ALL;\n");
     const personal = join(world.root, "compound", "views"); // beside the config file
     mkdirSync(personal, { recursive: true });
     writeFileSync(join(personal, "mine.sql"), "CREATE VIEW mine AS SELECT count(*) AS n FROM demo_views.after;\n");
     expect(world.rows("SELECT t, (SELECT n FROM personal.mine) AS n, (SELECT count(*) FROM demo_views.per_agent) AS agents, current_schema() AS s FROM demo_views.greeting"))
       .toEqual([{ t: "it's; fine", n: 1, agents: 0, s: "main" }]);
     expect(JSON.parse(world.run(["--paths"]).stdout).views.map((v: { files: string[] }) => v.files.length)).toEqual([2, 1]);
-    const [keys] = world.rows("SELECT * FROM demo_views.keys");
-    expect([keys.path, keys.unset, keys.token, String(keys.home).startsWith("/")]).toEqual([`${keys.home}/demo`, null, null, true]); // only a path reaches a view
-    for (const [key, value] of [["ATLAS_DEMO_SECRET", "never-read"], ["ATLAS_DEMO_TOKEN", "tok-never-seen"], ["ATLAS_DEMO_NAME", "never-seen-either"]]) {
-      expect(world.run([`SELECT getvariable('${key}') AS s`]).stdout.includes(value)).toBe(false); // named in no file, or no path
-    }
 
     const secret = join(world.root, "secret.csv"), made = ["out.csv", "ran"].map((n) => join(world.root, n));
     writeFileSync(secret, "a\nSECRET-ROW-TEXT\n");
@@ -162,10 +138,10 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
     const world = new World(watched("empty"), "empty");
     rmSync(world.data, { recursive: true }); // not even the data folder exists yet
     const tables = world.rows("SHOW TABLES").map((r) => r.name).sort();
-    expect(tables).toEqual(["agent_runs", "commands", "eval_pairs", "eval_pairs_all", "eval_runs", "eval_trials", "eval_trials_all", "events", "events_rooted", "feedback",
-      "instruction_files", "plugin_skills", "prompts", "sessions", "shell_steps", "skill_loads", "tool_calls"]);
+    expect(tables).toEqual(["agent_runs", "eval_pairs", "eval_pairs_all", "eval_runs", "eval_trials", "eval_trials_all", "events", "events_rooted", "feedback",
+      "instruction_files", "plugin_skills", "prompts", "sessions", "skill_loads", "tool_calls"]);
     expect(world.rows(tables.map((t) => `SELECT '${t}' AS t, count(*) AS n FROM ${t}`).join(" UNION ALL ")).filter((r) => r.n !== 0)).toEqual([]);
-    expect(queries.length).toBe(20);
+    expect(queries.length).toBe(19);
     for (const [title, sql] of queries) expect([title, world.run([sql]).stderr]).toEqual([title, ""]);
     expect([existsSync(world.data), readdirSync(world.temp)]).toEqual([false, []]); // a query creates no data folder and leaves no work folder
   }, LONG);
@@ -200,7 +176,7 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
       expect(world.rows("SELECT session, in_subagent, agent_id FROM tool_calls WHERE tool_use_id = 't3-4'")).toEqual([{ session: S3, in_subagent: true, agent_id: S3_CHILD }]);
     }, LONG);
 
-    test("skill loads, subagent runs, prompts, shell commands, instruction files and plugin skills", () => {
+    test("skill loads, subagent runs, prompts, instruction files and plugin skills", () => {
       expect(values(world.rows("SELECT session, skill, plugin, name, how FROM skill_loads ORDER BY ts, how"))).toEqual([
         [S0, "demo-plugin:old-skill", "demo-plugin", "old-skill", "tool"], [S1, "demo-plugin:demo", "demo-plugin", "demo", "command"],
         [S1, "demo-plugin:demo", "demo-plugin", "demo", "tool"], [S2, "typed", null, "typed", "command"], [S2, "demo", null, "demo", "read"], [S3, "demo", null, "demo", "read"]]);
@@ -208,18 +184,6 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
         .toEqual([["claude", S1, "sub1", "Explore", "Look around", 40, true, "claude-test-1", 1000, 3000, 2, 1], ["grok", S3, S3_CHILD, "general-purpose", "Look around", 30, true, null, null, 4008, 1, 0]]);
       expect(values(world.rows("SELECT session, prompt, command, in_subagent FROM prompts ORDER BY ts"))).toEqual([
         [S1, "/demo-plugin:demo run it", "demo-plugin:demo", false], [S1, "thanks", null, false], [S2, "/typed now", "typed", false], [S3, "do the thing", null, false], [S3, "look around", null, true]]);
-      const here = (text: unknown) => (typeof text === "string" ? text.replaceAll(tmp, "<tmp>") : text);
-      expect(world.rows('SELECT agent, n, program, args, piped, dir, "exit", out_lines FROM commands ORDER BY ts, n').map((r) => Object.values(r).map((v) => (Array.isArray(v) ? v.map(here) : here(v))))).toEqual([
-        ["claude", 1, "echo", ["hi"], false, "<tmp>/generated/tool-shed", null, 1], ["claude", 1, "ls", ["/nowhere-zzz"], false, "<tmp>/generated/tool-shed", 1, null],
-        ["claude", 1, "grep", ["-rn", "acme", "<tmp>/notes"], false, "<tmp>/generated/tool-shed", null, 0],
-        ["claude", 1, "pier-find", ["query", "-c", "notes", "acme price"], false, "<tmp>/notes", null, null], ["claude", 2, "head", ["-3"], true, "<tmp>/notes", null, null],
-        ["claude", 1, "echo", ["sub"], false, "<tmp>/generated/tool-shed", null, 1],
-        ["codex", 1, "cat", ["/opt/plugins/demo-plugin/skills/demo/SKILL.md"], false, "<tmp>/notes", null, null], ["codex", 1, "rg", ["-il", "acme", "."], false, "<tmp>/notes", null, null],
-        ["codex", 1, "sed", ["-n", "1,5p", "inbox/a.md"], false, "<tmp>/notes", null, null],
-        ["grok", 1, "echo", ["hi"], false, "<tmp>/generated/tool-shed", 0, 1], ["grok", 1, "ls", ["/nowhere-zzz"], false, "<tmp>/generated/tool-shed", 1, 1],
-        ["grok", 1, "echo", ["sub"], false, "<tmp>/generated/tool-shed", 0, 1]]);
-      expect(world.rows("SELECT program, pattern, targets, from_pipe FROM commands WHERE targets IS NOT NULL ORDER BY ts, n").map((r) => Object.values(r).map((v) => (Array.isArray(v) ? v.map(here) : here(v)))))
-        .toEqual([["grep", "acme", ["<tmp>/notes"], false], ["rg", "acme", ["."], false]]);
       const sha = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
       expect(values(world.rows(`SELECT agent, kind, path, bytes, sha FROM instruction_files WHERE session IN ('${S1}', '${S2}') ORDER BY ts, n`))).toEqual([
         ["claude", "project", "CLAUDE.md", 10, sha("Be brief.\n")], ["claude", "rule", ".claude/rules/a.md", 10, sha("Use tabs.\n")],
@@ -281,7 +245,6 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
         .toEqual([["demo", 1, "grok", "read"], ["demo", 1, "codex", "read"], ["typed", 1, "codex", "command"], ["demo", 2, "claude", "command, tool"]]);
       expect(of("Which subagent types do I use, and what do they cost?").map((r) => [r.agent, r.subagent_type, r.runs, Number(r.tokens ?? -1), r.median_seconds]))
         .toEqual([["claude", "Explore", 1, 1000, 3], ["grok", "general-purpose", 1, -1, 4]]);
-      expect(of("Which text searches found nothing?").map((r) => [r.program, r.pattern, r.times])).toEqual([["grep", "acme", 1]]);
       expect(of("How did each version do, per run and agent?").map((r) => [r.version, r.trials, r.scored, r.not_ok, r.passed_pct])).toEqual([["main", 2, 2, 0, 50], ["pr", 2, 1, 1, 100]]);
       expect(of("What happened in the sessions that led to feedback?").map((r) => [r.title, r.agent, r.tool_calls, r.skills])).toEqual([["The skill missed a step: twice", "claude", 9, "demo"]]);
       expect(of("What happened in the latest session, call by call?").length).toBe(12);
@@ -348,7 +311,6 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
       expect(answers.get("What happened in the sessions that led to feedback?")!.map((r) => [r.title, r.tool_calls])).toEqual([["The skill missed a step: twice", 9]]);
       expect(answers.get("What happened in the latest session, call by call?")!.length).toBe(1); // the other machine's, not the laptop's session with that id
       expect(answers.get("Which commands do I type?")!.filter((r) => r.command === "demo-plugin:demo").map((r) => [r.times, r.sessions])).toEqual([[2, 2]]);
-      expect(values(world.rows("SELECT machine, session, program, args FROM commands WHERE machine = 'server'"))).toEqual([["server", S4, "echo", ["far"]]]); // read from the server's folder
     }, LONG);
   });
 
@@ -383,7 +345,6 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
     log.add(at + 3, grok(grand, "post_tool_use", "/w", { toolName: "run_terminal_command", toolUseId: "e-1", durationMs: 5, toolInput: { command: "echo deep" },
       toolResult: { type: "Bash", exit_code: 0, output: [104], timed_out: false }, ...kid }));
     expect(values(world.rows("SELECT session, subagents, tool_calls FROM sessions"))).toEqual([[top, 2, 1]]);
-    expect(values(world.rows("SELECT session, program, args FROM commands"))).toEqual([[top, "echo", ["deep"]]]); // in the session that started the subagents
 
     const s5 = "66666666-aaaa-4bbb-8ccc-000000000006", s6 = "66666666-aaaa-4bbb-8ccc-000000000007";
     const commands = ["ls /x/skills/listed/SKILL.md", "echo /x/skills/echoed/SKILL.md", "sed -n 1,200p '/x/skills/printed/SKILL.md'", "cd /x && cat skills/after-cd/SKILL.md",

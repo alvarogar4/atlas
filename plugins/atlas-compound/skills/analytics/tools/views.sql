@@ -111,14 +111,6 @@ FROM run r
 LEFT JOIN ended e ON e.machine = r.machine AND e.agent = r.agent AND e.root = r.session AND e.agent_id = r.agent_id
 LEFT JOIN inside i ON i.machine = r.machine AND i.agent = r.agent AND i.root = r.session AND i.agent_id = r.agent_id;
 
--- One row per program a shell call starts, in its session as tool_calls has it (query.ts reads the
--- calls with the log's shell parser into shell_steps).
-CREATE VIEW commands AS
-SELECT s.* REPLACE (COALESCE(r.root, s.session) AS session)
-FROM shell_steps s
-LEFT JOIN (SELECT DISTINCT machine, agent, session, root FROM events_rooted WHERE root <> session) r
-  ON r.machine = s.machine AND r.agent = s.agent AND r.session = s.session;
-
 -- One row per instruction file a session loaded at its start: a size and a hash, never the text.
 CREATE VIEW instruction_files AS
 SELECT ts, machine, agent, root AS session, repo, cwd, COALESCE(in_subagent, false) AS in_subagent, n,

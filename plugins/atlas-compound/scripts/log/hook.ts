@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { home, statOf } from "./shell";
+import { home, statOf } from "./common";
 import { build, encode, isObject, stem } from "./record";
 import { flock, LOCK_EX, LOCK_NB } from "../../skills/setup/tools/lock";
 

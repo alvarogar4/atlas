@@ -12,7 +12,6 @@ import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { instructions } from "./instructions";
 import { build, COMMAND_MAX, encode, ID_MAX, LINE_MAX, PATH_MAX, PATHS, stem, TEXT_MAX } from "./record";
-import { steps, textSearch } from "./shell";
 import { MARK } from "../../skills/setup/tools/redact";
 import { COMMAND_PLAIN, COMMAND_SECRETS } from "../../skills/setup/tools/redact-corpus";
 
@@ -443,7 +442,7 @@ test("each event of each harness gives the expected record", () => {
   const ONE: [string, Json, Json][] = [
     ["claude", { event: "session_start" }, { source: "startup" }],
     ["claude", { event: "prompt" }, { prompt: KEPT.prompt, prompt_chars: KEPT.prompt.length }],
-    ["claude", { tool_use_id: "toolu_01" }, { args: { command: "echo hi", command_chars: 7, out_lines: 1 }, in_subagent: undefined }],
+    ["claude", { tool_use_id: "toolu_01" }, { args: { command: "echo hi", command_chars: 7 }, in_subagent: undefined }],
     ["claude", { tool_use_id: "toolu_02" }, { error, error_chars: error.length, exit: 1 }],
     ["claude", { tool_use_id: "toolu_03" }, { args: { path: `${work}/note.txt`, lines: 2 } }],
     ["claude", { tool_use_id: "toolu_04" }, { args: { path: `${work}/new.txt`, bytes: NEVER.file.length + 10, lines: 2 } }],
@@ -470,7 +469,7 @@ test("each event of each harness gives the expected record", () => {
     ["grok", { event: "subagent_start" }, { session: gparent, agent_id: gchild, in_subagent: undefined }],
     ["grok", { tool_use_id: "call-07" }, { subagent_type: "general-purpose", sub_id: gchild, sub_tool_calls: 1, sub_duration_ms: 4008, sub_model: undefined }],
     ["antigravity", { event: "prompt" }, { prompt_chars: KEPT.prompt.length, model: "gemini-test-high" }],
-    ["antigravity", { tool_use_id: "call_01" }, { args: { command: "echo hi", command_chars: 7, out_lines: 1 } }],
+    ["antigravity", { tool_use_id: "call_01" }, { args: { command: "echo hi", command_chars: 7 } }],
     ["antigravity", { tool_use_id: "call_03" }, { args: { path: `${work}/note.txt` } }],
     ["antigravity", { tool_use_id: "call_04" }, { args: { path: `${work}/note.txt`, old_bytes: NEVER.old.length, new_bytes: NEVER.file.length, edits: 1 } }],
     ["antigravity", { tool_use_id: "call_05" }, { args: { pattern: "def main", path: work }, error: `grep failed\n${KEPT.error}` }],
@@ -555,85 +554,6 @@ test("where the log goes: the pinned folder, else the state folder, never a conf
   expect([files(market), files(box.home)]).toEqual([[".claude-plugin/marketplace.json"], []]);
   expect(REAL.host.length >= 3 && tag.includes(REAL.host.toLowerCase())).toBe(false);
 }, 60_000);
-
-describe("shell lines", () => {
-  // [line, the programs it starts as program words, via, piped]
-  const run = (line: string, dir: string | null = null) => steps(line, dir).map((s) => [s.argv.join(" "), s.via, s.piped]);
-
-  test("each simple command in order: pipes, launchers, find -exec, xargs, sh -c and $()", () => {
-    for (const [line, want] of [
-      ["pier-find status | grep Path; pier-find query 'lex: x'", [["pier-find status", null, false], ["grep Path", null, true], ["pier-find query lex: x", null, false]]],
-      ["a |& grep x; b | ( head -3 ); (c)| tail -1; d || (e)", [["a", null, false], ["grep x", null, true], ["b", null, false], ["head -3", null, true],
-        ["c", null, false], ["tail -1", null, true], ["d", null, false], ["e", null, false]]],
-      ["cd /v && find . -type f -name '*.md' -exec grep -nHF 'QY 4' {} +", [["find . -type f -name *.md", null, false], ["grep -nHF QY 4 {}", "find", false]]],
-      ["find . -maxdepth 1 -name '-exec'; find . -exec", [["find . -maxdepth 1 -name", null, false], ["find .", null, false]]],
-      ["rg -l felt . | xargs -n1 cat", [["rg -l felt .", null, false], ["cat", "xargs", false]]],
-      ["timeout 60 bunx pier-find query x; env A=1 nice -n 5 rg y; command -v pier-find; command rg z", [["pier-find query x", null, false], ["rg y", null, false],
-        ["rg z", null, false]]], // `command -v` prints a path and runs nothing
-      ["/bin/zsh -lc 'cd /v && rg felt .'", [["rg felt .", "sh", false]]],
-      ['x="$(pier-find query y)"; pier-find get "$(cat <<\'EOF\'\nlex: a\nEOF\n)"', [["pier-find query y", "$()", false], ["cat", "$()", false],
-        ["pier-find get $(cat <<'EOF'\nlex: a\nEOF\n)", null, false]]],
-      ["cat > note.md <<'END'\nrg secret .\nEND\nrg felt .; rg -F '<<' .", [["cat", null, false], ["rg felt .", null, false], ["rg -F << .", null, false]]],
-      ['Q=/opt/pier-find; "$Q" status; for f in a b; do cat "$f.md"; done; cat {c,d}.md 2>/dev/null < in.txt', [["/opt/pier-find status", null, false],
-        ["cat a.md b.md", null, false], ["cat c.md d.md", null, false]]],
-    ] as [string, unknown[]][]) expect([line, run(line)]).toEqual([line, want]);
-    expect(run("for f in $(find . -name '*.md'); do cat \"$f\"; done; s=$(<a.md); echo \"$s\"")).toEqual([["find . -name *.md", "$()", false], ["cat $f", null, false],
-      ["cat a.md", "$()", false], ["echo $s", null, false]]); // a command's output is never a known value: its command runs once
-    expect(steps("cat < in.txt")[0].input).toBe("in.txt");
-    expect(steps("cd notes && cat a.md; cd /etc; ls", "/w").map((s) => s.dir)).toEqual(["/w/notes", "/etc"]);
-    expect(run("rg 'unclosed")).toEqual([["rg unclosed", null, false]]); // a line cut inside a quote
-  });
-
-  test("quotes: quoted text is never a command, a redirection, a brace group or a variable", () => {
-    for (const [line, want] of [
-      [`R="$(pier-find query "frost sleeve")"`, [["pier-find query frost sleeve", "$()", false]]], // a $( ) in double quotes runs, its quotes its own
-      [`echo '$(pier-find query felt)' "\\$(rg x)"`, [["echo $(pier-find query felt) $(rg x)", null, false]]],
-      [`rg -F '<path>' x.md '>' "2>y"`, [["rg -F <path> x.md > 2>y", null, false]]],
-      [`echo "{a,b}" '{c,d}' {e,f}`, [["echo {a,b} {c,d} e f", null, false]]],
-      [`A=x; cat "$A/1" '$A/2' $A/3 \\$A`, [["cat x/1 $A/2 x/3 $A", null, false]]],
-      ["rg felt .; cat <<<text\npier-find query x", [["rg felt .", null, false], ["cat", null, false], ["pier-find query x", null, false]]], // a here-string is a word
-      ["export Q=/opt/pier-find; local -r D=/v; \"$Q\" status \"$D\"", [["/opt/pier-find status /v", null, false]]],
-      ["(cd notes && cat a.md); cat b.md; ( cd y; c ); d", [["cat a.md", null, false], ["cat b.md", null, false], ["c", null, false], ["d", null, false]]],
-      ["constructor --help; toString", [["constructor --help", null, false], ["toString", null, false]]],
-    ] as [string, unknown[]][]) expect([line, run(line)]).toEqual([line, want]);
-    expect(steps("(cd notes && cat a.md); cat b.md; ( cd y; c ); d", "/w").map((s) => s.dir)).toEqual(["/w/notes", "/w", "/w/y", "/w"]); // a group's cd ends with it
-    expect(steps("cd - && cat a; cd -- x && cat b", "/w").map((s) => s.dir)).toEqual([null, "x"]);
-  });
-
-  test("expansion stays small: a word expands to 64 words at most, and no line is slow", () => {
-    const start = performance.now();
-    const json = `curl -s -d '[${Array.from({ length: 40 }, (_, i) => `{"id":${i},"ok":true}`).join(",")}]' x`;
-    expect(steps(json)[0].argv.length).toBe(5); // quoted: no brace group
-    expect(steps(`printf ${"{a,b}".repeat(400)}`)[0].argv.length).toBe(65);
-    expect(steps(`for a in ${Array.from({ length: 64 }, (_, i) => `w${i}`).join(" ")}; do echo $a$a$a$a$a$a; done`)[0].argv.length).toBe(65);
-    expect(performance.now() - start).toBeLessThan(1000);
-  });
-
-  test("text searches: the pattern, the files searched, and whether a pipe is searched", () => {
-    const search = (line: string) => {
-      const found = textSearch(steps(line).at(-1)!);
-      return found && [found.program, found.pattern, found.targets, found.fromPipe];
-    };
-    for (const [line, want] of [
-      ["printf x | grep -e '-r'", ["grep", "-r", [], true]], // a pattern, no -r
-      ["ls | grep -r x", ["grep", "x", [], false]],
-      ["printf x | git grep acme", ["git grep", "acme", [], false]], // git grep searches the repository
-      ["git -C /n --no-pager grep -n felt", ["git grep", "felt", [], false]],
-      ["rg --max-count 1 Path; rg --max-count=1 -g '*.md' felt notes", ["rg", "felt", ["notes"], false]],
-      ["grep -ePath x; grep -ie pat f", ["grep", "pat", ["f"], false]],
-      ["grep acme < /o/a.md", ["grep", "acme", ["/o/a.md"], false]],
-      ["rg -r X felt a.md", ["rg", "felt", ["a.md"], false]], // rg's -r takes a replacement
-      ["git log", null], ["cat a.md", null],
-    ] as [string, unknown][]) expect([line, search(line)]).toEqual([line, want]);
-  });
-
-  test("a shell call's record keeps the size of its output, never the output", () => {
-    const box = new Box();
-    box.run({ hook_event_name: "PostToolUse", session_id: "s", cwd: "/w", tool_name: "Bash", tool_input: { command: "rg -n felt ." }, tool_response: { stdout: `${NEVER.output}\nb\n` } });
-    const [r] = records(box.data);
-    expect([r.args.out_lines, "lookup" in r, JSON.stringify(r).includes(NEVER.output)]).toEqual([2, false, false]);
-  }, 60_000);
-});
 
 test("caps hold and no line is over the cap, whatever the event carries", () => {
   const box = new Box();

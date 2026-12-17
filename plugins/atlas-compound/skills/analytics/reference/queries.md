@@ -164,22 +164,6 @@ GROUP BY ALL
 ORDER BY tokens DESC NULLS LAST, runs DESC, agent, subagent_type;
 ```
 
-## Shell commands
-
-`commands` has one row per program a shell call starts, read from the command line at query time. A plugin's view files build on it (`.compound/views/` of the plugin's checkout).
-
-### Which text searches found nothing?
-
-```sql
-SELECT program, pattern, dir, count(*) AS times, max(ts) AS last_seen
-FROM commands
-WHERE targets IS NOT NULL AND NOT from_pipe -- a text search, of files
-  AND ("exit" = 1 OR ("exit" IS NULL AND out_lines = 0 AND NOT list_contains(args, '-q') AND NOT list_contains(args, '--quiet')))
-GROUP BY ALL
-ORDER BY times DESC, last_seen DESC
-LIMIT 20;
-```
-
 ## Eval runs
 
 A run is its machine and its run id together. For one still going, stopped or not read whole, use `eval_trials_all` and `eval_pairs_all`.

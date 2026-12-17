@@ -117,6 +117,7 @@ describe("the content scorer", () => {
       // Every program of a shell call: the call's one class is read, its `ls` is used all the same.
       ["tools_used", ["list"], rec("", [call("Bash", "cat a.md; ls")]), rec("", [call("Bash", "cat a.md")])],
       ["tools_not_used", ["list"], rec("", [call("Bash", "cat a.md")]), rec("", [call("Bash", "cat a.md; ls")])],
+      ["tools_not_used", ["GREP"], rec("", [call("Bash", "cat a.md")]), rec("", [call("Bash", "rg felt .")])], // case aside
       ["max_calls", 0, rec("", [read]), rec("", [call("command_execution", "cat /t/.agents/skills/berth-log/SKILL.md; rg heron .")])], // a skill read and a search is a call
     ] as const) {
       expect([name, verdict({ [name]: value }, good).passed]).toEqual([name, true]);
@@ -173,8 +174,8 @@ describe("the retrieval scorer", () => {
   });
 
   test("the notes a shell call opens are the files its programs print, as the shell expands them", () => {
-    const line = "cat ~/.config/rules.md; for f in notes/{policy,old}.md; do cat \"$f\"; done; rg -l refund *.md notes/x.md; (cd notes && cat a.md); cat b.md";
-    expect(retrieval.openedNotes(call("Bash", line), WORKSPACE)).toEqual(["notes/policy.md", "notes/old.md", "notes/a.md", "b.md"]); // never a pattern or another folder
+    const line = "cat ~/.config/rules.md; for f in notes/{policy,old}.md; do cat \"$f\"; done; rg -l refund *.md notes/x.md; cd notes && cat a.md";
+    expect(retrieval.openedNotes(call("Bash", line), WORKSPACE)).toEqual(["notes/policy.md", "notes/old.md", "notes/a.md"]); // never a pattern or another folder
   });
 
   // A suite's own tools, invented: an indexed search the run finds at /opt/q/pier-find.

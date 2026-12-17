@@ -64,9 +64,16 @@ The graders read every tool call as classes: `read`, `grep` (a text or file-name
 }
 ```
 
-`programs` names each program and the Atlas config key that holds its path (or `null`). The run records where the agents' config points it, when that is an absolute path (`programs` in `manifest.json`), so the program counts by that path whatever its file is named; otherwise by its file name, case aside. Under `search`, `read` and `other`, each class lists the commands that make it: the program, then the words that follow it, options and `key=value` words left out; the longest that fits wins. Class names are lower case. A declared program running a command no class lists is `other`. A program named by a variable the line never sets is the declared program whose command it runs: when several fit, the ones the run has a path for, and when that still leaves several, the command counts as each of their classes, so `tools_not_used` holds for any of them.
+`programs` names each program and the Atlas config key that holds its path (or `null`). The run records where the agents' config points it, when that is an absolute path with no space (`programs` in `manifest.json`), so the program counts whatever that file is named; otherwise it counts by its own name, case aside. Under `search`, `read` and `other`, each class lists the commands that make it: the program, then the words that follow it, options and `key=value` words left out; the longest that fits wins. Class names are lower case. A declared program running a command no class lists is `other`. A program named by a variable the line gives no value (`"$FIND" query`) is the declared program whose command it runs: when several fit, one the run has a path for, then the first declared.
 
-Each program of a shell call counts, read as the shell reads the line: quotes, pipes, `cd` (a `( )` group's ends with it), variables the line sets (with `export` too), `$( )`, `xargs`, `find -exec`, `bash -c` and launchers such as `timeout` or `bunx` (`scripts/log/shell.ts` of this plugin). Quoted text runs nothing. A grep that only filters the output of the program before it (`pier-find status | grep Path`) is no search, unless that program lists files (`find . | grep x`). A `find` and the program its `-exec` runs count once. A call's one class (the report's counts and `max_calls`) is its first action in this order: the suite's searches and reads, `grep`, `read`, `list`, the suite's other classes, `skill`, `other`. A call that reads a skill and searches is a search, and counts as a call.
+Each program of a shell call counts, in order (`harness/shell.ts` splits the line): after `;`, `&&`, `||`, a pipe or a new line, in `$( )`, behind `xargs`, `find -exec`, `bash -c` and launchers such as `timeout` or `bunx`. Quoted text and here-documents run nothing. A grep that only filters the output of the program before it (`pier-find status | grep Path`) is no search, unless that program lists files (`find . | grep x`). `find -name x -exec grep` is one search. A call's one class (the report's counts and `max_calls`) is its first action in this order: the suite's searches and reads, `grep`, `read`, `list`, the suite's other classes, `skill`, `other`. A call that reads a skill and searches is a search, and counts as a call.
+
+The split expands nothing. What it gets wrong:
+
+- A program after `&&` or `||` counts even when it would not run.
+- Backticks, arrays, `case` patterns and `$( )` more than eight deep are not read.
+- A folder set by `cd` inside `( )` holds for the rest of the line, when a search or a read of a skill's files is told from one of the notes.
+- A skill's file named through a variable (`cat "$s/reference/a.md"`) is a `read`, not a `skill`.
 
 ## The `content` scorer
 

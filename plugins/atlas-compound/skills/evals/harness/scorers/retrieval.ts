@@ -23,7 +23,7 @@ export function matches(path: string, text: string): boolean {
 }
 
 // The notes a call opens: a read tool's file, or the files a shell call's programs print and the words
-// a suite's read command is given, as the session log's parser reads the line. A suite's own program
+// a suite's read command is given. A suite's own program
 // may name a note `<program>://<collection>/<path>`: the path from the folder searched.
 export function openedNotes(call: Call, workspace: string, kit: Toolkit = NO_TOOLS): string[] {
   let paths: string[] = [];
@@ -111,8 +111,9 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
       else if (t !== null && (first[1] === null || t < first[1])) first = [first[0], t];
     }
     if (read && succeeded(call)) { // a read that failed opened nothing
-      if (opened[0] === null && must.some((p) => matches(p, input))) opened = [n, call.t];
-      openedOld ||= old.some((p) => matches(p, input));
+      const files = notes.map((note) => normalize(note, workspace)).join("\n"); // not a note the call only searched
+      if (opened[0] === null && must.some((p) => matches(p, files))) opened = [n, call.t];
+      openedOld ||= old.some((p) => matches(p, files));
       for (const note of notes) {
         if (!allowed.some((p) => matches(p, normalize(note, workspace)))) waste.add(note);
       }

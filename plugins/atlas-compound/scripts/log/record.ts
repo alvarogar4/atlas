@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 import { checkout, instructions } from "./instructions";
-import { expandUser, headerExit, home, lineCount, outputLines, shellJoin, statOf } from "./shell";
+import { expandUser, headerExit, home, lineCount, shellJoin, statOf } from "./common";
 import { head, MARK, redact, SCAN } from "../../skills/setup/tools/redact";
 
 export const LINE_MAX = 16384; // bytes of one record, its newline included
@@ -221,8 +221,6 @@ function shellArgs(data: Json): Json {
   const command = Array.isArray(sent) ? shellJoin(shellWords(sent)) : sent;
   if (typeof command !== "string") return {};
   const args: Json = { command: keep(command, COMMAND_MAX), command_chars: chars(Array.isArray(sent) ? shellJoin(sent) : command) };
-  const dir = place(pick(data, "workdir", "cwd")); // the folder the command runs in, when not the session's
-  if (dir) args.dir = dir;
   if (pick(data, "run_in_background", "background") === true) args.background = true;
   return args;
 }
@@ -442,10 +440,6 @@ function toolRecord(event: Json, agent: string, failed: boolean): Json {
   }
   const args = Object.fromEntries(Object.entries(SUMMARIES[kind](data, response)).filter(([, v]) => v !== undefined));
   if (Object.keys(args).length) fields.args = args;
-  if (kind === "shell" && fields.args) {
-    const lines = outputLines(event); // the size of the output, never the output
-    if (lines !== undefined) (fields.args as Json).out_lines = lines;
-  }
   return fields;
 }
 
