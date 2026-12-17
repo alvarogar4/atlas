@@ -187,6 +187,8 @@ const QMD = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(query|vsearch|search|get)\b/i;
 // The QMD check (`status`, `collection list|show`), often piped into grep or head to pick out lines: a check, not a search.
 const QMD_CHECK = /(?:[\w./-]*qmd|\$\{?\w+\}?)["']?\s+(?:status|collection\s+(?:list|show))\b/i;
 const PIPED_FILTER = /(?<![|>])\|(?![|&])\s*(?:(?:command|env)\s+)?(?:\/[\w./-]*\/)?(?:grep|rg|ag|head|tail)\b[^;&|\n]*/g;
+// A piped `grep -v` drops lines (a listing without `.git`): it finds nothing, so it is no search.
+const EXCLUDING = /(?<!\|)\|(?!\|)\s*(?:\/[\w./-]*\/)?(?:grep|rg)\s+(?:-[a-zA-Z]*v[a-zA-Z]*|--invert-match)\b[^;&|\n]*/g;
 const GREP = new RegExp(BOUNDARY + String.raw`(?:grep|rg|ag|git\s+grep)\b|\bfind\b[^;&|]*\s-i?name\b`);
 const READ = new RegExp(BOUNDARY + String.raw`(?:cat|head|tail|less|bat|nl|sed\s+-n)\b`);
 const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
@@ -195,7 +197,7 @@ const LIST = new RegExp(BOUNDARY + String.raw`(?:ls|tree)\b`);
 export function grepsText(call: Call): boolean {
   const tool = call.tool.toLowerCase();
   if (!SHELL.includes(tool)) return NATIVE[tool] === "grep" && !["glob", "find_by_name"].includes(tool);
-  return /\b(?:grep|rg|ag)\b/.test(unwrap(call.input).replace(/\becho\s+(?:"[^"]*"|'[^']*')/g, ""));
+  return /\b(?:grep|rg|ag)\b/.test(unwrap(call.input).replace(EXCLUDING, "").replace(/\becho\s+(?:"[^"]*"|'[^']*')/g, ""));
 }
 
 // What a call was: a skill load (the skill tool, or a read of a skill's file), a search, a read, a listing, or other.
@@ -204,7 +206,7 @@ export function classify(call: Call): string {
   if (tool === "skill" || readPaths(call).some((path) => SKILL_FILE.test(path))) return "skill";
   if (Object.hasOwn(NATIVE, tool)) return NATIVE[tool] === "grep" && SKILL_SEARCH.test(searchPath(call)) ? "skill" : NATIVE[tool];
   if (!SHELL.includes(tool)) return "other";
-  const cmd = unwrap(call.input).trim();
+  const cmd = unwrap(call.input).replace(EXCLUDING, "").trim();
   if (OBSIDIAN.test(cmd)) return "obsidian";
   const match = QMD.exec(cmd);
   if (match) return ({ search: "qmd_search", get: "qmd_get" } as Data)[match[1].toLowerCase()] ?? "qmd_query";
