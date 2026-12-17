@@ -13,7 +13,7 @@ Install QMD, or run `{QMD} embed` or `{QMD} pull`: they may download models or s
 - Don't use the automatic modes unless the user asks (`{QMD} query "question"` without lines, `vsearch`): they find fewer notes and need QMD's models on the machine. Pass `--no-rerank`.
 - Stay inside the brain: when results from outside it crowd out the notes, pass `-c <name>` for each collection inside it (`{QMD} collection list`, then `{QMD} collection show <name>` prints `Path:`).
 - Stay inside the scope: when the request is about one project's or one client's folder, grep that folder, as the routing table in `SKILL.md` says. A request about a client with no folder named ("everything about Acme") is brain-wide.
-- Results are `score,path`. A `qmd://` path instead means the file moved or was deleted after the last index. `--format json` adds the title, the line and a snippet. Options go after the command.
+- Results are `score,path`, then the folder's context when the user wrote one. A `qmd://` path instead means the file moved or was deleted after the last index. `--format json` adds the title, the line and a snippet. Options go after the command.
 
 ## Freshness
 

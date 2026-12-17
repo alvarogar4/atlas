@@ -82,7 +82,7 @@ cd "{BRAIN_PATH}" && "{QMD}" query $'lex: Acme pricing proposal\nlex: Acme quote
 cd "{BRAIN_PATH}" && "{QMD}" search '"single source of truth"' -n 5 --format files --full-path
 ```
 
-- QMD prints paths from the brain folder: ignore any that points outside the brain. More on the commands: `reference/qmd.md`.
+- Each result has the file's path, absolute or from the brain folder (`./`): ignore any outside the brain. More on the commands: `reference/qmd.md`.
 - QMD and the Obsidian CLI are optional. When the Obsidian app is already running, run the check in `reference/obsidian.md` → Obsidian CLI before each call. Where a tool is not configured or fails, use grep without reporting it.
 - Use the harness's own Grep and Glob when it has them, and scope grep to a folder whenever you know one: brain-wide, a generic word matches hundreds of notes in no useful order.
 - A quick lookup needs no agent: search, read the top 3 to 5 results, answer. If none fits, rephrase once, then fall back to grep. Recall across many notes: `workflows/search.md` → Recall.
