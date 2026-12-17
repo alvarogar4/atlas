@@ -95,7 +95,7 @@ Atlas reads its settings from `~/.config/atlas/.env`, one `KEY=value` per line. 
 
 A skill uses an exported variable of the same name before the file, and the hooks (the QMD refresh, the `atlas-compound` log) read the file only. When a key is on several lines, the last one wins, and an empty one turns it off (`ATLAS_QMD_CMD=` with nothing after it means no QMD). `ATLAS_PATH_<NAME>` and `ATLAS_COMPOUND_REPO` are the exceptions: every line counts, one per folder.
 
-When `ATLAS_BRAIN_PATH` points at a folder that does not exist, or the brain path has to come from a config file that is there and cannot be read, the skills stop and say so; they do not fall back to the current folder. When the brain path comes from the conversation or an exported variable, an unreadable file only turns QMD off, and the skills search with grep.
+When `ATLAS_BRAIN_PATH` points at a folder that does not exist, or the brain path has to come from a config file that is there and cannot be read, the skills stop and say so; they do not fall back to the current folder. When the brain path comes from the conversation or an exported variable, an unreadable file only turns QMD and the Obsidian CLI off, and the skills search with grep.
 
 With `ATLAS_QMD_REFRESH=1`, `second-brain` refreshes QMD's index before the first search of a session, and in Claude Code, and in Codex once you trust the hook in `/hooks`, `atlas-core` also refreshes it after an agent writes a note (that hook needs [uv](https://docs.astral.sh/uv/)). A note written a moment ago is still found with grep.
 
