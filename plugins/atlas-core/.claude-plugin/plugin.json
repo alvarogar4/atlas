@@ -1,7 +1,7 @@
 {
   "name": "atlas-core",
   "description": "Second brain (capture, recall, PARA, projects, competitors), daily, weekly and monthly reviews, and business strategy (frameworks, decisions, OKRs).",
-  "version": "4.0.17",
+  "version": "4.0.18",
   "author": {
     "name": "Alvaro"
   },
@@ -10,6 +10,8 @@
   "agents": [
     "./skills/second-brain/agents/researcher.md",
     "./skills/strategy/agents/critic.md",
-    "./skills/driver/agents/digest.md"
+    "./skills/driver/agents/digest.md",
+    "./skills/driver/agents/gather.md",
+    "./skills/driver/agents/reconciler.md"
   ]
 }

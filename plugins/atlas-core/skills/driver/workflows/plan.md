@@ -9,7 +9,7 @@ Builds an agreed plan for one day: deep work in protected blocks, light work in 
 - **The user's rules win** over every default here: read their planning rules first (a rules note, agent memory, the last weekly review's adopted recommendations and Next Week Focus).
 - **Don't ask what you can check** in the sources of step 2 and the brain.
 - **Their edits are literal.** Apply the user's order and times to the block or item they named and nothing else; don't re-slot, merge or improve what they placed. An edit leaves a block without a slot: ask. "Drop X" removes X from the plan; it cancels the to-do only when the user says so.
-- **Planning is not doing** (SKILL.md → **The driver stays free**): start no background job until the user agrees to it.
+- **Planning is not doing** (SKILL.md → **The driver stays free**): start no background job until the user agrees to it, apart from the reconcilers of step 2.
 
 ## Process
 
@@ -21,16 +21,44 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 
 ### 2. Gather what is open
 
-Read every source you can reach, read-only. "Since the last check" means since the day before's plan, or the last 24 hours.
+**Start the `gather` agent**, always: it reads every source the user has, read-only, and keeps their output out of this conversation. Don't read those sources yourself. "Since the last check" means since the day before's plan, or the last 24 hours.
 
-- **Calendar and time blocks**: every calendar of the user's for the planned day (meals and routines included) and their time-block system.
-- **To-dos** (rule 8 of **Brain**): every open item due on the planned day or earlier, one by one; then those due in the next 7 days, and undated ones.
-- **The day before**: its review file (Open, Tomorrow, "Read on the day") and blocks. An unfinished one already done or re-dated in the to-dos is not open again.
-- **The planned day's file**, if it exists: a replan keeps its earlier plan, closed blocks and notes.
-- **Mail and chat** since the last check: what asks the user something or waits on them, deadlines and meetings mentioned. Never send, reply, archive or mark read. No tool, or reading would mark them read: say so in the brief and ask the user to paste what came in.
-- **Alerts and monitoring**: alerts still firing and entries since the last check, one line per incident by source, test entries skipped, urgent ones flagged. Never acknowledge, resolve, mute or mark seen unless the user asks.
-- **Open work** the items depend on: pull requests, assigned issues, overnight results of background jobs.
-- **Accounts**: the Account review (SKILL.md → Works with, Daily), read only; its to-dos are proposals until step 5. A client promise is an open item with its date. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
+```
+subagent_type: atlas-core:gather
+prompt: "Planned day: {YYYY-MM-DD}. Last check: {YYYY-MM-DD HH:MM}
+Brain root: {BRAIN_PATH, or the current folder when no brain is configured}
+The day before's review: {absolute path, or 'none'}
+The planned day's file: {absolute path, or 'none'}
+To-dos: {the user's task tool, as their rules name it, or {BRAIN_PATH}/.todos/ when rule 8 of **Brain** puts them there}
+Sources: {every calendar, the time-block system, mail, chat, alerts and monitoring, code hosts and background job results, as the user's rules or setup name them; or 'none'}
+Accounts: {'run the Account review' when the user owns client accounts (SKILL.md → Works with), or 'none'}
+
+Return the Gathered block defined in your instructions. Do not create or change anything."
+```
+
+If the agent type is not available, start a fresh subagent with the body of `agents/gather.md` followed by the filled prompt. Build step 3 on its block:
+
+- The Account review's to-dos are proposals until step 5. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
+- Mail or chat under Not reached: say so in the brief and ask the user to paste what came in.
+
+**Start one `reconciler` agent per brain repository**, in the background and in the same message as the gather. It checks the repository's notes against the systems that own their facts and proposes the fixes as one pull request, never as a push to the default branch (`agents/reconciler.md`).
+
+- **The repositories**: the brain root, when `git -C "{BRAIN_PATH}" rev-parse --show-toplevel` prints it, and each folder in `{BRAIN_PATH}/projects/` for which the same command prints that folder (a project that is its own repository). Leave out one whose `git -C "{root}" remote get-url origin` fails.
+- **Once per planned day**: with no brain configured, or when the planned day's file already exists (a replan), start none.
+- The brain root is the user's own. A project repository is shared, unless the user's rules say only they read it.
+
+```
+subagent_type: atlas-core:reconciler
+prompt: "Repository: {absolute root}. {The user's own brain | A shared repository that other people read}
+Repositories inside it, skip them: {absolute paths, or 'none'}
+Sources: {the same list the gather gets}
+Never read: {for a shared repository, everything under {BRAIN_PATH} outside this repository; otherwise 'none'}
+Today: {YYYY-MM-DD}
+
+Return the Reconcile block defined in your instructions."
+```
+
+If the agent type is not available, start a fresh background subagent with the body of `agents/reconciler.md` followed by the filled prompt. Don't wait for the reconcilers: brief the user when the gather returns. When one returns, pass on its Pull request line, its Questions and its Gaps, and offer the pull request as a light item to review. Until the user merges or closes it, the next run adds to it instead of opening another.
 
 ### 3. Brief the user and ask
 
