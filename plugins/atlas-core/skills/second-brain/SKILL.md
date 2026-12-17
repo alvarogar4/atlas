@@ -21,7 +21,7 @@ The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas
    - A value that is not an existing folder: stop. Show the value and where it came from (the conversation, the environment, or the file the command read: print `${ATLAS_CONFIG:-$HOME/.config/atlas/.env}`, never assume the default path), and write nothing until the user fixes the path or says where to work.
    - An existing folder: that is the brain, `{BRAIN_PATH}` in these files.
 
-   With a brain, the `ATLAS_QMD_CMD` line says whether QMD is there. A path is `{QMD}`: run the check in `reference/qmd.md` once, before the session's first search, then pick each search's tool as **Finding notes** says. Empty or `CONFIG NOT READABLE`: no QMD, so use grep where **Finding notes** names QMD.
+   With a brain, the `ATLAS_QMD_CMD` line says whether QMD is there. A path is `{QMD}`, ready for the commands in **Finding notes**. Empty or `CONFIG NOT READABLE`: no QMD, so use grep where **Finding notes** names QMD.
 3. **Level `lookup`**: no project needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
 4. **Level `project`**: resolve the project first (**Project** below). Then read `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md` when they exist, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
 5. **No brain configured**: work in the current folder with the same layout, as the brain or project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: it is whatever checkout the session started in.
@@ -73,7 +73,17 @@ Pick the tool by the request, not by habit:
 | A note written or edited a moment ago, a file that is not Markdown | grep: it reads the files as they are now |
 | What links to a note, tags, orphans, unresolved links, properties | Obsidian CLI: grepping for a name also returns mentions that aren't links |
 
-- QMD and the Obsidian CLI are optional. Rule 2 of **Brain** says whether QMD is configured and when to run its check. When the Obsidian app is already running, run the check in `reference/obsidian.md` → Obsidian CLI before each call. Where a tool is not configured or its check fails, use grep without reporting it.
+With QMD, run these as they are, with your own words:
+
+```bash
+# 1 to 3 keyword lines (alternatives) and the question in plain words
+cd "{BRAIN_PATH}" && "{QMD}" query $'lex: Acme pricing proposal\nlex: Acme quote\nvec: the draft pricing proposal for Acme' --no-rerank -n 5 --format files --full-path
+# The quotes make an exact phrase
+cd "{BRAIN_PATH}" && "{QMD}" search '"single source of truth"' -n 5 --format files --full-path
+```
+
+- QMD prints paths from the brain folder: ignore any that points outside the brain. More on the commands: `reference/qmd.md`.
+- QMD and the Obsidian CLI are optional. When the Obsidian app is already running, run the check in `reference/obsidian.md` → Obsidian CLI before each call. Where a tool is not configured or fails, use grep without reporting it.
 - Use the harness's own Grep and Glob when it has them, and scope grep to a folder whenever you know one: brain-wide, a generic word matches hundreds of notes in no useful order.
 - A quick lookup needs no agent: search, read the top 3 to 5 results, answer. If none fits, rephrase once, then fall back to grep. Recall across many notes: `workflows/search.md` → Recall.
 - Never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search: Atlas uses these tools and never sets them up.

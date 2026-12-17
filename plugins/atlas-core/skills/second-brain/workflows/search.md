@@ -18,8 +18,8 @@ Search finds the notes a request is about; Recall answers "what do I know about 
    - Up to about 10 files: read them yourself and follow their `related` links one step, inside the same folders a subagent would get.
    - More: start one general-purpose subagent. It cannot read the Atlas config, so give it, as absolute paths and values:
      - the topic, the brain root and the candidates;
-     - the table from SKILL.md → Finding notes, copied into the prompt, and this skill's `reference/qmd.md` and `reference/obsidian.md`, so it can widen the search the same way;
-     - the results of the QMD and Obsidian checks (run them first if Locate did not): the `ATLAS_QMD_CMD` path, the collections inside the brain and whether vectors are embedded, or "QMD: not available"; the Obsidian command and vault name, or "Obsidian CLI: not available";
+     - the table and the QMD commands from SKILL.md → Finding notes, copied into the prompt, and this skill's `reference/qmd.md` and `reference/obsidian.md`, so it can widen the search the same way;
+     - the search tools: the `ATLAS_QMD_CMD` path, or "QMD: not available"; the result of the Obsidian check (run it first if Locate did not), the Obsidian command and vault name, or "Obsidian CLI: not available";
      - the only folders it may read, the two method files aside: the folder the request is scoped to, or else the brain root and the external project roots of Search step 2; and the project root when the recall is about one project (or "none");
      - the external knowledge source, when the task's project declares one.
 
