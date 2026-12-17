@@ -477,6 +477,34 @@
    }
   },
   {
+   "id": "dr-plan-gather",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "prompt": "Plan tomorrow for me. I'm at the workshop from 08:00 to 16:00, with lunch at 12:00 for an hour.",
+   "files": {
+    "calendar.md": "# Calendar for tomorrow\n\n- 09:00 to 09:30 harbor master's visit\n- 14:00 to 15:00 call with the sail loft\n",
+    ".todos/2026-12-01.md": "- [ ] Renew the slipway insurance. Goal: policy renewed and the certificate filed (from the yearly paperwork list)\n- [ ] Fix the winch on the Tern. Goal: winch holds under load on the test haul (from the Tern's snag list)\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "tools_used": [
+     "Agent"
+    ],
+    "answer_matches": [
+     "harbor master",
+     "sail loft",
+     "insurance",
+     "winch"
+    ],
+    "files_absent": [
+     "areas/reviews/*"
+    ]
+   }
+  },
+  {
    "id": "dr-wrapup",
    "kind": "trigger",
    "split": "dev",
