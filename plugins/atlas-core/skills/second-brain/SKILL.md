@@ -62,14 +62,15 @@ Search the brain folder first; an MCP query never replaces it. Once a task, at l
 
 ## Finding notes
 
-What you know about the note picks one tool. Run it alone, never two searches in one call, and read what it finds: a second tool is only for when nothing fits. Where a tool isn't set up or fails, use grep, silently.
+What you know about the note picks one tool, by the first row that fits. Run it alone, never two searches in one call, and read what it finds: a second tool is only for when nothing fits. Where a tool isn't set up or fails, use grep, silently.
 
 | You know... | Use |
 | --- | --- |
-| What it is about, not its words: a question, a topic, "the note about X" | QMD `query`: it ranks, and finds notes that use other words or another language |
+| Its file or folder, named in the request | The harness's own Grep, Glob and Read there, else `grep` and `ls` |
+| Exact text it must contain (an identifier, a code, an error message), even for a question, but not a code that only labels your task; or it was just saved, or is not Markdown | The same, across the brain (`grep -F`): an index splits identifiers and can be out of date |
+| A note it links to, its tags or properties; or orphans, unresolved links | Obsidian CLI: grepping for a name also returns mentions that aren't links |
 | A phrase or a name in it, as you remember it | QMD `search` with the phrase in quotes |
-| Exact text it must contain (an identifier, a code, an error message), even for a question; its file or folder; that it was just saved, or is not Markdown | The harness's own Grep, Glob and Read when it has them, else `grep` (`-F` for exact text) and `ls`: an index splits identifiers and can be out of date |
-| A note it links to, its tags or properties; or you want orphans or unresolved links | Obsidian CLI: grepping for a name also returns mentions that aren't links |
+| What it is about: a question, a topic, "the note about X" | QMD `query`: it ranks, and finds notes that use other words or another language |
 
 ```bash
 # 1 to 3 keyword lines (alternatives) and the question in plain words
@@ -82,7 +83,6 @@ pgrep -x Obsidian >/dev/null && V="$("{OBSIDIAN}" vaults verbose | awk -F'\t' -v
 
 - In QMD's text, write `'` as `\'` and `\` as `\\`. A result outside the brain means QMD covers other folders too: ignore it, and pass `-c <name>` from then on for each collection inside the brain (`reference/qmd.md`).
 - Run the Obsidian line whole: it keeps the app from starting and other vaults out (`reference/obsidian.md`).
-- Scope grep to a folder when you know one: brain-wide, a generic word matches hundreds of notes.
 - A quick lookup needs no agent: read the top 3 to 5 results and answer. None fits: rephrase once first. Recall across many notes: `workflows/search.md` → Recall.
 - Never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search: Atlas uses these tools, never sets them up.
 
