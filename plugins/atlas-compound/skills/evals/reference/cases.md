@@ -78,9 +78,10 @@ For a plugin that looks things up in a folder of notes. It needs `--workspace` a
 | `stale_facts` | Patterns for answers that used to be right |
 | `superseded` | Older notes. Opening one without opening a required note raises the superseded-only flag |
 | `first_search` | The search classes the first search may be (`qmd_query`, `qmd_search`, `grep`, `obsidian`). A QMD check is no search |
+| `found_by` | The search classes that must find the answer, such as `obsidian` for links: a call of one shows a `must_find` note before any grep of text does. Looking up another note first, or listing file names, is fine |
 | `tools_not_used` | Call classes no call may be, such as `qmd_query` or `qmd_check` |
 
-Paths are relative to the workspace, with or without `.md`; a folder ending in `/` accepts any note below it. The scorer looks for each path in the answer and the tool calls, so prefer distinctive ones. A trial passes when the final answer cites every `must_find` note and states the `current_fact`, when the case has one, and, when the case names `first_search` or `tools_not_used`, the agent used the right tool ("wrong tool" in the flags otherwise).
+Paths are relative to the workspace, with or without `.md`; a folder ending in `/` accepts any note below it. The scorer looks for each path in the answer and the tool calls, so prefer distinctive ones. A trial passes when the final answer cites every `must_find` note and states the `current_fact`, when the case has one, and, when the case names `first_search`, `found_by` or `tools_not_used`, the agent used the right tool ("wrong tool" in the flags otherwise).
 
 The report's metrics: found (share of `must_find` notes cited in the answer), surfaced (share seen in any tool call), latest, stale only, superseded only, calls and seconds to the first relevant note, waste (notes opened in neither list) the first search tool and right tool. Trial pairs rank on found, then latest, then right tool, then seconds to the first relevant note. A citation earns credit even when the answer misreads the note: read the flags and some answers.
 

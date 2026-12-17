@@ -1,13 +1,13 @@
 // Score a lookup in a folder of notes: which notes the answer cites, whether it states the current
 // fact, and the steps to the first relevant note. No judge.
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { type Call, classify, type Data, isObject, READ_TOOLS, succeeded } from "../agents.ts";
+import { type Call, classify, type Data, grepsText, isObject, READ_TOOLS, succeeded } from "../agents.ts";
 import { shellWords } from "../atlas-agents.ts";
 import { type Column, type Context, med, type Metrics, pct, regex, steps } from "./common.ts";
 
 const SEARCH = ["qmd_query", "qmd_search", "grep", "obsidian"];
 const FACTS = ["current_fact", "stale_facts"]; // expectations that are regular expressions
-const TOOLS = ["first_search", "tools_not_used"]; // expectations on the tools: call classes
+const TOOLS = ["first_search", "found_by", "tools_not_used"]; // expectations on the tools: call classes
 const list = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
 
 export function normalize(text: string, workspace: string): string {
@@ -66,8 +66,8 @@ export function validate(testCase: Data): void {
   for (const key of TOOLS.filter((k) => k in expect)) {
     const value = list(expect[key]);
     if (!value.length || !value.every((v) => typeof v === "string" && v !== "")) throw new Error(`Case ${testCase.id}: \`${key}\` names no tool`);
-    const odd = key === "first_search" ? value.filter((v) => !SEARCH.includes(String(v))) : [];
-    if (odd.length) throw new Error(`Case ${testCase.id}: \`first_search\` takes ${SEARCH.join(", ")}, not ${odd.join(", ")}`);
+    const odd = key !== "tools_not_used" ? value.filter((v) => !SEARCH.includes(String(v))) : [];
+    if (odd.length) throw new Error(`Case ${testCase.id}: \`${key}\` takes ${SEARCH.join(", ")}, not ${odd.join(", ")}`);
   }
 }
 
@@ -134,15 +134,26 @@ export function metrics(record: Data, meta: Data, testCase: Data, workspace: str
   };
 }
 
+// Whether a call of one of these classes showed an expected note before any grep did. A call that also greps is a grep.
+function foundBy(kinds: unknown[], calls: Call[], must: string[], workspace: string): boolean {
+  const kind = (call: Call) => grepsText(call) ? "grep" : classify(call);
+  const first = calls.find((call) => (grepsText(call) || kinds.includes(kind(call)))
+    && must.some((p) => matches(normalize(p, workspace), normalize(call.output, workspace))));
+  return first !== undefined && kinds.includes(kind(first));
+}
+
 // A trial passes when every expected note is cited and the current fact, if the case has one, is in
 // the answer.
 export function score(record: Data, meta: Data, testCase: Data, context: Context): Metrics {
   needs(context);
   const m = metrics(record, meta, testCase, String(context.workspace));
-  // The tools, when the case names them: the first search is one of `first_search`, and no call is of a class in `tools_not_used`.
+  // The tools, when the case names them: the first search is one of `first_search`, a class in `found_by` shows
+  // an expected note before any grep does, and no call is of a class in `tools_not_used`.
   const expect = testCase.expect ?? {};
   const routed = TOOLS.some((k) => k in expect)
-    ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search)) && !list(expect.tools_not_used).some((k) => m.counts[String(k)])
+    ? (!("first_search" in expect) || list(expect.first_search).includes(m.first_search))
+      && (!("found_by" in expect) || foundBy(list(expect.found_by), record.calls, expect.must_find, String(context.workspace)))
+      && !list(expect.tools_not_used).some((k) => m.counts[String(k)])
     : null;
   return { passed: m.found === 1 && (m.latest === null || m.latest === 1) && routed !== false, routed, ...m };
 }
