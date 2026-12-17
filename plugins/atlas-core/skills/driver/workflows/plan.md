@@ -25,7 +25,7 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 
 ```
 subagent_type: atlas-core:gather
-prompt: "Planned day: {YYYY-MM-DD}. Last check: {YYYY-MM-DD HH:MM}
+prompt: "Planned day: {YYYY-MM-DD}. Last check: {YYYY-MM-DD HH:MM, local time}
 Brain root: {BRAIN_PATH, or the current folder when no brain is configured}
 The day before's review: {absolute path, or 'none'}
 The planned day's file: {absolute path, or 'none'}
