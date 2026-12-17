@@ -265,6 +265,8 @@ describe("what a call was", () => {
       ["pier-find status |& grep Path", ["find_check"], "find_check"],
       ["pier-find status | ( head -5 )", ["find_check"], "find_check"],
       ["cd /w/.agents/skills/notes && grep -n QUERY reference/find.md", ["skill"], "skill"],
+      ["cd /w/.agents/skills/notes && rg -n QUERY; cd /vault && pier-find query felt", ["skill", "find_query"], "find_query"], // no path: the folder the cd led to
+      ["cd /vault && rg -n felt", ["grep"], "grep"],
       ["rg -l felt /vault | xargs cat", ["grep", "read"], "grep"],
       ["ls | xargs -n1 pier-find get", ["list", "find_get"], "find_get"],
       ["find . -name '*.md' -exec pier-find get {} \\;", ["grep", "find_get"], "find_get"],

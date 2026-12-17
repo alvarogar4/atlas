@@ -176,6 +176,9 @@ describe("the retrieval scorer", () => {
   test("the notes a shell call opens are the files its programs print, as the shell expands them", () => {
     const line = "cat ~/.config/rules.md; for f in notes/{policy,old}.md; do cat \"$f\"; done; rg -l refund *.md notes/x.md; cd notes && cat a.md";
     expect(retrieval.openedNotes(call("Bash", line), WORKSPACE)).toEqual(["notes/policy.md", "notes/old.md", "notes/a.md"]); // never a pattern or another folder
+    const opened = (text: string) => retrieval.openedNotes(call("Bash", text), WORKSPACE);
+    expect(opened("cd notes && cd archive && cat policy.md")).toEqual(["notes/archive/policy.md"]); // each cd from where the last one led
+    expect(opened("for x in; do \"$x\" --version; cd \"$x\"; done; cat notes/policy.md")).toEqual(["notes/policy.md"]); // a loop over nothing runs nothing
   });
 
   // A suite's own tools, invented: an indexed search the run finds at /opt/q/pier-find.

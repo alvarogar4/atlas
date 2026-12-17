@@ -256,7 +256,7 @@ function stepClass({ argv, piped }: Step, before: Step | undefined, kit: Toolkit
     const args = rest.slice(git + 1);
     const words = args.filter((a, i) => !a.startsWith("-") && !GREP_VALUED.test(args[i - 1] ?? ""));
     const files = args.some((a) => /^-[a-zA-Z]*[ef]|^--(?:regexp|file)\b/.test(a)) ? words : words.slice(1); // `-e` and `-f` give the pattern
-    if (!piped || files.length || git >= 0 || (name !== "rg" && args.some((a) => /^-[a-zA-Z]*[rR]/.test(a)))) return skill(files) ? "skill" : "grep";
+    if (!piped || files.length || git >= 0 || (name !== "rg" && args.some((a) => /^-[a-zA-Z]*[rR]/.test(a)))) return skill(files.length ? files : ["."]) ? "skill" : "grep";
     const source = before ? [basename(before.argv[0]), before.argv[1]] : [];
     return LISTERS.includes(source[0]) || (source[0] === "git" && source[1] === "ls-files") ? "grep" : undefined;
   }
@@ -329,8 +329,9 @@ export function shellReads(line: string, kit: Toolkit = NO_TOOLS, folder: string
     }
     while (command.length && (/^\w+=/.test(command[0]) || command[0] === "command" || command[0] === "env")) command.shift();
     const program = basename(command[0] ?? "");
-    if (program === "cd" && command.length === 2) folder = expandUser(substitute(command[1], vars)[0]);
-    const own = command.length ? declared([substitute(command[0], vars)[0], ...command.slice(1)], kit) : undefined;
+    const [first, to] = command.slice(0, 2).map((word) => substitute(word, vars)[0]); // undefined in a loop over nothing
+    if (program === "cd" && command.length === 2 && to !== undefined) folder = /^[/~$]/.test(to) || !folder ? expandUser(to) : join(folder, to);
+    const own = first !== undefined ? declared([first, ...command.slice(1)], kit) : undefined;
     if (own !== undefined && kit.read.includes(own)) command.slice(1).filter((word) => !/^-|^[\w.-]+=/.test(word)).forEach(read);
     if (READ_PROGRAMS.includes(program) && !edits(command)) operands(program, command).forEach(read);
     command = [];
