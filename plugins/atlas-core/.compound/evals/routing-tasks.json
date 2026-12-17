@@ -2,7 +2,7 @@
  "suite": "atlas-core-routing-tasks",
  "scorer": "retrieval",
  "as_of": "2030-03-14",
- "note": "The route of routing.json inside a bigger job: the request is a file to produce, one line of it needs a note, and nothing in the prompt says search, notes or brain. In t02 and t03 another skill drives the job (atlas-customers, a dependency of the suite). Same fixture vault, workspace and QMD setup as routing.json. In task-qmd cases the first search is QMD, in t09 although the request carries a job number; in task-grep cases an exact code or message is what to find, so no QMD search runs. t10 asks for links, so the first search is the Obsidian CLI: export ATLAS_OBSIDIAN_CMD as a stand-in script named `obsidian` that answers `vaults verbose` and `backlinks` from the workspace, with a `pgrep` on the PATH that finds Obsidian open, and the real app stays out of it.",
+ "note": "The route of routing.json inside a bigger job: the request is a file to produce, one line of it needs a note, and nothing in the prompt says search, notes or brain. In t02 and t03 another skill drives the job (atlas-customers, a dependency of the suite). Same fixture vault, workspace and QMD setup as routing.json. In task-qmd cases the first search is QMD, in t09 although the request carries a job number; in task-grep cases an exact code or message is what to find, so no QMD search runs. t06 asks for the paths as a bare list, because the harness masks a value after a word such as \"passed:\" and would hide a right citation. t10 asks for links, so they come from the Obsidian CLI, before any grep shows them. Finding which file the note is comes first, by its topic or its file name, since the CLI takes a file name, so the first search is not checked. For t10, export ATLAS_OBSIDIAN_CMD as a stand-in script named `obsidian` that answers `vaults verbose` and `backlinks` from the workspace, with a `pgrep` on the PATH that finds Obsidian open, and the real app stays out of it.",
  "dependencies": ["atlas-customers"],
  "prompt_prefix": "Hey Atlas, ",
  "prompt_suffix": " Write only in the current folder. Use no MCP tool or connector. When you're done, reply in at most 10 lines with what you wrote and the path of every file it rests on.",
@@ -64,7 +64,7 @@
   {
    "id": "t06",
    "kind": "task-grep",
-   "prompt": "close the ticket. Fill in ticket.md: the total hours from hours.csv, and under History everything we have on QY-4821, oldest first, one line each.",
+   "prompt": "close the ticket. Fill in ticket.md: the total hours from hours.csv, and under History everything we have on QY-4821, oldest first, one line each. In your reply, give the files it rests on as a bare list of paths.",
    "files": {"ticket.md": "# Ticket QY-4821\n\nHours:\n\n## History\n\n", "hours.csv": "who,hours\nIvo,1.5\nMarit,2.25\n"},
    "facts": "Jam slip, pawl repair, bench test.",
    "expect": {"must_find": ["inbox/jam-slip", "projects/quay/repairs/pawl", "archives/workshop/bench-test"], "current_fact": "(?<![\\d.,])3[.,]75(?!\\d)", "tools_not_used": ["qmd_query", "qmd_search"]},
@@ -103,7 +103,7 @@
    "prompt": "we are moving the pivot pin to another tin. Write move.md: the cost from parts.csv added up, and then every note of ours that links to the pivot pin's note, one per line with what it uses the pin for, so I can update them.",
    "files": {"parts.csv": "part,cost\ntin,4\nlabel,1.5\nfelt pad,2\n"},
    "facts": "The hinge refit and the kiln door link to the pivot pin's note. Other notes say pin without linking to it.",
-   "expect": {"must_find": ["projects/quay/repairs/hinge", "resources/kiln-door"], "may_find": ["resources/pivot-pin"], "first_search": ["obsidian"]},
+   "expect": {"must_find": ["projects/quay/repairs/hinge", "resources/kiln-door"], "may_find": ["resources/pivot-pin"], "found_by": ["obsidian"]},
    "private": false
   }
  ]
