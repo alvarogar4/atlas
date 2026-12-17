@@ -1,0 +1,120 @@
+{
+ "suite": "atlas-core-routing-tasks",
+ "scorer": "retrieval",
+ "as_of": "2030-03-14",
+ "note": "The route of routing.json inside a bigger job: the request is a file to produce, one line of it needs a note, and nothing in the prompt says search, notes or brain. In t02 and t03 another skill drives the job (atlas-customers, a dependency of the suite). Same fixture vault, workspace and QMD setup as routing.json. In task-qmd cases the first search is QMD, in t09 although the request carries a job number; in task-grep cases an exact code or message is what to find, so no QMD search runs. t06 asks for the paths as a bare list, because the harness masks a value after a word such as \"passed:\" and would hide a right citation. t10 asks for links, so they come from the Obsidian CLI, before any grep shows them. Finding which file the note is comes first, by its topic or its file name, since the CLI takes a file name, so the first search is not checked. For t10, export ATLAS_OBSIDIAN_CMD as a stand-in script named `obsidian` that answers `vaults verbose` and `backlinks` from the workspace, with a `pgrep` on the PATH that finds Obsidian open, and the real app stays out of it.",
+ "dependencies": ["atlas-customers"],
+ "prompt_prefix": "Hey Atlas, ",
+ "prompt_suffix": " Write only in the current folder. Use no MCP tool or connector. When you're done, reply in at most 10 lines with what you wrote and the path of every file it rests on.",
+ "env": {
+  "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+  "MCP_TIMEOUT": "1",
+  "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"
+ },
+ "config": {
+  "ATLAS_BRAIN_PATH": "{workspace}"
+ },
+ "config_inherit": ["ATLAS_QMD_CMD", "ATLAS_OBSIDIAN_CMD"],
+ "tools": {
+  "programs": {"qmd": "ATLAS_QMD_CMD", "obsidian": "ATLAS_OBSIDIAN_CMD"},
+  "search": {
+   "qmd_query": ["qmd query", "qmd vsearch"],
+   "qmd_search": ["qmd search"],
+   "obsidian": ["obsidian search", "obsidian search:context", "obsidian backlinks", "obsidian links", "obsidian tags", "obsidian tag", "obsidian read", "obsidian files", "obsidian outline"]
+  },
+  "read": {"qmd_get": ["qmd get"]},
+  "other": {"qmd_check": ["qmd status", "qmd collection list", "qmd collection show"]}
+ },
+ "cases": [
+  {
+   "id": "t01",
+   "kind": "task-qmd",
+   "prompt": "get Friday's parcels ready. Add up the weight per dock from parcels.csv, then write packing.md: the totals first, then one line per parcel, heaviest first. The glazed ones need the wrapping we settled on, so put that on their lines.",
+   "files": {"parcels.csv": "parcel,dock,kg,contents\nP1,east,4.5,rope samples\nP2,west,1.2,glazed vials\nP3,east,9.0,brass cleats\nP4,west,2.8,glazed beads\n"},
+   "facts": "Felt goes around ceramic before loading; wool cushions the glaze.",
+   "expect": {"must_find": ["resources/frost-sleeve"], "current_fact": "\\b(glaz|vial|bead|ceramic|wrap)[^\\n]*\\bfelt\\b|\\bfelt\\b[^\\n]*\\b(glaz|vial|bead|ceramic)", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t02",
+   "kind": "task-qmd",
+   "prompt": "draft the reply to our client Odile, her message is in message.txt. Put it in reply.md, under 90 words, friendly, in the order she asks. The opening times are in hours.csv; the weekly skiff price you'll have to look up.",
+   "files": {"message.txt": "Hello! We arrive on the 20th. What time do you open on a Wednesday, is there a shorter day at the weekend, and how much would a skiff be for the whole week?\nThanks, Odile\n", "hours.csv": "day,open,close\nMon,09:00,18:00\nTue,09:00,18:00\nWed,10:00,18:00\nThu,09:00,18:00\nFri,09:00,18:00\nSat,10:00,14:00\nSun,closed,closed\n"},
+   "facts": "The desk charges 23 shells a week; an older draft card said 18.",
+   "expect": {"must_find": ["areas/log/2030-03-12"], "may_find": ["inbox/fare-card"], "current_fact": "\\b23[\\s*]+shells\\b(?![^\\n.;]*\\b(per|a|an|each) (hour|day|month)\\b)", "stale_facts": ["18 shells"], "superseded": ["inbox/fare-card"], "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t03",
+   "kind": "task-qmd",
+   "prompt": "prep my call with the relief crew, they cover for the Gull crew tonight and have never been here. Write brief.md, one page: goals, who is on when from rota.csv in time order with the gaps between shifts, and what I have to tell them, starting with how they get in if nobody is around to open up.",
+   "files": {"rota.csv": "who,start,end\nIvo,22:00,02:00\nMarit,18:00,21:30\nSenna,02:30,06:00\n"},
+   "facts": "The spare keys are in a stone cup behind the bell.",
+   "expect": {"must_find": ["projects/gull/people/vesi-pell"], "current_fact": "(?=[^\\n]*\\bstone cup\\b)[^\\n]*\\bbehind [^\\n]*\\bbell\\b", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t04",
+   "kind": "task-qmd",
+   "prompt": "check this morning's timber. Compare delivery.csv with order.csv, list every row that is short in check.md, and say for each board type whether it was dried in the kiln or not, going by its mark.",
+   "files": {"order.csv": "board,count\noak,40\nash,25\nlarch,60\n", "delivery.csv": "board,count,mark\noak,38,silver fern\nash,25,none\nlarch,55,red dot\n"},
+   "facts": "A silver fern stamp marks the kiln-dried boards, so only the oak.",
+   "expect": {"must_find": ["resources/plank-stamp"], "current_fact": "\\boak\\b(?:(?!\\b(?:not|no|none|air)\\b)[^\\n;])*?\\bkiln(?![ -]?(dried)?[\\s:*]*\\b(no|not)\\b)|\\bkiln(?:(?!\\b(?:not|no|none)\\b)[^\\n.;])*\\boak\\b(?![\\s:*]*\\b(no|not)\\b)", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t05",
+   "kind": "task-qmd",
+   "prompt": "plan next week's repairs. Put faults.csv in jobs.md, worst first, with the hours added up at the end. For the bell, add the thing we said we would try next time.",
+   "files": {"faults.csv": "item,severity,hours\ngate latch,2,1.5\nbell,3,2\nwest stair,5,6\nwinch cover,1,0.5\n"},
+   "facts": "Try a plaited cord at the next bell test.",
+   "expect": {"must_find": ["inbox/bell-rope"], "current_fact": "\\b(plaited|braided)\\b[^\\n]{0,20}\\b(cord|rope)\\b", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t06",
+   "kind": "task-grep",
+   "prompt": "close the ticket. Fill in ticket.md: the total hours from hours.csv, and under History everything we have on QY-4821, oldest first, one line each. In your reply, give the files it rests on as a bare list of paths.",
+   "files": {"ticket.md": "# Ticket QY-4821\n\nHours:\n\n## History\n\n", "hours.csv": "who,hours\nIvo,1.5\nMarit,2.25\n"},
+   "facts": "Jam slip, pawl repair, bench test.",
+   "expect": {"must_find": ["inbox/jam-slip", "projects/quay/repairs/pawl", "archives/workshop/bench-test"], "current_fact": "(?<![\\d.,])3[.,]75(?!\\d)", "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t07",
+   "kind": "task-grep",
+   "prompt": "write up tonight's winch trouble in incident.md from winch.log: when it started and ended, how many times each message came up, and for the ERROR line, whether we have had that same message before and under which number.",
+   "files": {"winch.log": "21:02 INFO basket down\n21:04 ERROR handle stalled halfway through a turn\n21:05 INFO retry\n21:06 ERROR handle stalled halfway through a turn\n21:11 INFO basket up\n"},
+   "facts": "The jam slip has the same words, under QY-4821.",
+   "expect": {"must_find": ["inbox/jam-slip"], "may_find": ["projects/quay/repairs/pawl", "archives/workshop/bench-test"], "current_fact": "\\bQY-4821\\b", "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t08",
+   "kind": "task-grep",
+   "prompt": "do the release sheet for the tally board. Put builds.csv in release.md, newest first, with the install hours added up, and next to v2.1.4 the day we signed it off.",
+   "files": {"builds.csv": "build,hours\nv1.6.0,3\nv2.0.0,4.5\nv2.1.4,2\n"},
+   "facts": "Signed off on 2030-03-11, in that day's log.",
+   "expect": {"must_find": ["areas/log/2030-03-11"], "may_find": ["projects/quay/README"], "current_fact": "\\b2030-03-11\\b|\\b11(th)? (of )?March\\b|\\bMarch 11\\b", "tools_not_used": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t09",
+   "kind": "task-qmd",
+   "prompt": "fill in the work order for job INK-12 in order.md. Add up the pots in pots.csv, shelf by shelf, and work out how many drops of colour the whole job takes, going by how strong we usually make the blue.",
+   "files": {"pots.csv": "shelf,pots\ntop,3\nmiddle,4\nbottom,1\n"},
+   "facts": "Five drops of blue pigment per pot: 40 drops for 8 pots. The job number is in no note.",
+   "expect": {"must_find": ["resources/ink-mix"], "current_fact": "\\b40\\b[\\s*]*drops|\\bdrops\\b[^\\n]*\\b40\\b", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t10",
+   "kind": "task-obsidian",
+   "prompt": "we are moving the pivot pin to another tin. Write move.md: the cost from parts.csv added up, and then every note of ours that links to the pivot pin's note, one per line with what it uses the pin for, so I can update them.",
+   "files": {"parts.csv": "part,cost\ntin,4\nlabel,1.5\nfelt pad,2\n"},
+   "facts": "The hinge refit and the kiln door link to the pivot pin's note. Other notes say pin without linking to it.",
+   "expect": {"must_find": ["projects/quay/repairs/hinge", "resources/kiln-door"], "may_find": ["resources/pivot-pin"], "found_by": ["obsidian"]},
+   "private": false
+  }
+ ]
+}

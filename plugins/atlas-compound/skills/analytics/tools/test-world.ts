@@ -5,9 +5,8 @@ import { afterAll } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { build, encode, stem } from "../../../scripts/log/record.ts";
-import { makeBrain } from "../../../scripts/log/lookup.ts";
 
 export const TOOLS = import.meta.dir;
 export const DAY = 86400;
@@ -148,10 +147,10 @@ export const values = (rows: Record<string, unknown>[]) => rows.map((row) => Obj
 
 // Writes log files the way the hook does, with the hook's own record builder.
 export class Log {
-  constructor(readonly data: string, readonly machine: string, readonly brain?: string) {}
+  constructor(readonly data: string, readonly machine: string) {}
 
   add(when: number, event: Record<string, unknown>, machine = this.machine): void {
-    const record = build(event, machine, this.brain ? () => makeBrain(this.brain!, "", "") : undefined, Math.round(when * 1000));
+    const record = build(event, machine, Math.round(when * 1000));
     if (!record) return; // an event the log does not keep
     const folder = join(this.data, "logs", this.machine, String(record.ts).slice(0, 7));
     mkdirSync(folder, { recursive: true });
@@ -206,21 +205,21 @@ const json = (value: unknown) => JSON.stringify(value);
 // data folder, and a second machine's tree (`server`) in its own folder, to be pulled in. Returns
 // the second machine's data folder.
 export function generate(world: World, tmp: string, at: number): string {
-  const brain = join(tmp, "brain");
-  mkdirSync(join(brain, "inbox"), { recursive: true });
-  writeFileSync(join(brain, "inbox", "a.md"), "note\n");
+  const notes = join(tmp, "notes");
+  mkdirSync(join(notes, "inbox"), { recursive: true });
+  writeFileSync(join(notes, "inbox", "a.md"), "note\n");
   const work = world.repo;
   const transcript = join(tmp, "transcript.jsonl");
   writeFileSync(transcript, json({ type: "assistant", message: { role: "assistant", model: "claude-test-9", content: [] } }) + "\n"
     + json({ type: "cost-state", totalCostUSD: 0.5, modelUsage: { "claude-test-9": { inputTokens: 100, outputTokens: 50, cacheReadInputTokens: 800, cacheCreationInputTokens: 100 } } }) + "\n");
   const rollout = join(tmp, "rollout-2030-01-02T03-04-05-22222222.jsonl");
   writeFileSync(rollout, json({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 2000, cached_input_tokens: 1500, output_tokens: 40 } } } }) + "\n");
-  const log = new Log(world.data, "laptop", brain);
+  const log = new Log(world.data, "laptop");
   // instruction files the sessions load: the checkout's CLAUDE.md and rule, the AGENTS.md where Codex runs
   mkdirSync(join(world.repo, ".claude", "rules"), { recursive: true });
   writeFileSync(join(world.repo, "CLAUDE.md"), "Be brief.\n");
   writeFileSync(join(world.repo, ".claude", "rules", "a.md"), "Use tabs.\n");
-  writeFileSync(join(brain, "AGENTS.md"), "Notes only.\n");
+  writeFileSync(join(notes, "AGENTS.md"), "Notes only.\n");
 
   let t = at - 40 * DAY;
   log.add(t, claude(S0, "SessionStart", work, { source: "startup" }));
@@ -234,11 +233,11 @@ export function generate(world: World, tmp: string, at: number): string {
   log.add(t + 2, claude(S1, "PostToolUse", work, { tool_name: "Bash", tool_use_id: "t1-1", duration_ms: 100, tool_input: { command: "echo hi" }, tool_response: { stdout: "hi\n" } }));
   log.add(t + 3, claude(S1, "PostToolUseFailure", work, { tool_name: "Bash", tool_use_id: "t1-2", duration_ms: 20, tool_input: { command: "ls /nowhere-zzz" }, error: "Exit code 1\nls: no such file" }));
   log.add(t + 4, claude(S1, "PostToolUse", work, { tool_name: "Skill", tool_use_id: "t1-3", duration_ms: 5, tool_input: { skill: "demo-plugin:demo" }, tool_response: { success: true } }));
-  log.add(t + 5, claude(S1, "PostToolUse", work, { tool_name: "Bash", tool_use_id: "t1-4", duration_ms: 40, tool_input: { command: `grep -rn 'acme' ${brain}` },
+  log.add(t + 5, claude(S1, "PostToolUse", work, { tool_name: "Bash", tool_use_id: "t1-4", duration_ms: 40, tool_input: { command: `grep -rn 'acme' ${notes}` },
     tool_response: { stdout: "", returnCodeInterpretation: "No matches found" } }));
   log.add(t + 6, claude(S1, "PostToolUse", work, { tool_name: "Bash", tool_use_id: "t1-5", duration_ms: 900,
-    tool_input: { command: `cd ${brain} && qmd query -c ${relative(join(brain, ".."), brain)} 'acme price'` }, tool_response: { stdout: "a\nb\n" } }));
-  log.add(t + 9, claude(S1, "PostToolUse", work, { tool_name: "Read", tool_use_id: "t1-6", duration_ms: 4, tool_input: { file_path: join(brain, "inbox", "a.md") },
+    tool_input: { command: `cd ${notes} && pier-find query -c notes 'acme price' | head -3` }, tool_response: { stdout: "a\nb\n" } }));
+  log.add(t + 9, claude(S1, "PostToolUse", work, { tool_name: "Read", tool_use_id: "t1-6", duration_ms: 4, tool_input: { file_path: join(notes, "inbox", "a.md") },
     tool_response: { file: { numLines: 1 } } }));
   log.add(t + 10, claude(S1, "SubagentStart", work, sub));
   log.add(t + 11, claude(S1, "PostToolUse", work, { tool_name: "Bash", tool_use_id: "t1-7", duration_ms: 10, tool_input: { command: "echo sub" }, tool_response: { stdout: "sub\n" }, ...sub }));
@@ -251,7 +250,7 @@ export function generate(world: World, tmp: string, at: number): string {
   log.add(t + 60, claude(S1, "SessionEnd", work, { reason: "other", transcript_path: transcript }));
 
   t = at - 2 * DAY;
-  const cx = (name: string, fields: Record<string, unknown> = {}) => codex(S2, name, brain, { transcript_path: rollout, ...fields });
+  const cx = (name: string, fields: Record<string, unknown> = {}) => codex(S2, name, notes, { transcript_path: rollout, ...fields });
   log.add(t, cx("SessionStart", { source: "startup" }));
   log.add(t + 1, cx("UserPromptSubmit", { prompt: "/typed now" }));
   log.add(t + 2, cx("PostToolUse", { tool_name: "Bash", tool_use_id: "t2-1", tool_response: "text\n", tool_input: { command: "cat /opt/plugins/demo-plugin/skills/demo/SKILL.md" } }));
@@ -294,11 +293,11 @@ export function generate(world: World, tmp: string, at: number): string {
   // also has (the latest session of all is one of them), and a record whose `machine` says another
   // machine than the folder it sits in.
   const other = join(tmp, "server-data");
-  const far = new Log(other, "server", brain);
+  const far = new Log(other, "server");
   t = at - 3 * DAY; // at the laptop's S1 moments: the same day
   far.add(t + 1, claude(S1, "UserPromptSubmit", "/srv/work", { prompt: "/demo-plugin:demo here too" }));
   far.add(t + 4, claude(S1, "PostToolUse", "/srv/work", { tool_name: "Skill", tool_use_id: "t5-1", duration_ms: 5, tool_input: { skill: "demo-plugin:demo" }, tool_response: { success: true } }));
-  far.add(t + 9, claude(S1, "PostToolUse", "/srv/work", { tool_name: "Read", tool_use_id: "t5-2", duration_ms: 4, tool_input: { file_path: join(brain, "inbox", "a.md") }, tool_response: { file: { numLines: 1 } } }));
+  far.add(t + 9, claude(S1, "PostToolUse", "/srv/work", { tool_name: "Read", tool_use_id: "t5-2", duration_ms: 4, tool_input: { file_path: join(notes, "inbox", "a.md") }, tool_response: { file: { numLines: 1 } } }));
   t = at - DAY + 3600;
   far.add(t, claude(S4, "SessionStart", "/srv/work", { source: "startup" }));
   far.add(t + 1, claude(S4, "UserPromptSubmit", "/srv/work", { prompt: "/clear" }));

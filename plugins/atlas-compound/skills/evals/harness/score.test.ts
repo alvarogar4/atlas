@@ -108,7 +108,7 @@ describe("the self-test trials", () => {
     const one = [1 / 3, 1 / 3, null, false, false, 1, 1, 2.5, 1, 2.5, 0, null, false];
     const only = [1, 1, 1, false, false, 1, 1, 1.4, null, null, 0, "grep", true];
     const expected: Record<string, unknown[][][]> = {
-      claude: [[stale, [1, 1, 1, false, false, 2, 1, 1.4, 2, 2.5, 0, "qmd_query", true]],
+      claude: [[stale, [1, 1, 1, false, false, 2, 1, 1.4, 2, 2.5, 0, "find_query", true]],
         [[1, 1, 0, true, false, 1, 1, 1.4, null, null, 0, "grep", false], only], [felt, felt], [one, exact]],
       codex: [[stale, [1, 1, 1, false, false, 3, 2, 1.4, 3, 2.5, 0, "grep", true]],
         [direct, [1, 1, 1, false, false, 2, 2, 1.4, null, null, 1, "grep", true]], [exact, []], [exact, one]],
@@ -130,7 +130,7 @@ describe("the self-test trials", () => {
     }
     const trial = (agent: string, c: string) => byId.get(`${agent} ${c} pr`) ?? {};
     expect(trial("codex", "c01").metrics.research).toBe(1);
-    expect(trial("claude", "c01").metrics.counts).toEqual({ skill: 1, qmd_query: 1, qmd_get: 1 });
+    expect(trial("claude", "c01").metrics.counts).toEqual({ skill: 1, find_query: 1, find_get: 1 });
     expect(trial("codex", "c02").metrics.wasted_notes).toEqual(["resources/ink-mix.md"]);
   });
 
@@ -165,7 +165,7 @@ describe("the self-test trials", () => {
     const quota = trials.find((t) => t.status === "quota");
     expect([quota.agent, quota.case, quota.passed, "found" in quota]).toEqual(["codex", "c03", null, false]);
     const row = trials.find((t) => t.agent === "claude" && t.version === "pr" && t.case === "c01");
-    expect([row.passed, row.kind, row.split, row.rep, row.secs, row.found, row.counts_qmd_query, row.input_tokens, row.cost_usd])
+    expect([row.passed, row.kind, row.split, row.rep, row.secs, row.found, row.counts_find_query, row.input_tokens, row.cost_usd])
       .toEqual([true, "recency", "dev", 1, 4.1, 1, 1, 110, 0.31]);
     expect(trials.some((t) => Object.values(t).some((v) => typeof v === "object" && v !== null && !Array.isArray(v)))).toBe(false);
     const pairs = readFileSync(join(out, "derived/pairs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));

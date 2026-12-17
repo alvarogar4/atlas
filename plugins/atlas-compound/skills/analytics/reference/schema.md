@@ -41,7 +41,6 @@ An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_ty
 | `skill` | The skill a skill call loaded |
 | `subagent_type`, `sub_id`, `sub_model`, `sub_tokens`, `sub_tool_calls`, `sub_duration_ms` | For a call that started a subagent |
 | `args` | By class, below |
-| `lookup` | Searches and reads of the brain |
 
 | Class | `args` |
 | --- | --- |
@@ -57,7 +56,7 @@ An event from inside a subagent also has `in_subagent`, `agent_id` and `agent_ty
 
 `scripts/log/record.ts` maps every tool name to its class.
 
-A `lookup` item has `kind` (`qmd_query`, `qmd_search`, `grep`, `obsidian`, `read`), `tool`, `query` (at most 300 characters), `paths` (relative to the brain), and for a command with one lookup, `hits` (output lines) and `exit`. Only a search that names the brain counts: a QMD collection named like the brain folder (`-c`), a folder inside the brain, or a `qmd://<collection>/<path>` that is a file of the brain. A command with a heredoc or a here-string, or Codex's `bash -lc '<script>'`, gives no lookup.
+A record written before atlas-compound 1.2.0 may hold a `lookup` list: the tables leave it out.
 
 ### What each agent reports
 
@@ -87,7 +86,6 @@ Tool output, file content, the text of an edit or patch, a subagent's prompt and
 | `skill_loads` | Skill load | `name` (group by it across agents), `plugin` when known, `how`: `tool`, `command` (typed) or `read` (a successful read of `.../skills/<name>/SKILL.md` by the other agents) |
 | `agent_runs` | Subagent | Its launch joined to its start, stop and own calls |
 | `prompts` | Prompt | |
-| `lookups` | Brain search or read | One row per `lookup` item |
 | `instruction_files` | Instruction file at a session's start | |
 | `plugin_skills` | Skill of a configured plugin | `plugin`, `skill` |
 | `eval_runs` | Eval run | From `manifest.json`, plus `place` (`plugin` or `data`) and `folder` |

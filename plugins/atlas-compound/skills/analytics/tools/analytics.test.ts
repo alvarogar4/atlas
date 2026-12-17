@@ -1,6 +1,6 @@
 // Checks for the analytics tools: what query.ts makes of the files before DuckDB starts, then, with
 // DuckDB on PATH, the tables and views on an empty data folder and on a generated log, every query of
-// ../reference/queries.md, the lock on DuckDB, the view files, newer.ts, pull.ts, and the end of every
+// ../reference/queries.md, the lock on DuckDB, the view files, pull.ts, and the end of every
 // DuckDB a query starts. Run: `bun test skills/analytics` from the plugin's folder, `duckdb` on PATH.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
@@ -11,7 +11,6 @@ import {
   changed, claude, codex, cookbook, DAY, duckdbLeft, entry, errors, evalRun, fresh, generate, generateEvals, generateFeedback,
   grok, HAS_DUCKDB, HAS_RSYNC, Log, NOTE, now, S0, S1, S2, S3, S3_CHILD, S4, tree, values, World,
 } from "./test-world.ts";
-import { type Lookup, missedNewer, noteDate, Qmd } from "./newer.ts";
 import { plan, Refused } from "./pull.ts";
 
 const LONG = 120_000;
@@ -34,23 +33,6 @@ describe("before DuckDB starts", () => {
     const rows = feedbackRows([{ plugin: null, folder: join(entries, "..") }]);
     expect(rows.map((r) => [r.title, r.machine, r.date, r.status, r.agent, r.session, r.issue])).toEqual([
       ["Words: of a title", "box-a", "2030-01-08", "draft", "codex", "s-abcdef", 4], ["2030-01-09-no-title-deadbeef", "box-a", "2030-01-09", "open", null, null, null]]);
-  });
-
-  test("newer: a newer note the session read, before the search or after, is not flagged; a note's date is its front matter's", () => {
-    const root = fresh("newer");
-    const brain = join(root, "brain");
-    mkdirSync(join(brain, "inbox"), { recursive: true });
-    writeFileSync(join(brain, "inbox", "old.md"), `---\ndescription: ${"x".repeat(300 * 1024)}\nupdated: 2030-01-01\n---\nold\n`);
-    writeFileSync(join(brain, "inbox", "new.md"), "---\nupdated: 2030-06-01\n---\nnew\n");
-    const qmd = join(root, "qmd"); // ranks the newer note above the older one
-    writeFileSync(qmd, `#!/bin/sh\ncase "$1" in\n  collection) echo "  Path: ${brain}" ;;\n  query|search) echo "qmd://notes/inbox/new.md"; echo "qmd://notes/inbox/old.md" ;;\nesac\n`, { mode: 0o755 });
-    const row = (minute: number, kind: string, query: string | null, paths: string[] | null) => ({ agent: "claude", session: "s", ts: `2030-07-01 10:0${minute}:00`, kind, query, paths });
-    const search = row(1, "qmd_query", "acme price", null), readOld = row(2, "read", null, ["inbox/old.md"]);
-    const flagged = (rows: Lookup[]) => missedNewer(new Map([["s", rows]]), new Qmd(qmd, brain, 0), brain, 20)[0].map((flag) => flag[5]);
-    expect(flagged([search, readOld])).toEqual(["inbox/new.md"]);
-    expect(flagged([row(0, "read", null, ["inbox/new.md"]), search, readOld])).toEqual([]);
-    expect(flagged([search, readOld, row(3, "read", null, ["inbox/new.md"])])).toEqual([]);
-    expect([noteDate(brain, "inbox/old.md"), noteDate(brain, "missing.md")]).toEqual(["2030-01-01", ""]);
   });
 
   test("pull: what it accepts and what it refuses, before any rsync runs", () => {
@@ -157,9 +139,9 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
     rmSync(world.data, { recursive: true }); // not even the data folder exists yet
     const tables = world.rows("SHOW TABLES").map((r) => r.name).sort();
     expect(tables).toEqual(["agent_runs", "eval_pairs", "eval_pairs_all", "eval_runs", "eval_trials", "eval_trials_all", "events", "events_rooted", "feedback",
-      "instruction_files", "lookups", "plugin_skills", "prompts", "sessions", "skill_loads", "tool_calls"]);
+      "instruction_files", "plugin_skills", "prompts", "sessions", "skill_loads", "tool_calls"]);
     expect(world.rows(tables.map((t) => `SELECT '${t}' AS t, count(*) AS n FROM ${t}`).join(" UNION ALL ")).filter((r) => r.n !== 0)).toEqual([]);
-    expect(queries.length).toBe(22);
+    expect(queries.length).toBe(19);
     for (const [title, sql] of queries) expect([title, world.run([sql]).stderr]).toEqual([title, ""]);
     expect([existsSync(world.data), readdirSync(world.temp)]).toEqual([false, []]); // a query creates no data folder and leaves no work folder
   }, LONG);
@@ -194,7 +176,7 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
       expect(world.rows("SELECT session, in_subagent, agent_id FROM tool_calls WHERE tool_use_id = 't3-4'")).toEqual([{ session: S3, in_subagent: true, agent_id: S3_CHILD }]);
     }, LONG);
 
-    test("skill loads, subagent runs, prompts, lookups, instruction files and plugin skills", () => {
+    test("skill loads, subagent runs, prompts, instruction files and plugin skills", () => {
       expect(values(world.rows("SELECT session, skill, plugin, name, how FROM skill_loads ORDER BY ts, how"))).toEqual([
         [S0, "demo-plugin:old-skill", "demo-plugin", "old-skill", "tool"], [S1, "demo-plugin:demo", "demo-plugin", "demo", "command"],
         [S1, "demo-plugin:demo", "demo-plugin", "demo", "tool"], [S2, "typed", null, "typed", "command"], [S2, "demo", null, "demo", "read"], [S3, "demo", null, "demo", "read"]]);
@@ -202,13 +184,10 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
         .toEqual([["claude", S1, "sub1", "Explore", "Look around", 40, true, "claude-test-1", 1000, 3000, 2, 1], ["grok", S3, S3_CHILD, "general-purpose", "Look around", 30, true, null, null, 4008, 1, 0]]);
       expect(values(world.rows("SELECT session, prompt, command, in_subagent FROM prompts ORDER BY ts"))).toEqual([
         [S1, "/demo-plugin:demo run it", "demo-plugin:demo", false], [S1, "thanks", null, false], [S2, "/typed now", "typed", false], [S3, "do the thing", null, false], [S3, "look around", null, true]]);
-      expect(values(world.rows('SELECT agent, kind, tool, query, paths, hits, "exit" FROM lookups ORDER BY ts, n'))).toEqual([
-        ["claude", "grep", "grep", "acme", null, 0, 1], ["claude", "qmd_query", "qmd", "acme price", null, 2, null], ["claude", "read", "Read", null, ["inbox/a.md"], null, null],
-        ["codex", "grep", "rg", "acme", null, null, null], ["codex", "read", "sed", null, ["inbox/a.md"], null, null]]);
       const sha = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
       expect(values(world.rows(`SELECT agent, kind, path, bytes, sha FROM instruction_files WHERE session IN ('${S1}', '${S2}') ORDER BY ts, n`))).toEqual([
         ["claude", "project", "CLAUDE.md", 10, sha("Be brief.\n")], ["claude", "rule", ".claude/rules/a.md", 10, sha("Use tabs.\n")],
-        ["codex", "project", join(tmp, "brain", "AGENTS.md"), 12, sha("Notes only.\n")]]);
+        ["codex", "project", join(tmp, "notes", "AGENTS.md"), 12, sha("Notes only.\n")]]);
       expect(world.rows("SELECT skill FROM plugin_skills ORDER BY ALL").map((r) => r.skill)).toEqual(["demo", "old-skill", "typed", "unused"]);
     }, LONG);
 
@@ -266,8 +245,6 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
         .toEqual([["demo", 1, "grok", "read"], ["demo", 1, "codex", "read"], ["typed", 1, "codex", "command"], ["demo", 2, "claude", "command, tool"]]);
       expect(of("Which subagent types do I use, and what do they cost?").map((r) => [r.agent, r.subagent_type, r.runs, Number(r.tokens ?? -1), r.median_seconds]))
         .toEqual([["claude", "Explore", 1, 1000, 3], ["grok", "general-purpose", 1, -1, 4]]);
-      expect(of("How do agents find notes, per day and agent?").map((r) => [r.agent, r.sessions, r.searches_per_session, r.usual_first_search, r.searches_to_first_read, r.re_search_pct]))
-        .toEqual([["codex", 1, 1, "grep", 1, 0], ["claude", 1, 2, "grep", 2, 50]]);
       expect(of("How did each version do, per run and agent?").map((r) => [r.version, r.trials, r.scored, r.not_ok, r.passed_pct])).toEqual([["main", 2, 2, 0, 50], ["pr", 2, 1, 1, 100]]);
       expect(of("What happened in the sessions that led to feedback?").map((r) => [r.title, r.agent, r.tool_calls, r.skills])).toEqual([["The skill missed a step: twice", "claude", 9, "demo"]]);
       expect(of("What happened in the latest session, call by call?").length).toBe(12);
@@ -302,27 +279,6 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
       expect([readdirSync(world.temp), readdirSync(join(world.root, "home"))]).toEqual([[], []]);
     }, LONG);
 
-    test("newer.ts: each search followed by a read of the older note flags the newer one beside it", () => {
-      const brain = join(tmp, "brain");
-      writeFileSync(join(brain, "inbox", "b.md"), "---\nupdated: 2999-01-01\n---\nnewer\n");
-      utimesSync(join(brain, "inbox", "a.md"), 946684800, 946684800); // 2000-01-01
-      const calls = join(world.root, "qmd-calls.txt"), qmd = join(world.root, "qmd");
-      writeFileSync(qmd, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\ncase "$1" in\n  collection) echo "  Path: ${brain}" ;;\n`
-        + `  query|search) echo "qmd://notes/inbox/b.md"; echo "qmd://notes/inbox/a.md"; echo "qmd://other/x.md" ;;\nesac\n`, { mode: 0o755 });
-      const newer = (...args: string[]) => world.run(["--days", "60", "--delay", "0", ...args], { tool: "newer.ts" });
-      const missing = newer();
-      expect([missing.status, missing.stderr.includes("ATLAS_QMD_CMD")]).toEqual([1, true]);
-      world.lines.push(`ATLAS_QMD_CMD=${qmd}`, `ATLAS_BRAIN_PATH=${brain}`);
-      world.write();
-      const done = newer();
-      const rows = done.stdout.split("\n").filter((line) => line.startsWith("| 2"));
-      expect([done.status, done.stdout.split("\n")[0], [...new Set(rows.map((r) => r.split(" | ")[1]))].sort(), rows.every((r) => r.includes("| inbox/b.md | 2999-01-01 |"))])
-        .toEqual([0, "## Missed newer notes (3 in 3 queries rechecked)", ["claude", "codex"], true]);
-      const lines = readFileSync(calls, "utf8").trim().split("\n");
-      expect([...new Set(lines.map((line) => line.split(" ")[0]))].sort()).toEqual(["collection", "query", "search"]); // QMD's read-only commands only
-      expect(newer("--max-queries", "1").stdout.split("\n")[0]).toBe("## Missed newer notes (1 in 1 queries rechecked)");
-    }, LONG);
-
     test.skipIf(!HAS_RSYNC)("a second machine's log, pulled in: nothing of this machine is touched, and every view keeps the two apart", () => {
       const logs = join(world.data, "logs"), mine = tree(join(logs, "laptop"));
       const month = join(other, "logs", "server", readdirSync(join(other, "logs", "server"))[0]);
@@ -355,7 +311,6 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
       expect(answers.get("What happened in the sessions that led to feedback?")!.map((r) => [r.title, r.tool_calls])).toEqual([["The skill missed a step: twice", 9]]);
       expect(answers.get("What happened in the latest session, call by call?")!.length).toBe(1); // the other machine's, not the laptop's session with that id
       expect(answers.get("Which commands do I type?")!.filter((r) => r.command === "demo-plugin:demo").map((r) => [r.times, r.sessions])).toEqual([[2, 2]]);
-      expect(answers.get("Which notes are read most?")!.filter((r) => r.note === "inbox/a.md").map((r) => [r.reads, r.sessions])).toEqual([[3, 3]]);
     }, LONG);
   });
 
@@ -381,10 +336,7 @@ describe.skipIf(!HAS_DUCKDB)("with DuckDB", () => {
 
   test("nested subagents, and a SKILL.md that is only named", () => {
     const world = new World(watched("edges"), "edges");
-    const brain = join(world.root, "brain");
-    mkdirSync(join(brain, "inbox"), { recursive: true });
-    writeFileSync(join(brain, "inbox", "b.md"), "note\n");
-    const log = new Log(world.data, "laptop", brain), at = now() - DAY;
+    const log = new Log(world.data, "laptop"), at = now() - DAY;
     const top = "55555555-aaaa-7bbb-8ccc-000000000005", child = "55555555-aaaa-7bbb-8ccc-0000000000c1", grand = "55555555-aaaa-7bbb-8ccc-0000000000c2";
     const kid = { subagentType: "general-purpose" };
     log.add(at, grok(top, "session_start", "/w", { source: "new" }));

@@ -1,6 +1,6 @@
 // Score what a skill or other plugin content made the agent do, with code graders only. Each grader
 // is binary and a trial passes when every grader its case names passes.
-import { type Call, classify, type Data, gotSkill } from "../agents.ts";
+import { actions, type Call, classify, type Data, gotSkill, NO_TOOLS, type Toolkit } from "../agents.ts";
 import { type Column, type Context, type Metrics, regex, steps } from "./common.ts";
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
@@ -20,12 +20,13 @@ function glob(text: string): RegExp {
 
 type Grader = (value: unknown) => boolean;
 
-function graders(record: Data, files: string[], testCase: Data): [string[], Record<string, Grader>] {
+function graders(record: Data, files: string[], testCase: Data, kit: Toolkit): [string[], Record<string, Grader>] {
   const answer: string = record.answer;
   const calls: Call[] = record.calls;
-  const kinds = calls.map(classify);
+  const kinds = calls.map((c) => classify(c, kit));
+  const done = new Set(calls.flatMap((c) => actions(c, kit))); // every program of a shell call
   const names = new Set(calls.map((c) => c.tool.toLowerCase()));
-  const used = (tool: unknown) => kinds.includes(String(tool).toLowerCase()) || names.has(String(tool).toLowerCase());
+  const used = (tool: unknown) => done.has(String(tool).toLowerCase()) || names.has(String(tool).toLowerCase()); // a class, or a tool's own name
   // The skill tool, or a read of the skill's SKILL.md that worked. Naming the path is no load.
   const loaded = (skill: unknown) => calls.some((c) => gotSkill(c, String(skill)));
   const exists = (text: unknown) => files.some((f) => glob(String(text)).test(f));
@@ -69,7 +70,7 @@ export function validate(testCase: Data): void {
 
 export function score(record: Data, meta: Data, testCase: Data, context: Context): Metrics {
   validate(testCase);
-  const [kinds, graded] = graders(record, context.files ?? [], testCase);
+  const [kinds, graded] = graders(record, context.files ?? [], testCase, context.tools ?? NO_TOOLS);
   const verdicts = Object.fromEntries(Object.entries(testCase.expect).map(([name, value]) => [name, Boolean(graded[name](value))]));
   const failed = Object.keys(verdicts).filter((name) => !verdicts[name]).sort();
   return { passed: !failed.length, graders: verdicts, failed, ...steps(record, meta, kinds) };

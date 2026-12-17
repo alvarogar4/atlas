@@ -11,7 +11,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { instructions } from "./instructions";
-import { build, COMMAND_MAX, encode, ID_MAX, LINE_MAX, LOOKUPS, PATH_MAX, stem, TEXT_MAX } from "./record";
+import { build, COMMAND_MAX, encode, ID_MAX, LINE_MAX, PATH_MAX, PATHS, stem, TEXT_MAX } from "./record";
 import { MARK } from "../../skills/setup/tools/redact";
 import { COMMAND_PLAIN, COMMAND_SECRETS } from "../../skills/setup/tools/redact-corpus";
 
@@ -309,7 +309,7 @@ const AGY_WANT = ["session_start", "prompt", // the first model call of the turn
   ["run_command", "shell", true, 0, _], ["run_command", "shell", false, 2, _], ["read_file", "read", true, _, _], // an empty error: it worked
   ["replace_file_content", "edit", true, _, _], ["grep_search", "search", false, _, _], ["call_mcp_tool", "mcp", true, _, _], ["run_command", "shell", true, 0, _], "turn_end"];
 
-const tool = (more: Json) => build({ hook_event_name: "PostToolUse", session_id: "s", cwd: "/w", ...more }, "box-a", undefined, 0) as Json;
+const tool = (more: Json) => build({ hook_event_name: "PostToolUse", session_id: "s", cwd: "/w", ...more }, "box-a", 0) as Json;
 const bash = (command: unknown, more: Json = {}) => tool({ tool_name: "Bash", tool_input: { command }, ...more });
 
 // --- one record, built in this process -------------------------------------------------------
@@ -375,9 +375,9 @@ describe("record", () => {
     const edge = (more: number) => encode({ v: 1, session: "s", pad: "p".repeat(LINE_MAX - 31 + more) });
     expect([edge(0)?.length, JSON.parse(String(edge(1)))]).toEqual([LINE_MAX, { v: 1, session: "s", cut: true }]);
     const fat: Json = { v: 1, ts: "2030-01-02T03:04:05.000Z", machine: "box-a", agent: "claude", session: "s", event: "tool", cwd: "c".repeat(100),
-      error_chars: 100, args: { path: "a".repeat(LINE_MAX / 2) }, lookup: [{ query: "q".repeat(LINE_MAX / 2) }] };
+      error_chars: 100, args: { path: "a".repeat(LINE_MAX * 0.6) }, instructions: [{ path: "q".repeat(LINE_MAX * 0.6) }] };
     const first = JSON.parse(String(encode({ ...fat })));
-    expect([Object.keys(first).sort(), first.cut]).toEqual([["agent", "args", "cut", "cwd", "error_chars", "event", "machine", "session", "ts", "v"], true]);
+    expect([Object.keys(first).sort(), first.cut]).toEqual([["agent", "cut", "cwd", "error_chars", "event", "instructions", "machine", "session", "ts", "v"], true]);
     expect(String(encode({ x: "\ud83d", ["k\udc00"]: { a: 1 } }))).toBe('{"x":"\ufffd","k\ufffd":{"a":1}}\n');
     fat.tool = "x".repeat(LINE_MAX);
     expect(JSON.parse(String(encode({ ...fat })))).toEqual({ v: 1, ts: fat.ts, machine: "box-a", agent: "claude", session: "s", event: "tool", cut: true });
@@ -555,79 +555,14 @@ test("where the log goes: the pinned folder, else the state folder, never a conf
   expect(REAL.host.length >= 3 && tag.includes(REAL.host.toLowerCase())).toBe(false);
 }, 60_000);
 
-describe("lookups", () => {
-  const folder = fresh("lookups");
-  const brain = join(folder, "brain");
-  write(join(brain, "inbox", "a.md"), "note\n");
-  const foreign = join(folder, "other-project");
-  write(join(foreign, "inbox", "a.md"), "other\n");
-  const away = join(folder, "elsewhere");
-  mkdirSync(away);
-  const extra = `ATLAS_BRAIN_PATH=${brain}\nATLAS_QMD_CMD=/opt/q/qmd\n`;
-  const shell = (command: string, cwd = away, more: Json = {}) => ({ hook_event_name: "PostToolUse", session_id: "look", cwd, tool_name: "Bash", tool_input: { command }, ...more });
-  const grokRead = (name: string, input: Json) => ({ hookEventName: "post_tool_use", hook_event_name: "PostToolUse", sessionId: "look", cwd: away, toolName: name, toolInput: input });
-
-  test("what counts as a lookup: only paths inside the brain, no note text, no other vault", () => {
-    symlinkSync(join(brain, "inbox"), join(away, "linked"));
-    const vault = basename(brain);
-    const read = ["read", null, ["inbox/a.md"], null, null];
-    // [event, its lookups as kind, query, paths, exit, hits]
-    const cases: [Json, unknown[][]][] = [
-      [shell(`cd ${brain} && /opt/q/qmd query $'lex: acme price\\nvec: what acme pays' -c brain -n 5; sed -n 1,9p inbox/a.md`),
-        [["qmd_query", "lex: acme price\nvec: what acme pays", null, null, null], read]], // two lookups: neither gets the exit code or hits
-      [shell(`grep -rn 'ACME-4821' ${brain}`, away, { tool_response: { stdout: "x\ny\n", returnCodeInterpretation: "No matches found" } }), [["grep", "ACME-4821", null, 1, 2]]],
-      [shell(`cat > ${brain}/inbox/new.md <<'NOTE-END'\n${NEVER.heredoc}\ncd ${brain} && qmd query 'heredoc phrase'\nNOTE-END`), []],
-      [shell("obsidian vault=other search query='other vault'"), []],
-      [shell(`cd ${away} && qmd search 'other index'`), []],
-      [shell("ls; grep foo /etc/hosts; cat README.md"), []],
-      [shell(`# let's look\ncat ${brain}/inbox/a.md`), [read]],
-      [shell("sed -n 1,5p inbox/a.md; rg -n acme topics/missing"), [read]], // after a `cd` into the brain
-      [shell("cat inbox/a.md", foreign), []], // its own inbox/a.md, not the brain's
-      [shell(`(cd ${brain} && cat inbox/a.md) 2>&1 | head -3`), [read]],
-      [shell("/opt/q/qmd get /etc/hosts"), []],
-      [shell("/opt/q/qmd get ../other-project/inbox/a.md", brain), []],
-      [shell("/opt/q/qmd get qmd://other/missing.md"), []],
-      [shell("/opt/q/qmd get qmd://notes/inbox/a.md:3"), [read]],
-      [shell(`obsidian vault=${vault} read file=../../other-project/inbox/a`), [["read", null, null, null, null]]],
-      [shell(`obsidian vault=${vault} read file=inbox/a`), [read]],
-      [{ ...shell(""), tool_name: "Read", tool_input: { file_path: `${away}/linked/a.md` }, agent_id: "x", agent_type: "general-purpose" }, [read]],
-      [shell("/opt/q/qmd collection show brain | grep -i path; cat inbox/a.md | rg -n acme", brain), [read]], // a grep on a pipe reads no note
-      [shell("cd inbox || grep -rn acme; ls | rg -n acme .", brain), [["grep", "acme", null, null, null], ["grep", "acme", null, null, null]]],
-      [shell("printf x | git grep acme; printf x | grep -rn acme", brain), [["grep", "acme", null, null, null], ["grep", "acme", null, null, null]]], // these never read the pipe
-      [shell("printf x | grep -e '-r'", brain), []], // a pattern, not the -r option: it reads the pipe
-      [shell("rg -n acme . | grep -F zebra", brain, { tool_response: { stdout: "x\n", exit_code: 1 } }), [["grep", "acme", null, null, null]]], // the exit code and lines are grep's
-      [grokRead("read_file", { target_file: join(brain, "inbox/a.md") }), [read]],
-      [grokRead("hashline_grep", { pattern: "acme", path: brain }), [["grep", "acme", null, null, null]]],
-      [grokRead("run_terminal_command", { command: `grep -rn acme ${brain}` }), [["grep", "acme", null, 0, 3]]],
-      [{ ...shell("rg -il acme ."), turn_id: "t1", cwd: brain, tool_response: "Exit code: 7\nWall time: 0 seconds\nOutput:\nx.md\n" }, [["grep", "acme", null, null, null]]],
-    ];
-    (cases.at(-2)?.[0] as Json).toolResult = { output: [...Buffer.from("a\nb\nc\n")], exit_code: 0 }; // Grok sends output as byte values
-    const box = new Box({ extra });
-    for (const [event] of cases) box.run(event);
-    const logged = records(box.data);
-    const got = logged.map((r) => (r.lookup ?? []).map((i: Json) => [i.kind, i.query ?? null, i.paths ?? null, i.exit ?? null, i.hits ?? null]));
-    expect(got).toEqual(cases.map(([, want]) => want));
-    expect([logged[16].in_subagent, logged[16].lookup[0].tool]).toEqual([true, "Read"]);
-    const text = JSON.stringify(logged.map((r) => r.lookup ?? null));
-    for (const phrase of [NEVER.heredoc, "heredoc phrase", "other vault", "other index"]) expect([phrase, text.includes(phrase)]).toEqual([phrase, false]);
-    const none = new Box(); // no brain configured: no lookup
-    none.run(shell(`grep -rn 'ACME-4821' ${brain}`));
-    expect(records(none.data)[0].lookup).toBeUndefined();
-  }, 60_000);
-});
-
 test("caps hold and no line is over the cap, whatever the event carries", () => {
-  const folder = fresh("caps");
-  write(join(folder, "brain", "inbox", "a.md"), "note\n");
-  const box = new Box({ extra: `ATLAS_BRAIN_PATH=${join(folder, "brain")}\n` });
+  const box = new Box();
   const big = "x".repeat(200_000);
   const base = { hook_event_name: "PostToolUse", session_id: "caps", cwd: "/w" };
   const events = [
     { ...base, cwd: `/w/${"x".repeat(2000)}`, tool_name: "Bash", tool_use_id: "t".repeat(5000),
       tool_input: { command: `echo ${Array.from({ length: 50_000 }, (_, i) => `word${i}`).join(" ")}` }, tool_response: { stdout: big } },
     { ...base, tool_name: "Write", tool_input: { file_path: `/w/${"p".repeat(3000)}`, content: big } },
-    { ...base, cwd: join(folder, "brain"), tool_name: "Bash",
-      tool_input: { command: Array.from({ length: 60 }, (_, i) => `cat inbox/${"n".repeat(150)}${i}.md inbox/a.md`).join("; ") } },
     { ...base, hook_event_name: "PostToolUseFailure", tool_name: "M".repeat(900), error: "error ".repeat(1500),
       tool_input: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`key${i}-${"k".repeat(90)}`, big])) },
     { ...base, tool_name: "apply_patch", tool_input: { command: `*** Begin Patch\n${Array.from({ length: 80 }, (_, i) => `*** Add File: ${"f".repeat(400)}${i}.txt\n+${big.slice(0, 50)}\n`).join("")}` } },
@@ -642,10 +577,9 @@ test("caps hold and no line is over the cap, whatever the event carries", () => 
   const shell = logged.filter((r) => r.tool === "Bash");
   expect([chars(shell[0].args.command), shell[0].args.command_chars > 300_000, chars(shell[0].cwd), shell[0].tool_use_id]).toEqual([COMMAND_MAX, true, PATH_MAX, "t".repeat(ID_MAX)]);
   expect([chars(byTool.Write.args.path), byTool.Write.args.bytes]).toEqual([PATH_MAX, 200_000]);
-  expect([shell[1].lookup.length <= LOOKUPS, Math.max(...shell[1].lookup.map((i: Json) => i.paths.length)) <= LOOKUPS]).toEqual([true, true]);
   const failure = logged.find((r) => r.event === "tool" && r.ok === false) as Json;
   expect([failure.tool, chars(failure.error), failure.error_chars, Object.keys(failure.args.keys).length]).toEqual(["M".repeat(ID_MAX), TEXT_MAX, 9000, 20]);
-  expect([byTool.apply.args.paths.length, byTool.apply.args.files]).toEqual([LOOKUPS, 80]);
+  expect([byTool.apply.args.paths.length, byTool.apply.args.files]).toEqual([PATHS, 80]);
   expect([byTool.promp.session, "command" in byTool.promp, byTool.promp.prompt_chars]).toEqual(["s".repeat(ID_MAX), false, 5001]);
 }, 60_000);
 
@@ -799,15 +733,11 @@ test("privacy: a credential in every string of every event never reaches the log
     { hook_event_name: "PostToolUse", session_id: "s", tool_name: "LS", tool_input: { path: "x" } },
     { hook_event_name: "PostToolUseFailure", session_id: "s", tool_name: "Skill", tool_input: { skill: "x" }, error: "e" }];
   for (const event of events) box.run(planted(event, "", canary));
-  const folder = fresh("privacy-brain");
-  const brain = join(folder, "notes");
-  mkdirSync(join(brain, "inbox"), { recursive: true });
-  const looked = new Box({ extra: `ATLAS_BRAIN_PATH=${brain}\n` });
-  looked.run({ hook_event_name: "PostToolUse", session_id: "b", cwd: brain, tool_name: "Bash", tool_input: { command: `grep -rn '${canary}' ${brain}` }, tool_response: { stdout: canary } });
+  const looked = new Box();
+  looked.run({ hook_event_name: "PostToolUse", session_id: "b", cwd: "/w", tool_name: "Bash", tool_input: { command: `grep -rn '${canary}' /w` }, tool_response: { stdout: canary } });
   const text = logText(box.data);
   expect(text.split("\n").length - 1).toBe(events.filter((e) => build(e, "box-a") !== undefined).length); // a planted event is logged as the plain one is
   expect(text.split("run [redacted] --password [redacted]").length - 1).toBeGreaterThan(10); // the text around a credential is kept
-  expect(records(looked.data)[0].lookup?.length).toBe(1);
   for (const logged of [text, logText(looked.data)]) {
     for (const secret of [...tokens, ...words]) expect([secret.slice(0, 6), logged.includes(secret)]).toEqual([secret.slice(0, 6), false]);
     for (const real of [...REAL_NAMES, box.home, looked.home]) expect(logged.includes(real)).toBe(false);

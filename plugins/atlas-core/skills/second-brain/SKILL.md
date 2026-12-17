@@ -1,6 +1,6 @@
 ---
 name: second-brain
-description: Manages the user's knowledge base (the "brain", a PARA notes folder) and holds the Brain and Project rules that every other Atlas skill that uses the brain loads first. Captures and files notes, finds and recalls what they say, sets the brain up, and creates, lists or shows projects, a project's context and its competitor profiles. Also the first stop when the user addresses Atlas or names a project, unless the request is only to translate, humanize or lint a text. Use for "save this idea", "remember this", "what do I know about X", "find my note on X", "organize my notes", "process my inbox", "set up the brain", "create a project". Not for periodic reviews (driver), strategy analysis or decisions (strategy), or marketing files (atlas-marketing).
+description: Manages the user's knowledge base (the "brain", a PARA notes folder) and holds the Brain and Project rules that every other Atlas skill that uses the brain loads first. Captures and files notes, finds and recalls what they say (load it before any search of them), sets the brain up, and creates, lists or shows projects, a project's context and its competitor profiles. Also the first stop when the user addresses Atlas or names a project, unless the request is only to translate, humanize or lint a text. Use for "save this idea", "remember this", "what do I know about X", "find my note on X", "organize my notes", "process my inbox", "set up the brain", "create a project". Not for periodic reviews (driver), strategy analysis or decisions (strategy), or marketing files (atlas-marketing).
 ---
 
 # Second brain
@@ -15,13 +15,13 @@ This skill keeps the user's notes findable and filed, and holds the two rule set
 The brain is the user's notes folder (PARA layout: `inbox/`, `projects/`, `areas/`, `resources/`, `archives/`). It is optional. The **Brain level** line of the running skill (this one, or the skill that loaded this one) says how it uses the brain. Apply these rules before anything else:
 
 1. **Level `none`**: no brain. Don't look for one or load project context: skip rules 2 to 5. A file you are given is just a file, wherever it sits; rule 6 still applies.
-2. **Find the brain.** Read the brain path and the QMD command, never the whole config file, even when the conversation gives `ATLAS_BRAIN_PATH`: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; for k in ATLAS_BRAIN_PATH ATLAS_QMD_CMD; do p='^[[:space:]]*(export[[:space:]]+)?'"$k"'[[:space:]]*='; v="$(printenv "$k" || :)"; if [ -z "$v" ] && [ ! -d "$cfg" ] && v="$(sed -nE "/${p}/h; \${g; s/${p}[[:space:]]*//p; }" "$cfg" 2>/dev/null)"; then v="$(printf '%s\n' "$v" | tr -d '\r"' | tr -d "'")"; elif [ -z "$v" ] && { [ -e "$cfg" ] || [ -L "$cfg" ]; }; then v="CONFIG NOT READABLE: $cfg"; fi; printf '%s=%s\n' "$k" "$v"; done`. The command drops quotes; expand a leading `~/`. Use every other config value as written, a literal path or word, never a shell variable. Read any other `ATLAS_` key the same way, with that key in the list. The brain path is the one the conversation gives, else the `ATLAS_BRAIN_PATH` line. Then, for that brain path:
+2. **Find the brain.** Read the brain path and the search tools, never the whole config file, even when the conversation gives `ATLAS_BRAIN_PATH`: `cfg="${ATLAS_CONFIG:-$HOME/.config/atlas/.env}"; for k in ATLAS_BRAIN_PATH ATLAS_QMD_CMD ATLAS_OBSIDIAN_CMD; do p='^[[:space:]]*(export[[:space:]]+)?'"$k"'[[:space:]]*='; v="$(printenv "$k" || :)"; if [ -z "$v" ] && [ ! -d "$cfg" ] && v="$(sed -nE "/${p}/h; \${g; s/${p}[[:space:]]*//p; }" "$cfg" 2>/dev/null)"; then v="$(printf '%s\n' "$v" | tr -d '\r"' | tr -d "'")"; elif [ -z "$v" ] && { [ -e "$cfg" ] || [ -L "$cfg" ]; }; then v="CONFIG NOT READABLE: $cfg"; fi; printf '%s=%s\n' "$k" "$v"; done`. The command drops quotes; expand a leading `~/`. Use every other config value as written, a literal path or word, never a shell variable. Read any other `ATLAS_` key the same way, with that key in the list. The brain path is the one the conversation gives, else the `ATLAS_BRAIN_PATH` line. Then, for that brain path:
    - `CONFIG NOT READABLE`: nobody knows whether a brain is configured. Stop, show the path, and write nothing until the user fixes it or says where to work.
    - Empty: no brain is configured. Rule 5 applies.
    - A value that is not an existing folder: stop. Show the value and where it came from (the conversation, the environment, or the file the command read: print `${ATLAS_CONFIG:-$HOME/.config/atlas/.env}`, never assume the default path), and write nothing until the user fixes the path or says where to work.
    - An existing folder: that is the brain, `{BRAIN_PATH}` in these files.
 
-   With a brain, the `ATLAS_QMD_CMD` line says whether QMD is there. A path is `{QMD}`: run the check in `reference/qmd.md` once, before the session's first search, then pick each search's tool as **Finding notes** says. Empty or `CONFIG NOT READABLE`: no QMD, so use grep where **Finding notes** names QMD.
+   With a brain, the other two lines say which search tools are there, so read them before any search, even when you know the path: `{QMD}` and `{OBSIDIAN}` in **Finding notes**. An empty one means no QMD, and plain `obsidian` for `{OBSIDIAN}`. `CONFIG NOT READABLE`: neither.
 3. **Level `lookup`**: no project needed. Before you draft or answer, search the brain for the account, person or topic and read what you find. Save where the brain's layout or the user says.
 4. **Level `project`**: resolve the project first (**Project** below). Then read `{PROJECT_PATH}/STRUCTURE.md`, `{PROJECT_PATH}/AGENTS.md` and `{PROJECT_PATH}/context.md` when they exist, then the notes the task touches. `STRUCTURE.md` and the project's own files win over this skill's defaults. If the project declares an external knowledge source, query it as well as the folder.
 5. **No brain configured**: work in the current folder with the same layout, as the brain or project root. Say so once at most, and never ask the user to set a brain up. Never commit or push there unless the user asks: it is whatever checkout the session started in.
@@ -62,21 +62,29 @@ Search the brain folder first; an MCP query never replaces it. Once a task, at l
 
 ## Finding notes
 
-Pick the tool by the request, not by habit:
+What you know about the note picks one tool, by the first row that fits. Run it alone, never two searches in one call, and read what it finds: a second tool is only for when nothing fits. Where a tool isn't set up or fails, use grep, silently.
 
-| The request is... | Use |
+| You know... | Use |
 | --- | --- |
-| Work inside a folder you already know (a client folder, a draft, a calendar) | grep and ls in that folder |
-| A question, a topic, or "the note about X", location unknown | QMD `query`, keyword lines plus one meaning line: it ranks, and finds notes that use other words or another language |
-| A phrase or a name you remember from a note | QMD `search` with the phrase in quotes |
-| An exact string inside a note (an identifier, a code, an error message), a regular expression | `grep -F` (or `-E`): an index splits identifiers into words |
-| A note written or edited a moment ago, a file that is not Markdown | grep: it reads the files as they are now |
-| What links to a note, tags, orphans, unresolved links, properties | Obsidian CLI: grepping for a name also returns mentions that aren't links |
+| Its file or folder, named in the request | The harness's own Grep, Glob and Read there, else `grep` and `ls` |
+| Exact text it must contain, even for a question about it (an identifier, a version, a code, an error message); not a code that only labels your task; or it was just saved or isn't Markdown | The same, across the brain (`grep -F`): an index splits identifiers and can be out of date |
+| A note it links to, its tags or properties; or orphans, unresolved links | Obsidian CLI: grepping for a name also returns mentions that aren't links |
+| A phrase or a name in it, as you remember it | QMD `search` with the phrase in quotes |
+| What it is about: a question, a topic, "the note about X" | QMD `query`: it ranks, and finds notes that use other words or another language |
 
-- QMD and the Obsidian CLI are optional. Rule 2 of **Brain** says whether QMD is configured and when to run its check. When the Obsidian app is already running, run the check in `reference/obsidian.md` → Obsidian CLI before each call. Where a tool is not configured or its check fails, use grep without reporting it.
-- Use the harness's own Grep and Glob when it has them, and scope grep to a folder whenever you know one: brain-wide, a generic word matches hundreds of notes in no useful order.
-- A quick lookup needs no agent: search, read the top 3 to 5 results, answer. If none fits, rephrase once, then fall back to grep. Recall across many notes: `workflows/search.md` → Recall.
-- Never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search: Atlas uses these tools and never sets them up.
+```bash
+# 1 to 3 keyword lines (alternatives) and the question in plain words
+cd "{BRAIN_PATH}" && "{QMD}" query $'lex: Acme pricing proposal\nlex: Acme quote\nvec: the draft pricing proposal for Acme' --no-rerank -n 5 --format files --full-path
+# The quotes make an exact phrase
+cd "{BRAIN_PATH}" && "{QMD}" search $'"single source of truth"' -n 5 --format files --full-path
+# Links to a note; or tags counts, orphans, unresolved, properties
+pgrep -x Obsidian >/dev/null && V="$("{OBSIDIAN}" vaults verbose | awk -F'\t' -v b="{BRAIN_PATH}" '{n[$(1)]++} $(2)==b{v=$(1)} END{if(n[v]==1)print v}')" && [ -n "$V" ] && "{OBSIDIAN}" vault="$V" backlinks file="note-name" || echo "Use grep"
+```
+
+- In QMD's text, write `'` as `\'` and `\` as `\\`. A result outside the brain means QMD covers other folders too: ignore it, and pass `-c <name>` from then on for each collection inside the brain (`reference/qmd.md`).
+- Run the Obsidian line whole: it keeps the app from starting and other vaults out (`reference/obsidian.md`).
+- A quick lookup needs no agent: read the top 3 to 5 results and answer. None fits: rephrase once first. Recall across many notes: `workflows/search.md` → Recall.
+- Never install QMD, run `{QMD} embed` or `{QMD} pull`, switch the Obsidian CLI on, or start Obsidian to search: Atlas uses these tools, never sets them up.
 
 ## Without being asked
 
