@@ -2,7 +2,7 @@
  "suite": "atlas-core-routing-tasks",
  "scorer": "retrieval",
  "as_of": "2030-03-14",
- "note": "The route of routing.json inside a bigger job: the request is a file to produce, one line of it needs a note, and nothing in the prompt says search, notes or brain. In t02 and t03 another skill drives the job (atlas-customers, a dependency of the suite). Same fixture vault, workspace and QMD setup as routing.json. In task-qmd cases the first search is QMD, in t09 although the request carries a job number; in task-grep cases an exact code or message is what to find, so no QMD search runs.",
+ "note": "The route of routing.json inside a bigger job: the request is a file to produce, one line of it needs a note, and nothing in the prompt says search, notes or brain. In t02 and t03 another skill drives the job (atlas-customers, a dependency of the suite). Same fixture vault, workspace and QMD setup as routing.json. In task-qmd cases the first search is QMD, in t09 although the request carries a job number; in task-grep cases an exact code or message is what to find, so no QMD search runs. t10 asks for links, so the first search is the Obsidian CLI: export ATLAS_OBSIDIAN_CMD as a stand-in script named `obsidian` that answers `vaults verbose` and `backlinks` from the workspace, with a `pgrep` on the PATH that finds Obsidian open, and the real app stays out of it.",
  "dependencies": ["atlas-customers"],
  "prompt_prefix": "Hey Atlas, ",
  "prompt_suffix": " Write only in the current folder. Use no MCP tool or connector. When you're done, reply in at most 10 lines with what you wrote and the path of every file it rests on.",
@@ -14,7 +14,7 @@
  "config": {
   "ATLAS_BRAIN_PATH": "{workspace}"
  },
- "config_inherit": ["ATLAS_QMD_CMD"],
+ "config_inherit": ["ATLAS_QMD_CMD", "ATLAS_OBSIDIAN_CMD"],
  "cases": [
   {
    "id": "t01",
@@ -95,6 +95,15 @@
    "files": {"pots.csv": "shelf,pots\ntop,3\nmiddle,4\nbottom,1\n"},
    "facts": "Five drops of blue pigment per pot: 40 drops for 8 pots. The job number is in no note.",
    "expect": {"must_find": ["resources/ink-mix"], "current_fact": "\\b40\\b[\\s*]*drops|\\bdrops\\b[^\\n]*\\b40\\b", "first_search": ["qmd_query", "qmd_search"]},
+   "private": false
+  },
+  {
+   "id": "t10",
+   "kind": "task-obsidian",
+   "prompt": "we are moving the pivot pin to another tin. Write move.md: the cost from parts.csv added up, and then every note of ours that links to the pivot pin's note, one per line with what it uses the pin for, so I can update them.",
+   "files": {"parts.csv": "part,cost\ntin,4\nlabel,1.5\nfelt pad,2\n"},
+   "facts": "The hinge refit and the kiln door link to the pivot pin's note. Other notes say pin without linking to it.",
+   "expect": {"must_find": ["projects/quay/repairs/hinge", "resources/kiln-door"], "may_find": ["resources/pivot-pin"], "first_search": ["obsidian"]},
    "private": false
   }
  ]
