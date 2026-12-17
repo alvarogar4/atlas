@@ -353,7 +353,8 @@ export function restoreHidden(out: string): Dict[] {
 
 // The agents' Atlas config: the suite's keys; a `config_inherit` key is copied from yours only from a place
 // that agrees with every `config` value: your exported variables, else your config file (a tool's index
-// belongs to one folder, so an exported folder never takes the file's other keys with it). Returns the keys it wrote.
+// belongs to one folder, so an exported folder never takes the file's other keys with it). A key no place
+// gives is named in a warning: the cases run without that tool. Returns the keys it wrote.
 export function runConfig(spec: Dict, workspace: string | null | undefined, dest: string, path?: string): Record<string, string> {
   const wanted = Object.entries((spec.config ?? {}) as Dict).map(([key, value]) => [key, fill(String(value), workspace ?? null)] as [string, string]);
   const norm = (v: string | undefined) => (v && /^[/~]/.test(v) ? realpathLoose(expandUser(v)) : v);
@@ -361,10 +362,13 @@ export function runConfig(spec: Dict, workspace: string | null | undefined, dest
   const exported = (key: string) => (process.env[key] ? readKey(key, true, path) : undefined);
   const filed = (key: string) => readKey(key, false, path);
   const source = [exported, filed].find((read) => wanted.length && wanted.every(([key, value]) => norm(read(key)) === norm(value)));
-  for (const key of source ? ((spec.config_inherit ?? []) as string[]).filter((k) => !wanted.some(([w]) => w === k)) : []) {
+  const inherit = ((spec.config_inherit ?? []) as string[]).filter((k) => !Object.hasOwn(written, k));
+  for (const key of inherit) {
     const value = source?.(key);
     if (value !== undefined) written[key] = value;
   }
+  const missing = inherit.filter((key) => !Object.hasOwn(written, key));
+  if (missing.length) LOG.warning(`The agents run without ${missing.join(", ")}. To pass a tool on, export its key together with ${wanted.map(([key, value]) => `${key}=${value}`).join(" ") || "a `config` key of the suite"}.`);
   writeFileSync(dest, Object.entries(written).map(([key, value]) => `${key}='${value}'\n`).join(""));
   return written;
 }

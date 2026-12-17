@@ -209,6 +209,26 @@ describe("homes and configs", () => {
     expect(readFileSync(dest, "utf8").split("\n").filter(Boolean)).toEqual([`ATLAS_PIER_FOLDER='${tmp}'`, "ATLAS_PIER_FIND_CMD='/bin/pier-find'"]);
   });
 
+  test("a suite's tool the agents will not get is named before the first trial, with what to export", () => {
+    const spec = { config: { ATLAS_PIER_FOLDER: "{workspace}" }, config_inherit: ["ATLAS_PIER_FIND_CMD", "ATLAS_PIER_VAULT_CMD"] };
+    const [live, dest, warning, said] = [join(tmp, "live.env"), join(tmp, "run.env"), run.LOG.warning, [] as string[]];
+    writeFileSync(live, `ATLAS_PIER_FOLDER=${tmp}\nATLAS_PIER_FIND_CMD=/bin/pier-find\n`);
+    run.LOG.warning = (text: string) => void said.push(text);
+    try {
+      run.runConfig({ ...spec, config_inherit: ["ATLAS_PIER_FIND_CMD"] }, tmp, dest, live);
+      run.runConfig({ ...spec, config_inherit: [] }, "/fixture/vault", dest, live);
+      expect(said).toEqual([]);
+      run.runConfig(spec, tmp, dest, live); // the folder agrees, one key is not set
+      run.runConfig(spec, "/fixture/vault", dest, live); // another folder: neither key
+    } finally {
+      run.LOG.warning = warning;
+    }
+    expect(said).toEqual([
+      `The agents run without ATLAS_PIER_VAULT_CMD. To pass a tool on, export its key together with ATLAS_PIER_FOLDER=${tmp}.`,
+      "The agents run without ATLAS_PIER_FIND_CMD, ATLAS_PIER_VAULT_CMD. To pass a tool on, export its key together with ATLAS_PIER_FOLDER=/fixture/vault.",
+    ]);
+  });
+
   test("an inherited key comes from the place that agrees: exported variables, or the file", () => {
     const spec = { config: { ATLAS_PIER_FOLDER: "{workspace}" }, config_inherit: ["ATLAS_PIER_FIND_CMD"] };
     const [live, dest] = [join(tmp, "live.env"), join(tmp, "run.env")];

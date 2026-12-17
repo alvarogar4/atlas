@@ -29,7 +29,7 @@ One JSON file is a suite: what to send, to which scorer, and what a good trial l
 | `prompt_prefix`, `prompt_suffix` | Text before and after every prompt, such as `" My notes are in {workspace}."` |
 | `env` | Variables the agents get, such as `{"PIER_NOTES": "{workspace}"}`. A name that starts with `ATLAS_`, or one that points git at a repository, is refused |
 | `config` | Keys of the Atlas config the agents get, such as `{"ATLAS_PIER_FOLDER": "{workspace}"}` |
-| `config_inherit` | Keys copied from your own config, only from the place that agrees with every `config` value: your exported variables, else your config file. An exported folder never takes the file's other keys with it |
+| `config_inherit` | Keys copied from your own config, only from the place that agrees with every `config` value: your exported variables, else your config file. An exported folder never takes the file's other keys with it. The run warns, before the first trial, of each key the agents will not get |
 | `dependencies` | Other plugins the cases need, by name, such as `["tide-kit"]`. Every version gets the same copy of each (`reference/harness.md`) |
 | `tools` | The plugin's own command-line tools, for the graders that name tool classes (**Tools** below) |
 | `cases` | The list of cases |
