@@ -4,8 +4,8 @@ Search finds the notes a request is about; Recall answers "what do I know about 
 
 ## Search
 
-1. Pick the tool by the request (SKILL.md → Finding notes). Read the top 3 to 5 results; if none fits, rephrase once, then fall back to grep.
-2. For a broad request ("everything about X", many folders), run the searches yourself: QMD when available, grep for the exact terms and the `related:` references, `find` for file names, then the links inside what you found.
+1. Pick one tool by what you are looking for (SKILL.md → Finding notes). Read the top 3 to 5 results; if none fits, rephrase once, then use the other tool.
+2. For a broad request ("everything about X", many folders), run the searches yourself: that one tool for X, grep for the `related:` references, `find` for file names, then the links inside what you found.
    - A brain-wide search also covers projects outside the brain: list the `ATLAS_PATH_<NAME>` keys as **Project** in SKILL.md shows, and search each folder whose project has no `{BRAIN_PATH}/projects/<name>/` folder.
    - A request that names a period ("this month", "since March") keeps only files modified in it: `find ... -newermt "{day before the first day} 23:59:59" ! -newermt "{last day} 23:59:59"`. find compares fractions of a second, so when it matters, check the files near a bound with `stat`.
    - Group the paths by PARA folder, active work first: `projects/`, `areas/`, `resources/`, `inbox/`, `archives/`. A request scoped to one folder (one project, one client) drops every path outside it.
