@@ -1,5 +1,7 @@
 # Plan the day
 
+`{SKILL_DIR}` is the `driver` skill's folder: its SKILL.md gives the path.
+
 Builds an agreed plan for one day: deep work in protected blocks, light work in pomodoros, and every open item leaves with a time, a new date or an explicit drop.
 
 **File**: `{BRAIN_PATH}/areas/reviews/{YYYY-WXX}/{YYYY-MM-DD}.md` for the planned day (`templates/daily.md`). The plan creates it as a draft or updates it; the wrap-up finishes it.
@@ -30,7 +32,7 @@ Brain root: {BRAIN_PATH, or the current folder when no brain is configured}
 The day before's review: {absolute path, or 'none'}
 The planned day's file: {absolute path, or 'none'}
 To-dos: {the user's task tool, as their rules name it, or {BRAIN_PATH}/.todos/ when rule 8 of **Brain** puts them there}
-Sources: {every calendar, the time-block system, mail, chat, alerts and monitoring, code hosts and background job results, as the user's rules or setup name them; or 'none'}
+Sources: {the ones the user's rules or setup name, by kind: calendars, the time-block system, mail, chat, alerts and monitoring, code hosts, background job results; or 'none named'}
 Accounts: {'run the Account review' when the user owns client accounts (SKILL.md → Works with), or 'none'}
 
 Return the Gathered block defined in your instructions. Do not create or change anything."
@@ -43,22 +45,22 @@ If the agent type is not available, start a fresh subagent with the body of `age
 
 **Start one `reconciler` agent per brain repository**, in the background and in the same message as the gather. It checks the repository's notes against the systems that own their facts and proposes the fixes as one pull request, never as a push to the default branch (`agents/reconciler.md`).
 
-- **The repositories**: the brain root, when `git -C "{BRAIN_PATH}" rev-parse --show-toplevel` prints it, and each folder in `{BRAIN_PATH}/projects/` for which the same command prints that folder (a project that is its own repository). Leave out one whose `git -C "{root}" remote get-url origin` fails.
 - **Once per planned day**: with no brain configured, or when the planned day's file already exists (a replan), start none.
-- The brain root is the user's own. A project repository is shared, unless the user's rules say only they read it.
+- **The repositories**: run `sh "{SKILL_DIR}/tools/reconcile.sh" repos "{BRAIN_PATH}"`. Each line is a repository root, its remote, and `own` or `shared`. Shared means GitHub lets other people read it; a repository the user's rules call shared is shared too. A `skipped` line goes into the brief with its reason. The command fails (no `git`, no `gh`): start none and say so in the brief.
 
 ```
 subagent_type: atlas-core:reconciler
-prompt: "Repository: {absolute root}. {The user's own brain | A shared repository that other people read}
+prompt: "Repository: {absolute root}. {The user's own | A shared repository that other people read}
+Tool: sh '{SKILL_DIR}/tools/reconcile.sh'
 Repositories inside it, skip them: {absolute paths, or 'none'}
-Sources: {the same list the gather gets}
-Never read: {for a shared repository, everything under {BRAIN_PATH} outside this repository; otherwise 'none'}
+Sources: {the user's own: the same list the gather gets | shared: 'the ones the repository's own files name'}
+Never read: {shared: everything under {BRAIN_PATH} outside this repository | the user's own: 'none'}
 Today: {YYYY-MM-DD}
 
 Return the Reconcile block defined in your instructions."
 ```
 
-If the agent type is not available, start a fresh background subagent with the body of `agents/reconciler.md` followed by the filled prompt. Don't wait for the reconcilers: brief the user when the gather returns. When one returns, pass on its Pull request line, its Questions and its Gaps, and offer the pull request as a light item to review. Until the user merges or closes it, the next run adds to it instead of opening another.
+If the agent type is not available, start a fresh background subagent with the body of `agents/reconciler.md` followed by the filled prompt. Don't wait for the reconcilers: brief the user when the gather returns. When one returns, pass on its Pull request line, its Questions and its Gaps, and its Changes when no pull request was opened, and offer the pull request as a light item to review. While it is open, later runs do nothing in that repository.
 
 ### 3. Brief the user and ask
 

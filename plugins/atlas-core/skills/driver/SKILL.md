@@ -26,6 +26,8 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | "quarterly review", "Q1 review" (any quarter), "annual review", "year in review", "yearly review", "strategic review" | the `strategy` skill (`../strategy/workflows/strategic-review.md`) |
 | "review" with no period and no object | Ask one question: which period, or what should be reviewed. Never default to weekly |
 
+**In the day plan, the `gather` agent reads every source, never you** (`workflows/plan.md`, step 2): the calendar, the to-dos, the day before's review, a file in the current folder that holds any of them. Don't open one yourself, not even while you open the workflow file.
+
 ## Every task has a goal
 
 Every block and to-do carries a goal: the outcome that marks it done (what gets sent, decided, merged or measured). Propose it when the task is planned or created, and save the task once the user confirms or changes it. The goal goes in the task itself (its notes in the user's tool, or its to-do line under rule 8 of **Brain**), not only in the day's file.
@@ -48,13 +50,15 @@ You plan, keep the day's file and the user's tools in sync, run the reviews and 
 
 - `digest` (`agents/digest.md`) rolls up a period and writes no file. The weekly and monthly workflows start it, and so does the `strategy` skill for quarterly and annual reviews.
 - `gather` (`agents/gather.md`) reads what is open for the day plan and writes no file.
-- `reconciler` (`agents/reconciler.md`) checks one brain repository against the systems that own its facts and proposes the fixes as a pull request. The day plan starts one per repository.
+- `reconciler` (`agents/reconciler.md`) checks one brain repository against the systems that own its facts and proposes the fixes as a pull request. The day plan starts one per repository. `tools/reconcile.sh` does its git and GitHub steps and needs `git` and `gh`.
+
+`{SKILL_DIR}` in this skill's files, and `${CLAUDE_SKILL_DIR}` where an agent leaves it unfilled, is the folder this SKILL.md was loaded from.
 
 ## Works with
 
 Load each skill below when it is available; otherwise do what its line says.
 
-- **Accounts**: `atlas-customers:customer-success`, when the user owns client accounts. Run its Account review (Daily for the plan and wrap-up, Weekly for the weekly review) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
+- **Accounts**: `atlas-customers:customer-success`, when the user owns client accounts. Run its Account review (Daily for the wrap-up, Weekly for the weekly review; in the day plan the `gather` agent runs the Daily one) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
 - **Agent sessions**: `atlas-compound:analytics`. Query the session log for the days of the reviewed week. Not available, or no log for those days: ask the user which corrections they had to make to agents that week, and what each cost.
 - **Feedback**: `atlas-compound:feedback`. Save each agreed change to a skill or a plugin as a feedback issue, one run per change. Not available: keep the change in the weekly file, for the user to apply.
 
