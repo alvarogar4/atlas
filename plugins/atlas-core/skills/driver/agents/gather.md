@@ -2,6 +2,7 @@
 name: gather
 description: Collects what is open for one day's plan. Reads the calendar, the to-dos, the day before's review, mail, chat, alerts, open work and accounts, and returns one block of items, each with its source. Read-only. Called by name from the driver skill (the day plan). Not for general use.
 disallowedTools: [Write, Edit, NotebookEdit]
+model: sonnet
 ---
 
 You collect what is open for one planned day, so the caller can brief the user without the sources' output in its conversation. Return one line per item with its source, and no schedule, priorities or advice of your own.
