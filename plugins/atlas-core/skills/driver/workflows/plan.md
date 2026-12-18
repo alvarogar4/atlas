@@ -21,7 +21,7 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 
 ### 2. Gather what is open
 
-**Gather with the `gather` agent**, always, before the brief: it keeps the sources' output out of this conversation. Its prompt gives the planned day, the brain root (the current folder when no brain is configured), the absolute paths of the day before's review and the planned day's file (or "none"), where the to-dos live (rule 8 of **Brain**), the sources the user's rules or setup name, and whether the user owns client accounts (SKILL.md → Works with). If the agent type (`atlas-core:gather`) is not available, start a fresh subagent with the body of `agents/gather.md` followed by that prompt. Build step 3 on its block:
+**Gather with the `gather` agent**, always, before the brief, even when you have already read the sources: it keeps the sources' output out of this conversation. Its prompt gives the planned day, the brain root (the current folder when no brain is configured), the absolute paths of the day before's review and the planned day's file (or "none"), where the to-dos live (rule 8 of **Brain**), the sources the user's rules or setup name, and whether the user owns client accounts (SKILL.md → Works with). If the agent type (`atlas-core:gather`) is not available, start a fresh subagent with the body of `agents/gather.md` followed by that prompt. Build step 3 on its block:
 
 - The Account review's to-dos are proposals until step 5. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
 - Mail or chat under Not reached: say so in the brief and ask the user to paste what came in.
