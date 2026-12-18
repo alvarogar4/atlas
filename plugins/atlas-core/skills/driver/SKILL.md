@@ -26,7 +26,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | "quarterly review", "Q1 review" (any quarter), "annual review", "year in review", "yearly review", "strategic review" | the `strategy` skill (`../strategy/workflows/strategic-review.md`) |
 | "review" with no period and no object | Ask one question: which period, or what should be reviewed. Never default to weekly |
 
-**For the day plan's brief, the `gather` agent reads every source, not you** (`workflows/plan.md`, step 2): the calendar, the to-dos, the day before's review, a file in the current folder that holds any of them. Don't open one yourself before the brief, not even while you open the workflow file. After the brief, the fresh calendar read below is yours.
+**The day plan's sources are read by the `gather` agent** (`workflows/plan.md`, step 2), which keeps their output out of this conversation. Before the brief, open none yourself, not even along with the workflow file: no calendar, to-do or review, in a tool or in a file.
 
 ## Every task has a goal
 
@@ -46,10 +46,7 @@ You plan, keep the day's file and the user's tools in sync, run the reviews and 
 
 ## Templates and agents
 
-`templates/daily.md` (shared by the plan and the wrap-up), `templates/learning.md`, `templates/weekly.md`, `templates/monthly.md`. Two agents, each started by a workflow step:
-
-- `digest` (`agents/digest.md`) rolls up a period and writes no file. The weekly and monthly workflows start it, and so does the `strategy` skill for quarterly and annual reviews.
-- `gather` (`agents/gather.md`) reads what is open for the day plan and writes no file.
+`templates/daily.md` (shared by the plan and the wrap-up), `templates/learning.md`, `templates/weekly.md`, `templates/monthly.md`. The `digest` agent (`agents/digest.md`) rolls up a period and writes no file; the weekly and monthly workflows start it, and so does the `strategy` skill for quarterly and annual reviews. The `gather` agent (`agents/gather.md`) reads what is open for the day plan and writes no file.
 
 ## Works with
 

@@ -19,7 +19,7 @@ The skills call four agents by name. All four return text and write no file. The
 | `researcher` | Web and source research with dated citations | Strategy analysis, competitor profiles, content research |
 | `critic` | An independent critique of a decision, a plan or a strategy document | The decision workflow, or a request to challenge a plan |
 | `digest` | Rolls up a week, a month, a quarter or a year from the reviews one level down and returns the numbers, what each review recorded (wins, learnings, conclusions) and, for quarters and years, the decisions and metrics. In a project review it keeps personal material out | The weekly, monthly, quarterly and annual reviews |
-| `gather` | Reads what is open for one day (calendar, to-dos, the day before, mail, chat, alerts, open work, accounts) and returns one block of items, each with its source. It sends, marks and changes nothing | The day plan |
+| `gather` | Reads what is open for one day (calendar, to-dos, the day before, mail, chat, alerts, open work, accounts) and returns one block, each item with its source. Changes nothing | The day plan |
 
 The plugin also carries an optional hook that refreshes a QMD search index after an agent writes a note, in Claude Code and in Codex (once you trust the hook there).
 

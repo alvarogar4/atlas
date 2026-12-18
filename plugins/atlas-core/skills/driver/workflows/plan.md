@@ -21,22 +21,7 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 
 ### 2. Gather what is open
 
-**Start the `gather` agent**, always: it reads every source the user has, read-only, and keeps their output out of this conversation. Don't read those sources yourself. "Since the last check" means since the day before's plan, or the last 24 hours: give the time when this conversation holds it, and "not known" otherwise.
-
-```
-subagent_type: atlas-core:gather
-prompt: "Planned day: {YYYY-MM-DD}. Last check: {YYYY-MM-DD HH:MM, local time, or 'not known'}
-Brain root: {BRAIN_PATH, or the current folder when no brain is configured}
-The day before's review: {absolute path, or 'none'}
-The planned day's file: {absolute path, or 'none'}
-To-dos: {the user's task tool, as their rules name it, or {BRAIN_PATH}/.todos/ when rule 8 of **Brain** puts them there}
-Sources: {the ones the user's rules or setup name, by kind: calendars, the time-block system, mail, chat, alerts and monitoring, code hosts, background job results; or 'none named'}
-Accounts: {'run the Account review' when the user owns client accounts (SKILL.md → Works with), or 'none'}
-
-Return the Gathered block defined in your instructions. Do not create or change anything."
-```
-
-If the agent type is not available, start a fresh subagent with the body of `agents/gather.md` followed by the filled prompt. Build step 3 on its block:
+**Gather with the `gather` agent**, always, before the brief: it keeps the sources' output out of this conversation. Its prompt gives the planned day, the brain root (the current folder when no brain is configured), the absolute paths of the day before's review and the planned day's file (or "none"), where the to-dos live (rule 8 of **Brain**), the sources the user's rules or setup name, and whether the user owns client accounts (SKILL.md → Works with). If the agent type (`atlas-core:gather`) is not available, start a fresh subagent with the body of `agents/gather.md` followed by that prompt. Build step 3 on its block:
 
 - The Account review's to-dos are proposals until step 5. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
 - Mail or chat under Not reached: say so in the brief and ask the user to paste what came in.
