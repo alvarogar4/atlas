@@ -26,7 +26,7 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | "quarterly review", "Q1 review" (any quarter), "annual review", "year in review", "yearly review", "strategic review" | the `strategy` skill (`../strategy/workflows/strategic-review.md`) |
 | "review" with no period and no object | Ask one question: which period, or what should be reviewed. Never default to weekly |
 
-**The day plan's sources are read by the `gather` agent** (`workflows/plan.md`, step 2), which keeps their output out of this conversation. Before the brief, open none yourself, not even along with the workflow file: no calendar, to-do or review, in a tool or in a file.
+**Before the day plan's brief, open no source yourself, in a tool or in a file**: the `gather` agent reads them (`workflows/plan.md`, step 2).
 
 ## Every task has a goal
 
