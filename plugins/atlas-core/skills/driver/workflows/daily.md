@@ -12,7 +12,7 @@ Before step 1, read on your own:
 - The alert sources the day plan read, since the brief (or over the whole day), read only: alerts still firing or not yet acknowledged, and new entries, one line per incident by source, test entries skipped, urgent ones flagged. Never acknowledge, resolve, mute or mark seen unless the user asks.
 - The Account review (SKILL.md → Works with, Daily), under an `## Accounts` heading.
 
-1. **Questions**: one short message with only what those sources can't answer: open or unclosed blocks, background work and its results, why something moved or didn't happen, goals for carry-overs that lack one. The read comes in step 3. **Stop and wait.**
+1. **Questions**: one short message with only what those sources can't answer: open or unclosed blocks, background work and its results, why something moved or didn't happen, goals for carry-overs that lack one. The read comes in step 3. Ask them in your final reply and end it with them: no status line or sign-off after the last question. **Stop and wait.**
 2. **Complete the day's file** (blocks planned vs actual, per-topic notes, open items, tomorrow, to-do delta):
    - In the task system, close only items of the reviewed day whose outcome the user confirmed, with what actually happened. Never close an item created during this review or dated after the reviewed day.
    - Give each carry-over its new date and goal in place on the existing to-do or task (rule 8 of **Brain**); a new one only for a distinct remainder, never in the review file.
