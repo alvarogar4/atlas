@@ -20,11 +20,13 @@ Before anything else, load `atlas-core:second-brain` once per conversation. Foll
 | What the user wants | Read |
 | --- | --- |
 | "plan my day", "prep the day", "plan tomorrow", "daily organization", "what should I do today" | `workflows/plan.md` |
-| "wrap up", "wrap up the day", "close the day", "daily review", "how was today" | `workflows/daily.md` |
+| "wrap up", "wrap up the day", "close the day", "daily review", "how was today" | `workflows/wrap-up.md` |
 | "weekly review", "how was this week" | `workflows/weekly.md` |
 | "monthly review", "month in review", "this month", "how was this month" | `workflows/monthly.md` |
 | "quarterly review", "Q1 review" (any quarter), "annual review", "year in review", "yearly review", "strategic review" | the `strategy` skill (`../strategy/workflows/strategic-review.md`) |
 | "review" with no period and no object | Ask one question: which period, or what should be reviewed. Never default to weekly |
+
+**Before the day plan's brief, open no source yourself, in a tool or in a file**: the `gather` agent reads them (`workflows/plan.md`, step 2).
 
 ## Every task has a goal
 
@@ -42,15 +44,15 @@ You plan, keep the day's file and the user's tools in sync, run the reviews and 
 - **The user works on it in another session**: find that session (by name, folder or task) and send a brief: task, goal, context, where it is tracked. End with: "Don't start yet. Post a summary of the task, the goal and your proposed plan in your own chat, then wait for the user there." Can't reach it: ask the user which one, or give them the brief to paste.
 - **Not clear which**: ask in one line.
 
-## Templates and agent
+## Templates and agents
 
-`templates/daily.md` (shared by the plan and the wrap-up), `templates/learning.md`, `templates/weekly.md`, `templates/monthly.md`. The `digest` agent (`agents/digest.md`) rolls up a period and writes no file; the weekly and monthly workflows start it, and so does the `strategy` skill for quarterly and annual reviews.
+`templates/daily.md` (shared by the plan and the wrap-up), `templates/learning.md`, `templates/weekly.md`, `templates/monthly.md`. The `digest` agent (`agents/digest.md`) rolls up a period and writes no file; the weekly and monthly workflows start it, and so does the `strategy` skill for quarterly and annual reviews. The `gather` agent (`agents/gather.md`) reads what is open for the day plan and writes no file.
 
 ## Works with
 
 Load each skill below when it is available; otherwise do what its line says.
 
-- **Accounts**: `atlas-customers:customer-success`, when the user owns client accounts. Run its Account review (Daily for the plan and wrap-up, Weekly for the weekly review) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
+- **Accounts**: `atlas-customers:customer-success`, when the user owns client accounts. Run its Account review (Daily for the wrap-up, Weekly for the weekly review; in the day plan the `gather` agent runs the Daily one) and put its lines under an `## Accounts` heading. Not available: leave the section out, silently.
 - **Agent sessions**: `atlas-compound:analytics`. Query the session log for the days of the reviewed week. Not available, or no log for those days: ask the user which corrections they had to make to agents that week, and what each cost.
 - **Feedback**: `atlas-compound:feedback`. Save each agreed change to a skill or a plugin as a feedback issue, one run per change. Not available: keep the change in the weekly file, for the user to apply.
 

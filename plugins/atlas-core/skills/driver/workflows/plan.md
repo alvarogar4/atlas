@@ -21,16 +21,11 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 
 ### 2. Gather what is open
 
-Read every source you can reach, read-only. "Since the last check" means since the day before's plan, or the last 24 hours.
+**Gather with the `gather` agent**, always, before the brief, even when you have already read the sources: it keeps the sources' output out of this conversation. Its prompt gives the planned day, the brain root (the current folder when no brain is configured), the absolute paths of the day before's review and the planned day's file (or "none"), where the to-dos live (rule 8 of **Brain**), the sources the user's rules or setup name, and whether the user owns client accounts (SKILL.md → Works with). If the agent type (`atlas-core:gather`) is not available, start a fresh subagent with the body of `agents/gather.md` followed by that prompt. Build step 3 on its block:
 
-- **Calendar and time blocks**: every calendar of the user's for the planned day (meals and routines included) and their time-block system.
-- **To-dos** (rule 8 of **Brain**): every open item due on the planned day or earlier, one by one; then those due in the next 7 days, and undated ones.
-- **The day before**: its review file (Open, Tomorrow, "Read on the day") and blocks. An unfinished one already done or re-dated in the to-dos is not open again.
-- **The planned day's file**, if it exists: a replan keeps its earlier plan, closed blocks and notes.
-- **Mail and chat** since the last check: what asks the user something or waits on them, deadlines and meetings mentioned. Never send, reply, archive or mark read. No tool, or reading would mark them read: say so in the brief and ask the user to paste what came in.
-- **Alerts and monitoring**: alerts still firing and entries since the last check, one line per incident by source, test entries skipped, urgent ones flagged. Never acknowledge, resolve, mute or mark seen unless the user asks.
-- **Open work** the items depend on: pull requests, assigned issues, overnight results of background jobs.
-- **Accounts**: the Account review (SKILL.md → Works with, Daily), read only; its to-dos are proposals until step 5. A client promise is an open item with its date. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
+- The Account review's to-dos are proposals until step 5. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
+- Mail or chat under Not reached: say so in the brief and ask the user to paste what came in.
+- This step changes nothing in a source, whoever reads it: never send, mark read, acknowledge or mute.
 
 ### 3. Brief the user and ask
 
