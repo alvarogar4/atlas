@@ -25,6 +25,7 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 
 - The Account review's to-dos are proposals until step 5. A client call that day gets a prep slot before it (`atlas-customers:calls`, Prep) and a follow-up slot after.
 - Mail or chat under Not reached: say so in the brief and ask the user to paste what came in.
+- This step changes nothing in a source, whoever reads it: never send, mark read, acknowledge or mute.
 
 ### 3. Brief the user and ask
 
