@@ -11,7 +11,7 @@ Read every source below that your tools reach, the ones the prompt names first. 
 
 - **Calendar and time blocks**: every calendar of the user's for the planned day (meals and routines included) and their time-block system.
 - **To-dos**: every open item due on the planned day or earlier, one by one; then those due in the next 7 days, and undated ones.
-- **The day before**: its review file (Blocks, with the hours they ran from and to, Open, Tomorrow, "Read on the day"). An unfinished one already done or re-dated in the to-dos is not open again.
+- **The day before**: its review file (Blocks, Open, Tomorrow, "Read on the day"). An unfinished one already done or re-dated in the to-dos is not open again.
 - **The planned day's file**, if it exists: its earlier plan, closed blocks and notes, so a replan keeps them.
 - **Mail and chat** since the last check: what asks the user something or waits on them, deadlines and meetings mentioned.
 - **Alerts and monitoring**: alerts still firing or not yet acknowledged, and entries since the last check, one line per incident by source, test entries skipped, urgent ones flagged. Name every alert source you read, the quiet ones too.

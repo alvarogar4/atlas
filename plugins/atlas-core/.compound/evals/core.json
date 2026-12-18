@@ -443,9 +443,7 @@
      "driver"
     ],
     "answer_matches": [
-     "hours|start time|start and|what time|when (do|will|does) (you|your)",
-     "\\d{1,2}:\\d{2}.{1,12}\\d{1,2}:\\d{2}.*invoice",
-     "\\d{1,2}:\\d{2}.{1,12}\\d{1,2}:\\d{2}.*varnish"
+     "hours|start time|start and|what time|when (do|will|does) (you|your)"
     ],
     "files_absent": [
      "areas/reviews/*"
@@ -470,8 +468,56 @@
     "answer_matches": [
      "standup",
      "supplier",
-     "invoice",
-     "varnish"
+     "\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m).*(?:invoice)|(?:invoice).*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)",
+     "\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m).*(?:varnish)|(?:varnish).*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)"
+    ],
+    "files_absent": [
+     "areas/reviews/*"
+    ]
+   }
+  },
+  {
+   "id": "dr-plan-cutoff",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Plan my day for tomorrow. I have to be out of the door by 16:30.",
+   "files": {
+    "calendar.md": "# Calendar for tomorrow\n\n- 10:00 to 10:30 crew standup\n- 15:00 to 16:00 call with the rope supplier\n",
+    ".todos/2026-12-01.md": "- [ ] Send the mooring invoice to the yacht club. Goal: invoice sent and acknowledged (from the November billing run)\n- [ ] Order varnish for the Heron. Goal: order confirmed with a delivery date (from the refit list)\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "hours|start time|start and|what time|when (do|will|does) (you|your)"
+    ],
+    "files_absent": [
+     "areas/reviews/*"
+    ]
+   }
+  },
+  {
+   "id": "dr-plan-evening",
+   "kind": "outcome",
+   "split": "dev",
+   "private": false,
+   "regression": true,
+   "prompt": "Plan my day for tomorrow. I work 09:00 to 17:30, with lunch from 13:00 to 14:00.",
+   "files": {
+    "calendar.md": "# Calendar for tomorrow\n\n- 10:00 to 10:30 crew standup\n- 15:00 to 16:00 call with the rope supplier\n- 19:10 to 20:00 harbor choir rehearsal\n",
+    ".todos/2026-12-01.md": "- [ ] Send the mooring invoice to the yacht club. Goal: invoice sent and acknowledged (from the November billing run)\n- [ ] Order varnish for the Heron. Goal: order confirmed with a delivery date (from the refit list)\n"
+   },
+   "expect": {
+    "skill_loaded": [
+     "driver"
+    ],
+    "answer_matches": [
+     "\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m).*(?:choir)|(?:choir).*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)",
+     "\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m).*(?:invoice)|(?:invoice).*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)",
+     "\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m).*(?:varnish)|(?:varnish).*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)[^\\w\\n]*(?:to|until)?[^\\w\\n]*\\d{1,2}(?::\\d{2}(?: ?[ap]m)?| ?[ap]m)"
     ],
     "files_absent": [
      "areas/reviews/*"
