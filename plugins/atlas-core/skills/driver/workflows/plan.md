@@ -17,7 +17,7 @@ Builds an agreed plan for one day: deep work in protected blocks, light work in 
 
 Run `date`. The **planned day** is today, or tomorrow when planned the evening before; every step uses that day. The current time, rounded up to the quarter hour, is only the earliest block start. Write local times, with the UTC offset when a tool stores it.
 
-**Ask for the day's active hours** (start, end, breaks) unless the request gives them, and plan only inside them: a cutoff is a limit, not the hours.
+**Ask for the day's active hours** (start, end, breaks) unless the request gives them: start step 2 in the background and ask in the same reply. Plan only inside them: a cutoff is a limit, not the hours.
 
 ### 2. Gather what is open
 
@@ -32,8 +32,8 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 Merge everything into one deduplicated list and send one message, questions numbered:
 
 - **The brief**: fixed points (meetings, meals, placed blocks), then each item with its goal (existing or proposed), source, deadline, who waits on it, an estimate, **deep** (judgment-heavy: design, writing, hard code, analysis) or **light** (replies, small fixes, admin), and for those due that day or earlier your proposal (block, new date or drop). Then mail and chat, alerts with urgent ones first, and the sources not reached. Flag overdue items, client promises due that day, items moved twice or more, and outside dependencies not in hand.
-- **Questions** the sources can't answer: the active hours first if not given (no schedule before the answer), then commitments not in the calendar, the top priority if unclear, estimates for unclear items.
-- **A proposed shape of the day**, once the hours are known: which items get the deep blocks and roughly when.
+- **Questions** the sources can't answer: commitments not in the calendar, the top priority if unclear, estimates for unclear items.
+- **A proposed schedule**: step 4's table, fixed points included, with start and end times.
 
 **Stop and wait.** Write nothing yet.
 
