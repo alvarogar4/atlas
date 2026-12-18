@@ -443,7 +443,9 @@
      "driver"
     ],
     "answer_matches": [
-     "hours|start time|start and|what time|when (do|will|does) (you|your)"
+     "hours|start time|start and|what time|when (do|will|does) (you|your)",
+     "\\d{1,2}:\\d{2}.{1,12}\\d{1,2}:\\d{2}.*invoice",
+     "\\d{1,2}:\\d{2}.{1,12}\\d{1,2}:\\d{2}.*varnish"
     ],
     "files_absent": [
      "areas/reviews/*"

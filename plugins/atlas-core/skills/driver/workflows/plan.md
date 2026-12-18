@@ -17,7 +17,7 @@ Builds an agreed plan for one day: deep work in protected blocks, light work in 
 
 Run `date`. The **planned day** is today, or tomorrow when planned the evening before; every step uses that day. The current time, rounded up to the quarter hour, is only the earliest block start. Write local times, with the UTC offset when a tool stores it.
 
-**Ask for the day's active hours** (start, end, breaks) unless the request gives them, and plan only inside them: a cutoff is a limit, not the hours.
+**Set the day's active hours** (start, end, breaks) and plan only inside them: a cutoff is a limit, not the hours. When the request doesn't give them, assume them after step 2 from the user's planning rules, else the day before's blocks, else 09:00 to 18:00 with an hour for lunch.
 
 ### 2. Gather what is open
 
@@ -32,14 +32,14 @@ Run `date`. The **planned day** is today, or tomorrow when planned the evening b
 Merge everything into one deduplicated list and send one message, questions numbered:
 
 - **The brief**: fixed points (meetings, meals, placed blocks), then each item with its goal (existing or proposed), source, deadline, who waits on it, an estimate, **deep** (judgment-heavy: design, writing, hard code, analysis) or **light** (replies, small fixes, admin), and for those due that day or earlier your proposal (block, new date or drop). Then mail and chat, alerts with urgent ones first, and the sources not reached. Flag overdue items, client promises due that day, items moved twice or more, and outside dependencies not in hand.
-- **Questions** the sources can't answer: the active hours first if not given (no schedule before the answer), then commitments not in the calendar, the top priority if unclear, estimates for unclear items.
-- **A proposed shape of the day**, once the hours are known: which items get the deep blocks and roughly when.
+- **Questions** the sources can't answer: the active hours first if you assumed them (say which ones and where they come from, for the user to correct), then commitments not in the calendar, the top priority if unclear, estimates for unclear items.
+- **A proposed schedule**, in this first message also when the hours are assumed: step 4's table, built with its defaults, with a start and end time for every block and fixed point.
 
 **Stop and wait.** Write nothing yet.
 
 ### 4. Build the schedule
 
-Defaults:
+Rework step 3's schedule with the user's answers. Defaults:
 
 - **Fill the active hours**, no idle buffer, and mark the block that moves first if something urgent comes in. Time outside the hours, and a slot the user clears, stays free.
 - **Deep work**: one or two blocks of 60 to 120 minutes for the most important items, in the user's best focus hours (morning by default), with no meetings, mail or chat inside. Propose helpful background work (agent runs, long jobs) to start right before; it starts only once the user agrees to it.
